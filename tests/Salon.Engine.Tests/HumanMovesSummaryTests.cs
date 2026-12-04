@@ -60,7 +60,7 @@ public class HumanMovesSummaryTests
             - at gate approve, sent the work back to implement: make it smaller please
             - after check escalated, had implement run again: try the other way
             - after check escalated, had check run again
-            - raised the budget by 500 tokens
+            - raised the budget by 500 weighted tokens
             - declined the task: not worth it
             """.ReplaceLineEndings("\n"),
             Section(summary).ReplaceLineEndings("\n"));

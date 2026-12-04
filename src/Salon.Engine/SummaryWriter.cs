@@ -55,7 +55,7 @@ public static class SummaryWriter
         }
 
         sb.Append("## Steps\n\n");
-        sb.Append("| Step | Attempt | Model | Result | Tokens | Commit |\n|---|---|---|---|---|---|\n");
+        sb.Append("| Step | Attempt | Model | Result | Weighted tokens | Commit |\n|---|---|---|---|---|---|\n");
         foreach (var finished in events.OfType<StepFinished>())
         {
             var model = events.OfType<StepStarted>().LastOrDefault(s => s.StepId == finished.StepId && s.Attempt == finished.Attempt)?.Model;
@@ -82,8 +82,8 @@ public static class SummaryWriter
         Section(sb, "Escalations", events.OfType<Escalated>(), e => $"- {e.StepId}: {e.Reason}");
         Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => b.Until is not null
             ? $"- stopped at the repository's limit for the period: {b.Used} of {b.Budget} weighted tokens"
-            : b.Plan is not null ? $"- stopped at the budget of plan {b.Plan}: {b.Used} of {b.Budget} tokens"
-            : $"- stopped at {b.Used} of {b.Budget} tokens");
+            : b.Plan is not null ? $"- stopped at the budget of plan {b.Plan}: {b.Used} of {b.Budget} weighted tokens"
+            : $"- stopped at {b.Used} of {b.Budget} weighted tokens");
         Section(sb, "Brought up to date", events.Where(e => e is BroughtUpToDate or UpToDateHeld), e => e switch
         {
             BroughtUpToDate x when x.Head == x.Base => $"- to {Short(x.Base)}{On(x.With)}, which is its base from there",
@@ -99,7 +99,7 @@ public static class SummaryWriter
             GateSentBack x => $"- at gate {x.StepId}, sent the work back to {x.BackTo}: {OneLine(x.Note)}",
             Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit or its plan's budget",
-            BudgetRaised x => $"- raised the budget by {x.Tokens} tokens",
+            BudgetRaised x => $"- raised the budget by {x.Tokens} weighted tokens",
             GivenUp x => $"- declined the task{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
             _ => "",
         });

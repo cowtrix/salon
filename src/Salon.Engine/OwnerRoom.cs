@@ -231,12 +231,12 @@ public sealed class OwnerRoom
 
                 if (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more <= 0 || more <= used - view.Budget)
                 {
-                    return Refused($"Task `{name}` has used {used} tokens of a budget of {view.Budget}. Give the tokens to add as a whole number, more than {Math.Max(0, used - view.Budget)}.");
+                    return Refused($"Task `{name}` has used {used} weighted tokens of a budget of {view.Budget}. Give the weighted tokens to add as a whole number, more than {Math.Max(0, used - view.Budget)}.");
                 }
 
                 if (more > spent.Left)
                 {
-                    return Refused($"Plan {room.Plan} has {spent.Left} tokens left of its budget of {spent.Budget}, and {more} is more than that.");
+                    return Refused($"Plan {room.Plan} has {spent.Left} weighted tokens left of its budget of {spent.Budget}, and {more} is more than that.");
                 }
             }
             else if (view is not { Finished: false, Outcome: TaskOutcome.Escalated })
@@ -288,7 +288,7 @@ public sealed class OwnerRoom
             var about = waits;
             host.Record(room.Settings, new OwnerAsked { Kind = kind, Task = task.TaskId, Note = note, After = other?.TaskId ?? "", Tokens = more, About = about?.Key ?? "" });
             return new ToolCallResult(kind == Owner.AddBudget
-                ? $"Recorded. Salon adds {more} tokens to the budget of task `{name}` and has it go on, and tells you only if it could not."
+                ? $"Recorded. Salon adds {more} weighted tokens to the budget of task `{name}` and has it go on, and tells you only if it could not."
                 : kind == Owner.UpdateTask
                 ? $"Recorded. Salon brings task `{name}` up to date and tells you how it went."
                 : other is { Merged: null }
@@ -389,7 +389,7 @@ public sealed class OwnerRoom
             var more = 0L;
             if (tokens.Trim().Length > 0 && (!long.TryParse(tokens.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out more) || more < 0))
             {
-                return Refused("Give the tokens to add to the plan's budget as a whole number, or leave them out.");
+                return Refused("Give the weighted tokens to add to the plan's budget as a whole number, or leave them out.");
             }
 
             var paths = PlanChanges.Paths(territory);

@@ -72,7 +72,7 @@ public sealed class TaskBudgetTests
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.RaiseBudgetAsync("r", 250));
 
         Assert.Equal(SetupError.NothingToActOn, refused.Error);
-        Assert.Contains("Task 'r' has used 300 tokens of a budget of 50. Raise it by more than 250.", refused.Message);
+        Assert.Contains("Task 'r' has used 300 weighted tokens of a budget of 50. Raise it by more than 250 weighted tokens.", refused.Message);
         Assert.Equal(before, repo.Events("r").Count);
         Assert.Equal(100, Assert.Single(repo.Events("r").OfType<BudgetExceeded>()).Used);
 
@@ -121,11 +121,11 @@ public sealed class TaskBudgetTests
         var tools = room.Tools(new ConversationHost());
         async Task<string> Status() => (await tools.CallAsync(Desk.TaskStatus, ["r"], CancellationToken.None)).Text;
 
-        Assert.Contains("Used 100 tokens of 1000.", await Status());
+        Assert.Contains("Used 100 weighted tokens of 1000.", await Status());
 
         Weigh(repo, 2);
 
-        Assert.Contains("Used 200 tokens of 1000.", await Status());
+        Assert.Contains("Used 200 weighted tokens of 1000.", await Status());
 
         Break(repo);
 

@@ -198,7 +198,7 @@ Nothing.
   summaries' tests) cover a past task weighed from its `by-model:` line, one weighed from its log
   and one left out, that a changed weight changes a figure, the `by-model:` line of a summary,
   and each behaviour above while `salon.json` cannot be read.
-- [ ] [[d]] {after c, SAL-PL-9b, SAL-PL-9h}
+- [x] [[d]] {after c, SAL-PL-9b, SAL-PL-9h; by SAL-TK-174}
   **Salon says the unit.** Weighted tokens are the only unit of every budget given, held or
   reported, and every sentence salon writes or tells that gives or asks for such a number says
   "weighted tokens". Such sentences are in the usage and refusals of `salon task`,

@@ -375,7 +375,7 @@ public sealed class Driver
             if (spent is { Out: true })
             {
                 throw new SalonSetupException(SetupError.LimitReached,
-                    $"Plan {task.State.Plan} has used {spent.Used} tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <tokens>");
+                    $"Plan {task.State.Plan} has used {spent.Used} weighted tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <weighted tokens>");
             }
 
             task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
@@ -656,7 +656,7 @@ public sealed class Driver
             if (task.State.PlanStop)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <tokens>', then resume the task.");
+                    $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <weighted tokens>', then resume the task.");
             }
 
             // What the task has used now, under the weights now, whatever the log's stop recorded.
@@ -665,7 +665,7 @@ public sealed class Driver
             if (tokens <= 0 || task.State.Budget + tokens <= used)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {used} tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)}.");
+                    $"Task '{taskId}' has used {used} weighted tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)} weighted tokens.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };

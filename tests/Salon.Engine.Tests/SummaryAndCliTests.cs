@@ -415,7 +415,7 @@ public class CliTests
         Assert.Equal(1, shown.ExitCode);
         Assert.Contains("salon decide <task-id> revise --reason <text> [--to <step>]", shown.Output);
         Assert.Contains("salon retry <task-id> [--note <text>]", shown.Output);
-        Assert.Contains("salon budget <task-id> <tokens>", shown.Output);
+        Assert.Contains("salon budget <task-id> <weighted tokens>", shown.Output);
         Assert.Contains("salon update <task-id>", shown.Output);
         Assert.Contains("salon abandon <task-id> [--reason <text>]", shown.Output);
         Assert.Contains("salon answer <task-id> <question> --option <letter> [<text>]", shown.Output);
@@ -481,7 +481,7 @@ public class CliTests
         var raised = Salon(repo, "budget", taskId, tokens);
 
         Assert.Equal(1, raised.ExitCode);
-        Assert.Contains("salon budget <task-id> <tokens>", raised.Output);
+        Assert.Contains("salon budget <task-id> <weighted tokens>", raised.Output);
         Assert.Equal(before, repo.Events(taskId).Count);
     }
 

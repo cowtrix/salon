@@ -97,7 +97,7 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>The paths the plan asks to write within, from its <c>Territory:</c> line; null where it has none.</summary>
     public IReadOnlyList<string>? Territory { get; init; }
 
-    /// <summary>The tokens the plan asks for, from its <c>Budget:</c> line; null where it has none.</summary>
+    /// <summary>The weighted tokens the plan asks for, from its <c>Budget:</c> line; null where it has none.</summary>
     public long? Budget { get; init; }
 
     public PlanStep? Find(string letter) => Steps.FirstOrDefault(s => s.Letter == letter);
@@ -341,7 +341,7 @@ public static partial class Plans
                 {
                     problems.Add(new(PlanProblemCode.BadAsking, address, null, at, budget is not null
                         ? $"Line {at} gives the plan's budget a second time."
-                        : $"Line {at} gives a budget that is not a number of tokens. It is written `Budget: 2,000,000`."));
+                        : $"Line {at} gives a budget that is not a number of weighted tokens. It is written `Budget: 2,000,000`."));
                 }
                 else
                 {

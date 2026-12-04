@@ -292,7 +292,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                 {
                     why = !state.Approved || state.Declined is not null ? "the plan has ended."
                         : state.DeskAdded > 0 ? "the Desk has added to this plan's budget once already."
-                        : ask.Tokens <= 0 || ask.Tokens > Escalations.TopUp(state.Budget, part) ? $"it is more than the Desk may add, which is {Escalations.TopUp(state.Budget, part)} tokens."
+                        : ask.Tokens <= 0 || ask.Tokens > Escalations.TopUp(state.Budget, part) ? $"it is more than the Desk may add, which is {Escalations.TopUp(state.Budget, part)} weighted tokens."
                         : null;
                     return why is null ? new PlanBudgetRaised { Tokens = ask.Tokens, By = "the Desk", Desk = true } : null;
                 });
@@ -310,7 +310,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         _host.Record(desk, new OwnerAskSettled { Ask = ask.Seq, Done = why is null, Message = why ?? "" });
         if (why is not null)
         {
-            _host.Say(desk, ConversationState.Salon, $"Plan {ask.Task} was not given {ask.Tokens} more tokens, as you asked: {why}");
+            _host.Say(desk, ConversationState.Salon, $"Plan {ask.Task} was not given {ask.Tokens} more weighted tokens, as you asked: {why}");
         }
 
         return stopped;

@@ -15,7 +15,7 @@ budget: 1000
 
 ## Steps
 
-| Step | Attempt | Model | Result | Tokens | Commit |
+| Step | Attempt | Model | Result | Weighted tokens | Commit |
 |---|---|---|---|---|---|
 | implement | 1 | model-b | passed: wrote \| the file | 120 | 22222222 |
 | check | 1 | driver | failed: check failed: test | 0 |  |

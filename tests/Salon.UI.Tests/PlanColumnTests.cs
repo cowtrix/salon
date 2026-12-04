@@ -126,7 +126,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Unapproved(null) with { WorkedOut = WorkedOut(6_000) });
 
         Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
-        Assert.Contains("Budget: 7,000 tokens.", cut.Find(".plan-account").TextContent);
+        Assert.Contains("Budget: 7,000 weighted tokens.", cut.Find(".plan-account").TextContent);
         Assert.False(cut.Find(".plan-account").HasAttribute("open"));
 
         Press(cut, ".plan-approval", "Approve");

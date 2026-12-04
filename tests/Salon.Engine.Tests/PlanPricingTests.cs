@@ -86,9 +86,9 @@ public class PlanPricingTests
         var said = Approve(repo);
 
         Assert.Equal(234, State(repo).Budget);
-        Assert.Contains("TST-PL-1 approved: 2 steps, 234 tokens", said);
-        Assert.Contains("The budget is the one worked out from the steps:\n  Small step: 100 tokens, which a quarter of 4 past `reviewed` tasks used or less.\n", said);
-        Assert.Contains("  Budget: 234 tokens.\n", said);
+        Assert.Contains("TST-PL-1 approved: 2 steps, 234 weighted tokens", said);
+        Assert.Contains("The budget is the one worked out from the steps:\n  Small step: 100 weighted tokens, which a quarter of 4 past `reviewed` tasks used or less.\n", said);
+        Assert.Contains("  Budget: 234 weighted tokens.\n", said);
     }
 
     [Theory]
@@ -102,9 +102,9 @@ public class PlanPricingTests
         var said = Approve(repo, given is null ? [] : ["--budget", given]);
 
         Assert.Equal(used, State(repo).Budget);
-        Assert.Contains($"{used} tokens, on branch", said);
+        Assert.Contains($"{used} weighted tokens, on branch", said);
         Assert.Contains(whose, said);
-        Assert.Contains("  Budget: 234 tokens.\n", said);
+        Assert.Contains("  Budget: 234 weighted tokens.\n", said);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class PlanPricingTests
 
         Assert.Contains("TST-PL-1 has no budget", refused);
         Assert.Contains("No budget is worked out. There is no figure for unmarked steps", refused);
-        Assert.Contains("--budget <tokens>", refused);
+        Assert.Contains("--budget <weighted tokens>", refused);
         Assert.Contains("`Budget: 2,000,000`", refused);
         Assert.False(State(repo).Approved);
     }
@@ -195,8 +195,8 @@ public class PlanPricingTests
 
         Weigh(repo, 2);
 
-        Assert.Contains("  Budget: 234 tokens.\n", before);
-        Assert.Contains("  Budget: 467 tokens.\n", Check(repo));
+        Assert.Contains("  Budget: 234 weighted tokens.\n", before);
+        Assert.Contains("  Budget: 467 weighted tokens.\n", Check(repo));
     }
 
     [Theory]
@@ -230,7 +230,7 @@ public class PlanPricingTests
 
         // 800 and a quarter more, and a sixth of that for the owner.
         Assert.Equal(1167, State(repo).Budget);
-        Assert.Contains("Small step: 1,000 tokens, a quarter more than what three quarters of the last 10 tasks", said);
+        Assert.Contains("Small step: 1,000 weighted tokens, a quarter more than what three quarters of the last 10 tasks", said);
     }
 
     [Fact]
@@ -245,7 +245,7 @@ public class PlanPricingTests
 
         Assert.Contains("TST-PL-1, budget worked out from its steps:\n  Small step:", before);
         Assert.Contains("TST-PL-2, budget worked out from its steps:\n", before);
-        Assert.Contains("  Budget: 234 tokens.\n", before);
+        Assert.Contains("  Budget: 234 weighted tokens.\n", before);
         Assert.DoesNotContain("TST-PL-1, budget", after);
         Assert.Contains("TST-PL-2, budget worked out from its steps:\n", after);
     }

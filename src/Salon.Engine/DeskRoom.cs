@@ -392,28 +392,28 @@ public sealed class DeskRoom
                 var over = spent.Used - spent.Budget;
                 if (!long.TryParse(tokens.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var more) || more <= 0)
                 {
-                    return Refused($"Give the tokens to add as a whole number, more than {Math.Max(0, over)} and at most {most}.");
+                    return Refused($"Give the weighted tokens to add as a whole number, more than {Math.Max(0, over)} and at most {most}.");
                 }
 
                 if (more > most)
                 {
-                    return Refused($"You may add at most {most} tokens to plan {plan}: {part:P0} of its budget of {state.Budget}. {more} is more than that.");
+                    return Refused($"You may add at most {most} weighted tokens to plan {plan}: {part:P0} of its budget of {state.Budget}. {more} weighted tokens is more than that.");
                 }
 
                 if (more <= over)
                 {
                     return Refused(most > over
-                        ? $"Plan {plan} has used {spent.Used} tokens of its budget of {spent.Budget}. Give more than {over}, at most {most}."
-                        : $"Plan {plan} has used {spent.Used} tokens of its budget of {spent.Budget}, and the most you may add is {most}, which would not bring it under. Pass it up.");
+                        ? $"Plan {plan} has used {spent.Used} weighted tokens of its budget of {spent.Budget}. Give more than {over} weighted tokens, at most {most}."
+                        : $"Plan {plan} has used {spent.Used} weighted tokens of its budget of {spent.Budget}, and the most you may add is {most}, which would not bring it under. Pass it up.");
                 }
 
                 if (room._config is { } config && spending.Read(config) is { } limit && more > limit.Limit + limit.Allowed - limit.Spent)
                 {
-                    return Refused($"{spending.Describe(limit)} {more} more tokens would take it past that.");
+                    return Refused($"{spending.Describe(limit)} {more} more weighted tokens would take it past that.");
                 }
 
                 host.Record(room.Settings, new OwnerAsked { Kind = Desk.AddPlanBudget, Task = plan.ToString(), Tokens = more, About = key });
-                return new ToolCallResult($"Recorded. Salon adds {more} tokens to the budget of plan {plan} and has its stopped tasks go on, and tells you only if it could not.", 0);
+                return new ToolCallResult($"Recorded. Salon adds {more} weighted tokens to the budget of plan {plan} and has its stopped tasks go on, and tells you only if it could not.", 0);
             }
             catch (SalonSetupException e)
             {
@@ -629,7 +629,7 @@ public sealed class DeskRoom
 
             if (!long.TryParse(budget.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens))
             {
-                return Refused("A budget is a whole number of tokens, or 0 for the repository's own.");
+                return Refused("A budget is a whole number of weighted tokens, or 0 for the repository's own.");
             }
 
             IReadOnlyList<string>? building = null;

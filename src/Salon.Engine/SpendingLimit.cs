@@ -210,7 +210,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
     /// <summary>Why nothing may be spent now, or null when it may.</summary>
     public string? Refusal(SalonConfig config) => Read(config) is { Reached: true } state
-        ? Describe(state) + " Nothing more is spent until then, unless more is allowed with 'salon allow <tokens>'."
+        ? Describe(state) + " Nothing more is spent until then, unless more is allowed with 'salon allow <weighted tokens>'."
         : null;
 
     public string Describe(LimitState state) =>
@@ -232,7 +232,7 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
         if (tokens <= 0)
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, "Allow a number of tokens greater than zero.");
+            throw new SalonSetupException(SetupError.NothingToActOn, "Allow a number of weighted tokens greater than zero.");
         }
 
         var period = Period.Of(_time.GetUtcNow(), limit.Hours, _time.LocalTimeZone);

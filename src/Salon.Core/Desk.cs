@@ -227,7 +227,8 @@ public static class Desk
         - `{PassUp}` passes to the user something of a plan that salon has told you its owner did not settle. Give `about` what
           salon named it by and `line` one line for the user, at most {Escalations.LineLimit} characters.
         - `{AddPlanBudget}` adds to the budget of a plan that salon has told you used its budget up. Give `plan` the plan and
-          `tokens` how many, a whole number. You may do it once for a plan, by no more than salon then said. Salon does
+          `tokens` how many weighted tokens, a whole number. You may do it once for a plan, by no more than salon then
+          said. Salon does
           it after your turn, has the plan's stopped tasks go on, and tells you only if it could not.
 
         How a task runs:
@@ -262,7 +263,8 @@ public static class Desk
         wanted, where, and how to tell that it is done. Say how long something takes, or any other figure, in a
         description or to the user, only where you have read it in the repository. Salon's prompt tells each step where it may
         write and how long it and one call of a tool may take: do not say these again in a description. Give the proposal a name of a few plain words; the task's own
-        agent names the task once it starts, and may choose another. Give a budget of 0 unless the user names one.
+        agent names the task once it starts, and may choose another.
+        Give a budget of 0 weighted tokens unless the user names one.
 
         When a [Salon] line says a task stopped because a step cannot be done as asked, or changed nothing, the task
         was wrongly shaped, not badly done. Find out why with `{TaskStatus}`. If the workflow or the description you
@@ -512,7 +514,7 @@ public static class Desk
         });
         if (task.WeightedTokens is { } used)
         {
-            sb.Append($" It used {used} tokens.");
+            sb.Append($" It used {used} weighted tokens.");
         }
 
         return sb.ToString();
@@ -545,7 +547,7 @@ public static class Desk
             sb.Append("The user has archived it: it is off the page and out of your list.\n");
         }
 
-        sb.Append($"Workflow `{task.WorkflowId}`.{(task.WeightedTokens is { } used ? $" Used {used} tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}." : "")}\n");
+        sb.Append($"Workflow `{task.WorkflowId}`.{(task.WeightedTokens is { } used ? $" Used {used} weighted tokens{(task.Budget > 0 ? $" of {task.Budget}" : "")}." : "")}\n");
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } stopped })
         {
             sb.Append($"It stopped at step `{stopped}`, which gave as its reason:\n{SetIn(task.EscalationReason ?? "", ReasonLimit)}\n");

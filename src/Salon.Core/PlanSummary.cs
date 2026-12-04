@@ -13,7 +13,7 @@ public static class PlanSummary
 
     /// <param name="document">The plan as it stands where it ended; null where it could not be read.</param>
     /// <param name="spent">What the plan used; null where the weights it is counted with could not be read.</param>
-    /// <param name="used">The tokens each task used, by its id. A task whose usage could not be had is not in it.</param>
+    /// <param name="used">The weighted tokens each task used, by its id. A task whose usage could not be had is not in it.</param>
     public static string Write(Address plan, IReadOnlyList<PlanEvent> events, PlanDocument? document, PlanSpent? spent, IReadOnlyDictionary<string, long> used)
     {
         var state = PlanState.Fold(events);
@@ -69,18 +69,18 @@ public static class PlanSummary
 
         sb.Append("\n## Budget\n\n");
         sb.Append(spent is null
-            ? $"What the plan and each task used is unknown: {SalonConfig.RelativePath} could not be read when this was written. The budget was {Number(state.Budget)} tokens.\n"
-            : $"{Number(spent.Used)} of {Number(spent.Budget)} tokens used: {Number(spent.Tasks)} by its tasks, {Number(spent.Owner)} by its owner's turns.\n");
-        sb.Append($"- Approved with {Number(events.OfType<PlanApproved>().FirstOrDefault()?.Budget ?? 0)}{By(state.ApprovedBy)}.\n");
+            ? $"What the plan and each task used is unknown: {SalonConfig.RelativePath} could not be read when this was written. The budget was {Number(state.Budget)} weighted tokens.\n"
+            : $"{Number(spent.Used)} of {Number(spent.Budget)} weighted tokens used: {Number(spent.Tasks)} by its tasks, {Number(spent.Owner)} by its owner's turns.\n");
+        sb.Append($"- Approved with {Number(events.OfType<PlanApproved>().FirstOrDefault()?.Budget ?? 0)} weighted tokens{By(state.ApprovedBy)}.\n");
         foreach (var e in events)
         {
             switch (e)
             {
                 case PlanBudgetRaised raised:
-                    sb.Append($"- {Number(raised.Tokens)} added by {(raised.Desk ? "the Desk" : raised.By.Length > 0 ? raised.By : "the user")}.\n");
+                    sb.Append($"- {Number(raised.Tokens)} weighted tokens added by {(raised.Desk ? "the Desk" : raised.By.Length > 0 ? raised.By : "the user")}.\n");
                     break;
                 case ChangeApproved { Budget: > 0 } change:
-                    sb.Append($"- {Number(change.Budget)} added with change {change.Change}.\n");
+                    sb.Append($"- {Number(change.Budget)} weighted tokens added with change {change.Change}.\n");
                     break;
             }
         }
@@ -126,7 +126,7 @@ public static class PlanSummary
     }
 
     private static string Tokens(PlanTask task, IReadOnlyDictionary<string, long> used) =>
-        used.TryGetValue(task.TaskId, out var tokens) ? $"{Number(tokens)} tokens" : "tokens unknown";
+        used.TryGetValue(task.TaskId, out var tokens) ? $"{Number(tokens)} weighted tokens" : "weighted tokens unknown";
 
     private static string Name(PlanTask task) => task.Address.Length > 0 ? task.Address : task.TaskId;
 
