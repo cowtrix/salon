@@ -290,14 +290,14 @@ public class DeskProposalTests
         { DeskFixture.Propose(workflow: "nope"), "'nope' is not a workflow of this repository. There are: direct, reviewed." },
         { DeskFixture.Propose(workflow: ""), "is not a workflow" },
         { DeskFixture.Propose(workflow: "Direct"), "is not a workflow" },
-        { DeskFixture.Propose(budget: "abc"), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(budget: "-1"), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(budget: "+5"), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(budget: "1.5"), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(budget: "1,000"), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(budget: "1e3"), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(budget: ""), "A budget is a whole number of tokens" },
-        { DeskFixture.Propose(budget: "99999999999999999999"), "A budget is a whole number of tokens" },
+        { DeskFixture.Propose(budget: "abc"), "A budget is a whole number of weighted tokens" },
+        { DeskFixture.Propose(budget: "-1"), "A budget is a whole number of weighted tokens" },
+        { DeskFixture.Propose(budget: "+5"), "A budget is a whole number of weighted tokens" },
+        { DeskFixture.Propose(budget: "1.5"), "A budget is a whole number of weighted tokens" },
+        { DeskFixture.Propose(budget: "1,000"), "A budget is a whole number of weighted tokens" },
+        { DeskFixture.Propose(budget: "1e3"), "A budget is a whole number of weighted tokens" },
+        { DeskFixture.Propose(budget: ""), "A budget is a whole number of weighted tokens" },
+        { DeskFixture.Propose(budget: "99999999999999999999"), "A budget is a whole number of weighted tokens" },
         { ["only", "three", "args"], "That is not how this tool is called." },
         { [], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
@@ -650,7 +650,7 @@ public class DeskReportingTests
         var told = Assert.Single(state.Lines);
         Assert.Equal(ConversationState.Salon, told.From);
         Assert.Equal(Desk.Report(desk.Room.Tasks().Single()), told.Text);
-        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`. It changed src/ok.txt. It used 0 tokens.", told.Text);
+        Assert.StartsWith("Task `TST-TK-1`: approved, and merged into `main`. It changed src/ok.txt. It used 0 weighted tokens.", told.Text);
         Assert.Equal([("t", "approved, and merged into `main`")], state.Reported.Select(r => (r.TaskId, r.Standing)));
         Assert.Equal(["TaskReported", "Said"], desk.Log.Select(e => e.GetType().Name));
     }
@@ -700,7 +700,7 @@ public class DeskReportingTests
         Assert.Equal([("t", "stopped for budget")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var line = Assert.Single(desk.State.Lines).Text;
         Assert.StartsWith("Task `TST-TK-1`: stopped for budget.", line);
-        Assert.EndsWith("It used 100 tokens.", line);
+        Assert.EndsWith("It used 100 weighted tokens.", line);
     }
 
     [Fact]

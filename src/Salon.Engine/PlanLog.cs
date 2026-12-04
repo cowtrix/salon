@@ -192,7 +192,7 @@ public static class PlanApprovals
         var worked = PlanPricing.Read(repository).Of(document);
         if ((budget ?? document.Budget ?? worked.Total) is not { } used)
         {
-            throw Refused($"Plan {plan} has no budget: none is given, its document names none, and none is worked out from its steps.\n{string.Join("\n", worked.Account())}\nGive one at the approval (--budget <tokens>, or the page's Budget field), or write a line in its document, as `Budget: 2,000,000`, and commit it.");
+            throw Refused($"Plan {plan} has no budget: none is given, its document names none, and none is worked out from its steps.\n{string.Join("\n", worked.Account())}\nGive one at the approval (--budget <weighted tokens>, or the page's Budget field), or write a line in its document, as `Budget: 2,000,000`, and commit it.");
         }
 
         var from = budget is not null ? BudgetFrom.Approval : document.Budget is not null ? BudgetFrom.Document : BudgetFrom.Steps;

@@ -68,7 +68,7 @@ public sealed class PlanMoves(
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped);
         return new CommandOutcome(true, string.Join("\n", [
-            $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
+            $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
             .. written.BudgetAccount()]));
     });
 
@@ -129,7 +129,7 @@ public sealed class PlanMoves(
         try
         {
             var spent = Spending(folder).Plan(plan, state);
-            var said = $"{plan}: {tokens} tokens added. Budget: {spent.Used} of {spent.Budget} tokens used.";
+            var said = $"{plan}: {tokens} weighted tokens added. Budget: {spent.Used} of {spent.Budget} weighted tokens used.";
             if (spent.Out)
             {
                 return new CommandOutcome(true, $"{said} The budget is still used up.");
@@ -140,7 +140,7 @@ public sealed class PlanMoves(
         }
         catch (Exception e)
         {
-            return new CommandOutcome(true, $"{plan}: {tokens} tokens added. What the plan has used could not be read: {e.Message}");
+            return new CommandOutcome(true, $"{plan}: {tokens} weighted tokens added. What the plan has used could not be read: {e.Message}");
         }
     });
 

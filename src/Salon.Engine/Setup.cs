@@ -52,6 +52,35 @@ public static class ConfigLoader
     }
 
     /// <summary>
+    /// The configuration of a repository's main checkout as it is now, whose weights what was used is counted with.
+    /// Throws <see cref="SalonSetupException"/> when it cannot be read.
+    /// </summary>
+    public static SalonConfig Weights(string mainRoot)
+    {
+        try
+        {
+            return Load(mainRoot);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new SalonSetupException(SetupError.ConfigInvalid, $"{SalonConfig.RelativePath} could not be read: {e.Message}");
+        }
+    }
+
+    /// <summary><see cref="Weights"/>, or null when it cannot be read, and nothing is counted in weighted tokens.</summary>
+    public static SalonConfig? TryWeights(string mainRoot)
+    {
+        try
+        {
+            return Weights(mainRoot);
+        }
+        catch (SalonSetupException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// <see cref="Require"/>, and for a workflow the Desk assembled, the rules that only such a workflow is held to, against the
     /// configuration as it is now. For starting a task only: a task that has started is pinned to what it started with.
     /// A task of a plan is given the workflow as it was written, and held to it as it will run: see <see cref="Workflow.WithoutLastUsersGate"/>.

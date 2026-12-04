@@ -126,7 +126,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-9a, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c, SAL-PL-10g, SAL-PL-11b, SAL-PL-11d, SAL-PL-11f; large}
+- [x] [[a]] {after SAL-PL-9a, SAL-PL-9e, SAL-PL-9i, SAL-PL-10c, SAL-PL-10g, SAL-PL-11b, SAL-PL-11d, SAL-PL-11f; by SAL-TK-163; large}
   **A plan's budget is weighted.** `Salon.Core` defines, in `Spending.cs`, the weighted count of
   a list of `Spent` under a `SalonConfig`. The weighted count is the sum of each report's tokens
   times its model's weight, rounded up once to a whole token, and cached tokens count for
@@ -153,7 +153,7 @@ Nothing.
   verifier's tokens count double and a cheap model's a twentieth, that a changed weight changes
   a remembered plan's count, that a plan stops at its budget in weighted tokens, and each
   behaviour above while `salon.json` cannot be read.
-- [ ] [[b]] {after a; large}
+- [x] [[b]] {after a; by SAL-TK-167; large}
   **A task's budget is weighted.** `TaskState` keeps a task's unweighted tokens by model and
   gives the task's weighted use in place of `TokensUsed`, using the weighted count that
   SAL-PL-12a defines. `Planner` and `Driver` hold a task's budget against the weighted use under
@@ -176,7 +176,7 @@ Nothing.
   tokens, that a task whose steps run on two models counts each at its weight, that a log
   already written counts weighted, that a changed weight changes a task's view, each refusal of
   too small an addition, and each behaviour above while `salon.json` cannot be read.
-- [ ] [[c]] {after b}
+- [x] [[c]] {after b; by SAL-TK-170}
   **Summaries and figures are weighted.** `SummaryWriter` writes a task's `tokens:` head line and
   table of steps in weighted tokens, at the weights the main checkout's `salon.json` gives at the
   time of writing. `SummaryWriter` also writes a new head line, `by-model:`, which holds the
@@ -198,7 +198,7 @@ Nothing.
   summaries' tests) cover a past task weighed from its `by-model:` line, one weighed from its log
   and one left out, that a changed weight changes a figure, the `by-model:` line of a summary,
   and each behaviour above while `salon.json` cannot be read.
-- [ ] [[d]] {after c, SAL-PL-9b, SAL-PL-9h}
+- [x] [[d]] {after c, SAL-PL-9b, SAL-PL-9h; by SAL-TK-174}
   **Salon says the unit.** Weighted tokens are the only unit of every budget given, held or
   reported, and every sentence salon writes or tells that gives or asks for such a number says
   "weighted tokens". Such sentences are in the usage and refusals of `salon task`,
@@ -216,7 +216,7 @@ Nothing.
   `src/Salon.Cli/PlanCheck.cs`, `Program.cs`, `TaskLauncher.cs`, `src/Salon.Host/PlanMoves.cs`
   and `src/Salon.Tools.Mcp/McpToolServer.cs`, in each only where the file holds such a sentence.
   Tests that hold those sentences expect the new words.
-- [ ] [[e]] {after b, SAL-PL-9b, SAL-PL-9d; small}
+- [x] [[e]] {after b, SAL-PL-9b, SAL-PL-9d; by SAL-TK-171; small}
   **The page shows weighted budgets.** In `BudgetPanel`, a task's tokens used and budget, the
   budget meter, the per-model table and the total column of the per-step table are weighted, and
   the per-step in and out columns are unweighted. A plan's used and budget are weighted on the
@@ -228,6 +228,6 @@ Nothing.
   `PlanCommands.razor`, `StartTask.razor`, `src/Salon.UI/World/Widgets/ProposalView.razor` and
   `src/Salon.Mock/`. Tests in `Salon.UI.Tests` cover the panel of a task that ran on two models,
   the panel where there is no weighted use, and the tip.
-- [ ] [[f]] {after a, b, c, d, e; gate}
+- [x] [[f]] {after a, b, c, d, e; gate}
   **Landing.** The work of SAL-PL-12a, SAL-PL-12b, SAL-PL-12c, SAL-PL-12d and SAL-PL-12e lands,
   and the person looks at it.

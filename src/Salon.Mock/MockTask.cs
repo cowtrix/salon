@@ -147,7 +147,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
 
     public void Escalate(Step step, string reason) => Add(new Escalated { StepId = step.Id, Reason = reason });
 
-    public void GoOverBudget() => Add(new BudgetExceeded { Used = View.TokensUsed, Budget = View.Budget });
+    public void GoOverBudget() => Add(new BudgetExceeded { Used = View.WeightedTokens ?? 0, Budget = View.Budget });
 
     /// <summary>
     /// Makes one of the human's moves in the log and starts the step it leads to, which nothing then plays out.
@@ -188,9 +188,10 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
                 Start(author);
                 return null;
             case Intervention.RaiseBudget when waits && view.Outcome == TaskOutcome.BudgetExceeded:
-                if (tokens <= 0 || view.Budget + tokens <= view.TokensUsed)
+                var used = view.WeightedTokens ?? 0;
+                if (tokens <= 0 || view.Budget + tokens <= used)
                 {
-                    return $"Raise it by more than {view.TokensUsed - view.Budget}.";
+                    return $"Raise it by more than {used - view.Budget}.";
                 }
 
                 Add(new BudgetRaised { Tokens = tokens, By = by });
@@ -283,7 +284,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
 
     private TaskView Fold()
     {
-        var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config) with { Repository = repository };
+        var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config, MockOutput.Config) with { Repository = repository };
         return view with { DrivenBy = Driven && !view.Finished ? 1 : null };
     }
 

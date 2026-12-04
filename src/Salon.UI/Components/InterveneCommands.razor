@@ -31,18 +31,18 @@ else if (commands is null)
         else if (atLimit)
         {
             <code>salon resume @Task.TaskId</code>
-            <code>salon allow &lt;tokens&gt;</code>
+            <code data-tip="Weighted tokens">salon allow &lt;tokens&gt;</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else if (atPlan)
         {
-            <code>salon plan budget @Task.BudgetStop!.Plan &lt;tokens to add&gt;</code>
+            <code data-tip="Weighted tokens">salon plan budget @Task.BudgetStop!.Plan &lt;tokens to add&gt;</code>
             <code>salon resume @Task.TaskId</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else if (overBudget)
         {
-            <code>salon budget @Task.TaskId &lt;tokens to add&gt;</code>
+            <code data-tip="Weighted tokens">salon budget @Task.TaskId &lt;tokens to add&gt;</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else
@@ -91,7 +91,7 @@ else if (atPlan)
 else if (overBudget)
 {
     <div class="commands">
-        <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" @bind="_tokens" />
+        <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" data-tip="Weighted tokens" @bind="_tokens" />
         <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.RaiseBudget)">Add budget and resume</button>
         <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
     </div>
@@ -127,8 +127,8 @@ else
     [Parameter]
     public string Folder { get; set; } = "";
 
-    /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used.</summary>
-    protected override void OnInitialized() => _tokens = Math.Max(Task.Budget, Task.TokensUsed - Task.Budget + 1);
+    /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used, where that is known.</summary>
+    protected override void OnInitialized() => _tokens = Math.Max(Task.Budget, (Task.WeightedTokens ?? 0) - Task.Budget + 1);
 
     private async System.Threading.Tasks.Task DoAsync(ITaskCommands commands, Intervention what)
     {

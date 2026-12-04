@@ -122,7 +122,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
 
         if (budget < 0)
         {
-            return new CommandOutcome(false, "A budget is a whole number of tokens, zero or more.");
+            return new CommandOutcome(false, "A budget is a whole number of weighted tokens, zero or more.");
         }
 
         SalonConfig config;

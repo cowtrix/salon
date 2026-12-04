@@ -130,7 +130,7 @@ public class MockInterveneTests
     {
         var world = Load();
         var task = Waiting(world, TaskOutcome.BudgetExceeded);
-        var overrun = task.TokensUsed - task.Budget;
+        var overrun = task.WeightedTokens!.Value - task.Budget;
 
         var outcome = await world.InterveneAsync(task.Repository, task.TaskId, Intervention.RaiseBudget, "", overrun + 1);
 
@@ -161,7 +161,7 @@ public class MockInterveneTests
     {
         var world = Load();
         var task = Waiting(world, TaskOutcome.BudgetExceeded);
-        var overrun = task.TokensUsed - task.Budget;
+        var overrun = task.WeightedTokens!.Value - task.Budget;
 
         var short1 = await world.InterveneAsync(task.Repository, task.TaskId, Intervention.RaiseBudget, "", overrun);
         var short2 = await world.InterveneAsync(task.Repository, task.TaskId, Intervention.RaiseBudget, "", 1);

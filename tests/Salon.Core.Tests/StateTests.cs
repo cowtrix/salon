@@ -70,7 +70,7 @@ public class TaskStateTests
         Assert.Equal(1, state.FinishedAttempts["check"]);
         Assert.Equal(1, state.LoopCounts["check"]);
         Assert.Equal("first", state.Results["implement"]);
-        Assert.Equal(25, state.TokensUsed);
+        Assert.Equal(25, state.TokensByModel.Values.Sum());
         Assert.Equal(TaskOutcome.Running, state.Outcome);
         Assert.False(state.Finished);
         Assert.Equal(9, state.LastSeq);
@@ -197,12 +197,55 @@ public class PlannerTests
             new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 80, OutputTokens = 20 },
             Finished("implement", 1, true));
 
-        Assert.IsType<RunStep>(Planner.Next(spent, Workflow));
+        Assert.IsType<RunStep>(Planner.Next(spent, Workflow, Unweighted));
 
         var afterCheck = spent.Apply(Finished("check", 1, true));
-        var stop = Assert.IsType<StopForBudget>(Planner.Next(afterCheck, Workflow));
+        var stop = Assert.IsType<StopForBudget>(Planner.Next(afterCheck, Workflow, Unweighted));
         Assert.Equal((100, 100), (stop.Used, stop.Budget));
     }
+
+    [Fact]
+    public void A_task_stops_at_its_budget_in_weighted_tokens_each_model_at_its_weight()
+    {
+        var weights = Weighing(("model-a", 0.5), ("model-b", 3));
+        var state = After(
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-a" },
+            new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 70, OutputTokens = 10, CachedInputTokens = 20 },
+            Finished("implement", 1, true),
+            new StepStarted { StepId = "check", Attempt = 1, BaseCommit = "c1" },
+            Finished("check", 1, true),
+            new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "c1", Model = "model-b" },
+            new UsageReported { StepId = "review", Attempt = 1, InputTokens = 23 },
+            Finished("review", 1, false));
+
+        Assert.Equal(99, state.WeightedTokens(weights));
+        Assert.IsType<LoopBack>(Planner.Next(state, Workflow, weights));
+
+        var more = state.Apply(new UsageReported { StepId = "review", Attempt = 1, InputTokens = 1 })
+            .Apply(new LoopIteration { From = "review", BackTo = "implement", Count = 1 });
+
+        Assert.Equal(102, more.WeightedTokens(weights));
+        Assert.Equal(new StopForBudget(102, 100), Planner.Next(more, Workflow, weights));
+        Assert.IsType<RunStep>(Planner.Next(more, Workflow, Unweighted));
+    }
+
+    [Fact]
+    public void No_task_is_stopped_for_its_budget_where_there_are_no_weights()
+    {
+        var spent = After(new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 500 }, Finished("implement", 1, true), Finished("check", 1, true));
+        var interrupted = After(new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" }, new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 500 });
+
+        Assert.IsType<RunStep>(Planner.Next(spent, Workflow));
+        Assert.IsType<RunStep>(Planner.Next(interrupted, Workflow));
+    }
+
+    private static readonly SalonConfig Unweighted = new();
+
+    private static SalonConfig Weighing(params (string Model, double Weight)[] models) => new()
+    {
+        Models = models.ToDictionary(m => $"level-{m.Model}", m => m.Model),
+        Weights = models.ToDictionary(m => $"level-{m.Model}", m => m.Weight),
+    };
 
     [Fact]
     public void An_interrupted_provider_attempt_is_not_rerun_once_the_budget_is_spent()
@@ -211,7 +254,7 @@ public class PlannerTests
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" },
             new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 100 });
 
-        Assert.IsType<StopForBudget>(Planner.Next(state, Workflow));
+        Assert.IsType<StopForBudget>(Planner.Next(state, Workflow, Unweighted));
     }
 
     [Fact]

@@ -35,7 +35,7 @@ public class MockTests
 
         foreach (var task in world.Tasks)
         {
-            text.AppendLine($"{task.Repository}/{task.TaskId} {task.Outcome} {task.Finished} {task.EventCount} {task.LastEventAt:o} {task.TokensUsed} {task.DrivenBy}");
+            text.AppendLine($"{task.Repository}/{task.TaskId} {task.Outcome} {task.Finished} {task.EventCount} {task.LastEventAt:o} {task.WeightedTokens} {task.DrivenBy}");
             foreach (var attempt in task.Steps.SelectMany(s => s.Attempts))
             {
                 text.AppendLine($"  {attempt.Number} {attempt.Succeeded} {attempt.Commit} {attempt.Result} {string.Join('|', attempt.Transcript.Select(t => t.Text))}");

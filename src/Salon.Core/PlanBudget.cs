@@ -10,9 +10,9 @@ public enum StepSize
     Large,
 }
 
-/// <summary>What a task's committed summary gives of it that a budget is worked out from.</summary>
+/// <summary>What the record of a task whose summary is committed gives of it that a budget is worked out from.</summary>
 /// <param name="Workflow">The name of the workflow it ran.</param>
-/// <param name="Tokens">The tokens it used.</param>
+/// <param name="Tokens">What it used, in weighted tokens.</param>
 /// <param name="Ended">When it ended.</param>
 /// <param name="Steps">The steps of plans, or parts of them, that it was to build; empty where it built none.</param>
 public sealed record PastTask(string Workflow, long Tokens, DateTimeOffset Ended, IReadOnlyList<StepAddress> Steps);
@@ -73,7 +73,7 @@ public sealed record PlanBudget(IReadOnlyList<SizeFigure> Sizes, long? Summed, l
     /// <summary>The owner's share is one of this many parts of what the steps sum to.</summary>
     public const int OwnerPart = 6;
 
-    /// <summary>The budget in tokens; null where none is worked out.</summary>
+    /// <summary>The budget in weighted tokens; null where none is worked out.</summary>
     public long? Total => Summed + OwnerShare;
 
     public SizeFigure Of(StepSize size) => Sizes[(int)size];
@@ -117,9 +117,9 @@ public sealed record PlanBudget(IReadOnlyList<SizeFigure> Sizes, long? Summed, l
         }
 
         var counted = string.Join(", ", Sizes.Select(f => $"{f.Steps} {Name(f.Size)}"));
-        lines.Add($"Steps summed: {counted}, which is {Number(Summed!.Value)} tokens.");
-        lines.Add($"The owner's share, a sixth of that: {Number(OwnerShare!.Value)} tokens.");
-        lines.Add($"Budget: {Number(Total!.Value)} tokens.");
+        lines.Add($"Steps summed: {counted}, which is {Number(Summed!.Value)} weighted tokens.");
+        lines.Add($"The owner's share, a sixth of that: {Number(OwnerShare!.Value)} weighted tokens.");
+        lines.Add($"Budget: {Number(Total!.Value)} weighted tokens.");
         return lines;
     }
 
@@ -129,9 +129,9 @@ public sealed record PlanBudget(IReadOnlyList<SizeFigure> Sizes, long? Summed, l
         var said = figure.Rule switch
         {
             FigureRule.SizedTasks =>
-                $"{Number(figure.Tokens!.Value)} tokens, a quarter more than what three quarters of the last {figure.From} tasks of the size used or less.",
+                $"{Number(figure.Tokens!.Value)} weighted tokens, a quarter more than what three quarters of the last {figure.From} tasks of the size used or less.",
             FigureRule.PastTasks =>
-                $"{Number(figure.Tokens!.Value)} tokens, which {Fraction(figure.Size)} of {figure.From} past `{Workflow}` {(figure.From == 1 ? "task" : "tasks")} used or less.",
+                $"{Number(figure.Tokens!.Value)} weighted tokens, which {Fraction(figure.Size)} of {figure.From} past `{Workflow}` {(figure.From == 1 ? "task" : "tasks")} used or less.",
             _ => "no figure, with no task to take one from.",
         };
         return $"{char.ToUpperInvariant(name[0])}{name[1..]} step: {said}";
