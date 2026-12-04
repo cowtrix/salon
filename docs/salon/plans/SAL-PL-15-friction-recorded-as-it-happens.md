@@ -1,4 +1,4 @@
-# SAL-PL-15: friction recorded as it happens
+# Friction recorded as it happens
 
 What gets in the way of salon's tasks is recorded by salon and by its agents, and no longer only when the person notices. Salon counts what a task's log shows, an agent may say what the log cannot show, and both can be read in the task's summary, the plan's summary, a list across tasks, the page and by the repository's Desk.
 
