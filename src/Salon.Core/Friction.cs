@@ -93,6 +93,19 @@ public static class Friction
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
+    /// <summary>What a summary puts above the reports of <see cref="SaidEntry"/>, apart from what salon counted.</summary>
+    public const string SaidOpening = "Said by agents, in their own words:";
+
+    /// <summary>
+    /// The lines of a Markdown list entry for what an agent said: where it is from, then its text whole, each line of
+    /// it quoted so that none can pass for one of salon's.
+    /// </summary>
+    /// <param name="task">The task's name, where the list holds the reports of more than one.</param>
+    public static IEnumerable<string> SaidEntry(FrictionItem item, string? task = null) =>
+        item.Quote!.ReplaceLineEndings("\n").Split('\n')
+            .Select(line => line.Length == 0 ? "  >" : $"  > {line}")
+            .Prepend($"- {(task is null ? "" : $"{task} ")}{item.StepId} attempt {item.Attempt}:");
+
     /// <summary>The items of a log, in the order of the events that made each one so.</summary>
     public static IReadOnlyList<FrictionItem> Of(IReadOnlyList<TaskEvent> log, Workflow workflow)
     {

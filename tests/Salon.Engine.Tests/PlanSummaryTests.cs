@@ -51,6 +51,63 @@ public class PlanSummaryTests
             FrictionOf(summary));
     }
 
+    private static FrictionItem Said(string step, int attempt, string text) => Item(FrictionKind.Said) with { StepId = step, Attempt = attempt, Quote = text };
+
+    [Fact]
+    public void A_summary_quotes_what_each_tasks_agents_said_after_the_counts_in_the_order_of_the_tasks()
+    {
+        var events = Dispatched(
+            new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] },
+            new TaskDispatched { TaskId = "two", Address = "TST-TK-2", Steps = ["b"] },
+            new TaskDispatched { TaskId = "three", Address = "TST-TK-3", Steps = ["c"] });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>>
+        {
+            ["three"] = [Said("implement", 2, "Third.")],
+            ["one"] = [Said("implement", 1, "First."), Item(FrictionKind.Refused), Said("review", 1, "Second.")],
+            ["two"] = [Item(FrictionKind.Waited)],
+        };
+
+        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
+
+        Assert.Equal(
+            "## Friction\n\nBy task, as each task's log shows it:\n\n"
+            + "- TST-TK-1: refused 1, said 2.\n"
+            + "- TST-TK-2: waited 1.\n"
+            + "- TST-TK-3: said 1.\n"
+            + "\nSaid by agents, in their own words:\n\n"
+            + "- TST-TK-1 implement attempt 1:\n  > First.\n"
+            + "- TST-TK-1 review attempt 1:\n  > Second.\n"
+            + "- TST-TK-3 implement attempt 2:\n  > Third.\n",
+            FrictionOf(summary));
+    }
+
+    [Fact]
+    public void No_line_of_what_an_agent_said_leaves_its_quotation()
+    {
+        var events = Dispatched(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>>
+        {
+            ["one"] = [Said("implement", 1, "It said \"no\".\r\n\r\n## Budget\n- TST-TK-9: none.\r```\x2028> deeper")],
+        };
+
+        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
+
+        Assert.EndsWith(
+            "- TST-TK-1 implement attempt 1:\n  > It said \"no\".\n  >\n  > ## Budget\n  > - TST-TK-9: none.\n  > ```\n  > > deeper\n",
+            summary);
+    }
+
+    [Fact]
+    public void A_plan_whose_tasks_agents_said_nothing_quotes_nothing()
+    {
+        var events = Dispatched(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
+        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>> { ["one"] = [Item(FrictionKind.Stopped)] };
+
+        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
+
+        Assert.DoesNotContain("Said by agents", summary);
+    }
+
     [Theory]
     [InlineData(true, false, "## Friction\n\nNone the plan's log has.\n")]
     [InlineData(true, true, "## Friction\n\nBy task, as each task's log shows it:\n\n- TST-TK-1: stopped 1.\n")]

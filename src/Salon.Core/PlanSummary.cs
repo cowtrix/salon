@@ -110,6 +110,19 @@ public static class PlanSummary
             }
         }
 
+        var said = tasks.SelectMany(task => friction.GetValueOrDefault(task.TaskId, [])
+                .Where(item => item.Kind == FrictionKind.Said)
+                .SelectMany(item => Friction.SaidEntry(item, Name(task))))
+            .ToList();
+        if (said.Count > 0)
+        {
+            sb.Append($"\n{Friction.SaidOpening}\n\n");
+            foreach (var line in said)
+            {
+                sb.Append(line).Append('\n');
+            }
+        }
+
         return sb.ToString();
     }
 

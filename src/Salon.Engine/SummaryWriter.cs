@@ -179,13 +179,9 @@ public static class SummaryWriter
                 lines.Add("");
             }
 
-            lines.Add("Said by agents, in their own words:");
+            lines.Add(Friction.SaidOpening);
             lines.Add("");
-            foreach (var item in said)
-            {
-                lines.Add($"- {item.StepId} attempt {item.Attempt}:");
-                lines.AddRange(item.Quote!.ReplaceLineEndings("\n").Split('\n').Select(line => line.Length == 0 ? "  >" : $"  > {line}"));
-            }
+            lines.AddRange(said.SelectMany(item => Friction.SaidEntry(item)));
         }
 
         return lines.Count > 0 ? lines : ["None the log has."];
