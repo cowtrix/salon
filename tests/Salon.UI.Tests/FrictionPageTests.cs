@@ -5,6 +5,7 @@ using Salon.Mock;
 using Salon.UI.Components;
 using Salon.UI.Layout;
 using Salon.UI.Pages;
+using TaskFriction = Salon.UI.Components.TaskFriction;
 
 namespace Salon.UI.Tests;
 
