@@ -165,16 +165,21 @@ leave salon as it is.
   driver records no `RightsGranted` for the step. A scene of `Salon.Mock` has a step that
   holds a right. The agent looks at the "Rights" line of that step with `look`, and mends
   what looks wrong in `src/Salon.UI`.
-- [ ] [[g]] {after e, SAL-PL-14e, SAL-PL-15f; large} **Stop at the provider's limit.**
-  The Claude Code adapter in `src/Salon.Providers.ClaudeCode` recognises the provider's
-  usage-limit ending, such as "You've hit your 5-hour limit · resets 5:50am", and reports a
-  limit with the reset time where the time can be read. Core holds no text of any provider.
-  A task so stopped is not escalated, uses no loop count, is shown as waiting for the
-  provider's limit, and `salon resume` runs the step again. An owner's or Desk's turn that
-  ends so keeps what the turn was to be told, and no further turn starts before the reset
-  time, where one is known. `design.md` says so. Tests use recorded output of the provider,
-  or output shaped on the message above where no recording can be found, and the task says
-  which.
+- [ ] [[g]] {after e, f, SAL-PL-14e, SAL-PL-15f; large} **Stop at the provider's limit.**
+  `ClaudeStream.cs` in `src/Salon.Providers.ClaudeCode` recognises the provider's
+  usage-limit ending, such as "You've hit your 5-hour limit · resets 5:50am".
+  `AgentFinished` in `IAgentProvider.cs` of `src/Salon.Providers.Abstractions` carries the
+  limit, with the reset time where it can be read, and `FakeProvider.cs` can script it.
+  Core holds no text of any provider. A task so stopped is not escalated, uses no loop
+  count, and `salon resume` runs the step again (`Events.cs`, `TaskState.cs`, `Planner.cs`
+  and `TaskView.cs` in `src/Salon.Core`; `Driver.cs` in `src/Salon.Engine`). An owner's or
+  Desk's turn that ends so keeps what the turn was to be told, and no further turn starts
+  before the reset time, where one is known (`Conversation.cs`; `ConversationHost.cs`,
+  `OwnerNews.cs`, `OwnerRoom.cs` and `DeskRoom.cs`). The page shows the task as waiting for
+  the provider's limit (`Format.cs` and `InterveneCommands.razor` in `src/Salon.UI`, and a
+  scene in `src/Salon.Mock` to `look` at). `design.md` says so. Tests use recorded output
+  of the provider, or output shaped on the message above where no recording can be found,
+  and the task says which.
 - [ ] [[h]] {human} **Settle the open points.**
   The person answers each point under "Open".
 - [ ] [[j]] {after g, h, SAL-PL-14d, SAL-PL-16e} **Handle writes out of scope.**
@@ -188,9 +193,13 @@ leave salon as it is.
   says the same. Tests cover any line or refusal that salon adds.
 - [ ] [[m]] {after k, h} **Resume after the limit resets.**
   The server resumes a task stopped at the provider's limit once the known reset time has
-  passed, as chosen for the usage limit point under "Open". A task with no known reset time
-  waits for the person. A task that stops again waits for the new time. `design.md` says
-  so, and tests use a made clock.
+  passed, as chosen for the usage limit point under "Open". A reader in `src/Salon.Engine`,
+  beside `RetryWaits.cs`, says from the tasks' logs which are due. `PlanRunner.cs` in
+  `src/Salon.Host` asks for each through `IPlanCommands.ResumeTaskAsync`, which already
+  starts `salon resume` in a process of its own. The host starts nothing itself. A task
+  with no known reset time waits for the person. A task that stops again waits for the new
+  time. `design.md` says so. Tests in `Salon.Engine.Tests` and `Salon.Host.Tests` use a
+  made clock.
 - [ ] [[n]] {after m, h} **Commands outlive the shell.**
   `Program.cs` and `TaskLauncher.cs` in `src/Salon.Cli` do what the person chose for the
   detached commands point under "Open". The usage text and `design.md` say which commands
