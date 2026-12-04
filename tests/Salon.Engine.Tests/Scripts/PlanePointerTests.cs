@@ -24,12 +24,6 @@ public sealed class PlanePointerTests(ScriptFixture scripts)
 
     private static async Task<bool> PointedAsync(BrowserTab tab) => await tab.TextAsync("element.classList.contains('pointed')") == "true";
 
-    private static string Kept(double x, double y, double zoom) =>
-        FormattableString.Invariant($$"""sessionStorage.setItem('trial-view', JSON.stringify({ x: {{x}}, y: {{y}}, zoom: {{zoom}} }));""");
-
-    /// <summary>What is in view after zooming from 300, 200 at 1 about the spot, 155, 105 from the plane's corner.</summary>
-    private static void AssertZoomedAboutTheSpot(ToldView told, double zoom) => AssertView(told, 455 - 155 / zoom, 305 - 105 / zoom, zoom);
-
     [Theory]
     [InlineData(-200)]
     [InlineData(200)]

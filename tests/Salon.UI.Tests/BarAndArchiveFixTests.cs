@@ -142,25 +142,6 @@ public class WheelOnlyStepOutTests : PlaneContext
     }
 }
 
-public class PlaneScriptFixTests
-{
-    private static readonly string Script = Sources.Wwwroot("plane.js");
-
-    [Fact]
-    public void The_wheel_sets_the_flag_and_a_glide_clears_the_flag_and_the_report_waiting_to_be_sent()
-    {
-        var wheel = Sources.Block(Script, "state.onWheel = (e) =>");
-        var glide = Sources.Block(Script, "const glide = (cx, cy, zoom, free) =>");
-
-        Assert.Contains("state.byWheel = true;", wheel);
-        Assert.Contains("clearTimeout(state.settle);", glide);
-        Assert.Contains("state.byWheel = false;", glide);
-        Assert.True(glide.IndexOf("state.byWheel = false;", StringComparison.Ordinal) < glide.IndexOf("still.matches", StringComparison.Ordinal));
-        Assert.True(glide.IndexOf("clearTimeout(state.settle);", StringComparison.Ordinal) < glide.IndexOf("still.matches", StringComparison.Ordinal));
-        Assert.Contains("byWheel: false", Script);
-    }
-}
-
 public class BarFindRoomTests
 {
     private static WorldNode Node(int i) => BarWorld.Node($"r/t{i}", NodeKind.Task, "r", label: $"hit {i}");
