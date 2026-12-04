@@ -139,11 +139,21 @@ public class PlanWorkflowTests
         Assert.Contains("`- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`", planner.Role, StringComparison.Ordinal);
         Assert.Contains("\"Decided\"", planner.Role, StringComparison.Ordinal);
         Assert.Contains("\"Open\"", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("Do not change `docs/salon/design.md`", planner.Role, StringComparison.Ordinal);
         Assert.Contains("may change as much of the behaviour as the request needs", planner.Role, StringComparison.Ordinal);
         Assert.Contains("Do not fail it for departing from what the code or the design says now", reviewer.Role, StringComparison.Ordinal);
         Assert.Contains("Each step can be checked", reviewer.Role, StringComparison.Ordinal);
         Assert.Contains("recorded under \"Decided\"", reviewer.Role, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_planner_is_told_to_keep_a_describing_document_in_the_territory_and_the_reviewer_to_fail_a_plan_that_does_not()
+    {
+        var planner = StepLibrary.Find("plan")!.Role;
+        var reviewer = StepLibrary.Find("review-plan")!.Role;
+
+        Assert.Contains("Where a plan changes behaviour that a document describes, such as `docs/salon/design.md`, name each such document in the plan's `Territory:` line, and say in each step that changes the behaviour that it updates the document. The text then changes with the behaviour and is reviewed with it. Do not update those documents in this task: the steps do.", planner, StringComparison.Ordinal);
+        Assert.DoesNotContain("brought in line once the plan is carried out", planner, StringComparison.Ordinal);
+        Assert.Contains("A describing document that the plan's `Territory:` line leaves out is a finding, and so is a step not ticked that changes the behaviour and does not say that it updates the document.", reviewer, StringComparison.Ordinal);
     }
 
     [Fact]

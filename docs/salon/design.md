@@ -507,6 +507,17 @@ be capable of rendering mcp-driven widgets like threads and choices."
   or the request said, the author's own choices apart, and the reviewer fails an author's
   choice under "Decided" and a choice of the person's not put to them (P10). Then the gate. Its two steps are named
   only by it: an assembled workflow may not.
+- Changed 2026-12-05, SAL-TK-211: a plan keeps the documents that describe what it changes.
+  Where a plan changes described behaviour, its territory names the describing documents,
+  such as this one, and each step that changes the behaviour says that it updates them. The
+  planning task does not update them itself. The human chose this on 2026-12-04, of the
+  points SAL-PL-18 put to them: "I think the planners choices here are reasonable". The
+  text then changes with the behaviour, is reviewed with it, and no later step has to find
+  out what changed. Steps that update the same document come one after another, as for any
+  file. The planner is told so, and the reviewer fails a plan whose territory leaves such a
+  document out, or with a step not ticked that does not say it updates it. Neither
+  `salon plan check` nor an approval asks it, since which documents describe a change is a
+  judgement, and a plan already approved is not held to it.
 - A Desk that has the `plan` workflow is told (`Texts/plan-first.md`, P7) to propose a
   `plan` task first for work that touches many files or more than one concept or is not
   yet decided, and to say why; to plan where the user asks and not where they say no plan

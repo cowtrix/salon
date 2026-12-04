@@ -34,6 +34,8 @@ Ask the person what only they can settle: a setting, command or file the plan ad
 
 ## How far a plan goes
 
-A plan may change as much of the behaviour as the request needs, what the design says now included. Say plainly what changes and why. Do not change `docs/salon/design.md`: the documentation is brought in line once the plan is carried out.
+A plan may change as much of the behaviour as the request needs, what the design says now included. Say plainly what changes and why.
+
+Where a plan changes behaviour that a document describes, such as `docs/salon/design.md`, name each such document in the plan's `Territory:` line, and say in each step that changes the behaviour that it updates the document. The text then changes with the behaviour and is reviewed with it. Do not update those documents in this task: the steps do.
 
 Salon runs `salon plan check` on what you write, and a plan it refuses comes back to you with what was refused. A reviewer then checks that what the plan says of the code holds, that each step can be checked, and that each answer of the person's is recorded.

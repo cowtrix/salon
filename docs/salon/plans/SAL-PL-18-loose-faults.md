@@ -196,7 +196,7 @@ found to mend any of the thirteen faults. A fault that is partly mended says so.
   violation point under "Decided". Where files are put back, the log names each file, the
   author and the reviewer are told, and the checks run on what is kept. `design.md` says
   what happens. Driver tests cover a file outside the territory and a protected path.
-- [ ] [[k]] {after j, h; small} **Keep the design in a territory.**
+- [x] [[k]] {after j, h; by SAL-TK-211; small} **Keep the design in a territory.**
   The texts `plan.md` and `review-plan.md` in `src/Salon.Core/Texts`, and any check at
   approval, do what the person chose for the `design.md` point under "Decided". `design.md`
   says the same. Tests cover any line or refusal that salon adds.
