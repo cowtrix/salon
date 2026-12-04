@@ -1897,7 +1897,7 @@ public sealed class Driver
                     Attempt = action.Attempt,
                     Succeeded = false,
                     StoppedAtTime = ranOut,
-                    Result = "files left behind by tool calls: "+ string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
+                    Result = "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
                         + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.",
                 });
                 return;
@@ -1914,7 +1914,7 @@ public sealed class Driver
                     Attempt = action.Attempt,
                     Succeeded = false,
                     StoppedAtTime = ranOut,
-                    Result = $"scope violation:{PlanDocumentChange.Explain(outside, document)}",
+                    Result = $"scope violation: {PlanDocumentChange.Explain(outside, document)}",
                 });
                 return;
             }
@@ -1933,10 +1933,10 @@ public sealed class Driver
             }
             else if (succeeded)
             {
-                commit = Repo.CommitAll(worktree,$"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
+                commit = Repo.CommitAll(worktree, $"{Engine.Git.CommitPrefix}{step.Id} (attempt {action.Attempt})\n\nTask {taskId}");
                 if (commit is not null)
                 {
-                    Advance(Repo,State.TaskBranch!, commit, head);
+                    Advance(Repo, State.TaskBranch!, commit, head);
                     Check(DriverPoint.AfterCommit, action);
                 }
                 else if (!asking && step is { Kind: StepKind.Author, WriteScope.Count: > 0 } && State.Head == State.BaseCommit)

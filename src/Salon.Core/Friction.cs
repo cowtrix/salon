@@ -408,7 +408,7 @@ public static class Friction
             };
             yield return reading.Item(FrictionKind.Stopped, e, step, attempt, what, item => item with { Quote = quote });
 
-            var acted = reading.Log.Skip(i + 1).FirstOrDefault(later => later is Retried or BudgetRaised or GivenUp);
+            var acted = reading.Log.Skip(i + 1).FirstOrDefault(later => later is Retried or WaitSet or BudgetRaised or GivenUp);
             TimeSpan? stood = acted is null ? null : acted.At - e.At;
             yield return reading.Item(FrictionKind.Waited, e, step, attempt,
                 stood is { } time ? $"the {name} stood {Spoken(time)} until it was acted on" : $"the {name} has not been acted on",

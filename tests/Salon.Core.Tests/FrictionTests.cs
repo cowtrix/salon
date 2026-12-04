@@ -199,12 +199,22 @@ public class FrictionTests
     {
         TaskEvent stop = budget ? new BudgetExceeded { Used = 2, Budget = 1 } : new Escalated { StepId = "implement", Reason = "why" };
 
-        var acted = Of(stop, new WaitSet { Address = "X" }, new BudgetRaised { Tokens = 1 });
+        TaskEvent action = budget ? new BudgetRaised { Tokens = 1 } : new Retried { StepId = "implement", From = "implement" };
+
+        var acted = Of(stop, new StartAdmitted(), action);
         var standing = Of(stop);
 
         Assert.Equal([FrictionKind.Stopped, FrictionKind.Waited], acted.Select(i => i.Kind));
         Assert.Equal(TimeSpan.FromMinutes(2), acted[1].Waited);
         Assert.Null(standing[1].Waited);
+    }
+
+    [Fact]
+    public void An_escalation_is_acted_on_once_a_retry_is_set_to_wait_for_another_task()
+    {
+        var items = Of(new Escalated { StepId = "implement", Reason = "why" }, new WaitSet { Address = "X" }, new Retried { StepId = "implement", From = "implement" });
+
+        Assert.Equal(TimeSpan.FromMinutes(1), items.Single(i => i.Kind == FrictionKind.Waited).Waited);
     }
 
     [Fact]
