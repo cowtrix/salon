@@ -140,6 +140,9 @@ public sealed record TaskState
     /// <summary>Per step, the fetches it has made over all its attempts. A refused call is none.</summary>
     public ImmutableDictionary<string, int> Fetches { get; init; } = ImmutableDictionary<string, int>.Empty;
 
+    /// <summary>Per step and attempt, the reports of friction it has left. A refused call is none.</summary>
+    public ImmutableDictionary<(string StepId, int Attempt), int> FrictionReports { get; init; } = ImmutableDictionary<(string StepId, int Attempt), int>.Empty;
+
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
 
@@ -264,6 +267,7 @@ public sealed record TaskState
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
+            FrictionReported x => this with { FrictionReports = FrictionReports.SetItem((x.StepId, x.Attempt), FrictionReports.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             UsageReported x => Counting(x),
             StepFinished x => this with
             {

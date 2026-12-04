@@ -14,6 +14,9 @@ public enum FrictionKind
     Waited,
     Stopped,
     ReviewFinding,
+
+    /// <summary>What a step's agent said got in its way. Salon counted nothing here.</summary>
+    Said,
 }
 
 /// <summary>One thing that got in a task's way, as its log shows it.</summary>
@@ -86,6 +89,7 @@ public static class Friction
         FrictionKind.Waited => "waited",
         FrictionKind.Stopped => "stopped",
         FrictionKind.ReviewFinding => "review finding",
+        FrictionKind.Said => "said",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
@@ -105,6 +109,7 @@ public static class Friction
             .Concat(StoppedAtTime(reading))
             .Concat(OutsideScope(reading))
             .Concat(ReviewFindings(reading))
+            .Concat(Reports(reading))
             .OrderBy(found => found.Seq)
             .Select(found => found.Item)
             .ToList();
@@ -443,6 +448,11 @@ public static class Friction
             .Where(f => f.Succeeded && f.Result.Trim() is not ("" or "pass") && reading.Workflow.FindStep(f.StepId) is { Kind: StepKind.Verify })
             .Select(f => reading.Item(FrictionKind.ReviewFinding, f, f.StepId, f.Attempt, "passed with findings",
                 item => item with { Quote = f.Result }));
+
+    private static IEnumerable<Found> Reports(Reading reading) =>
+        reading.Log.OfType<FrictionReported>()
+            .Select(r => reading.Item(FrictionKind.Said, r, r.StepId, r.Attempt, "its agent reported",
+                item => item with { Quote = r.Text }));
 
     private static string Times(int count) => count == 1 ? "once" : $"{count.ToString(CultureInfo.InvariantCulture)} times";
 

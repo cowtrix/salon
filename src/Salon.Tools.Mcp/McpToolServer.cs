@@ -179,6 +179,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, DescribeChange.Tool, [text], cancellationToken);
 
+    [McpServerTool(Name = ReportFriction.Tool)]
+    [Description("Says what got in your way that is not part of your task: what it was, what it cost and what would have spared it. At most 600 characters, and at most 2 reports an attempt. Only a step whose instructions name this tool may call it.")]
+    public static Task<string> Friction(
+        IHttpContextAccessor accessor,
+        [Description("What it was, what it cost and what would have spared it.")] string text,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, ReportFriction.Tool, [text], cancellationToken);
+
     [McpServerTool(Name = PlanNotes.Tool)]
     [Description("Leaves the note for the agent that will own a plan once it is approved: what it needs and the plan does not hold. Each call replaces the note whole. Only a step that may write a plan may call it, and only for a plan whose document it has written.")]
     public static Task<string> PlanNote(

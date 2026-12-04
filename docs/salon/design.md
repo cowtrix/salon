@@ -1053,8 +1053,14 @@ written by the driver when the human decides.
 ### Friction in the summary
 
 Salon writes `## Friction` in every task summary: what got in the task's way, as its log shows
-it. The items are worked out from the log and the workflow by code in `Salon.Core`, not written
-by an agent. Where there are none, the section says "None the log has."
+it. The items are worked out from the log and the workflow by code in `Salon.Core`; what an agent
+said is the one thing not counted. Where there are none, the section says "None the log has."
+
+Every authoring and reviewing step has the tool `report_friction`, for what its log cannot show:
+at most 600 characters, and 2 reports an attempt. Its prompt says that most steps have nothing to
+report, and nothing fails or is sent back for not calling it. What agents said stands apart, after
+what salon counted, each report quoted whole with its step and attempt. Plan owners' turns and the
+Desk's turns do not have the tool.
 
 Each item is one line: its kind, the step and attempt where it has them, and what happened in
 salon's words. Items come in the order of the events that made each one so. Free text from the
@@ -1073,6 +1079,7 @@ characters.
 | `waited` | The task's waits to start and for the machine's resources, as one item, where they come to 5 minutes or more in all. Also each escalation and budget stop, with how long it stood until it was retried, set to wait for another task, given more budget or given up, or that it has not been acted on. |
 | `stopped` | An escalation, a budget stop, a step or a check stopped at its time, and a write outside the write scope. |
 | `review finding` | What a review that passed said beyond its verdict, quoted. |
+| `said` | Not counted: what a step's agent reported with `report_friction`, quoted whole. |
 
 The thresholds (3 repeats, 4 attempts, 5 minutes) are constants in code, with no setting.
 Tokens are weighted as elsewhere in the summary, and left out where the weights cannot be read.
@@ -1764,8 +1771,8 @@ Salon writes `## Friction` in every task summary. It counts what the task's log 
 its way: calls refused, broken off or repeated; steps that went round, and attempts that changed
 nothing new; checks that failed and then passed on unchanged work; long waits, and how long each
 escalation or budget stop stood; stops; and the findings of reviews that passed. Section 8 says
-what each takes to be counted. Where the log has nothing of the kind, the section says "None the
-log has." These are reviewed when a plan closes and turned into changes to this document or new
+what each takes to be counted. Apart from these it quotes what agents reported themselves. Where
+the log has nothing of the kind, the section says "None the log has." These are reviewed when a plan closes and turned into changes to this document or new
 plan steps.
 
 ### Observed: open questions arrive as a block, and are answered as threads

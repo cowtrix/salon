@@ -2081,7 +2081,8 @@ public sealed class Driver
                 asking: Questions.OfferedTo(step, workflow),
                 noMoreQuestions: Questions.NoMore(State, step, action.Attempt),
                 planDocument: PlanDocumentIn(worktree),
-                fetched: State.Fetches.GetValueOrDefault(step.Id));
+                fetched: State.Fetches.GetValueOrDefault(step.Id),
+                reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

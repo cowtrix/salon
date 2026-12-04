@@ -106,8 +106,7 @@ public static class SummaryWriter
             _ => "",
         });
 
-        var friction = Friction.Of(events, workflow).Select(item => $"- {FrictionText.Line(item, weights, config)}").ToList();
-        Section(sb, "Friction", friction.Count > 0 ? friction : ["None the log has."], line => line);
+        Section(sb, "Friction", FrictionLines(Friction.Of(events, workflow), weights, config), line => line);
 
         var files = events.OfType<FileChanged>().Select(f => f.Path).Distinct().Order(StringComparer.Ordinal).ToList();
         Section(sb, "Files reported changed", files, f => $"- `{f}`");
@@ -166,6 +165,30 @@ public static class SummaryWriter
         }
 
         return byModel;
+    }
+
+    /// <summary>What salon counted, a line an item, then apart from it what agents said, each quoted whole.</summary>
+    private static List<string> FrictionLines(IReadOnlyList<FrictionItem> items, SalonConfig? weights, SalonConfig? config)
+    {
+        var lines = items.Where(item => item.Kind != FrictionKind.Said).Select(item => $"- {FrictionText.Line(item, weights, config)}").ToList();
+        var said = items.Where(item => item.Kind == FrictionKind.Said).ToList();
+        if (said.Count > 0)
+        {
+            if (lines.Count > 0)
+            {
+                lines.Add("");
+            }
+
+            lines.Add("Said by agents, in their own words:");
+            lines.Add("");
+            foreach (var item in said)
+            {
+                lines.Add($"- {item.StepId} attempt {item.Attempt}:");
+                lines.AddRange(item.Quote!.ReplaceLineEndings("\n").Split('\n').Select(line => line.Length == 0 ? "  >" : $"  > {line}"));
+            }
+        }
+
+        return lines.Count > 0 ? lines : ["None the log has."];
     }
 
     private static string ByModelText(IReadOnlyDictionary<string, long> byModel) =>

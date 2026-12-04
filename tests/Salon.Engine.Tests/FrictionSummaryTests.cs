@@ -41,6 +41,45 @@ public class FrictionSummaryTests
             summary);
     }
 
+    [Fact]
+    public void What_agents_said_is_quoted_whole_apart_from_what_salon_counted()
+    {
+        var summary = Summary(null,
+            new FrictionReported { StepId = "implement", Attempt = 1, Text = "Slow.\n\n## Not a section" },
+            new ToolCallRefused { StepId = "implement", Attempt = 1, Tool = "test", Reason = "no" },
+            new FrictionReported { StepId = "review", Attempt = 2, Text = new string('a', 600) });
+
+        Assert.Contains(
+            "## Friction\n\n"
+            + "- refused: implement attempt 1: `test` refused once: \"no\"\n"
+            + "\nSaid by agents, in their own words:\n\n"
+            + "- implement attempt 1:\n  > Slow.\n  >\n  > ## Not a section\n"
+            + $"- review attempt 2:\n  > {new string('a', 600)}\n",
+            summary);
+    }
+
+    [Fact]
+    public void Where_agents_alone_reported_the_section_does_not_say_there_is_none()
+    {
+        var summary = Summary(null, new FrictionReported { StepId = "implement", Attempt = 1, Text = "Slow." });
+
+        Assert.Contains("## Friction\n\nSaid by agents, in their own words:\n\n- implement attempt 1:\n  > Slow.\n", summary);
+        Assert.DoesNotContain("None the log has.", summary);
+    }
+
+    [Fact]
+    public void A_report_is_read_from_a_log_and_listed_on_one_line_as_a_quotation()
+    {
+        var written = SalonJson.SerializeEvent(new FrictionReported { StepId = "review", Attempt = 1, Text = "One\ntwo" });
+        var read = SalonJson.ParseEvent(written);
+
+        var item = Assert.Single(Friction.Of(Log(read), Templates.Load("reviewed")));
+
+        Assert.Contains("\"frictionReported\"", written);
+        Assert.Equal((FrictionKind.Said, "review", 1, "One\ntwo"), (item.Kind, item.StepId, item.Attempt!.Value, item.Quote));
+        Assert.Equal("said: review attempt 1: its agent reported: \"One two\"", FrictionText.Line(item, null, null));
+    }
+
     [Theory]
     [InlineData(true, "; failed tests: `Space.Tests.Breaks`")]
     [InlineData(false, "")]

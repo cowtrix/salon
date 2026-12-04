@@ -279,7 +279,12 @@ public static class PromptBuilder
                     : Texts.Fill("no-more-questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = rounds })).Append('\n');
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or DescribeChange.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
+            if (tools.Contains(ReportFriction.Tool))
+            {
+                sb.Append("\n## What got in your way\n\n").Append(Texts.Template("report-friction")).Append('\n');
+            }
+
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or DescribeChange.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose or ReportFriction.Tool))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))

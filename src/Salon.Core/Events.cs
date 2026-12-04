@@ -16,6 +16,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
 [JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
+[JsonDerivedType(typeof(FrictionReported), "frictionReported")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
@@ -206,6 +207,16 @@ public sealed record ChangeDescribed : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
+    public required string Text { get; init; }
+}
+
+/// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>
+public sealed record FrictionReported : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>The agent's own words, to be shown only as a quotation.</summary>
     public required string Text { get; init; }
 }
 
