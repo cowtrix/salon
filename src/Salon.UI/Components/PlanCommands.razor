@@ -52,7 +52,7 @@
             <input type="text" aria-label="Note on the step" placeholder="Note, if any" @bind="_doneNote" />
             @foreach (var mine in yours)
             {
-                <button type="button" disabled="@busy" @onclick="() => MarkDoneAsync(repository, address, mine.Letter)">@(mine.Letter == Step ? "Mark done" : $"Mark {mine.Letter} done")</button>
+                <button type="button" disabled="@busy" @onclick="() => MarkDoneAsync(repository, address, mine.Letter)">@(mine.Letter == Step ? "Complete step" : $"Complete {mine.Letter}")</button>
             }
         </div>
     }

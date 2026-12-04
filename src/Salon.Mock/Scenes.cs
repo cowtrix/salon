@@ -153,7 +153,7 @@ public static class Scenes
                 new PlanStepView { Letter = "b", Text = "**Look at the page.** The person looks at the page as it landed.", State = PlanStepState.Waiting, After = ["a"] });
             world.LeftToYou("b");
         }),
-        (new("merge-held","one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
+        (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),

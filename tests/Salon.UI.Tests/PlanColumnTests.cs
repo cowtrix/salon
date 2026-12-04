@@ -60,7 +60,7 @@ public class PlanColumnTests : PlaneContext
 
         await cut.InvokeAsync(() => Session.Select(step));
         cut.Render();
-        Press(cut, ".plan-done", "Mark done");
+        Press(cut, ".plan-done", "Complete step");
 
         Answers(cut, $"Answered: done {First}b ''");
     }
