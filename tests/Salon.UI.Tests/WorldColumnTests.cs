@@ -718,9 +718,10 @@ public class WorldColumnTests : PlaneContext
     [Fact]
     public void The_full_width_page_of_a_task_with_no_agent_to_talk_to_has_no_conversation()
     {
-        Open("quiet-task");
+        Open("review-loop");
         WithCommands();
         var task = Find(n => n.Kind == NodeKind.Task);
+        Assert.DoesNotContain(World.World.Nodes, n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true });
 
         var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository!).Add(x => x.TaskId, task.TaskId!));
 

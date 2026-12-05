@@ -6,6 +6,7 @@
 @inject WorldSession Session
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
+@inject SentMoves Sent
 
 @* One input for the whole page: a line that begins with a stroke is a command, any other a message to the listener. *@
 @{
@@ -20,6 +21,10 @@
     var answering = !line.IsCommand && conversation is { Answering: true };
     var placeholder = answering ? $"{name} is answering" : listener is null ? "/ for commands" : "Message, or / for commands";
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
+    // What salon said of the last message to this listener, though it was answered while another was shown.
+    var told = line.IsCommand || listener is null ? null : Sent.On(SentMoves.MessageTo(listener.Id));
+    var said = _said ?? (told?.Answer?.Message is { Length: > 0 } words ? words : null);
+    var failed = _said is null ? told is { AsSent: false } : _failed;
 }
 
 @* The panel is opened and closed by the script; the server only knows whether it is pinned. The box is in the panel; the header holds a stand-in that opens it. *@
@@ -120,9 +125,9 @@
         <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Docked="true" Writes="false" />
     }
 
-    @if (_said is not null)
+    @if (said is not null)
     {
-        <p class="bar-said @(_failed ? "failed" : "")" role="status">@_said</p>
+        <p class="bar-said @(failed ? "failed" : "")" role="status">@said</p>
     }
 </div>
 </div>
@@ -149,6 +154,7 @@
     protected override void OnInitialized()
     {
         Session.Changed += OnChanged;
+        Sent.Changed += OnChanged;
         Session.TalkAsked += OnTalkAsked;
         Tasks.Changed += OnChanged;
         _feed = Services.GetService(typeof(IWorldFeed)) as IWorldFeed;
@@ -179,6 +185,7 @@
     {
         _disposed = true;
         Session.Changed -= OnChanged;
+        Sent.Changed -= OnChanged;
         Session.TalkAsked -= OnTalkAsked;
         Tasks.Changed -= OnChanged;
         if (_feed is not null)
@@ -253,18 +260,35 @@
     private async Task SubmitAsync()
     {
         var line = Bar.Parse(_text);
-        if (_busy || (line is { IsCommand: false, Argument.Length: 0 }))
+        if (line is { IsCommand: false, Argument.Length: 0 })
+        {
+            return;
+        }
+
+        // A message on its way holds back only another to the same listener.
+        if (!line.IsCommand)
+        {
+            if (_named is { } to && Sent.Waits(SentMoves.MessageTo(to)))
+            {
+                return;
+            }
+
+            Answered(await SayAsync(line.Argument));
+            return;
+        }
+
+        if (_busy)
         {
             return;
         }
 
         _busy = true;
-        var sent = _text;
+        var typed = _text;
         try
         {
-            var outcome = line.IsCommand ? await RunAsync(line) : await SayAsync(line.Argument);
-            (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
-            if (outcome.Done && _text == sent)
+            var outcome = await RunAsync(line);
+            Answered(outcome);
+            if (outcome.Done && _text == typed)
             {
                 _text = "";
             }
@@ -274,6 +298,9 @@
             _busy = false;
         }
     }
+
+    private void Answered(CommandOutcome outcome) =>
+        (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
 
     private async Task<CommandOutcome> SayAsync(string text)
     {
@@ -297,7 +324,21 @@
             return new CommandOutcome(false, "Read-only server.");
         }
 
-        return await commands.SendAsync(listener.Id, text);
+        // Held with the messages sent from a conversation, so that it is listed there at once and the box is free.
+        var typed = _text;
+        _text = "";
+        var outcome = await Sent.SayAsync(commands, listener.Id, text, _feed?.Conversation(listener.Id));
+        if (outcome is { Done: true })
+        {
+            return new CommandOutcome(true, "");
+        }
+
+        if (_text.Length == 0 && Session.Listener?.Id == listener.Id)
+        {
+            _text = typed;
+        }
+
+        return new CommandOutcome(false, "");
     }
 
     private async Task<CommandOutcome> RunAsync(BarLine line)

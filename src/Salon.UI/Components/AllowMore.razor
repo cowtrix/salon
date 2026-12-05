@@ -1,17 +1,26 @@
+@inherits SendingComponent
+
 @* Allows a repository more than its limit for the period now. *@
+@{
+    var move = Sent.On(Key);
+    var busy = move is { Waiting: true };
+}
 <span class="commands allow-more">
-    <input type="number" min="1" step="100000" aria-label="@($"Tokens to allow {Repository} beyond its limit")" placeholder="Tokens" @bind="_tokens" />
-    <button type="button" disabled="@(_busy || _tokens is not > 0)" data-tip="For this period only" @onclick="AllowAsync">Allow more</button>
+    <input type="number" min="1" step="100000" aria-label="@($"Tokens to allow {Repository} beyond its limit")" placeholder="Tokens" disabled="@busy" @bind="_tokens" />
+    <button type="button" disabled="@(busy || _tokens is not > 0)" data-tip="For this period only" @onclick="AllowAsync">Allow more</button>
+    @if (busy)
+    {
+        <SentMark />
+    }
 </span>
-@if (_message is not null)
+@if (move?.Refusal is { } refusal)
 {
-    <div class="banner failed" role="alert">@_message</div>
+    <div class="banner failed" role="alert">@refusal</div>
 }
 
 @code {
     private long? _tokens;
-    private bool _busy;
-    private string? _message;
+    private SentMove? _restored;
 
     [Parameter, EditorRequired]
     public ISpendingCommands Commands { get; set; } = default!;
@@ -19,25 +28,41 @@
     [Parameter, EditorRequired]
     public string Repository { get; set; } = "";
 
-    private async Task AllowAsync()
+    private string Key => $"allow {Repository}";
+
+    protected override void OnParametersSet() => Restore();
+
+    protected override void OnMoveChanged() => Restore();
+
+    /// <summary>The number stands in the box until it is allowed.</summary>
+    private void Restore()
     {
-        if (_busy || _tokens is not > 0)
+        if (Sent.On(Key) is not { What: long tokens } move || ReferenceEquals(move, _restored))
         {
             return;
         }
 
-        _busy = true;
-        try
+        _restored = move;
+        if (move.Answer is { Done: true })
         {
-            _message = await Commands.AllowAsync(Repository, _tokens.Value);
-            if (_message is null)
-            {
-                _tokens = null;
-            }
+            _tokens = _tokens == tokens ? null : _tokens;
         }
-        finally
+        else
         {
-            _busy = false;
+            _tokens ??= tokens;
         }
+    }
+
+    private Task AllowAsync()
+    {
+        if (_tokens is not { } tokens || tokens <= 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var (commands, repository) = (Commands, Repository);
+        return Sent.SendAsync(Key, async () => await commands.AllowAsync(repository, tokens) is { } refused
+            ? new CommandOutcome(false, refused)
+            : new CommandOutcome(true, ""), tokens);
     }
 }

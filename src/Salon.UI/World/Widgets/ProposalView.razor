@@ -4,6 +4,7 @@
 @if (Item.Widget is ProposalWidget proposal)
 {
     var open = proposal.State == ProposalState.Open;
+    var sent = _busy || Move is { AsSent: true };
     <article class="widget proposal @proposal.State.ToString().ToLowerInvariant()" aria-label="Task proposed by @proposal.From: @proposal.Name">
         <header>
             <span class="tool">Proposed task</span>
@@ -128,10 +129,14 @@
         {
             <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
                 <label>Description
-                    <textarea rows="8" aria-label="Task description" data-tip="The agent's brief" @bind="_description" @bind:event="oninput" disabled="@_busy"></textarea>
+                    <textarea rows="8" aria-label="Task description" data-tip="The agent's brief" @bind="_description" @bind:event="oninput" disabled="@sent"></textarea>
                 </label>
-                <button type="submit" class="primary" data-tip="Start the task" disabled="@(_busy || string.IsNullOrWhiteSpace(_description))">Approve</button>
-                <button type="button" data-tip="Start nothing" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
+                <button type="submit" class="primary" data-tip="Start the task" disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
+                <button type="button" data-tip="Start nothing" disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
+                @if (sent)
+                {
+                    <SentMark />
+                }
             </form>
         }
         else
@@ -148,9 +153,9 @@
             }
         }
 
-        @if (_refusal is not null)
+        @if ((_refusal ?? Move?.Refusal) is { } refusal)
         {
-            <p class="banner failed" role="alert">@_refusal</p>
+            <p class="banner failed" role="alert">@refusal</p>
         }
     </article>
 }
@@ -176,12 +181,25 @@
     [Parameter]
     public EventCallback<bool> OnExpand { get; set; }
 
+    private SentMove? _restored;
+
+    /// <summary>The answer sent to this, where one is held; null where this is drawn with nothing that holds them.</summary>
+    [CascadingParameter]
+    public SentMove? Move { get; set; }
+
     /// <summary>The description is offered once for each proposal; what the user then types is theirs.</summary>
     protected override void OnParametersSet()
     {
         if (Item.Id != _for && Item.Widget is ProposalWidget proposal)
         {
             (_for, _description) = (Item.Id, proposal.Description);
+        }
+
+        // One that was sent changed and is not done stands as it was sent.
+        if (Move is { What: SentAnswer { Text: { } text } } move && move.Answer is not { Done: true } && !ReferenceEquals(move, _restored))
+        {
+            _restored = move;
+            _description = text;
         }
     }
 
@@ -219,12 +237,13 @@
 
     private async Task AnswerAsync(string option)
     {
-        if (_busy || Answer is null)
+        if (_busy || Move is { AsSent: true } || Answer is null)
         {
             return;
         }
 
         _busy = true;
+        _refusal = null;
         try
         {
             _refusal = await Answer(option, option == Widgets.Approve ? _description : null);

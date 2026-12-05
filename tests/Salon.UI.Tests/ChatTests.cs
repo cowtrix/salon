@@ -467,12 +467,15 @@ public class ChatTests : PlaneContext
 
         Assert.Equal(choose.Options.Select(o => $"Take the option {o.Label}"), take.Select(b => b.GetAttribute("aria-label")));
 
+        // A choice that was taken stands as sent until the conversation shows it, so each answer is given to a page of its own.
         take[1].Click();
+        Services.GetRequiredService<SentMoves>().Forget($"answer {Agent} w4");
         take = [.. Li(cut, "w4").QuerySelectorAll("button").Where(b => b.TextContent == "Choose")];
         take[2].Click();
 
         Assert.Equal([(Agent, "w4", "row-per-try", (string?)null), (Agent, "w4", "event-log", (string?)null)], commands.Answered);
 
+        Services.GetRequiredService<SentMoves>().Forget($"answer {Agent} w4");
         Li(cut, "w4").QuerySelector("details.something-else textarea")!.Input("None of these");
         Li(cut, "w4").QuerySelector("details.something-else form")!.Submit();
 

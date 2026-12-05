@@ -387,7 +387,27 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return new CommandOutcome(true, "");
     });
 
-    public Task<CommandOutcome> SendAsync(string nodeId, string text) => Do(() =>
+    /// <summary>How long, in the scene's own time, a message waits to be answered and listed; nothing where it is answered at once.</summary>
+    internal TimeSpan SendsAnswerAfter { get; set; }
+
+    /// <summary>Makes a command when the scene's time has run on by <paramref name="after"/>, and answers it then.</summary>
+    private Task<CommandOutcome> Later(TimeSpan after, Func<CommandOutcome> command)
+    {
+        if (after == TimeSpan.Zero)
+        {
+            return Do(command);
+        }
+
+        var answer = new TaskCompletionSource<CommandOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            At(_elapsed + after, () => answer.SetResult(command()));
+        }
+
+        return answer.Task;
+    }
+
+    public Task<CommandOutcome> SendAsync(string nodeId, string text) => Later(SendsAnswerAfter, () =>
     {
         if (!_talkable.Contains(nodeId) || World.Find(nodeId) is not { } node)
         {

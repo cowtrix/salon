@@ -218,7 +218,11 @@ public static class Scenes
     private static void QuietTask(MockWorld world)
     {
         world.AddRepository("demo");
-        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+        world.Play(task);
+        // The agent at work may be sent a message, which is answered late, so that the page can be seen holding it as sent.
+        world.MayTalkTo(world.StepNode(task, "implement"));
+        world.SendsAnswerAfter = TimeSpan.FromSeconds(8);
     }
 
     private static void HeldRights(MockWorld world)

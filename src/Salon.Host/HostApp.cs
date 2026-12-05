@@ -207,6 +207,7 @@ public static class HostApp
 
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddScoped<WorldSession>();
+        builder.Services.AddScoped<SentMoves>();
         builder.Services.AddScoped<TooltipService>();
         register(builder.Services);
         if (build is not null)
