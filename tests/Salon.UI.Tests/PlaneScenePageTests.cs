@@ -125,9 +125,9 @@ public class PlaneScenePageTests : PlaneContext
 
         var ins = cut.FindAll("path.spoke.out").ToList();
         var backs = cut.FindAll("path.spoke.back").ToList();
-        var joins = cut.FindAll("path.spoke.join");
+        var joins = cut.FindAll("path.join");
         Assert.Equal(layout.Joins.Select(j => j.Link), joins.Select(l => l.GetAttribute("data-of")));
-        Assert.Equal(ins.Count + backs.Count + joins.Count, cut.FindAll("path.spoke").Count);
+        Assert.Equal(ins.Count + backs.Count, cut.FindAll("path.spoke").Count);
         if (layout.FlowIn is not { } holder)
         {
             Assert.Empty(ins);
@@ -196,7 +196,7 @@ public class PlaneScenePageTests : PlaneContext
             Assert.True(picture.Holds(from.X, from.Y) && picture.Holds(to.X, to.Y), $"{what}: a join ends out of the picture");
         });
 
-        Assert.All(cut.FindAll("path.spoke:not(.join), path.link"), line =>
+        Assert.All(cut.FindAll("path.spoke, path.link"), line =>
         {
             var (from, to) = Ends(line);
             var lane = lanes.Contains(line.GetAttribute("d")!);

@@ -875,10 +875,11 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .spoke.small { stroke-opacity: 0.35; stroke-width: 1; }
 .spoke.opened { stroke: var(--accent); stroke-opacity: 0.7; }
 .spoke.out, .spoke.back { stroke-width: 2; stroke-opacity: 0.85; }
-.spoke.join { stroke-width: 2; stroke-opacity: 0.85; }
-.spoke.join.waiting { stroke-dasharray: 3 4; }
-.spoke.join.done { stroke: var(--passed); }
-.spoke.join.live { stroke: var(--running); stroke-width: 3; }
+
+.join { fill: none; pointer-events: none; stroke: var(--muted); stroke-opacity: 0.85; stroke-width: 2; vector-effect: non-scaling-stroke; transition: d 0.6s ease; }
+.join.waiting { stroke-dasharray: 3 4; }
+.join.done { stroke: var(--passed); }
+.join.live { stroke: var(--running); stroke-width: 3; }
 
 .rest { cursor: pointer; }
 .rest circle { fill: var(--soft); stroke: var(--muted); stroke-dasharray: 5 4; stroke-width: 2; }
@@ -905,6 +906,6 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .tooltip[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-    .mark, .spoke, .link { transition: none; }
+    .mark, .spoke, .join, .link { transition: none; }
     .mark.running > .body, .mark .held.running, .mark .progress.turning, .link.live.talksto, .link.live.handsoverto { animation: none; }
 }

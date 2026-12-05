@@ -64,7 +64,7 @@
                     {
                         if (world.FindLink(id) is { } link)
                         {
-                            <path @key="@((id, "join"))" class="spoke join @link.State.ToString().ToLowerInvariant()" data-of="@id" d="@path" style="d: path('@path')"
+                            <path @key="@((id, "join"))" class="join @link.State.ToString().ToLowerInvariant()" data-of="@id" d="@path" style="d: path('@path')"
                                   marker-end="url(#plane-arrow)" role="img" aria-label="@Session.SpokenName(link)" />
                         }
                     }
