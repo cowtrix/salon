@@ -53,7 +53,7 @@
                 <div class="machine-detail">
                     @if (machine.Claims.Count > 0)
                     {
-                        <h3 class="machine-heading">Holding</h3>
+                        <h3 class="machine-heading">Active</h3>
                         <ul class="machine-list machine-claims">
                             @foreach (var claim in machine.Claims)
                             {
@@ -63,6 +63,10 @@
                                         <span class="machine-since">since <time datetime="@claim.Since.ToString("o")">@claim.Since.ToLocalTime().ToString("HH:mm")</time></span>
                                     </div>
                                     @Rest(claim)
+                                    @if (claim.Command is { Length: > 0 } command)
+                                    {
+                                        <div class="machine-command" data-tip="@command">@command</div>
+                                    }
                                 </li>
                             }
                         </ul>

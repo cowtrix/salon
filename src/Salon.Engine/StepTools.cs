@@ -295,7 +295,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 _afterStarted?.Invoke();
                 if (queued)
                 {
-                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind));
+                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind), plan.CommandLine);
                     place = _places.Take(kind) ?? new WaitingPlace((cancel, moved) => _resources!.ClaimAsync(request, cancel, moved), _closing.Token);
                     place.TellOnce(at => _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = at.Place, Total = at.Total }));
                     using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
@@ -317,6 +317,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     var since = place.WaitingSince;
                     held = await place.Claim;
                     place = null;
+                    // A kept place was asked for by an earlier call, whose command line may have been another.
+                    held.Runs(plan.CommandLine);
                     if (since != 0)
                     {
                         _append(new ResourceGranted

@@ -82,6 +82,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     /// <summary>The scene has checks that claim the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
     internal bool ShowsMachine { get; set; }
 
+    /// <summary>The command line each held claim of the machine shows; null for none.</summary>
+    internal string? ClaimCommand { get; set; }
+
     private volatile MachineView _machine = MachineView.Empty;
 
     /// <summary>The machine's budget as the scene plays it.</summary>
@@ -707,11 +710,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
-        _machine = MachineOf(ShowsMachine ? tasks : [], codes);
+        _machine = MachineOf(ShowsMachine ? tasks : [], codes, ClaimCommand);
     }
 
     /// <summary>Whose checks hold the machine's budget and whose wait for it, read from the tasks as they are shown.</summary>
-    private static MachineView MachineOf(IEnumerable<TaskView> tasks, Dictionary<string, string> codes)
+    private static MachineView MachineOf(IEnumerable<TaskView> tasks, Dictionary<string, string> codes, string? command)
     {
         List<MachineEntry> held = [];
         List<MachineEntry> waiting = [];
@@ -723,7 +726,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
                 var attempt = step.Attempts[^1];
                 var queued = attempt.QueuedCheck;
                 (queued is null ? held : waiting).Add(new MachineEntry(task.TaskId, step.Step.Id, Scenes.ClaimMemoryMb, Scenes.ClaimCpus, queued?.Since ?? attempt.StartedAt, task.Repository, code, task.Name,
-                    queued is null ? Scenes.ClaimHoldsMb : null));
+                    queued is null ? Scenes.ClaimHoldsMb : null, queued is null ? command : null));
             }
         }
 

@@ -272,7 +272,11 @@ public static class Scenes
         world.Play(third, TimeSpan.FromSeconds(14));
     }
 
-    private static void HalfHeld(MockWorld world) => Holding(world, 1);
+    private static void HalfHeld(MockWorld world)
+    {
+        world.ClaimCommand = "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live\" --logger \"trx;LogFileName=results.trx\"";
+        Holding(world, 1);
+    }
 
     private static void FullyHeld(MockWorld world) => Holding(world, 2);
 

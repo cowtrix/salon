@@ -248,9 +248,9 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .machine-list { display: grid; gap: 0.35rem; list-style: none; margin: 0; padding: 0; }
 .machine-entry { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 0.78rem; min-width: 0; padding: 0.3rem 0.5rem; }
 .machine-line { align-items: baseline; display: flex; gap: 0.5rem; justify-content: space-between; min-width: 0; }
-.machine-task, .machine-name, .machine-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.machine-task, .machine-name, .machine-step, .machine-command { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .machine-task { font-weight: 600; }
-.machine-step { color: var(--muted); font-family: var(--mono); }
+.machine-step, .machine-command { color: var(--muted); font-family: var(--mono); }
 .machine-since, .machine-size, .machine-place { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
 .machine.thin { align-self: stretch; padding: 0; bottom: 0.6rem; }
 .machine.thin .machine-meters { gap: 0.3rem; }

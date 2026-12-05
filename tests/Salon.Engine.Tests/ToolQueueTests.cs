@@ -92,7 +92,7 @@ public class ToolQueueTests
         }
     }
 
-    private static (StepTools Tools, List<TaskEvent> Log) Tools(TestRepo repo, SalonConfig config, IResourceQueue? queue, TimeSpan? timeout = null, TimeSpan? callWait = null, TimeSpan? keptGrace = null)
+    private static (StepTools Tools, List<TaskEvent> Log) Tools(TestRepo repo, SalonConfig config, IResourceQueue? queue, TimeSpan? timeout = null, TimeSpan? callWait = null, TimeSpan? keptGrace = null, ICommandRunner? runner = null)
     {
         var log = new List<TaskEvent>();
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
@@ -114,6 +114,7 @@ public class ToolQueueTests
             true,
             queue,
             "task-1",
+            runner: runner,
             callWait: callWait,
             keptGrace: keptGrace);
         return (tools, log);
@@ -173,6 +174,7 @@ public class ToolQueueTests
         var request = Assert.Single(queue.Requests);
         Assert.Equal(("task-1", "implement"), (request.Task, request.Step));
         Assert.Equal(Small, request.Claim);
+        Assert.Equal("git --version", request.Command);
         var claim = Assert.Single(queue.Claims);
         Assert.Equal(1, claim.Disposed);
         Assert.NotNull(claim.Attached);
@@ -385,6 +387,54 @@ public class ToolQueueTests
         Assert.Equal(0, ran.ExitCode);
         Assert.Equal([calls[0]], log.OfType<ResourceQueued>().Select(q => q.Call!.Value));
         Assert.Equal(calls[1], Assert.Single(log.OfType<ResourceGranted>()).Call);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_queue_shows_the_command_that_runs_in_a_place_an_earlier_call_asked_for(bool grantedBetween)
+    {
+        using var repo = new TestRepo();
+        var folder = Path.Combine(Path.GetTempPath(), "salon-tq-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4), poll: TimeSpan.FromMilliseconds(20));
+            var config = DefaultConfig with
+            {
+                Tools = new ToolsConfig { Test = new ToolCommand { Command = "table-test", Selected = "table-test {selection}", Claims = Small } },
+            };
+            var earlier = ToolCommands.Plan(config, "test", ["Earlier"], OperatingSystem.IsWindows()).CommandLine!;
+            var later = ToolCommands.Plan(config, "test", ["Later"], OperatingSystem.IsWindows()).CommandLine!;
+            var table = new TableCommandRunner();
+            var running = table.Holds(later);
+            var (tools, _) = Tools(repo, config, queue, callWait: TimeSpan.FromMilliseconds(300), keptGrace: TimeSpan.FromMinutes(1), runner: table);
+            var blocker = await queue.ClaimAsync(new ResourceRequest("a", "t0", "s", new Dictionary<string, int> { [ResourceNames.Memory] = 1000 }));
+
+            await tools.CallAsync("test", ["Earlier"], CancellationToken.None).WaitAsync(Hung);
+            Assert.Equal(earlier, Assert.Single(queue.Read().Waiters).Command);
+            if (grantedBetween)
+            {
+                blocker.Dispose();
+                await WaitUntil(() => queue.Read().Claims.Any(c => c.Task == "task-1"));
+            }
+
+            var call = tools.CallAsync("test", ["Later"], CancellationToken.None);
+            blocker.Dispose();
+            await table.ArrivedAsync(Hung);
+
+            Assert.Equal(later, Assert.Single(queue.Read().Claims).Command);
+            running.Release();
+            await call.WaitAsync(Hung);
+            await tools.DisposeAsync();
+            Assert.Equal([later], table.CommandLines);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 
     [Fact]

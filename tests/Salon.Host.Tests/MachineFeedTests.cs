@@ -226,6 +226,23 @@ public sealed class MachineQueueViewTests : IDisposable
     }
 
     [Fact]
+    public void A_claims_command_is_carried_to_the_view_and_a_change_of_it_changes_the_view()
+    {
+        var plain = Entry("a", "t-1", "check", 1024, 1, Environment.ProcessId, 1);
+        Write([plain], []);
+        var feed = Feed();
+        feed.Refresh();
+        Assert.Null(Assert.Single(feed.Machine.Claims).Command);
+
+        var entry = JsonSerializer.SerializeToNode(plain)!.AsObject();
+        entry["command"] = "dotnet build";
+        Write([entry], []);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal("dotnet build", Assert.Single(feed.Machine.Claims).Command);
+    }
+
+    [Fact]
     public void A_file_that_cannot_be_understood_is_a_problem_naming_it()
     {
         File.WriteAllText(_file, "{ not json");

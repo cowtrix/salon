@@ -110,7 +110,7 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void A_click_opens_holding_and_waiting_and_another_closes_them()
+    public void A_click_opens_active_and_waiting_and_another_closes_them()
     {
         _machine.Machine = new(6144, 8, 1, 1, [Entry("t-1", "check", 1, 1)], [Entry("t-9", "check", 1, 1)]);
         var block = Render<MachineBlock>();
@@ -120,7 +120,7 @@ public class MachineBlockTests : BunitContext
         block.Find(".machine-toggle").Click();
 
         Assert.Equal("true", block.Find(".machine-toggle").GetAttribute("aria-expanded"));
-        Assert.Equal(["Holding", "Waiting"], block.FindAll(".machine-heading").Select(h => h.TextContent));
+        Assert.Equal(["Active", "Waiting"], block.FindAll(".machine-heading").Select(h => h.TextContent));
 
         block.Find(".machine-toggle").Click();
 
@@ -212,6 +212,31 @@ public class MachineBlockTests : BunitContext
         Assert.Equal("Held now, of the claim", sizes[0].GetAttribute("data-tip"));
         Assert.Equal("1024 MB, 1 processor", sizes[1].TextContent);
         Assert.Null(sizes[1].GetAttribute("data-tip"));
+    }
+
+    [Fact]
+    public void A_running_claim_shows_its_command_in_its_row_and_whole_in_the_tip_and_a_waiter_or_one_without_shows_none()
+    {
+        var command = "dotnet test -m:6 --filter \"Tier!=slow\"\n  --no-build";
+        _machine.Machine = new(6144, 8, 2, 2,
+            [Entry("t-1", "check", 1, 1) with { Command = command }, Entry("t-2", "build", 1, 1)],
+            [Entry("t-9", "check", 1, 1) with { Command = "dotnet build" }]);
+
+        var block = Opened();
+
+        var shown = Assert.Single(block.FindAll(".machine-command"));
+        Assert.Same(shown.ParentElement, block.FindAll(".machine-claims li")[0]);
+        Assert.Equal((command, command), (shown.TextContent, shown.GetAttribute("data-tip")));
+    }
+
+    [Fact]
+    public void A_changed_command_is_a_changed_view()
+    {
+        MachineView With(string? command) => new(6144, 8, 1, 1, [Entry("t-1", "check", 1, 1) with { Command = command }], []);
+
+        Assert.True(With("a").SameAs(With("a")));
+        Assert.False(With("a").SameAs(With("b")));
+        Assert.False(With("a").SameAs(With(null)));
     }
 
     [Fact]

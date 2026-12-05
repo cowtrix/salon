@@ -328,6 +328,32 @@ public class ResourceQueueTests
     }
 
     [Fact]
+    public async Task A_claim_writes_its_command_to_the_queues_file()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+
+        using var claim = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(1), Command: "dotnet build -m:6"));
+
+        Assert.Contains("\"command\": \"dotnet build -m:6\"", File.ReadAllText(queue.FilePath));
+        Assert.Equal("dotnet build -m:6", Assert.Single(queue.Read().Claims).Command);
+    }
+
+    [Fact]
+    public void A_queue_file_whose_entries_have_no_command_still_reads()
+    {
+        using var probes = new QueueProbes();
+        var queue = probes.Queue;
+        using var self = Process.GetCurrentProcess();
+        Directory.CreateDirectory(probes.Data);
+        File.WriteAllText(queue.FilePath, $$"""
+            { "claims": [ { "id": "a", "owner": "o", "task": "t", "step": "s", "processId": {{self.Id}}, "claim": { "memoryMb": 1 }, "at": "2026-11-29T10:00:00+00:00" } ], "waiters": [] }
+            """);
+
+        Assert.Null(Assert.Single(queue.Read().Claims).Command);
+    }
+
+    [Fact]
     public void There_is_no_queue_until_something_is_claimed()
     {
         using var probes = new QueueProbes();

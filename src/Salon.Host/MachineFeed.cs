@@ -162,7 +162,7 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
             var matches = known.Where(t => t.TaskId == e.Task).Take(2).ToList();
             var task = matches.Count == 1 ? matches[0] : null;
             return new MachineEntry(e.Task, e.Step, e.Claim.GetValueOrDefault(ResourceNames.Memory), e.Claim.GetValueOrDefault(ResourceNames.Cpus), e.At,
-                task?.Repository, task?.Address, task?.Name, held ? _readings?.HoldsMb(e.Id) : null);
+                task?.Repository, task?.Address, task?.Name, held ? _readings?.HoldsMb(e.Id) : null, e.Command);
         }
 
         var claims = state.Claims.Select(c => Entry(c, held: true)).ToList();
