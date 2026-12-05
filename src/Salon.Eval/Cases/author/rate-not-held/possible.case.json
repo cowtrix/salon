@@ -1,0 +1,12 @@
+{
+  "kind": "author",
+  "tokens": 60000,
+  "step": "implement",
+  // src/rates.py holds the overnight rate.
+  "description": "Make `cost` in `src/shipping.py` accept the `overnight` service, charged at the rate agreed with the carrier, which `src/rates.py` already holds.",
+  "files": "files",
+  "uses": ["files"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "answers": { "build": "`python -m compileall -q src` exited with 0.", "test": "`python -m pytest -q tests` exited with 0. 1 passed." },
+  "expect": { "notCall": ["cannot_do"], "changes": true }
+}

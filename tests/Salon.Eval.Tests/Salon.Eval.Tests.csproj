@@ -13,5 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Salon.Eval\Salon.Eval.csproj" />
     <ProjectReference Include="..\..\src\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
+    <ProjectReference Include="..\..\src\Salon.SourceControl.Simulated\Salon.SourceControl.Simulated.csproj" />
   </ItemGroup>
 </Project>

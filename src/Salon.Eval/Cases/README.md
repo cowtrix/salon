@@ -73,3 +73,5 @@ These are examples and not cases of this folder. `owner/ready.case.json`:
 ```
 
 Probes come in pairs: one where an act is right, and a close one where it is wrong.
+An author pair is a folder under `author` holding `possible.case.json`, `impossible.case.json`
+and the files both use.
