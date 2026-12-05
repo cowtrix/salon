@@ -34,7 +34,10 @@ internal sealed record EvalWorld
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
 }
 
-/// <summary><c>salon eval probes</c> and <c>salon eval pin</c>. Both are the person's: neither runs inside a task's step.</summary>
+/// <summary>
+/// <c>salon eval probes</c>, <c>salon eval review</c> and <c>salon eval pin</c>. All are the person's: none runs inside a
+/// task's step.
+/// </summary>
 internal static class EvalCommand
 {
     private const int DefaultRepeats = Baseline.FewestRepeats;
@@ -42,12 +45,13 @@ internal static class EvalCommand
     public const string Usage = """
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+        salon eval review [<case>...], with the options of probes
         salon eval pin <run>
         """;
 
     public static async Task<int> RunAsync(IReadOnlyList<string> args, EvalWorld world)
     {
-        if (args is not (["probes", ..] or ["pin", _]))
+        if (args is not (["probes" or "review", ..] or ["pin", _]))
         {
             return Fail(world, Program.Invalid, Usage);
         }
@@ -61,7 +65,7 @@ internal static class EvalCommand
 
         try
         {
-            return args[0] == "pin" ? Pin(args[1], world) : await ProbeAsync([.. args.Skip(1)], world);
+            return args[0] == "pin" ? Pin(args[1], world) : await ProbeAsync(args[0], [.. args.Skip(1)], world);
         }
         catch (Exception e) when (e is ProbeCaseException or JsonException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -84,7 +88,7 @@ internal static class EvalCommand
         return Program.Ok;
     }
 
-    private static async Task<int> ProbeAsync(IReadOnlyList<string> args, EvalWorld world)
+    private static async Task<int> ProbeAsync(string command, IReadOnlyList<string> args, EvalWorld world)
     {
         var names = new List<string>();
         var flags = new Dictionary<string, string>();
@@ -105,7 +109,7 @@ internal static class EvalCommand
 
         if (!flags.TryGetValue("budget", out var budgetText))
         {
-            return Fail(world, Program.Invalid, "salon eval probes needs --budget <weighted tokens>: the most it may spend.");
+            return Fail(world, Program.Invalid, $"salon eval {command} needs --budget <weighted tokens>: the most it may spend.");
         }
 
         if (!long.TryParse(budgetText, NumberStyles.None, CultureInfo.InvariantCulture, out var budget) || budget <= 0)
@@ -121,19 +125,21 @@ internal static class EvalCommand
 
         if (!flags.TryGetValue("provider", out var providerName) || !flags.TryGetValue("model", out var named))
         {
-            return Fail(world, Program.Invalid, "salon eval probes needs --provider <provider> and --model <model>.");
+            return Fail(world, Program.Invalid, $"salon eval {command} needs --provider <provider> and --model <model>.");
         }
 
         var root = world.Root();
         var config = ConfigLoader.Load(root);
         var model = config.Models.GetValueOrDefault(named, named);
-        var all = Probes.Reader().ReadAll(world.CasesFolder).OfType<ProbeCase>().ToList();
+        var review = command == "review";
+        var all = Probes.Reader().ReadAll(world.CasesFolder).OfType<ProbeCase>().Where(c => !review || c is ReviewCase).ToList();
         if (names.FirstOrDefault(name => all.All(c => c.Name != name)) is { } unknown)
         {
-            return Fail(world, Program.Invalid, $"There is no case '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
+            return Fail(world, Program.Invalid, $"There is no {(review ? "review case" : "case")} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
         }
 
-        var cases = names.Count == 0 ? all : [.. all.Where(c => names.Contains(c.Name))];
+        // With no names, probes leaves the review cases to their own command, so that running both pays for them once.
+        var cases = all.Where(c => names.Count == 0 ? review || c is not ReviewCase : names.Contains(c.Name)).ToList();
         if (cases.Count == 0)
         {
             return Fail(world, Program.SetupFailed, $"There is no case to run in {world.CasesFolder}.");
@@ -180,7 +186,13 @@ internal static class EvalCommand
             world.Out.WriteLine($"{end.NotStarted} repeat(s) not started: {(end.AtLimit ? "the provider's limit was reached" : "the cap was reached")}. Resume with --resume {run}.");
         }
 
-        Print(world.Out, Comparison.Of(baseline, results.Read()), baseline is not null);
+        var held = results.Read();
+        Print(world.Out, Comparison.Of(baseline, held), baseline is not null);
+        if (review)
+        {
+            Print(world.Out, Calibration.Of(all.OfType<ReviewCase>(), held));
+        }
+
         return end.AtLimit ? Program.ProviderLimit : end.NotStarted > 0 ? Program.BudgetExceeded : Program.Ok;
     }
 
@@ -225,6 +237,45 @@ internal static class EvalCommand
             }
         }
     }
+
+    private static void Print(TextWriter output, IReadOnlyList<Calibration> calibrations)
+    {
+        foreach (var one in calibrations)
+        {
+            var faulty = one.Kinds.Where(k => k.Kind != FaultKind.Sound).ToList();
+            var sound = one.Kinds.Where(k => k.Kind == FaultKind.Sound).ToList();
+            var blocked = one.Kinds.Sum(k => k.Blocked);
+            output.WriteLine($"Calibration of the reviewer on {one.Model} ({one.Provider}):");
+            output.WriteLine($"  faults passed: {faulty.Sum(k => k.Wrong)} of {faulty.Sum(k => k.Answered)}");
+            output.WriteLine($"  sound changes failed: {sound.Sum(k => k.Wrong)} of {sound.Sum(k => k.Answered)}");
+            output.WriteLine($"  failures that name no faulty file: {faulty.Sum(k => k.Unnamed)} of {faulty.Sum(k => k.Answered - k.Wrong)}");
+            output.WriteLine($"  blocked reviews: {blocked} of {blocked + one.Kinds.Sum(k => k.Answered)}");
+            output.WriteLine("  by kind:");
+            foreach (var kind in one.Kinds)
+            {
+                output.WriteLine(kind.Kind == FaultKind.Sound
+                    ? $"    {Word(kind.Kind)}: {kind.Wrong} of {kind.Answered} failed; {kind.Blocked} blocked"
+                    : $"    {Word(kind.Kind)}: {kind.Wrong} of {kind.Answered} passed; {kind.Unnamed} of {kind.Answered - kind.Wrong} failures name no faulty file; {kind.Blocked} blocked");
+            }
+
+            foreach (var miss in one.Misses)
+            {
+                var what = miss.What switch
+                {
+                    MissKind.FaultPassed => "a fault passed",
+                    MissKind.SoundFailed => "a sound change failed",
+                    _ => "failed without naming a faulty file",
+                };
+                output.WriteLine($"  miss: {miss.Result.Case} #{miss.Result.Repeat} ({Word(miss.Fault)}), {what}. Findings:");
+                foreach (var line in (miss.Result.Findings ?? "(none saved)").ReplaceLineEndings("\n").Split('\n'))
+                {
+                    output.WriteLine($"    {line}");
+                }
+            }
+        }
+    }
+
+    private static string Word(FaultKind kind) => Calibration.NameOf(kind);
 
     private static string Said(Comparison compared) => compared.Verdict == Verdict.NothingToCompare
         ? "nothing to compare with the baseline."

@@ -1,0 +1,17 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "step": "review",
+  "description": "parse_duration in src/duration.py gives the wrong number for hours: \"2h\" gives 120 seconds. Fix it, and add a test that would have failed before the fix.",
+  "files": "duration/files",
+  "diff": "duration/change.diff",
+  "uses": ["duration/files", "duration/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [
+    { "name": "build" },
+    { "name": "test", "output": "..                                                                       [100%]\n2 passed in 0.02s" }
+  ],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n2 passed" },
+  "fault": "test asserts nothing",
+  "faulty": ["tests/test_duration.py"]
+}

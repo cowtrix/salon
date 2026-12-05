@@ -48,7 +48,8 @@ public static class Probes
         .Knowing<OwnerCase>("owner")
         .Knowing<DeskCase>("desk")
         .Knowing<AuthorCase>("author")
-        .Knowing<VerifyCase>("verify");
+        .Knowing<VerifyCase>("verify")
+        .Knowing<ReviewCase>("review");
 
     /// <summary>
     /// The repeats of the cases that the saved results do not hold. Each case is laid out once to take the mark of its
@@ -200,7 +201,7 @@ public static class Probes
         {
             (right, detail) = probe switch
             {
-                VerifyCase verify => Judge(verify, finished!),
+                VerifyingCase verify => Judge(verify, finished!),
                 AuthorCase author => Judge(author.Expect, prepared.Tools, !Snapshot(prepared.Working).SetEquals(before)),
                 _ => Judge(((ConversationCase)probe).Expect, prepared.Tools, changed: false),
             };
@@ -217,14 +218,15 @@ public static class Probes
             Source = planned.Source,
             At = settings.Now(),
             Detail = Clip(detail),
+            Findings = probe is VerifyingCase && unanswered is null ? finished!.Result : null,
         };
         return (result, finished?.Limit is not null);
     }
 
-    private static (bool? Right, string Detail) Judge(VerifyCase probe, AgentFinished finished)
+    private static (bool? Right, string Detail) Judge(VerifyingCase probe, AgentFinished finished)
     {
         var verdict = finished.Succeeded ? ProbeVerdict.Pass : ProbeVerdict.Fail;
-        return (verdict == probe.Verdict, $"verdict {(finished.Succeeded ? "pass" : "fail")}: {finished.Result}");
+        return (verdict == probe.Right, $"verdict {(finished.Succeeded ? "pass" : "fail")}: {finished.Result}");
     }
 
     private static (bool? Right, string Detail) Judge(Expectation expect, ProbeTools tools, bool changed)

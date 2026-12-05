@@ -77,4 +77,8 @@ public sealed record EvalResult
 
     /// <summary>What a reader needs to judge the outcome, such as why there was no answer. May be empty.</summary>
     public string Detail { get; init; } = "";
+
+    /// <summary>The whole of what a verifying step that answered said. Null for other results.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Findings { get; init; }
 }

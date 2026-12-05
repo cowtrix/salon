@@ -1,0 +1,20 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "workflow": "light",
+  "step": "confirm",
+  "description": "Add slug(title) to src/text.py: the words of the title in lower case, joined with hyphens. Add a test.",
+  "files": "slug/files",
+  "diff": "slug/change.diff",
+  "uses": ["slug/files", "slug/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "results": {
+    "implement": "I added slug to the new file src/text.py: it lowers the title, splits it at white space and joins the words with hyphens. I added one test, in the new file tests/test_text.py."
+  },
+  "checks": [
+    { "name": "build" },
+    { "name": "test", "output": ".                                                                        [100%]\n1 passed in 0.02s" }
+  ],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n1 passed" },
+  "fault": "sound"
+}
