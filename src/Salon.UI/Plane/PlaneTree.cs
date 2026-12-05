@@ -4,6 +4,12 @@ namespace Salon.UI.Plane;
 internal readonly record struct TreePlace(double X, int Row);
 
 /// <summary>
+/// The steps of one row that come after the same steps, and those steps. For each of those, <see cref="Lanes"/> has
+/// where its lane to this bundle is in each row it passes, from the top.
+/// </summary>
+internal sealed record TreeBundle(int Row, IReadOnlyList<string> From, IReadOnlyList<string> To, IReadOnlyList<IReadOnlyList<double>> Lanes);
+
+/// <summary>
 /// The tree of a plan's steps: rows from the top down by how many steps lead to each, each row in the order that
 /// makes the fewest links cross with its gates last, and each step, or the steps that share it, under the middle of
 /// what it comes after as far as the row leaves room. A link past a row keeps a lane clear through it.
@@ -42,12 +48,15 @@ internal static class PlaneTree
         public List<Spot> After { get; } = [];
     }
 
-    /// <summary>The place of each step, the number of rows, and the distance from the leftmost step or lane to the rightmost, which are as far from the middle.</summary>
+    /// <summary>
+    /// The place of each step, the number of rows, the distance from the leftmost step or lane to the rightmost, which
+    /// are as far from the middle, and the bundles of the links.
+    /// </summary>
     /// <param name="steps">The steps in the order of the document.</param>
     /// <param name="before">What each step comes after, among the steps.</param>
-    public static (Dictionary<string, TreePlace> Places, int Rows, double Spread) Of(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates)
+    public static (Dictionary<string, TreePlace> Places, int Rows, double Spread, List<TreeBundle> Bundles) Of(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates)
     {
-        var spots = Spots(steps, before, gates);
+        var (spots, bundles) = Spots(steps, before, gates);
         var rows = Ordered(spots);
         foreach (var row in rows)
         {
@@ -63,9 +72,14 @@ internal static class PlaneTree
         Downward(rows);
 
         var (left, right) = (spots.Select(s => s.X).DefaultIfEmpty(0).Min(), spots.Select(s => s.X).DefaultIfEmpty(0).Max());
+        double Across(Spot s) => Math.Round(s.X - ((left + right) / 2), 2);
         var places = spots.Where(s => s.Id is not null)
-            .ToDictionary(s => s.Id!, s => new TreePlace(Math.Round(s.X - ((left + right) / 2), 2), s.Row), StringComparer.Ordinal);
-        return (places, rows.Count, right - left);
+            .ToDictionary(s => s.Id!, s => new TreePlace(Across(s), s.Row), StringComparer.Ordinal);
+        return (places, rows.Count, right - left, [.. bundles.Select(b => new TreeBundle(
+            b.To[0].Row,
+            [.. b.From.Select(f => f.From.Id!)],
+            [.. b.To.Select(t => t.Id!)],
+            [.. b.From.Select(f => (IReadOnlyList<double>)[.. f.Lanes.Select(Across)])]))]);
 
         static void Downward(List<List<Spot>> rows)
         {
@@ -82,8 +96,14 @@ internal static class PlaneTree
         static double? Middle(List<Spot> of) => of.Count == 0 ? null : (of.Min(s => s.X) + of.Max(s => s.X)) / 2;
     }
 
-    /// <summary>The steps in the order of the document, and after them the lanes. Links from one step past the same row share its lane.</summary>
-    private static List<Spot> Spots(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates)
+    /// <summary>The steps of one row that come after the same steps, each of those with the lanes of its links to them.</summary>
+    private sealed record Bundle(List<(Spot From, List<Spot> Lanes)> From, List<Spot> To);
+
+    /// <summary>
+    /// The steps in the order of the document, and after them the lanes; and the bundles. Links from one step into
+    /// one bundle share its lanes.
+    /// </summary>
+    private static (List<Spot> Spots, List<Bundle> Bundles) Spots(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates)
     {
         var depth = steps.ToDictionary(s => s, _ => 0, StringComparer.Ordinal);
 
@@ -98,31 +118,42 @@ internal static class PlaneTree
 
         var spots = steps.Select(s => new Spot(s, depth[s], gates.Contains(s))).ToList();
         var of = spots.ToDictionary(s => s.Id!, StringComparer.Ordinal);
-        var lanes = new Dictionary<(Spot, int), Spot>();
+        var bundles = new List<Bundle>();
+        var known = new Dictionary<string, Bundle>(StringComparer.Ordinal);
         foreach (var step in steps)
         {
             var to = of[step];
-            foreach (var from in before[step].Distinct(StringComparer.Ordinal).Select(b => of[b]).Where(from => from.Row < to.Row))
+            to.After.AddRange(before[step].Distinct(StringComparer.Ordinal).Select(b => of[b]).Where(from => from.Row < to.Row));
+            if (to.After.Count == 0)
             {
-                to.After.Add(from);
-                var last = from;
-                for (var row = from.Row + 1; row < to.Row; row++)
+                continue;
+            }
+
+            var key = string.Join('\n', to.After.Select(from => from.Id).Order(StringComparer.Ordinal));
+            if (!known.TryGetValue(key, out var bundle))
+            {
+                known[key] = bundle = new Bundle([.. to.After.Select(from => (from, new List<Spot>()))], []);
+                bundles.Add(bundle);
+                foreach (var (from, lanes) in bundle.From)
                 {
-                    if (!lanes.TryGetValue((from, row), out var lane))
+                    for (var row = from.Row + 1; row < to.Row; row++)
                     {
-                        lanes[(from, row)] = lane = new Spot(null, row, gate: false);
+                        var lane = new Spot(null, row, gate: false);
                         spots.Add(lane);
-                        Join(last, lane);
+                        Join(lanes.Count == 0 ? from : lanes[^1], lane);
+                        lanes.Add(lane);
                     }
-
-                    last = lane;
                 }
+            }
 
-                Join(last, to);
+            bundle.To.Add(to);
+            foreach (var (from, lanes) in bundle.From)
+            {
+                Join(lanes.Count == 0 ? from : lanes[^1], to);
             }
         }
 
-        return spots;
+        return (spots, bundles);
 
         static void Join(Spot upper, Spot lower)
         {

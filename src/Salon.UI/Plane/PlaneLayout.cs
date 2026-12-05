@@ -101,6 +101,8 @@ public sealed class PlaneLayout
     private readonly List<Proxy> _proxies = [];
     private readonly Dictionary<string, Proxy> _flowOut = [];
     private readonly HashSet<string> _steps = [];
+    private readonly Dictionary<string, Way> _ways = [];
+    private readonly List<(string Path, IReadOnlyList<string> Links)> _shared = [];
     private Dictionary<string, Route> _routes = [];
 
     private PlaneLayout()
@@ -135,6 +137,12 @@ public sealed class PlaneLayout
 
     /// <summary>The lane a link is drawn in; null for a link drawn straight from the one mark to the other.</summary>
     public Route? RouteOf(string link) => _routes.GetValueOrDefault(link);
+
+    /// <summary>The way at right angles of a link between two steps of a plan's scene; null for any other link.</summary>
+    internal Way? WayOf(string link) => _ways.GetValueOrDefault(link);
+
+    /// <summary>The stretches that links between steps run along together, each with the ids of those links.</summary>
+    internal IReadOnlyList<(string Path, IReadOnlyList<string> Links)> Shared => _shared;
 
     /// <summary>Whether a mark is a step of a task's flow in the task's scene, which <see cref="PlaneShape"/> draws as such.</summary>
     public bool IsStep(string id) => _steps.Contains(id);
@@ -350,19 +358,28 @@ public sealed class PlaneLayout
     }
 
     /// <summary>A plan's steps as a tree from the top down, as <see cref="PlaneTree"/> places them.</summary>
-    private static Bound PlanScene(WorldView world, WorldNode plan, List<WorldNode> inside, Dictionary<string, Mark> marks)
+    private Bound PlanScene(WorldView world, WorldNode plan, List<WorldNode> inside, Dictionary<string, Mark> marks)
     {
         var steps = inside.Where(n => n.Kind == NodeKind.PlanStep).ToList();
         var ids = steps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var before = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && ids.Contains(l.From) && ids.Contains(l.To)).ToLookup(l => l.To, l => l.From);
         var gates = steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        var (places, rows, spread) = PlaneTree.Of([.. steps.Select(s => s.Id)], before, gates);
-        var high = Math.Max(1, rows) * PlaneTree.RowPitch / 2;
+        var (places, rows, spread, bundles) = PlaneTree.Of([.. steps.Select(s => s.Id)], before, gates);
+        var routed = PlaneRouter.Of(places, rows, bundles);
+        var high = ((rows == 0 ? 0 : routed.Rows[^1] - routed.Rows[0]) + PlaneTree.RowPitch) / 2;
         foreach (var (id, place) in places)
         {
-            var y = (place.Row - ((rows - 1) / 2d)) * PlaneTree.RowPitch;
-            marks[id] = new Mark(id, place.X, Math.Round(y, 2), TaskRadius);
+            marks[id] = new Mark(id, place.X, routed.Rows[place.Row], TaskRadius);
         }
+
+        var between = new Dictionary<(string, string), string>();
+        foreach (var link in world.Links.Where(l => l.Kind == LinkKind.ComesBefore && routed.Ways.ContainsKey((l.From, l.To))))
+        {
+            _ways[link.Id] = routed.Ways[(link.From, link.To)];
+            between[(link.From, link.To)] = link.Id;
+        }
+
+        _shared.AddRange(routed.Shared.Select(s => (s.Path, (IReadOnlyList<string>)[.. s.Links.Select(l => between[l])])));
 
         // Anything else a plan holds stands in a row beneath its steps.
         var rest = inside.Except(steps).ToList();
@@ -465,7 +482,9 @@ public sealed class PlaneLayout
                 }
 
                 var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
-                var key = Clear(at, beneath) ? beneath.Id : $"{holder}@out:{gate.Id}";
+                // A line straight down from a gate that leads on would lie on its links.
+                var along = Math.Abs(at.X - beneath.X) < at.R && world.Links.Any(l => l.Kind == LinkKind.ComesBefore && l.From == gate.Id);
+                var key = !along && Clear(at, beneath) ? beneath.Id : $"{holder}@out:{gate.Id}";
                 if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
                 {
                     var right = new Mark(key, box.CentreX + away, at.Y, PartRadius);

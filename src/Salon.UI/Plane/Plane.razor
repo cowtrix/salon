@@ -71,32 +71,17 @@
                     }
                 }
 
-                var between = new Dictionary<(string?, string?), int>();
-                @foreach (var link in world.Links)
+                @foreach (var (link, path, style) in Links(world, layout, shown))
                 {
-                    // An end that is not drawn is stood for by what is drawn and holds it; in a scene, one outside it by its proxy.
-                    var (a, b) = (Stand(world, shown, link.From), Stand(world, shown, link.To));
-                    var from = a is null ? layout.ProxyFor(world, link.From)?.Mark : layout.Find(a);
-                    var to = b is null ? layout.ProxyFor(world, link.To)?.Mark : layout.Find(b);
-                    if (a == b || from is null || to is null)
-                    {
-                        continue;
-                    }
-
-                    var curve = layout.RouteOf(link.Id)?.Path;
-                    if (curve is null)
-                    {
-                        var nth = between.GetValueOrDefault((from.Id, to.Id));
-                        between[(from.Id, to.Id)] = nth + 1;
-                        // A step's link down a plan's tree is straight where that runs through no other mark.
-                        curve = link.Kind == LinkKind.ComesBefore && layout.Bound is { Square: true } && layout.Clear(from, to)
-                            ? Line(from, to with { R = ArrivalAt(world, layout, to) })
-                            : Curve(from, to, nth, ArrivalAt(world, layout, to));
-                    }
-
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
-                          d="@curve" style="d: path('@curve')" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
+                          d="@path" style="@style" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
+                }
+
+                @* Where links run along together, a press takes them in turn. *@
+                @foreach (var (path, links) in layout.Shared)
+                {
+                    <path @key="@((path, "shared"))" class="shared" d="@path" aria-hidden="true" @onclick="() => SelectNext(links)" @onclick:stopPropagation="true" />
                 }
 
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
@@ -405,6 +390,61 @@
     }
 
     internal const string BoundId = "plane-bound";
+
+    /// <summary>
+    /// The links that are drawn, each with its path, in the order they are painted. Between steps of a plan, where
+    /// links share their way, the one painted last is seen: the more under way over the less, and the selected over all.
+    /// </summary>
+    private IEnumerable<(WorldLink Link, string Path, string Style)> Links(WorldView world, PlaneLayout layout, HashSet<string> shown)
+    {
+        var drawn = new List<(WorldLink Link, string Path, string Style)>();
+        var between = new Dictionary<(string, string), int>();
+        foreach (var link in world.Links)
+        {
+            // An end that is not drawn is stood for by what is drawn and holds it; in a scene, one outside it by its proxy.
+            var (a, b) = (Stand(world, shown, link.From), Stand(world, shown, link.To));
+            var from = a is null ? layout.ProxyFor(world, link.From)?.Mark : layout.Find(a);
+            var to = b is null ? layout.ProxyFor(world, link.To)?.Mark : layout.Find(b);
+            if (a == b || from is null || to is null)
+            {
+                continue;
+            }
+
+            if (layout.WayOf(link.Id) is { } way)
+            {
+                drawn.Add((link, way.Path, $"d: path('{way.Path}'); stroke-dashoffset: {PlaneIcons.N(-way.Phase)}"));
+                continue;
+            }
+
+            var curve = layout.RouteOf(link.Id)?.Path;
+            if (curve is null)
+            {
+                var nth = between.GetValueOrDefault((from.Id, to.Id));
+                between[(from.Id, to.Id)] = nth + 1;
+                curve = Curve(from, to, nth, ArrivalAt(world, layout, to));
+            }
+
+            drawn.Add((link, curve, $"d: path('{curve}')"));
+        }
+
+        return layout.Bound is { Square: true }
+            ? drawn.OrderBy(d => d.Link.Id == Session.Selected).ThenBy(d => Strength(d.Link.State))
+            : drawn;
+
+        static int Strength(LinkState state) => state switch
+        {
+            LinkState.Waiting => 0,
+            LinkState.Done => 1,
+            LinkState.Live => 2,
+            _ => 3,
+        };
+    }
+
+    private void SelectNext(IReadOnlyList<string> links)
+    {
+        var at = links.ToList().IndexOf(Session.Selected ?? "");
+        Session.Select(links[(at + 1) % links.Count]);
+    }
 
     private static string BoundName(WorldNode within) => within.Kind switch
     {

@@ -510,6 +510,27 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Contains("selected", cut.FindAll("path.link").Single(p => p.GetAttribute("aria-label") == Session.SpokenName(link)).ClassList);
     }
 
+    [Fact]
+    public async Task A_press_where_links_run_together_takes_each_in_turn_and_the_selected_one_is_painted_over_the_rest()
+    {
+        var cut = await Drawn("plan-tree");
+        Enter(cut, World.World.Nodes.Single(n => n.Kind == NodeKind.Plan).Id);
+        var most = cut.FindAll("path.shared").Count;
+        Assert.NotEqual(0, most);
+
+        var taken = new List<string>();
+        for (var press = 0; press < 4; press++)
+        {
+            cut.FindAll("path.shared")[0].Click();
+            cut.Render(p => p.Add(x => x.World, World.World));
+            taken.Add(Session.Selected!);
+            Assert.Contains("selected", cut.FindAll("path.link")[^1].ClassList);
+        }
+
+        Assert.True(taken.Distinct().Count() > 1);
+        Assert.Equal(most, cut.FindAll("path.shared").Count);
+    }
+
     [Theory]
     [InlineData("review-loop")]
     [InlineData("three-repositories")]
