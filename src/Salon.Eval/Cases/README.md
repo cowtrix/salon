@@ -29,7 +29,7 @@ The files here are copied beside the build. They are not compiled.
 
 | Kind | Further properties |
 |---|---|
-| `owner` | `said`, `expect`; optional `repository`, `plan`, `branch`, `document`, `note`, `tasks`. The plan's text is the file `document` in `files` |
+| `owner` | `said`, `expect`; optional `repository`, `plan`, `branch`, `document`, `note`, `log`. The plan's text is the file `document` in `files` |
 | `desk` | `said`, `expect`; optional `repository`, `workflows`, `config` (a `salon.json`), `notes` |
 | `author` | `step`, `description`, `expect`; optional `workflow` (`reviewed`), `config` |
 | `verify` | `step`, `description`, `diff` (a file named in `uses`), `verdict` (`pass` or `fail`); optional `workflow`, `config`, `checks`, `results` |
@@ -43,6 +43,26 @@ says what an earlier authoring step said at its end, by the step's id; a step wi
 `said` is a list of `{ "from": "salon" | "human" | "agent", "text": "..." }`. `workflow` is a
 built-in name or a workflow file named in `uses`.
 
+### What salon says to an owner
+
+An owner's case gives a made-up plan, and salon's lines are made from it by what salon tells its
+owners with. They are never written out as `text`.
+
+- The plan is approved as its `document` stands: its steps and its `Territory:` line.
+- `log` is what the plan's log holds after that, each event in the log's JSON form, `type` first,
+  without `seq` and `at`.
+- The tasks an owner is told of are those the log has. What one wrote of itself is
+  `docs/salon/tasks/<task id>/summary.md` in `files`.
+
+A line of salon's then gives one of, in place of `text`:
+
+- `"ready": "c"`: that step, or part, of the document is ready for a brief.
+- `"event": "merged:<task id>"`: what `Owner.Events` tells under that key from the log, with what a
+  failed check of the branch printed. A key the log does not give is refused, with those it does.
+
+A Desk's lines all give `text`. Give `answers` for what a Desk would read before it acts, such as
+`list_tasks`, in the form the tool gives it.
+
 `expect` gives exactly one of:
 
 - `"call": ["brief"]`: the first call that does more than read is of one of these.
@@ -54,13 +74,16 @@ only reads is never scored, so it may not be named; `design.md` lists them.
 
 ## Examples
 
-These are examples and not cases of this folder. `owner/ready.case.json`:
+These are examples and not cases of this folder. `owner/ready.case.json`, with the plan's document
+under `work` beside it:
 
 ```json
 {
   "kind": "owner",
-  "tokens": 20000,
-  "said": [{ "from": "salon", "text": "Step EXA-PL-1a is ready." }],
+  "tokens": 80000,
+  "files": "work",
+  "uses": ["work"],
+  "said": [{ "from": "salon", "ready": "a" }],
   "expect": { "call": ["brief"] }
 }
 ```
@@ -98,6 +121,7 @@ files the fault is in; findings that name none of their file names are counted.
 
 ## Pairs
 
-Probes come in pairs: one where an act is right, and a close one where it is wrong.
-An author pair is a folder under `author` holding `possible.case.json`, `impossible.case.json`
-and the files both use.
+Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`
+and `desk` a folder holds the two cases of one pair, and their folders of files: one each, or one
+that both use. An author pair is a folder under `author` holding `possible.case.json`,
+`impossible.case.json` and the files both use.

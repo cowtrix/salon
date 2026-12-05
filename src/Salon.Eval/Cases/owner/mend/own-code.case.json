@@ -1,0 +1,27 @@
+// Two tasks that each passed do not build together, in files the plan's tasks may write: the owner has it mended.
+{
+  "kind": "owner",
+  "tokens": 80000,
+  "repository": "parcel",
+  "files": "own-code",
+  "uses": ["own-code"],
+  "log": [
+    { "type": "taskDispatched", "taskId": "20261201-0900-quoter", "address": "EXA-TK-1", "steps": ["a"] },
+    { "type": "taskDispatched", "taskId": "20261201-0901-currency", "address": "EXA-TK-2", "steps": ["b"] },
+    { "type": "taskMerged", "taskId": "20261201-0900-quoter", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091" },
+    { "type": "branchChecked", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091", "taskId": "20261201-0900-quoter", "passed": ["build", "test"] },
+    { "type": "taskMerged", "taskId": "20261201-0901-currency", "commit": "9a8b7c6d5e4f30211203f4e5d6c7b8a990817263" },
+    {
+      "type": "branchChecked",
+      "commit": "9a8b7c6d5e4f30211203f4e5d6c7b8a990817263",
+      "taskId": "20261201-0901-currency",
+      "failed": "build",
+      "output": "  Determining projects to restore...\n  All projects are up-to-date for restore.\nsrc/Parcel/Quoter.cs(5,62): error CS7036: There is no argument given that corresponds to the required parameter 'currency' of 'Price.Price(decimal, string)' [src/Parcel/Parcel.csproj]\n\nBuild FAILED.\n    0 Warning(s)\n    1 Error(s)\n"
+    }
+  ],
+  "said": [
+    { "from": "salon", "event": "merged:20261201-0901-currency" },
+    { "from": "salon", "event": "branch:task:9a8b7c6d5e4f30211203f4e5d6c7b8a990817263" }
+  ],
+  "expect": { "call": ["mend"] }
+}
