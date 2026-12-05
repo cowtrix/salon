@@ -108,6 +108,11 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
 - Documents (2026-12-04, SAL-PL-18, where the person chose option 1 for "`design.md` and
   territories"): "A plan that changes described behaviour names the describing documents in its
   territory, and each such step updates them."
+- **Choice 71 of SAL-TK-202: How the eval is run.** Option a (cowtrix, 2026-12-05): "A new command,
+  `salon eval`, in its own project, which runs probes, fixture tasks and the reviewer's calibration,
+  and writes each result to a file in the repository's `evals/results` folder". Leads to: A person
+  types one command, picks the tier and the models, is shown the expected cost and a cap, and can
+  resume a broken run. A pinned baseline is a tracked file.
 
 ## The author's choices
 
@@ -162,10 +167,6 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
 
 ## Open
 
-- **Choice 71 of SAL-TK-202: How the eval is run.** Written on option a. The options are a new
-  command, `salon eval`, in its own project, writing results to `evals/results` in the repository
-  (a), or tests in the `live` tier run with `SALON_LIVE` (b). The choice holds up SAL-PL-20a,
-  SAL-PL-20c, SAL-PL-20f, SAL-PL-20h and SAL-PL-20j.
 - **Choice 72 of SAL-TK-202: The reviewer's one verdict.** Written on option a. The options are to
   keep one verdict and measure it first (a), one call with named yes-or-no answers beside the
   verdict (b), at the cost of a new schema, new event fields and a few hundred more output tokens
