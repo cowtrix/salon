@@ -127,6 +127,7 @@ public sealed class ProviderTests : IDisposable
         Assert.DoesNotContain("--mcp-config", arguments);
         Assert.DoesNotContain("--allowedTools", arguments);
         Assert.Equal("", File.ReadAllText(Path.Combine(Scratch, "stub.tooltimeout")));
+        Assert.Equal(StepMark.Value, File.ReadAllText(Path.Combine(Scratch, "stub.step")));
     }
 
     [Fact]

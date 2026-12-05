@@ -45,6 +45,9 @@ public static class Program
         salon allow <weighted tokens>
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon friction
+        salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+        salon eval pin <run>
         salon plan check
         salon plan address <file>
         salon plan approve <address> [--budget <weighted tokens>]
@@ -86,6 +89,9 @@ public static class Program
         merge. --for names what the commit serves: at most one task, and one plan or steps of one plan. The first -m is the
         line of what changed, a second is the body.
         friction lists what got in the way of this repository's tasks, newest first, as their logs on this machine show it.
+        eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what
+        --budget says, saves each result in evals/results and compares them with the pinned baseline. --repeats is 3 unless told
+        otherwise. eval pin pins a saved run as the baseline. Both are the person's, and refuse to run inside a task's step.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for, and the budget worked out from the steps of each that is not approved.
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
@@ -187,6 +193,7 @@ public static class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => CommitCommand.Run(Directory.GetCurrentDirectory(), rest, Console.Out),
                 ["friction"] => FrictionCommand.Run(Directory.GetCurrentDirectory(), Console.Out),
+                ["eval", .. var rest] => await EvalCommand.RunAsync(rest, EvalHere()),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
@@ -226,6 +233,26 @@ public static class Program
             }
         }
     }
+
+    private static EvalWorld EvalHere() => new()
+    {
+        Root = () => new TaskArchive(Directory.GetCurrentDirectory()).Root,
+        Out = Console.Out,
+        Error = Console.Error,
+        Variable = Environment.GetEnvironmentVariable,
+        Provider = (name, options) =>
+        {
+            var provider = CreateProvider(name, options);
+            ChildProcesses.EndWithThisProcess();
+            return provider;
+        },
+        Serving = async () =>
+        {
+            var server = _toolServer ??= await McpToolServer.StartAsync();
+            return new Eval.ToolServing(server.Register, server.Unregister);
+        },
+        Salon = root => EvalCommand.Checkout(Version, root),
+    };
 
     private const string Wait = "--wait";
 

@@ -1,0 +1,274 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Eval;
+using Salon.Providers;
+
+namespace Salon.Cli;
+
+/// <summary>What <c>salon eval</c> takes from the process and the machine around it.</summary>
+internal sealed record EvalWorld
+{
+    /// <summary>The root of the repository the command is run in.</summary>
+    public required Func<string> Root { get; init; }
+
+    public required TextWriter Out { get; init; }
+
+    public required TextWriter Error { get; init; }
+
+    /// <summary>Reads a variable of the environment.</summary>
+    public required Func<string, string?> Variable { get; init; }
+
+    public required Func<string, IReadOnlyDictionary<string, string>, IAgentProvider> Provider { get; init; }
+
+    /// <summary>Starts what serves tools, for a provider whose agents call them over the tool endpoint.</summary>
+    public required Func<Task<ToolServing>> Serving { get; init; }
+
+    /// <summary>Salon's commit that is run, and whether its checkout holds changes that are not committed.</summary>
+    public required Func<string, (string Commit, bool Changed)> Salon { get; init; }
+
+    public string CasesFolder { get; init; } = CaseReader.BesideTheBuild;
+
+    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
+}
+
+/// <summary><c>salon eval probes</c> and <c>salon eval pin</c>. Both are the person's: neither runs inside a task's step.</summary>
+internal static class EvalCommand
+{
+    private const int DefaultRepeats = Baseline.FewestRepeats;
+
+    public const string Usage = """
+        salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+        salon eval pin <run>
+        """;
+
+    public static async Task<int> RunAsync(IReadOnlyList<string> args, EvalWorld world)
+    {
+        if (args is not (["probes", ..] or ["pin", _]))
+        {
+            return Fail(world, Program.Invalid, Usage);
+        }
+
+        // First, so that nothing is read, spent or written for an agent.
+        if (StepMark.Marked(world.Variable))
+        {
+            return Fail(world, Program.SetupFailed,
+                $"salon eval {args[0]} is the person's to run, and this is inside a task's step: {StepMark.Variable} is set.");
+        }
+
+        try
+        {
+            return args[0] == "pin" ? Pin(args[1], world) : await ProbeAsync([.. args.Skip(1)], world);
+        }
+        catch (Exception e) when (e is ProbeCaseException or JsonException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return Fail(world, Program.SetupFailed, e.Message);
+        }
+    }
+
+    private static int Pin(string run, EvalWorld world)
+    {
+        var root = world.Root();
+        var results = new RunResults(root, run);
+        if (!File.Exists(results.FilePath))
+        {
+            return Fail(world, Program.SetupFailed, $"No results of a run '{run}' are saved: {results.FilePath} is not there.");
+        }
+
+        var saved = results.Read();
+        Baseline.Pin(root, saved);
+        world.Out.WriteLine($"Pinned {saved.Select(r => r.Case).Distinct().Count()} case(s) of run {run} as the baseline, in evals/baseline.json. Commit it to keep it.");
+        return Program.Ok;
+    }
+
+    private static async Task<int> ProbeAsync(IReadOnlyList<string> args, EvalWorld world)
+    {
+        var names = new List<string>();
+        var flags = new Dictionary<string, string>();
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (!args[i].StartsWith("--", StringComparison.Ordinal))
+            {
+                names.Add(args[i]);
+                continue;
+            }
+
+            var flag = args[i][2..];
+            if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
+            {
+                return Fail(world, Program.Invalid, Usage);
+            }
+        }
+
+        if (!flags.TryGetValue("budget", out var budgetText))
+        {
+            return Fail(world, Program.Invalid, "salon eval probes needs --budget <weighted tokens>: the most it may spend.");
+        }
+
+        if (!long.TryParse(budgetText, NumberStyles.None, CultureInfo.InvariantCulture, out var budget) || budget <= 0)
+        {
+            return Fail(world, Program.Invalid, $"--budget takes a whole number of weighted tokens above zero, not '{budgetText}'.");
+        }
+
+        var repeats = DefaultRepeats;
+        if (flags.TryGetValue("repeats", out var repeatsText) && (!int.TryParse(repeatsText, NumberStyles.None, CultureInfo.InvariantCulture, out repeats) || repeats <= 0))
+        {
+            return Fail(world, Program.Invalid, $"--repeats takes a whole number above zero, not '{repeatsText}'.");
+        }
+
+        if (!flags.TryGetValue("provider", out var providerName) || !flags.TryGetValue("model", out var named))
+        {
+            return Fail(world, Program.Invalid, "salon eval probes needs --provider <provider> and --model <model>.");
+        }
+
+        var root = world.Root();
+        var config = ConfigLoader.Load(root);
+        var model = config.Models.GetValueOrDefault(named, named);
+        var all = Probes.Reader().ReadAll(world.CasesFolder).OfType<ProbeCase>().ToList();
+        if (names.FirstOrDefault(name => all.All(c => c.Name != name)) is { } unknown)
+        {
+            return Fail(world, Program.Invalid, $"There is no case '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
+        }
+
+        var cases = names.Count == 0 ? all : [.. all.Where(c => names.Contains(c.Name))];
+        if (cases.Count == 0)
+        {
+            return Fail(world, Program.SetupFailed, $"There is no case to run in {world.CasesFolder}.");
+        }
+
+        var run = flags.GetValueOrDefault("resume") ?? NewRun(root, world.Now());
+        var results = new RunResults(root, run);
+        if (flags.ContainsKey("resume") && !File.Exists(results.FilePath))
+        {
+            return Fail(world, Program.SetupFailed, $"No results of a run '{run}' are saved to resume: {results.FilePath} is not there.");
+        }
+
+        var saved = results.Read();
+        var baseline = Baseline.Read(root);
+        var options = flags.Where(f => f.Key is "script" or "claude-path").ToDictionary(f => f.Key, f => f.Value);
+        var provider = world.Provider(providerName, options);
+        var (commit, changed) = world.Salon(root);
+        var settings = new ProbeSettings
+        {
+            Provider = provider,
+            Model = model,
+            Weights = config,
+            CasesFolder = world.CasesFolder,
+            Commit = commit,
+            Changed = changed,
+            Serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null,
+        };
+
+        var planned = Probes.Plan(settings, cases, repeats, saved);
+        var estimate = Probes.EstimateOf(planned, baseline);
+        world.Out.WriteLine($"run {run}: {cases.Count} case(s), {repeats} repeat(s) each, on {model} ({provider.Name}).");
+        world.Out.WriteLine($"{planned.Count} repeat(s) to run; {(cases.Count * repeats) - planned.Count} held by saved results.");
+        world.Out.WriteLine($"Estimate: {estimate.Tokens} weighted tokens ({estimate.FromBaseline} repeat(s) reckoned from the baseline, {estimate.Repeats - estimate.FromBaseline} at their case's limit). Cap: {budget}.");
+
+        var end = await Probes.RunAsync(settings, planned, budget, result =>
+        {
+            results.Save(result);
+            world.Out.WriteLine($"{result.Case} #{result.Repeat}: {Word(result.Outcome)}, {result.Tokens} of {result.Limit} weighted tokens. {result.Detail.ReplaceLineEndings(" ")}");
+        });
+
+        world.Out.WriteLine($"Used {end.Spent} weighted tokens.");
+        if (end.NotStarted > 0)
+        {
+            world.Out.WriteLine($"{end.NotStarted} repeat(s) not started: {(end.AtLimit ? "the provider's limit was reached" : "the cap was reached")}. Resume with --resume {run}.");
+        }
+
+        Print(world.Out, Comparison.Of(baseline, results.Read()), baseline is not null);
+        return end.AtLimit ? Program.ProviderLimit : end.NotStarted > 0 ? Program.BudgetExceeded : Program.Ok;
+    }
+
+    private static string NewRun(string root, DateTimeOffset now)
+    {
+        var stamp = now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var run = stamp;
+        for (var i = 2; File.Exists(new RunResults(root, run).FilePath); i++)
+        {
+            run = $"{stamp}-{i}";
+        }
+
+        return run;
+    }
+
+    private static void Print(TextWriter output, IReadOnlyList<Comparison> comparisons, bool pinned)
+    {
+        if (!pinned)
+        {
+            output.WriteLine("No baseline is pinned: there is nothing to compare with. salon eval pin <run> pins one.");
+        }
+
+        foreach (var compared in comparisons)
+        {
+            output.WriteLine($"{compared.Model} ({compared.Provider}): {Said(compared)}");
+            foreach (var one in compared.Cases)
+            {
+                output.WriteLine($"  {one.Case}: pinned {Said(one.Pinned)}; now {Said(one.Now)}");
+            }
+
+            List("not in the baseline", compared.NotPinned);
+            List("not in this run", compared.NotRun);
+            List("case changed since pinned", compared.Changed);
+            List("no answer", compared.Unanswered);
+        }
+
+        void List(string what, IReadOnlyList<string> cases)
+        {
+            if (cases.Count > 0)
+            {
+                output.WriteLine($"  {what}: {string.Join(", ", cases)}");
+            }
+        }
+    }
+
+    private static string Said(Comparison compared) => compared.Verdict == Verdict.NothingToCompare
+        ? "nothing to compare with the baseline."
+        : $"{compared.Verdict.ToString().ToLowerInvariant()}: pass rate {Percent(compared.Rate)}, pinned {Percent(compared.PinnedRate)}, noise floor {Percent(compared.Floor)}.";
+
+    private static string Said(Tally tally) => $"{tally.Pass} pass, {tally.OverBudget} over budget, {tally.Fail} fail, {tally.Blocked} blocked";
+
+    private static string Percent(double? rate) => ((rate ?? 0) * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
+
+    private static string Word(EvalOutcome outcome) => outcome == EvalOutcome.OverBudget ? "over budget" : outcome.ToString().ToLowerInvariant();
+
+    private static int Fail(EvalWorld world, int code, string message)
+    {
+        world.Error.WriteLine(message);
+        return code;
+    }
+
+    /// <summary>
+    /// An installed build says its own commit. A build of the source tree is taken to be run in salon's checkout, whose
+    /// saved results are no change to salon.
+    /// </summary>
+    public static (string Commit, bool Changed) Checkout(string version, string root) => version != HandOver.Dev
+        ? (version, false)
+        : (Git(root, "rev-parse", "HEAD"), Git(root, "status", "--porcelain", "--", ".", ":(exclude)evals/results").Length > 0);
+
+    private static string Git(string root, params string[] arguments)
+    {
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("git could not be started.");
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+        return process.ExitCode == 0 ? output : throw new InvalidOperationException($"git {arguments[0]} failed: {error.GetAwaiter().GetResult().Trim()}");
+    }
+}

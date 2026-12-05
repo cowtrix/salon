@@ -17,6 +17,7 @@
   </Target>
   <ItemGroup>
     <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
+    <ProjectReference Include="..\Salon.Eval\Salon.Eval.csproj" />
     <ProjectReference Include="..\Salon.Host\Salon.Host.csproj" />
     <ProjectReference Include="..\Salon.UI\Salon.UI.csproj" />
     <ProjectReference Include="..\Salon.Mock\Salon.Mock.csproj" />

@@ -1710,7 +1710,7 @@ then several repositories, the logon start and tray, and the update flow, in any
 | `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
 | `Salon.Mock` | Library, no I/O | Named made-up worlds for building the page; referenced by the CLI and tests, never by the host |
-| `Salon.Eval` | Library | Evals of salon's agents: case files, results, saving and resuming, the baseline. Reaches a model only through `Salon.Providers.Abstractions`; references no adapter |
+| `Salon.Eval` | Library | Evals of salon's agents: case files, the runner of probes, results, saving and resuming, the baseline. Takes the texts agents are told from `Salon.Core` and `Salon.Engine`. Reaches a model only through `Salon.Providers.Abstractions`; references no adapter |
 | `*.Tests` | xUnit | Validator and driver tested against a scripted fake provider |
 
 Notes on the engine:
@@ -1729,13 +1729,59 @@ Notes on the engine:
 ### Evals
 
 An eval tells whether a change to salon made its agents better or worse.
-`plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far is what runs and cases will
-stand on, in `Salon.Eval`. There is no case yet, no runner and no command.
+`plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far are the runner of probes and
+its two commands, in `Salon.Eval`. There is no case yet, and no calibration of the reviewer.
 
 **Cases.** A case is a file `<name>.case.json` under `src/Salon.Eval/Cases`, copied beside the
 build and not compiled. It names its kind and its limit in weighted tokens, `tokens`. It may
 name files and folders it uses. A kind adds properties of its own, and a property its kind
-does not have is refused. No kind is defined yet.
+does not have is refused. `Cases/README.md` describes the kinds.
+
+**Commands.**
+
+```
+salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
+          [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+salon eval pin <run>
+```
+
+`probes` runs the named cases, or all of them, on one model, three repeats each unless told
+otherwise. The model is a concrete name or a role level of `salon.json`. The provider is chosen
+as `salon task` chooses it. It prints the estimate before it spends, saves each result as it
+ends, and then compares the run with the pinned baseline. `pin` pins a run's saved results as
+the baseline. Both are run in salon's own repository.
+
+**Probes.** There are three kinds of probe: a turn of a conversation (`owner` or `desk`), an
+authoring step (`author`) and a verifying step (`verify`). The text, the prompt and the tools
+offered come from the functions salon tells its real agents with. Each probe runs in temporary
+folders. Its tools record each call, answer it with a short acknowledgement, or with what the
+case gives, and do nothing. A turn is left to finish, since its usage comes only at its end.
+Probes come in pairs: one where an act is right, and a close one where it is wrong.
+
+A turn or an authoring step is scored by the first call of one of salon's tools, or by the end
+with none. An agent that reads before it acts has not yet chosen. So the harness's own file
+reads are not scored, and neither are these tools of salon's, which only tell the agent
+something and are recorded: `list_tasks`, `task_status`, `task_changes`, `list_friction`,
+`repository_state`, `build`, `test`, `report`, `look` and `fetch`. An author case may also ask
+whether files were changed. A verifying probe is scored by its verdict. No answer is `blocked`:
+the provider says it gave none, throws, ends without finishing, reaches its limit or its time,
+or gives no verdict.
+
+**The estimate and the cap.** Each repeat to be run is estimated at the mean of what the
+baseline's answers to its case took, on the same model, provider and case file. Where the
+baseline has none it is estimated at the case's limit. `--budget` is required. It is counted in
+weighted tokens as budgets are, with the model's weight in `salon.json`. No probe is started once
+the command has used that much. The one under way finishes, so the cap may be passed by one
+probe. A resumed run's saved tokens do not count against the cap: `--budget` is what this
+command may spend. A run also stops when the provider's limit is reached. The exit code is then
+5, and 3 where the cap left repeats unstarted.
+
+**The person's alone.** Both commands spend or change what later runs are judged by, so they
+refuse to run inside a task's step. Salon sets `SALON_STEP` in the environment of every agent
+harness it starts through the Claude Code adapter, and so of any shell of the agent's. It sets it
+too for every command line it runs for a project: builds, tests, checks and the server a look
+starts. Where it is set the commands refuse before anything is read, spent or written. It guards
+against mistakes, not against an agent that sets out to unset it. A new adapter must set it.
 
 **Results.** Each repeat of a case has one of four results.
 

@@ -14,12 +14,16 @@ public static class Results
     /// A resumed run skips a case only when this is true: each repeat from 1 to <paramref name="repeats"/> has a saved
     /// answer given as <paramref name="source"/> would give it. A blocked result is no answer, so its repeat is run again.
     /// </summary>
-    public static bool Holds(IReadOnlyList<EvalResult> saved, string name, EvalSource source, int repeats)
+    public static bool Holds(IReadOnlyList<EvalResult> saved, string name, EvalSource source, int repeats) =>
+        !Missing(saved, name, source, repeats).Any();
+
+    /// <summary>The repeats from 1 to <paramref name="repeats"/> that have no such answer.</summary>
+    public static IEnumerable<int> Missing(IReadOnlyList<EvalResult> saved, string name, EvalSource source, int repeats)
     {
         var answered = saved.Where(r => r.Case == name && r.Outcome != EvalOutcome.Blocked && Alike(r.Source, source))
             .Select(r => r.Repeat)
             .ToHashSet();
-        return Enumerable.Range(1, repeats).All(answered.Contains);
+        return Enumerable.Range(1, repeats).Where(repeat => !answered.Contains(repeat));
     }
 
     /// <summary>

@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
+  </ItemGroup>
   <!-- The cases are data. A fixture repository among them holds source that is no part of this build. -->
   <ItemGroup>
     <Compile Remove="Cases\**" />

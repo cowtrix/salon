@@ -46,6 +46,8 @@ internal static class Processes
             info.ArgumentList.Add(commandLine);
         }
 
+        // Every command line salon runs for a project is run for a task's work, so none may do what only the person may.
+        info.Environment[Providers.StepMark.Variable] = Providers.StepMark.Value;
         return info;
     }
 

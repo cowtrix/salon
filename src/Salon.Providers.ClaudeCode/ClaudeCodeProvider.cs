@@ -69,6 +69,8 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
             info.Environment.Remove(name);
         }
 
+        info.Environment[StepMark.Variable] = StepMark.Value;
+
         // Kept out of the worktree and the scratch directory: it holds the token, and neither is the adapter's to write in.
         string? mcpDirectory = null;
         string? mcpConfig = null;
