@@ -4,11 +4,11 @@ address: SAL-TK-202
 workflow: plan
 stopped: gate
 started: 2026-12-04T14:40:26Z
-ended: 2026-12-04T14:53:23Z
+ended: 2026-12-05T00:28:31Z
 branch: sal/tk-202
 base: d31f3ae6a32d5c637b447bbfeba766a6933b1b03
-tokens: 678491
-by-model: claude-opus-5-5=147118, claude-sonnet-5-5=384255
+tokens: 791224
+by-model: claude-opus-5-5=189958, claude-sonnet-5-5=411308
 budget: 0
 ---
 
@@ -228,18 +228,23 @@ budget: 0
 | plan | 3 | claude-sonnet-5-5 | passed: I mended both points from the review in `docs/salon/plans/SAL-PL-20-evals-of-salons-agents.md`. I could not run `salon plan check` or any build or test; salon checks the plan after this step.  ## What changed - **Documents:** the territory now includes `docs/salon/design.md` and `AGENTS.md`. Your SAL-PL-18 choice of 2026-12-04, that each step changing described behaviour updates the describing documents, is quoted under "Decided". - **Which step updates what:**  \| Step \| Document changes \| \|---\|---\| \| SAL-PL-20a \| "Where things are" in `AGENTS.md`; in `design.md`, the "Projects" table and a new "Evals" subsection \| \| SAL-PL-20b \| "Adapter contract" in `design.md` \| \| SAL-PL-20g \| "Task summary" in `design.md` \| \| SAL-PL-20c, f, h, j \| The "Evals" subsection \| \| SAL-PL-20d, e \| None, since they add probe cases and change nothing the documents describe \|  - **No answer in the logs:** SAL-PL-20b now also records on `StepFinished` that the agent gave no answer, with tests, including reading an old log. SAL-PL-20h counts those reviews separately, and SAL-PL-20j scores those runs as `blocked`. SAL-PL-20j also scores a task stopped at the provider's limit as `blocked`. SAL-PL-20b is no longer marked `small`. - **Order:** the steps that change `design.md` now run one after another: a, b, c, f, g, h, j.  ## The cost of that order SAL-PL-20a now waits for SAL-PL-18r, so nothing in this plan starts until most of SAL-PL-18 has landed. If that is too long a wait, a later change to the plan could loosen it, at the risk of conflicts in `design.md` and shared code.  ## Still open You have not answered either choice, so the plan is written on option a of both: - **Choice 71:** the eval is run by a new `salon eval` command. - **Choice 72:** the reviewer keeps its single verdict, and planted defects measure it first.  ## Not verified - The costs of probes and eval runs are estimates; no probe has been run. - That headless Claude Code takes an effort setting rests only on earlier research notes. | 73591 | c300df1c |
 | check | 3 | driver | passed: checks passed | 0 |  |
 | review | 2 | claude-opus-5-5 | passed: - I checked the plan's claims about the current code and found them correct. Owner.Standing, Opening, Events and ReadyText are in Owner.cs, and Desk.Standing uses the one template `plan-first`. PromptBuilder.Build is as described, and the role instructions are strings in StepLibrary.cs. ConversationHost records a 16-character SHA-256 mark, the provider and the model on TurnStarted. StepStarted records only the model. StepFinished has Blocked, Faulted, Asking and TimedOut, and no field for 'no answer'. ClaudeStream turns a missing or malformed verdict, or a missing result, into a fail, and reports usage only in Finish. LiveTests use SALON_LIVE and SALON_LIVE_MODEL, with claude-haiku-5-5 by default. The weights in salon.json are 0.05, 1 and 2. The two review token counts appear in the 20261204-0124-docs summary. Steps 8 and 13 of standing_texts_plan.md say what the plan says they do. - The ordering holds. SAL-PL-20a comes after SAL-PL-18r, which sits at the end of SAL-PL-18's chain of steps that change design.md, Driver.cs, Events.cs and IAgentProvider.cs. That chain also comes after SAL-PL-15c and SAL-PL-15e through SAL-PL-18e and SAL-PL-18g. SAL-PL-19 names none of the files changed here. The steps that change EvalCommand.cs, design.md, Driver.cs or Events.cs (b, c, f, g, h and j) form one chain. SAL-PL-20d and SAL-PL-20e run side by side, but each writes its own folder of cases and its own test files. - Choices 71 and 72 are listed under 'Open' as still unanswered, with the option the plan was written on, and the plan says which steps each choice holds up. 'Decided' holds only the request's words and the person's choice of option 1 on documents in SAL-PL-18, with dates. - A borderline point that I did not fail: SAL-PL-20a has no size mark, so it counts as medium. Yet it creates two new projects and the case format, the four results, the result record, the writer, resuming, the baseline with its refusal, and the noise-floor comparison, and it changes AGENTS.md and design.md. That is close to SAL-PL-20c and SAL-PL-20f, which are marked `large`. The author may want to mark it `large`. - I could not confirm that FakeProvider can script tool calls or that ClaudeCommand passes no `--effort` beyond what the plan says. I did not read either file in full. The claim about effort when Claude Code runs headless is second-hand, and the plan says so itself. | 111026 |  |
+| plan | 4 | claude-sonnet-5-5 | passed: Choices 71 and 72 of SAL-TK-202 are now recorded under "Decided" in `docs/salon/plans/SAL-PL-20-evals-of-salons-agents.md`, each with your words of 2026-12-05: "A for both sounds reasonable".  - **Open section:** salon had already moved both entries to "Decided", so "Open" already read "Nothing." and I left it as it was. - **Open-choice wording:** only one sentence still called a choice open. Under "The author's choices", I cut "which is open" after "choice 71 of SAL-TK-202". I found no sentence saying a choice holds steps up. - **Everything else:** the rest of the plan is unchanged. I also replaced the note for the plan's owner so that it records both decisions.  I couldn't run anything, so I haven't run `salon plan check` on this edit; salon runs it next. The earlier limits still apply: the plan's cost figures are estimates because no probe has been run, and the claim that headless Claude Code takes an effort setting is second-hand. | 27053 | eb77d3ed |
+| check | 4 | driver | passed: checks passed | 0 |  |
+| review | 3 | claude-opus-5-5 | passed: - Nothing to fail. This review covers the whole plan, `docs/salon/plans/SAL-PL-20-evals-of-salons-agents.md`, with most attention on what changed since review 2: choices 71 and 72 have moved from 'Open' to 'Decided', and 'Open' now says 'Nothing'. - Choices 71 and 72 are recorded correctly. Each 'Decided' entry has the form salon uses for an answer taken from the log. Each quotes the label of option a, its 'Leads to' text and the date, and these match the log of question 71 and question 72 (cowtrix, 2026-12-05, option a). Both entries also quote the person: "A for both sounds reasonable". That quote is not in the log given to me, and no file in the worktree holds it, so I could not confirm it. Nothing contradicts it. - The plan's claims about the code hold where I checked them. `ClaudeCommand.cs` passes `--model` (lines 68 and 96) and no `--effort` setting. `FakeProvider.cs` can script tool calls (`FakeToolCall`, `ToolCalls`). `docs/salon/design.md` has the sections the plan names: '### Adapter contract' (line 631), '### Task summary' (line 989), '## 11. Architecture (.NET)' (line 1313) and its '### Projects' (line 1451). Review 2 confirmed the remaining claims about the code, and the plan has not changed them since. - The order still holds. The steps that change `design.md`, `EvalCommand.cs`, `Driver.cs` or `Events.cs` run one after another: a, b, c, f, g, h, j. SAL-PL-20d and SAL-PL-20e each write only their own folder of cases and their own tests. SAL-PL-20a comes after SAL-PL-18r. - One point I did not fail: SAL-PL-20a has no size mark, so it counts as medium. Its text does about as much as SAL-PL-20c, which is marked `large`. SAL-PL-20a adds two projects, the case format, the four results, the result record, the writer, resuming, the baseline and the noise-floor comparison, and it changes `AGENTS.md` and `design.md`. Most of that is pure code that reaches no provider, so medium is defensible. The author may still want to mark it `large`. - The costs of a probe and of a run, and the claim that headless Claude Code takes an effort setting, rest on estimates and on second-hand notes. The plan says so itself, and SAL-PL-20k records the real figures. I could not check them, since nothing can be run in this step. | 85680 |  |
 
 ## Checks
 
 - check attempt 1: `plans` exited 1
 - check attempt 2: `plans` exited 0
 - check attempt 3: `plans` exited 0
+- check attempt 4: `plans` exited 0
 
 ## Tool calls
 
 - plan attempt 1: `plan_note` 1
 - plan attempt 2: `plan_note` 1
 - plan attempt 3: `plan_note` 1
+- plan attempt 4: `plan_note` 1
 
 ## Session compressions
 
@@ -249,6 +254,10 @@ budget: 0
 
 - check back to plan, iteration 1
 - review back to plan, iteration 1
+
+## What the human did
+
+- at gate approve, sent the work back to plan: The person, 2026-12-05, took option a of choice 71 and option a of choice 72: "A for both sounds reasonable". Move both from Open to Decided, with those words and the date, and take out the sentences that say a choice is open or holds steps up. Change nothing else.
 
 ## Files reported changed
 
