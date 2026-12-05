@@ -113,6 +113,10 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
   and writes each result to a file in the repository's `evals/results` folder". Leads to: A person
   types one command, picks the tier and the models, is shown the expected cost and a cap, and can
   resume a broken run. A pinned baseline is a tracked file.
+- **Choice 72 of SAL-TK-202: The reviewer's one verdict.** Option a (cowtrix, 2026-12-05): "Keep the
+  one verdict; measure it with planted defects first and decide from the counts". Leads to: No
+  change to what a verifier returns or to its cost. The calibration says which kinds of fault slip
+  through.
 
 ## The author's choices
 
@@ -167,11 +171,7 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
 
 ## Open
 
-- **Choice 72 of SAL-TK-202: The reviewer's one verdict.** Written on option a. The options are to
-  keep one verdict and measure it first (a), one call with named yes-or-no answers beside the
-  verdict (b), at the cost of a new schema, new event fields and a few hundred more output tokens
-  a review, or a call for each property (c), each at about the price of a whole review. No step
-  changes the verdict under option a. SAL-PL-20f gives the counts to decide from.
+Nothing.
 
 ## Steps
 
