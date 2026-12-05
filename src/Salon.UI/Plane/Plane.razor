@@ -51,7 +51,7 @@
                         {
                             <circle class="bound-box" cx="@PlaneIcons.N(bound.Box.CentreX)" cy="@PlaneIcons.N(bound.Box.CentreY)" r="@PlaneIcons.N(bound.Box.Width / 2)" />
                         }
-                        <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(bound.Box.Y - 30)" Hidden="true" Text="@Format.Cut(BoundName(within), Math.Max(12, (int)(bound.Box.Width / 20)))" />
+                        <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(layout.NameLine)" Hidden="true" Text="@Format.Cut(BoundName(within), Math.Max(12, (int)(bound.Box.Width / 20)))" />
                     </g>
 
                     @foreach (var (id, way, path) in Flow(world, layout, within))
@@ -88,7 +88,10 @@
                     {
                         var nth = between.GetValueOrDefault((from.Id, to.Id));
                         between[(from.Id, to.Id)] = nth + 1;
-                        curve = Curve(from, to, nth, ArrivalAt(world, layout, to));
+                        // A step's link down a plan's tree is straight where that runs through no other mark.
+                        curve = link.Kind == LinkKind.ComesBefore && layout.Bound is { Square: true } && layout.Clear(from, to)
+                            ? Line(from, to with { R = ArrivalAt(world, layout, to) })
+                            : Curve(from, to, nth, ArrivalAt(world, layout, to));
                     }
 
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
