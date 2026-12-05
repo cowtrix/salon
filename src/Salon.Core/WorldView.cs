@@ -230,6 +230,8 @@ public sealed class WorldView
         var seenPlans = new HashSet<string>(StringComparer.Ordinal);
         // Each escalation with the node it is about and the plan's, which takes it where that node is not there.
         var escalations = new List<(string About, string Plan, PlanEscalationView Escalation)>();
+        // A step of another plan may be listed later, so these are linked once every plan has its nodes.
+        var elsewhere = new List<(string Before, string Step, LinkState State)>();
         foreach (var (repository, plan) in (plans ?? []).Where(p => listed.Contains(p.Repository)))
         {
             var planId = PlanNodeId(repository, plan.Address);
@@ -283,13 +285,13 @@ public sealed class WorldView
 
                 foreach (var before in step.After.Select(StepOf).Distinct().Where(letter => letter != step.Letter && plan.Steps.Any(s => s.Letter == letter)))
                 {
-                    links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, before), stepId, LinkKind.ComesBefore, step.State switch
-                    {
-                        PlanStepState.Done => LinkState.Done,
-                        PlanStepState.Running or PlanStepState.AtGate => LinkState.Live,
-                        _ => LinkState.Waiting,
-                    }));
+                    links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, before), stepId, LinkKind.ComesBefore, WaitOf(step.State)));
                 }
+
+                elsewhere.AddRange(step.AfterElsewhere
+                    .Select(before => PlanStepNodeId(repository, before.Plan, StepOf(before.Letter)))
+                    .Distinct()
+                    .Select(before => (before, stepId, WaitOf(step.State))));
             }
 
             foreach (var escalation in plan.Escalations)
@@ -300,6 +302,9 @@ public sealed class WorldView
                 escalations.Add((about, planId, escalation));
             }
         }
+
+        var there = nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+        links.AddRange(elsewhere.Where(wait => there.Contains(wait.Before)).Select(wait => new WorldLink(wait.Before, wait.Step, LinkKind.ComesBefore, wait.State)));
 
         foreach (var task in tasks.Where(t => listed.Contains(t.Repository)))
         {
@@ -352,6 +357,14 @@ public sealed class WorldView
         PlanStepState.Running => NodeState.Running,
         PlanStepState.AtGate => NodeState.AwaitingHuman,
         _ => NodeState.Waiting,
+    };
+
+    /// <summary>The state of the links into a step from what it comes after.</summary>
+    private static LinkState WaitOf(PlanStepState later) => later switch
+    {
+        PlanStepState.Done => LinkState.Done,
+        PlanStepState.Running or PlanStepState.AtGate => LinkState.Live,
+        _ => LinkState.Waiting,
     };
 
     /// <summary>The letter of the step a part is of, or the letter given where it is a step's.</summary>

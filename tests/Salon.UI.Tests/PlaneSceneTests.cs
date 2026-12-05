@@ -81,8 +81,11 @@ internal static class InScene
             Assert.NotEqual(layout.Scope, p.Of);
             Assert.True(double.IsFinite(p.Mark.X) && double.IsFinite(p.Mark.Y) && p.Mark.R > 0, $"{what}: the proxy {p.Key} has no place");
             Assert.True(Outside(bound, p.Mark.X, p.Mark.Y) >= p.Mark.R - Rounding, $"{what}: the proxy {p.Key} reaches into the bound");
+            // Over the bound only the flow into a plan and a step that is waited on stand, and the name is over them.
+            var above = (bound.Square && p == layout.FlowIn) || world.Find(p.Of)!.Kind == NodeKind.PlanStep;
             Assert.True(
-                (bound.Square && p == layout.FlowIn) || p.Mark.Y - p.Mark.R >= box.Y - Rounding || Math.Abs(p.Mark.X - box.CentreX) >= (box.Width / 2) + p.Mark.R - Rounding,
+                p.Mark.Y - p.Mark.R >= box.Y - Rounding || Math.Abs(p.Mark.X - box.CentreX) >= (box.Width / 2) + p.Mark.R - Rounding
+                    || (above && layout.NameLine < p.Mark.Y - p.Mark.R),
                 $"{what}: the proxy {p.Key} stands over the bound, where its name is");
         });
         AssertApart(proxies.Select(p => p.Mark), $"{what}, proxies");
@@ -100,7 +103,7 @@ internal static class InScene
             {
                 Assert.True(flowIn.Mark.X + flowIn.Mark.R < box.X, $"{what}: the flow does not come in from the left");
                 Assert.Equal(box.CentreY, flowIn.Mark.Y);
-                Assert.Equal(box.Y - 30, layout.NameLine);
+                Assert.True(layout.NameLine <= box.Y - 30);
             }
         }
 
@@ -118,11 +121,11 @@ internal static class InScene
         });
         Assert.All(world.Children(layout.Scope!).Except(gates), n => Assert.Null(layout.FlowOut(n.Id)));
 
-        // A link with one end in the scene has a proxy for the other.
+        // A link with one end in the scene has a proxy for the other, but for another plan's step that only waits.
         Assert.All(world.Links, link =>
         {
             var (from, to) = (Stand(world, layout, link.From), Stand(world, layout, link.To));
-            if ((from is null) != (to is null))
+            if ((from is null) != (to is null) && !(bound.Square && to is null && PlaneLayout.BetweenSteps(world, link)))
             {
                 var outside = from is null ? link.From : link.To;
                 var proxy = layout.ProxyFor(world, outside);
@@ -347,7 +350,7 @@ public class PlaneSceneTests
     [InlineData(false)]
     public void A_scene_is_drawn_about_the_middle_of_its_bound_and_its_bounds_keep_room_about_the_bound_and_its_proxies_and_over_them_for_the_name(bool proxies)
     {
-        var world = proxies ? Made.World(new Shape("r", 3, 0, Parts: 5)) : MadePlan.World(3, s => s == 0 ? [] : [s - 1], tasks: s => s == 1 ? 2 : 0);
+        var world = proxies ? Made.World(new Shape("r", 3, 0, Parts: 5)) : MadePlan.World(3, _ => [], tasks: s => s == 1 ? 2 : 0);
         var layout = PlaneLayout.Of(world, proxies ? Made.TaskId("r", "L01") : MadePlan.Step(1));
         var box = layout.Bound!.Box;
         var picture = layout.Picture;
@@ -550,7 +553,7 @@ public class PlaneSceneTests
     public void The_plan_tree_mock_scene_has_its_rows_one_crossing_it_cannot_avoid_and_a_clear_lane_for_the_link_past_a_row()
     {
         var world = Scenes.Load("plan-tree")!.World;
-        var plan = world.Nodes.Single(n => n.Kind == NodeKind.Plan);
+        var plan = world.Nodes.Single(n => n.Address == "DEM-PL-1");
         var layout = InScene.AssertSound(world, plan.Id);
         Mark At(string letter) => layout.Find(world.Children(plan.Id).Single(s => s.Letter == letter).Id)!;
 
@@ -582,7 +585,7 @@ public class PlaneSceneTests
     [Fact]
     public void A_scene_with_no_flow_has_no_proxy_of_what_holds_it()
     {
-        var steps = MadePlan.World(3, s => s == 0 ? [] : [s - 1], tasks: s => s == 1 ? 2 : 0);
+        var steps = MadePlan.World(3, _ => [], tasks: s => s == 1 ? 2 : 0);
         var made = Made.World(new Shape("r", 1, 0, Parts: 0));
         var task = Made.TaskId("r", "L00");
         var boards = new WorldView([.. made.Nodes, new WorldNode { Id = $"{task}/@board/b", Kind = NodeKind.Board, Label = "b", Parent = task, Repository = "r" }], []);

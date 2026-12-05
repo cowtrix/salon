@@ -803,7 +803,8 @@ public static class Scenes
 
     /// <summary>
     /// A running plan for its shape: c and d each come after both a and b, and the gate comes after d directly as
-    /// well as after e, which is a row below d.
+    /// well as after e, which is a row below d. A second plan waits on it and is waited on: its b comes after d of the
+    /// first, and e of the first after its a.
     /// </summary>
     private static void PlanTree(MockWorld world)
     {
@@ -815,8 +816,12 @@ public static class Scenes
             Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Merged(world, 5, 170), Merged(world, 6, 150)),
             Step("c", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a", "b"] },
             Step("d", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, Merged(world, 8, 90), progress) with { After = ["a", "b"] },
-            Step("e", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["c"] },
+            Step("e", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["c"], AfterElsewhere = [StepOfPlan(2, "a")] },
             Step("f", "**The landing.** The export and its page land.", PlanStepState.Waiting, gate: true) with { After = ["d", "e"] });
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000),
+            Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done, false, Merged(world, 10, 130)),
+            Step("b", "**Progress is shown.** The list shows how far each export got.", PlanStepState.Waiting) with { After = ["a"], AfterElsewhere = [StepOfPlan(1, "d")] },
+            Step("c", "**The page lands.** The list lands.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
         world.Play(export);
         world.Play(progress);
     }
@@ -854,6 +859,8 @@ public static class Scenes
 
     private static PlanStepView Step(string letter, string text, PlanStepState state, bool gate = false, params MockTask[] tasks) =>
         new() { Letter = letter, Text = text, State = state, Gate = gate, TaskIds = [.. tasks.Select(t => t.TaskId)] };
+
+    private static StepAddress StepOfPlan(int plan, string letter) => new(new Address("DEM", Addresses.Plan, plan), letter);
 
     private static MockTask Six(MockWorld world, string repository, int n, int played, TimeSpan age) =>
         world.AddTask(repository, MockWorkflows.Six, Want(n), Scripts.Together(MockWorkflows.Six, MockWorkflows.FirstWorker, MockWorkflows.LastWorker(MockWorkflows.Six)), played, age);

@@ -24,7 +24,7 @@ public class PlaneRouterTests
 
     private static List<Drawn> Routed(WorldView world, PlaneLayout layout)
     {
-        var before = world.Links.Where(l => l.Kind == LinkKind.ComesBefore).ToLookup(l => l.To, l => l.From);
+        var before = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && layout.Find(l.From) is not null).ToLookup(l => l.To, l => l.From);
         return [.. world.Links
             .Where(l => l.Kind == LinkKind.ComesBefore && layout.Find(l.From) is not null && layout.Find(l.To) is not null)
             .Select(l => new Drawn(l, Points(layout.WayOf(l.Id)!.Path), string.Join(' ', before[l.To].Order(StringComparer.Ordinal))))];
@@ -67,7 +67,7 @@ public class PlaneRouterTests
     private static (WorldView World, PlaneLayout Layout, Func<string, string, WorldLink> Link, Func<string, Mark> At) PlanTree()
     {
         var world = Scenes.Load("plan-tree")!.World;
-        var plan = world.Nodes.Single(n => n.Kind == NodeKind.Plan);
+        var plan = world.Nodes.Single(n => n.Address == "DEM-PL-1");
         var layout = InScene.AssertSound(world, plan.Id);
         string Id(string letter) => world.Children(plan.Id).Single(s => s.Letter == letter).Id;
         return (world, layout, (from, to) => world.Links.Single(l => l.From == Id(from) && l.To == Id(to)), letter => layout.Find(Id(letter))!);

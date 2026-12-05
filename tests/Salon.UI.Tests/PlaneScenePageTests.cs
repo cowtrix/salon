@@ -125,7 +125,9 @@ public class PlaneScenePageTests : PlaneContext
 
         var ins = cut.FindAll("path.spoke.out").ToList();
         var backs = cut.FindAll("path.spoke.back").ToList();
-        Assert.Equal(ins.Count + backs.Count, cut.FindAll("path.spoke").Count);
+        var joins = cut.FindAll("path.spoke.join");
+        Assert.Equal(layout.Joins.Select(j => j.Link), joins.Select(l => l.GetAttribute("data-of")));
+        Assert.Equal(ins.Count + backs.Count + joins.Count, cut.FindAll("path.spoke").Count);
         if (layout.FlowIn is not { } holder)
         {
             Assert.Empty(ins);
@@ -133,7 +135,7 @@ public class PlaneScenePageTests : PlaneContext
         }
         else if (within.Kind == NodeKind.Plan)
         {
-            var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+            var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && world.Find(l.From)!.Parent == within.Id).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
             var steps = world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
             Assert.Equal(steps.Where(s => !after.Contains(s.Id)).Select(s => s.Id), ins.Select(l => l.GetAttribute("data-of")));
             Assert.Equal(steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id), backs.Select(l => l.GetAttribute("data-of")));
@@ -183,7 +185,18 @@ public class PlaneScenePageTests : PlaneContext
         static double PastHeld(Mark mark) => mark.R + 6 + Math.Max(4, mark.R * 0.11) + 1;
 
         var picture = layout.Picture;
-        Assert.All(cut.FindAll("path.spoke, path.link"), line =>
+        // A step has no mark in its own scene, so what joins a proxy to it alone ends at the bound.
+        Assert.All(joins, line =>
+        {
+            var (from, to) = Ends(line);
+            var into = FromEdge(bound, from) < FromEdge(bound, to);
+            var (atBound, atProxy) = into ? (from, to) : (to, from);
+            Assert.True(FromEdge(bound, atBound) <= 3.1, $"{what}: a join stops short of the bound, at {atBound.X}, {atBound.Y}");
+            Assert.Contains(layout.Proxies, p => Far(atProxy, p.Mark) >= p.Mark.R - 0.1 && Far(atProxy, p.Mark) <= p.Mark.R + 3.1);
+            Assert.True(picture.Holds(from.X, from.Y) && picture.Holds(to.X, to.Y), $"{what}: a join ends out of the picture");
+        });
+
+        Assert.All(cut.FindAll("path.spoke:not(.join), path.link"), line =>
         {
             var (from, to) = Ends(line);
             var lane = lanes.Contains(line.GetAttribute("d")!);
@@ -514,7 +527,7 @@ public class PlaneScenePageTests : PlaneContext
     public async Task A_press_where_links_run_together_takes_each_in_turn_and_the_selected_one_is_painted_over_the_rest()
     {
         var cut = await Drawn("plan-tree");
-        Enter(cut, World.World.Nodes.Single(n => n.Kind == NodeKind.Plan).Id);
+        Enter(cut, World.World.Nodes.Single(n => n.Address == "DEM-PL-1").Id);
         var most = cut.FindAll("path.shared").Count;
         Assert.NotEqual(0, most);
 

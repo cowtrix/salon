@@ -79,9 +79,12 @@ public sealed class WorldSession
     /// <summary>
     /// The thing whose inside the selection is in: the nearest plan, plan step or task that holds something, at or
     /// above what is selected. An agent is none: its attempts hold nothing. A selected link counts as what its start
-    /// sits inside. Null at the top.
+    /// sits inside, but for a wait on another plan's step, which counts as what the step that waits sits inside.
+    /// Null at the top.
     /// </summary>
-    public string? Scope => ScopeAt(SelectedLink is { } link ? Parent(link.From) : SelectedNode);
+    public string? Scope => ScopeAt(SelectedLink is { } link ? Parent(AcrossPlans(link) ? link.To : link.From) : SelectedNode);
+
+    private bool AcrossPlans(WorldLink link) => link.Kind == LinkKind.ComesBefore && Parent(link.From)?.Id != Parent(link.To)?.Id;
 
     /// <summary>Whether a thing has an inside to be shown: selecting it makes it the scope.</summary>
     public bool HoldsScene(string id) => World.Find(id) is { } node && ScopeAt(node) == id;

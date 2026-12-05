@@ -49,6 +49,9 @@ public sealed record PlanStepView
     /// <summary>The letters of the steps and parts of its own plan it is written after.</summary>
     public IReadOnlyList<string> After { get; init; } = [];
 
+    /// <summary>The steps and parts of other plans it is written after.</summary>
+    public IReadOnlyList<StepAddress> AfterElsewhere { get; init; } = [];
+
     public PlanStepState State { get; init; }
 
     /// <summary>The task that ticked it, where its tick names one.</summary>
@@ -59,9 +62,10 @@ public sealed record PlanStepView
 
     /// <summary>Whether two say the same, their lists compared item by item.</summary>
     public bool Same(PlanStepView other) =>
-        this with { TaskIds = [], After = [], Parts = [] } == other with { TaskIds = [], After = [], Parts = [] }
+        this with { TaskIds = [], After = [], AfterElsewhere = [], Parts = [] } == other with { TaskIds = [], After = [], AfterElsewhere = [], Parts = [] }
         && TaskIds.SequenceEqual(other.TaskIds)
         && After.SequenceEqual(other.After)
+        && AfterElsewhere.SequenceEqual(other.AfterElsewhere)
         && Parts.Count == other.Parts.Count
         && Parts.Zip(other.Parts).All(p => p.First.Same(p.Second));
 }
@@ -243,6 +247,7 @@ public sealed record PlanView
                 .Where(t => !t.Dropped && (t.Steps.Contains(step.Letter) || t.Steps.Any(s => parts.Any(p => p.Letter == s))))
                 .Select(t => t.TaskId)],
             After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
+            AfterElsewhere = [.. step.After.Where(a => a.Thing != document.Address && a.Letter is not null).Select(a => a.Step!.Value)],
             State = parts.Count > 0 ? StateOfSplit(step, state, parts) : StateOf(step, state, ready, stranded),
             By = step.By,
             Parts = parts,

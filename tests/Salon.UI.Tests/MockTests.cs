@@ -227,7 +227,7 @@ public class MockTests
     [Fact]
     public void The_plan_tree_scene_holds_a_shared_pair_a_skipped_row_steps_of_one_task_and_of_none_and_a_gate()
     {
-        var plan = Assert.Single(Load("plan-tree").Plans).Plan;
+        var plan = Load("plan-tree").Plans[0].Plan;
         var steps = plan.Steps.ToDictionary(s => s.Letter);
 
         // A step's row: one below the lowest of what it comes after.
