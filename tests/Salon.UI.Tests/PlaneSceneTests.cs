@@ -298,7 +298,9 @@ public class PlaneSceneTests
         var holders = InScene.Holders(world);
         Assert.All(holders, id => InScene.AssertSound(world, id, $"{name}, {id}"));
         Assert.Equal(
-            world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task && world.Children(n.Id).Any()).Select(n => n.Id),
+            world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task && world.Children(n.Id).Any()
+                // A step that holds exactly one task is passed over for the task.
+                && !(n.Kind == NodeKind.PlanStep && world.Children(n.Id).Count(c => c.Kind == NodeKind.Task) == 1)).Select(n => n.Id),
             holders);
         Assert.All(holders, id => Assert.DoesNotContain(PlaneLayout.Of(world, id).Marks, m => world.Find(m.Id)!.Kind == NodeKind.Attempt));
     }
@@ -597,16 +599,23 @@ public class PlaneSceneTests
     }
 
     [Fact]
-    public void A_tasks_scene_has_what_holds_the_task_at_its_left_its_step_where_it_is_of_a_plan_and_else_the_Desk_or_the_repository()
+    public void A_tasks_scene_has_what_holds_the_task_at_its_left_its_step_or_for_a_steps_only_task_its_plan_and_else_the_Desk_or_the_repository()
     {
-        var ofPlan = MadePlan.World(2, s => s == 0 ? [] : [0], tasks: _ => 1);
         var planTask = MadePlan.TaskOf(1, 0);
-        var withParts = new WorldView(
-            [.. ofPlan.Nodes, new WorldNode { Id = $"{planTask}/a", Kind = NodeKind.Agent, Label = "a", Parent = planTask, Repository = "r" }, new WorldNode { Id = $"{planTask}/b", Kind = NodeKind.Agent, Label = "b", Parent = planTask, Repository = "r" }],
-            ofPlan.Links);
-        var loose = Made.World(new Shape("r", 1, 0, Parts: 2), new Shape("bare", 1, 0, Parts: 2, Desk: false));
+        WorldView WithParts(int tasks)
+        {
+            var ofPlan = MadePlan.World(2, s => s == 0 ? [] : [0], tasks: _ => tasks);
+            return new WorldView(
+                [.. ofPlan.Nodes, new WorldNode { Id = $"{planTask}/a", Kind = NodeKind.Agent, Label = "a", Parent = planTask, Repository = "r" }, new WorldNode { Id = $"{planTask}/b", Kind = NodeKind.Agent, Label = "b", Parent = planTask, Repository = "r" }],
+                ofPlan.Links);
+        }
 
-        Assert.Equal(MadePlan.Step(1), InScene.AssertSound(withParts, planTask).FlowIn!.Of);
+        var loose = Made.World(new Shape("r", 1, 0, Parts: 2), new Shape("bare", 1, 0, Parts: 2, Desk: false));
+        var several = WithParts(2);
+        var only = WithParts(1);
+
+        Assert.Equal(MadePlan.Step(1), InScene.AssertSound(several, planTask).FlowIn!.Of);
+        Assert.Equal(only.Find(MadePlan.Step(1))!.Parent, InScene.AssertSound(only, planTask).FlowIn!.Of);
         Assert.Equal(WorldView.DeskNodeId("r"), InScene.AssertSound(loose, Made.TaskId("r", "L00")).FlowIn!.Of);
         Assert.Equal("bare", InScene.AssertSound(loose, Made.TaskId("bare", "L00")).FlowIn!.Of);
     }

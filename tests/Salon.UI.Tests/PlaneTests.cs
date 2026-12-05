@@ -392,7 +392,7 @@ public class PlaneWithAPlanTests : PlaneContext
         Assert.Equal(steps.Select(s => s.Id).Order(StringComparer.Ordinal), marks.Keys.Order(StringComparer.Ordinal));
         Assert.All(steps.Where(n => !n.Marks.Contains("gate")), step => Assert.Equal(step.Letter, marks[step.Id].QuerySelector(".letter")!.TextContent));
 
-        Assert.All(steps.Where(s => World.World.Children(s.Id).Any()), step =>
+        Assert.All(steps.Where(s => Session.HoldsScene(s.Id)), step =>
         {
             Enter(cut, step.Id);
             Assert.Equal(World.World.Children(step.Id).Select(t => t.Id).Order(StringComparer.Ordinal), Marks(cut).Keys.Order(StringComparer.Ordinal));
@@ -436,7 +436,16 @@ public class PlaneWithAPlanTests : PlaneContext
         foreach (var step in world.Nodes.Where(n => n.Kind == NodeKind.PlanStep && world.Children(n.Id).Any()))
         {
             Enter(cut, step.Id);
-            inSteps.AddRange(Marks(cut).Keys);
+            if (Session.OnlyTask(step.Id) is { } only)
+            {
+                // The step is passed over: choosing it chooses its one task.
+                Assert.Equal(only.Id, Session.Selected);
+                inSteps.Add(only.Id);
+            }
+            else
+            {
+                inSteps.AddRange(Marks(cut).Keys);
+            }
         }
 
         Assert.NotEmpty(inSteps);
@@ -540,9 +549,10 @@ public class PlaneWithAPlanTests : PlaneContext
         Assert.All(layout.Marks, m => Assert.True(Math.Sqrt(Math.Pow(m.X - region.CentreX, 2) + Math.Pow(m.Y - region.CentreY, 2)) + m.R <= (region.Width / 2) + 0.05, $"{m.Id} is outside the region"));
 
         var holders = InScene.Holders(world);
-        Assert.Equal(steps == 0 ? 0 : (running + 2) * (1 + (tasksOfAStep == 0 ? 0 : steps)), holders.Count);
+        // A step with one task is no scene.
+        Assert.Equal(steps == 0 ? 0 : (running + 2) * (1 + (tasksOfAStep > 1 ? steps : 0)), holders.Count);
         Assert.All(holders, id => InScene.AssertSound(world, id));
-        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Task && n.Parent != "r"), task => Assert.NotNull(PlaneLayout.Of(world, task.Parent).Find(task.Id)));
+        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Task && holders.Contains(n.Parent!)), task => Assert.NotNull(PlaneLayout.Of(world, task.Parent).Find(task.Id)));
     }
 
     [Theory]

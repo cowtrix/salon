@@ -39,7 +39,14 @@
                 @foreach (var above in path)
                 {
                     <li @key="above.Id">
-                        <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                        @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
+                        {
+                            <span data-tip="@Session.SpokenNameOf(above)">@Format.Cut(Crumb(above), 28)</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                        }
                     </li>
                 }
             </ol>
@@ -73,6 +80,17 @@
     }
     else
     {
+        @* A step with one task has no view of its own: what it says and asks is shown above the task. *@
+        @if (node.Kind == NodeKind.Task && Session.StepOfOnly(node.Id) is { } over)
+        {
+            <section class="step-above" aria-label="Step">
+                <h3>@over.Letter @StepTitles.Of(over.Text ?? "")</h3>
+                <StatusBadge Kind="@Format.Css(over.State)" Text="@WorldSession.StateName(over)" />
+                @Escalated(over)
+                @StepSaid(over)
+            </section>
+        }
+
         <header class="column-head">
             @if ((step is not null && node.Kind != NodeKind.Attempt ? Format.Label(step.Step.Kind) : WorldSession.KindName(node.Kind)) is var kind
                 && !string.Equals(kind, node.Label, StringComparison.OrdinalIgnoreCase))
@@ -136,29 +154,7 @@
             </div>
         }
 
-        @if (node.Escalations.Count > 0)
-        {
-            <section class="escalations" aria-label="Escalations">
-                <h3>Escalations <span class="count">@node.Escalations.Count</span></h3>
-                <ul>
-                    @foreach (var escalation in node.Escalations)
-                    {
-                        <li @key="@($"{node.Id} {escalation.Key}")">
-                            <b>@EscalationName(escalation)</b>
-                            <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
-                            @foreach (var passing in escalation.Passes)
-                            {
-                                <p class="passing">@passing</p>
-                            }
-                            <details class="about">
-                                <summary>About</summary>
-                                <p>@escalation.Text</p>
-                            </details>
-                        </li>
-                    }
-                </ul>
-            </section>
-        }
+        @Escalated(node)
 
         @switch (node.Kind)
         {
@@ -271,36 +267,7 @@
                 </ul>
                 break;
             case NodeKind.PlanStep:
-                @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
-                {
-                    <p class="step-text">@beneath</p>
-                }
-
-                @if (node.Marks.Count > 0)
-                {
-                    <p class="muted">@string.Join(", ", node.Marks)</p>
-                }
-
-                @if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves stepMoves
-                    && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
-                {
-                    var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
-                    <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" />
-                }
-
-                @if (node.Parts.Count > 0)
-                {
-                    <h3>Parts</h3>
-                    <ul class="waiting-list step-parts">
-                        @foreach (var part in node.Parts)
-                        {
-                            <li @key="part.Letter" data-tip="@(part.By is { } by ? $"Ticked by {by}" : null)">
-                                <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
-                                <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
-                            </li>
-                        }
-                    </ul>
-                }
+                @StepSaid(node)
 
                 var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
@@ -374,6 +341,68 @@
         _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
+
+    private RenderFragment Escalated(WorldNode node) => __builder =>
+    {
+        @if (node.Escalations.Count > 0)
+        {
+            <section class="escalations" aria-label="Escalations">
+                <h3>Escalations <span class="count">@node.Escalations.Count</span></h3>
+                <ul>
+                    @foreach (var escalation in node.Escalations)
+                    {
+                        <li @key="@($"{node.Id} {escalation.Key}")">
+                            <b>@EscalationName(escalation)</b>
+                            <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
+                            @foreach (var passing in escalation.Passes)
+                            {
+                                <p class="passing">@passing</p>
+                            }
+                            <details class="about">
+                                <summary>About</summary>
+                                <p>@escalation.Text</p>
+                            </details>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    };
+
+    /// <summary>A step's text, marks, moves and parts.</summary>
+    private RenderFragment StepSaid(WorldNode node) => __builder =>
+    {
+        @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
+        {
+            <p class="step-text">@beneath</p>
+        }
+
+        @if (node.Marks.Count > 0)
+        {
+            <p class="muted">@string.Join(", ", node.Marks)</p>
+        }
+
+        @if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves stepMoves
+            && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
+        {
+            var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
+            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" />
+        }
+
+        @if (node.Parts.Count > 0)
+        {
+            <h3>Parts</h3>
+            <ul class="waiting-list step-parts">
+                @foreach (var part in node.Parts)
+                {
+                    <li @key="part.Letter" data-tip="@(part.By is { } by ? $"Ticked by {by}" : null)">
+                        <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
+                        <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
+                    </li>
+                }
+            </ul>
+        }
+    };
 
     private static string EscalationName(PlanEscalationView escalation) => escalation.About switch
     {

@@ -65,6 +65,38 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, $"Answered: done {First}b ''");
     }
 
+    [Fact]
+    public async Task Above_a_steps_only_task_the_step_is_completed_and_once_it_has_a_second_task_nothing_of_the_step_stands_there()
+    {
+        var cut = Column(true, new PlanView
+        {
+            Address = First,
+            Title = "T",
+            Runs = true,
+            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, YourTurn = true, State = PlanStepState.Waiting }],
+        });
+        var step = WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b");
+        var task = new WorldNode { Id = "demo/only", Kind = NodeKind.Task, Label = "only", Parent = step, Repository = FakeFeed.Demo };
+        var world = Session.World;
+        await cut.InvokeAsync(() =>
+        {
+            Session.Show(new WorldView([.. world.Nodes, task], world.Links));
+            Session.Select(step);
+        });
+        cut.Render();
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Contains("Look.", cut.Find(".step-above .step-text").TextContent);
+        Press(cut, ".step-above .plan-done", "Complete step");
+        Answers(cut, $"Answered: done {First}b ''");
+
+        await cut.InvokeAsync(() => Session.Show(new WorldView([.. world.Nodes, task, task with { Id = "demo/second" }], world.Links)));
+        cut.Render();
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Empty(cut.FindAll(".step-above"));
+    }
+
     private sealed class Feed : ITaskFeed
     {
         private readonly FakeFeed _tasks = new();

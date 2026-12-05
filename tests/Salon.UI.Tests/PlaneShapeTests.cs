@@ -28,7 +28,10 @@ public class PlaneShapeTests : PlaneContext
         return (at[0], at[1]);
     }
 
-    private static double BodyRadius(IElement mark) => Number(mark.QuerySelector(":scope > circle.body")!.GetAttribute("r"));
+    /// <summary>The radius of a mark's body, or for a plan's square half its side.</summary>
+    private static double BodyRadius(IElement mark) => mark.QuerySelector(":scope > circle.body") is { } round
+        ? Number(round.GetAttribute("r"))
+        : Number(mark.QuerySelector(":scope > rect.body")!.GetAttribute("width")) / 2;
 
     /// <summary>The signs drawn on a mark: each centre from the mark's, and the radius of its circle with half its edge.</summary>
     private static List<(string Class, double X, double Y, double R)> Signs(IElement mark) =>

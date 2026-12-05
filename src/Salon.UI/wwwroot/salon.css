@@ -659,6 +659,8 @@ main:has(> .world) { max-width: none; padding: 0; }
 .column-crumbs { margin: 0 5.6rem 0.6rem 0; }
 .column-crumbs ol { display: flex; flex-wrap: wrap; gap: 0.1rem 0; list-style: none; margin: 0; padding: 0; }
 .column-crumbs li + li::before { color: var(--muted); content: "/"; margin: 0 0.4rem; }
+.column .step-above { border-bottom: 1px solid var(--line); margin-bottom: 1rem; padding-bottom: 0.2rem; }
+.column .step-above h3 { margin: 0 0 0.4rem; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .archive-control { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0 0 0.8rem; }
 .banner.archived { align-items: center; border-color: var(--line); display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .column-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin-bottom: 0.8rem; padding-right: 5.6rem; }

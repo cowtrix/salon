@@ -53,7 +53,17 @@
     [Parameter]
     public string? Scope { get; set; }
 
-    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Skins.RememberAsync(Script, Skin) : Task.CompletedTask;
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return Task.CompletedTask;
+        }
+
+        // An address cannot be changed while the page is first being made.
+        WriteAddress();
+        return Skins.RememberAsync(Script, Skin);
+    }
 
     protected override void OnInitialized()
     {
@@ -64,7 +74,8 @@
             Session.LookAt(Scope);
         }
 
-        _addressed = Session.Selected;
+        // An address that names a step for its only task is to be written again, with the task.
+        _addressed = At is not null && Session.OnlyTask(At) is not null ? At : Session.Selected;
         _at = At;
         Feed.Changed += OnFeedChanged;
         Session.Changed += OnSessionChanged;
@@ -84,8 +95,9 @@
         _at = At;
         if (At != Session.Selected)
         {
+            // Where the selection comes out other than the address says, as for a step with one task, it is written.
+            _addressed = At;
             Session.Select(At);
-            _addressed = Session.Selected;
         }
     }
 
@@ -115,13 +127,17 @@
             return;
         }
 
-        // The selection is in the address, in place of the entry before it, so Back leaves the page.
+        WriteAddress();
+        StateHasChanged();
+    });
+
+    /// <summary>The selection is in the address, in place of the entry before it, so Back leaves the page.</summary>
+    private void WriteAddress()
+    {
         if (Session.Selected != _addressed)
         {
             _addressed = Session.Selected;
             Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("at", _addressed), replace: true);
         }
-
-        StateHasChanged();
-    });
+    }
 }

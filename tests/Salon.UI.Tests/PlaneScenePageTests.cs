@@ -901,7 +901,7 @@ public class PlaneScenePageTests : PlaneContext
         var plane = page.FindComponent<SkinPlane>().Instance;
         var world = World.World;
         var plan = Plan();
-        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
+        var step = world.Children(plan.Id).First(s => Session.HoldsScene(s.Id) && world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
         var task = world.Children(step.Id).First(t => world.Children(t.Id).Any());
         var part = world.Children(task.Id).First();
 
@@ -970,16 +970,18 @@ public class PlaneScenePageTests : PlaneContext
         Assert.DoesNotContain("focused", page.Find(".bound").ClassList);
         Assert.Contains("focused", Marks(page)[first.Id].ClassList);
         Assert.NotEmpty(world.Children(first.Id));
+        // The first step holds one task, which is what Enter on it shows.
+        var shown = Session.OnlyTask(first.Id) ?? first;
 
         Press(page, "Enter");
 
-        Assert.Equal((first.Id, first.Id), (Session.Selected, Session.Focus));
-        page.WaitForAssertion(() => Assert.Equal(first.Id, BoundOf(page)));
+        Assert.Equal((shown.Id, shown.Id), (Session.Selected, Session.Focus));
+        page.WaitForAssertion(() => Assert.Equal(shown.Id, BoundOf(page)));
 
         Press(page, "Enter");
 
-        Assert.Equal(Session.Children(first.Id)[0].Id, Session.Focus);
-        Assert.Equal(first.Id, Session.Selected);
+        Assert.Equal(Session.Children(shown.Id)[0].Id, Session.Focus);
+        Assert.Equal(shown.Id, Session.Selected);
     }
 
     [Theory]
@@ -1096,7 +1098,7 @@ public class PlaneScenePageTests : PlaneContext
         var cut = await Drawn("plans");
         var world = World.World;
         var plan = Plan();
-        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
+        var step = world.Children(plan.Id).First(s => Session.HoldsScene(s.Id) && world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
         var task = world.Children(step.Id).First(t => world.Children(t.Id).Any());
         var number = 0;
 
@@ -1154,7 +1156,8 @@ public class PlaneScenePageTests : PlaneContext
     {
         var cut = await Drawn("plans");
         var world = World.World;
-        var steps = world.Children(Plan().Id).Where(s => world.Children(s.Id).Any()).Take(2).ToList();
+        // Two steps' scenes: for a step that holds one task, that task's.
+        var steps = world.Children(Plan().Id).Where(s => world.Children(s.Id).Any()).Select(s => Session.OnlyTask(s.Id) ?? s).Where(s => Session.HoldsScene(s.Id)).Take(2).ToList();
         var loose = world.Nodes.First(n => n.Kind == NodeKind.Task && n.Parent == "demo" && world.Children(n.Id).Any());
         Assert.Equal(2, steps.Count);
         Enter(cut, steps[0].Id);
@@ -1238,7 +1241,7 @@ public class PlaneScenePageTests : PlaneContext
         var world = World.World;
         var plan = Plan();
         var desk = WorldView.DeskNodeId("demo");
-        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any(PlaneLayout.IsFlow)));
+        var step = world.Children(plan.Id).First(s => Session.HoldsScene(s.Id) && world.Children(s.Id).Any(t => world.Children(t.Id).Any(PlaneLayout.IsFlow)));
         var task = world.Children(step.Id).First(t => world.Children(t.Id).Any(PlaneLayout.IsFlow));
         Assert.Empty(Proxies(cut));
 

@@ -76,7 +76,17 @@
                 <ol>
                     @foreach (var above in Session.PathTo(listener.Id).SkipLast(1))
                     {
-                        <li @key="above.Id"><button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(above.Label.Length > 0 ? above.Label : above.Id, 24)</button></li>
+                        var crumb = Format.Cut(above.Label.Length > 0 ? above.Label : above.Id, 24);
+                        <li @key="above.Id">
+                            @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
+                            {
+                                <span data-tip="@Session.SpokenNameOf(above)">@crumb</span>
+                            }
+                            else
+                            {
+                                <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@crumb</button>
+                            }
+                        </li>
                     }
                     <li aria-current="true"><b>@name</b></li>
                 </ol>

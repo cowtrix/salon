@@ -564,7 +564,9 @@ public sealed class PlaneLayout
         var box = Bound!.Box;
         var inside = world.Children(within.Id).ToList();
         var flows = within.Kind == NodeKind.Plan ? inside.Any(n => n.Kind == NodeKind.PlanStep) : within.Kind == NodeKind.Task && inside.Any(IsFlow);
-        if (flows && within.Parent is { } parent && Outside(world, within.Id, parent) is { } holder)
+        // A step whose only task this is leads back to it, so the plan stands for what holds the scene.
+        var parent = within.Parent is { } over && WorldSession.OnlyTask(world, over) is not null ? world.Find(over)?.Parent : within.Parent;
+        if (flows && parent is not null && Outside(world, within.Id, parent) is { } holder)
         {
             var away = (box.Width / 2) + ProxyGap + PartRadius;
             var (x, y) = within.Kind == NodeKind.Plan ? (box.CentreX, box.CentreY - away) : (box.CentreX - away, box.CentreY);
