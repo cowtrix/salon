@@ -32,11 +32,14 @@ internal sealed record EvalWorld
     public string CasesFolder { get; init; } = CaseReader.BesideTheBuild;
 
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
+
+    /// <summary>The tasks of the repository at a root.</summary>
+    public Func<string, TaskArchive> Archive { get; init; } = root => new TaskArchive(root);
 }
 
 /// <summary>
-/// <c>salon eval probes</c>, <c>salon eval review</c> and <c>salon eval pin</c>. All are the person's: none runs inside a
-/// task's step.
+/// <c>salon eval probes</c>, <c>salon eval review</c>, <c>salon eval pin</c> and <c>salon eval reviews</c>. All are the
+/// person's: none runs inside a task's step.
 /// </summary>
 internal static class EvalCommand
 {
@@ -47,11 +50,12 @@ internal static class EvalCommand
                   [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
         salon eval review [<case>...], with the options of probes
         salon eval pin <run>
+        salon eval reviews
         """;
 
     public static async Task<int> RunAsync(IReadOnlyList<string> args, EvalWorld world)
     {
-        if (args is not (["probes" or "review", ..] or ["pin", _]))
+        if (args is not (["probes" or "review", ..] or ["pin", _] or ["reviews"]))
         {
             return Fail(world, Program.Invalid, Usage);
         }
@@ -65,7 +69,12 @@ internal static class EvalCommand
 
         try
         {
-            return args[0] == "pin" ? Pin(args[1], world) : await ProbeAsync(args[0], [.. args.Skip(1)], world);
+            return args[0] switch
+            {
+                "pin" => Pin(args[1], world),
+                "reviews" => Reviews(world),
+                _ => await ProbeAsync(args[0], [.. args.Skip(1)], world),
+            };
         }
         catch (Exception e) when (e is ProbeCaseException or JsonException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -86,6 +95,49 @@ internal static class EvalCommand
         Baseline.Pin(root, saved);
         world.Out.WriteLine($"Pinned {saved.Select(r => r.Case).Distinct().Count()} case(s) of run {run} as the baseline, in evals/baseline.json. Commit it to keep it.");
         return Program.Ok;
+    }
+
+    private static int Reviews(EvalWorld world)
+    {
+        var read = PersonReviews.All(world.Archive(world.Root()));
+        Say("Only the tasks on this machine are counted.");
+        if (read.Tallies.Count == 0)
+        {
+            Say("No review in the logs that were read passed or gave no answer.");
+        }
+
+        foreach (var tally in read.Tallies)
+        {
+            var group = tally.Group;
+            Say($"{group.Role} on {Held(group.Model)}, instructions {Held(group.RoleMark)}, templates {Held(group.TextsMark)}:");
+            Say($"  passed, then approved at a gate: {tally.Approved}");
+            Say($"  passed, then sent back or rejected at a gate: {tally.Overruled.Count}");
+            foreach (var one in tally.Overruled)
+            {
+                var task = one.Address.Length > 0 ? $"{one.Address} ({one.TaskId})" : one.TaskId;
+                var done = one.BackTo is null ? "rejected" : $"sent back to {one.BackTo}";
+                var reason = one.Reason.Length > 0 ? $"\"{one.Reason.ReplaceLineEndings(" ")}\"" : "no reason given";
+                Say($"    {task}, {one.StepId} attempt {one.Attempt}: {done} at gate {one.Gate}, {one.At.ToUniversalTime():yyyy-MM-dd HH:mm}Z, by {(one.By.Length > 0 ? one.By : "unknown")}: {reason}");
+            }
+
+            Say($"  passed, with no decision of a person: {tally.Undecided}");
+            Say($"  no answer: {tally.NoAnswer}");
+        }
+
+        if (read.Skipped.Count > 0)
+        {
+            Say("Skipped, as their logs could not be read:");
+            foreach (var skipped in read.Skipped)
+            {
+                Say($"  {skipped.TaskId}: \"{skipped.Why.ReplaceLineEndings(" ")}\"");
+            }
+        }
+
+        return Program.Ok;
+
+        void Say(string line) => world.Out.WriteLine(FrictionCommand.Printable(line));
+
+        static string Held(string value) => value.Length > 0 ? value : "(missing)";
     }
 
     private static async Task<int> ProbeAsync(string command, IReadOnlyList<string> args, EvalWorld world)

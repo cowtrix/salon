@@ -49,6 +49,7 @@ public static class Program
                   [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
         salon eval review [<case>...], with the options of probes
         salon eval pin <run>
+        salon eval reviews
         salon plan check
         salon plan address <file>
         salon plan approve <address> [--budget <weighted tokens>]

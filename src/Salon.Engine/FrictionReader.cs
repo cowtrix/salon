@@ -9,7 +9,7 @@ public sealed record ListedFriction(FrictionItem Item, string Address)
     public string Task => Address.Length > 0 ? Address : Item.TaskId;
 }
 
-/// <summary>A task whose friction is not known, its log or workflow not having been read, and why.</summary>
+/// <summary>A task left out of what was worked out from the logs, its log or workflow not having been read, and why.</summary>
 public sealed record SkippedLog(string TaskId, string Why);
 
 /// <summary>The friction of a repository's tasks on this machine, newest first, and the tasks that are not in it.</summary>

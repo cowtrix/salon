@@ -1,7 +1,11 @@
 using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
 using Salon.Eval;
 using Salon.Providers;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
+using Salon.SourceControl.Simulated;
 
 namespace Salon.Host.Tests;
 
@@ -21,7 +25,11 @@ public sealed class EvalCommandTests : IDisposable
             """);
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        _source?.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
 
     private void Write(string relative, string text)
     {
@@ -45,7 +53,59 @@ public sealed class EvalCommandTests : IDisposable
         Salon = _ => ("abc", false),
         CasesFolder = Path.Combine(_root, "cases"),
         Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero),
+        Archive = Simulated,
     });
+
+    private SimulatedSourceControl? _source;
+
+    // Over the simulation no process starts, which keeps this in the first tier.
+    private TaskArchive Simulated(string root)
+    {
+        _source ??= SimulatedSourceControl.Create(root, new Dictionary<string, string> { ["README.md"] = "readme\n" }, new Signature("test", "test@localhost"));
+        return new(root, _source);
+    }
+
+    private void Log(string id, params TaskEvent[] events)
+    {
+        Write($"docs/salon/tasks/{id}/workflow.json", SalonJson.Serialize(Templates.Load("reviewed")));
+        var log = new EventStore(Path.Combine(_root, "docs", "salon", "tasks", id, "events.jsonl"));
+        var at = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+        var seq = 0;
+        foreach (var e in events)
+        {
+            log.Append(e with { Seq = ++seq, At = at.AddMinutes(seq) });
+        }
+    }
+
+    [Fact]
+    public async Task Reviews_print_each_groups_counts_the_persons_reason_and_the_logs_skipped_with_no_provider()
+    {
+        Log("judged",
+            new TaskStarted { TaskId = "judged", WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = "salon/judged", Address = "EXA-TK-1" },
+            new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "1111111111", Model = "model", RoleMark = "aaa" },
+            new StepFinished { StepId = "review", Attempt = 1, Succeeded = true },
+            new GateDecided { StepId = "approve", Approved = false, By = "someone", Reason = "not\n\u001b[2Jthis" });
+        Write("docs/salon/tasks/broken/workflow.json", "{}");
+        Write("docs/salon/tasks/broken/events.jsonl", "not a line of a log\n");
+
+        Assert.Equal(Program.Ok, await Eval("reviews"));
+
+        var said = _out.ToString().ReplaceLineEndings("\n");
+        Assert.Contains("review on model, instructions aaa, templates (missing):\n", said);
+        Assert.Contains("  passed, then approved at a gate: 0\n  passed, then sent back or rejected at a gate: 1\n", said);
+        Assert.Contains("    EXA-TK-1 (judged), review attempt 1: rejected at gate approve, 2026-12-05 12:04Z, by someone: \"not  [2Jthis\"\n", said);
+        Assert.Contains("  passed, with no decision of a person: 0\n  no answer: 0\n", said);
+        Assert.Contains("Skipped, as their logs could not be read:\n  broken: \"", said);
+        Assert.Equal(0, _providers);
+        Assert.False(Wrote);
+    }
+
+    [Fact]
+    public async Task Reviews_take_nothing_more()
+    {
+        Assert.Equal(Program.Invalid, await Eval("reviews", "--budget", "10"));
+        Assert.Contains("salon eval reviews", _error.ToString());
+    }
 
     private const string Run = "20261205-120000";
 
@@ -190,6 +250,7 @@ public sealed class EvalCommandTests : IDisposable
         Assert.Equal(Program.SetupFailed, await Eval(Probe("--budget", "1000")));
         Assert.Equal(Program.SetupFailed, await Eval(Review("--budget", "1000")));
         Assert.Equal(Program.SetupFailed, await Eval("pin", Run));
+        Assert.Equal(Program.SetupFailed, await Eval("reviews"));
 
         Assert.Contains(StepMark.Variable, _error.ToString());
         Assert.Equal(providers, _providers);

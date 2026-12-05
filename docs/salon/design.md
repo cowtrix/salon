@@ -1725,7 +1725,7 @@ then several repositories, the logon start and tray, and the update flow, in any
 | `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
 | `Salon.Mock` | Library, no I/O | Named made-up worlds for building the page; referenced by the CLI and tests, never by the host |
-| `Salon.Eval` | Library | Evals of salon's agents: case files, the runner of probes, results, saving and resuming, the baseline. Takes the texts agents are told from `Salon.Core` and `Salon.Engine`. Reaches a model only through `Salon.Providers.Abstractions`; references no adapter |
+| `Salon.Eval` | Library | Evals of salon's agents: case files, the runner of probes, results, saving and resuming, the baseline, the count of real reviews against the person's decisions. Takes the texts agents are told from `Salon.Core` and `Salon.Engine`. Reaches a model only through `Salon.Providers.Abstractions`; references no adapter |
 | `*.Tests` | xUnit | Validator and driver tested against a scripted fake provider |
 
 Notes on the engine:
@@ -1745,7 +1745,8 @@ Notes on the engine:
 
 An eval tells whether a change to salon made its agents better or worse.
 `plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far are the runner of probes, the
-calibration of the reviewer and their commands, in `Salon.Eval`.
+calibration of the reviewer, the count of real reviews against the person's decisions and their
+commands, in `Salon.Eval`.
 
 **Cases.** A case is a file `<name>.case.json` under `src/Salon.Eval/Cases`, copied beside the
 build and not compiled. It names its kind and its limit in weighted tokens, `tokens`. It may
@@ -1759,6 +1760,7 @@ salon eval probes [<case>...] --provider <provider> --model <model> --budget <we
           [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
 salon eval review [<case>...], with the options of probes
 salon eval pin <run>
+salon eval reviews
 ```
 
 `probes` runs the named cases on one model, three repeats each unless told otherwise. The model
@@ -1767,7 +1769,35 @@ chooses it. It prints the estimate before it spends, saves each result as it end
 compares the run with the pinned baseline. `review` does the same with the cases that calibrate
 the reviewer, and then counts where the reviewer missed. Given no names, `review` runs all of
 those and `probes` runs all the others, so that a person who runs both does not pay for a case
-twice. `pin` pins a run's saved results as the baseline. All are run in salon's own repository.
+twice. `pin` pins a run's saved results as the baseline. These three are run in salon's own
+repository. `reviews` is run in any repository, and is described next.
+
+**Reviews against the person.** `reviews` reads the logs of the repository's tasks on this
+machine and spends nothing: it takes no provider, model or budget, runs no case and writes no
+file. A reviewing step is one of kind `Verify` in the task's workflow. Its reviews are counted by
+the mark of its instructions, the mark of the templates, its role (the library step it was taken
+from, or else its id) and its model, as `StepStarted` records them. A mark or model a log does
+not hold is shown as missing. For each such group it counts:
+
+- reviews that passed and were then approved at a gate;
+- reviews that passed and were then sent back or rejected at a gate, each listed with its task,
+  step, attempt, gate, date, and the person's reason or note;
+- reviews that passed and that no decision of a person spoke of;
+- reviews whose `StepFinished` says the reviewer gave no answer.
+
+A review that failed is not counted. A task whose log or workflow cannot be read is named, with
+why.
+
+A review is matched to a decision by following the log in order. A passing review stands until
+its step starts again, or its work is run again by a loop, a retry or a conflict: those run
+every step from the one they go back to, and a review before that step still stands. A decision
+speaks of the reviews that stand when it is made, and no later one speaks of them again, so each
+attempt is counted once. `GateDecided` approves or rejects all of them. `GateSentBack` counts as
+sent back those of the step it goes back to and of the steps after it; one before that step
+waits for a later decision. A send-back that salon records itself, to carry replies into a plan,
+is told by how its note opens and judges nothing: the reviews it runs again are left undecided.
+So are reviews of a task that still waits, that was accepted by its review alone, or that was
+given up, even at a gate, where no `GateDecided` or `GateSentBack` is recorded.
 
 **Calibration of the reviewer.** A case of kind `review`, under `Cases/review`, is a task, a
 diff and the files as changed. It is sound, or has one planted fault of a named kind: wrong
@@ -1818,8 +1848,9 @@ probe. A resumed run's saved tokens do not count against the cap: `--budget` is 
 command may spend. A run also stops when the provider's limit is reached. The exit code is then
 5, and 3 where the cap left repeats unstarted.
 
-**The person's alone.** These commands spend or change what later runs are judged by, so they
-refuse to run inside a task's step. Salon sets `SALON_STEP` in the environment of every agent
+**The person's alone.** `probes` and `review` spend, `pin` changes what later runs are judged
+by, and `reviews` sets agents' verdicts against the person's own, so all refuse to run inside a
+task's step. Salon sets `SALON_STEP` in the environment of every agent
 harness it starts through the Claude Code adapter, and so of any shell of the agent's. It sets it
 too for every command line it runs for a project: builds, tests, checks and the server a look
 starts. Where it is set the commands refuse before anything is read, spent or written. It guards

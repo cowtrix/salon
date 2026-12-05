@@ -173,6 +173,12 @@ public static class Questions
         : !thread.Open ? $"Question {number} is answered, and an answered question is not withdrawn."
         : null;
 
+    /// <summary>
+    /// How the note of salon's own send-back for replies opens. It is all a log has to tell that send-back from the
+    /// person's, so a new wording must still know this one.
+    /// </summary>
+    public const string SendBackOpening = "These replies are not in the plan.";
+
     /// <summary>What a step sent back for replies is told: each question of <paramref name="left"/>, and what was replied.</summary>
     public static string SendBackNote(TaskState state, IReadOnlyList<QuestionMove> left)
     {
@@ -189,7 +195,7 @@ public static class Questions
             });
             return $"- {(choice is null ? "Question" : "Choice")} {put.Seq}: {choice?.Fork ?? ((QuestionAsked)put).Question}\n  {string.Join("\n  ", said)}";
         });
-        return $"These replies are not in the plan. Bring the plan up to date with each.\n\n{string.Join('\n', lines)}";
+        return $"{SendBackOpening} Bring the plan up to date with each.\n\n{string.Join('\n', lines)}";
     }
 
     private static string? Thread(TaskState state, long number, out QuestionThread? thread)
