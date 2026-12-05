@@ -243,6 +243,15 @@ public sealed record StepStarted : TaskEvent
     public required string BaseCommit { get; init; }
 
     public string? Model { get; init; }
+
+    /// <summary>The mark of the instructions the attempt's agent was given; empty for a step with no agent, and in a log from before marks.</summary>
+    public string RoleMark { get; init; } = "";
+
+    /// <summary>The mark of all the templates of the build that ran the attempt; empty in a log from before marks.</summary>
+    public string TextsMark { get; init; } = "";
+
+    /// <summary>The version of the build that ran the attempt; empty where it knew none, and in a log from before this was recorded.</summary>
+    public string BuildVersion { get; init; } = "";
 }
 
 /// <summary>

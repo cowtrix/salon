@@ -1,14 +1,12 @@
-using System.Security.Cryptography;
-using System.Text;
+using Salon.Core;
 
 namespace Salon.Eval;
 
 /// <summary>Short names for a text, by which two results are told to have been given by the same one.</summary>
 public static class Marks
 {
-    /// <summary>A shortened SHA-256. Line endings are made alike first, since a checkout may change them.</summary>
-    public static string Of(string text) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n"))))[..16];
+    /// <inheritdoc cref="TextMarks.Of"/>
+    public static string Of(string text) => TextMarks.Of(text);
 
     /// <summary>
     /// The mark of a text or prompt with each working folder replaced by a fixed name, so that the temporary folders

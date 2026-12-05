@@ -141,6 +141,9 @@ public sealed class Driver
     /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go, and no check takes turns.</summary>
     public string? DataFolder { get; set; }
 
+    /// <summary>The version of the build this driver is part of, which the engine cannot tell for itself; empty where none is known.</summary>
+    public string BuildVersion { get; set; } = "";
+
     /// <summary>The machine's queue for memory and processors. Without one, tool calls start at once.</summary>
     public IResourceQueue? Resources { get; set; }
 
@@ -2214,7 +2217,16 @@ public sealed class Driver
             }
 
             var model = step.RunsOnProvider ? State.Models[step.Model] : null;
-            Append(new StepStarted { StepId = step.Id, Attempt = action.Attempt, BaseCommit = head, Model = model });
+            Append(new StepStarted
+            {
+                StepId = step.Id,
+                Attempt = action.Attempt,
+                BaseCommit = head,
+                Model = model,
+                RoleMark = step.RunsOnProvider ? TextMarks.OfRole(step.Role) : "",
+                TextsMark = TextMarks.OfBuiltInTemplates,
+                BuildVersion = driver.BuildVersion,
+            });
             if (Rights.HeldBy(step) is { Count: > 0 } rights)
             {
                 // Only what the approved workflow's step carries; a right is never added here.

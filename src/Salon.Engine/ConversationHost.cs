@@ -153,7 +153,7 @@ public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvid
         var first = state.SessionId is null;
         var session = state.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
-        var mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(settings.Standing)))[..16];
+        var mark = TextMarks.OfAsWritten(settings.Standing);
         var message = state.Message(first, settings.Standing, again: state.StandingMark != mark, aside: settings.Aside?.Invoke(state), opening: first ? settings.Opening?.Invoke(state) : null);
         state = Append(store, new TurnStarted { Turn = turn, SessionId = session, Fresh = first, UpTo = state.Pending.Last().Seq, Standing = mark, Provider = provider!.Name, Model = settings.Model });
 

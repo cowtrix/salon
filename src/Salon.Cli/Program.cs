@@ -496,6 +496,7 @@ public static class Program
             Limit = SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root),
             DataFolder = SalonHome.Root,
             Resources = NewQueue(SalonHome.Root),
+            BuildVersion = KnownBuild(Version, Revision),
         };
     }
 
@@ -531,6 +532,10 @@ public static class Program
 
         return $"{version} {revision[..Math.Min(12, revision.Length)]}";
     }
+
+    /// <summary>The build as a task's log records it: empty for a build of the source tree whose commit is not known.</summary>
+    internal static string KnownBuild(string version, string? revision) =>
+        version == HandOver.Dev && string.IsNullOrEmpty(revision) ? "" : BuildLabel(version, revision);
 
     private static string? Metadata(string key) => typeof(Program).Assembly
         .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), inherit: false)

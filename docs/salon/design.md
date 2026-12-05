@@ -1201,6 +1201,13 @@ written by the driver when the human decides.
   - human decisions at gates before the final one
   - what got in the task's way, under `## Friction` (below)
   - files changed
+- **Which text judged.** When a step's attempt starts, the driver records in the log a mark of
+  the role's instructions its agent is given (none for a step with no agent), a mark of all of
+  salon's templates (the `.md` files of `Salon.Core/Texts`), and the build's version, where the
+  build knows one. A mark is a shortened SHA-256 that line endings do not change. A log from
+  before has these empty. Under `## Texts that judged` the summary names, for each reviewing
+  step, the two marks of its last attempt, as the log holds them; it leaves out a step whose
+  last attempt has none, and the section where no step is left.
 - **Committed with the change it describes.** When the task reaches its final gate, the driver
   adds the summary to the task branch as the last commit, so merging the branch brings the
   record of how the code was produced with it.
