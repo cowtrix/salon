@@ -25,6 +25,9 @@ public sealed record FakeAttempt
     public string Result { get; init; } = "done";
     public bool Succeeded { get; init; } = true;
 
+    /// <summary>The attempt ends with its agent having given no answer, and so as failed.</summary>
+    public bool NoAnswer { get; init; }
+
     /// <summary>The attempt ends as one stopped at its time does, its files written.</summary>
     public bool TimedOut { get; init; }
 
@@ -56,6 +59,9 @@ public sealed record FakeReply
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public bool Succeeded { get; init; } = true;
+
+    /// <summary>The turn ends with its agent having given no answer, and so as failed.</summary>
+    public bool NoAnswer { get; init; }
 
     /// <summary>When set, the turn ends at the provider's usage limit.</summary>
     public FakeLimit? Limit { get; init; }
@@ -118,13 +124,13 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             if (!request.First && !File.Exists(kept))
             {
                 yield return new AgentSessionLost();
-                yield return new AgentFinished("the fake does not hold this session", Succeeded: false);
+                yield return new AgentFinished("the fake does not hold this session", Succeeded: false, NoAnswer: true);
                 yield break;
             }
 
             if (request.First && File.Exists(kept))
             {
-                yield return new AgentFinished("the fake already holds a session of this id", Succeeded: false);
+                yield return new AgentFinished("the fake already holds a session of this id", Succeeded: false, NoAnswer: true);
                 yield break;
             }
 
@@ -149,8 +155,8 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
         }
 
         yield return reply?.Limit is { } limit
-            ? new AgentFinished("fake: at the limit", Succeeded: false, Limit: new ProviderLimit(limit.ResetsAt))
-            : new AgentFinished("", reply?.Succeeded ?? true);
+            ? new AgentFinished("fake: at the limit", Succeeded: false, Limit: new ProviderLimit(limit.ResetsAt), NoAnswer: true)
+            : new AgentFinished("", reply is null or { Succeeded: true, NoAnswer: false }, NoAnswer: reply?.NoAnswer ?? false);
     }
 
     public async IAsyncEnumerable<AgentEvent> RunStepAsync(
@@ -214,8 +220,9 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             throw new InvalidOperationException(attempt.Throw);
         }
 
+        var unanswered = attempt.NoAnswer || attempt.TimedOut;
         yield return attempt.Limit is { } reached
-            ? new AgentFinished("fake: at the limit", Succeeded: false, Limit: new ProviderLimit(reached.ResetsAt))
-            : new AgentFinished(attempt.Result, attempt.Succeeded && !attempt.TimedOut, attempt.TimedOut);
+            ? new AgentFinished("fake: at the limit", Succeeded: false, Limit: new ProviderLimit(reached.ResetsAt), NoAnswer: true)
+            : new AgentFinished(attempt.Result, attempt.Succeeded && !unanswered, attempt.TimedOut, NoAnswer: unanswered);
     }
 }

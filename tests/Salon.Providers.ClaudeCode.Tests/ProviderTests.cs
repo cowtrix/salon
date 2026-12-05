@@ -178,6 +178,7 @@ public sealed class ProviderTests : IDisposable
         var finished = Assert.IsType<AgentFinished>((await RunAsync(Author("exit3")))[^1]);
 
         Assert.False(finished.Succeeded);
+        Assert.True(finished.NoAnswer);
         Assert.Equal("claude ended without a result (exit code 3).\nstub: giving up", finished.Result);
     }
 
@@ -187,7 +188,7 @@ public sealed class ProviderTests : IDisposable
         var events = await RunAsync(Author("noresult"));
 
         Assert.Equal(
-            [new AgentText("about to stop"), new AgentFinished("claude ended without a result (exit code 0).", Succeeded: false)],
+            [new AgentText("about to stop"), new AgentFinished("claude ended without a result (exit code 0).", Succeeded: false, NoAnswer: true)],
             events);
     }
 
@@ -197,6 +198,7 @@ public sealed class ProviderTests : IDisposable
         var finished = Assert.IsType<AgentFinished>((await RunAsync(Author("error")))[^1]);
 
         Assert.False(finished.Succeeded);
+        Assert.True(finished.NoAnswer);
         Assert.Equal("claude reported an error (error_during_execution). the model refused", finished.Result);
     }
 
@@ -206,6 +208,7 @@ public sealed class ProviderTests : IDisposable
         var finished = Assert.IsType<AgentFinished>((await RunAsync(Verify("badverdict")))[^1]);
 
         Assert.False(finished.Succeeded);
+        Assert.True(finished.NoAnswer);
         Assert.Equal("The verdict was missing or malformed, which counts as a fail.", finished.Result);
     }
 
@@ -218,6 +221,7 @@ public sealed class ProviderTests : IDisposable
 
         var finished = Assert.IsType<AgentFinished>(events[^1]);
         Assert.False(finished.Succeeded);
+        Assert.True(finished.NoAnswer);
         Assert.StartsWith("claude was stopped after 0.05 minutes without finishing.", finished.Result);
         Assert.Contains(new AgentText("thinking for a long time"), events);
         Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(30));

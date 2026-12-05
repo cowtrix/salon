@@ -749,6 +749,15 @@ An adapter runs one agent step and returns a normalised event stream.
 - Capability flags: can restrict tools, can enforce write scope natively, supports structured
   output, supports resume, has a sandbox.
 
+**No answer.** A failed ending may say that the agent gave no answer, so that its failure says
+nothing of its work. The adapter sets this flag for a missing or malformed verdict, a process
+that broke or was stopped, a session that ended with no result and the provider's usage limit.
+A verdict of fail that was given is an answer. Success is never set with the flag. A step's
+finish in the task log records it, as it does for a provider that threw or ended without a
+finished event, and for a provider's step stopped by the person while it ran. A log from before
+reads as unset. The engine counts such a step as failed all the same. A step ended by the usage
+limit is not finished, so it records nothing there.
+
 Two families of adapter:
 
 - **Agent harnesses** (Claude Code, Codex CLI, Gemini CLI and others), driven headless as

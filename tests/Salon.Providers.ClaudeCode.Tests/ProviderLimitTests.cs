@@ -26,6 +26,7 @@ public sealed class ProviderLimitTests
         var finished = Ends(Message, isError, exitCode);
 
         Assert.False(finished.Succeeded);
+        Assert.True(finished.NoAnswer);
         Assert.Equal(new ProviderLimit(new DateTimeOffset(2026, 3, 10, 5, 50, 0, TimeSpan.Zero)), finished.Limit);
         Assert.Equal(Message, finished.Result);
     }

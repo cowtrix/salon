@@ -456,6 +456,13 @@ public sealed record StepFinished : TaskEvent
     public bool Faulted { get; init; }
 
     /// <summary>
+    /// The step's agent gave no answer: its provider said so, or ended without saying how the agent ended. The step
+    /// counts as failed all the same. A log from before this was recorded reads as unset.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoAnswer { get; init; }
+
+    /// <summary>
     /// The step ended with a question to the person that blocks it, so it neither passed nor failed: its work is
     /// committed, and it runs again once the person has answered.
     /// </summary>

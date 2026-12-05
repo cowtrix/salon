@@ -768,7 +768,8 @@ public sealed class Driver
                 case { Outcome: TaskOutcome.Running, Finished: false }:
                     if (task.State is { Phase: StepPhase.InProgress, CurrentStep: { } under })
                     {
-                        task.Append(new StepFinished { StepId = under, Attempt = task.State.CurrentAttempt, Succeeded = false, Result = $"Stopped while it ran, by {given.By}." });
+                        var unanswered = task.Workflow.Steps.Any(s => s.Id == under && s.RunsOnProvider);
+                        task.Append(new StepFinished { StepId = under, Attempt = task.State.CurrentAttempt, Succeeded = false, NoAnswer = unanswered, Result = $"Stopped while it ran, by {given.By}." });
                     }
 
                     task.Append(new Escalated { StepId = task.State.CurrentStep ?? task.Workflow.Steps[0].Id, Reason = $"Stopped while it ran, by {given.By}." });
@@ -2414,9 +2415,10 @@ public sealed class Driver
             var succeeded = false;
             var timedOut = false;
             ProviderLimit? limit = null;
+            var noAnswer = true;
             try
             {
-                endpoint = tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
+                endpoint =tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
                     ? driver._toolServer?.Register(tools)
                     : null;
                 IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
@@ -2473,6 +2475,7 @@ public sealed class Driver
                             succeeded = finished.Succeeded;
                             timedOut = finished.TimedOut;
                             limit = finished.Limit;
+                            noAnswer = finished.NoAnswer;
                             break;
                     }
                 }
@@ -2481,6 +2484,7 @@ public sealed class Driver
             {
                 result = $"the provider failed: {e.Message}";
                 succeeded = false;
+                noAnswer = true;
             }
             finally
             {
@@ -2498,7 +2502,7 @@ public sealed class Driver
 
             if (tools.Cannot is { } why)
             {
-                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, StoppedAtTime = ranOut, Result = why });
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, NoAnswer = noAnswer, StoppedAtTime = ranOut, Result = why });
                 return;
             }
 
@@ -2513,7 +2517,7 @@ public sealed class Driver
             void Violated(IReadOnlyList<string> paths, string why)
             {
                 Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = paths });
-                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, StoppedAtTime = ranOut, Result = why });
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, NoAnswer = noAnswer, StoppedAtTime = ranOut, Result = why });
             }
 
             // Before either commit below: what may not be kept is put back, or the attempt fails.
@@ -2612,7 +2616,7 @@ public sealed class Driver
             var files = commit is null
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
+            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, NoAnswer = noAnswer, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
         }
 
         public void RequireBranchAtHead()
