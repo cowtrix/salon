@@ -1,0 +1,234 @@
+# Tests that earn their place
+
+A rule on what to test, then a cut of salon's tests to those that meet it. The person, 2026-12-05:
+"We've grown our test load considerably but I want us to review how we choose what to test. Things
+like 'pinning tests' are worse than worthless. We should test things that have a decent probability
+of breaking for a user, not just restate the facts of the project via a test framework. Let's do
+some research into good questions to ask for a test to determine if it is actually needed, then
+apply that research to the project."
+
+Territory: src/**, tests/**, AGENTS.md
+
+## What is there already
+
+Read on 2026-12-05. Nothing was built or run.
+
+- **What agents are told.** `src/Salon.Core/Texts/plan.md` asks each step to say "which tests cover
+  it". In `src/Salon.Core/StepLibrary.cs` the role `implement` is "Implement the task." and `review`
+  is "Review the change against the task. Succeed only if it is correct and complete." Neither says
+  anything of tests, and neither does `Texts/review-plan.md`. `AGENTS.md` says how to name and tier a
+  test, and not when to write none. `docs/salon/design.md` quotes none of these words.
+- **Two repositories for tests.** `tests/Salon.Engine.Tests/TestRepo.cs` starts `git`.
+  `SimulatedTestRepo` (three files beside it) uses `SimulatedSourceControl` and starts nothing.
+  `SimulatedChecks` and `TableCommandRunner` answer checks without a process.
+- **The simulation.** `src/Salon.SourceControl.Simulated` implements the contract's `MergeCommits`
+  and `MergeMarked` (merges with nothing checked out), `Conflicts`, `Merge`, and working copies as
+  real folders. `Store.MergeTrees` merges by whole file, so two changes to different lines of one file
+  conflict, where git merges them. `Store.Diff` writes its own diff form. Files are held as text.
+  `IgnoreRules` knows one top-level `.gitignore` without `!` rules. Links, hooks, signing and
+  autostash are not simulated.
+- **What holds the simulation to git.**
+  `tests/Salon.Core.Tests/SourceControl/SourceControlContractTests.cs` runs once on the simulation
+  (first tier) and once on git (`process`). `tests/Salon.Engine.Tests/SimulatedVersusGitTests.cs` has
+  three tests.
+- **Starting git.** `new TestRepo(` occurs 310 times in 45 files under `tests/`.
+  `TestTierTests` (`tests/Salon.Core.Tests`) finds process starters by text, among them
+  `new Driver(` and `new TaskArchive(`. `SimulatedTestRepoDrivers` makes a driver through an
+  extension that the scan does not take for a starter. `test_tiers_plan.md`, section D, began moving
+  tests and is unfinished.
+- **The slow tier.** `InstalledSalon` is an `IClassFixture` of both `InstallTests` and
+  `InstallSourceInstalledTests`, so it installs twice. In `InstallTests`,
+  `A_commit_that_does_not_build_changes_nothing` builds a commit that fails to compile,
+  `A_commit_that_builds_and_fails_its_checks_changes_nothing_and_leaves_nothing` builds another, and
+  `An_install_goes_through_while_the_machines_server_runs_and_its_check_leaves_the_servers_files_alone`
+  and `A_version_folder_without_its_marker_is_built_again_and_no_other_install_runs_meanwhile` each
+  delete the marker and build again. `PublishedBuildTests` publishes once more. That is seven builds.
+- **Timing assertions** are in `CatalogueMarkTests` (`A_mint_and_its_commit_are_quick_and_this_is_measured`,
+  20 mints, mean under 2 s), `CatalogueTests` (5 s), `ToolProcessTests` (30, 30 and 15 s),
+  `PlanSchedulerTests` (5 s), `ConversationHostChecksTests`, `RunningTasksTests`, `ToolQueueTests`,
+  `ProviderTests` (2 to 30 s), `TwoDriverQueueTests` (gaps of 1.5 s), the host's `DeskTests` (a lower
+  bound) and, in the first tier, `MarkdownTests` (4 s and 1.5 s).
+- **The skin seam.** `SkinSeamTests` (in `tests/Salon.UI.Tests/SkinContractTests.cs`) refuses a list
+  of words in `src/Salon.UI` outside `Plane/`. Code outside using plain coordinates would pass.
+  A search found `Salon.UI.Plane` named outside `Plane/` only in `Pages/PlanePage.razor`.
+- **Scripts.** `tests/Salon.Engine.Tests/Scripts/` runs scripts in a browser (SAL-PL-16). The
+  research behind this plan found no test there that runs `chat.js` or `tooltip.js`, and found
+  tests in `ChatTests.cs` that quote `chat.js`.
+- **The research** is `research_notes/Testing/what_to_test.md`, not committed when this was written,
+  so tasks may not see it. What they need of it is below. Its counts of tests to cut or move are
+  estimates from samples, and many files were judged by test names alone. No step relies on one.
+
+## The ten questions
+
+Asked of one test, in order, from the test and the code under it. Question 4 overrides 1 to 3.
+
+1. Can the test fail while the code compiles, other than by someone editing the very value it
+   asserts? If not, delete.
+2. If it failed, would a user have met a fault? A user is the person at the page or command line, an
+   agent given salon's texts and tools, or another salon build reading the same files. If not, delete.
+3. Is the expected value a copy of what the code holds, so that each intended edit is made twice?
+   If so, delete.
+4. Does something outside the code under test depend on the exact value: a parser, a file or log
+   another build reads, a tool's schema, a script's selector, an invariant `AGENTS.md` names with its
+   test? If so, keep, and say in the test what depends on it.
+5. Was the expected value taken from running the code, not from what was asked? If so, and no
+   rewrite under way needs it, delete.
+6. Would a broader test fail for the same fault? If so, delete the narrower, or merge.
+7. Does it assert structure (a private member, a class name, nesting, call order, source text) and
+   not what a user sees or does? Rewrite to the outcome, or delete where the outcome is held.
+8. Is what it asserts a fake, a fixture or a made-up scene? Delete, unless one suite runs against
+   the double and the real thing both, or the test stops a fixture passing for nothing.
+9. Does each theory row reach a branch or boundary of its own? If not, keep one row for each.
+10. Is it in the cheapest tier that can show the fault? If not, move it, or share its fixture.
+
+## What stays, though it looks like a pin
+
+- Computed text: a test that fails only if a branch, limit, escape, quotation, fence or the presence
+  of a section is wrong. Where one test has this and copied sentences, keep headings' presence and
+  the values the test supplied, and drop salon's sentences.
+- Formats read across builds: event discriminators, old log lines, `catalogue.json`, `task.lock`,
+  `task.owner`, the provider's stream, tool names and parameters over MCP (not descriptions),
+  `Serialize(Workflow)`.
+- Strings code reads back: `Desk.StandingOf` (kept once), the lines `CheckOutput` adds, conversation
+  marks such as `[Salon]`, `driving <id>`, `listening on …`, the `by-model:` line and the approved
+  summary, the exact command line given to Claude Code (one per shape), commit kinds, protected
+  paths, exit codes, commands the page tells the person to type (one theory), "Waiting on you" while
+  `WorldColumn.razor` compares a label with it.
+- Markup a script, stylesheet rule or screen reader depends on: `data-enter-sends`, `data-bar-open`,
+  `data-bar-close`, `textarea.bar-input`, `.plane`'s class not rewritten, `data-passage`,
+  `aria-activedescendant`, `aria-pressed`, `role="alert"`. A class used only to find an element.
+- Rules computed over the stylesheet, such as contrast and reduced motion. What a component asks of
+  its script. Scripts run in a browser. The page acted on. A page state with a branch under it.
+- A default a person relies on unwritten, beside its range check, and a boundary tried on both sides.
+- Tables where each row is a different way in: `WebFetcherTests`' address bypasses,
+  `ToolCommandTests`' quoting, `MarkdownTests`' hostile markup.
+- Every test `AGENTS.md` names for an invariant, and each scan's check that it found its files.
+
+## How a deletion is checked
+
+Each step that removes, merges, rewrites or moves tests ends its last message with:
+
+- every test removed, by file and name, with the number of the question that removed it, and, where
+  the fault it caught can still happen, the name of the test that now catches it. Where none does,
+  the step keeps the test, rewrites it or writes the stand-in first;
+- every test merged, with the test that took its assertions;
+- counts before and after, by tier (first, `process`, `slow`, `live`): `[Fact]` and `[Theory]`
+  methods and `[InlineData]` rows, counted by searching the source, and the first tier's total from
+  the `test` tool. Contract tests are counted in both tiers they run in.
+
+The reviewer fails a deletion the list leaves out, opens each named stand-in and holds it to the
+fault, and fails a deletion that "What stays, though it looks like a pin" covers. A step runs the
+changed `process` or `slow` classes through the `test` tool's selection, since a task's check runs
+only the first tier. No new command is added to count.
+
+## The words
+
+For `AGENTS.md`, a section "What to test" after "Build and test":
+
+> Test what a user could meet broken: the person at the page or the command line, an agent given
+> salon's texts and tools, another build reading the same files. A test's expected value comes from
+> what was asked for, never from reading the code.
+>
+> Write no test that restates the code: a constant, a default, the names in a list, the words of a
+> text or label, a record's shape, the markup's nesting or classes, that something removed is gone.
+> Where something outside the code depends on the exact value (a parser, a file another build reads,
+> a tool an agent calls, a script's selector), test it through what depends on it, or say in the test
+> what does.
+>
+> One test for each behaviour and one row for each branch. A fact is asserted in one place. A test of
+> a fake or a made-up scene is no test, unless the same test runs against the real thing. Assume git
+> works. A test starts git, salon or a server only where that is what it tests, and one above the git
+> adapter that starts git says why; the rest use the simulated repository. A test fails only where
+> the code is wrong, on a busy machine too.
+>
+> A change that removes behaviour removes its tests. Fewer tests is no fault in a review.
+
+In `Texts/plan.md`, in place of "which tests cover it": "and what a user would meet broken that a
+test is to catch. Name no test for wording, constants or shape."
+
+In `Texts/review-plan.md`, one more bullet: "A step that asks for a test of wording, constants or
+shape that nothing outside the code reads is a finding."
+
+After the `implement`, `implement-contained` roles: "Test only what a user could meet broken; write
+no test that only repeats the code."
+
+After the `review` role: "A new test that would pass whatever the change did, or that only repeats
+the code, is a finding, as the project's own rule on tests, where it has one, says."
+
+## Decided
+
+- 2026-12-05, the request: "We should test things that have a decent probability of breaking for a
+  user, not just restate the facts of the project via a test framework."
+- The person, 2026-12-05, of tests in the process tier only because their fixture starts git: "I'd
+  push back here on our need to 'test git'. We can assume that git works as intended, it is a
+  hardened piece of software with significant reliability."
+
+## The author's choices
+
+- **The rule comes first,** and every cut waits on it. This rests on the request.
+- **The cut goes by family,** in two chains that can run side by side: tests outside the page, and
+  tests of the page. Duplicates and theory rows come last, over what is left.
+- **The simulation is not given a merge by lines.** It already does merges with nothing checked out,
+  conflicts by file and working copies. A test that needs lines, bytes, links, hooks or git's diff
+  stays on git and says so, unless changing its files keeps what it tests. A line merge would be a
+  second git to keep true.
+- **The contract suite stays on both implementations** and is merged by member, not thinned of
+  promises: it is what lets the moved tests trust the simulation. It asks whether salon's adapter
+  uses git correctly.
+- **About a dozen driver tests stay end to end on git,** beside the adapter's tests and the
+  `…GitTests` classes such as `HardeningGitTests`.
+- **"Says why" is held by a scan:** a comment directly above the `process` mark of a class or test
+  that uses `TestRepo`, outside the contract's git fixture.
+- **`SkinSeamTests` is strengthened and `AGENTS.md` keeps its words:** only `Pages/PlanePage.razor`
+  may name `Salon.UI.Plane`. The word list stays.
+- **A timing test is kept only where time is the behaviour** (a hang, a stop, a wait that must not
+  happen), with a bound many times what a busy machine takes. A bound that measures speed goes.
+- **`SalonJson.Serialize(SalonConfig)` stays,** since the test repositories write configuration with
+  it. Only tests of its written form go.
+- **The slow tier is to make three successful publishes and one failing build.**
+- **Gaps the research found elsewhere are left out,** beyond those a deletion here depends on.
+- **`tests/Salon.Eval.Tests` and `src/Salon.Eval` are left to SAL-PL-20.**
+- **What this waits on.** The rule waits on SAL-PL-20a, which also changes `AGENTS.md`. Shared test
+  files make later steps wait on SAL-PL-20c, SAL-PL-20d and SAL-PL-20g, and on SAL-PL-19d and
+  SAL-PL-19n; the page's chain waits on SAL-PL-19s. SAL-PL-20's later steps and the rest of this
+  plan can run side by side. SAL-PL-20f's reviewer calibration builds prompts from the `review` role,
+  so a baseline pinned in SAL-PL-20k includes the new sentence only where SAL-PL-21a has landed.
+
+## Open
+
+- **Choice 52 of SAL-TK-229: The words of the testing rule.** Written on option a.
+  Holds up SAL-PL-21a.
+
+## Steps
+
+### The rule and what stands in
+
+- [ ] [[a]] {after SAL-PL-20a; small} **Say what to test.** `AGENTS.md` gains the section "What to test", and `src/Salon.Core/Texts/plan.md`, `src/Salon.Core/Texts/review-plan.md` and the roles in `src/Salon.Core/StepLibrary.cs` change, each exactly as the part "The words" of SAL-PL-21 and the person's answer under "Open" or "Decided" give them. The sentence "One held by no test is held by these words alone" in `AGENTS.md` stays. Existing tests under `tests/` that copy a changed text are removed or cut down to computed behaviour, and no new test of the words is added.
+- [ ] [[b]] {after a, SAL-PL-20g; small} **Hold formats before the cut.** Tests in `tests/Salon.Core.Tests` take the "Written on option a." line and the headings of a plan's questions out of `Texts/plan.md` and give them to the parser in `PlanQuestions.cs`, as `The_planners_example_step_has_a_title_salon_reads` does for a step. A further test finds every event type of `src/Salon.Core/Events.cs` by reflection and shows that each has a discriminator and survives a round trip.
+- [ ] [[c]] {after a, d, SAL-PL-19s; large} **Run the page's other scripts.** New tests in `tests/Salon.Engine.Tests/Scripts/` run `chat.js` and `tooltip.js` in the browser and cover what the tests that quote those scripts as text claim, and that the `data-jump` markup the component writes is what `chat.js` acts on. The quoting tests in `tests/Salon.UI.Tests/ChatTests.cs`, and any like them for `tooltip.js`, are then removed as "How a deletion is checked" says. `SkinSeamTests` gains a test that no file of `src/Salon.UI` outside `Plane/`, other than `Pages/PlanePage.razor`, names `Salon.UI.Plane`.
+- [ ] [[d]] {after a, SAL-PL-19d, SAL-PL-19n, SAL-PL-20g} **Mend tests that fail when busy.** Every test under `tests/Salon.Engine.Tests`, `tests/Salon.Host.Tests` and `tests/Salon.Providers.ClaudeCode.Tests` that asserts elapsed time or waits with a deadline is judged: the part "What is there already" lists the known ones, and a search for `Elapsed`, `Stopwatch` and `WaitAsync` finds others. A test that only measures speed, such as `A_mint_and_its_commit_are_quick_and_this_is_measured` and any in `CatalogueMarkTests` that counts nothing, is removed. A test where time is the behaviour compares against an event or a made clock where one can be had, and otherwise against a bound many times a loaded machine's, still far below what the fault would take. A lower bound stays where only wrong code can break it. The step's last message names each test judged and what was done.
+- [ ] [[e]] {after a, d, SAL-PL-20c} **Publish fewer builds.** In `tests/Salon.Host.Tests`, `InstallTests` and `InstallSourceInstalledTests` share one `InstalledSalon` through an xunit collection, the two tests that delete the marker share one rebuild, and `PublishedBuildTests` asks its questions of the installed version, so that the `slow` tier makes three successful publishes and one failing build, with every behaviour asserted now still asserted. The theory of commands that an installed salon hands elsewhere, in `InstallTests.cs`, becomes a first-tier test over the list in `src/Salon.Cli/Program.cs` (`Elsewhere`), made reachable to tests, with two rows left in `slow`; the first-tier test also covers any command the dispatcher knows that the list lacks, and the list is mended. The step runs the `slow` classes and reports the builds made and the time taken.
+
+### Cutting outside the page
+
+- [ ] [[f]] {after b, d, e, SAL-PL-20d, SAL-PL-20g; large} **Cut fixed wording outside the page.** In the test projects other than `Salon.UI.Tests` and `Salon.Eval.Tests`, a test whose subject is a text salon wrote and nothing reads (a template, a role, a standing text with fixed arguments, a usage line), including assertions that an older wording is absent, is removed, and a test with computed behaviour as well is rewritten to the headings' presence and the supplied values. The part "What stays, though it looks like a pin" decides what is kept, and each kept string says in the test what reads it. The step reports as "How a deletion is checked" says.
+- [ ] [[g]] {after f} **Cut constants and shape.** In the same projects as SAL-PL-21f, tests go that assert a constant, default, name, list or template's steps that nothing outside reads; a written form with no reader under `src/`, checked by search; that something removed stays removed; that code behaves "as it did" after a finished rewrite; or that cannot fail, such as a result compared with itself. The empty file `tests/Salon.Host.Tests/TempSlowSeekTests.cs` is deleted, `No_other_project_references_the_contract_yet` is removed, and the two tests of `SummaryAndCliTests` that return at once without `SALON_LIVE` are marked `live`. Scans that `AGENTS.md` names stay. The step reports as "How a deletion is checked" says.
+- [ ] [[h]] {after g} **Cut tests of fakes outside the page.** In `tests/Salon.Engine.Tests` and the other projects of SAL-PL-21f, tests whose subject is `FakeProvider`, `TableCommandRunner`, `SimulatedTestRepo` or the simulation's extras beyond the contract are removed, as are driver tests in `SimulatedTestRepoDriverTests` that repeat another. `SimulatedVersusGitTests`, the contract suite and any test that stops a fixture passing for nothing stay. A behaviour of a double that other tests rely on and that no using test would show broken keeps one test. The step reports as "How a deletion is checked" says.
+
+### Git
+
+- [ ] [[j]] {after h} **Make the simulation ready.** For each `process` class under `tests/Salon.Engine.Tests` and `tests/Salon.Host.Tests` that uses `TestRepo`, the step's last message says whether each test can run on `SimulatedTestRepo`, and where not, which of lines, bytes, links, hooks, git's diff, a started `salon`, a real command or a real clock holds it back; it also says whether `DeskRoom`, `DeskFeed` and `Catalogue` can be built with no git, and how `TestTierTests` judges them. Missing helpers are added to `SimulatedTestRepo`, with an extension for `TaskArchive` that the scan does not take for a starter, as `SimulatedTestRepoDrivers` is for `Driver`. Where the simulation answers differently from git on something the contract promises, the contract suite gains the case and `src/Salon.SourceControl.Simulated` is mended; no merge by lines is added. About a dozen driver tests that run a task end to end on git (reaching the gate, a failing check, a merge, a conflict, a rejection, a resume) are named and gathered in one `process` class that says it is the set.
+- [ ] [[k]] {after j; large} **Move engine tests off git.** Every test of `tests/Salon.Engine.Tests` that SAL-PL-21j's classes of reason do not hold back, and that is not in the named end-to-end set, an adapter test or a test of salon being tricked through git, runs on `SimulatedTestRepo` in the first tier with the same assertions; the largest files, such as `DeskRoomTests`, `CatalogueTests`, `ToolQueueTests`, `CannotDoTests` and `SummaryAndCliTests`, are among those read. Each test or class that still uses `TestRepo` has a comment above its `process` mark saying why. The step reports as "How a deletion is checked" says, with the first tier's time before and after.
+- [ ] [[m]] {after k, e} **Move host tests and hold the rule.** Tests of `tests/Salon.Host.Tests` that need git only as a fixture, such as feed tests in `DeskTests` whose subject is a conversation log, move to the simulation and the first tier where the host can be given it; where the host cannot, the step says so and leaves them with a reason. Tests that start nothing lose a class's `process` mark. `HostTests` shares one repository, tasks and server among tests that write nothing. `TestTierTests` gains a test that fails where a class or test using `TestRepo`, outside `tests/Salon.Core.Tests/SourceControl`, has no comment above its `process` mark, with a made-up source showing it can fail. The step reports as "How a deletion is checked" says.
+
+### Cutting the page's tests
+
+- [ ] [[n]] {after c, d, SAL-PL-19s; large} **Cut the page's wording and constants.** In `tests/Salon.UI.Tests`, tests of fixed labels, tips and sentences, of constants and lists, of removed things staying removed, such as `The_two_task_lists_are_gone` and `Nothing_in_Plane_reads_a_zoom_band`, and of "renders as it did" are removed or rewritten, with "What stays, though it looks like a pin" deciding. A page state with a branch in the component keeps a test of what is offered. Timing assertions in `MarkdownTests`, and any the page-timing test of SAL-PL-19a makes, are treated as the author's choice on timing says. The step reports as "How a deletion is checked" says.
+- [ ] [[p]] {after n} **Cut tests of mock scenes.** In `tests/Salon.UI.Tests`, tests that assert what a scene of `src/Salon.Mock` holds or what a pretend command does, such as most of `MockTests`, `MockInterveneTests` and `QueueSceneTests`, are removed. Tests stay that show a scene's tasks are folded from events and mapped as real ones, that every kind of node is in some scene, and that a scene `look` is told to show exists. A page behaviour that was tested only through a mock keeps a test of the component. The step reports as "How a deletion is checked" says.
+- [ ] [[q]] {after p; large} **Cut tests of markup and numbers.** In `tests/Salon.UI.Tests`, tests of tag names, class lists, child order, coordinates recomputed by a component's own formula and quoted stylesheet declarations are removed, or rewritten to what a person sees or does. Layout properties (nothing overlaps, nothing moved, order), computed stylesheet rules and attributes a script, style or screen reader depends on stay and say what depends on them. `HostSourceTests` and `SkinSeamTests` stay. The step reports as "How a deletion is checked" says. Markup assertions in `tests/Salon.Host.Tests/HostTests.cs` are left to SAL-PL-21r, because SAL-PL-21m changes that file.
+
+### What is left
+
+- [ ] [[r]] {after m, q; large} **Merge duplicate tests.** Across `tests/` but `Salon.Eval.Tests`, a test whose fault a broader test would catch is removed, tests of one behaviour over one setup are merged, a fact asserted in several files (such as `Desk.StandingOf`'s strings) is asserted once, and files named for a round of work (`PlaneSecondPassTests`, `PlaneThirdPassTests`, `BarAndArchiveFixTests`, `NamedTaskAndDeskFixTests`) give what is new in them to the file of the thing tested. `MarkdownTextTests` is merged into `MarkdownTests`. The contract suite is merged by member with every promise still asserted. Markup assertions left in `HostTests.cs` are judged as in SAL-PL-21q. The step reports as "How a deletion is checked" says.
+- [ ] [[s]] {after r} **Thin theory rows.** In every theory under `tests/` but `Salon.Eval.Tests`, rows are kept that reach a branch or boundary of their own or are a different way in, and the rest go; generated rows are cut to the distinct cases. The tables that "What stays, though it looks like a pin" names are kept whole. The step's last message names each theory thinned, the rows before and after and the branch each kept row reaches, and reports counts as "How a deletion is checked" says.
+- [ ] [[t]] {after s; gate} **The cut lands.** The person runs all of `dotnet test` on the plan's branch, and sets the counts by tier, the times and the builds the `slow` tier makes against those before SAL-PL-21a, which the earlier steps' last messages give, and reads the rule in `AGENTS.md`.
