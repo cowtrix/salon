@@ -141,6 +141,31 @@ public class KeptReplyTests
     }
 
     [Fact]
+    public async Task A_refused_move_records_a_kept_reply_and_is_heard_without_the_task_being_driven_on()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var ask = new FakeToolCall { Tool = Questions.Ask, Select = ["Who reads it?", "", "Step b"] };
+        var done = SimulatedTestRepo.Passing;
+        var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [done with { ToolCalls = [ask] }, done] } });
+        var started = await StartGatedAsync(repo.DriverWithChecks(provider));
+        var put = repo.Events(Id).OfType<QuestionAsked>().Single();
+        new KeptReplies(started.TaskDirectory).Keep(new QuestionReplied { Question = put.Seq, Text = "The team.", By = "test", At = DateTimeOffset.UnixEpoch, KeptAs = "kept" });
+        var attempts = repo.Events(Id).OfType<StepStarted>().Count();
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => repo.DriverWithChecks(provider).DecideAsync(Id, approve: true));
+
+        Assert.Equal(SetupError.NoOpenGate, refused.Error);
+        Assert.Single(repo.Events(Id).OfType<QuestionReplied>());
+        Assert.Equal(attempts, repo.Events(Id).OfType<StepStarted>().Count());
+
+        var resumed = await repo.DriverWithChecks(provider).ResumeAsync(Id);
+
+        Assert.Equal(TaskOutcome.AwaitingGate, resumed.Outcome);
+        Assert.Single(repo.Events(Id).OfType<QuestionReplied>());
+    }
+
+    [Fact]
     public async Task A_reply_kept_by_a_process_that_is_gone_is_recorded_once_by_the_next_to_hold_the_task()
     {
         using var repo = new SimulatedTestRepo();

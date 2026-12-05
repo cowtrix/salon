@@ -155,7 +155,7 @@ public static class Scenes
         }),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("kept-reply", "a planning task under way with an option taken that is not yet recorded", false), KeptReply),
-        (new("answer-not-in-plan","a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
+        (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),

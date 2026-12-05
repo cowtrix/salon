@@ -504,7 +504,7 @@ public sealed class Driver
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         // What cannot be committed stays in the log, and approving the gate says why.
         task.WriteTakenIn();
-        return await task.LeaveAsync(announce: true, cancellationToken);
+        return await task.LeaveAsync(cancellationToken);
     }
 
     /// <summary>
@@ -1045,22 +1045,17 @@ public sealed class Driver
         }
 
         /// <summary>
-        /// For a move that does not drive the task: drives it on where what was taken in leaves it waiting on no
-        /// answer, or due back from its gate, and otherwise lets it go.
+        /// For a reply to a task nobody held: drives it on where what was taken in leaves it waiting on no answer,
+        /// or due back from its gate, and otherwise lets it go.
         /// </summary>
-        /// <param name="announce">Whether to say that the task is being driven; not where a refusal has yet to be heard.</param>
-        public async Task<TaskResult> LeaveAsync(bool announce, CancellationToken cancellationToken)
+        public async Task<TaskResult> LeaveAsync(CancellationToken cancellationToken)
         {
             while (true)
             {
                 if (_answered || (_took && State.Outcome == TaskOutcome.AwaitingGate && DueBack(State.CurrentStep!) is not null))
                 {
                     Repo.RemoveWorkingCopiesUnder(WorktreeRoot);
-                    if (announce)
-                    {
-                        driver.Driving?.Invoke(taskId, Directory);
-                    }
-
+                    driver.Driving?.Invoke(taskId, Directory);
                     return await LoopAsync(cancellationToken);
                 }
 
@@ -1076,12 +1071,20 @@ public sealed class Driver
             }
         }
 
-        public async ValueTask DisposeAsync()
+        /// <summary>
+        /// Records what is kept and lets go a task still held: its move was refused, or drives nothing. It is not
+        /// driven on here, where a refusal would not be heard until the drive ended.
+        /// </summary>
+        public ValueTask DisposeAsync()
         {
-            if (!_broken && _held is { Released: false })
+            while (!_broken && _held is { Released: false } && !LetGo())
             {
-                await LeaveAsync(announce: false, CancellationToken.None);
+                TakeIn();
+                WriteTakenIn();
             }
+
+            RemoveEmptyWorktreeFolders();
+            return ValueTask.CompletedTask;
         }
 
         /// <summary>Does <paramref name="work"/>, which may take long, taking in meanwhile what is kept.</summary>
