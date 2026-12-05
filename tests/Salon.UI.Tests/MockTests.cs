@@ -69,7 +69,7 @@ public class MockTests
     public void The_named_scenes_are_the_ones_the_plan_lists()
     {
         Assert.Equal(
-            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "plan-waits-on-you", "merge-held", "kept-reply", "answer-not-in-plan", "friction", "rights", "provider-limit", "waiting-check"],
+            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "plan-waits-on-you", "merge-held", "kept-reply", "answer-not-in-plan", "friction", "rights", "provider-limit", "waiting-check", "plan-tree", "long-text"],
             Scenes.All.Select(s => s.Name));
         Assert.Null(Scenes.Load("no-such-scene"));
     }
@@ -142,7 +142,8 @@ public class MockTests
             Assert.NotNull(shown);
             Assert.True(shown.WaitsOnHuman || !node.WaitsOnHuman);
             Assert.Equal(node.Marks, shown.Marks);
-            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks }, shown);
+            Assert.Equal(node.Escalations, shown.Escalations);
+            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks, Escalations = shown.Escalations }, shown);
         });
         Assert.All(mapped.Links, link => Assert.Contains(link, world.World.Links));
     }
@@ -221,6 +222,46 @@ public class MockTests
         Assert.Equal(notes.Repository, notes.Parent);
         Assert.Single(concept.Board(notes.Id)!.Messages);
         Assert.False(notes.MayBeTalkedTo);
+    }
+
+    [Fact]
+    public void The_plan_tree_scene_holds_a_shared_pair_a_skipped_row_steps_of_one_task_and_of_none_and_a_gate()
+    {
+        var plan = Assert.Single(Load("plan-tree").Plans).Plan;
+        var steps = plan.Steps.ToDictionary(s => s.Letter);
+
+        // A step's row: one below the lowest of what it comes after.
+        int Depth(string letter) => steps[letter].After.Select(before => Depth(before) + 1).DefaultIfEmpty(0).Max();
+
+        Assert.True(plan is { Runs: true, Unapproved: false, Finished: false });
+        Assert.Equal(["a", "b"], steps["c"].After);
+        Assert.Equal(["a", "b"], steps["d"].After);
+        Assert.Contains(plan.Steps, step => step.After.Any(before => Depth(step.Letter) - Depth(before) >= 2));
+        Assert.Contains(plan.Steps, step => step.TaskIds.Count == 1);
+        Assert.Contains(plan.Steps, step => step.TaskIds.Count == 0);
+        Assert.Contains(plan.Steps, step => step.Gate);
+    }
+
+    [Fact]
+    public void The_long_text_scene_holds_a_long_description_role_result_and_escalation_in_markdown()
+    {
+        var world = Load("long-text");
+        var task = Assert.Single(world.Tasks);
+        var implement = task.Steps.Single(s => s.Step.Id == "implement");
+        var escalation = Assert.Single(world.World.Nodes.SelectMany(n => n.Escalations));
+
+        Assert.Empty(escalation.Passes);
+        string[] texts = [task.Description, implement.Step.Role, Assert.Single(implement.Attempts).Result!, escalation.Text];
+        Assert.All(texts, text =>
+        {
+            Assert.True(text.Split("\n\n").Length >= 5);
+            Assert.Matches("(?m)^#{1,3} ", text);
+            Assert.Matches(@"(?m)^(-|1\.) ", text);
+            Assert.Matches(@"\*[^*\n]+\*", text);
+            Assert.Contains('`', text);
+            Assert.DoesNotContain('\r', text);
+        });
+        Assert.Contains(texts, text => text.Contains("<script>"));
     }
 
     [Fact]

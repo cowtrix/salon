@@ -51,6 +51,12 @@ internal static class MockWorkflows
         ],
     };
 
+    /// <summary>As <see cref="Reviewed"/>, with an author whose role is long.</summary>
+    public static readonly Workflow LongRole = Reviewed with
+    {
+        Steps = [.. Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Role = LongTexts.Role } : s)],
+    };
+
     /// <summary>A plan, five who work at once, a check, a review and a gate.</summary>
     public static readonly Workflow Swarm = Crew("swarm", 5, review: true);
 
@@ -160,6 +166,8 @@ public static class Scenes
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
+        (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
+        (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
     ];
 
     private static readonly string[] Wanted =
@@ -184,6 +192,7 @@ public static class Scenes
         [Wanted[9]] = ("Upload progress", "📶"),
         [Wanted[10]] = ("Webhook retry", "🔁"),
         [Wanted[11]] = ("Unused endpoints", "🗑️"),
+        [LongTexts.Description] = ("Broken export resumed", "🧵"),
     };
 
     public static IReadOnlyList<SceneInfo> All { get; } = [.. Known.Select(k => k.Info)];
@@ -751,27 +760,17 @@ public static class Scenes
     {
         world.AddRepository("demo");
 
-        MockTask Done(int n, int minutes)
-        {
-            var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(n), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(minutes));
-            task.Decide(true, "you", "", MockWorld.Start - Minutes(minutes) + Minutes(20));
-            return task;
-        }
-
-        static PlanStepView Step(string letter, string text, PlanStepState state, bool gate = false, params MockTask[] tasks) =>
-            new() { Letter = letter, Text = text, State = state, Gate = gate, TaskIds = [.. tasks.Select(t => t.TaskId)] };
-
         world.AddPlan("demo", "The importer reads dates", finished: true, budget: null,
-            Step("a", "**Dates in three forms.** The importer reads a date in any of three forms.", PlanStepState.Done, false, Done(1, 600)),
-            Step("b", "**Unread dates are reported.** A date it cannot read is reported with its line.", PlanStepState.Done, false, Done(8, 560), Done(10, 530)) with { After = ["a"] },
+            Step("a", "**Dates in three forms.** The importer reads a date in any of three forms.", PlanStepState.Done, false, Merged(world, 1, 600)),
+            Step("b", "**Unread dates are reported.** A date it cannot read is reported with its line.", PlanStepState.Done, false, Merged(world, 8, 560), Merged(world, 10, 530)) with { After = ["a"] },
             Step("c", "**The new dates.** The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
 
         var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
         var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
-        var stopped = Done(6, 120);
+        var stopped = Merged(world, 6, 120);
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
-            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Done(4, 200)),
-            Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Done(5, 170)),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Merged(world, 5, 170)),
             Step("c", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, stopped, export) with
             {
                 After = ["a"],
@@ -793,6 +792,60 @@ public static class Scenes
         world.Play(export);
         world.Play(progress);
     }
+
+    /// <summary>
+    /// A running plan for its shape: c and d each come after both a and b, and the gate comes after d directly as
+    /// well as after e, which is a row below d.
+    /// </summary>
+    private static void PlanTree(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(4));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Merged(world, 5, 170), Merged(world, 6, 150)),
+            Step("c", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a", "b"] },
+            Step("d", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, Merged(world, 8, 90), progress) with { After = ["a", "b"] },
+            Step("e", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["c"] },
+            Step("f", "**The landing.** The export and its page land.", PlanStepState.Waiting, gate: true) with { After = ["d", "e"] });
+        world.Play(export);
+        world.Play(progress);
+    }
+
+    private static void LongText(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.LongRole;
+        var implement = workflow.FindStep("implement")!;
+        var script = Scripts.Of(workflow);
+
+        // The fourth beat is the end of the author's step.
+        script[3] = task =>
+        {
+            task.Use(implement, 42_000, 6_000);
+            task.Finish(implement, true, LongTexts.Result);
+        };
+
+        // Six beats: the author has ended, the checks have passed and the review is about to begin.
+        var export = world.AddTask("demo", workflow, LongTexts.Description, script, 6, Minutes(8));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 200_000),
+            Step("a", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export),
+            Step("b", "**The landing.** The resuming lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+        world.Escalate("branch:task:867d7771a2b3", Escalations.Branch, LongTexts.Escalation);
+        world.Play(export);
+    }
+
+    /// <summary>A task begun that many minutes before the scene, and approved twenty minutes later.</summary>
+    private static MockTask Merged(MockWorld world, int n, int minutes)
+    {
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(n), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(minutes));
+        task.Decide(true, "you", "", MockWorld.Start - Minutes(minutes) + Minutes(20));
+        return task;
+    }
+
+    private static PlanStepView Step(string letter, string text, PlanStepState state, bool gate = false, params MockTask[] tasks) =>
+        new() { Letter = letter, Text = text, State = state, Gate = gate, TaskIds = [.. tasks.Select(t => t.TaskId)] };
 
     private static MockTask Six(MockWorld world, string repository, int n, int played, TimeSpan age) =>
         world.AddTask(repository, MockWorkflows.Six, Want(n), Scripts.Together(MockWorkflows.Six, MockWorkflows.FirstWorker, MockWorkflows.LastWorker(MockWorkflows.Six)), played, age);

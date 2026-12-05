@@ -203,7 +203,7 @@ public class MockTaskNamesTests
     [Fact]
     public void Every_wanted_description_has_a_name_and_an_icon_that_salon_would_take()
     {
-        Assert.Equal(12, Scenes.Named.Count);
+        Assert.Equal(13, Scenes.Named.Count);
         Assert.All(Scenes.Named, n => Assert.Null(TaskNames.Refusal(n.Value.Name, n.Value.Icon)));
         Assert.Equal(Scenes.Named.Count, Scenes.Named.Values.Select(v => v.Name).Distinct().Count());
         Assert.Equal(Scenes.Named.Count, Scenes.Named.Values.Select(v => v.Icon).Distinct().Count());

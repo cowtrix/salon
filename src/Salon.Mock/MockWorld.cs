@@ -507,6 +507,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
     }
 
+    /// <summary>An escalation of the last plan added stands with its owner, not yet passed up.</summary>
+    internal void Escalate(string key, string about, string text)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, new PlanEscalationView(key, about, text, Escalations.Owner) { Open = true }] } };
+    }
+
     /// <summary>The repository's Desk, which may be talked to.</summary>
     internal string AddDesk(string repository, string doing, NodeState state = NodeState.Waiting)
     {
