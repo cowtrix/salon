@@ -1,3 +1,4 @@
+using System.Globalization;
 using Salon.Core;
 using Salon.Mock;
 using Salon.UI.Plane;
@@ -28,7 +29,22 @@ public class PlaneDependencyTests
         Assert.Equal(
             before.Select(id => Link(id, Step(1, "d")).Id).Concat(after.Select(id => Link(Step(1, "d"), id).Id)),
             layout.Joins.Select(j => j.Link));
+        AssertNoJoinCrossesAName(layout);
     }
+
+    private static void AssertNoJoinCrossesAName(PlaneLayout layout) => Assert.All(layout.Joins, join =>
+    {
+        var ends = join.Path.Split(['M', 'L', ' '], StringSplitOptions.RemoveEmptyEntries).Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray();
+        Assert.All(layout.Proxies, proxy =>
+        {
+            var name = PlaneLayout.NameOf(proxy.Mark);
+            Assert.DoesNotContain(Enumerable.Range(0, 1001).Select(i => i / 1000d), t =>
+            {
+                var (x, y) = (ends[0] + (t * (ends[2] - ends[0])), ends[1] + (t * (ends[3] - ends[1])));
+                return x > name.X + 0.1 && x < name.X + name.Width - 0.1 && y > name.Y + 0.1 && y < name.Y + name.Height - 0.1;
+            });
+        });
+    });
 
     [Fact]
     public void A_steps_scene_has_what_it_comes_after_above_and_what_comes_after_it_below_from_either_plan() =>
@@ -74,6 +90,7 @@ public class PlaneDependencyTests
         var layout = InScene.AssertSound(made, MadePlan.Step(0));
 
         Assert.Equal(2 * many, layout.Joins.Count);
+        AssertNoJoinCrossesAName(layout);
         var box = layout.Bound!.Box;
         Assert.Equal(many, layout.Proxies.Count(p => p.Mark.Y < box.Y));
         Assert.Equal(many, layout.Proxies.Count(p => p.Mark.Y > box.Y + box.Height));

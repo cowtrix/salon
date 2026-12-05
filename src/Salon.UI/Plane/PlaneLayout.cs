@@ -584,6 +584,7 @@ public sealed class PlaneLayout
     /// <summary>
     /// In the scene of a step or of its task: a row above the bound of the steps <paramref name="step"/> comes after,
     /// and a row below of those that come after it, each joined to the bound by a line that heads for its middle.
+    /// The line of a proxy above starts under its name, so that it crosses none.
     /// </summary>
     private void PlaceBeforeAndAfter(WorldView world, string step)
     {
@@ -605,10 +606,14 @@ public sealed class PlaneLayout
                 _proxies.Add(new Proxy(key, of, mark));
                 _named.Add(key);
                 var middle = new Mark(Bound.Id, box.CentreX, box.CentreY, box.Width / 2);
-                _joins.Add((link, before ? Straight(mark, middle with { R = middle.R + 3 }) : Straight(middle, mark with { R = mark.R + 3 })));
+                var underName = mark with { Y = NameOf(mark).Y + NameOf(mark).Height, R = 0 };
+                _joins.Add((link, before ? Straight(underName, middle with { R = middle.R + 3 }) : Straight(middle, mark with { R = mark.R + 3 })));
             }
         }
     }
+
+    /// <summary>The room under the mark of a proxy of a step that is waited on or waits, which its name is written in.</summary>
+    internal static Box NameOf(Mark proxy) => new(proxy.X - (NamedPitch / 2), proxy.Y + proxy.R, NamedPitch, LabelRoom);
 
     /// <summary>
     /// In a plan's scene: a proxy for each step of another plan that a step here waits on, above the bound or beside

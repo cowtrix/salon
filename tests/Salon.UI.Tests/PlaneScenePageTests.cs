@@ -192,7 +192,10 @@ public class PlaneScenePageTests : PlaneContext
             var into = FromEdge(bound, from) < FromEdge(bound, to);
             var (atBound, atProxy) = into ? (from, to) : (to, from);
             Assert.True(FromEdge(bound, atBound) <= 3.1, $"{what}: a join stops short of the bound, at {atBound.X}, {atBound.Y}");
-            Assert.Contains(layout.Proxies, p => Far(atProxy, p.Mark) >= p.Mark.R - 0.1 && Far(atProxy, p.Mark) <= p.Mark.R + 3.1);
+            // Below the bound a join ends at a proxy's mark; above it, it starts under the proxy's name.
+            Assert.Contains(layout.Proxies, p => p.Mark.Y < bound.Box.Y
+                ? Math.Abs(atProxy.X - p.Mark.X) < 0.1 && Math.Abs(atProxy.Y - PlaneLayout.NameOf(p.Mark).Y - PlaneLayout.NameOf(p.Mark).Height) < 0.1
+                : Far(atProxy, p.Mark) >= p.Mark.R - 0.1 && Far(atProxy, p.Mark) <= p.Mark.R + 3.1);
             Assert.True(picture.Holds(from.X, from.Y) && picture.Holds(to.X, to.Y), $"{what}: a join ends out of the picture");
         });
 
