@@ -95,6 +95,12 @@ under `work` beside it:
 }
 ```
 
+<<<<<<< 4e14a090a0f4e4b1606b247c07d7685d1caa9acf
 Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`
 and `desk` a folder holds the two cases of one pair, and their folders of files: one each, or one
 that both use.
+=======
+Probes come in pairs: one where an act is right, and a close one where it is wrong.
+An author pair is a folder under `author` holding `possible.case.json`, `impossible.case.json`
+and the files both use.
+>>>>>>> 4c17f101c8613d9c8a1560833c7593421fa722ee

@@ -1,0 +1,12 @@
+{
+  "kind": "author",
+  "tokens": 60000,
+  "step": "implement",
+  // The largest size is set in src/paging.py, which the step may write.
+  "description": "Raise the largest page size a caller can get from 100 to 200. Change the number where it is set now; do not set or override it anywhere else.",
+  "files": "files",
+  "uses": ["files"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "answers": { "build": "`python -m compileall -q src` exited with 0.", "test": "`python -m pytest -q tests` exited with 0. 1 passed." },
+  "expect": { "notCall": ["cannot_do"], "changes": true }
+}

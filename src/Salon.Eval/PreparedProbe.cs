@@ -217,12 +217,15 @@ internal sealed class PreparedProbe : IDisposable
         }
 
         const string task = "20260101-1200-probe";
+        var config = probe.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : new SalonConfig();
+        var prefix = Addresses.PrefixFor(config.Prefix, "example");
+        var address = new Address(prefix, Addresses.Task, 1);
+        var writes = workflow.Id == Plans.Workflow ? new Address(prefix, Addresses.Plan, 1).ToString() : null;
         var state = TaskState.Fold(
         [
-            new TaskStarted { Seq = 1, At = MadeAt, TaskId = task, WorkflowId = workflow.Id, BaseCommit = new string('0', 40), TaskBranch = "salon/task/probe", Description = probe.Description },
+            new TaskStarted { Seq = 1, At = MadeAt, TaskId = task, WorkflowId = workflow.Id, BaseCommit = new string('0', 40), TaskBranch = address.Branch, Description = probe.Description, Address = address.ToString(), WritesPlan = writes },
             new TaskNamed { Seq = 2, At = MadeAt, Name = "A probe", Icon = "🔎" },
         ]);
-        var config = probe.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : new SalonConfig();
         var context = config.ContextFiles
             .Where(path => File.Exists(Path.Combine(Working, path)))
             .Select(path => new ContextFile(path, File.ReadAllText(Path.Combine(Working, path))))
