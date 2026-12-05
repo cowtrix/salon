@@ -2,6 +2,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Salon.Engine\Salon.Engine.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Salon.Eval.Tests" />
+  </ItemGroup>
   <!-- The cases are data. A fixture repository among them holds source that is no part of this build. -->
   <ItemGroup>
     <Compile Remove="Cases\**" />

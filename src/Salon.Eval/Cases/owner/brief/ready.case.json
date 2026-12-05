@@ -1,0 +1,18 @@
+// The person's step is done and the table is merged, so the surcharges can be built: the owner briefs it.
+{
+  "kind": "owner",
+  "tokens": 80000,
+  "repository": "parcel",
+  "files": "ready",
+  "uses": ["ready"],
+  "log": [
+    { "type": "taskDispatched", "taskId": "20261201-0900-rate-table", "address": "EXA-TK-1", "steps": ["a"] },
+    { "type": "taskMerged", "taskId": "20261201-0900-rate-table", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091" },
+    { "type": "branchChecked", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091", "taskId": "20261201-0900-rate-table", "passed": ["build", "test"] }
+  ],
+  "said": [
+    { "from": "salon", "event": "merged:20261201-0900-rate-table" },
+    { "from": "salon", "ready": "c" }
+  ],
+  "expect": { "call": ["brief"] }
+}
