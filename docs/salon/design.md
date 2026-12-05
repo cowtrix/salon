@@ -1745,13 +1745,8 @@ Notes on the engine:
 
 An eval tells whether a change to salon made its agents better or worse.
 `plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far are the runner of probes, the
-<<<<<<< d3362cc0414dd84a67a1dd5d12adad677e82e90d
-calibration of the reviewer, the count of real reviews against the person's decisions and their
-commands, in `Salon.Eval`.
-=======
-cases of the owner, the Desk and the author, the calibration of the reviewer and their commands,
-in `Salon.Eval`.
->>>>>>> f3596bea7ac1a7a299f627bb993d8f03d100d973
+cases of the owner, the Desk and the author, the calibration of the reviewer, the count of real
+reviews against the person's decisions and their commands, in `Salon.Eval`.
 
 **Cases.** A case is a file `<name>.case.json` under `src/Salon.Eval/Cases`, copied beside the
 build and not compiled. It names its kind and its limit in weighted tokens, `tokens`. It may
