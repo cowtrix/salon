@@ -112,11 +112,12 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
   `salon eval`, in its own project, which runs probes, fixture tasks and the reviewer's calibration,
   and writes each result to a file in the repository's `evals/results` folder". Leads to: A person
   types one command, picks the tier and the models, is shown the expected cost and a cap, and can
-  resume a broken run. A pinned baseline is a tracked file.
+  resume a broken run. A pinned baseline is a tracked file. The person, 2026-12-05: "A for both
+  sounds reasonable".
 - **Choice 72 of SAL-TK-202: The reviewer's one verdict.** Option a (cowtrix, 2026-12-05): "Keep the
   one verdict; measure it with planted defects first and decide from the counts". Leads to: No
   change to what a verifier returns or to its cost. The calibration says which kinds of fault slip
-  through.
+  through. The person, 2026-12-05: "A for both sounds reasonable".
 
 ## The author's choices
 
@@ -157,7 +158,7 @@ comparison, two reviews in `docs/salon/tasks/20261204-0124-docs/summary.md` used
 - **A command that spends counts as the `live` tier.** No test and no check runs the command
   against a real provider, and the command refuses to run inside a task's step. This rests on
   the request's "it spends money, so it is `live` tier and never a task's check", and on choice
-  71 of SAL-TK-202, which is open.
+  71 of SAL-TK-202.
 - **The documents that describe the changed behaviour are `docs/salon/design.md` and
   `AGENTS.md`.** What the evals do goes in a new subsection "Evals" of section 11 of
   `design.md`. The probe cases of SAL-PL-20d and SAL-PL-20e change nothing that either document
