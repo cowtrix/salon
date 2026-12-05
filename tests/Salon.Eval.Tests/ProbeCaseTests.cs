@@ -11,18 +11,20 @@ public class ProbeCaseTests
 
     public static TheoryData<string> Names => [.. Cases.Select(probe => probe.Name)];
 
+    private static ProbeSettings Settings(FakeProvider provider) => new()
+    {
+        Provider = provider,
+        Model = "model",
+        Weights = new SalonConfig(),
+        CasesFolder = CaseReader.BesideTheBuild,
+        Commit = "abc",
+        Changed = false,
+    };
+
     private static async Task<string> Message(ConversationCase probe)
     {
         var provider = new FakeProvider(new FakeScript());
-        var settings = new ProbeSettings
-        {
-            Provider = provider,
-            Model = "model",
-            Weights = new SalonConfig(),
-            CasesFolder = CaseReader.BesideTheBuild,
-            Commit = "abc",
-            Changed = false,
-        };
+        var settings = Settings(provider);
         await Probes.RunAsync(settings, Probes.Plan(settings, [probe], 1, []), long.MaxValue, _ => { });
         return Assert.Single(provider.Turns).Message;
     }
@@ -38,7 +40,13 @@ public class ProbeCaseTests
 
         var message = Unindented(await Message(probe));
 
-        Assert.All(probe.Said.Where(line => line.Text is not null), line => Assert.Contains(Unindented(line.Text!), message));
+        using var prepared = PreparedProbe.Of(probe, Settings(new FakeProvider(new FakeScript())));
+        Assert.Equal(probe.Said.Count, prepared.Said.Count);
+        Assert.All(prepared.Said, line =>
+        {
+            Assert.NotEmpty(line);
+            Assert.Contains(Unindented(line), message);
+        });
     }
 
     [Fact]

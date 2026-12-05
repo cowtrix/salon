@@ -96,4 +96,5 @@ under `work` beside it:
 ```
 
 Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`
-and `desk` a folder holds the two cases of one pair, and a folder of each one's files.
+and `desk` a folder holds the two cases of one pair, and their folders of files: one each, or one
+that both use.

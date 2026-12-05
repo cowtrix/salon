@@ -30,6 +30,9 @@ internal sealed class PreparedProbe : IDisposable
 
     public string Text { get; private set; } = "";
 
+    /// <summary>The lines of a turn of a conversation as they are said, salon's made; empty for a step.</summary>
+    public IReadOnlyList<string> Said { get; private set; } = [];
+
     public string TextMark { get; private set; } = "";
 
     public ProbeTools Tools { get; private set; } = null!;
@@ -134,6 +137,7 @@ internal sealed class PreparedProbe : IDisposable
 
         var conversation = ConversationState.Fold(probe.Said.Select((line, i) => (TaskEvent)new Said { Seq = i + 1, At = MadeAt, From = line.From, Text = said[i] }));
         Text = conversation.Message(first: true, standing, opening: opening);
+        Said = said;
         Offer(probe, tools, settings);
     }
 
