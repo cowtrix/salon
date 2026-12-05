@@ -5,13 +5,18 @@
     var open = choose.State == ChooseState.Open;
     var elevated = choose.Options.FirstOrDefault(o => o.Id == choose.Elevated);
     var followsUp = CanAnswer && CanFollowUp && choose.State is ChooseState.Chosen or ChooseState.Answered;
+    var sent = _busy || Move is { AsSent: true };
     <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="Choice from @choose.From: @choose.Fork">
         <header>
             <span class="tool">Choice</span>
             <span data-tip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")"><StatusBadge Kind="@(open ? "awaiting" : choose.State == ChooseState.Withdrawn ? "waiting" : "passed")" Text="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })" /></span>
             @if (open && CanAnswer && CanWithdraw)
             {
-                <button type="button" class="withdraw" data-tip="Not to be answered" disabled="@_busy" @onclick="() => AnswerAsync(Widgets.Withdraw, null)">Withdraw</button>
+                <button type="button" class="withdraw" data-tip="Not to be answered" disabled="@sent" @onclick="() => AnswerAsync(Widgets.Withdraw, null)">Withdraw</button>
+            }
+            @if (sent)
+            {
+                <SentMark />
             }
         </header>
         <p class="fork">@choose.Fork</p>
@@ -36,7 +41,7 @@
                     <p><span class="muted">To undo</span> @option.CostToUndo</p>
                     @if (open && CanAnswer)
                     {
-                        <button type="button" class="@(option.Id == choose.Elevated ? "primary" : "")" disabled="@_busy" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Choose</button>
+                        <button type="button" class="@(option.Id == choose.Elevated ? "primary" : "")" disabled="@sent" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Choose</button>
                     }
                 </li>
             }
@@ -56,8 +61,8 @@
             <details class="something-else">
                 <summary>Something else</summary>
                 <form class="say" @onsubmit="SayAsync">
-                    <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="Your answer" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
-                    <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Send</button>
+                    <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="Your answer" @bind="_text" @bind:event="oninput" disabled="@sent"></textarea>
+                    <button type="submit" disabled="@(sent || string.IsNullOrWhiteSpace(_text))">Send</button>
                 </form>
             </details>
         }
@@ -86,17 +91,17 @@
                     @if (followsUp)
                     {
                         <form class="say" @onsubmit="SayAsync">
-                            <textarea rows="2" aria-label="Follow up the choice from @choose.From" placeholder="Follow up" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
-                            <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Reply</button>
+                            <textarea rows="2" aria-label="Follow up the choice from @choose.From" placeholder="Follow up" @bind="_text" @bind:event="oninput" disabled="@sent"></textarea>
+                            <button type="submit" disabled="@(sent || string.IsNullOrWhiteSpace(_text))">Reply</button>
                         </form>
                     }
                 </div>
             }
         }
 
-        @if (_refusal is not null)
+        @if ((_refusal ?? Move?.Refusal) is { } refusal)
         {
-            <p class="banner failed" role="alert">@_refusal</p>
+            <p class="banner failed" role="alert">@refusal</p>
         }
     </article>
 }
@@ -105,6 +110,20 @@
     private string _text = "";
     private string? _refusal;
     private bool _busy;
+    private SentMove? _restored;
+
+    /// <summary>The answer sent to this, where one is held; null where this is drawn with nothing that holds them.</summary>
+    [CascadingParameter]
+    public SentMove? Move { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Move is { What: SentAnswer { Text: { } text } } move && !ReferenceEquals(move, _restored))
+        {
+            _restored = move;
+            _text = move.Answer is { Done: true } ? (_text == text ? "" : _text) : _text.Length == 0 ? text : _text;
+        }
+    }
 
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
@@ -135,12 +154,13 @@
 
     private async Task AnswerAsync(string? option, string? text)
     {
-        if (_busy || Answer is null)
+        if (_busy || Move is { AsSent: true } || Answer is null)
         {
             return;
         }
 
         _busy = true;
+        _refusal = null;
         try
         {
             _refusal = await Answer(option, text);

@@ -23,6 +23,8 @@
     var mayDecline = whole && (runs || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay || State.DeclineUnfinished)));
     var endTip = runs ? "Ends the plan and every task of it still running." : "Ends every task of it still running.";
     var busy = State.Busy;
+    var pressed = State.Pressed;
+    RenderFragment Beside(string button) => @<text>@if (pressed == button) { <SentMark /> }</text>;
 }
 
 @if (whole || shownLanding is not null || checks is not null || answered is not null || yours.Count > 0)
@@ -53,6 +55,7 @@
             @foreach (var mine in yours)
             {
                 <button type="button" disabled="@busy" @onclick="() => MarkDoneAsync(repository, address, mine.Letter)">@(mine.Letter == Step ? "Complete step" : $"Complete {mine.Letter}")</button>
+                @Beside($"done {mine.Letter}")
             }
         </div>
     }
@@ -109,7 +112,8 @@
             <div class="commands">
                 <input type="number" min="1" step="1000" aria-label="Budget in tokens" placeholder="Other budget" data-tip="@WeightedTip" aria-describedby="tip-weighted-approval" @bind="_budget" @bind:event="oninput" />
                 <button type="button" disabled="@(busy || plan.Refusals.Count > 0 || _budget is <= 0 || (_budget ?? plan.Budget ?? plan.WorkedOut?.Total) is null)"
-                        @onclick="() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, _budget))">Approve</button>
+                        @onclick='() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, _budget), "approve")'>Approve</button>
+                @Beside("approve")
                 <span id="tip-weighted-approval" hidden>@WeightedTip</span>
             </div>
         </section>
@@ -167,6 +171,7 @@
                 {
                     <div class="commands">
                         <button type="button" disabled="@busy" data-tip="@ApproveTip" aria-describedby="tip-approve-landing" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve again</button>
+                        @Beside("land")
                         <span id="tip-approve-landing" hidden>@ApproveTip</span>
                     </div>
                 }
@@ -185,8 +190,11 @@
                 <div class="commands">
                     <input type="text" aria-label="Note or reason" placeholder="Note or reason" @bind="_note" />
                     <button type="button" disabled="@busy" data-tip="@ApproveTip" aria-describedby="tip-approve-landing" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve</button>
+                    @Beside("land")
                     <button type="button" disabled="@busy" data-tip="@SendBackTip" aria-describedby="tip-send-back" @onclick="() => SendBackAsync(repository, address, landing.Gate)">Send back</button>
+                    @Beside("send back")
                     <button type="button" class="danger" disabled="@busy" data-tip="@DiscardTip" aria-describedby="tip-discard" @onclick="AskToDiscard">Discard…</button>
+                    @Beside("discard")
                     <span id="tip-approve-landing" hidden>@ApproveTip</span>
                     <span id="tip-send-back" hidden>@SendBackTip</span>
                     <span id="tip-discard" hidden>@DiscardTip</span>
@@ -205,7 +213,8 @@
                 }
             </ul>
             <div class="commands">
-                <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.RecheckAsync(repository, address))">Check again</button>
+                <button type="button" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RecheckAsync(repository, address), "check")'>Check again</button>
+                @Beside("check")
             </div>
         </section>
     }
@@ -231,8 +240,10 @@
             <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
             <div class="commands">
                 <input type="text" aria-label="Reason for rejecting the change" placeholder="Reason, if any" @bind="_changeReason" />
-                <button type="button" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number))">Approve</button>
-                <button type="button" class="danger" disabled="@busy" @onclick="() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason))">Reject</button>
+                <button type="button" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
+                @Beside("approve change")
+                <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason), "reject change")'>Reject</button>
+                @Beside("reject change")
             </div>
         </section>
     }
@@ -262,6 +273,7 @@
                 <input type="number" min="1" step="1000" disabled="@busy" aria-label="Tokens to add to the budget" placeholder="Tokens" data-tip="@WeightedTip" aria-describedby="tip-weighted-budget" @bind="_tokens" />
                 <button type="button" disabled="@busy" @onclick="() => AddAsync(repository, address, _tokens ?? 0)">Add</button>
             }
+            @Beside("budget")
         </div>
     }
 
@@ -280,6 +292,7 @@
         {
             <div class="commands plan-decline">
                 <button type="button" class="danger" disabled="@busy" data-tip="@endTip" aria-describedby="tip-end-plan" @onclick="AskToDecline">End plan…</button>
+                @Beside("end")
                 <span id="tip-end-plan" hidden>@endTip</span>
             </div>
         }
@@ -400,17 +413,17 @@
     private Task MarkDoneAsync(string repository, Address address, string letter)
     {
         _marked = Step;
-        return State.SendAsync(() => Moves.MarkStepDoneAsync(repository, address, letter, _doneNote));
+        return State.SendAsync(() => Moves.MarkStepDoneAsync(repository, address, letter, _doneNote), $"done {letter}");
     }
 
     private Task AddAsync(string repository, Address address, long tokens) =>
-        State.SendAsync(() => Moves.AddPlanBudgetAsync(repository, address, tokens));
+        State.SendAsync(() => Moves.AddPlanBudgetAsync(repository, address, tokens), "budget");
 
     private Task ApproveLandingAsync(string repository, Address address, string gate) =>
-        State.SendAsync(() => Moves.ApproveLandingAsync(repository, address), landingGate: gate);
+        State.SendAsync(() => Moves.ApproveLandingAsync(repository, address), "land", landingGate: gate);
 
     private Task SendBackAsync(string repository, Address address, string gate) =>
-        State.SendAsync(() => Moves.SendBackLandingAsync(repository, address, _note), landingGate: gate);
+        State.SendAsync(() => Moves.SendBackLandingAsync(repository, address, _note), "send back", landingGate: gate);
 
     private void AskToDiscard()
     {
@@ -421,7 +434,7 @@
     private Task DiscardAsync(string repository, Address address, string gate)
     {
         _discarding = false;
-        return State.SendAsync(() => Moves.RejectLandingAsync(repository, address, _note), landingGate: gate);
+        return State.SendAsync(() => Moves.RejectLandingAsync(repository, address, _note), "discard", landingGate: gate);
     }
 
     private void AskToDecline()
@@ -433,7 +446,7 @@
     private Task DeclineAsync(string repository, Address address)
     {
         _declining = false;
-        return State.SendAsync(() => Moves.DeclineAsync(repository, address, _declineReason), decline: true);
+        return State.SendAsync(() => Moves.DeclineAsync(repository, address, _declineReason), "end", decline: true);
     }
 
     /// <summary>The button that was pressed is gone, so the question takes the focus, on the answer that changes nothing.</summary>

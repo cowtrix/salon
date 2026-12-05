@@ -1,6 +1,7 @@
 @namespace Salon.UI.World
 @inject IWorldFeed World
 @inject ITaskFeed Tasks
+@inject SentMoves Sent
 @inject IServiceProvider Services
 
 @{
@@ -370,7 +371,7 @@
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 
     private PlanMoveState MovesOn(string planNode) =>
-        _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState();
+        _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 

@@ -117,6 +117,30 @@ public class PlanColumnTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".plan-answer").TextContent));
 
     [Fact]
+    public async Task A_plan_move_stays_sent_through_selecting_another_plan_and_marks_no_other()
+    {
+        var failed = new PlanFailedCheckView(BranchFailure.ForLanding, "process", "0123456789abcdef");
+        var cut = Column(true, Running() with { FailedChecks = [failed] }, Running(Second) with { FailedChecks = [failed] });
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+
+        Press(cut, ".plan-checks", "Check again");
+        Assert.Equal("Sent", cut.Find(".plan-checks .sent").TextContent);
+
+        await Select(cut, Second);
+        Assert.Empty(cut.FindAll(".sent"));
+        Assert.False(cut.FindAll(".plan-checks button").Single().HasAttribute("disabled"));
+
+        await Select(cut, First);
+        Assert.Equal("Sent", cut.Find(".plan-checks .sent").TextContent);
+        Assert.True(cut.FindAll(".plan-checks button").Single().HasAttribute("disabled"));
+        Assert.Single(_moves.Asked);
+
+        _moves.Held.SetResult(new CommandOutcome(false, "No checks run now."));
+        Answers(cut, "No checks run now.");
+        Assert.Empty(cut.FindAll(".sent"));
+    }
+
+    [Fact]
     public void Check_again_stands_beside_a_failed_check_and_asks_for_the_plans_checks()
     {
         var cut = Column(true, Running() with { FailedChecks = [new PlanFailedCheckView(BranchFailure.ForLanding, "process", "0123456789abcdef")] });
