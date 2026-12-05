@@ -9,6 +9,7 @@ server. It reaches Claude Code only through a provider adapter.
 src/Salon.Core/          the model of tasks, workflows, plans and the page's state; no I/O
 src/Salon.Core/Texts/    what salon tells its agents, as Markdown templates
 src/Salon.Engine/        the driver, git, checks, plans' scheduling; built-in workflows in Templates/
+src/Salon.Eval/          evals of salon's agents: cases (in Cases/), results and the baseline
 src/Salon.Host/          the server: reads repositories' folders, makes the page's moves
 src/Salon.UI/            the page: World/ (interaction), Plane/ (the plane skin), Components/
 src/Salon.Cli/           the `salon` command
@@ -18,6 +19,7 @@ src/Salon.SourceControl.*    the source control abstraction: Git, and Simulated 
 src/Salon.Tools.Mcp/     the tools salon offers its agents
 src/Salon.Mock/          made-up worlds for the page
 tests/Salon.*.Tests/     the tests; StubClaude and StubSalon stand in for those programs
+tests/Salon.Eval.Tests/  the tests of the evals' cases, results and baseline; they spend nothing
 docs/salon/design.md     the design: what is decided and why
 docs/salon/plans/        plans; a step's task may be one of these
 ```

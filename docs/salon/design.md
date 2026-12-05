@@ -1701,6 +1701,7 @@ then several repositories, the logon start and tray, and the update flow, in any
 | `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
 | `Salon.Mock` | Library, no I/O | Named made-up worlds for building the page; referenced by the CLI and tests, never by the host |
+| `Salon.Eval` | Library | Evals of salon's agents: case files, results, saving and resuming, the baseline. Reaches a model only through `Salon.Providers.Abstractions`; references no adapter |
 | `*.Tests` | xUnit | Validator and driver tested against a scripted fake provider |
 
 Notes on the engine:
@@ -1715,6 +1716,50 @@ Notes on the engine:
   agents themselves see.
 - **A scripted fake provider** is the first adapter. It lets the driver, loop limits, scope
   checks and escalation be tested deterministically and for free.
+
+### Evals
+
+An eval tells whether a change to salon made its agents better or worse.
+`plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far is what runs and cases will
+stand on, in `Salon.Eval`. There is no case yet, no runner and no command.
+
+**Cases.** A case is a file `<name>.case.json` under `src/Salon.Eval/Cases`, copied beside the
+build and not compiled. It names its kind and its limit in weighted tokens, `tokens`. It may
+name files and folders it uses. A kind adds properties of its own, and a property its kind
+does not have is refused. No kind is defined yet.
+
+**Results.** Each repeat of a case has one of four results.
+
+| Result | Meaning | In a pass rate |
+|---|---|---|
+| `pass` | right, within the case's weighted tokens | an answer that passed |
+| `over budget` | right, but above the case's weighted tokens | an answer that did not pass |
+| `fail` | wrong | an answer that did not pass |
+| `blocked` | no answer: a broken process, a provider's limit, a time limit or a missing verdict | left out; it counts neither way |
+
+So a pass rate is the passes divided by the answers. `over budget` is not a pass, so that a
+change that makes an agent dearer shows. It is counted apart as well.
+
+**The record.** A result holds what gave it: salon's commit and whether the checkout was
+changed, a mark of the text or prompt, the case's mark, the model and the provider. A mark is
+a shortened SHA-256. Working folders in a text are replaced by fixed names before it is marked.
+A case's mark covers its file and what it uses.
+
+**Saving and resuming.** A run's results are saved in `evals/results/<run>.jsonl` in the
+repository, each as it is given. A resumed run skips a case only when its saved results hold
+every repeat asked for. A saved result holds its repeat if it is an answer, and was given with
+the same case mark, text mark, model and provider. A blocked repeat is run again.
+
+**The baseline.** `evals/baseline.json` is the pinned baseline, a tracked file. Pinning a run
+replaces the cases it holds, for its models, and keeps the others. It is refused, whole, where
+a case has fewer than three answered repeats. A run is compared with the pinned baseline, never
+with the run before.
+
+**The noise floor.** Each model is compared apart, over the cases that both the run and the
+baseline have answers for, from the same case file. A side's pass rate is the mean of those
+cases' pass rates. The floor is measured on the baseline: the difference between the pass rates
+of its best and worst repeat, and never less than one case. A case's nth answer belongs to the
+nth repeat. A difference no larger than the floor is reported as noise.
 
 ### UI: MAUI considered
 

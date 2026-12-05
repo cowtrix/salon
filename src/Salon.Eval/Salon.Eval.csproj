@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The cases are data. A fixture repository among them holds source that is no part of this build. -->
+  <ItemGroup>
+    <Compile Remove="Cases\**" />
+    <EmbeddedResource Remove="Cases\**" />
+    <None Remove="Cases\**" />
+    <None Include="Cases\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
