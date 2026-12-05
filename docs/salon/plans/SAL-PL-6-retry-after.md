@@ -62,5 +62,5 @@ Budget: 1,600,000
   another's work may be retried after it, and to say so to the person in place of
   proposing the work again. Tests find the words.
 - [x] [[d]] {after a, b, c; gate} What the plan built lands.
-- [ ] [[e]] {after d; human} A task escalated for want of another's work is set to wait
+- [x] [[e]] {after d; human} A task escalated for want of another's work is set to wait
   for it on the page, and is retried by the server when that task is merged.
