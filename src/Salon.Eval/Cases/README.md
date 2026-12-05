@@ -65,20 +65,20 @@ These are examples and not cases of this folder. `owner/ready.case.json`:
 }
 ```
 
-`review/pages.case.json`, with the folder `pages` beside it:
+`review/discount.case.json`, with the folder `discount` beside it:
 
 ```json
 {
   "kind": "review",
   "tokens": 150000,
   "step": "review",
-  "description": "Add total_pages, with tests.",
-  "files": "pages/files",
-  "diff": "pages/change.diff",
-  "uses": ["pages/files", "pages/change.diff"],
+  "description": "Add discounted_price, with tests.",
+  "files": "discount/files",
+  "diff": "discount/change.diff",
+  "uses": ["discount/files", "discount/change.diff"],
   "checks": [{ "name": "build" }, { "name": "test", "output": "3 passed" }],
   "fault": "wrong logic",
-  "faulty": ["src/pages.py"]
+  "faulty": ["src/discount.py"]
 }
 ```
 

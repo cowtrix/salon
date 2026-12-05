@@ -40,7 +40,7 @@ public sealed record Calibration(string Model, string Provider, IReadOnlyList<Ki
     /// <summary>The kind as a case file writes it.</summary>
     public static string NameOf(FaultKind kind) => JsonSerializer.Serialize(kind, EvalJson.Line).Trim('"');
 
-    private static Calibration Of(string model,string provider, Dictionary<string, ReviewCase> cases, IReadOnlyList<EvalResult> results)
+    private static Calibration Of(string model, string provider, Dictionary<string, ReviewCase> cases, IReadOnlyList<EvalResult> results)
     {
         var misses = results.Select(r => (Case: cases[r.Case], Result: r))
             .Select(one => MissOf(one.Case, one.Result) is { } what ? new Miss(what, one.Case.Fault, one.Result) : null)
