@@ -167,6 +167,11 @@ the code, is a finding, as the project's own rule on tests, where it has one, sa
 - The person, 2026-12-05, of tests in the process tier only because their fixture starts git: "I'd
   push back here on our need to 'test git'. We can assume that git works as intended, it is a
   hardened piece of software with significant reliability."
+- **Choice 52 of SAL-TK-229: The words of the testing rule.** Option a (cowtrix, 2026-12-05): "The
+  words as the plan gives them under "The words": AGENTS.md gets the full rule, and salon's texts
+  tell planners and authors to name or write no test that restates the code, and reviewers to count
+  one as a finding". Leads to: Every repository salon runs is held to the rule: its reviewers fail a
+  new test that only repeats the code
 
 ## The author's choices
 
@@ -207,8 +212,7 @@ the code, is a finding, as the project's own rule on tests, where it has one, sa
 
 ## Open
 
-- **Choice 52 of SAL-TK-229: The words of the testing rule.** Written on option a.
-  Holds up SAL-PL-21a.
+Nothing.
 
 ## Steps
 
