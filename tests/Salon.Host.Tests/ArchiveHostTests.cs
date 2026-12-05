@@ -286,27 +286,29 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     }
 
     [Fact]
-    public async Task A_task_that_is_not_running_is_archived_and_the_feed_has_it_apart_at_once()
+    public async Task A_task_that_is_not_running_is_archived_and_the_feed_comes_to_have_it_apart()
     {
         var (feed, commands) = await Fresh(Real(), "a-run", "b-run");
 
         var outcome = await commands.ArchiveAsync("one", "a-run", true);
 
         Assert.True(outcome.Done, outcome.Message);
+        HeldTask.WaitFor(() => feed.Archived.Count == 1, "the feed to have the task apart");
         Assert.Equal(["b-run"], feed.Tasks.Select(t => t.TaskId));
         Assert.Equal(["a-run"], feed.Archived.Select(t => t.TaskId));
     }
 
     [Fact]
-    public async Task A_task_brought_back_is_in_the_tasks_at_once()
+    public async Task A_task_brought_back_comes_to_be_in_the_tasks()
     {
         var (feed, commands) = await Fresh(Real(), "a-run");
         await commands.ArchiveAsync("one", "a-run", true);
-        Assert.Empty(feed.Tasks);
+        HeldTask.WaitFor(() => feed.Tasks.Count == 0, "the feed to have the task apart");
 
         var outcome = await commands.ArchiveAsync("one", "a-run", false);
 
         Assert.True(outcome.Done, outcome.Message);
+        HeldTask.WaitFor(() => feed.Tasks.Count == 1, "the feed to have the task back");
         Assert.Equal(["a-run"], feed.Tasks.Select(t => t.TaskId));
         Assert.Empty(feed.Archived);
     }

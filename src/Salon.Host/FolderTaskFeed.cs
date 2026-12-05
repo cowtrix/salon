@@ -6,7 +6,7 @@ namespace Salon.Host;
 
 /// <summary>
 /// Follows the list of repositories, the task folders of each and the list of archived tasks by reading them on
-/// a timer. It writes nothing.
+/// a timer, and when asked. It writes nothing.
 /// </summary>
 public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 {
@@ -30,6 +30,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private IReadOnlyList<string> _order = [];
     private string? _problem;
     private bool _looked;
+    private readonly Lock _requests = new();
+    private bool _requested;
+    private bool _answering;
     private volatile Snapshot _snapshot = new([], [], [], new Dictionary<(string, string), TaskView>(), null);
 
     /// <param name="open">Opens the repository at a path, or gives null when it is not there. Asked outside the feed's lock.</param>
@@ -78,13 +81,55 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>Reads the list and what is new in every task folder, waiting for repositories being looked for. Returns whether anything changed.</summary>
     public bool Refresh() => Refresh(wait: true);
 
-    private TaskArchive? Archive(string repository)
+    /// <summary>
+    /// Asks for what <see cref="Refresh()"/> reads to be read on another thread, and returns at once. A request made
+    /// during such a reading leads to one more after it. A repository still being looked for is read once found.
+    /// </summary>
+    public void RequestRefresh()
     {
-        lock (_gate)
+        lock (_requests)
         {
-            return _watched.GetValueOrDefault(repository)?.Tasks?.Archive;
+            _requested = true;
+            if (_answering)
+            {
+                return;
+            }
+
+            _answering = true;
+        }
+
+        _ = Task.Run(AnswerRequests);
+    }
+
+    private void AnswerRequests()
+    {
+        while (true)
+        {
+            lock (_requests)
+            {
+                if (!_requested)
+                {
+                    _answering = false;
+                    return;
+                }
+
+                _requested = false;
+            }
+
+            try
+            {
+                // Waiting here for a repository that does not answer would hold up the requests that follow.
+                Refresh(wait: false, requested: true);
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "Reading the task folders failed; trying again.");
+            }
         }
     }
+
+    /// <summary>Taken from the last reading, so that a page asking for text does not wait for the next.</summary>
+    private TaskArchive? Archive(string repository) => _snapshot.Archives?.GetValueOrDefault(repository);
 
     /// <summary>A page asking for text it cannot have is given none, not an error that would end the page.</summary>
     private string? Quietly(Func<string?> read)
@@ -100,34 +145,35 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         }
     }
 
-    private bool Refresh(bool wait)
+    private bool Refresh(bool wait, bool requested = false)
     {
-        IReadOnlyList<ListedRepository>? listed = null;
-        string? problem = null;
-        try
-        {
-            listed = _source.Read();
-        }
-        catch (RepositoryListException e)
-        {
-            problem = e.Message;
-        }
-
-        // A list of archived tasks that cannot be read leaves the last reading of it standing.
-        IReadOnlyList<ArchivedTask>? archived = null;
-        try
-        {
-            archived = _archive?.Read();
-        }
-        catch (ArchivedTasksException e)
-        {
-            _logger.LogWarning("{Message}", e.Message);
-        }
-
         var changed = false;
         Task[] seeking;
         lock (_gate)
         {
+            // Both lists are read under the lock, so that of two readings at once the older is never kept over the newer.
+            IReadOnlyList<ListedRepository>? listed = null;
+            string? problem = null;
+            try
+            {
+                listed = _source.Read();
+            }
+            catch (RepositoryListException e)
+            {
+                problem = e.Message;
+            }
+
+            // A list of archived tasks that cannot be read leaves the last reading of it standing.
+            IReadOnlyList<ArchivedTask>? archived = null;
+            try
+            {
+                archived = _archive?.Read();
+            }
+            catch (ArchivedTasksException e)
+            {
+                _logger.LogWarning("{Message}", e.Message);
+            }
+
             if (problem != _problem)
             {
                 _problem = problem;
@@ -148,6 +194,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             foreach (var repository in _watched.Values.Where(w => w.Tasks is null && w.Seeking is null && (!w.Sought || _time.GetElapsedTime(w.SoughtAt) >= MissingInterval)))
             {
                 repository.Seeking = Task.Run(() => Seek(repository));
+            }
+
+            if (requested)
+            {
+                foreach (var repository in _watched.Values.Where(w => w.Seeking is not null))
+                {
+                    repository.Awaited = true;
+                }
             }
 
             seeking = [.. _watched.Values.Select(w => w.Seeking).OfType<Task>()];
@@ -199,7 +253,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon)).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)), _problem,
-                    [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])]);
+                    [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])],
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive));
             }
         }
 
@@ -258,6 +313,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             _logger.LogWarning(e, "Looking for the repository at {Path} failed.", repository.Path);
         }
 
+        bool awaited;
         lock (_gate)
         {
             _looked |= !repository.Sought || archive is not null;
@@ -266,6 +322,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive);
             repository.Plans = archive is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder);
+            (awaited, repository.Awaited) = (repository.Awaited, false);
+        }
+
+        if (awaited)
+        {
+            RequestRefresh();
         }
     }
 
@@ -297,7 +359,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         IReadOnlyList<TaskView> Archived,
         IReadOnlyDictionary<(string Repository, string TaskId), TaskView> ById,
         string? Problem,
-        IReadOnlyList<RepositoryPlan>? PlansOf = null);
+        IReadOnlyList<RepositoryPlan>? PlansOf = null,
+        IReadOnlyDictionary<string, TaskArchive>? Archives = null);
 
     /// <summary>
     /// The approved plans of one repository, read from their logs and documents. A plan is read again only when its log
@@ -627,6 +690,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public RepositoryPlans? Plans;
         public string? Icon;
         public Task? Seeking;
+
+        /// <summary>A requested reading found it being looked for, so another is requested when the look ends.</summary>
+        public bool Awaited;
+
         public bool Sought;
         public long SoughtAt;
     }
