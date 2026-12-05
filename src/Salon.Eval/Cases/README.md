@@ -105,12 +105,6 @@ under `work` beside it:
 }
 ```
 
-<<<<<<< c8ee055ff189146d5a894b3a396bb2aaf0af1ce7
-Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`
-and `desk` a folder holds the two cases of one pair, and their folders of files: one each, or one
-that both use. An author pair is a folder under `author` holding `possible.case.json`,
-`impossible.case.json` and the files both use.
-=======
 ## Review cases
 
 The cases under `review` calibrate the reviewer. `fault` is `sound`, or the one fault planted:
@@ -127,7 +121,7 @@ files the fault is in; findings that name none of their file names are counted.
 
 ## Pairs
 
-Probes come in pairs: one where an act is right, and a close one where it is wrong.
-An author pair is a folder under `author` holding `possible.case.json`, `impossible.case.json`
-and the files both use.
->>>>>>> ee833c0ce2fbf1ec84e541bd98ab328ae4812caa
+Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`
+and `desk` a folder holds the two cases of one pair, and their folders of files: one each, or one
+that both use. An author pair is a folder under `author` holding `possible.case.json`,
+`impossible.case.json` and the files both use.
