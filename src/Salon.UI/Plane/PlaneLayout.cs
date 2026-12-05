@@ -143,7 +143,7 @@ public sealed class PlaneLayout
     /// </summary>
     public Mark? Owner { get; private set; }
 
-    /// <summary>The room an owner's mark takes with its label under it.</summary>
+    /// <summary>The room kept for an owner's mark with its label under it, and a gap at each side that no line is to enter.</summary>
     public static Box OwnerBox(Mark owner) => new(owner.X - OwnerHalfWidth, owner.Y - owner.R, 2 * OwnerHalfWidth, (2 * owner.R) + OwnerLabelRoom);
 
     /// <summary>The baseline of a scene's name: over its bound, and over the proxies that stand above the bound.</summary>
@@ -436,7 +436,8 @@ public sealed class PlaneLayout
     /// <summary>The room a square with an owner keeps above and below its tree, so that the owner clears the top steps.</summary>
     private const double OwnerRoom = 60;
     private const double OwnerTop = 24;
-    private const double OwnerHalfWidth = 44;
+    /// <summary>Half the width of the ring or the label, whichever is wider, which is about 44, and a gap to be seen beside it.</summary>
+    private const double OwnerHalfWidth = 64;
     private const double OwnerLabelRoom = LabelRoom;
 
     /// <summary>How far to a side of the middle the owner may stand to be clear of the lines.</summary>

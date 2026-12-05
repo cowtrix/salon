@@ -424,7 +424,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         Say(nodeId, "you", text.Trim(), mine: true);
-        _turns[nodeId] = (_turns.GetValueOrDefault(nodeId).Context, Now);
+        BeginTurn(nodeId);
         At(_elapsed + BeatLength, () => Say(nodeId, node.Label, node.Kind == NodeKind.Desk
             ? "Noted. This Desk is made up, so nothing was started."
             : "Understood. This agent is made up, so nothing changes."));

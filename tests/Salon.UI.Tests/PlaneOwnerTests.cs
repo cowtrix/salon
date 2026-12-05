@@ -50,8 +50,11 @@ public class PlaneOwnerTests
         AssertClearAtTheTop(world, MadePlan.Plan);
 
         var layout = PlaneLayout.Of(world, MadePlan.Plan);
-        Assert.NotEqual(layout.Bound!.Box.CentreX, layout.Owner!.X);
-        Assert.True(Math.Abs(layout.Owner.X - layout.Bound.Box.CentreX) <= 60);
+        var owner = layout.Owner!;
+        // The selected ring and the bold label reach about 44 to each side.
+        var seen = new Box(owner.X - 56, owner.Y - owner.R, 112, (2 * owner.R) + 40);
+        Assert.False(PlaneLayout.Crosses(layout.FlowIn!.Mark, Assert.Single(layout.Marks), seen));
+        Assert.True(Math.Abs(owner.X - layout.Bound!.Box.CentreX) <= 80);
     }
 
     [Theory]
