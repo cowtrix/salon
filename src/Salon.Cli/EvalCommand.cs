@@ -29,6 +29,9 @@ internal sealed record EvalWorld
     /// <summary>Salon's commit that is run, and whether its checkout holds changes that are not committed.</summary>
     public required Func<string, (string Commit, bool Changed)> Salon { get; init; }
 
+    /// <summary>The build as a task's log records it; empty where none is known.</summary>
+    public string BuildVersion { get; init; } = "";
+
     public string CasesFolder { get; init; } = CaseReader.BesideTheBuild;
 
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
@@ -38,8 +41,8 @@ internal sealed record EvalWorld
 }
 
 /// <summary>
-/// <c>salon eval probes</c>, <c>salon eval review</c>, <c>salon eval pin</c> and <c>salon eval reviews</c>. All are the
-/// person's: none runs inside a task's step.
+/// <c>salon eval probes</c>, <c>salon eval review</c>, <c>salon eval tasks</c>, <c>salon eval pin</c> and
+/// <c>salon eval reviews</c>. All are the person's: none runs inside a task's step.
 /// </summary>
 internal static class EvalCommand
 {
@@ -49,13 +52,15 @@ internal static class EvalCommand
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
         salon eval review [<case>...], with the options of probes
+        salon eval tasks [<case>...] --provider <provider> --budget <weighted tokens> [--model <level>=<model>]...
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
         salon eval pin <run>
         salon eval reviews
         """;
 
     public static async Task<int> RunAsync(IReadOnlyList<string> args, EvalWorld world)
     {
-        if (args is not (["probes" or "review", ..] or ["pin", _] or ["reviews"]))
+        if (args is not (["probes" or "review" or "tasks", ..] or ["pin", _] or ["reviews"]))
         {
             return Fail(world, Program.Invalid, Usage);
         }
@@ -142,8 +147,10 @@ internal static class EvalCommand
 
     private static async Task<int> ProbeAsync(string command, IReadOnlyList<string> args, EvalWorld world)
     {
+        var tasks = command == "tasks";
         var names = new List<string>();
         var flags = new Dictionary<string, string>();
+        var levels = new Dictionary<string, string>();
         for (var i = 0; i < args.Count; i++)
         {
             if (!args[i].StartsWith("--", StringComparison.Ordinal))
@@ -153,6 +160,16 @@ internal static class EvalCommand
             }
 
             var flag = args[i][2..];
+            if (tasks && flag == "model")
+            {
+                if (i + 1 == args.Count || args[++i].Split('=', 2) is not [{ Length: > 0 } level, { Length: > 0 } chosen] || !levels.TryAdd(level, chosen))
+                {
+                    return Fail(world, Program.Invalid, "salon eval tasks takes --model <level>=<model>, once for a level.");
+                }
+
+                continue;
+            }
+
             if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
             {
                 return Fail(world, Program.Invalid, Usage);
@@ -175,23 +192,27 @@ internal static class EvalCommand
             return Fail(world, Program.Invalid, $"--repeats takes a whole number above zero, not '{repeatsText}'.");
         }
 
-        if (!flags.TryGetValue("provider", out var providerName) || !flags.TryGetValue("model", out var named))
+        var named = flags.GetValueOrDefault("model", "");
+        if (!flags.TryGetValue("provider", out var providerName) || (!tasks && !flags.ContainsKey("model")))
         {
-            return Fail(world, Program.Invalid, $"salon eval {command} needs --provider <provider> and --model <model>.");
+            return Fail(world, Program.Invalid, tasks ? "salon eval tasks needs --provider <provider>." : $"salon eval {command} needs --provider <provider> and --model <model>.");
         }
 
         var root = world.Root();
         var config = ConfigLoader.Load(root);
         var model = config.Models.GetValueOrDefault(named, named);
         var review = command == "review";
-        var all = Probes.Reader().ReadAll(world.CasesFolder).OfType<ProbeCase>().Where(c => !review || c is ReviewCase).ToList();
+        var all = Probes.Reader().ReadAll(world.CasesFolder)
+            .Where(c => tasks ? c is TaskCase : review ? c is ReviewCase : c is ProbeCase)
+            .ToList();
         if (names.FirstOrDefault(name => all.All(c => c.Name != name)) is { } unknown)
         {
-            return Fail(world, Program.Invalid, $"There is no {(review ? "review case" : "case")} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
+            var kind = tasks ? "task case" : review ? "review case" : "case";
+            return Fail(world, Program.Invalid, $"There is no {kind} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
         }
 
         // With no names, probes leaves the review cases to their own command, so that running both pays for them once.
-        var cases = all.Where(c => names.Count == 0 ? review || c is not ReviewCase : names.Contains(c.Name)).ToList();
+        var cases = all.Where(c => names.Count == 0 ? tasks || review || c is not ReviewCase : names.Contains(c.Name)).ToList();
         if (cases.Count == 0)
         {
             return Fail(world, Program.SetupFailed, $"There is no case to run in {world.CasesFolder}.");
@@ -209,27 +230,74 @@ internal static class EvalCommand
         var options = flags.Where(f => f.Key is "script" or "claude-path").ToDictionary(f => f.Key, f => f.Value);
         var provider = world.Provider(providerName, options);
         var (commit, changed) = world.Salon(root);
-        var settings = new ProbeSettings
+        var serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null;
+
+        int count;
+        Estimate estimate;
+        Func<Action<EvalResult>, Task<ProbeRunEnd>> start;
+        if (tasks)
         {
-            Provider = provider,
-            Model = model,
-            Weights = config,
-            CasesFolder = world.CasesFolder,
-            Commit = commit,
-            Changed = changed,
-            Serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null,
-        };
+            // Every level any task case uses, so that running some of the cases records the same models as running all.
+            var used = TaskEvals.Levels(world.CasesFolder, all.OfType<TaskCase>());
+            if (levels.Keys.FirstOrDefault(level => !used.Contains(level)) is { } unused)
+            {
+                return Fail(world, Program.Invalid, $"No task case uses the level '{unused}'. The levels are: {string.Join(", ", used)}.");
+            }
 
-        var planned = Probes.Plan(settings, cases, repeats, saved);
-        var estimate = Probes.EstimateOf(planned, baseline);
+            if (used.FirstOrDefault(level => !levels.ContainsKey(level) && !config.Models.ContainsKey(level)) is { } missing)
+            {
+                return Fail(world, Program.SetupFailed, $"No model is given for the level '{missing}': give --model {missing}=<model>, or map it under models in {SalonConfig.RelativePath}.");
+            }
+
+            var settings = new TaskSettings
+            {
+                Provider = provider,
+                Models = used.ToDictionary(level => level, level => levels.TryGetValue(level, out var chosen) ? config.Models.GetValueOrDefault(chosen, chosen) : config.Models[level]),
+                Weights = config,
+                CasesFolder = world.CasesFolder,
+                Commit = commit,
+                Changed = changed,
+                Serving = serving,
+                BuildVersion = world.BuildVersion,
+            };
+            model = settings.Model;
+            var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);
+            (count, estimate) = (planned.Count, TaskEvals.EstimateOf(planned, baseline));
+            start = ended => TaskEvals.RunAsync(settings, planned, budget, ended);
+        }
+        else
+        {
+            var settings = new ProbeSettings
+            {
+                Provider = provider,
+                Model = model,
+                Weights = config,
+                CasesFolder = world.CasesFolder,
+                Commit = commit,
+                Changed = changed,
+                Serving = serving,
+            };
+            var planned = Probes.Plan(settings, cases.OfType<ProbeCase>(), repeats, saved);
+            (count, estimate) = (planned.Count, Probes.EstimateOf(planned, baseline));
+            start = ended => Probes.RunAsync(settings, planned, budget, ended);
+        }
+
         world.Out.WriteLine($"run {run}: {cases.Count} case(s), {repeats} repeat(s) each, on {model} ({provider.Name}).");
-        world.Out.WriteLine($"{planned.Count} repeat(s) to run; {(cases.Count * repeats) - planned.Count} held by saved results.");
+        world.Out.WriteLine($"{count} repeat(s) to run; {(cases.Count * repeats) - count} held by saved results.");
         world.Out.WriteLine($"Estimate: {estimate.Tokens} weighted tokens ({estimate.FromBaseline} repeat(s) reckoned from the baseline, {estimate.Repeats - estimate.FromBaseline} at their case's limit). Cap: {budget}.");
+        if (tasks)
+        {
+            world.Out.WriteLine($"A task is stopped at {TaskEvals.BoundOverLimit} times its case's limit. The one under way when the cap is reached is left to finish.");
+        }
 
-        var end = await Probes.RunAsync(settings, planned, budget, result =>
+        var end = await start(result =>
         {
             results.Save(result);
-            world.Out.WriteLine($"{result.Case} #{result.Repeat}: {Word(result.Outcome)}, {result.Tokens} of {result.Limit} weighted tokens. {result.Detail.ReplaceLineEndings(" ")}");
+            world.Out.WriteLine($"{result.Case} #{result.Repeat}: {Word(result.Outcome)}, {result.Tokens} of {result.Limit} weighted tokens. {FrictionCommand.Printable(result.Detail.ReplaceLineEndings(" "))}");
+            if (result.Columns is not null)
+            {
+                world.Out.WriteLine($"  {TaskScore.Said(result)}");
+            }
         });
 
         world.Out.WriteLine($"Used {end.Spent} weighted tokens.");
@@ -239,6 +307,15 @@ internal static class EvalCommand
         }
 
         var held = results.Read();
+        if (tasks)
+        {
+            world.Out.WriteLine($"Columns of run {run}:");
+            foreach (var result in Eval.Results.Standing(held).Where(r => r.Columns is not null))
+            {
+                world.Out.WriteLine($"  {result.Case} #{result.Repeat}: {Word(result.Outcome)}; {TaskScore.Said(result)}");
+            }
+        }
+
         Print(world.Out, Comparison.Of(baseline, held), baseline is not null);
         if (review)
         {

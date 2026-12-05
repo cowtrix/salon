@@ -49,7 +49,8 @@ public static class Probes
         .Knowing<DeskCase>("desk")
         .Knowing<AuthorCase>("author")
         .Knowing<VerifyCase>("verify")
-        .Knowing<ReviewCase>("review");
+        .Knowing<ReviewCase>("review")
+        .Knowing<TaskCase>("task");
 
     /// <summary>
     /// The repeats of the cases that the saved results do not hold. Each case is laid out once to take the mark of its
@@ -72,19 +73,22 @@ public static class Probes
     /// Each repeat is reckoned at the mean of what the baseline's answers to its case took, on the same model and
     /// provider and from the same case file; where there are none, at the case's limit.
     /// </summary>
-    public static Estimate EstimateOf(IReadOnlyList<PlannedProbe> planned, Baseline? baseline)
+    public static Estimate EstimateOf(IReadOnlyList<PlannedProbe> planned, Baseline? baseline) =>
+        EstimateOf([.. planned.Select(p => ((EvalCase)p.Case, p.Source))], baseline);
+
+    internal static Estimate EstimateOf(IReadOnlyList<(EvalCase Case, EvalSource Source)> planned, Baseline? baseline)
     {
         decimal tokens = 0;
         var known = 0;
-        foreach (var probe in planned)
+        foreach (var (made, source) in planned)
         {
             var pinned = baseline?.Results
-                .Where(r => r.Case == probe.Case.Name && r.Outcome != EvalOutcome.Blocked && r.Source.CaseMark == probe.Source.CaseMark
-                    && r.Source.Model == probe.Source.Model && r.Source.Provider == probe.Source.Provider)
+                .Where(r => r.Case == made.Name && r.Outcome != EvalOutcome.Blocked && r.Source.CaseMark == source.CaseMark
+                    && r.Source.Model == source.Model && r.Source.Provider == source.Provider)
                 .Select(r => (decimal)r.Tokens)
                 .ToList() ?? [];
             known += pinned.Count > 0 ? 1 : 0;
-            tokens += pinned.Count > 0 ? pinned.Average() : probe.Case.Tokens;
+            tokens += pinned.Count > 0 ? pinned.Average() : made.Tokens;
         }
 
         return new Estimate((long)decimal.Ceiling(tokens), planned.Count, known);
@@ -94,7 +98,10 @@ public static class Probes
     /// Runs the repeats in order, giving each result as it ends. None is started once what this call has used reaches
     /// <paramref name="budget"/>, or once the provider says its limit is reached. The one under way is left to finish.
     /// </summary>
-    public static async Task<ProbeRunEnd> RunAsync(ProbeSettings settings, IReadOnlyList<PlannedProbe> planned, long budget, Action<EvalResult> ended, CancellationToken cancellationToken = default)
+    public static Task<ProbeRunEnd> RunAsync(ProbeSettings settings, IReadOnlyList<PlannedProbe> planned, long budget, Action<EvalResult> ended, CancellationToken cancellationToken = default) =>
+        UnderCapAsync(planned, budget, probe => OneAsync(settings, probe, cancellationToken), ended);
+
+    internal static async Task<ProbeRunEnd> UnderCapAsync<T>(IReadOnlyList<T> planned, long budget, Func<T, Task<(EvalResult Result, bool AtLimit)>> one, Action<EvalResult> ended)
     {
         long spent = 0;
         for (var i = 0; i < planned.Count; i++)
@@ -104,7 +111,7 @@ public static class Probes
                 return new ProbeRunEnd(spent, planned.Count - i, AtLimit: false);
             }
 
-            var (result, atLimit) = await OneAsync(settings, planned[i], cancellationToken);
+            var (result, atLimit) = await one(planned[i]);
             spent += result.Tokens;
             ended(result);
             if (atLimit)

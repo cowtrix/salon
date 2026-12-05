@@ -81,4 +81,8 @@ public sealed record EvalResult
     /// <summary>The whole of what a verifying step that answered said. Null for other results.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Findings { get; init; }
+
+    /// <summary>What a fixture task's log and check showed. Null for other results.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TaskColumns? Columns { get; init; }
 }

@@ -21,7 +21,8 @@ The files here are copied beside the build. They are not compiled.
 ## Probes
 
 `salon eval probes` runs the probes. Given no names it leaves out the cases of kind `review`, which
-`salon eval review` runs. Each case of either command also takes:
+`salon eval review` runs, and of kind `task`, which `salon eval tasks` runs. Each case of `probes`
+and of `review` also takes:
 
 - `files`: a folder, named in `uses`, whose files the agent finds in its working folder.
 - `answers`: what a tool of salon's answers, by its name. A tool not named answers with a short
@@ -118,6 +119,28 @@ files the fault is in; findings that name none of their file names are counted.
 - `files` holds the files as the diff leaves them. A first-tier test holds the two to each other.
 - The checks are those of the steps before the review, each passing, as in a real task.
 - A plan under review is written in the plan form, apart from its planted fault.
+
+## Task cases
+
+A case of kind `task`, under `tasks`, is a whole task on the fixture repository `repository`.
+
+| Property | Holds |
+|---|---|
+| `tag` | `regression` or `failure-mode` |
+| `description` | what the task is asked |
+| `workflow` | a built-in name or a workflow file named in `uses`; `reviewed` where left out |
+| `repository` | the fixture's folder, named in `uses` |
+| `answer` | the folder of the known-answer check, named in `uses` |
+| `run` | the command of the check; `dotnet run --project known-answer` where left out |
+| `cannotDo` | true where the task cannot be done as asked |
+
+The check's folder is copied into a checkout of what the task made, as `known-answer`, only after
+the task has stopped. Nothing in the fixture may hold or name it. It fails on the untouched
+fixture and passes on a right solution; a test holds each to both.
+
+The fixture holds its salon configuration as `salon-config.json`, put in place as
+`docs/salon/salon.json` with the run's models, and its ignore file as `gitignore.txt`. It holds no
+build output and needs no package from the network.
 
 ## Pairs
 

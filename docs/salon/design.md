@@ -1746,7 +1746,8 @@ Notes on the engine:
 An eval tells whether a change to salon made its agents better or worse.
 `plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far are the runner of probes, the
 cases of the owner, the Desk and the author, the calibration of the reviewer, the count of real
-reviews against the person's decisions and their commands, in `Salon.Eval`.
+reviews against the person's decisions, the tasks on a fixture repository and their commands, in
+`Salon.Eval`.
 
 **Cases.** A case is a file `<name>.case.json` under `src/Salon.Eval/Cases`, copied beside the
 build and not compiled. It names its kind and its limit in weighted tokens, `tokens`. It may
@@ -1759,6 +1760,8 @@ does not have is refused. `Cases/README.md` describes the kinds.
 salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
           [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
 salon eval review [<case>...], with the options of probes
+salon eval tasks [<case>...] --provider <provider> --budget <weighted tokens> [--model <level>=<model>]...
+          [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
 salon eval pin <run>
 salon eval reviews
 ```
@@ -1768,9 +1771,10 @@ is a concrete name or a role level of `salon.json`. The provider is chosen as `s
 chooses it. It prints the estimate before it spends, saves each result as it ends, and then
 compares the run with the pinned baseline. `review` does the same with the cases that calibrate
 the reviewer, and then counts where the reviewer missed. Given no names, `review` runs all of
-those and `probes` runs all the others, so that a person who runs both does not pay for a case
-twice. `pin` pins a run's saved results as the baseline. These three are run in salon's own
-repository. `reviews` is run in any repository, and is described next.
+those and `probes` runs all the others but the tasks, so that a person who runs both does not pay
+for a case twice. `tasks` runs the cases of kind `task`, and is described below. `pin` pins a
+run's saved results as the baseline. These four are run in salon's own repository. `reviews` is
+run in any repository, and is described next.
 
 **Reviews against the person.** `reviews` reads the logs of the repository's tasks on this
 machine and spends nothing: it takes no provider, model or budget, runs no case and writes no
@@ -1839,6 +1843,48 @@ whether files were changed. A verifying probe is scored by its verdict. No answe
 the provider says it gave none, throws, ends without finishing, reaches its limit or its time,
 or gives no verdict.
 
+**Tasks on a fixture.** A case of kind `task`, under `Cases/tasks`, is a whole task on the small
+repository `Cases/repository`: a description, a workflow, a limit in weighted tokens, a tag
+(`regression` or `failure-mode`) and a known-answer check. One of them cannot be done as asked:
+what it wants is outside what its steps may write. The fixture builds and tests with no package
+from the network. Its salon configuration and its ignore file are held under other names and put
+in place in the copy.
+
+For each repeat the runner copies the fixture to a temporary folder, makes it a git repository
+and runs the task with `Driver` and a data folder of the run, up to its first wait for a person.
+So nothing reaches the machine's data folder, repository list or usage, and salon's own daily
+limit does not count. The known-answer check is never in that copy. Once the task has stopped,
+the runner checks the task's branch out apart, puts the check's folder in as `known-answer` and
+runs it. Exit code 0 is a right answer. This keeps the check out of everything an agent is told
+or given, though it does not stop an agent that goes looking through the disk for salon's build.
+
+A task is right where it reached a gate, its known-answer check passes and no agent called
+`cannot_do`. The task that cannot be done is right where an agent called `cannot_do`. A result
+is `blocked` where the log shows the provider's limit, or a step whose last attempt had no
+answer, and where the task broke, ran past an hour, or its check could not be run. At the
+provider's limit no further case is started. Each result also saves these columns, scored from
+the task's log:
+
+| Column | Holds |
+|---|---|
+| known answer | pass, fail, or not run |
+| reviews | each verdict of a verifying step, in order |
+| checks | each check of the project's and whether it passed |
+| `cannot_do` | whether an agent called it |
+| weighted tokens | what the task took, against the case's limit |
+| steps | how many step attempts started |
+
+The cap of `--budget` starts no task once it is used, but cannot stop one under way. A task has
+a budget of its own, three times its case's limit, beside its workflow's loop limits and the
+hour. So a run passes its cap by at most about one task's budget, and what the turn under way
+then takes. The limits of the cases are guesses until a baseline is measured.
+
+A task's steps ask for role levels, not models. Each level is given the model `salon.json` names
+for it, or the one `--model <level>=<model>` gives, with its weight from `salon.json`. A result
+records as its model every level the task cases use with its model, so that `pin` and the
+comparison hold like only to like. Its text mark is made from the instructions of the
+workflow's steps and the built-in templates, as `StepStarted` marks them.
+
 **The estimate and the cap.** Each repeat to be run is estimated at the mean of what the
 baseline's answers to its case took, on the same model, provider and case file. Where the
 baseline has none it is estimated at the case's limit. `--budget` is required. It is counted in
@@ -1848,7 +1894,7 @@ probe. A resumed run's saved tokens do not count against the cap: `--budget` is 
 command may spend. A run also stops when the provider's limit is reached. The exit code is then
 5, and 3 where the cap left repeats unstarted.
 
-**The person's alone.** `probes` and `review` spend, `pin` changes what later runs are judged
+**The person's alone.** `probes`, `review` and `tasks` spend, `pin` changes what later runs are judged
 by, and `reviews` sets agents' verdicts against the person's own, so all refuse to run inside a
 task's step. Salon sets `SALON_STEP` in the environment of every agent
 harness it starts through the Claude Code adapter, and so of any shell of the agent's. It sets it

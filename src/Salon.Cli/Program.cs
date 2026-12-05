@@ -256,6 +256,7 @@ public static class Program
             return new Eval.ToolServing(server.Register, server.Unregister);
         },
         Salon = root => EvalCommand.Checkout(Version, root),
+        BuildVersion = KnownBuild(Version, Revision),
     };
 
     private const string Wait = "--wait";
