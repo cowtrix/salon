@@ -24,7 +24,8 @@ public abstract class FeedComponent : ComponentBase, IDisposable
     {
     }
 
-    private void OnFeedChanged() => _ = InvokeAsync(() =>
+    /// <summary>Renders again. Safe to call on any thread, as a listener to another feed is.</summary>
+    protected void OnFeedChanged() => _ = InvokeAsync(() =>
     {
         if (!_disposed)
         {

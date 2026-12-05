@@ -18,6 +18,16 @@ public interface IUsageFeed
 
     /// <summary>What the user has allowed the repository beyond its limit, for the period now.</summary>
     long Allowed(string repository) => 0;
+
+    /// <summary>False while the repository has not been read yet, and nothing is to be said of its configuration.</summary>
+    bool Knows(string repository) => true;
+
+    /// <summary>Raised on any thread once a configuration or an allowance differs.</summary>
+    event Action? Changed
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>The tests that failed a check and passed unchanged, as the page of spending lists them.</summary>
@@ -25,6 +35,13 @@ public interface IUnchangedPassFeed
 {
     /// <summary>Those of the listed repositories, each named by its key; null where they cannot be read.</summary>
     IReadOnlyList<UnchangedPass>? Passes();
+
+    /// <summary>Raised on any thread once <see cref="Passes"/> gives something else.</summary>
+    event Action? Changed
+    {
+        add { }
+        remove { }
+    }
 }
 
 public interface ISpendingCommands

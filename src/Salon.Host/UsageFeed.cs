@@ -4,14 +4,14 @@ using Salon.UI;
 
 namespace Salon.Host;
 
-/// <summary>Gives the page of spending each Desk's spending and each repository's configuration. It writes nothing.</summary>
-internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider time, string? dataFolder = null) : IUsageFeed
+/// <summary>
+/// Gives the page of spending each Desk's spending and each repository's configuration and allowance, as last read.
+/// It writes nothing.
+/// </summary>
+internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider time, string? dataFolder = null, ILogger<UsageFeed>? logger = null)
+    : HeldFeed(tasks, logger), IUsageFeed
 {
-    /// <summary>How long a configuration read is taken to stand, so that a page drawn often reads it seldom.</summary>
-    public static readonly TimeSpan Kept = TimeSpan.FromSeconds(5);
-
-    private readonly Lock _gate = new();
-    private readonly Dictionary<string, (DateTimeOffset At, SalonConfig? Config)> _read = [];
+    private volatile IReadOnlyDictionary<string, Held> _held = new Dictionary<string, Held>();
 
     public DateTimeOffset Now => time.GetUtcNow();
 
@@ -19,38 +19,58 @@ internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider t
 
     public IReadOnlyList<Spent> Desk(string repository) => desks?.State(repository)?.Spending ?? [];
 
-    public long Allowed(string repository) =>
-        dataFolder is not null && Config(repository) is { Limit: not null } config && tasks.Repositories.FirstOrDefault(r => r.Key == repository) is { } found
-            ? new SpendingLimit(found.Path, time, allowedFile: Path.Combine(dataFolder, SpendingLimit.AllowedFileName)).Allowed(config)
-            : 0;
+    // What was allowed for a period that has since ended counts for nothing, whether or not it has been read again.
+    public long Allowed(string repository) => Of(repository) is { } held && held.Period.Holds(time.GetUtcNow()) ? held.Allowed : 0;
 
-    public SalonConfig? Config(string repository)
+    public SalonConfig? Config(string repository) => Of(repository)?.Config;
+
+    public bool Knows(string repository) =>
+        Tasks.Repositories.FirstOrDefault(r => r.Key == repository) is not { Missing: false } found || _held.ContainsKey(found.Path);
+
+    protected override bool Read(IReadOnlyList<RepositoryView> listed)
     {
-        if (tasks.Repositories.FirstOrDefault(r => r.Key == repository) is not { Missing: false } found)
+        var before = _held;
+        var next = new Dictionary<string, Held>();
+        var changed = false;
+        foreach (var repository in listed.Where(r => !r.Missing))
         {
-            return null;
+            var held = ReadOne(repository.Path);
+            next[repository.Path] = held;
+            changed |= !before.TryGetValue(repository.Path, out var last) || last.Text != held.Text || last.Allowed != held.Allowed;
         }
 
-        lock (_gate)
-        {
-            var now = time.GetUtcNow();
-            if (_read.TryGetValue(found.Path, out var kept) && now - kept.At < Kept)
-            {
-                return kept.Config;
-            }
-
-            SalonConfig? config;
-            try
-            {
-                config = ConfigLoader.Load(found.Path);
-            }
-            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
-            {
-                config = null;
-            }
-
-            _read[found.Path] = (now, config);
-            return config;
-        }
+        changed |= before.Keys.Any(path => !next.ContainsKey(path));
+        _held = next;
+        return changed;
     }
+
+    private Held? Of(string repository) =>
+        Tasks.Repositories.FirstOrDefault(r => r.Key == repository) is { Missing: false } found ? _held.GetValueOrDefault(found.Path) : null;
+
+    private Held ReadOne(string path)
+    {
+        SalonConfig config;
+        try
+        {
+            config = ConfigLoader.Load(path);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+        {
+            return new Held(null, "", default, 0);
+        }
+
+        var period = default(Period);
+        long allowed = 0;
+        if (dataFolder is not null && config.Limit is { } limit)
+        {
+            // Taken before the record is read: a period that ends meanwhile then counts for nothing until read again.
+            period = Period.Of(time.GetUtcNow(), limit.Hours, time.LocalTimeZone);
+            allowed = new SpendingLimit(path, time, allowedFile: Path.Combine(dataFolder, SpendingLimit.AllowedFileName)).Allowed(config);
+        }
+
+        return new Held(config, SalonJson.Serialize(config), period, allowed);
+    }
+
+    /// <summary>One repository as last read. <paramref name="Text"/> is what two readings of a configuration are compared by.</summary>
+    private sealed record Held(SalonConfig? Config, string Text, Period Period, long Allowed);
 }

@@ -29,7 +29,13 @@ internal sealed class FakeCommands : ITaskCommands
     public TaskCompletionSource<CommandOutcome>? Pending { get; set; }
 
     public IReadOnlyList<string> Workflows(string repository) =>
-        repository == FakeFeed.Demo ? ["direct", "light", "custom.json"] : ["direct", $"only-in-{repository}"];
+        [.. repository == FakeFeed.Demo ? ["direct", "light", "custom.json"] : new[] { "direct", $"only-in-{repository}" }, .. More];
+
+    public List<string> More { get; } = [];
+
+    public event Action? WorkflowsChanged;
+
+    public void RaiseWorkflowsChanged() => WorkflowsChanged?.Invoke();
 
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget)
     {
@@ -151,6 +157,17 @@ public class StartTaskTests : BunitContext
         var page = Open();
 
         Assert.Equal(["direct", "light", "custom.json"], page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
+    }
+
+    [Fact]
+    public void The_open_form_offers_a_workflow_once_the_host_says_there_is_another()
+    {
+        var page = Open();
+
+        _commands.More.Add("mine.json");
+        _commands.RaiseWorkflowsChanged();
+
+        page.WaitForAssertion(() => Assert.Contains(page.FindAll("#start-workflow option"), o => o.GetAttribute("value") == "mine.json"));
     }
 
     [Fact]

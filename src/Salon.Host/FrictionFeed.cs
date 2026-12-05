@@ -20,6 +20,12 @@ internal sealed class FrictionFeed(ITaskFeed tasks, IUsageFeed usage, ILogger<Fr
 
     public SalonConfig? Config(string repository) => usage.Config(repository);
 
+    public event Action? Changed
+    {
+        add => usage.Changed += value;
+        remove => usage.Changed -= value;
+    }
+
     public FrictionShown? OfRepository(string repository) => Read(repository, _memory.All);
 
     public FrictionShown? OfTask(string repository, string taskId) => Read(repository, archive => _memory.One(archive, taskId));

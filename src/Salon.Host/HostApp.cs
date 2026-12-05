@@ -84,12 +84,14 @@ public static class HostApp
                 services.AddHostedService(provider => provider.GetRequiredService<MachineFeed>());
             }
 
-            services.AddSingleton<IUsageFeed>(provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System, desks));
+            AddHeld(services, provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System, desks, provider.GetRequiredService<ILogger<UsageFeed>>()));
+            services.AddSingleton<IUsageFeed>(provider => provider.GetRequiredService<UsageFeed>());
             services.AddSingleton<IFrictionFeed>(provider => new FrictionFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<IUsageFeed>(), provider.GetRequiredService<ILogger<FrictionFeed>>()));
             if (desks is not null)
             {
-                services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(provider.GetRequiredService<ITaskFeed>(), desks));
-                services.AddSingleton<IUnchangedPassFeed>(provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), desks));
+                services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(provider.GetRequiredService<ITaskFeed>(), desks, provider.GetRequiredService<UsageFeed>().RequestRefresh));
+                AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), desks, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
+                services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
             }
 
             services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
@@ -104,7 +106,8 @@ public static class HostApp
 
             if (commands is not null)
             {
-                services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>()));
+                AddHeld(services, provider => new WorkflowFeed(provider.GetRequiredService<ITaskFeed>(), commands, provider.GetRequiredService<ILogger<WorkflowFeed>>()));
+                services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>(), provider.GetRequiredService<WorkflowFeed>()));
                 services.AddSingleton<IPlanMoves>(provider => commands is IPlanTaskEnding ending
                     ?new PlanMoves(repositories, ending, desks, () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh(),
                         resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks), readings: MachineReadings.Live),
@@ -119,7 +122,20 @@ public static class HostApp
             }
         });
         app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
+        foreach (var held in app.Services.GetServices<HeldFeed>())
+        {
+            held.Refresh();
+        }
+
         return app;
+    }
+
+    private static void AddHeld<T>(IServiceCollection services, Func<IServiceProvider, T> make)
+        where T : HeldFeed
+    {
+        services.AddSingleton(make);
+        services.AddSingleton<HeldFeed>(provider => provider.GetRequiredService<T>());
+        services.AddHostedService(provider => provider.GetRequiredService<T>());
     }
 
     /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
