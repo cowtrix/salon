@@ -5,10 +5,17 @@ namespace Salon.Host;
 /// <summary>
 /// Runs each command off the caller's thread, and after one that changes the list or a task asks for them to be read
 /// again. The answer does not wait for that reading, so a page may have it a moment before what it changed.
+/// Workflows are given as <paramref name="workflows"/> holds them.
 /// </summary>
-internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed) : ITaskCommands
+internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, WorkflowFeed workflows) : ITaskCommands
 {
-    public IReadOnlyList<string> Workflows(string repository) => inner.Workflows(repository);
+    public IReadOnlyList<string> Workflows(string repository) => workflows.Of(repository);
+
+    public event Action? WorkflowsChanged
+    {
+        add => workflows.Changed += value;
+        remove => workflows.Changed -= value;
+    }
 
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) =>
         FreshAsync(() => inner.StartAsync(repository, description, workflow, budget));

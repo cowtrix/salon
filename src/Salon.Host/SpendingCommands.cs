@@ -4,7 +4,8 @@ using Salon.UI;
 namespace Salon.Host;
 
 /// <summary>Allows a listed repository more than its limit, in the machine's record of what was allowed.</summary>
-internal sealed class SpendingCommands(ITaskFeed tasks, string dataFolder) : ISpendingCommands
+/// <param name="allowed">Asks for the record to be read again; it must not wait for that.</param>
+internal sealed class SpendingCommands(ITaskFeed tasks, string dataFolder, Action? allowed = null) : ISpendingCommands
 {
     public Task<string?> AllowAsync(string repository, long tokens)
     {
@@ -19,6 +20,7 @@ internal sealed class SpendingCommands(ITaskFeed tasks, string dataFolder) : ISp
             {
                 var limit = SpendingLimit.Of(found.Path, dataFolder);
                 limit.Allow(ConfigLoader.Load(limit.Root), tokens);
+                allowed?.Invoke();
                 return null;
             }
             catch (Exception e)

@@ -231,7 +231,7 @@ public class HeldRefreshTests
         var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance);
         HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, "the task to be read");
         var inner = new WaitingCommands();
-        var commands = new FreshCommands(inner, feed);
+        var commands = new FreshCommands(inner, feed, new WorkflowFeed(feed, inner));
         var key = feed.Only();
 
         Func<Task<CommandOutcome>>[] every = [.. Every(commands).Where((_, i) => i != 7), () => commands.ArchiveAsync(key, "a-run", false)];

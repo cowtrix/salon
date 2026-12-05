@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject NavigationManager Navigation
 
 <button type="button" class="primary new-task" @onclick="Open">New task</button>
@@ -99,6 +100,32 @@
     private string Chosen => Repositories.Any(r => r.Key == _repository) ? _repository! : Repositories.FirstOrDefault()?.Key ?? "";
 
     private IReadOnlyList<string> Workflows => Chosen.Length == 0 ? [] : Commands.Workflows(Chosen);
+
+    private ITaskCommands? _heard;
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        _heard = Commands;
+        _heard.WorkflowsChanged += OnWorkflowsChanged;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_heard is not null)
+        {
+            _heard.WorkflowsChanged -= OnWorkflowsChanged;
+        }
+    }
+
+    private void OnWorkflowsChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    });
 
     private void Choose(ChangeEventArgs chosen)
     {

@@ -34,6 +34,13 @@ public interface ITaskCommands
     /// <summary>The workflows a task in the repository may be started with. A page offers these and sends back one of them.</summary>
     IReadOnlyList<string> Workflows(string repository);
 
+    /// <summary>Raised on any thread once <see cref="Workflows"/> gives something else. A host that holds none back never raises it.</summary>
+    event Action? WorkflowsChanged
+    {
+        add { }
+        remove { }
+    }
+
     /// <summary>Done once the task exists and is being driven, with its id.</summary>
     Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget);
 

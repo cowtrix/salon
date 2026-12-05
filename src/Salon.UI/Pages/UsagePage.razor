@@ -55,11 +55,12 @@ else
                     var may = (limit?.Tokens ?? 0) + (more?.Allowed(repository.Key) ?? 0);
                     var period = Period.Of(now, limit?.Hours ?? LimitConfig.DefaultHours, zone);
                     var spent = all.Where(e => e.Repository == repository.Key && period.Holds(e.Spent.At)).Sum(e => e.Weighted);
+                    var known = more?.Knows(repository.Key) ?? true;
                     <tr @key="repository.Key">
                         <td>@repository.Key</td>
-                        <td>@Clock(period.From, zone)–@Clock(period.To, zone)</td>
-                        <td class="num">@Number(spent)</td>
-                        <td class="num">@(limit is null ? "None" : may > limit.Tokens ? $"{Format.Tokens(limit.Tokens)} + {Format.Tokens(may - limit.Tokens)}" : Format.Tokens(limit.Tokens))</td>
+                        <td>@(known ? $"{Clock(period.From, zone)}–{Clock(period.To, zone)}" : "")</td>
+                        <td class="num">@(known ? Number(spent) : "")</td>
+                        <td class="num">@(!known ? "" : limit is null ? "None" : may > limit.Tokens ? $"{Format.Tokens(limit.Tokens)} + {Format.Tokens(may - limit.Tokens)}" : Format.Tokens(limit.Tokens))</td>
                         <td>
                             @if (limit is not null)
                             {
@@ -232,6 +233,38 @@ else
     private static readonly (string Id, string Label)[] Ranges = [("today", "Today"), ("week", "7 days"), ("all", "All")];
 
     private string _range = "today";
+
+    private IUsageFeed? _more;
+    private IUnchangedPassFeed? _passes;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _more = Services.GetService(typeof(IUsageFeed)) as IUsageFeed;
+        _passes = Services.GetService(typeof(IUnchangedPassFeed)) as IUnchangedPassFeed;
+        if (_more is not null)
+        {
+            _more.Changed += OnFeedChanged;
+        }
+
+        if (_passes is not null)
+        {
+            _passes.Changed += OnFeedChanged;
+        }
+    }
+
+    protected override void OnDisposed()
+    {
+        if (_more is not null)
+        {
+            _more.Changed -= OnFeedChanged;
+        }
+
+        if (_passes is not null)
+        {
+            _passes.Changed -= OnFeedChanged;
+        }
+    }
 
     private static string Number(double weighted) => Format.Tokens((long)Math.Round(weighted));
 
