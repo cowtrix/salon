@@ -36,6 +36,11 @@ spends money. `TestTierTests` fails for an unmarked test that reaches a process;
 `docs/salon/plans/test_tiers_plan.md` has the rest. Run the tests of what you changed; the
 process tier only where you changed what starts git, salon or a server.
 
+The `process` tier needs Edge or Chrome on the machine. The page's scripts
+(`src/Salon.UI/wwwroot/*.js`) are tested by running them in that browser, headless:
+`tests/Salon.Engine.Tests/Scripts/`. A test there fails where the page throws or writes an
+error to its console, and where no browser is found.
+
 The build treats analyzer warnings as errors. Fix the warning; do not suppress it.
 
 ## Looking at the page
@@ -47,6 +52,11 @@ node with `?at=`, escaped: `/plane?at=demo%2F%40plan%2FDEM-PL-2` selects a plan,
 takes the same. A node is named `demo/<task id>` for a task, `demo/<task id>/<step>` for its
 step, `demo/@plan/<address>` for a plan, `demo/@plan/<address>/<letter>` for a plan's step and
 `demo/@desk` for the Desk. `/list` shows what a scene holds.
+
+`look` takes `steps`, done on each path in order, at most 20: `click`, `hover`, `type` with
+`text`, `press` with `key`, `wheel` and `drag` with `by` as `[x, y]`, `wait` with `ms`, and
+`picture`. A step names its target by its spoken `name`, with `role` if wanted, or by a `css`
+selector, never by position: `{"do": "click", "name": "Notes", "role": "button"}`.
 
 ## Commits
 
