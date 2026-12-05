@@ -102,6 +102,9 @@ public sealed record WorldNode
     /// <summary>A plan whose last gate has landed and that is not finished.</summary>
     public bool Landed { get; init; }
 
+    /// <summary>On a plan: a proposed change, or an escalation of it shown on it or on anything in it, waits on the person.</summary>
+    public bool AsksYou { get; init; }
+
     /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
     public const string WaitingToStart = "waiting to start";
 
@@ -252,6 +255,7 @@ public sealed class WorldView
                 WaitsOnHuman = plan.Unapproved,
                 Live = !ended,
                 Landed = plan.LeftToYou.Count > 0,
+                AsksYou = plan.Change is not null || plan.Escalations.Any(e => e.WaitsOnYou),
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,

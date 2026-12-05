@@ -917,7 +917,8 @@ public class PlaneScenePageTests : PlaneContext
             Assert.Equal((selected, focus), (Session.Selected, Session.Focus));
             page.WaitForAssertion(() => Assert.Equal(selected, BoundOf(page)));
             Assert.Equal([focus], page.FindAll(".mark.focused").Select(NodeId));
-            Assert.Empty(page.FindAll(".mark.selected"));
+            // A plan's owner shows as selected while its plan is.
+            Assert.Empty(page.FindAll(".mark.selected:not(.owner)"));
             Assert.Equal($"mark:{focus}", page.Find(".plane").GetAttribute("aria-activedescendant"));
             page.WaitForAssertion(() => Assert.Equal(passages, Passage(page).Number));
             Assert.Equal(selected, plane.Layout.Scope);

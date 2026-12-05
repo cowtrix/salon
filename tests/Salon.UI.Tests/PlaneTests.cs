@@ -340,9 +340,9 @@ public abstract class PlaneContext : BunitContext
     protected static string NodeId(AngleSharp.Dom.IElement mark) => mark.GetAttribute("id")!["mark:".Length..];
 
     /// <summary>The marks of what is in the picture, by node; a proxy is not one.</summary>
-    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<SkinPlane> cut) => cut.FindAll(".mark:not(.proxy)").ToDictionary(NodeId);
+    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<SkinPlane> cut) => cut.FindAll(".mark:not(.proxy):not(.owner)").ToDictionary(NodeId);
 
-    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<PlanePage> cut) => cut.FindAll(".mark:not(.proxy)").ToDictionary(NodeId);
+    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<PlanePage> cut) => cut.FindAll(".mark:not(.proxy):not(.owner)").ToDictionary(NodeId);
 
     /// <summary>The proxies drawn, by key.</summary>
     protected static Dictionary<string, AngleSharp.Dom.IElement> Proxies<T>(IRenderedComponent<T> cut)

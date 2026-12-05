@@ -234,6 +234,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         var used = step?.Attempts.LastOrDefault(a => a.InputTokens > 0)?.InputTokens;
         return conversation with
         {
+            Answering = conversation.Answering || (turn.Since is not null && World.Find(id)?.Kind == NodeKind.Plan),
             ContextTokens = used ?? (turn.Context > 0 ? turn.Context : null),
             TurnSince = turn.Since ?? (running ? attempt!.StartedAt : null),
         };
@@ -587,6 +588,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
 
     internal void MayTalkTo(string nodeId) => _talkable.Add(nodeId);
 
+    /// <summary>The agent with the id given is taking a turn, until it next says something.</summary>
+    internal void BeginTurn(string id) => _turns[id] = (_turns.GetValueOrDefault(id).Context, Now);
+
     /// <summary>Takes a task out of the world, so that a scene that plays without end does not grow without end.</summary>
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
@@ -698,6 +702,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         [
             .. mapped.Nodes.Where(n => !made.Contains(n.Id)).Select(n => n.TaskId is { } id && n.Address is { } address
                 ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) }
+                : n.Kind == NodeKind.Plan && _talkable.Contains(n.Id) ? n with { MayBeTalkedTo = true }
                 : n),
             .. _extras.Where(n => listed.Contains(n.Repository!)),
         ];

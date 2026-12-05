@@ -1,0 +1,62 @@
+@namespace Salon.UI.Plane
+
+@* A plan's owner in the plan's scene. Pressing it selects the plan, which is how the owner is talked to.
+   It is drawn each time the plane is: a turn may begin or end with the world unchanged. *@
+@{
+    var r = Place.R;
+    var spoken = $"{Name}{(Running ? ", running" : "")}{(Asks ? ", waiting on you" : "")}";
+    var state = PlaneIcons.Sign(Running ? NodeState.Running : Asks ? NodeState.AwaitingHuman : NodeState.Waiting).Name;
+}
+
+<g id="@ElementId(Plan)" class="mark owner @state @(Selected ? "selected" : "")"
+   style="transform: translate(@(PlaneIcons.N(Place.X))px, @(PlaneIcons.N(Place.Y))px)"
+   role="button" aria-label="@spoken" aria-pressed="@(Selected ? "true" : "false")"
+   @onclick="() => OnSelect.InvokeAsync(Plan)" @onclick:stopPropagation="true">
+    <title>@spoken</title>
+    <circle class="body" r="@PlaneIcons.N(r)" />
+    <path class="glyph" d="@PlaneIcons.Owner" transform="scale(@PlaneIcons.N(r / 20))" />
+    @if (Running)
+    {
+        <g class="sign sign-running" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(r / 28))">
+            <circle r="@PlaneIcons.N(PlaneShape.SignRadius)" />
+            <path d="@PlaneIcons.Sign(NodeState.Running).Path" />
+        </g>
+    }
+    @if (Asks)
+    {
+        <g class="sign sign-awaiting waits" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(r * 0.72)) scale(@PlaneIcons.N(r / 28))">
+            <circle r="@PlaneIcons.N(PlaneShape.SignRadius)" />
+            <path d="@PlaneIcons.Sign(NodeState.AwaitingHuman).Path" />
+        </g>
+    }
+    <PlaneText Class="label" Y="@PlaneIcons.N(r + 8)" Text="Owner" />
+</g>
+
+@code {
+    /// <summary>The id of the plan's node.</summary>
+    [Parameter, EditorRequired]
+    public string Plan { get; set; } = "";
+
+    /// <summary>The owner as it is read aloud, its state aside.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public Mark Place { get; set; } = default!;
+
+    /// <summary>Whether the owner is taking a turn.</summary>
+    [Parameter]
+    public bool Running { get; set; }
+
+    /// <summary>Whether something of the owner's or the plan's waits on the person.</summary>
+    [Parameter]
+    public bool Asks { get; set; }
+
+    [Parameter]
+    public bool Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSelect { get; set; }
+
+    internal static string ElementId(string plan) => $"owner:{plan}";
+}

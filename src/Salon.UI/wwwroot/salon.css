@@ -870,6 +870,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .name-arc { fill: none; pointer-events: none; stroke: none; }
 .plane.far .mark .label { display: none; }
 .plane.far .mark.desk .label, .plane.far .mark.repository .label { display: block; font-size: 60px; }
+.mark.owner .label { font-size: 26px; font-weight: 700; }
+.plane.far .mark.owner .label { display: block; }
 
 .spoke { fill: none; pointer-events: none; stroke: var(--muted); stroke-opacity: 0.6; stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: d 0.6s ease; }
 .spoke.small { stroke-opacity: 0.35; stroke-width: 1; }

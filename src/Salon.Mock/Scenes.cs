@@ -804,7 +804,7 @@ public static class Scenes
     /// <summary>
     /// A running plan for its shape: c and d each come after both a and b, and the gate comes after d directly as
     /// well as after e, which is a row below d. A second plan waits on it and is waited on: its b comes after d of the
-    /// first, and e of the first after its a.
+    /// first, and e of the first after its a. The first's owner is taking a turn and the second's waits on the person.
     /// </summary>
     private static void PlanTree(MockWorld world)
     {
@@ -822,6 +822,17 @@ public static class Scenes
             Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done, false, Merged(world, 10, 130)),
             Step("b", "**Progress is shown.** The list shows how far each export got.", PlanStepState.Waiting) with { After = ["a"], AfterElsewhere = [StepOfPlan(1, "d")] },
             Step("c", "**The page lands.** The list lands.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
+
+        // The first plan's owner is taking a turn; the second's has asked something.
+        var (first, second) = (new Address("DEM", Addresses.Plan, 1), new Address("DEM", Addresses.Plan, 2));
+        var busy = WorldView.PlanNodeId("demo", first);
+        world.MayTalkTo(busy);
+        world.Say(busy, $"Owner of {first}", "The broken exports are next.");
+        world.BeginTurn(busy);
+        var asking = WorldView.PlanNodeId("demo", second);
+        world.MayTalkTo(asking);
+        world.Ask(asking, $"Owner of {second}", "Should the list show exports that failed?", "The step does not say.", "b");
+
         world.Play(export);
         world.Play(progress);
     }

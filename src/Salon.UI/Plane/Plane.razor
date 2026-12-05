@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime Script
 @inject NavigationManager Navigation
+@inject IWorldFeed Feed
 
 @* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
 <div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Plane" aria-description="Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects"
@@ -107,6 +108,13 @@
                     {
                         <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@ProxyLabel(node)" Spoken="@Session.SpokenNameOf(node)" OnSelect="Session.Select" />
                     }
+                }
+
+                @if (layout.Owner is { } owner && layout.Scope is { } owned && world.Find(owned) is { } plan)
+                {
+                    var conversation = Feed.Conversation(owned);
+                    <PlaneOwner @key="@((owned, "owner"))" Plan="@owned" Name="@WorldSession.SpeakerName(plan)" Place="owner" Selected="@(Session.Selected == owned)"
+                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.Select" />
                 }
             }
         </g>
