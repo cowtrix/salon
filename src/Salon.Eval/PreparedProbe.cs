@@ -77,7 +77,7 @@ internal sealed class PreparedProbe : IDisposable
         catch (Exception e)
         {
             prepared.Dispose();
-            if (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
+            if (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or NotSupportedException)
             {
                 throw Bad(probe, e.Message);
             }
@@ -102,6 +102,7 @@ internal sealed class PreparedProbe : IDisposable
         string standing;
         string? opening = null;
         IReadOnlyList<string> tools;
+        IReadOnlyList<string> said;
         if (probe is OwnerCase owner)
         {
             if (Addresses.Parse(owner.Plan) is not { } plan)
@@ -111,8 +112,12 @@ internal sealed class PreparedProbe : IDisposable
 
             tools = Owner.Tools;
             standing = Owner.Standing(plan, owner.Repository, Working, owner.Branch, owner.Document, tools);
-            var document = Path.Combine(Working, owner.Document);
-            opening = Owner.Opening(plan, owner.Branch, File.Exists(document) ? File.ReadAllText(document) : null, owner.Note, owner.Tasks);
+            var text = Read(owner.Document);
+            var document = text is null ? null : Plans.Read(plan, text);
+            var state = StateOf(owner, plan, document);
+            opening = Owner.Opening(plan, owner.Branch, text, owner.Note,
+                [.. state.Tasks.Where(task => !task.NeverBegan).Select(task => Owner.TaskSummary(task, Read($"docs/salon/tasks/{task.TaskId}/summary.md")))]);
+            said = [.. probe.Said.Select(line => Say(owner, plan, document, state, line))];
         }
         else
         {
@@ -122,11 +127,67 @@ internal sealed class PreparedProbe : IDisposable
             var config = desk.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : null;
             tools = Desk.Tools;
             standing = Desk.Standing(desk.Repository, Working, workflows, writes, config, shapes, desk.Notes);
+            said = [.. probe.Said.Select(line => line is { Text: { } words, Ready: null, Event: null }
+                ? words
+                : throw Bad(probe, "A line said to a Desk gives text, and neither ready nor event."))];
         }
 
-        var state = ConversationState.Fold(probe.Said.Select((line, i) => (TaskEvent)new Said { Seq = i + 1, At = MadeAt, From = line.From, Text = line.Text }));
-        Text = state.Message(first: true, standing, opening: opening);
+        var conversation = ConversationState.Fold(probe.Said.Select((line, i) => (TaskEvent)new Said { Seq = i + 1, At = MadeAt, From = line.From, Text = said[i] }));
+        Text = conversation.Message(first: true, standing, opening: opening);
         Offer(probe, tools, settings);
+    }
+
+    private string? Read(string relative)
+    {
+        var path = Path.Combine(Working, relative);
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
+    private static PlanState StateOf(OwnerCase probe, Address plan, PlanDocument? document)
+    {
+        if (document is null)
+        {
+            return probe.Log.Count == 0 ? new PlanState() : throw Bad(probe, $"It gives a log, and its files hold no '{probe.Document}' to approve.");
+        }
+
+        var approved = new PlanApproved
+        {
+            Plan = plan.ToString(),
+            Branch = probe.Branch,
+            Document = probe.Document,
+            Base = new string('0', 40),
+            Into = "main",
+            Steps = [.. document.Steps.Select(ApprovedStep.Of)],
+            Budget = document.Budget ?? 0,
+            Territory = document.Territory ?? [],
+        };
+        var after = probe.Log.Select(line => SalonJson.ParsePlanEvent(line.GetRawText()));
+        return PlanState.Fold(after.Prepend(approved).Select((e, i) => e with { Seq = i + 1, At = MadeAt }));
+    }
+
+    /// <summary>A line said to an owner. What salon says is made here by what salon tells its owners with.</summary>
+    private static string Say(OwnerCase probe, Address plan, PlanDocument? document, PlanState state, SaidLine line)
+    {
+        if (line is { Text: { } text, Ready: null, Event: null })
+        {
+            return text;
+        }
+
+        if (line.From != ConversationState.Salon || line.Text is not null || (line.Ready is null) == (line.Event is null))
+        {
+            throw Bad(probe, "A line said gives text, or, where it is salon's, one of ready and event.");
+        }
+
+        if (line.Ready is { } letter)
+        {
+            var step = document?.Find(letter) is { Ticked: false } found ? found : throw Bad(probe, $"The plan has no unticked step '{letter}'.");
+            return Owner.ReadyText(new StepAddress(plan, step.Letter).ToString(), step.Text, state.Territory, step.Of is { } of ? document.Find(of)?.Text : null);
+        }
+
+        var events = Owner.Events(state, []);
+        return events.FirstOrDefault(e => e.Key == line.Event) is { Key: { } key, Text: { } happened }
+            ? happened + Owner.Printed(state, key)
+            : throw Bad(probe, $"Nothing in the case's log is told as '{line.Event}'. It holds: {string.Join(", ", events.Select(e => e.Key))}.");
     }
 
     private void Take(StepCase probe, string beside, ProbeSettings settings)

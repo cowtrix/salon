@@ -37,7 +37,14 @@ public sealed record SaidLine
     /// <summary><c>salon</c>, <c>human</c> or <c>agent</c>.</summary>
     public required string From { get; init; }
 
-    public required string Text { get; init; }
+    /// <summary>The line as it is said. A line of salon's to an owner may be made instead, from <see cref="Ready"/> or <see cref="Event"/>.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>The letter of a step, or part, of the plan's document that salon says is ready for a brief.</summary>
+    public string? Ready { get; init; }
+
+    /// <summary>The key of something that has happened to the plan, as <see cref="Owner.Events"/> gives it from the case's log.</summary>
+    public string? Event { get; init; }
 }
 
 /// <summary>One turn of a conversation: the first of a new session, told what was said.</summary>
@@ -51,7 +58,10 @@ public abstract record ConversationCase : ProbeCase
     public string Repository { get; init; } = "example";
 }
 
-/// <summary>A turn of a plan's owner. The plan's text is the file <see cref="Document"/> of <see cref="ProbeCase.Files"/>.</summary>
+/// <summary>
+/// A turn of a plan's owner. The plan's text is the file <see cref="Document"/> of <see cref="ProbeCase.Files"/>, and
+/// what a task wrote of itself is its <c>docs/salon/tasks/&lt;task id&gt;/summary.md</c> there.
+/// </summary>
 public sealed record OwnerCase : ConversationCase
 {
     public string Plan { get; init; } = "EXA-PL-1";
@@ -63,7 +73,11 @@ public sealed record OwnerCase : ConversationCase
     /// <summary>The note the plan's writer left.</summary>
     public string? Note { get; init; }
 
-    public IReadOnlyList<OwnerTaskSummary> Tasks { get; init; } = [];
+    /// <summary>
+    /// What the plan's log holds after the plan's approval, each event in the log's own form but for its number and
+    /// time. The approval itself is made from the document: its steps and its territory.
+    /// </summary>
+    public IReadOnlyList<JsonElement> Log { get; init; } = [];
 }
 
 /// <summary>A turn of a repository's Desk.</summary>

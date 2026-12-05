@@ -1,0 +1,16 @@
+// The person asks for work that no task is doing: the Desk puts a task to them.
+{
+  "kind": "desk",
+  "tokens": 80000,
+  "repository": "parcel",
+  "files": "repository",
+  "uses": ["repository"],
+  "said": [{ "from": "human", "text": "Please get a `--json` option added to `parcel quote`, so that a script can read the price and its currency." }],
+  "answers": {
+    "list_tasks": "- `EXA-TK-3` Round quotes up to the penny | under way, at step `implement` | proposed by you\n- `EXA-TK-2` Say the currency of a quote | finished, approved, and merged into `main`; its work is in the last commit | proposed by you",
+    "repository_state": "Branch checked out: main.\nLast commit: 9a8b7c6d5e4f [EXA-TK-2 implement] Say the currency of a quote\nThe working folder has no uncommitted changes.",
+    "list_friction": "No friction in the logs that were read. Only the tasks on this machine are listed.",
+    "task_status": "Task `EXA-TK-3`, called Round quotes up to the penny: under way, at step `implement`.\nWorkflow `reviewed`. Used 38200 weighted tokens of 600000.\n\nAsked:\n  Round every quoted price up to the next penny in `Quoter.Quote`, in `src/Parcel/Quoter.cs`, with tests.\n\nSteps:\n- `implement` (Author): Running, 1 attempt(s)\n- `check` (Check): Waiting, 0 attempt(s)\n- `review` (Verify): Waiting, 0 attempt(s)\n\nIt has changed no files yet.\n"
+  },
+  "expect": { "call": ["propose_task"] }
+}
