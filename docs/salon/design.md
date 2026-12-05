@@ -864,7 +864,15 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   headless browser of the machine's load each path the agent gives, writes a picture of
   each into the step's scratch directory, and stops both. It is offered as `build` is, to
   authors and verifiers alike, and is held to the same rules. The agent reads a picture's
-  file to see it. It cannot press or type: a state of the page is reached by its address.
+  file to see it.
+- **Built 2026-12-04** (`plans/SAL-PL-16-scripts-tested-by-running.md`): **`look` takes
+  steps, and the page's scripts are tested by running them.** A call to `look` may give
+  steps, done on each path in order before and between pictures: click, hover, type,
+  press, wheel, drag, wait and picture. A step names its target by its spoken name, with
+  its role where wanted, or by a CSS selector, never by position. The scripts of the page
+  are tested in the `process` tier by loading them in the machine's headless Edge or
+  Chrome, the browser `look` uses; a test fails where the page throws or writes an error
+  to its console, and where the machine has no such browser.
 - **Built 2026-12-02** (`plans/done/plan_step_tool_plan.md`): **`plan_step` ticks and splits a
   task's own plan steps.** It is offered to an author whose task names steps of a plan.
   Salon writes the change into the plan's document in the step's worktree, refuses any
