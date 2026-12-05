@@ -232,7 +232,7 @@ and likewise "3 things are named …", "… is not in view" and "… is covered 
 - [x] [[g]] {after b, c, d, e, f; gate} **Landing.** The scripts are tested by running them and
   `look` takes steps. The person looks at the work and, once the salon that runs holds it, has an
   agent take a `look` whose steps open the bar and go into a task, and sees its pictures.
-- [ ] [[h]] {after g; human} Bring the documents in line. In `AGENTS.md`, say that the `process`
+- [x] [[h]] {after g; human} Bring the documents in line. In `AGENTS.md`, say that the `process`
   tier needs Edge or Chrome on the machine, that the page's scripts are tested by running them,
   and, under "Looking at the page", that `look` takes steps. Have `docs/salon/design.md` say the
   same of the tests and of `look`.
