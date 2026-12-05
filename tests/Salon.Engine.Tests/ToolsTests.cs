@@ -42,7 +42,7 @@ public class ToolsTests
         Assert.Contains("git version", finished[0].Output);
         Assert.Contains(Texts(events), t => t.StartsWith("fake: build said: build exited with code 0 after ", StringComparison.Ordinal) && t.Contains("git version"));
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
-        Assert.Contains("- implement attempt 1: `build` 1, `test` 1", SummaryWriter.Write(events, new SalonConfig()));
+        Assert.Contains("- implement attempt 1: `build` 1, `test` 1", SummaryWriter.Write(events, Templates.Load("reviewed"), new SalonConfig()));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class ToolsTests
 
         Assert.All(provider.Requests, request =>
         {
-            Assert.Equal(request.StepId == "implement" ? ["build", "test", "report", "name_task", "cannot_do", "describe_change"] : ["build", "test", "report"], request.Tools!.Names);
+            Assert.Equal(request.StepId == "implement" ? ["build", "test", "report", "name_task", "cannot_do", "describe_change", "report_friction"] : ["build", "test", "report", "report_friction"], request.Tools!.Names);
             Assert.Null(request.ToolEndpoint);
             Assert.Contains("You have no shell. Salon gives you these tools", request.Prompt);
             Assert.Contains("- `build` builds the project.", request.Prompt);
@@ -87,7 +87,7 @@ public class ToolsTests
 
         var result = await repo.Driver(provider).StartAsync(workflow, new TaskOptions());
 
-        Assert.Equal(["name_task", "cannot_do", "describe_change"], provider.Requests[0].Tools!.Names);
+        Assert.Equal(["name_task", "cannot_do", "describe_change", "report_friction"], provider.Requests[0].Tools!.Names);
         Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
         Assert.Contains(Texts(repo.Events(result.TaskId)), t => t.StartsWith("fake: build said:", StringComparison.Ordinal) && !t.Contains("exited with code"));
     }
@@ -104,7 +104,8 @@ public class ToolsTests
         var refused = Assert.Single(events.OfType<ToolCallRefused>());
         Assert.Contains("outside where this step may write: README.md", refused.Reason);
         Assert.Empty(events.OfType<ToolCallStarted>());
-        Assert.Equal(["README.md"], Assert.Single(events.OfType<ScopeViolation>()).Paths);
+        Assert.Equal(["README.md"], Assert.Single(events.OfType<FilesPutBack>()).Paths);
+        Assert.Equal("readme", repo.Show(result.TaskBranch, "README.md"));
     }
 
     [Fact]
@@ -142,7 +143,7 @@ public class ToolsTests
         Assert.Equal((tool, "Some.Test"), (refused.Tool, Assert.Single(refused.Select)));
         Assert.Contains(reason, refused.Reason);
         Assert.Empty(events.OfType<ToolCallStarted>());
-        Assert.Contains($"- implement attempt 1: none carried out, 1 refused", SummaryWriter.Write(events, new SalonConfig()));
+        Assert.Contains($"- implement attempt 1: none carried out, 1 refused", SummaryWriter.Write(events, Templates.Load("reviewed"), new SalonConfig()));
     }
 
     [Fact]

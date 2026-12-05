@@ -99,6 +99,9 @@ public sealed record WorldNode
 
     public const string WaitingForResources = "waiting for resources";
 
+    /// <summary>A plan whose last gate has landed and that is not finished.</summary>
+    public bool Landed { get; init; }
+
     /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
     public const string WaitingToStart = "waiting to start";
 
@@ -246,6 +249,8 @@ public sealed class WorldView
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 WaitsOnHuman = plan.Unapproved,
                 Live = !ended,
+                Landed = plan.LeftToYou.Count > 0,
+                WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,
             });
@@ -264,9 +269,9 @@ public sealed class WorldView
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
                     Parts = step.Parts,
-                    State = StateOf(step.State),
-                    WaitsOnHuman = step.State == PlanStepState.AtGate,
-                    Live = step.State is PlanStepState.Running or PlanStepState.AtGate,
+                    State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
+                    WaitsOnHuman = step.State == PlanStepState.AtGate || YourTurn(step),
+                    Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
                     Parent = planId,
                     Repository = repository,
                 });
@@ -338,6 +343,8 @@ public sealed class WorldView
 
     public static string PlanStepNodeId(string repository, Address plan, string letter) => $"{PlanNodeId(repository, plan)}/{letter}";
 
+    private static bool YourTurn(PlanStepView step) => step.YourTurn || step.Parts.Any(part => part.YourTurn);
+
     /// <summary>A plan step's state as a node's.</summary>
     public static NodeState StateOf(PlanStepState state) => state switch
     {
@@ -391,9 +398,10 @@ public sealed class WorldView
     private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links, string? parent = null)
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
-        // A task that escalated or stopped for budget waits until the human acts; one that was ended there does not.
+        // A task that escalated or stopped for budget or at the provider's limit is shown as waiting on the human, who may
+        // always move it, though the server resumes one whose limit has a known reset. One that was ended there does not wait.
         var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers
-            || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
+            || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
 
         // A log that could not be read at all leaves a view with no events, which is not a task under way.
         var unread = task.Problem is not null && task.EventCount == 0;
@@ -408,7 +416,7 @@ public sealed class WorldView
             State = unread || task.GivenUp ? NodeState.Failed : task.Outcome switch
             {
                 TaskOutcome.Running => NodeState.Running,
-                TaskOutcome.AwaitingGate => NodeState.AwaitingHuman,
+                TaskOutcome.AwaitingGate or TaskOutcome.ProviderLimit => NodeState.AwaitingHuman,
                 TaskOutcome.Approved when task.MergeWaits => NodeState.AwaitingHuman,
                 TaskOutcome.Approved => NodeState.Passed,
                 TaskOutcome.Rejected => NodeState.Failed,
@@ -498,7 +506,7 @@ public sealed class WorldView
             var state = to.Status switch
             {
                 StepStatus.Waiting => LinkState.Waiting,
-                StepStatus.Running or StepStatus.AwaitingDecision or StepStatus.Asking => LinkState.Live,
+                StepStatus.Running or StepStatus.AwaitingDecision or StepStatus.Asking or StepStatus.AtLimit => LinkState.Live,
                 _ => LinkState.Done,
             };
             links.Add(new WorldLink(Node(from), Node(to), LinkKind.HandsOverTo, state));
@@ -615,7 +623,7 @@ public sealed class WorldView
     private static NodeState Of(StepStatus status) => status switch
     {
         StepStatus.Running => NodeState.Running,
-        StepStatus.AwaitingDecision or StepStatus.Asking => NodeState.AwaitingHuman,
+        StepStatus.AwaitingDecision or StepStatus.Asking or StepStatus.AtLimit => NodeState.AwaitingHuman,
         StepStatus.Passed => NodeState.Passed,
         StepStatus.Failed => NodeState.Failed,
         StepStatus.Escalated => NodeState.Escalated,

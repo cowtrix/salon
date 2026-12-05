@@ -79,8 +79,17 @@ public sealed class TaskLock : IDisposable
         return ProcessIdentity.IsAlive(owner.ProcessId, owner.StartedAt) ? owner : null;
     }
 
+    public bool Released { get; private set; }
+
+    /// <summary>Lets the task go. A second call does nothing: by then the owner file may be another holder's.</summary>
     public void Dispose()
     {
+        if (Released)
+        {
+            return;
+        }
+
+        Released = true;
         try
         {
             File.Delete(_ownerPath);

@@ -19,7 +19,7 @@ public class TwoDriverQueueTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var argument in (string[])[HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", id])
+        foreach (var argument in (string[])[HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", id, "--wait"])
         {
             info.ArgumentList.Add(argument);
         }

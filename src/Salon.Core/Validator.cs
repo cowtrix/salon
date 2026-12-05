@@ -18,6 +18,7 @@ public static partial class Validator
     public const string RightOnNonProviderStep = "SAL010";
     public const string UsersGateInPlan = "SAL011";
     public const string NoReviewInPlan = "SAL012";
+    public const string UncheckedInTerritory = "SAL013";
 
     /// <summary>
     /// Structural violations are returned alone: the other rules assume references resolve.
@@ -83,8 +84,7 @@ public static partial class Validator
                                 $"Verify step '{step.Id}' uses the same model level as '{authorId}', which it verifies."));
                         }
 
-                        if (!IsDocumentationScope(author.WriteScope)
-                            && !steps.Skip(authorIndex + 1).Take(i - authorIndex - 1).Any(s => s.Kind == StepKind.Check))
+                        if (!IsDocumentationScope(author.WriteScope) && !CheckBetween(workflow, authorIndex, i))
                         {
                             violations.Add(new(NoCheckBeforeVerify, step.Id,
                                 $"No Check step runs between '{authorId}' and the Verify step '{step.Id}'. A check is not needed where the author writes only under docs/."));
@@ -126,6 +126,37 @@ public static partial class Validator
 
         return violations;
     }
+
+    /// <summary>
+    /// What a task of a plan with this territory is refused for at its start, beside what <see cref="Validate"/>
+    /// says of the workflow's own scopes: an author that may write past documentation as the task runs it
+    /// (<see cref="Workflow.WithinTerritory"/>), with no check before its review. The workflow must have passed
+    /// <see cref="Validate"/>.
+    /// </summary>
+    public static IReadOnlyList<Violation> ValidateWithinTerritory(Workflow workflow, IReadOnlyList<string> territory)
+    {
+        var within = workflow.WithinTerritory(territory);
+        var violations = new List<Violation>();
+        for (var i = 0; i < within.Steps.Count; i++)
+        {
+            var step = within.Steps[i];
+            foreach (var authorId in step.Kind == StepKind.Verify ? step.Verifies : [])
+            {
+                var authorIndex = within.IndexOf(authorId);
+                var scope = within.Steps[authorIndex].WriteScope;
+                if (scope.Count > 0 && !IsDocumentationScope(scope) && !CheckBetween(within, authorIndex, i))
+                {
+                    violations.Add(new(UncheckedInTerritory, step.Id,
+                        $"No Check step runs between '{authorId}' and the Verify step '{step.Id}', and in this task '{authorId}' may write the plan's territory, which reaches past documentation. Put a check step between the author and its review, or use a workflow that has one, such as 'reviewed'."));
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    private static bool CheckBetween(Workflow workflow, int author, int verify) =>
+        workflow.Steps.Skip(author + 1).Take(verify - author - 1).Any(s => s.Kind == StepKind.Check);
 
     /// <summary>
     /// True when the scope is non-empty and every pattern is a documentation pattern: it begins with the

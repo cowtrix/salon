@@ -9,9 +9,33 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed
+public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed
 {
     private readonly List<UnchangedPass> _passes = [];
+    private readonly List<(string Repository, UnreadTask Task)> _unread = [];
+
+    TimeZoneInfo IFrictionFeed.Zone => TimeZoneInfo.Utc;
+
+    SalonConfig? IFrictionFeed.Config(string repository) => MockOutput.Config;
+
+    FrictionShown? IFrictionFeed.OfRepository(string repository) => FrictionOf(repository, null);
+
+    FrictionShown? IFrictionFeed.OfTask(string repository, string taskId) => FrictionOf(repository, taskId);
+
+    private FrictionShown FrictionOf(string repository, string? taskId)
+    {
+        lock (_gate)
+        {
+            return new FrictionShown(
+                [.. _tasks.Where(t => t.Repository == repository && (taskId is null || t.TaskId == taskId))
+                    .SelectMany(t => t.FrictionItems())
+                    .OrderByDescending(shown => shown.Item.At)],
+                [.. _unread.Where(u => u.Repository == repository && (taskId is null || u.Task.TaskId == taskId)).Select(u => u.Task)]);
+        }
+    }
+
+    /// <summary>A task whose log is not read, so that its friction is not known.</summary>
+    internal void AddUnread(string repository, string taskId, string why) => _unread.Add((repository, new UnreadTask(taskId, why)));
 
     public IReadOnlyList<UnchangedPass>? Passes() => _passes;
 
@@ -456,11 +480,29 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }));
     }
 
-    /// <summary>The checks of the last plan added are under way at a gate, its landing having gone round again.</summary>
-    internal void CheckingLanding(string gate)
+    /// <summary>The last plan added has landed, and the human steps of those letters wait on the person, their turn come.</summary>
+    internal void LeftToYou(params string[] letters)
     {
         var plan = _plans[^1];
-        var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = gate, At = Start.AddMinutes(-3) };
+        _plans[^1] = plan with
+        {
+            Plan = plan.Plan with
+            {
+                Runs = false,
+                Landed = true,
+                Finished = false,
+                LeftToYou = letters,
+                TasksUnderWay = false,
+                Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = true } : s)],
+            },
+        };
+    }
+
+    /// <summary>The checks of the last plan added are under way at a gate, its landing having gone round again.</summary>
+    internal void CheckingLanding(string gate, bool awaitsTurn)
+    {
+        var plan = _plans[^1];
+        var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = gate, At = Start.AddMinutes(-3), AwaitsTurn = awaitsTurn };
         var restarted = new LandingRestart(gate, LandingRestartCause.TookIn, "fa03c1490d2e", under.Commit).Said("main");
         _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
     }

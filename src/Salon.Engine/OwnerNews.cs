@@ -7,7 +7,7 @@ namespace Salon.Engine;
 /// <summary>A plan whose owner has something to answer, and what tells one such state of its conversation from the next.</summary>
 /// <param name="UpTo">The number of the last thing said to the owner that is not answered.</param>
 /// <param name="OpenTurn">The turn its log has as under way though no process holds the conversation; null when none is.</param>
-public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn);
+public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limited = 0);
 
 /// <summary>
 /// What the server tells the owners of one repository's plans, each thing once: salon says it in the owner's
@@ -99,9 +99,9 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                     _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
                 }
 
-                if (conversation.Pending.Any() && TaskLock.Driver(settings.Directory) is null)
+                if (conversation.Pending.Any() && !conversation.HeldAtLimit(_time.GetUtcNow()) && TaskLock.Driver(settings.Directory) is null)
                 {
-                    due.Add(new OwnerDue(plan, conversation.Pending.Last().Seq, conversation.OpenTurn));
+                    due.Add(new OwnerDue(plan, conversation.Pending.Last().Seq, conversation.OpenTurn, conversation.Limited?.Seq ?? 0));
                 }
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
@@ -448,7 +448,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     /// which is told of it here, and from the Desk to the user. Gives what tells one state of the Desk's
     /// conversation from the next when the Desk is due a turn on what it was told here, and null when it is not.
     /// </summary>
-    public (long UpTo, int? OpenTurn)? Pass()
+    public (long UpTo, int? OpenTurn, long Limited)? Pass()
     {
         var desk = Desk;
         TellDesk();
@@ -521,7 +521,9 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         var after = ConversationHost.Read(desk.Directory);
-        return after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key)) ? (after.Pending.Last().Seq, after.OpenTurn) : null;
+        return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key))
+            ? (after.Pending.Last().Seq, after.OpenTurn, after.Limited?.Seq ?? 0)
+            : null;
     }
 
     /// <summary>Records that the Desk could not be given a turn, so that what waits on that turn goes up without it.</summary>

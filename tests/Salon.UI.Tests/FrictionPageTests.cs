@@ -1,0 +1,151 @@
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.Mock;
+using Salon.UI.Components;
+using Salon.UI.Layout;
+using Salon.UI.Pages;
+using TaskFriction = Salon.UI.Components.TaskFriction;
+
+namespace Salon.UI.Tests;
+
+public class FrictionPageTests : BunitContext
+{
+    private static MockWorld Load(string scene) => Scenes.Load(scene)!;
+
+    private void Give(MockWorld world)
+    {
+        Services.AddSingleton<ITaskFeed>(world);
+        Services.AddSingleton<IFrictionFeed>(world);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private static TaskView WithItems(MockWorld world) =>
+        world.Tasks.First(t => ((IFrictionFeed)world).OfTask(t.Repository, t.TaskId)!.Items.Count > 0);
+
+    private static TaskView WithNone(MockWorld world) =>
+        world.Tasks.First(t => ((IFrictionFeed)world).OfTask(t.Repository, t.TaskId)!.Items.Count == 0);
+
+    [Fact]
+    public void A_tasks_details_have_its_friction_behind_a_disclosure()
+    {
+        var world = Load("friction");
+        Give(world);
+        var task = WithItems(world);
+
+        var cut = Render<TaskFriction>(p => p.Add(x => x.Task, task));
+
+        var found = ((IFrictionFeed)world).OfTask(task.Repository, task.TaskId)!;
+        Assert.StartsWith("Friction", cut.Find("details.task-friction > summary").TextContent);
+        Assert.Equal(found.Items.Count, cut.FindAll("li.friction-item").Count);
+    }
+
+    [Fact]
+    public void A_task_with_no_friction_has_no_disclosure()
+    {
+        var world = Load("friction");
+        Give(world);
+
+        var cut = Render<TaskFriction>(p => p.Add(x => x.Task, WithNone(world)));
+
+        Assert.Equal("", cut.Markup.Trim());
+    }
+
+    [Fact]
+    public void A_task_whose_log_is_not_read_does_not_read_as_one_with_none()
+    {
+        var world = Load("friction");
+        Give(world);
+        var task = WithNone(world) with { TaskId = "20261124-0800-reviewed" };
+
+        var cut = Render<TaskFriction>(p => p.Add(x => x.Task, task));
+
+        Assert.Contains("cannot be read", cut.Find("details.task-friction > summary").TextContent);
+        Assert.Contains("Line 14", cut.Find("blockquote").TextContent);
+    }
+
+    [Fact]
+    public void The_page_lists_the_items_newest_first_each_leading_to_its_task()
+    {
+        var world = Load("friction");
+        Give(world);
+        var found = ((IFrictionFeed)world).OfRepository("demo")!;
+
+        var cut = Render<FrictionPage>();
+
+        Assert.Equal(found.Items.Select(i => i.Item.At).OrderByDescending(at => at), found.Items.Select(i => i.Item.At));
+        Assert.True(found.Items.Select(i => i.Item.TaskId).Distinct().Count() > 1);
+        var links = cut.FindAll("section.friction-all .friction-head a");
+        Assert.Equal(found.Items.Select(i => i.Task), links.Select(a => a.TextContent));
+        Assert.All(found.Items.Zip(links), pair => Assert.StartsWith(Format.Address("demo", pair.First.Item.TaskId), pair.Second.GetAttribute("href")));
+        Assert.Contains("20261124-0800-reviewed", cut.Find("section.friction-unread").TextContent);
+    }
+
+    [Fact]
+    public void Free_text_is_quoted_as_text_and_never_as_markup()
+    {
+        Give(Load("friction"));
+
+        var cut = Render<FrictionPage>();
+
+        Assert.Empty(cut.FindAll("script"));
+        Assert.Empty(cut.FindAll("blockquote *"));
+        Assert.Contains(cut.FindAll("blockquote"), q => q.TextContent.Contains("<script>alert(1)</script>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_page_says_how_often_each_check_and_test_passed_unchanged()
+    {
+        var world = Load("friction");
+        Give(world);
+
+        var cut = Render<FrictionPage>();
+
+        var rows = cut.FindAll("section.friction-passed tbody tr")
+            .Select(r => r.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToArray())
+            .ToList();
+        Assert.Equal(["test", "", "2"], rows[0]);
+        var tests = Friction.FailedTests(
+            ((IFrictionFeed)world).OfRepository("demo")!.Items.First(i => i.Item.Check == "test" && i.Item.Kind == FrictionKind.PassedUnchanged).Item,
+            ((IFrictionFeed)world).Config("demo"));
+        Assert.NotEmpty(tests);
+        Assert.All(tests, test => Assert.Contains(rows, r => r[1] == test && r[2] == "2"));
+        Assert.Contains(rows, r => r is ["build", "", "1"]);
+    }
+
+    [Fact]
+    public void With_no_friction_the_page_lists_nothing()
+    {
+        var feed = new Nothing();
+        Services.AddSingleton<ITaskFeed>(new ArchiveFeed { Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath)] });
+        Services.AddSingleton<IFrictionFeed>(feed);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var cut = Render<FrictionPage>();
+
+        Assert.Empty(cut.FindAll("section"));
+        Assert.Equal("No friction.", cut.Find(".empty").TextContent.Trim());
+    }
+
+    [Fact]
+    public void The_sidebar_links_to_the_page()
+    {
+        Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var link = Render<Sidebar>().FindAll(".side-nav > a.side-link").Single(a => a.QuerySelector(".name")!.TextContent == "Friction");
+
+        Assert.Equal("friction", link.GetAttribute("href"));
+    }
+
+    private sealed class Nothing : IFrictionFeed
+    {
+        public TimeZoneInfo Zone => TimeZoneInfo.Utc;
+
+        public SalonConfig? Config(string repository) => null;
+
+        public FrictionShown? OfRepository(string repository) => new([], []);
+
+        public FrictionShown? OfTask(string repository, string taskId) => new([], []);
+    }
+}

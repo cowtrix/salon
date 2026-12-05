@@ -157,11 +157,13 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
 7. **Small tasks get no plan.** The existing threshold (multi-file, multi-concept or
    multi-session) is a ready-made triage rule.
 8. **A step's structure is written apart from its text.** A step of a plan with an address
-   is one line, `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`: its label in double square
-   brackets, its marks in braces, and no Markdown that dresses text, such as bold, carries
-   anything salon reads. The human, 2026-12-02: "just not using bold markdown to delimit
-   structured data in the text". Plans written in the bold form were rewritten once, and
-   salon refuses that form, saying the new one.
+   is written `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`, and may run on over indented
+   lines beneath, which salon reads joined as one: its label in double square brackets, its
+   marks in braces, and no Markdown that dresses text, such as bold, carries any of that
+   structure. The human, 2026-12-02: "just not using bold markdown to delimit structured data
+   in the text". Plans written in the bold form were rewritten once, and salon refuses that
+   form, saying the new one. A title is part of the text: a bold run the text begins with,
+   ending in a full stop. It may wrap, and its limit of 40 characters counts it joined.
 9. **A task keeps its plan in step with its code.** A task that builds a step ticks it, and
    where it built only some of it, splits the step into parts beneath it and ticks those it
    built. It does this through salon's `plan_step` tool, not by writing the file. The human,
@@ -185,13 +187,78 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
     - Whether a step is offered `build`, `test` and `report` is judged by the territory.
       They are not offered to an author that may write only under `docs/`, nor to a
       verifier of nothing but such authors.
-    - Open: the validator asks for a check by the workflow's own scopes. A workflow with no
-      check, such as `docs`, started by hand on a step of a plan whose territory reaches
-      code, may therefore change code with only a review before its merge into the plan's
-      branch. No check runs straight after that merge either, since the ones run then are
-      those the task's workflow names. The change is checked only by a later run on the
-      branch: after the merge of a task whose workflow has checks, when the branch takes in
-      the repository's branch, or before a landing, at a gate.
+    - A plan's task, a mend too, is refused at its start where its territory reaches past
+      documentation, an author of its workflow may write files, and no check runs between
+      that author and its review (`Validator.ValidateWithinTerritory`). It holds for a
+      built-in, a repository's and an assembled workflow alike. Any check step counts, so
+      `plan`, with its `plans` check, passes on any territory. A plan whose territory is
+      documentation only still takes `docs`. A task already started is not refused when it
+      goes on.
+11. **An approved plan is read from its branch.** Changed 2026-12-05, SAL-TK-205. Its tasks
+    are merged there, so the checkout's copy falls behind. Until it ends, by being declined
+    or by its last gate landing, an approved plan's document is its branch's. Every other
+    plan's is the checkout's.
+    - `salon plan check`, an approval, a change to an approved plan and the page's view of a
+      plan not approved read plans so (`CurrentPlans` in `Salon.Engine`). The `plans` check
+      of a task reads the plans of its worktree, and a budget is worked out from the
+      checkout's.
+    - A plan is approved as it is committed where the repository stands. That is asked of
+      the plan named, of `salon.json` and of each plan it needs that is read from the
+      checkout, not of the checkout's copy of one read from its branch.
+    - Where a plan's log, branch or document there cannot be read, `salon plan check` says
+      so, checks the checkout's copy where there is one and names none of its steps as
+      running side by side. A plan that needs it is not approved or changed, and the page
+      lists that among what its approval would be refused for.
+12. **A rule added later binds new approvals and changes.** Changed 2026-12-05, SAL-TK-206.
+    The human, 2026-12-04: "A rule added later should bind new approvals and changes, not
+    hold approved plans."
+    - A plan whose approval is recorded, ended since or not, is not refused for a rule about
+      that plan alone (`Plans.Check`), whether `salon plan check`, the `plans` check or the
+      approval of a plan that needs it reads it. The `plans` check asks the logs under the
+      repository's root, since a worktree's are not current.
+    - What plans are refused for together (`Plans.CheckTogether`), such as a circle through
+      two of them, binds approved plans too.
+    - A change to an approved plan is refused for what it adds under today's rules, told
+      apart by the kind of problem and the step's letter, against the plan's document as it
+      stood on its branch. A document that holds the change already adds nothing.
+    - A plan not approved is held to every rule, as is one whose log cannot be read.
+13. **A landing's checks are let finish.** Changed 2026-12-05, SAL-TK-207. At a gate, the
+    plan's branch takes the repository's branch in before the landing's checks.
+    - While those checks run, a run of a failed one again included, nothing is taken in
+      where each of the landing's checks ignores every path the taking in would change
+      (`ignores` in `salon.json`; a check with none reads everything). The run ends, and a
+      later taking in carries what passed. Where the landing passed, its gate is shown and
+      the taking in waits for the approval.
+    - A path that any one of them reads is taken in at once, which stops the run. A run of
+      a failed one again is not stopped, but passing then shows no gate. Nothing is held
+      back where the paths or the configuration cannot be read, or the two branches
+      conflict.
+    - A run whose process is gone holds nothing back.
+14. **The page writes a plan's address once.** Changed 2026-12-05, SAL-TK-216. A plan's
+    first `#` heading is its title and need not hold its address, which the page writes
+    before the title; the planner is told to leave it out. Where a heading opens with the
+    plan's own address and then a colon or a dash, the page leaves both out of the title.
+    Another plan's address stays, as does one written anywhere else or with neither after
+    it. No plan is refused for its heading, and the document is not changed.
+15. **The person marks a human step done.** 2026-12-05, SAL-TK-220. `salon plan done <step>
+    [--note <text>]`, or the button on the step on the page, marks a human step or part. No
+    agent has a tool for it. It is refused, with nothing recorded, for a step that is not
+    human, is dropped or ticked, or comes after something not done. The plan's log records
+    the step, who, when, command or page, and the note.
+    - Salon ticks the box in a commit of its own: on the plan's branch while the last gate
+      has not landed, after that on the repository's branch. It is refused where the branch
+      cannot take it without touching other work: the plan's branch is checked out, the
+      document is not where it was, or a change to it is not committed.
+    - A tick on the plan's branch moves it. A landing shown or approved is withdrawn, and
+      checks under way are dropped as for any moved branch; the checks run again. A rejected
+      landing sets the branch back, so the marks made since the last landing no longer count.
+    - A plan has **landed** once its last gate has. That ends its owner and every change and
+      meets what other plans wait on. It is **finished**, and folded away, once no human step
+      is left neither ticked nor dropped. A human step may follow the last gate. A tick made
+      by hand on the repository's branch counts too. A landed plan that still waits is not
+      offered "End plan".
+    - The summary written at the landing has the outcome `landed` and names the steps that
+      waited then. It is not rewritten when they are marked.
 
 Where plans and task state live is proposed in section 8.
 
@@ -297,8 +364,30 @@ no actual way to retry, iterate or intervene that I can see".
   every loop its limit once more (`Retried`), or give up (`GivenUp`); after a budget stop,
   raise the budget (`BudgetRaised`) or give up. A note goes into the prompt of the step
   that runs again, fenced as text from outside.
+  (Changed 2026-12-05, SAL-TK-208: only what failed at the end is retried. A task of a
+  plan whose every step passed may still escalate at its finish, because git could not say
+  whether its work conflicts with the plan's branch or the conflict could not be resolved
+  there. That is recorded as an escalation of the finish (`Escalated.OfFinish`). A retry of
+  it with no note tries the finish again and runs no step (`Retried.FinishOnly`). Where the
+  task was brought up to date since, it runs the steps after the last author instead, from
+  the first check among them, or from the first of them in a workflow with no check there,
+  so that the reviewers still see what was taken in; a check or review that then fails loops
+  as the workflow says. Where nothing follows the last author, or a note is given, the retry
+  is as for any other escalation. So is that of marks of a merge left in files, which is the
+  author's to mend. No retry of an escalated finish is made while the task's branch has
+  moved with nothing recording it, since no step has seen what is on it.)
 - A log written before this, where a task was finished the moment it escalated, reads as
   it did, and such a task no longer shows as waiting.
+- What an escalation says of files changed and tokens used covers the whole task, and
+  `task_status` says the same. (Changed 2026-12-05, SAL-TK-218.) The files are those of
+  every attempt that committed, however it ended; the step, attempt and commit are named
+  where an attempt that did not pass left work, the latest few of them. What was never
+  committed is not counted. The tokens are those of every attempt. A Claude Code session
+  that ends without a result reports what its model calls gave, subagents' among them, each
+  call once, as a lower bound (`UsageReported.AtLeast`). Where a figure is a lower bound,
+  or an agent's attempt reported nothing, the total is "at least" what is known, and where
+  nothing is known it is said to be unknown. A process that is killed or cancelled reports
+  nothing for its attempt.
 
 Changed 2026-11-27, in `plans/done/cannot_do_plan.md`: **a step can fail without an error, an
 agent can refuse, and a running task can be stopped.** A task was given a workflow that
@@ -436,6 +525,16 @@ be capable of rendering mcp-driven widgets like threads and choices."
   at most two rounds, an attempt that asks being one, or as many as its `limit` says;
   after that `ask` and `choose` are refused and it is told to put what is undecided under
   "Open" (P5).
+  A reply or withdrawal made while a process holds the task is not refused for that. It
+  is kept at once in the task's folder (`replies.jsonl`, only added to), and what would
+  be refused is refused counting what is kept. Only the holder of the task's lock writes
+  the log: it records what is kept while it runs, before it opens or approves a gate or
+  finishes, and before it lets the task go; where it is gone, the next holder records it
+  first. A move that is refused, or drives nothing, records what it finds kept and lets
+  the task go without driving it on, so that its refusal is heard at once; a task so left
+  waiting on no answer stands stalled until resumed. The attempt under way is not
+  changed: a reply recorded while it ran does not count as seen by it, so a step asking
+  still runs again.
 - `plan` is a built-in workflow (P6). Its planner, on the strong model, writes
   `docs/salon/plans/**` and `docs/salon/concepts/**` and not `design.md` (in a task of an
   approved plan, that plan's territory: section 2, point 10), and its standing
@@ -453,6 +552,17 @@ be capable of rendering mcp-driven widgets like threads and choices."
   or the request said, the author's own choices apart, and the reviewer fails an author's
   choice under "Decided" and a choice of the person's not put to them (P10). Then the gate. Its two steps are named
   only by it: an assembled workflow may not.
+- Changed 2026-12-05, SAL-TK-211: a plan keeps the documents that describe what it changes.
+  Where a plan changes described behaviour, its territory names the describing documents,
+  such as this one, and each step that changes the behaviour says that it updates them. The
+  planning task does not update them itself. The human chose this on 2026-12-04, of the
+  points SAL-PL-18 put to them: "I think the planners choices here are reasonable". The
+  text then changes with the behaviour, is reviewed with it, and no later step has to find
+  out what changed. Steps that update the same document come one after another, as for any
+  file. The planner is told so, and the reviewer fails a plan whose territory leaves such a
+  document out, or with a step not ticked that does not say it updates it. Neither
+  `salon plan check` nor an approval asks it, since which documents describe a change is a
+  judgement, and a plan already approved is not held to it.
 - A Desk that has the `plan` workflow is told (`Texts/plan-first.md`, P7) to propose a
   `plan` task first for work that touches many files or more than one concept or is not
   yet decided, and to say why; to plan where the user asks and not where they say no plan
@@ -463,9 +573,10 @@ be capable of rendering mcp-driven widgets like threads and choices."
   waiting on the user, with its steps, its territory and budget, and what approving it
   would be refused for. Approve does what `salon plan approve` does, with a budget asked
   for where the document names none, and is disabled while anything is refused. What the
-  page cannot see from the checkout, such as a plan it comes after with uncommitted
-  changes or a branch of the plan's name already there, the approval refuses with its
-  own message.
+  page does not look for, such as uncommitted changes to the checkout's copy of a plan
+  it needs that is not approved, or a branch of the plan's name already there, the
+  approval refuses with its own message. The other plans are read as section 2, point 11,
+  says.
 - Section 9 gives boards a tool called `ask`, by which an agent asks other agents and
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.
@@ -645,6 +756,28 @@ Two families of adapter:
 - **Raw model APIs**, with no tools. Enough for classification, triage and review over supplied
   text.
 
+### The provider's usage limit
+
+A provider that refuses to go on because its usage limit is reached has found nothing wrong
+with the work. The adapter recognises that ending and says so on the finished event, with the
+reset time where it can be read; core holds no text of any provider. The Claude Code adapter
+takes only the harness's own line, whole, from a session that failed: an agent that mentions a
+limit has not hit one. A reset given as a time of day is read as the next such local time.
+
+- **A step** so ended is not finished. The task stops, not escalated, and no loop count or
+  time-out is counted. `salon resume` runs the same attempt again from its base: what the agent
+  had written is dropped, and what it asked stays. An agent that had already said the work
+  cannot be done is taken at its word. The server resumes the task once the reset of its latest
+  stop has passed, whether or not the task is of a plan: the work was already approved, and
+  waiting costs nothing. It has `salon resume` run, as the person would, and starts nothing
+  itself. A resume it asked for is not asked for again for 5 minutes. A reset already past when
+  the stop is recorded is waited on for 5 minutes too. Where no reset is known, or no server
+  runs, the task waits for the person, who may also resume it before the reset.
+- **A turn** of an owner or a Desk so ended neither answers nor fails what it was told: that
+  stays pending and still the agent's. No turn is given before the reset. Where no reset is
+  known, none is given for 15 minutes unless the person says something. A turn asked for in
+  that time records nothing.
+
 ### Initial agent state
 
 **Decided 2026-11-25:** salon manages an agent's starting state as far as it can. Context is
@@ -812,8 +945,23 @@ in some modes **[research]**. Other providers may have no equivalent. So the gua
 be built from things salon controls:
 
 - **Write scope.** Each writing step runs in its own git worktree. Afterwards the driver
-  compares every changed and untracked file to the step's allowed paths and rejects the step on
-  a violation.
+  compares every changed and untracked file to the step's allowed paths.
+  **Decided 2026-12-04.** The person chose, for an author with a write scope, that salon puts
+  the files outside it back as they were before the attempt, before anything is committed, and
+  keeps the rest: a slip costs one file. The log names each file put back (`filesPutBack`),
+  apart from a violation that failed an attempt (`scopeViolation`). The reviewer of that
+  author's work is told which files they were, as is the author when it runs again, and the
+  checks run on what was kept. Where everything written was put back, the result says so. The
+  whole attempt still fails, and nothing of it is kept, where:
+  - any file written is a protected path, as a write to salon's own configuration stays serious;
+  - the plan's document is changed in a way its task may not change it, as putting it back
+    would also drop the task's ticks;
+  - the step may write nothing, as a verifier may not: its verdict would be on files it had
+    changed;
+  - a file cannot be put back, as one reached through a link cannot: removing it would remove
+    what the link points at.
+
+  What a tool call leaves behind is a rule of its own and still fails the attempt.
 - **Read scope.** The driver builds the directory a step can see. A spec-derived tester gets a
   checkout from before the implementation plus the plan, so it cannot read the code under
   test. This fixes the unenforced tester isolation in the original spec without depending on
@@ -1021,7 +1169,7 @@ written by the driver when the human decides.
 
 - **Generated by the driver from the event log**, not written by an agent. No model gets to
   describe its own task. Free text appears only as quotation: the description as given, the reviewer's
-  verdict, the human's decisions.
+  verdict, the human's decisions, and what `## Friction` quotes from the log.
 - **Front matter for machines, body for people.** The front matter is what triage tuning reads
   later; the body is what someone reads in a year.
 - **Front matter:** task ID, start and end time, description, plan and step references, tier and why
@@ -1032,8 +1180,9 @@ written by the driver when the human decides.
   - loop counts against their limits
   - checks the driver ran, with pass or fail, and what failed
   - verifier findings and which of them led to changes
-  - scope violations and promotions to a higher tier
+  - scope violations, files put back, and promotions to a higher tier
   - human decisions at gates before the final one
+  - what got in the task's way, under `## Friction` (below)
   - files changed
 - **Committed with the change it describes.** When the task reaches its final gate, the driver
   adds the summary to the task branch as the last commit, so merging the branch brings the
@@ -1046,7 +1195,58 @@ written by the driver when the human decides.
 - **Never edited after the fact.** If a merged change is later reverted, that is a new event in
   git history, not a rewrite of the summary.
 - Transcripts, diffs and prompts stay ignored, so the summary contains nothing lifted from
-  them beyond the quoted verdicts.
+  them beyond the quoted verdicts. The event log is ignored too, and `## Friction` quotes
+  from it.
+
+### Friction in the summary
+
+Salon writes `## Friction` in every task summary: what got in the task's way, as its log shows
+it. The items are worked out from the log and the workflow by code in `Salon.Core`; what an agent
+said is the one thing not counted. Where there are none, the section says "None the log has."
+
+Every authoring and reviewing step has the tool `report_friction`, for what its log cannot show:
+at most 600 characters, and 2 reports an attempt. Its prompt says that most steps have nothing to
+report, and nothing fails or is sent back for not calling it. What agents said stands apart, after
+what salon counted, each report quoted whole with its step and attempt. Plan owners' turns and the
+Desk's turns do not have the tool.
+
+Each item is one line: its kind, the step and attempt where it has them, and what happened in
+salon's words. Items come in the order of the events that made each one so. Free text from the
+log stays a quotation, in quotation marks at the end of the line, with its line breaks turned
+to spaces. The quotation of a repeated call, or of why a call broke off, is cut at 300
+characters.
+
+| Kind | What is counted |
+|---|---|
+| `refused` | Calls salon refused, one item for each step attempt and tool, with the count and the first reason quoted. A harness call that ran and failed is not one. |
+| `broke off` | A call of a salon tool that was stopped at a call's time, or that salon could not carry out; for the latter, why is quoted. |
+| `repeated` | The same harness call, name and input, 3 or more times in one attempt with no file changed between them; or the same salon tool and selection refused or broken off 3 or more times in one attempt. |
+| `went round` | A step that reached 4 attempts, counting its first and each later one that was the first it started after a loop, a gate's send-back or a retry. An attempt run for answers, for a conflict alone or again after its time is not counted. The tokens are those of the 4th counted attempt and all after it. |
+| `nothing new` | A second or later attempt of an authoring step that changed no file its earlier attempts had not, with its tokens. A failed attempt that committed nothing is not one, and nothing is said of a step once the log does not name the files of one of its commits. |
+| `passed unchanged` | A check that failed and later passed with no new commit of the task's work, bringing up to date or conflict begun between. The failed tests are named where the check's report reader can name them. |
+| `waited` | The task's waits to start and for the machine's resources, as one item, where they come to 5 minutes or more in all. Also each escalation and budget stop, with how long it stood until it was retried, set to wait for another task, given more budget or given up, or that it has not been acted on. |
+| `stopped` | An escalation, a budget stop, a step or a check stopped at its time, and a write outside the write scope, whether it failed the attempt or was put back. |
+| `review finding` | What a review that passed said beyond its verdict, quoted. |
+| `said` | Not counted: what a step's agent reported with `report_friction`, quoted whole. |
+
+The thresholds (3 repeats, 4 attempts, 5 minutes) are constants in code, with no setting.
+Tokens are weighted as elsewhere in the summary, and left out where the weights cannot be read.
+
+### Friction across tasks
+
+`salon friction` lists the items of every task on this machine, newest first by each item's time.
+It works them out from the logs each time it is run and keeps no store of its own. A task whose
+log or workflow cannot be read is left out and named. A plan's summary gives under `## Friction`,
+beside what the plan's log has, the count of each kind for each of the plan's tasks. After these,
+apart from what salon counted, it quotes whole what the agents of those tasks reported, each with
+its task, step and attempt. A task whose log is not on this machine or cannot be read is said to
+be unknown, and holds up no landing or decline.
+
+A repository's Desk reads friction when it has a turn, and friction alone gives it none.
+`list_friction` gives it the newest 50 items across tasks, counts the older ones and names the
+tasks whose logs could not be read; `task_status` gives a task's items in what room the rest of
+the status leaves; and salon's report of a task the Desk dispatched says how many there are.
+Every item is cut to a bound, and the log's free text in it stands quoted.
 
 ### Rules
 
@@ -1072,9 +1272,10 @@ written by the driver when the human decides.
 - **Summary volume.** Tier-0 tasks are frequent and small, so one folder and file each may be
   more history than is wanted. Options: keep them all, or roll tier-0 tasks into one line each
   in a monthly file. Proposed: keep them all until it proves noisy.
-- **Quoted reviewer text** is the one place free model output reaches a committed file. If a
-  reviewer quotes a secret it saw in the diff, it would be committed. A secret scan over the
-  summary before commit would cover this.
+- **Quoted text** lets free model output reach a committed file: a step's result, such as a
+  reviewer's verdict, and the input of a repeated call under `## Friction`. If either holds a
+  secret the agent saw, it would be committed. A secret scan over the summary before commit
+  would cover this.
 - **Machine state under `docs/`.** Documentation generators and repo-wide searches may pick up
   the folder. Ignored files are skipped by most search tools, which covers `tasks/`; a docs
   generator may need an exclude rule.
@@ -1347,7 +1548,30 @@ replaces the picture above in one respect: the driver does not live inside `Salo
 - **Live control of a running step** (stopping it, for one) needs a channel from the service
   to the task's process. Not designed yet.
 
-Headless use is unchanged: the CLI drives a task directly, with no service present.
+Headless use needs no service: the CLI has a task driven with none present.
+
+Changed 2026-12-04, chosen by the person: **commands outlive the shell**, because a closed shell
+should not end a task. `salon task`, `resume`, `retry`, `decide`, `budget` and `answer` hand
+over to a process of their own, which runs in the caller's folder with pipes of its own, and on
+Windows a console of its own, elsewhere a session of its own.
+
+- **They return once that process has the task in hand,** and print its id. `salon serve` shows
+  how it stands, and what the process writes from then on goes to `driver.out` in the task folder.
+- **A command that drives no task returns when its work is done,** with what it said and its own
+  exit code: `retry --after`, which only records; a wait that ends without a retry; an answer
+  that leaves the task waiting; `decide revise` for a task merged into its plan's branch; and any
+  command refused before the task is in hand.
+- **`--wait`,** first or last, keeps the command in the shell until the task stops.
+- **Exit codes:** 0 done, or without `--wait` the task is in hand; 1 the command or the workflow
+  is not valid; 2 the task is escalated; 3 its budget stopped it; 4 refused, or salon could not
+  be set up to do it; 5 the provider's usage limit stopped it. A script that reads how a task
+  ended must give `--wait`.
+- **`--detached`,** given first, is for a program that starts salon with pipes of its own, as
+  the server and `salon start` do. The command runs in that process, which prints
+  `driving <task-id>` once the task is in hand. A task of another installed build is handed to
+  that build in this form, never with `--wait`, which an older build does not know.
+
+`abandon`, `merge`, `update` and the `plan` commands run in the shell as before.
 
 ### Two rules of state
 
@@ -1369,6 +1593,19 @@ begins, and lets them go when it ends. Every salon process on the machine shares
 file in the data folder, strictly first in, first out. A command starts when it is first and
 its claim fits.
 
+Some checks never run beside another run of themselves: each marked `"landing": true`, and
+each marked `"alone": true` in `salon.json`. A run of such a check, a task's or a plan's, a
+recheck included, takes its turn first: one run at a time for each repository and check name,
+across every salon process on the machine, in the order asked. The turns are a second file in
+the data folder, changed under the queue's lock. A run that waits its turn holds no claim, has
+no place in the queue, and its wait is not counted against the check's time limit. A check run
+again for a fault or a few failed tests keeps its turn, as both are one run with one result. A
+turn is let go when its run ends or is stopped, and an entry whose process has gone is dropped,
+a held one staying while its command lives. The plan's page and `salon plan check` say that a
+plan's check waits its turn, and since when; a task's check step that waits shows as running.
+Other checks run side by side as far as their claims fit. The user, 2026-12-04, of which checks
+take turns: "3 sounds reasonable."
+
 A claim is measured, not guessed. The user, 2026-12-01: "Static claims seem like the wrong tool
 for this - a command's resource footprint is both demonstrated, and changing over time." On
 Windows each command runs in a job object of its own, which gives its peak memory and its
@@ -1385,6 +1622,10 @@ read live, or the whole claim where that cannot be read. Processors are admitted
 budget less the claims held, as no reading says how many are free. Nothing admitted passes the
 budget: three quarters of the machine, or what `budget.json` says. With nothing held, the first
 in line starts whatever is free, as salon cannot wait for the machine to give memory back.
+
+A claim decides when a command may start, not what it then takes: salon runs the line as written,
+and sets no limit on the job it measures it by. Whoever writes `salon.json` should cap a
+command's parallel work in the command itself, as `-m` does for `dotnet`: `dotnet build -m:6`.
 
 A call that waits five minutes is answered that it still waits, with its place in line and,
 where every command held and ahead of it has been measured, about when its turn comes. Its place
@@ -1536,7 +1777,8 @@ which is what "Installing and updating" above already said of the service.
   are unique only within a repository.
 - The page is no longer read-only: it starts tasks, decides gates and changes the list.
 - A repository whose folder has gone stays listed and is shown as missing.
-- `salon task`, `decide` and `resume` in a terminal are unchanged and need no server.
+- `salon task`, `decide` and `resume` in a terminal need no server. (Changed since: they return
+  once the task is in hand, as under "a task is its own process".)
 
 Changed 2026-11-25 and 26, in `plans/done/canvas_plan.md`: **two feeds, one source, and a made-up
 world.**
@@ -1721,9 +1963,13 @@ engine's driver is the first thing built.
 
 ### Friction
 
-Each task summary gets a short "Friction" section: what the process got in the way of, what it
-missed, what had to be worked around. These are reviewed when a plan closes and turned into
-changes to this document or new plan steps.
+Salon writes `## Friction` in every task summary. It counts what the task's log shows got in
+its way: calls refused, broken off or repeated; steps that went round, and attempts that changed
+nothing new; checks that failed and then passed on unchanged work; long waits, and how long each
+escalation or budget stop stood; stops; and the findings of reviews that passed. Section 8 says
+what each takes to be counted. Apart from these it quotes what agents reported themselves. Where
+the log has nothing of the kind, the section says "None the log has." These are reviewed when a plan closes and turned into changes to this document or new
+plan steps.
 
 ### Observed: open questions arrive as a block, and are answered as threads
 
@@ -1910,6 +2156,32 @@ writes, and again as a mark inside the repository's git directory, which no chec
 put back. An address has no leading zeroes: `SAL-TK-7`. A task is given one when it starts,
 keeps its dated id as the name of its folder and branch, and is named by either. A task
 from before this has no address, and its id serves.
+
+**Committed as the address is given.** The human chose it "at the price of one more commit
+for each address". Under the same lock that gives the number, salon commits
+`catalogue.json` alone, new or changed, as an `address` commit of its own on the branch the
+main checkout has. What a person has staged stays staged, and their other changes are not
+touched. A task that is not of a plan starts from that commit.
+
+The file is left uncommitted, and the address given all the same, where no branch is checked
+out; where the branch is a task's or a plan's, which a commit would move from where salon
+left it; where anything is under way (a merge, a rebase, a cherry-pick, a revert, a run of
+picks, or paths left unmerged); where the address is asked for from a linked worktree and
+not the main checkout; and where the commit cannot be made (an index lock, a refusal by git,
+an ignore rule over a file not yet committed). Only the last is reported: with the task's
+start, in the answer to a Desk's proposal, and by `plan address`. The next address that can
+be committed takes the file as it then stands. The mark, not the commit, is what keeps a
+number from being given twice.
+
+The lock orders one address's commit against another's, not against salon's other git
+commands in the main checkout. A task's merge or a landing's there at the same moment may
+find git's lock taken and fail, as may the catalogue's commit.
+
+The repository's branch therefore moves with each address. A plan's branch that is behind it
+by this file alone counts as holding it: nothing is taken in, no check runs again, and an
+approved landing still lands, by a merge where the branch is not checked out. Where it is
+taken in with other changes, it counts against no check's carrying, and holds no taking in
+back from a landing's checks.
 
 | Kind | Code | What it is |
 |---|---|---|

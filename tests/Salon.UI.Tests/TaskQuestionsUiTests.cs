@@ -90,6 +90,20 @@ public class TaskQuestionsUiTests : BunitContext
     }
 
     [Fact]
+    public void A_kept_option_and_withdrawal_show_as_taken_and_not_yet_recorded()
+    {
+        var cut = Detail(Asking().WithKept(
+        [
+            new QuestionWithdrawn { Question = 4, By = "sean", At = At, KeptAs = "one" },
+            new QuestionReplied { Question = 5, Option = "b", By = "sean", At = At, KeptAs = "two" },
+        ]));
+
+        Assert.Empty(cut.FindAll(".questions article.open"));
+        Assert.Contains("Taken by sean", cut.Find("[data-question='5']").TextContent, StringComparison.Ordinal);
+        Assert.All(cut.FindAll(".questions li[data-question]"), thread => Assert.Contains("Not yet recorded", thread.TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_refused_answer_says_why_in_its_thread()
     {
         _commands.Answer = new CommandOutcome(false, "Question 4 was withdrawn.");

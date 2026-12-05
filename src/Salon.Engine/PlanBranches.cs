@@ -1,10 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
 
 namespace Salon.Engine;
 
-/// <summary>Runs one of a repository's checks in a folder, with its claim on the machine where it has one.</summary>
+/// <summary>Runs one of a repository's checks in a folder, in its turn where it takes turns, with its claim on the machine where it has one.</summary>
 internal static class CheckRuns
 {
     /// <param name="repositoryRoot">The repository whose runs of the check its estimate is taken from.</param>
@@ -14,6 +15,7 @@ internal static class CheckRuns
     /// <param name="rewritten">That plan as it stood before, where the task rewrites it.</param>
     /// <param name="selected">A command line that runs some of the check's tests, run in its place and not measured as a run of it.</param>
     /// <param name="asked">The address of the task that writes the plan and what it asked, which the plan's document is held to.</param>
+    /// <param name="turn">Taken before the claim where the check takes turns, and left to the caller to let go, so that a rerun keeps it.</param>
     public static async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunAsync(
         SalonConfig config,
         string name,
@@ -30,15 +32,23 @@ internal static class CheckRuns
         Address? writes = null,
         RewrittenPlan? rewritten = null,
         string? selected = null,
-        (Address Task, IReadOnlyList<QuestionThread> Threads)? asked = null)
+        (Address Task, IReadOnlyList<QuestionThread> Threads)? asked = null,
+        CheckTurn? turn = null)
     {
         if (name == Plans.CheckName)
         {
             var listed = asked is var (task, threads) && writes is { } plan && PlanFiles.PathsOf(folder, plan) is [var path, ..]
                 ? new AskedOfPlan(File.ReadAllText(Path.Combine(folder, path)), task, threads)
                 : null;
-            var (passed, output) = Plans.Report(PlanFiles.Read(folder), writes, rewritten, listed);
+            // Approval is recorded under the repository's root, which a worktree is not.
+            var (passed, output) = Plans.Report(CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed);
             return (passed ? 0 : 1, output, null);
+        }
+
+        // Before the claim is estimated and asked for: a run that waits its turn has no place in the resource queue.
+        if (turn is not null && config.TakesTurns(name))
+        {
+            await turn.TakeAsync(repositoryRoot, name, cancellationToken);
         }
 
         var timeout = checkTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
@@ -70,8 +80,13 @@ internal static class CheckRuns
                 granted?.Invoke(claim);
             }
 
+            Action<Process>? started = held is null && turn is null ? null : command =>
+            {
+                turn?.Attach(command);
+                held?.Attach(command);
+            };
             var result = await commands.RunAsync(
-                new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
+                new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, started, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (selected is null)
@@ -114,7 +129,7 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
 
     internal TimeSpan? CheckTimeout { get; set; }
 
-    /// <summary>Salon's data folder, where the tests that passed unchanged are kept. Without it none is.</summary>
+    /// <summary>Salon's data folder, where the tests that passed unchanged are kept and checks take turns. Without it none is kept, and no turn is taken.</summary>
     public string? DataFolder { get; set; }
 
     /// <summary>How often a run of checks looks whether the plan's branch is still at the commit it checks.</summary>
@@ -126,7 +141,10 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     /// Where the two conflict nothing is merged and the conflict is recorded, once; a branch found to hold what
     /// conflicted is recorded as having taken it in.
     /// </summary>
-    public TakenIn? TakeIn(PlanLog log)
+    public TakenIn? TakeIn(PlanLog log) => TakeIn(log, false);
+
+    /// <param name="sparingLanding">Nothing is merged, and null given, where <see cref="WaitsOnLanding"/> as no other write to the plan can come between.</param>
+    internal TakenIn? TakeIn(PlanLog log, bool sparingLanding)
     {
         TakenIn? taken = null;
         log.Append(_time, plan =>
@@ -155,6 +173,18 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
                 // A mend's merge, or one made by hand, left the branch holding what conflicted.
                 taken = new TakenIn(at, null, []);
                 return new BranchTookIn { From = from, Commit = at };
+            }
+
+            // The same where the mend's own address has since moved the repository's branch by the catalogue.
+            if (plan.Conflict is { } mended && repository.IsAncestor(mended.From, at) && HoldsAllOf(at, from))
+            {
+                taken = new TakenIn(at, null, []);
+                return new BranchTookIn { From = mended.From, Commit = at };
+            }
+
+            if (sparingLanding && WaitsOnLanding(plan, at, from))
+            {
+                return null;
             }
 
             if (repository.CheckedOutBranch() == branch)
@@ -376,7 +406,11 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
     /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
     private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null, IReadOnlyList<string>? FailedTests = null);
 
-    /// <summary>Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it begins.</summary>
+    /// <summary>
+    /// Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it
+    /// begins, the first before the worktree is made: the log is to say a run is under way for as long as it can.
+    /// One that waits its turn is recorded as waiting, and again once it has it.
+    /// </summary>
     /// <param name="failedBefore">The tests a check named as failed on the commit before, which a pass of it shows to have passed unchanged.</param>
     /// <param name="taskId">The task whose checks these are, run again; null for the plan's own.</param>
     private async Task<Ran> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken, Func<string, IEnumerable<string>>? failedBefore = null, string? taskId = null)
@@ -385,18 +419,29 @@ public sealed partial class PlanBranches(IRepository repository, TimeProvider? t
         var commit = begun.Commit;
         var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
         repository.RemoveWorkingCopiesUnder(worktrees);
+        List<string> passed = [];
+        void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed], AwaitsTurn = waits });
+        Begin();
         var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
         {
-            List<string> passed = [];
             foreach (var name in checks)
             {
-                RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed] });
-                var outcome = await CheckReruns.RunAsync(
-                    config,
-                    name,
-                    selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken, selected: selected),
-                    () => CheckReruns.Changed(repository, log.State(), commit));
+                if (passed.Count > 0)
+                {
+                    Begin();
+                }
+
+                CheckOutcome outcome;
+                using (var turn = new CheckTurn(DataFolder, () => Begin(true), () => Begin()))
+                {
+                    outcome = await CheckReruns.RunAsync(
+                        config,
+                        name,
+                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken, selected: selected, turn: turn),
+                        () => CheckReruns.Changed(repository, log.State(), commit));
+                }
+
                 if (outcome.ExitCode != 0)
                 {
                     return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun, outcome.Tests.Count > 0 ? outcome.Tests : null);

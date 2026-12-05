@@ -62,7 +62,7 @@ public sealed partial class PlanBranches
                 continue;
             }
 
-            var changed = repository.PathsChanged(newest[0], commit);
+            var changed = BearingOnChecks(repository.PathsChanged(newest[0], commit));
             if (changed.All(path => Globs.MatchesAny(config.CheckIgnores[name], path)))
             {
                 carried.Add(new CarriedCheck(name, newest[0], changed.Count));

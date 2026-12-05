@@ -11,6 +11,9 @@ public enum StepStatus
 
     /// <summary>The step ended with a question to the person that blocks it, and runs again once it is answered.</summary>
     Asking,
+
+    /// <summary>The provider's usage limit ended the step's agent, and it runs again once the task is resumed.</summary>
+    AtLimit,
 }
 
 /// <summary>Waiting in the line for the machine's resources: the place when it began to wait (1 is first), how many waited, and since when.</summary>
@@ -86,6 +89,12 @@ public sealed record AttemptView
     public string? Model { get; init; }
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
+
+    /// <summary>The log reports tokens for the attempt. Where it does not, what an agent's attempt used is unknown, not zero.</summary>
+    public bool HasUsage { get; init; }
+
+    /// <summary>A report of the attempt's tokens is a lower bound.</summary>
+    public bool UsageAtLeast { get; init; }
     public IReadOnlyList<TranscriptItem> Transcript { get; init; } = [];
     public IReadOnlyList<string> Files { get; init; } = [];
     public IReadOnlyList<CheckResult> Checks { get; init; } = [];
@@ -96,6 +105,9 @@ public sealed record AttemptView
     /// <summary>The check now waiting for resources, when one is. Null once it has its result or the attempt has ended.</summary>
     public QueuedCheck? QueuedCheck { get; init; }
     public IReadOnlyList<string> ScopeViolations { get; init; } = [];
+
+    /// <summary>What the attempt wrote outside where it may and salon put back, keeping the rest.</summary>
+    public IReadOnlyList<string> PutBack { get; init; } = [];
     public IReadOnlyList<SessionCompressed> Compressions { get; init; } = [];
 
     /// <summary>The rights the attempt was granted when it started; empty for a step with none, and in a log from before rights.</summary>
@@ -131,6 +143,9 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 /// <param name="Until">Set when the repository's limit for a period was what stopped the task: when the period ends.</param>
 /// <param name="Plan">Set when the budget of the task's plan was what stopped it: the plan's address.</param>
 public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null);
+
+/// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
+public sealed record ProviderStop(DateTimeOffset? Until);
 
 /// <summary>
 /// Where an approved task's branch stands after a merge was tried: in <paramref name="Into"/> as of
@@ -200,6 +215,9 @@ public sealed record TaskView
     public bool Blocked { get; init; }
     public BudgetStop? BudgetStop { get; init; }
 
+    /// <summary>Set while the task is stopped at the provider's usage limit.</summary>
+    public ProviderStop? ProviderStop { get; init; }
+
     /// <summary>The human ended the task where it had stopped or while it ran. <see cref="GivenUpBy"/> is who.</summary>
     public bool GivenUp => GivenUpBy is not null;
     public string? GivenUpBy { get; init; }
@@ -244,6 +262,28 @@ public sealed record TaskView
 
     /// <summary>The numbers of the questions with a reply or withdrawal that is not in the plan the task writes. Its gate is not approved while there is one.</summary>
     public IReadOnlyList<long> QuestionsNotInPlan { get; init; } = [];
+
+    /// <summary>The numbers of the questions with a recorded reply or withdrawal that no attempt of the asking step has begun after.</summary>
+    public IReadOnlyList<long> QuestionsNotSeen { get; init; } = [];
+
+    /// <summary>The numbers of the questions with a reply or withdrawal that is kept and not yet recorded in the task's log.</summary>
+    public IReadOnlyList<long> QuestionsNotRecorded { get; init; } = [];
+
+    /// <summary>The view with the kept moves its log does not hold yet shown in their threads, as taken.</summary>
+    public TaskView WithKept(IReadOnlyList<QuestionMove> kept)
+    {
+        var recorded = Questions.SelectMany(t => t.Replies.Cast<QuestionMove>().Append(t.Withdrawn!)).Select(move => move?.KeptAs).ToHashSet();
+        var pending = kept.Where(move => !recorded.Contains(move.KeptAs)).ToList();
+        return pending.Count == 0 ? this : this with
+        {
+            Questions = [.. Questions.Select(t => t with
+            {
+                Replies = [.. t.Replies, .. pending.OfType<QuestionReplied>().Where(m => m.Question == t.Number)],
+                Withdrawn = t.Withdrawn ?? pending.OfType<QuestionWithdrawn>().FirstOrDefault(m => m.Question == t.Number),
+            })],
+            QuestionsNotRecorded = [.. pending.Select(move => move.Question).Distinct().Order()],
+        };
+    }
 
     /// <summary>Approved, and its branch is not in the branch the repository is on until the person sees to it.</summary>
     public bool MergeWaits => Outcome == TaskOutcome.Approved && Merge is { Done: false } && !GivenUp;
@@ -300,6 +340,7 @@ public sealed record TaskView
         var provider = "";
         string? escalatedStep = null, escalationReason = null, givenUpBy = null, givenUpReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
         BudgetStop? budgetStop = null;
+        ProviderStop? providerStop = null;
 
         StepBuilder? Find(string id) => byId.GetValueOrDefault(id);
 
@@ -399,6 +440,8 @@ public sealed record TaskView
                     var uncached = global::Salon.Core.Spending.Uncached(x.InputTokens, x.CachedInputTokens);
                     attempt.InputTokens += uncached;
                     attempt.OutputTokens += x.OutputTokens;
+                    attempt.HasUsage = true;
+                    attempt.UsageAtLeast |= x.AtLeast;
                     var model = attempt.Model ?? "";
                     tokensByModel[model] = tokensByModel.GetValueOrDefault(model) + uncached + x.OutputTokens;
                     spending.Add(new Spent(x.At, provider, model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
@@ -408,6 +451,9 @@ public sealed record TaskView
                     break;
                 case ScopeViolation x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.ScopeViolations.AddRange(x.Paths);
+                    break;
+                case FilesPutBack x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.PutBack.AddRange(x.Paths);
                     break;
                 case CheckResult x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Checks.Add(x);
@@ -467,6 +513,18 @@ public sealed record TaskView
                 case BudgetExceeded x:
                     budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan);
                     break;
+                case ProviderLimitReached x:
+                    providerStop = new ProviderStop(x.Until);
+                    if (Find(x.StepId) is { } limited)
+                    {
+                        limited.Status = StepStatus.AtLimit;
+                    }
+
+                    break;
+                case ProviderLimitResumed:
+                    providerStop = null;
+                    (givenUpBy, givenUpReason) = (null, null);
+                    break;
                 case BudgetRaised:
                     budgetStop = null;
                     (givenUpBy, givenUpReason) = (null, null);
@@ -490,7 +548,15 @@ public sealed record TaskView
                     break;
                 case Retried x:
                     (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);
-                    Again(x.StepId, x.From);
+                    if (!x.FinishOnly)
+                    {
+                        Again(x.StepId, x.From);
+                    }
+                    else if (Find(x.StepId) is { } passed)
+                    {
+                        passed.Status = StepStatus.Passed;
+                    }
+
                     break;
                 case QuestionRecorded x:
                     workHead = x.Commit;
@@ -548,7 +614,9 @@ public sealed record TaskView
             RunningStepAsks = state.RunningStepAsks,
             Questions = state.Threads,
             QuestionsNotInPlan = [.. state.NotInPlan.Select(move => move.Question).Distinct().Order()],
+            QuestionsNotSeen = state.Finished ? [] : state.NotSeen,
             BudgetStop = budgetStop,
+            ProviderStop = providerStop,
             GivenUpBy = givenUpBy,
             GivenUpReason = givenUpReason ?? "",
             SummaryRecorded = state.SummaryRecorded,
@@ -614,12 +682,15 @@ public sealed record TaskView
         public string? Model;
         public long InputTokens;
         public long OutputTokens;
+        public bool HasUsage;
+        public bool UsageAtLeast;
         public GateDecision? Decision;
         public readonly List<TranscriptItem> Transcript = [];
         public readonly List<string> Files = [];
         public readonly List<CheckResult> Checks = [];
         public readonly List<CheckView> CheckReports = [];
         public readonly List<string> ScopeViolations = [];
+        public readonly List<string> PutBack = [];
         public readonly List<SessionCompressed> Compressions = [];
         public QueuedCheck? QueuedCheck;
         public IReadOnlyList<StepRight> Granted = [];
@@ -653,6 +724,8 @@ public sealed record TaskView
             Model = Model,
             InputTokens = InputTokens,
             OutputTokens = OutputTokens,
+            HasUsage = HasUsage,
+            UsageAtLeast = UsageAtLeast,
             Decision = Decision,
             Transcript = Transcript,
             Files = Files,
@@ -660,6 +733,7 @@ public sealed record TaskView
             CheckReports = CheckReports,
             QueuedCheck = QueuedCheck,
             ScopeViolations = ScopeViolations,
+            PutBack = PutBack,
             Compressions = Compressions,
             Granted = Granted,
         };

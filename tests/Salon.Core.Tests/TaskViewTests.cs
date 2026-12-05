@@ -99,6 +99,12 @@ public class TaskViewTests
             new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Who reads it?", Blocks = "Step b" },
             new StepFinished { StepId = "implement", Attempt = 1, Succeeded = false, Asking = true, Commit = "c1", Result = "a draft" },
         ],
+        ["at the provider's limit"] =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+            new ProviderLimitReached { StepId = "implement", Attempt = 1, Until = Start.AddHours(2), Said = "at the limit" },
+        ],
     };
 
     private static TaskEvent[] Stamped(string name) =>
@@ -433,6 +439,21 @@ public class TaskViewTests
         Assert.Equal(180, view.TokensByModel["model-s"]);
         Assert.Equal(35, view.TokensByModel["model-v"]);
         Assert.Equal([180, 0, 35, 0], view.Steps.Select(s => s.Tokens));
+    }
+
+    [Fact]
+    public void A_task_at_the_providers_limit_shows_its_step_waiting_there_until_it_is_resumed()
+    {
+        var view = View("at the provider's limit");
+
+        Assert.Equal(TaskOutcome.ProviderLimit, view.Outcome);
+        Assert.Equal(StepStatus.AtLimit, view.Steps[0].Status);
+        Assert.Equal(Start.AddHours(2), view.ProviderStop?.Until);
+
+        var resumed = ViewOf([.. Logs["at the provider's limit"], new ProviderLimitResumed { By = "sean" }]);
+
+        Assert.Equal(TaskOutcome.Running, resumed.Outcome);
+        Assert.Null(resumed.ProviderStop);
     }
 
     [Fact]

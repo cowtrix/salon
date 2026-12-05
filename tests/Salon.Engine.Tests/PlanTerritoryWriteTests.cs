@@ -58,14 +58,16 @@ public class PlanTerritoryWriteTests
     }
 
     [Fact]
-    public async Task A_path_the_workflow_names_outside_the_territory_fails_the_step()
+    public async Task A_path_the_workflow_names_outside_the_territory_is_put_back()
     {
         using var repo = Approved("src/**");
 
         var result = await Start(repo, new FakeProvider(Script(Changing("tests/a.txt"))));
 
-        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-        Assert.Equal(["tests/a.txt"], Assert.Single(repo.Events("t").OfType<ScopeViolation>()).Paths);
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal(["tests/a.txt"], Assert.Single(repo.Events("t").OfType<FilesPutBack>()).Paths);
+        Assert.False(repo.BranchHas(result.TaskBranch, "tests/a.txt"));
+        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
     }
 
     [Fact]
@@ -91,7 +93,7 @@ public class PlanTerritoryWriteTests
 
         var result = await repo.DriverWithChecks(new FakeProvider(Script(Changing(Design)))).StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
 
-        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-        Assert.Equal([Design], Assert.Single(repo.Events("t").OfType<ScopeViolation>()).Paths);
+        Assert.Equal([Design], Assert.Single(repo.Events("t").OfType<FilesPutBack>()).Paths);
+        Assert.False(repo.BranchHas(result.TaskBranch, Design));
     }
 }

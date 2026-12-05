@@ -159,6 +159,16 @@ public interface IRepository
     string? CommitStaged(CommitMessage message);
 
     /// <summary>
+    /// Commits one file of the main checkout (a path from its top, forward slashes) as it stands on disk, new or not,
+    /// with the author given to <see cref="ISourceControl.Open"/>, on top of what is checked out. The commit holds that
+    /// file's change and nothing else: whatever else is staged stays staged, and other changes are left as they are.
+    /// Returns the new commit's id; null, with nothing made, where the file is as committed. Throws, with nothing
+    /// committed or newly staged, where the file is not there, is new and covered by an ignore rule, or the commit
+    /// cannot be made. Not for a checkout with something under way (<see cref="UnderWay"/>).
+    /// </summary>
+    string? CommitMainFile(string relativePath, CommitMessage message);
+
+    /// <summary>
     /// Makes a commit that merges <paramref name="theirs"/> into <paramref name="ours"/>, its parents those two in
     /// that order, and returns its id. No branch moves and no checkout is touched. When one of the two is, or is
     /// behind, the other, nothing is made and the one ahead is returned. Null, with nothing made, when the two
@@ -234,6 +244,13 @@ public interface IRepository
     /// in no particular order. A rename is its two paths. Ignored files are not listed.
     /// </summary>
     IReadOnlyList<string> ChangedPaths(WorkingCopy copy);
+
+    /// <summary>
+    /// Puts paths, as <see cref="ChangedPaths"/> gives them, back as the copy's commit has them: a changed or deleted
+    /// file is written again and a new one is removed. Every other path is left as it is. Throws when that cannot be done,
+    /// and, with nothing put back, where a path runs through a folder that is a link.
+    /// </summary>
+    void PutBack(WorkingCopy copy, IReadOnlyList<string> paths);
 
     /// <summary>Every file in the working copy that an ignore rule covers, relative to its root, with forward slashes.</summary>
     IReadOnlyList<string> IgnoredFiles(WorkingCopy copy);

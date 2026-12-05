@@ -268,6 +268,34 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return made.Id;
     });
 
+    public string? CommitMainFile(string relativePath, CommitMessage message) => Locked<string?>(() =>
+    {
+        var text = Text(message);
+        var file = Path.Combine(store.MainRoot, relativePath);
+        if (!File.Exists(file))
+        {
+            throw new SourceControlException($"There is no file '{relativePath}' in the main checkout.");
+        }
+
+        var parent = store.Find(store.HeadId);
+        var content = File.ReadAllText(file);
+        if (parent.Tree.GetValueOrDefault(relativePath) == content)
+        {
+            return null;
+        }
+
+        var ignoring = Path.Combine(store.MainRoot, ".gitignore");
+        if (!parent.Tree.ContainsKey(relativePath) && new IgnoreRules(File.Exists(ignoring) ? File.ReadAllText(ignoring) : null).Covers(relativePath))
+        {
+            throw new SourceControlException($"The commit was not made: an ignore rule covers '{relativePath}'.");
+        }
+
+        var made = store.Make([parent.Id], author, text, new Dictionary<string, string>(parent.Tree) { [relativePath] = content });
+        store.MoveHead(made.Id);
+        store.MainIndex.Staged.Remove(relativePath);
+        return made.Id;
+    });
+
     public string? MergeCommits(string ours, string theirs, CommitMessage message) => Locked<string?>(() =>
     {
         var text = Text(message);
@@ -401,6 +429,32 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     {
         var state = Known(copy);
         return Store.Changed(state.Folder, store.Find(state.Commit).Tree);
+    });
+
+    public void PutBack(WorkingCopy copy, IReadOnlyList<string> paths) => Locked(() =>
+    {
+        var state = Known(copy);
+        var tree = store.Find(state.Commit).Tree;
+        WorkingCopyFolders.RequireNoLink(state.Folder, paths);
+        foreach (var path in paths.OrderBy(tree.ContainsKey))
+        {
+            var file = Store.Full(Path.Combine(state.Folder, path));
+            if (!Store.Within(file, state.Folder))
+            {
+                throw new SourceControlException($"'{path}' is not in the working copy.");
+            }
+
+            if (tree.TryGetValue(path, out var content))
+            {
+                Store.Write(state.Folder, path, content);
+            }
+            else if (File.Exists(file))
+            {
+                Store.Delete(state.Folder, path);
+            }
+
+            state.Index.Staged.Remove(path);
+        }
     });
 
     public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) => Locked(() =>

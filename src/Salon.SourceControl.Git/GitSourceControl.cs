@@ -268,6 +268,41 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return Must(root, null, "rev-parse", "HEAD").Trim();
     }
 
+    public string? CommitMainFile(string relativePath, CommitMessage message)
+    {
+        var text = Text(message);
+        if (!File.Exists(Path.Combine(_main, relativePath)))
+        {
+            throw new SourceControlException($"There is no file '{relativePath}' in the main checkout.");
+        }
+
+        var added = Must(_main, null, "--literal-pathspecs", "ls-files", "--", relativePath).Trim().Length == 0;
+        if (added)
+        {
+            Must(_main, null, "--literal-pathspecs", "add", "--", relativePath);
+        }
+        else if (git.Run(["--literal-pathspecs", "diff", "--quiet", "HEAD", "--", relativePath], _main).ExitCode == 0)
+        {
+            return null;
+        }
+
+        var result = git.Run(
+            ["--literal-pathspecs", "-c", "commit.gpgsign=false", "commit", "--no-verify", "--cleanup=verbatim", "--only", "--message", text, "--", relativePath],
+            _main,
+            Identity());
+        if (result.ExitCode != 0)
+        {
+            if (added)
+            {
+                git.Run(["--literal-pathspecs", "rm", "--cached", "--quiet", "--force", "--", relativePath], _main);
+            }
+
+            throw new SourceControlException($"The commit was not made: {result.Output.Trim()}");
+        }
+
+        return Head();
+    }
+
     public string? MergeCommits(string ours, string theirs, CommitMessage message)
     {
         var text = Text(message);
@@ -433,6 +468,30 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             .Where(entry => entry.Length > 3)
             .Select(entry => entry[3..])
             .ToList();
+
+    public void PutBack(WorkingCopy copy, IReadOnlyList<string> paths)
+    {
+        // git follows a junction as it would a folder.
+        WorkingCopyFolders.RequireNoLink(copy.Folder, paths);
+        var environment = InCopy(copy);
+        var committed = Must(copy.Folder, environment, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // In batches, as a command line holds only so much.
+        void On(IEnumerable<string> some, params string[] command)
+        {
+            foreach (var batch in some.Chunk(50))
+            {
+                Must(copy.Folder, environment, ["--literal-pathspecs", .. command, "--", .. batch]);
+            }
+        }
+
+        On(paths, "reset", "--quiet", "HEAD");
+        // New files go first, as one may stand where a committed file or folder was.
+        On(paths.Where(path => !committed.Contains(path)), "clean", "--quiet", "--force", "--force", "-d");
+        On(paths.Where(committed.Contains), "checkout", "--quiet", "HEAD");
+    }
 
     public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) =>
         Must(copy.Folder, InCopy(copy), "ls-files", "--others", "--ignored", "--exclude-standard", "-z")

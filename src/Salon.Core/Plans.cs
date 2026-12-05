@@ -47,9 +47,6 @@ public sealed record PlanStep
     /// <summary>The title written first in <see cref="Text"/>, or its first words: see <see cref="StepTitles"/>.</summary>
     public string Title => StepTitles.Of(Text);
 
-    /// <summary>The written title begins on one line of the document and ends on a later one, which <see cref="Text"/> no longer shows.</summary>
-    public bool TitleBroken { get; init; }
-
     /// <summary>The line of the document it is written on, from 1.</summary>
     public int Line { get; init; }
 
@@ -99,6 +96,12 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
 
     /// <summary>The weighted tokens the plan asks for, from its <c>Budget:</c> line; null where it has none.</summary>
     public long? Budget { get; init; }
+
+    /// <summary>
+    /// Whether the plan's approval is recorded, ended since or not: <see cref="Plans.Binding"/> then holds nothing
+    /// against it. False where its reader did not look.
+    /// </summary>
+    public bool Approved { get; init; }
 
     public PlanStep? Find(string letter) => Steps.FirstOrDefault(s => s.Letter == letter);
 
@@ -400,11 +403,6 @@ public static partial class Plans
                     $"Step {letter} has its marks after its text, where they are not read. They are written before it: `[[{letter}]] {{after b; gate}} text`."));
             }
 
-            if (StepTitles.RunOf(step.Text) is { } title)
-            {
-                step = step with { TitleBroken = !lines[(read.Line - 1)..read.Last].Any(line => line.Contains(title, StringComparison.Ordinal)) };
-            }
-
             step = ReadMarks(step, written.Groups[2].Value, address, problems);
             if (of is not null && (step.Gate || step.Planning || step.Dropped))
             {
@@ -606,12 +604,12 @@ public static partial class Plans
     /// <summary>
     /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plan a task writes, only that
     /// plan's refusals count, and it is refused too where it has no document or names no territory; given none, every plan's count.
-    /// Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept;
+    /// By itself a plan is refused only for what <see cref="Binding"/> holds against it. Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept;
     /// and given what the task asked, where its document does not list the questions as they stand.
     /// </summary>
     public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes, RewrittenPlan? rewritten = null, AskedOfPlan? asked = null)
     {
-        var refused = plans.SelectMany(Check).Concat(CheckTogether(plans).Problems)
+        var refused = plans.SelectMany(Binding).Concat(CheckTogether(plans).Problems)
             .Where(p => writes is null || p.Plan == writes)
             .Select(p => $"{p.Plan}: {p.Message}")
             .ToList();
@@ -649,6 +647,19 @@ public static partial class Plans
         return (refused.Count == 0, string.Join('\n', [.. refused, refused.Count == 0 ? $"{read}, nothing refused." : $"{read}, {refused.Count} refused."]));
     }
 
+    /// <summary>
+    /// What <see cref="Check"/> holds against a plan as it stands: nothing once it is approved, so that a rule added
+    /// since binds only new approvals and changes.
+    /// </summary>
+    public static IReadOnlyList<PlanProblem> Binding(PlanDocument plan) => plan.Approved ? [] : Check(plan);
+
+    /// <summary>What <see cref="Check"/> says of a plan as changed that it did not say before, told apart by code and letter.</summary>
+    public static IReadOnlyList<PlanProblem> Brought(PlanDocument was, PlanDocument now)
+    {
+        var stood = Check(was).Select(p => (p.Code, p.Letter)).ToHashSet();
+        return [.. Check(now).Where(p => !stood.Contains((p.Code, p.Letter)))];
+    }
+
     /// <summary>What one plan is refused for, by itself: what could not be read, and what its steps say that cannot hold.</summary>
     public static IReadOnlyList<PlanProblem> Check(PlanDocument plan)
     {
@@ -683,19 +694,10 @@ public static partial class Plans
                 problems.Add(new(PlanProblemCode.TwoSizes, at, step.Letter, step.Line, $"Step {step.Letter} is marked both small and large. A step has one size."));
             }
 
-            if (StepTitles.Written(step.Text) is { } title)
+            if (StepTitles.Written(step.Text) is { Length: > StepTitles.Longest } title)
             {
-                var whose = $"{(step.Of is null ? "Step" : "Part")} {step.Letter}'s title";
-                if (title.Length > StepTitles.Longest)
-                {
-                    problems.Add(new(PlanProblemCode.BadTitle, at, step.Letter, step.Line,
-                        $"{whose} is {title.Length} characters long, and the most is {StepTitles.Longest}. {StepTitles.Form}"));
-                }
-
-                if (step.TitleBroken || title.ReplaceLineEndings("") != title)
-                {
-                    problems.Add(new(PlanProblemCode.BadTitle, at, step.Letter, step.Line, $"{whose} is not on one line. {StepTitles.Form}"));
-                }
+                problems.Add(new(PlanProblemCode.BadTitle, at, step.Letter, step.Line,
+                    $"{(step.Of is null ? "Step" : "Part")} {step.Letter}'s title is {title.Length} characters long, and the most is {StepTitles.Longest}. {StepTitles.Form}"));
             }
 
             if (step.By is { } by && !step.Ticked)

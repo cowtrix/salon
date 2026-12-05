@@ -21,6 +21,20 @@ public class QuestionRoundTests
     private static string Prompt(TaskState state, int attempt, Step? step = null) => PromptBuilder.Build(step ?? Plan, attempt, state, [], tools: Tools);
 
     [Fact]
+    public void A_move_kept_and_not_recorded_counts_against_a_later_one_and_once_recorded_is_not_kept()
+    {
+        var state = State(Asked(4, 1));
+        var kept = new QuestionWithdrawn { Question = 4, By = "sean", At = At, KeptAs = "one" };
+        Assert.Null(Questions.ReplyRefusal(state, 4, "Me.", null));
+
+        var counted = state.WithKept([kept]);
+
+        Assert.NotNull(Questions.ReplyRefusal(counted, 4, "Me.", null));
+        Assert.NotNull(Questions.WithdrawRefusal(counted, 4));
+        Assert.Empty(state.Apply(kept with { Seq = 5 }).NotRecordedOf([kept]));
+    }
+
+    [Fact]
     public void A_round_is_an_attempt_that_asked_and_a_step_asks_in_two_unless_its_limit_says_otherwise()
     {
         var state = State(Asked(2, 1), Asked(3, 1), Asked(4, 3));

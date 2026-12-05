@@ -84,6 +84,10 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     {
         var attempt = _attempts[step.Id] = _attempts.GetValueOrDefault(step.Id) + 1;
         Add(new StepStarted { StepId = step.Id, Attempt = attempt, BaseCommit = Commit(_events.Count), Model = step.RunsOnProvider ? Models.GetValueOrDefault(step.Model, "model-strong") : null });
+        if (Rights.HeldBy(step) is { Count: > 0 } rights)
+        {
+            Add(new RightsGranted { StepId = step.Id, Attempt = attempt, Rights = rights });
+        }
     }
 
     public void Say(Step step, string text) => Add(new AgentOutput { StepId = step.Id, Attempt = _attempts[step.Id], Kind = "text", Text = text });
@@ -157,9 +161,20 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     /// <summary>The person takes an option of a choice.</summary>
     public void Take(long question, string option, string by) => Add(new QuestionReplied { Question = question, Option = option, By = by });
 
+    private readonly List<QuestionMove> _kept = [];
+
+    /// <summary>An option taken that is kept and not yet recorded in the log.</summary>
+    public void KeepTaken(long question, string option, string by) =>
+        _kept.Add(new QuestionReplied { Question = question, Option = option, By = by, At = _now, KeptAs = $"kept-{_kept.Count + 1}" });
+
     public void Escalate(Step step, string reason) => Add(new Escalated { StepId = step.Id, Reason = reason });
 
     public void GoOverBudget() => Add(new BudgetExceeded { Used = View.WeightedTokens ?? 0, Budget = View.Budget });
+
+    /// <summary>The step's agent is ended by the provider's usage limit.</summary>
+    /// <param name="resetsIn">How long from now the provider says it resets; null where it does not say.</param>
+    public void ReachProviderLimit(Step step, TimeSpan? resetsIn = null) =>
+        Add(new ProviderLimitReached { StepId = step.Id, Attempt = _attempts[step.Id], Until = _now + resetsIn });
 
     /// <summary>
     /// Makes one of the human's moves in the log and starts the step it leads to, which nothing then plays out.
@@ -173,9 +188,13 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         }
 
         var view = View;
-        var waits = view is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded };
+        var waits = view is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit };
         switch (what)
         {
+            case Intervention.Resume when view is { Finished: false, Outcome: TaskOutcome.ProviderLimit, CurrentStep: { } stopped }:
+                Add(new ProviderLimitResumed { By = by });
+                Start(workflow.FindStep(stopped)!);
+                return null;
             case Intervention.Resume when view is { Finished: false, Outcome: TaskOutcome.Running } && !Driven:
                 Driven = true;
                 _view = null;
@@ -281,6 +300,20 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         return true;
     }
 
+    /// <summary>Puts any event in the log. Returns its sequence number.</summary>
+    public long Record(TaskEvent e)
+    {
+        Add(e);
+        return _events.Count;
+    }
+
+    /// <summary>The latest attempt of a step.</summary>
+    public int Attempt(Step step) => _attempts[step.Id];
+
+    /// <summary>The task's friction, newest first, worked out as a real task's is.</summary>
+    public IReadOnlyList<ShownFriction> FrictionItems() =>
+        [.. Salon.Core.Friction.Of(_events, workflow).Reverse().Select(item => new ShownFriction(item with { TaskId = taskId }, View.Address ?? taskId))];
+
     private void End(TaskOutcome outcome)
     {
         Add(new TaskFinished { Outcome = outcome });
@@ -297,7 +330,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     private TaskView Fold()
     {
         var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config, MockOutput.Config) with { Repository = repository };
-        return view with { DrivenBy = Driven && !view.Finished ? 1 : null };
+        return view.WithKept(_kept) with { DrivenBy = Driven && !view.Finished ? 1 : null };
     }
 
     /// <summary>A commit hash that says which task and which point of its log it stands for.</summary>

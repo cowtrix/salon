@@ -14,7 +14,8 @@ namespace Salon.Engine.Tests;
 /// </summary>
 internal static class SimulatedTestRepoDrivers
 {
-    public static Driver Driver(this SimulatedTestRepo repo, FakeProvider provider) => new(repo.Root, provider, sourceControl: repo.Source);
+    public static Driver Driver(this SimulatedTestRepo repo, FakeProvider provider, TimeProvider? time = null) =>
+        new(repo.Root, provider, time, sourceControl: repo.Source);
 }
 
 /// <summary>
@@ -144,7 +145,7 @@ internal sealed partial class SimulatedTestRepo : IDisposable
             : $" D {path}")];
     }
 
-    /// <summary>What changed, without the catalogue that a started task leaves uncommitted in the main checkout.</summary>
+    /// <summary>What changed, without the catalogue, which is left uncommitted where it could not be committed.</summary>
     public string[] StatusBesidesCatalogue() =>
         [.. Status().Where(l => !l.EndsWith("docs/salon/catalogue.json", StringComparison.Ordinal))];
 

@@ -26,7 +26,7 @@ public class RecordsTests
         var repo = NewRepo();
         // The simulation reads only the top .gitignore and has no negation: the run state docs/salon/.gitignore ignores,
         // named file by file, with the summary and the outcome left out as that file leaves them.
-        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
+        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/replies.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
         repo.Commit("ignore run state");
         return repo;
     }
@@ -82,7 +82,7 @@ public class RecordsTests
         await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.Equal(
-            [$"salon: [TST-TK-1 outcome] task {task.TaskId}", $"salon: [TST-TK-1 summary] task {task.TaskId}", $"salon: [TST-TK-1 implement·1] task {task.TaskId}"],
+            [$"salon: [TST-TK-1 outcome] task {task.TaskId}", $"salon: [TST-TK-1 summary] task {task.TaskId}", $"salon: [TST-TK-1 implement·1] task {task.TaskId}", "salon: [TST-TK-1 address] Record the address in the catalogue"],
             repo.SubjectsBetween(initial, task.TaskBranch));
     }
 

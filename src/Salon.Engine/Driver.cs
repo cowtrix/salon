@@ -85,11 +85,17 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>A person ended the task without its work being accepted.</summary>
     public bool Declined { get; init; }
 
+    /// <summary>Why the catalogue's file was left uncommitted when the task was given its addresses, where that is to be told.</summary>
+    public string? CatalogueUncommitted { get; init; }
+
     /// <summary>Why the task escalated, where it did for a check that was a fault both times; null otherwise.</summary>
     public string? Fault { get; init; }
 
     /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
+
+    /// <summary>Set where a reply was kept and not yet recorded, another process holding the task: who holds it.</summary>
+    public string? KeptFor { get; init; }
 }
 
 internal enum DriverPoint
@@ -104,6 +110,9 @@ internal enum DriverPoint
 
     /// <summary>The task's branch holds a reply written into the plan, and nothing says so yet.</summary>
     AfterRecordCommit,
+
+    /// <summary>The driver has done all it will and not yet let the task go.</summary>
+    BeforeLetGo,
 }
 
 internal sealed class DriverInterruptedException() : Exception("The driver was interrupted by a test probe.");
@@ -129,7 +138,7 @@ public sealed class Driver
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
 
-    /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go.</summary>
+    /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go, and no check takes turns.</summary>
     public string? DataFolder { get; set; }
 
     /// <summary>The machine's queue for memory and processors. Without one, tool calls start at once.</summary>
@@ -148,6 +157,9 @@ public sealed class Driver
 
     /// <summary>Tests shorten the longest a tool call may run, which the configuration gives in whole minutes.</summary>
     internal TimeSpan? ToolTimeout { get; set; }
+
+    /// <summary>How often a driver at work looks for replies kept since it last looked.</summary>
+    internal TimeSpan KeptPoll { get; set; } = TimeSpan.FromSeconds(1);
 
     /// <summary>How often a task that waits its turn to run looks again.</summary>
     internal TimeSpan RunningPoll { get; set; } = TimeSpan.FromSeconds(2);
@@ -213,7 +225,7 @@ public sealed class Driver
         var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
             : options.Steps.Count > 0 ? PlanTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
-        ConfigLoader.RequireAtStart(workflow, config, inPlan: plan is not null);
+        ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory);
         if (plan is not null)
         {
             workflow = workflow.WithoutLastUsersGate();
@@ -251,6 +263,7 @@ public sealed class Driver
         // A number that was given and then not used, because the start failed after this, is not given again.
         Address address;
         var writes = rewrite?.Plan;
+        string? uncommitted;
         try
         {
             var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder));
@@ -261,12 +274,20 @@ public sealed class Driver
             {
                 writes = catalogue.Mint(Addresses.Plan, Math.Max(archive.HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(_repo.RootFolder, prefix)));
             }
+
+            uncommitted = catalogue.LeftUncommitted;
         }
         catch (Exception e) when (e is CatalogueException or IOException or UnauthorizedAccessException)
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
             throw new SalonSetupException(SetupError.ConfigInvalid, e.Message);
+        }
+
+        // The task starts with the catalogue's commit in it, so that its merge need not make one of its own for that.
+        if (plan is null)
+        {
+            head = _repo.Head();
         }
 
         var info = new TaskInfo
@@ -337,6 +358,7 @@ public sealed class Driver
                 Address = address.ToString(),
                 WritesPlan = writes?.ToString(),
                 RewrittenDocument = rewrite?.Document,
+                CatalogueUncommitted = uncommitted,
                 Models = config.Models,
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,
@@ -352,13 +374,14 @@ public sealed class Driver
         }
 
         Driving?.Invoke(taskId, task.Directory);
+        task.Holding(held);
         return await task.LoopAsync(cancellationToken);
     }
 
     public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default)
     {
         using var held = Hold(taskId);
-        var task = Open(taskId);
+        await using var task = Open(taskId, held);
         if (task.State is { Outcome: TaskOutcome.BudgetExceeded, LimitUntil: not null, Finished: false, GivenUp: false })
         {
             if (Limit.Refusal(ConfigLoader.Load(_repo.RootFolder)) is { } refusal)
@@ -386,6 +409,11 @@ public sealed class Driver
 
             task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
         }
+        else if (task.State is { Outcome: TaskOutcome.ProviderLimit, Finished: false, GivenUp: false })
+        {
+            // Allowed before the reset too: the provider is the judge of that, and a step still refused stops here again.
+            task.Append(new ProviderLimitResumed { By = _repo.UserName() });
+        }
 
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         Driving?.Invoke(taskId, task.Directory);
@@ -395,7 +423,7 @@ public sealed class Driver
     public async Task<TaskResult> DecideAsync(string taskId, bool approve, string? reason = null, CancellationToken cancellationToken = default)
     {
         using var held = Hold(taskId);
-        var task = Open(taskId);
+        await using var task = Open(taskId, held);
         if (task.State.Outcome != TaskOutcome.AwaitingGate)
         {
             throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
@@ -403,14 +431,23 @@ public sealed class Driver
 
         // A decision is recorded only against the branch the task produced, so a refusal here can be retried.
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        task.Settle();
-        task.RequireBranchAtHead();
-        if (approve)
+        while (true)
         {
-            task.RequireRepliesInPlan();
+            task.Settle();
+            task.RequireBranchAtHead();
+            if (approve)
+            {
+                task.RequireRepliesInPlan();
+            }
+
+            if (task.AppendPastKept(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _repo.UserName(), Reason = reason ?? "" }))
+            {
+                break;
+            }
+
+            task.TakeIn();
         }
 
-        task.Append(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _repo.UserName(), Reason = reason ?? "" });
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
     }
@@ -420,39 +457,54 @@ public sealed class Driver
     /// their withdrawal of it, and for a task that writes a plan writes it into the plan where salon can. Where the task
     /// waited on its answers and now waits on none, it is driven on: the step that asked runs again. So it is where the
     /// task stands at its gate with a reply that is not in the plan and no choice the plan was written on still open:
-    /// the work is sent back to the step that asked. Refused while a process drives the task.
+    /// the work is sent back to the step that asked. While a process holds the task the move is only kept
+    /// (<see cref="KeptReplies"/>), which <see cref="TaskResult.KeptFor"/> says, and that process records it.
     /// </summary>
     public async Task<TaskResult> AnswerAsync(string taskId, long question, string text, string? option = null, bool withdraw = false, CancellationToken cancellationToken = default)
     {
-        using var held = Hold(taskId);
-        var task = Open(taskId);
-        var before = task.State;
+        cancellationToken.ThrowIfCancellationRequested();
+        var directory = Folder(taskId);
+        var log = new EventStore(Path.Combine(directory, "events.jsonl"));
+        var kept = new KeptReplies(directory);
         text = text.ReplaceLineEndings("\n").Trim();
-        if ((withdraw ? Questions.WithdrawRefusal(before, question) : Questions.ReplyRefusal(before, question, text, option)) is { } refusal)
+        TaskLock? taken = null;
+        TaskResult? onlyKept = null;
+        using (kept.Gate())
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, refusal);
+            var state = TaskState.Fold(log.ReadFrom(0).Events);
+            var counted = state.WithKept(kept.All());
+            if ((withdraw ? Questions.WithdrawRefusal(counted, question) : Questions.ReplyRefusal(counted, question, text, option)) is { } refusal)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, refusal);
+            }
+
+            QuestionMove move = withdraw
+                ? new QuestionWithdrawn { Question = question }
+                : new QuestionReplied { Question = question, Text = text, Option = option };
+            kept.Keep(move with { By = _repo.UserName(), At = _time.GetLocalNow(), KeptAs = Guid.NewGuid().ToString("N") });
+
+            // Tried while the gate is held: whoever holds the task has yet to take its last look, and will find this.
+            try
+            {
+                taken = TaskLock.Take(directory, taskId);
+            }
+            catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy)
+            {
+                onlyKept = new TaskResult(taskId, state.Outcome, directory, state.TaskBranch ?? "") { KeptFor = e.Message };
+            }
         }
 
-        task.Append(withdraw
-            ? new QuestionWithdrawn { Question = question, By = _repo.UserName() }
-            : new QuestionReplied { Question = question, Text = text, Option = option, By = _repo.UserName() });
-        var answered = before.WaitsOnAnswers && !task.State.WaitsOnAnswers;
-        if (task.State.WritesPlan is not null)
+        if (onlyKept is not null)
         {
-            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-            // What cannot be committed stays in the log, and approving the gate says why.
-            task.RecordReplies();
+            return onlyKept;
         }
 
-        if (!answered && !(task.State.Outcome == TaskOutcome.AwaitingGate && task.DueBack(task.State.CurrentStep!) is not null))
-        {
-            task.RemoveEmptyWorktreeFolders();
-            return task.Result();
-        }
-
+        using var held = taken!;
+        await using var task = Open(taskId, held);
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        Driving?.Invoke(taskId, task.Directory);
-        return await task.LoopAsync(cancellationToken);
+        // What cannot be committed stays in the log, and approving the gate says why.
+        task.WriteTakenIn();
+        return await task.LeaveAsync(cancellationToken);
     }
 
     /// <summary>
@@ -463,7 +515,7 @@ public sealed class Driver
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var held = Hold(taskId);
-        var task = Open(taskId);
+        await using var task = Open(taskId, held);
         if (task.State is not { Finished: true, Outcome: TaskOutcome.Approved })
         {
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not approved, and only an approved task is merged.");
@@ -526,7 +578,8 @@ public sealed class Driver
 
     /// <summary>
     /// Has an escalated task go on: the step the failed one's loop goes back to runs again, or the failed step
-    /// itself where it has no loop, and every loop has its limit once more.
+    /// itself where it has no loop, and every loop has its limit once more. Where only the task's finish had failed
+    /// and no note is given, no author runs (<see cref="Work.Retry"/>).
     /// </summary>
     public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
@@ -536,26 +589,18 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
 
-            return Retry(task.Workflow, task.State, failed, (note ?? "").Trim(), _repo.UserName());
+            return task.Retry(failed, (note ?? "").Trim(), _repo.UserName());
         });
-
-    // A check that faulted said nothing of the work, so it is the check that runs again.
-    private static Retried Retry(Workflow workflow, TaskState state, string failed, string note, string by)
-    {
-        var faulted = state is { Faulted: true, Phase: StepPhase.Failed };
-        var back = faulted ? null : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo;
-        return new() { StepId = back ?? failed, From = failed, Note = note, By = by };
-    }
 
     /// <summary>
     /// Records that an escalated task is to be retried after the task at <paramref name="after"/> is merged. The task
     /// stays escalated and nothing is run. A wait it had is replaced.
     /// </summary>
-    public Task<TaskResult> RetryAfterAsync(string taskId, string after, string? note = null, CancellationToken cancellationToken = default)
+    public async Task<TaskResult> RetryAfterAsync(string taskId, string after, string? note = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var held = Hold(taskId);
-        var task = Open(taskId);
+        await using var task = Open(taskId, held);
         if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
         {
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
@@ -583,7 +628,7 @@ public sealed class Driver
         }
 
         task.Append(new WaitSet { Address = address.ToString(), Note = (note ?? "").Trim(), By = _repo.UserName() });
-        return Task.FromResult(task.Result());
+        return task.Result();
     }
 
     /// <summary>
@@ -592,11 +637,11 @@ public sealed class Driver
     /// commit merged into its branch, unless that would conflict. A branch already moved to a merge of such a commit
     /// into the task's work, made by hand or by salon, is recorded as it is. The task goes on waiting either way.
     /// </summary>
-    public Task<TaskResult> BringUpToDateAsync(string taskId, CancellationToken cancellationToken = default)
+    public async Task<TaskResult> BringUpToDateAsync(string taskId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var held = Hold(taskId);
-        var task = Open(taskId);
+        await using var task = Open(taskId, held);
         if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
         {
             throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
@@ -608,7 +653,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.NothingToActOn, nothing.Why);
         }
 
-        return Task.FromResult(task.Result());
+        return task.Result();
     }
 
     /// <summary>
@@ -620,7 +665,7 @@ public sealed class Driver
     public async Task<TaskResult> FollowWaitAsync(string taskId, string after, CancellationToken cancellationToken = default)
     {
         using var held = Hold(taskId);
-        var task = Open(taskId);
+        await using var task = Open(taskId, held);
         if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false, Plan: null, CurrentStep: { } failed }
             || Addresses.Parse(after) is not { } address || Addresses.Parse(task.State.WaitsOn) != address)
         {
@@ -654,7 +699,7 @@ public sealed class Driver
         }
 
         var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
-        task.Append(Retry(task.Workflow, task.State, failed, note, _repo.UserName()));
+        task.Append(task.Retry(failed, note, _repo.UserName()));
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
 
@@ -711,7 +756,7 @@ public sealed class Driver
             var given = new GivenUp { By = _repo.UserName(), Reason = (reason ?? "").Trim() };
             switch (task.State)
             {
-                case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded, Finished: false }:
+                case { Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit, Finished: false }:
                 case { Outcome: TaskOutcome.Approved, Finished: true, GivenUp: false, Merge: { Done: false } }:
                     return given;
                 case { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }:
@@ -772,7 +817,7 @@ public sealed class Driver
     private async Task<TaskResult> ActAsync(string taskId, bool atGate, CancellationToken cancellationToken, Func<Work, TaskEvent> move)
     {
         using var held = Hold(taskId);
-        var task = Open(taskId);
+        await using var task = Open(taskId, held);
         var made = move(task);
         _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
         if (atGate)
@@ -781,7 +826,11 @@ public sealed class Driver
             task.RequireBranchAtHead();
         }
 
-        task.Append(made);
+        while (!task.AppendPastKept(made))
+        {
+            task.TakeIn();
+        }
+
         Driving?.Invoke(taskId, task.Directory);
         return await task.LoopAsync(cancellationToken);
     }
@@ -803,6 +852,15 @@ public sealed class Driver
                 : !Globs.MatchesAny(scope, path) || Policy.IsProtected(protectedPaths, path))
             .ToList();
     }
+
+    /// <summary>
+    /// Whether salon may put the paths a step may not keep back and keep the rest of its work. Not where one is
+    /// protected, nor for a step that may write nothing, whose verdict would be on files it had changed, nor for the
+    /// plan's document, where putting it back would take the task's ticks with it.
+    /// </summary>
+    private static bool MayBePutBack(Step step, IReadOnlyList<string> protectedPaths, IReadOnlyList<string> outside, PlanDocumentChange? document) =>
+        step is { Kind: StepKind.Author, WriteScope.Count: > 0 }
+        && !outside.Any(path => Policy.IsProtected(protectedPaths, path) || document?.Holds(path) == true);
 
     /// <summary>Shortens a file to <paramref name="limit"/> bytes and says at its end how much went.</summary>
     internal static void CutTo(string path, int limit)
@@ -835,7 +893,7 @@ public sealed class Driver
         Directory.Exists(taskDirectory)
         && Directory.EnumerateFileSystemEntries(taskDirectory).Any(e => Path.GetFileName(e) is not (TaskLock.LockFile or TaskLock.OwnerFile));
 
-    private TaskLock Hold(string taskId)
+    private string Folder(string taskId)
     {
         var directory = Path.Combine(TasksDirectory(_repo.RootFolder), taskId);
         if (!Validator.IsValidTaskId(taskId) || !File.Exists(Path.Combine(directory, "workflow.json")))
@@ -843,10 +901,25 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
         }
 
-        return TaskLock.Take(directory, taskId);
+        return directory;
     }
 
-    private Work Open(string taskId)
+    private TaskLock Hold(string taskId) => TaskLock.Take(Folder(taskId), taskId);
+
+    /// <summary>Records in a task's log what is kept for it and not there. Only the holder of the task's lock may.</summary>
+    private static void RecordKept(string directory)
+    {
+        var log = new EventStore(Path.Combine(directory, "events.jsonl"));
+        var state = TaskState.Fold(log.ReadAll());
+        foreach (var move in new KeptReplies(directory).Pending(state))
+        {
+            var stamped = move with { Seq = state.LastSeq + 1 };
+            log.Append(stamped);
+            state = state.Apply(stamped);
+        }
+    }
+
+    private Work Open(string taskId, TaskLock held)
     {
         var directory = Path.Combine(TasksDirectory(_repo.RootFolder), taskId);
         var workflowPath = Path.Combine(directory, "workflow.json");
@@ -862,19 +935,30 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' has no readable start event and cannot be continued.");
         }
 
-        if (_repo.CheckedOutBranch() == state.TaskBranch)
+        SalonConfig config;
+        try
         {
-            throw new SalonSetupException(SetupError.TaskBranchCheckedOut,
-                $"Branch '{state.TaskBranch}' is checked out here. Switch to another branch before continuing the task.");
+            if (_repo.CheckedOutBranch() == state.TaskBranch)
+            {
+                throw new SalonSetupException(SetupError.TaskBranchCheckedOut,
+                    $"Branch '{state.TaskBranch}' is checked out here. Switch to another branch before continuing the task.");
+            }
+
+            // The models a task started with are the ones it finishes with, whatever salon.json says now.
+            config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
+            ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null);
+        }
+        catch (SalonSetupException)
+        {
+            RecordKept(directory);
+            throw;
         }
 
-        // The models a task started with are the ones it finishes with, whatever salon.json says now.
-        var config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
-        ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null);
-
         var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
+        task.Holding(held);
         task.Replay();
         task.TakeUpRecord();
+        task.TakeIn();
         return task;
     }
 
@@ -890,8 +974,155 @@ public sealed class Driver
         return id;
     }
 
-    private sealed class Work(Driver driver, string taskId, Workflow workflow, SalonConfig config)
+    private sealed class Work(Driver driver, string taskId, Workflow workflow, SalonConfig config) : IAsyncDisposable
     {
+        private readonly KeptReplies _kept = new(Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId));
+        private TaskLock? _held;
+
+        /// <summary>The driver stopped short, as a crash would: what is kept waits for the next holder.</summary>
+        private bool _broken;
+
+        private bool _unwritten;
+        private bool _took;
+        private bool _answered;
+
+        public void Holding(TaskLock held) => _held = held;
+
+        /// <summary>Records what has been kept since the log was last added to.</summary>
+        public void TakeIn()
+        {
+            lock (_store)
+            {
+                var waited = State.WaitsOnAnswers;
+                foreach (var move in _kept.Pending(State))
+                {
+                    Append(move);
+                    _took = _unwritten = true;
+                }
+
+                _answered |= waited && !State.WaitsOnAnswers;
+            }
+        }
+
+        /// <summary>Appends <paramref name="e"/> only where nothing kept is unrecorded, so that no reply made before it is passed.</summary>
+        public bool AppendPastKept(TaskEvent e)
+        {
+            using (_kept.Gate())
+            {
+                if (_kept.Pending(State).Count > 0)
+                {
+                    return false;
+                }
+
+                Append(e);
+                return true;
+            }
+        }
+
+        /// <summary>Writes into the plan what was taken in, once no attempt is under way whose start the commit would move.</summary>
+        public void WriteTakenIn()
+        {
+            if (_unwritten && State is not { Phase: StepPhase.InProgress, Outcome: not TaskOutcome.AwaitingGate })
+            {
+                _unwritten = false;
+                RecordReplies();
+            }
+        }
+
+        /// <summary>Lets the task go, unless something kept is unrecorded: seen and done under the gate, so that no move falls between.</summary>
+        private bool LetGo()
+        {
+            using (_kept.Gate())
+            {
+                if (_kept.Pending(State).Count > 0)
+                {
+                    return false;
+                }
+
+                _held?.Dispose();
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// For a reply to a task nobody held: drives it on where what was taken in leaves it waiting on no answer,
+        /// or due back from its gate, and otherwise lets it go.
+        /// </summary>
+        public async Task<TaskResult> LeaveAsync(CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                if (_answered || (_took && State.Outcome == TaskOutcome.AwaitingGate && DueBack(State.CurrentStep!) is not null))
+                {
+                    Repo.RemoveWorkingCopiesUnder(WorktreeRoot);
+                    driver.Driving?.Invoke(taskId, Directory);
+                    return await LoopAsync(cancellationToken);
+                }
+
+                RemoveEmptyWorktreeFolders();
+                var result = Result();
+                if (LetGo())
+                {
+                    return result;
+                }
+
+                TakeIn();
+                WriteTakenIn();
+            }
+        }
+
+        /// <summary>
+        /// Records what is kept and lets go a task still held: its move was refused, or drives nothing. It is not
+        /// driven on here, where a refusal would not be heard until the drive ended.
+        /// </summary>
+        public ValueTask DisposeAsync()
+        {
+            while (!_broken && _held is { Released: false } && !LetGo())
+            {
+                TakeIn();
+                WriteTakenIn();
+            }
+
+            RemoveEmptyWorktreeFolders();
+            return ValueTask.CompletedTask;
+        }
+
+        /// <summary>Does <paramref name="work"/>, which may take long, taking in meanwhile what is kept.</summary>
+        private async Task TakingInAsync(Func<Task> work)
+        {
+            using var done = new CancellationTokenSource();
+            var watch = WatchAsync(done.Token);
+            try
+            {
+                await work();
+            }
+            finally
+            {
+                await done.CancelAsync();
+                await watch;
+            }
+        }
+
+        private async Task WatchAsync(CancellationToken done)
+        {
+            while (true)
+            {
+                try
+                {
+                    await Task.Delay(driver.KeptPoll, done);
+                    TakeIn();
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // Still kept: the next look, or the one before the task is let go, finds it.
+                }
+            }
+        }
+
         private readonly EventStore _store = new(Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId, "events.jsonl"));
         private readonly IReadOnlyList<string> _protectedPaths = Policy.ProtectedPaths(config);
 
@@ -916,7 +1147,8 @@ public sealed class Driver
             lock (_store)
             {
                 // With this machine's offset, so that the record holds the date it was here, wherever it is read.
-                var stamped = e with { Seq = State.LastSeq + 1, At = driver._time.GetLocalNow() };
+                // A kept move holds when it was made.
+                var stamped = e with { Seq = State.LastSeq + 1, At = e is QuestionMove { KeptAs: not null } ? e.At : driver._time.GetLocalNow() };
                 _store.Append(stamped);
                 State = State.Apply(stamped);
                 return stamped;
@@ -965,9 +1197,25 @@ public sealed class Driver
 
         public async Task<TaskResult> LoopAsync(CancellationToken cancellationToken)
         {
+            try
+            {
+                return await DriveAsync(cancellationToken);
+            }
+            catch
+            {
+                _broken = true;
+                throw;
+            }
+        }
+
+        private async Task<TaskResult> DriveAsync(CancellationToken cancellationToken)
+        {
+            _answered = false;
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                TakeIn();
+                WriteTakenIn();
                 switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
                     case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
@@ -977,15 +1225,15 @@ public sealed class Driver
                         Append(new BudgetExceeded { Used = spent.Used, Budget = spent.Budget, Plan = State.Plan });
                         break;
                     case RunStep when !_admitted:
-                        await AdmitAsync(cancellationToken);
+                        await TakingInAsync(() => AdmitAsync(cancellationToken));
                         break;
                     case RunStep step:
-                        await RunStepAsync(step, cancellationToken);
+                        await TakingInAsync(() => RunStepAsync(step, cancellationToken));
                         break;
                     case OpenGate gate when SendBackForReplies(gate.Step.Id):
                         break;
                     case OpenGate gate:
-                        Append(new GateOpened { StepId = gate.Step.Id });
+                        AppendPastKept(new GateOpened { StepId = gate.Step.Id });
                         break;
                     case WaitForGate wait when SendBackForReplies(wait.StepId):
                         break;
@@ -1004,13 +1252,20 @@ public sealed class Driver
                     case Finish { Outcome: TaskOutcome.Approved } when TakeInConflict():
                         break;
                     case Finish finish:
-                        Append(new TaskFinished { Outcome = finish.Outcome });
+                        AppendPastKept(new TaskFinished { Outcome = finish.Outcome });
                         break;
                     default:
                         Settle();
-                        await CheckPlanBranchAsync(cancellationToken);
+                        await TakingInAsync(() => CheckPlanBranchAsync(cancellationToken));
                         RemoveEmptyWorktreeFolders();
-                        return Result();
+                        var result = Result();
+                        driver.Probe?.Invoke(DriverPoint.BeforeLetGo, State.CurrentStep ?? "", State.CurrentAttempt);
+                        if (LetGo())
+                        {
+                            return result;
+                        }
+
+                        break;
                 }
             }
         }
@@ -1050,6 +1305,7 @@ public sealed class Driver
                     Advance(Repo, State.TaskBranch!, commit, head);
                     if (driver.Probe?.Invoke(DriverPoint.AfterRecordCommit, State.CurrentStep ?? "", State.CurrentAttempt) == true)
                     {
+                        _broken = true;
                         throw new DriverInterruptedException();
                     }
 
@@ -1240,6 +1496,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            CatalogueUncommitted = State.CatalogueUncommitted,
             Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
         };
 
@@ -1330,7 +1587,7 @@ public sealed class Driver
             var step = workflow.Steps[^1].Id;
             bool Escalates(string reason)
             {
-                Append(new Escalated { StepId = step, Reason = reason });
+                Append(new Escalated { StepId = step, Reason = reason, OfFinish = true });
                 return true;
             }
 
@@ -1362,7 +1619,7 @@ public sealed class Driver
                 }
 
                 bool Unresolved(string why) => Escalates(
-                    $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}. {why} It may be merged by hand: merge {branch} into {State.TaskBranch} in one merge commit, record that with 'salon update {State.Address ?? taskId}', then retry the task.");
+                    $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}. {why} It may be merged by hand: merge {branch} into {State.TaskBranch} in one merge commit, record that with 'salon update {State.Address ?? taskId}', then retry the task. {AfterHandMerge()}");
 
                 if (State.ConflictsBegun >= ConflictsResolved)
                 {
@@ -1415,6 +1672,61 @@ public sealed class Driver
             {
                 return Escalates($"git could not say whether its work conflicts with {branch}, or merge it: {e.Message}");
             }
+        }
+
+        /// <summary>
+        /// The retry of an escalated task. A finish that escalated found nothing wrong with the work, so with no note
+        /// the finish alone is tried again; or, the task brought up to date since, the steps that have not seen what
+        /// it was brought up to, short of any author.
+        /// </summary>
+        public Retried Retry(string failed, string note, string by)
+        {
+            // A branch moved with nothing recording it holds work no step has seen, which a step run again from
+            // the log's head would pass over on the way to an approved end.
+            if (State.FinishEscalated)
+            {
+                RequireBranchAtHead();
+            }
+
+            if (note.Length == 0 && State.FinishEscalated)
+            {
+                if (!State.BroughtUpSinceEscalated)
+                {
+                    return new() { StepId = failed, From = failed, By = by, FinishOnly = true };
+                }
+
+                if (FirstAfterAuthors() is { } first)
+                {
+                    return new() { StepId = first, From = failed, By = by };
+                }
+            }
+
+            return new() { StepId = SentBackTo(failed), From = failed, Note = note, By = by };
+        }
+
+        // A check that faulted said nothing of the work, so it is the check that runs again.
+        private string SentBackTo(string failed) =>
+            State is { Faulted: true, Phase: StepPhase.Failed } ? failed : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+
+        /// <summary>
+        /// Where the steps run again from after the last author: its first check, or where it has none the step next
+        /// after that author. Null where the workflow ends with an author.
+        /// </summary>
+        private string? FirstAfterAuthors()
+        {
+            var after = workflow.Steps.Reverse().TakeWhile(s => s.Kind != StepKind.Author).Reverse().ToList();
+            return (after.FirstOrDefault(s => s.Kind == StepKind.Check) ?? after.FirstOrDefault())?.Id;
+        }
+
+        /// <summary>What a retry does of a task whose conflict was merged by hand and recorded, in words.</summary>
+        private string AfterHandMerge()
+        {
+            var last = workflow.Steps[^1].Id;
+            var back = SentBackTo(last);
+            var noted = AuthorToResolve() is not null ? "goes back to the author" : $"runs {back} again";
+            return FirstAfterAuthors() is { } first
+                ? $"A retry with no note then runs {first} and any step after it, and no author; a retry with a note {noted}."
+                : $"A retry then {noted}.";
         }
 
         /// <summary>The author the last step's loop goes back to; null where there is none.</summary>
@@ -1664,12 +1976,18 @@ public sealed class Driver
                 {
                     foreach (var name in names)
                     {
-                        RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId });
-                        var outcome = await CheckReruns.RunAsync(
-                            config,
-                            name,
-                            selected => RunCheckAsync(name, worktree.Folder, null, cancellationToken, selected),
-                            () => CheckReruns.Changed(Repo, log.State(), commit));
+                        void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
+                        Begin();
+                        CheckOutcome outcome;
+                        using (var turn = new CheckTurn(driver.DataFolder, () => Begin(true), () => Begin()))
+                        {
+                            outcome = await CheckReruns.RunAsync(
+                                config,
+                                name,
+                                selected => RunCheckAsync(name, worktree.Folder, null, turn, cancellationToken, selected),
+                                () => CheckReruns.Changed(Repo, log.State(), commit));
+                        }
+
                         if (outcome.ExitCode != 0)
                         {
                             report = FailureReport.Of(config, name, outcome.Output);
@@ -1935,10 +2253,11 @@ public sealed class Driver
         }
 
         /// <summary>
-        /// Runs one check in a folder, with its claim on the machine where it has one. <paramref name="of"/> is the
-        /// step and attempt a wait for the claim is recorded against; with none, nothing is recorded.
+        /// Runs one check in a folder, in <paramref name="turn"/> where it takes turns, with its claim on the machine
+        /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
+        /// with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CancellationToken cancellationToken, string? selected = null)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CancellationToken cancellationToken, string? selected = null)
         {
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
@@ -1969,7 +2288,8 @@ public sealed class Driver
                 Addresses.Parse(State.WritesPlan),
                 State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
                 selected,
-                Addresses.Parse(State.Address) is { } own ? (own, State.Threads) : null);
+                Addresses.Parse(State.Address) is { } own ? (own, State.ThreadsSeen) : null,
+                turn);
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)
@@ -1980,11 +2300,16 @@ public sealed class Driver
             var faulted = false;
             foreach (var name in step.Checks)
             {
-                var outcome = await CheckReruns.RunAsync(
-                    config,
-                    name,
-                    selected => RunCheckAsync(name, worktree, (step.Id, attempt), cancellationToken, selected),
-                    () => ChangedUpTo(head));
+                CheckOutcome outcome;
+                using (var turn = new CheckTurn(driver.DataFolder))
+                {
+                    outcome = await CheckReruns.RunAsync(
+                        config,
+                        name,
+                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, cancellationToken, selected),
+                        () => ChangedUpTo(head));
+                }
+
                 // What a run of named tests used is not what the check uses.
                 var usage = outcome.Rerun is { Tests.Count: > 0 } ? null : outcome.Usage;
                 Append(new CheckResult
@@ -2081,12 +2406,14 @@ public sealed class Driver
                 asking: Questions.OfferedTo(step, workflow),
                 noMoreQuestions: Questions.NoMore(State, step, action.Attempt),
                 planDocument: PlanDocumentIn(worktree),
-                fetched: State.Fetches.GetValueOrDefault(step.Id));
+                fetched: State.Fetches.GetValueOrDefault(step.Id),
+                reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
             var succeeded = false;
             var timedOut = false;
+            ProviderLimit? limit = null;
             try
             {
                 endpoint = tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
@@ -2130,7 +2457,7 @@ public sealed class Driver
                             Append(new FileChanged { StepId = step.Id, Attempt = action.Attempt, Path = Globs.Normalize(file.Path) });
                             break;
                         case AgentUsage usage:
-                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens });
+                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast });
                             break;
                         case AgentSessionCompressed compressed:
                             Append(new SessionCompressed
@@ -2145,6 +2472,7 @@ public sealed class Driver
                             result = finished.Result;
                             succeeded = finished.Succeeded;
                             timedOut = finished.TimedOut;
+                            limit = finished.Limit;
                             break;
                     }
                 }
@@ -2166,50 +2494,90 @@ public sealed class Driver
             }
 
             Check(DriverPoint.AfterProvider, action);
+            var ranOut = timedOut && !succeeded;
 
             if (tools.Cannot is { } why)
             {
-                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, Result = why });
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, StoppedAtTime = ranOut, Result = why });
                 return;
             }
 
-            var changedPaths = Repo.ChangedPaths(worktree);
-            var left = tools.StillLeftBehind()
-                .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
-                .Where(call => call.Paths.Count > 0)
-                .ToList();
-            if (left.Count > 0)
+            // Nothing is judged and the attempt is not finished, so it uses no loop count and cannot escalate. Resumed,
+            // it is run again from its base: what it had written goes with its working copy, and what it asked stays.
+            if (limit is not null)
             {
-                var paths = left.SelectMany(call => call.Paths).Distinct(StringComparer.Ordinal).ToList();
+                Append(new ProviderLimitReached { StepId = step.Id, Attempt = action.Attempt, Until = limit.ResetsAt, Said = result });
+                return;
+            }
+
+            void Violated(IReadOnlyList<string> paths, string why)
+            {
                 Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = paths });
-                Append(new StepFinished
-                {
-                    StepId = step.Id,
-                    Attempt = action.Attempt,
-                    Succeeded = false,
-                    Result = "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
-                        + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.",
-                });
-                return;
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, StoppedAtTime = ranOut, Result = why });
             }
 
-            var document = PlanDocumentIn(worktree);
-            var outside = OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
-            if (outside.Count > 0)
+            // Before either commit below: what may not be kept is put back, or the attempt fails.
+            var changedPaths = Repo.ChangedPaths(worktree);
+            var putBack = new List<string>();
+            while (true)
             {
-                Append(new ScopeViolation { StepId = step.Id, Attempt = action.Attempt, Paths = outside });
-                Append(new StepFinished
+                var left = tools.StillLeftBehind()
+                    .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
+                    .Where(call => call.Paths.Count > 0)
+                    .ToList();
+                if (left.Count > 0)
                 {
-                    StepId = step.Id,
-                    Attempt = action.Attempt,
-                    Succeeded = false,
-                    Result = $"scope violation: {PlanDocumentChange.Explain(outside, document)}",
-                });
-                return;
+                    Violated(
+                        left.SelectMany(call => call.Paths).Distinct(StringComparer.Ordinal).ToList(),
+                        "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
+                            + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.");
+                    return;
+                }
+
+                var document = PlanDocumentIn(worktree);
+                var outside = OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
+                if (outside.Count == 0)
+                {
+                    break;
+                }
+
+                if (!MayBePutBack(step, _protectedPaths, outside, document))
+                {
+                    Violated(outside, $"scope violation: {PlanDocumentChange.Explain(outside, document)}");
+                    return;
+                }
+
+                try
+                {
+                    Repo.PutBack(worktree, outside);
+                    // Looked at again: an ignore rule put back may uncover files that it hid.
+                    changedPaths = Repo.ChangedPaths(worktree);
+                }
+                catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+                {
+                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. They could not be put back: {e.Message}");
+                    return;
+                }
+
+                if (outside.Intersect(changedPaths, StringComparer.Ordinal).ToList() is { Count: > 0 } stayed)
+                {
+                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. These could not be put back: {string.Join(", ", stayed)}");
+                    return;
+                }
+
+                putBack.AddRange(outside);
             }
 
+            if (putBack.Count > 0)
+            {
+                Append(new FilesPutBack { StepId = step.Id, Attempt = action.Attempt, Paths = putBack });
+            }
+
+            var nothingLeft = putBack.Count > 0 && changedPaths.Count == 0
+                ? $"Everything it wrote was outside where it may write, and salon put it back: {Desk.Paths(putBack)}. "
+                : "";
             string? commit = null;
-            var asking = succeeded && State.Unanswered.Any(q => q.StepId == step.Id);
+            var asking = succeeded && State.AsksStill(step.Id);
             var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
             if (stopped)
             {
@@ -2225,20 +2593,26 @@ public sealed class Driver
                 commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt));
                 if (commit is not null)
                 {
-                    Advance(Repo,State.TaskBranch!, commit, head);
+                    Advance(Repo, State.TaskBranch!, commit, head);
                     Check(DriverPoint.AfterCommit, action);
                 }
                 else if (!asking && step is { Kind: StepKind.Author, WriteScope.Count: > 0 } && State.Head == State.BaseCommit)
                 {
                     succeeded = false;
-                    result = $"The step changed nothing, so there is nothing to check or review. Its agent ended with: {result}";
+                    result = $"The step changed nothing, so there is nothing to check or review. {nothingLeft}Its agent ended with: {result}";
+                    nothingLeft = "";
                 }
+            }
+
+            if (nothingLeft.Length > 0)
+            {
+                result = $"{nothingLeft}Its agent ended with: {result}";
             }
 
             var files = commit is null
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, TimedOut = stopped && commit is not null, Commit = commit, Result = result, Files = files });
+            Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
         }
 
         public void RequireBranchAtHead()
@@ -2256,7 +2630,7 @@ public sealed class Driver
             var atFinalGate = State.Outcome == TaskOutcome.AwaitingGate && State.CurrentStep == workflow.Steps[^1].Id;
             if (!State.SummaryRecorded && (State.Finished || atFinalGate))
             {
-                var text = SummaryWriter.Write(_store.ReadAll(), ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
+                var text = SummaryWriter.Write(_store.ReadAll(), workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
                 string? commit = null;
                 if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
@@ -2284,7 +2658,7 @@ public sealed class Driver
                 else
                 {
                     // A rejected branch is not merged, so its records are left here for the human to commit.
-                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, ConfigLoader.TryWeights(driver.Limit.MainRoot), config));
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), SummaryWriter.Write(events, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot), config));
                     File.WriteAllText(Path.Combine(Directory, "outcome.md"), text);
                 }
 

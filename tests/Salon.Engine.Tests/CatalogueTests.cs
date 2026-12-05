@@ -466,7 +466,7 @@ public class CatalogueTests : IDisposable
             catalogue.Mint("TK");
         }
 
-        Assert.Equal(["?? docs/salon/catalogue.json"], repo.Status());
+        Assert.Empty(repo.Status());
         Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(Path.Combine(repo.Root, ".git", "salon")).Select(Path.GetFileName).Order());
         var salon = Path.Combine(repo.Root, "docs", "salon");
         Assert.Equal(["catalogue.json", "salon.json"], Directory.EnumerateFileSystemEntries(salon).Select(Path.GetFileName).Order());
@@ -474,12 +474,10 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void The_catalogue_in_a_clean_repository_is_the_only_change_and_commits_cleanly()
+    public void The_catalogue_in_a_clean_repository_is_committed_and_leaves_it_clean()
     {
         using var repo = new TestRepo();
         new Catalogue(repo.Root, "SAL").Mint("TK");
-
-        repo.Commit("catalogue");
 
         Assert.Empty(repo.Status());
         Assert.Contains("\"TK\": 2", repo.Show("HEAD", "docs/salon/catalogue.json"));

@@ -27,12 +27,8 @@ public class RetryAfterTests
     private static Driver DriverOf(SimulatedTestRepo repo, FakeScript? script = null) =>
         repo.DriverWithChecks(new FakeProvider(script ?? Script(new FakeAttempt())));
 
-    /// <summary>The move is refused before it returns a task.</summary>
-    private static string Refusal(Func<Task<TaskResult>> move)
-    {
-        Action act = () => move();
-        return Assert.Throws<SalonSetupException>(act).Message;
-    }
+    private static async Task<string> Refusal(Func<Task<TaskResult>> move) =>
+        (await Assert.ThrowsAsync<SalonSetupException>(move)).Message;
 
     [Fact]
     public async Task Retry_after_records_the_address_and_leaves_the_task_escalated_with_nothing_run()
@@ -146,7 +142,7 @@ public class RetryAfterTests
         using var repo = await TwoEscalated();
         await DriverOf(repo).RetryAfterAsync("r", "TST-TK-2", "after\nthe other");
 
-        var summary = SummaryWriter.Write(repo.Events("r"), new SalonConfig());
+        var summary = SummaryWriter.Write(repo.Events("r"), Templates.Load("reviewed"), new SalonConfig());
 
         Assert.Contains("- had the task wait for TST-TK-2 to be merged before it is retried: after the other", summary);
     }
@@ -159,7 +155,7 @@ public class RetryAfterTests
         await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "r" });
         await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "other" });
 
-        var message = Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
+        var message = await Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
 
         Assert.Equal("Task 'r' is not waiting after escalating.", message);
     }
@@ -172,7 +168,7 @@ public class RetryAfterTests
         await driver.GiveUpAsync("other");
         var before = repo.Events("r").Count;
 
-        var message = Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
+        var message = await Refusal(() => driver.RetryAfterAsync("r", "TST-TK-2"));
 
         Assert.Contains("TST-TK-2", message);
         Assert.Equal(before, repo.Events("r").Count);
@@ -188,7 +184,7 @@ public class RetryAfterTests
         var failing = DriverOf(repo);
         await failing.StartAsync(Reviewed, new TaskOptions { TaskId = "r" });
 
-        var message = Refusal(() => failing.RetryAfterAsync("r", "TST-TK-1"));
+        var message = await Refusal(() => failing.RetryAfterAsync("r", "TST-TK-1"));
 
         Assert.Contains("TST-TK-1", message);
         Assert.Empty(repo.Events("r").OfType<WaitSet>());
@@ -223,7 +219,7 @@ public class RetryAfterTests
 
         var driver = DriverOf(repo);
 
-        var message = Refusal(() => driver.RetryAfterAsync("r", given));
+        var message = await Refusal(() => driver.RetryAfterAsync("r", given));
 
         Assert.Contains(said, message);
         Assert.Contains(given.Length > 8 ? given[..8] : given, message);
@@ -251,7 +247,7 @@ public class RetryAfterCliTests
     {
         var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments)
+        foreach (var argument in (string[])[.. arguments, "--wait"])
         {
             info.ArgumentList.Add(argument);
         }

@@ -59,7 +59,22 @@ internal static class ChildProcesses
         }
     }
 
+    /// <summary>
+    /// Elsewhere than Windows, takes this process out of its caller's session, so that neither Ctrl+C nor the closing
+    /// of that terminal reaches it. Refused, and nothing changes, for a process that leads its own group.
+    /// </summary>
+    public static void LeaveTerminal()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            _ = setsid();
+        }
+    }
+
     private const uint InheritFlag = 1;
+
+    [DllImport("libc")]
+    private static extern int setsid();
 
     [DllImport("kernel32.dll")]
     private static extern nint GetStdHandle(int which);

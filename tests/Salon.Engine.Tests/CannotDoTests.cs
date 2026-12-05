@@ -185,14 +185,13 @@ public class CannotDoTests
     public async Task What_a_blocked_step_wrote_is_not_committed_even_inside_its_scope()
     {
         using var repo = new TestRepo();
-        var tree = repo.Tree("HEAD");
         var provider = new FakeProvider(Script(Refusing("cannot", Passing)));
 
         var result = await repo.Driver(provider).StartAsync(Direct, new TaskOptions { TaskId = "t" });
 
         Assert.Null(Finished(repo, "t", "implement").Commit);
         Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
-        Assert.Equal(tree, repo.Tree(result.TaskBranch));
+        Assert.Equal(repo.Tree("HEAD"), repo.Tree(result.TaskBranch));
     }
 
     [Fact]

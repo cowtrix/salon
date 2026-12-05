@@ -39,6 +39,18 @@ internal static class MockWorkflows
         Loops = [new Loop("check", "implement", 2), new Loop("review", "implement", 3)],
     };
 
+    /// <summary>As <see cref="Reviewed"/>, with an author that may search and read pages of the web.</summary>
+    public static readonly Workflow Research = Reviewed with
+    {
+        Id = "research",
+        Steps =
+        [
+            .. Reviewed.Steps.Select(s => s.Id == "implement"
+                ? s with { Rights = [new StepRight { Name = Rights.WebRead, Hosts = ["docs.example.com"] }, new StepRight { Name = Rights.Search }] }
+                : s),
+        ],
+    };
+
     /// <summary>A plan, five who work at once, a check, a review and a gate.</summary>
     public static readonly Workflow Swarm = Crew("swarm", 5, review: true);
 
@@ -132,9 +144,22 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
-        (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), Plans),
+        (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
+        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person, beside a plan that runs", false), world =>
+        {
+            Plans(world, awaitsTurn: false);
+            world.AddPlan("demo", "The page is looked over", finished: true, budget: null,
+                new PlanStepView { Letter = "a", Text = "**The new page.** The page lands.", State = PlanStepState.Done, Gate = true },
+                new PlanStepView { Letter = "b", Text = "**Look at the page.** The person looks at the page as it landed.", State = PlanStepState.Waiting, After = ["a"] });
+            world.LeftToYou("b");
+        }),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
+        (new("kept-reply", "a planning task under way with an option taken that is not yet recorded", false), KeptReply),
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
+        (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
+        (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
+        (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
+        (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
     ];
 
     private static readonly string[] Wanted =
@@ -185,6 +210,12 @@ public static class Scenes
     {
         world.AddRepository("demo");
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    private static void HeldRights(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.Play(world.AddTask("demo", MockWorkflows.Research, Want(10), Scripts.Of(MockWorkflows.Research), 2, Minutes(2)));
     }
 
     /// <summary>What each check of the scene claims, and what the machine's budget is.</summary>
@@ -519,6 +550,102 @@ public static class Scenes
         world.AddUnchangedPass("demo", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
     }
 
+    private static void AtProviderLimit(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+
+        List<Beat> Stopped(TimeSpan? resetsIn) =>
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Use(implement, 42_000, 6_000);
+                task.ReachProviderLimit(implement, resetsIn);
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(0), Stopped(Minutes(160)), 100, Minutes(20));
+        world.AddTask("demo", workflow, Want(1), Stopped(null), 100, Minutes(45));
+
+        // A third task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", workflow, Want(2), Scripts.Of(workflow), 2, Minutes(2)));
+    }
+
+    /// <summary>
+    /// Two tasks with friction of several kinds, in long and awkward text, one with none, and one whose log is not read.
+    /// </summary>
+    private static void WithFriction(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+        var check = workflow.FindStep("check")!;
+        var review = workflow.FindStep("review")!;
+
+        List<Beat> rough =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                for (var i = 0; i < 3; i++)
+                {
+                    task.Record(new ToolCallRefused
+                    {
+                        StepId = implement.Id, Attempt = task.Attempt(implement), Tool = "test", Select = ["QueueTests"],
+                        Reason = "The selection <b>QueueTests</b> names no test.\nName a test class or a method, made of letters, digits, '.' and '_'.",
+                    });
+                }
+
+                var call = task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = task.Attempt(implement), Tool = "build" });
+                task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = task.Attempt(implement), Call = call, ExitCode = -1, End = ToolCallFinished.TimedOut });
+                task.Record(new FrictionReported
+                {
+                    StepId = implement.Id, Attempt = task.Attempt(implement),
+                    Text = "The instructions name a file that is not there.\n\n# Not a heading\n[not a link](https://example.invalid)\n" + new string('x', 180) + "\n" + string.Join('\n', Enumerable.Range(1, 14).Select(i => $"line {i} of a long report")),
+                });
+                task.Use(implement, 42_000, 6_000);
+                task.Touch(implement, "src/Queue.cs");
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "test", true);
+                task.Check(check, "build", true);
+                task.Finish(check, true, "pass");
+                task.Start(review);
+                task.Finish(review, true, "pass\n\nOne thing to mend later: `Queue.Claim` holds the lock while it writes to <script>alert(1)</script> the log.");
+                task.Record(new ResourceGranted { StepId = review.Id, Attempt = task.Attempt(review), Check = "build", Claim = new Dictionary<string, int> { ["cpus"] = 4 }, WaitedMs = 725_000 });
+                task.Escalate(review, "The reviewer could not read the diff.");
+                task.Record(new Retried { StepId = implement.Id, From = review.Id, By = "you" });
+                task.Start(implement);
+            },
+        ];
+        List<Beat> flaky =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "build", false, MockOutput.BuildFailed);
+                task.Check(check, "test", true);
+                task.Check(check, "build", true);
+                task.GoOverBudget();
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(0), rough, 100, Minutes(90));
+        world.AddTask("demo", workflow, Want(1), flaky, 100, Minutes(30), budget: 1_000);
+        world.Play(world.AddTask("demo", workflow, Want(3), Scripts.Of(workflow), 2, Minutes(2)));
+        world.AddUnread("demo", "20261124-0800-reviewed", "Line 14 of events.jsonl is not an event.");
+    }
+
     /// <summary>One task approved and merged, and one approved whose merge is held because the checkout moved.</summary>
     private static void HeldMerge(MockWorld world)
     {
@@ -591,8 +718,36 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
+    private static void KeptReply(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var write = MockWorkflows.Planning.FindStep("write")!;
+        List<Beat> script =
+        [
+            task => task.Begin("DEM-PL-1"),
+            task =>
+            {
+                task.Start(write);
+                var offered = task.Offer(
+                    write,
+                    "Where should an export record how far it got?",
+                    [
+                        new("a", "Beside the export", "A progress file is written next to each export", "A move"),
+                        new("b", "In the database", "Progress is a row that is updated as the export runs", "A migration"),
+                    ],
+                    "a");
+                task.KeepTaken(offered, "b", "you");
+                task.Say(write, "Writing the plan on option a meanwhile.");
+            },
+        ];
+        world.AddTask("demo", MockWorkflows.Planning, "Plan how a broken export is resumed", script, 2, Minutes(5));
+
+        // A second task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>
-    private static void Plans(MockWorld world)
+    private static void Plans(MockWorld world, bool awaitsTurn)
     {
         world.AddRepository("demo");
 
@@ -631,7 +786,7 @@ public static class Scenes
             Step("f", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
             Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
             Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
-        world.CheckingLanding("e");
+        world.CheckingLanding("e", awaitsTurn);
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));

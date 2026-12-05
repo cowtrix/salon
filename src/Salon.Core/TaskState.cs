@@ -52,6 +52,9 @@ public sealed record TaskState
     /// <summary>The document of the plan the task rewrites in place. Null for a task that rewrites none.</summary>
     public string? RewrittenDocument { get; init; }
 
+    /// <summary>Why the catalogue's file was left uncommitted when the task was given its addresses. Null where there was nothing to report.</summary>
+    public string? CatalogueUncommitted { get; init; }
+
     /// <summary>What an agent named the task, and the icon it chose. Null until one has.</summary>
     public string? Name { get; init; }
     public string? Icon { get; init; }
@@ -74,6 +77,36 @@ public sealed record TaskState
         q,
         [.. Answers.OfType<QuestionReplied>().Where(a => a.Question == q.Seq)],
         Answers.OfType<QuestionWithdrawn>().FirstOrDefault(a => a.Question == q.Seq)))];
+
+    /// <summary>The moves among <paramref name="kept"/> that the log does not hold.</summary>
+    public IReadOnlyList<QuestionMove> NotRecordedOf(IEnumerable<QuestionMove> kept)
+    {
+        var recorded = Answers.Select(move => move.KeptAs).ToHashSet();
+        return [.. kept.Where(move => !recorded.Contains(move.KeptAs))];
+    }
+
+    /// <summary>The state as it will be once <paramref name="kept"/> is recorded, for what a further move is held to.</summary>
+    public TaskState WithKept(IEnumerable<QuestionMove> kept) => this with { Answers = Answers.AddRange(NotRecordedOf(kept)) };
+
+    /// <summary>
+    /// Whether the step has put something that blocks and that its latest attempt began without an answer to. A reply
+    /// recorded while that attempt ran does not count: the step has not seen it.
+    /// </summary>
+    public bool AsksStill(string step) => Questions.Any(q =>
+        q.StepId == step && Salon.Core.Questions.Blocks(q) && !Answers.Any(a => a.Question == q.Seq && a.Seq < Began.GetValueOrDefault(step)));
+
+    /// <summary>The threads without the replies and withdrawals that no attempt of the asking step has begun after, unless salon wrote them into the plan.</summary>
+    public IReadOnlyList<QuestionThread> ThreadsSeen => [.. Threads.Select(t => Recorded.Contains(t.Number) ? t : t with
+    {
+        Replies = [.. t.Replies.Where(Seen)],
+        Withdrawn = t.Withdrawn is { } withdrawn && Seen(withdrawn) ? withdrawn : null,
+    })];
+
+    private bool Seen(QuestionMove move) =>
+        Questions.FirstOrDefault(q => q.Seq == move.Question) is { } put && move.Seq < Began.GetValueOrDefault(put.StepId);
+
+    /// <summary>The numbers of the questions with a reply or withdrawal that no attempt of the asking step has begun after.</summary>
+    public IReadOnlyList<long> NotSeen => [.. Answers.Where(move => !Seen(move)).Select(move => move.Question).Distinct().Order()];
 
     /// <summary>The numbers of the questions whose first reply or withdrawal salon wrote into the plan's document.</summary>
     public ImmutableHashSet<long> Recorded { get; init; } = [];
@@ -109,6 +142,9 @@ public sealed record TaskState
 
     /// <summary>Set while the task waits because its plan's budget was used up.</summary>
     public bool PlanStop { get; init; }
+
+    /// <summary>The latest stop at the provider's usage limit, until the task is resumed from it; null otherwise.</summary>
+    public ProviderLimitReached? ProviderStop { get; init; }
     public ImmutableDictionary<string, string> Models { get; init; } = ImmutableDictionary<string, string>.Empty;
 
     public string? CurrentStep { get; init; }
@@ -131,6 +167,9 @@ public sealed record TaskState
     /// <summary>Per step, the result text of its last finished attempt.</summary>
     public ImmutableDictionary<string, string> Results { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Every time files were put back, over all attempts, in the order made.</summary>
+    public ImmutableList<FilesPutBack> PutBack { get; init; } = [];
+
     /// <summary>The calls to <c>look</c> that were carried out, in the order made, whatever came of them.</summary>
     public ImmutableList<LookMade> Looks { get; init; } = [];
 
@@ -139,6 +178,9 @@ public sealed record TaskState
 
     /// <summary>Per step, the fetches it has made over all its attempts. A refused call is none.</summary>
     public ImmutableDictionary<string, int> Fetches { get; init; } = ImmutableDictionary<string, int>.Empty;
+
+    /// <summary>Per step and attempt, the reports of friction it has left. A refused call is none.</summary>
+    public ImmutableDictionary<(string StepId, int Attempt), int> FrictionReports { get; init; } = ImmutableDictionary<(string StepId, int Attempt), int>.Empty;
 
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
@@ -166,6 +208,12 @@ public sealed record TaskState
 
     /// <summary>The human ended the task while it waited on them after escalating or stopping for budget.</summary>
     public bool GivenUp { get; init; }
+
+    /// <summary>The task waits after an escalation of its finish, not of a step.</summary>
+    public bool FinishEscalated { get; init; }
+
+    /// <summary>The task was brought up to date since it last escalated.</summary>
+    public bool BroughtUpSinceEscalated { get; init; }
 
     /// <summary>The step last finished was one its agent said cannot be done.</summary>
     public bool Blocked { get; init; }
@@ -237,6 +285,7 @@ public sealed record TaskState
                 Address = x.Address,
                 WritesPlan = x.WritesPlan,
                 RewrittenDocument = x.RewrittenDocument,
+                CatalogueUncommitted = x.CatalogueUncommitted,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,
@@ -264,6 +313,7 @@ public sealed record TaskState
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
+            FrictionReported x => this with { FrictionReports = FrictionReports.SetItem((x.StepId, x.Attempt), FrictionReports.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             UsageReported x => Counting(x),
             StepFinished x => this with
             {
@@ -287,8 +337,11 @@ public sealed record TaskState
                 SentBackBy = x.From,
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
-            Escalated => this with { Outcome = TaskOutcome.Escalated },
+            FilesPutBack x => this with { PutBack = PutBack.Add(x) },
+            Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },
+            ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
+            ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
             GateOpened x => this with
             {
                 CurrentStep = x.StepId,
@@ -313,8 +366,10 @@ public sealed record TaskState
             Retried x => this with
             {
                 CurrentStep = x.StepId,
-                Phase = StepPhase.Ready,
+                // Left as passed, the last step has the planner finish the task and run nothing.
+                Phase = x.FinishOnly ? StepPhase.Succeeded : StepPhase.Ready,
                 Outcome = TaskOutcome.Running,
+                FinishEscalated = false,
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.From,
@@ -327,7 +382,7 @@ public sealed record TaskState
             },
             WaitSet x => this with { WaitsOn = x.Address, WaitEndReason = null },
             WaitEnded x => this with { WaitsOn = null, WaitEndReason = x.Reason },
-            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null },
+            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null, BroughtUpSinceEscalated = true },
             // Nobody sent the work back: the author runs again for the conflict alone, and loops count from nothing.
             ConflictBegun x => this with
             {

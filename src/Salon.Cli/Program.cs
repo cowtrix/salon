@@ -18,6 +18,7 @@ public static class Program
     public const int Escalated = 2;
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
+    public const int ProviderLimit = 5;
 
     private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
 
@@ -43,12 +44,14 @@ public static class Program
         salon answer <task-id> <question> --withdraw
         salon allow <weighted tokens>
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
+        salon friction
         salon plan check
         salon plan address <file>
         salon plan approve <address> [--budget <weighted tokens>]
         salon plan budget <address> <weighted tokens>
         salon plan show <address>
         salon plan recheck <address>
+        salon plan done <step> [--note <text>]
         salon plan decide <address> approve
         salon plan decide <address> revise --reason <text>
         salon plan decide <address> reject [--reason <text>]
@@ -82,18 +85,29 @@ public static class Program
         commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
         merge. --for names what the commit serves: at most one task, and one plan or steps of one plan. The first -m is the
         line of what changed, a second is the body.
+        friction lists what got in the way of this repository's tasks, newest first, as their logs on this machine show it.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for, and the budget worked out from the steps of each that is not approved.
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
         plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
         SAL-PL-1-<name>.md; it refuses one plan check would refuse.
+        plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
+        task, resume, retry, decide, budget and answer return once a process of their own has the task in hand, and the task
+        goes on when the shell is closed. They print the task's id; salon serve shows how it stands, and what drives it writes
+        to driver.out in the task folder. Where such a command drives no task, as retry --after, an answer that leaves the
+        task waiting, and decide revise for a task merged into its plan's branch do, it returns when it has done its work,
+        with what it said and the exit code it has with --wait.
+        --wait, given first or last to one of the six, keeps it in the shell until the task stops.
+        Exit codes: 0 done, or without --wait the task is in hand; 1 the command or the workflow is not valid; 2 the task is
+        escalated; 3 its budget stopped it; 4 refused, or salon could not be set up to do it; 5 the provider's usage limit
+        stopped it. Without --wait, how a task that was in hand ends is not in the exit code.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
-        --detached before task, resume or decide is for a caller that will not wait: it prints "driving <task-id>" once
-        the task is in hand, and from then on writes to driver.out in the task folder.
+        --detached, given first, is for a program that starts salon with pipes of its own, as the server does: the command runs
+        in that process, which prints "driving <task-id>" once the task is in hand and from then on writes to driver.out.
         install builds a commit of salon's own repository (HEAD unless told otherwise) and makes it the version in use.
         It runs in any folder: the repository is the one --from names, else the current folder's, else the last install's.
         """;
@@ -104,10 +118,19 @@ public static class Program
         {
             _detachedAs = args;
             args = args[1..];
+            ChildProcesses.LeaveTerminal();
         }
+
+        var waits = _detachedAs is null ? WithoutWait(args) : null;
+        args = waits ?? args;
 
         try
         {
+            if (waits is null && _detachedAs is null && Drives(args))
+            {
+                return await HandOffAsync(args);
+            }
+
             // A task may be named by its address wherever it is named by its id.
             if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge" or "update" or "answer", var named, ..] && Addresses.Parse(named) is { } address)
             {
@@ -163,10 +186,13 @@ public static class Program
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => CommitCommand.Run(Directory.GetCurrentDirectory(), rest, Console.Out),
+                ["friction"] => FrictionCommand.Run(Directory.GetCurrentDirectory(), Console.Out),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
+                ["plan", "done", var step] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, "", Console.Out),
+                ["plan", "done", var step, "--note", var note] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, note, Console.Out),
                 ["plan", "recheck", var plan] => await RecheckAsync(plan),
                 ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
@@ -199,6 +225,37 @@ public static class Program
                 await server.DisposeAsync();
             }
         }
+    }
+
+    private const string Wait = "--wait";
+
+    /// <summary>The commands that may drive a task, and so are handed to a process of their own unless told to wait.</summary>
+    private static bool Drives(string[] args) => args is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..];
+
+    /// <summary>A command that may drive a task without the --wait given first or last; null where none was given to one.</summary>
+    private static string[]? WithoutWait(string[] args) => args switch
+    {
+        [Wait, .. var rest] when Drives(rest) => rest,
+        [.. var rest, Wait] when Drives(rest) => rest,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Has a process of its own run the command, which goes on when this one ends. Returns once that one has the task in
+    /// hand, and where it drives none, once it has ended, with what it said and its exit code.
+    /// </summary>
+    private static async Task<int> HandOffAsync(string[] args)
+    {
+        var (fileName, leading) = Self();
+        var (taskId, exitCode) = await TaskLauncher.DetachAsync(fileName, leading, Directory.GetCurrentDirectory(), args, Console.Out, Console.Error);
+        if (taskId is null)
+        {
+            return exitCode;
+        }
+
+        Console.Out.WriteLine($"task {taskId}: under way");
+        Console.Out.WriteLine($"salon serve shows how it stands; what drives it writes to {Driver.RecordPath(taskId, "driver.out")}");
+        return Ok;
     }
 
     private static async Task<int> RecheckAsync(string plan)
@@ -612,6 +669,12 @@ public static class Program
     {
         var result = await (await DriverFor(taskId)).AnswerAsync(taskId, question, text, option, withdraw);
         Console.Out.WriteLine($"question {question}: {(withdraw ? "withdrawn" : "replied to")}");
+        if (result.KeptFor is { } holder)
+        {
+            Console.Out.WriteLine($"Kept, and not yet recorded. {holder} That process records it.");
+            return Ok;
+        }
+
         return Report(result);
     }
 
@@ -826,7 +889,7 @@ public static class Program
 
     /// <summary>Ends a task as <c>salon abandon</c> does, by the build that started it.</summary>
     private static async Task<bool> EndTaskAsync(string taskId, string reason) =>
-        await Main(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded;
+        await Main(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
 
     private static Task<Driver> DriverFor(string taskId)
     {
@@ -862,9 +925,19 @@ public static class Program
     {
         Console.Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
         Console.Out.WriteLine($"branch {result.TaskBranch}");
+        if (result.CatalogueUncommitted is { } uncommitted)
+        {
+            Console.Out.WriteLine(uncommitted);
+        }
+
         if (result.Fault is { } fault)
         {
             Console.Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
+        }
+
+        if (result.Outcome == TaskOutcome.ProviderLimit && !result.Declined)
+        {
+            Console.Out.WriteLine($"stopped at the provider's usage limit. Once it may be used again: salon resume {result.TaskId}");
         }
 
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
@@ -887,6 +960,7 @@ public static class Program
         {
             TaskOutcome.Escalated => Escalated,
             TaskOutcome.BudgetExceeded => BudgetExceeded,
+            TaskOutcome.ProviderLimit => ProviderLimit,
             _ => Ok,
         };
     }

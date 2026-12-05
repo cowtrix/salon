@@ -11,6 +11,9 @@
 //   sleep  <signal>   a command: waits for <signal>.release.
 //   record <data> <repository> <kind> <count> <go>
 //          waits for <go> to exist, then records <count> runs of <kind>, of 1 to <count> MB, one after another.
+//   browser <executable> <profile> <signal>
+//          starts a headless browser, opens a tab, writes the browser's process id to <signal>.granted and waits to
+//          be killed.
 //
 // Times written are UTC ticks.
 using System.Diagnostics;
@@ -44,6 +47,22 @@ if (args is ["record", var runsData, var repository, var kind, var countText, va
     }
 
     return 0;
+}
+
+if (args is ["browser", var executable, var profile, var browserSignal])
+{
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+    var browser = await HeadlessBrowser.StartAsync(executable, profile, null, deadline.Token);
+    await using var tab = await browser.OpenTabAsync(deadline.Token);
+    // Written whole before it is seen.
+    File.WriteAllText(browserSignal + ".writing", browser.ProcessId.ToString());
+    File.Move(browserSignal + ".writing", browserSignal + ".granted");
+    while (lifetime.Elapsed < TimeSpan.FromSeconds(60))
+    {
+        Thread.Sleep(50);
+    }
+
+    return 3;
 }
 
 if (args.Length != 8)

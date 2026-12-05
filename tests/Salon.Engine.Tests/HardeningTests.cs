@@ -287,7 +287,9 @@ public class HardeningGitTests
 
         var result = await driver.StartAsync(Direct, new TaskOptions());
 
-        Assert.Equal(head, repo.Git("rev-parse", "main"));
+        Assert.Equal(head, repo.Git("log", "-1", "--format=%P", "main"));
+        Assert.Equal(Catalogue.RelativePath, repo.Git("diff", "--name-only", head, "main"));
+        Assert.DoesNotContain("src/ok.txt", repo.Git("ls-tree", "-r", "--name-only", "main").Split('\n'));
         Assert.All(repo.StatusBesidesCatalogue(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));

@@ -114,7 +114,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     {
         var agent = "Desk";
         var state = Of(id);
-        if (state is null && PlanOf(id) is { Plan: { Finished: false, Declined: false, Unapproved: false } })
+        if (state is null && PlanOf(id) is { Plan: { Landed: false, Declined: false, Unapproved: false } })
         {
             agent = "Owner";
             state = _owners.GetValueOrDefault(id, ConversationState.Initial);
@@ -219,7 +219,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             }
 
             changed |= notesBefore.GetValueOrDefault(id) != notes.GetValueOrDefault(id);
-            if (plan.Finished || plan.Declined || plan.Unapproved)
+            if (plan.Landed || plan.Declined || plan.Unapproved)
             {
                 continue;
             }
@@ -275,7 +275,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// </summary>
     private void Wake(string repository, ConversationState state)
     {
-        if (_wake is null || state.OpenTurn is not null)
+        if (_wake is null || state.OpenTurn is not null || state.HeldAtLimit(DateTimeOffset.UtcNow))
         {
             return;
         }

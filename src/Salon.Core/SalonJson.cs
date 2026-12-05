@@ -141,7 +141,7 @@ public static class SalonJson
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = Weights(document);
         CheckRightsShape(document);
-        var readers = CheckForms(document, out var claims, out var ignores, out var landingOnly);
+        var readers = CheckForms(document, out var claims, out var ignores, out var landingOnly, out var alone);
         ToolClaims(document);
         using (var raw = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
         {
@@ -152,7 +152,7 @@ public static class SalonJson
         }
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
-        config = config with { Weights = weights, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly };
+        config = config with { Weights = weights, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -454,12 +454,13 @@ public static class SalonJson
     /// (null for none) by check name. A reader the lookup does not know is refused.
     /// </summary>
     private static Dictionary<string, string?> CheckForms(JsonNode? document, out Dictionary<string, IReadOnlyDictionary<string, int>> claims,
-        out Dictionary<string, IReadOnlyList<string>> ignores, out HashSet<string> landingOnly)
+        out Dictionary<string, IReadOnlyList<string>> ignores, out HashSet<string> landingOnly, out HashSet<string> alone)
     {
         var readers = new Dictionary<string, string?>();
         claims = [];
         ignores = [];
         landingOnly = [];
+        alone = [];
         if (document is not JsonObject root || root["checks"] is not JsonObject checks)
         {
             return readers;
@@ -472,24 +473,21 @@ public static class SalonJson
                 continue;
             }
 
-            if (form.Any(p => p.Key is not ("run" or "reads" or "claims" or "ignores" or "landing"))
+            if (form.Any(p => p.Key is not ("run" or "reads" or "claims" or "ignores" or "landing" or "alone"))
                 || form["run"] is not JsonValue run || run.GetValueKind() != JsonValueKind.String
                 || form["reads"] is not (null or JsonValue))
             {
-                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads, claims, ignores and landing.");
+                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads, claims, ignores, landing and alone.");
             }
 
-            if (form["landing"] is { } only)
+            if (Marked(form, "landing", name))
             {
-                if (only.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
-                {
-                    throw new JsonException($"The check '{name}' has a landing that is not true or false.");
-                }
+                landingOnly.Add(name);
+            }
 
-                if (only.GetValue<bool>())
-                {
-                    landingOnly.Add(name);
-                }
+            if (Marked(form, "alone", name))
+            {
+                alone.Add(name);
             }
 
             if (form["claims"] is { } givenClaims)
@@ -523,6 +521,18 @@ public static class SalonJson
         }
 
         return readers;
+    }
+
+    private static bool Marked(JsonObject form, string key, string check)
+    {
+        if (form[key] is not { } mark)
+        {
+            return false;
+        }
+
+        return mark.GetValueKind() is JsonValueKind.True or JsonValueKind.False
+            ? mark.GetValue<bool>()
+            : throw new JsonException($"The check '{check}' has a {key} that is not true or false.");
     }
 
     private static List<string> ReadIgnores(JsonNode? node, string check)
@@ -614,7 +624,7 @@ public static class SalonJson
     public static string Serialize(SalonConfig config)
     {
         if (config.Weights.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0 && config.CheckIgnores.Count == 0
-            && config.LandingOnly.Count == 0)
+            && config.LandingOnly.Count == 0 && config.Alone.Count == 0)
         {
             return JsonSerializer.Serialize(config, Indented);
         }
@@ -627,7 +637,7 @@ public static class SalonJson
         }
 
         var checks = document["checks"]!.AsObject();
-        var objects = config.CheckReaders.Keys.Concat(config.CheckClaims.Keys).Concat(config.CheckIgnores.Keys).Concat(config.LandingOnly);
+        var objects = config.CheckReaders.Keys.Concat(config.CheckClaims.Keys).Concat(config.CheckIgnores.Keys).Concat(config.LandingOnly).Concat(config.Alone);
         foreach (var name in objects.Distinct().Where(config.Checks.ContainsKey))
         {
             var form = new JsonObject { ["run"] = config.Checks[name] };
@@ -655,6 +665,11 @@ public static class SalonJson
             if (config.LandingOnly.Contains(name))
             {
                 form["landing"] = true;
+            }
+
+            if (config.Alone.Contains(name))
+            {
+                form["alone"] = true;
             }
 
             checks[name] = form;

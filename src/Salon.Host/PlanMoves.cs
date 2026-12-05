@@ -72,6 +72,12 @@ public sealed class PlanMoves(
             .. written.BudgetAccount()]));
     });
 
+    public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        var marked = PlanMarksDone.Mark(opened, sourceControl, plan, letter, PlanMarksDone.ByPage, note, _time);
+        return new CommandOutcome(true, $"{plan}{letter} is marked done, and ticked on {marked.Branch}.");
+    });
+
     public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, folder) =>
     {
         Landed landed;

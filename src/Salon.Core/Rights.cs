@@ -37,6 +37,9 @@ public static class Rights
     /// <summary>Put questions and choices to the person, with <see cref="Questions.Ask"/> and <see cref="Questions.Choose"/>.</summary>
     public const string Question = "question";
 
+    /// <summary>Say what got in the step's way, with <see cref="ReportFriction.Tool"/>.</summary>
+    public const string SayFriction = "friction";
+
     /// <summary>Read pages of the web, from the hosts the repository offers. Offered by <c>rights</c> in salon.json.</summary>
     public const string WebRead = "web-read";
 
@@ -57,6 +60,7 @@ public static class Rights
         new(PlanNote, "Leave the note for the agent that will own a plan the step writes."),
         new(PlanStep, "Tick the steps of a plan the task builds, and split them into parts."),
         new(Question, "Ask the person a question, or put a choice to them, before the plan is written."),
+        new(SayFriction, "Say what got in the step's way."),
     ];
 
     /// <summary>
@@ -226,6 +230,11 @@ public static class Rights
             held.Add(Question);
         }
 
+        if (step.Kind is StepKind.Author or StepKind.Verify)
+        {
+            held.Add(SayFriction);
+        }
+
         return held;
     }
 
@@ -266,6 +275,9 @@ public static class Rights
                 case Question:
                     tools.Add(Questions.Ask);
                     tools.Add(Questions.Choose);
+                    break;
+                case SayFriction:
+                    tools.Add(ReportFriction.Tool);
                     break;
             }
         }

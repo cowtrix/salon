@@ -22,6 +22,9 @@ public enum CommitKind
     WriteUp,
     Docs,
     Fix,
+
+    /// <summary>Salon gave an address, and commits the catalogue.</summary>
+    Address,
 }
 
 /// <summary>Whose a commit is: salon's own, or one a person makes by hand. Their messages are held to different rules.</summary>
@@ -38,7 +41,7 @@ public static class CommitKinds
     [
         CommitKind.Implement, CommitKind.Write, CommitKind.Plan, CommitKind.Work, CommitKind.Merge, CommitKind.TakeIn,
         CommitKind.UpToDate, CommitKind.Tick, CommitKind.Land, CommitKind.Summary, CommitKind.Outcome, CommitKind.Change,
-        CommitKind.BeginMerge, CommitKind.Record,
+        CommitKind.BeginMerge, CommitKind.Record, CommitKind.Address,
     ];
 
     private static readonly CommitKind[] ByHand =
@@ -65,6 +68,7 @@ public static class CommitKinds
         CommitKind.WriteUp => "write-up",
         CommitKind.Docs => "docs",
         CommitKind.Fix => "fix",
+        CommitKind.Address => "address",
         _ => kind.ToString(),
     };
 

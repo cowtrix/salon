@@ -23,7 +23,7 @@ internal static class Format
     public static string Address(RepositoryView repository) => $"r/{repository.Key}";
 
     public static bool Waiting(TaskView task) =>
-        task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded && !task.Finished && !task.GivenUp);
+        task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 
@@ -83,6 +83,7 @@ internal static class Format
         TaskOutcome.Rejected => "Rejected",
         TaskOutcome.Escalated => "Escalated",
         TaskOutcome.BudgetExceeded => task.BudgetStop is { Until: not null } ? "At limit" : task.BudgetStop is { Plan: not null } ? "Plan over budget" : "Over budget",
+        TaskOutcome.ProviderLimit => "Provider limit",
         _ => task.Outcome.ToString(),
     };
 
@@ -96,6 +97,7 @@ internal static class Format
         TaskOutcome.Rejected => "failed",
         TaskOutcome.Escalated => "escalated",
         TaskOutcome.BudgetExceeded => "escalated",
+        TaskOutcome.ProviderLimit => "awaiting",
         _ => "waiting",
     };
 
@@ -113,13 +115,14 @@ internal static class Format
     {
         StepStatus.AwaitingDecision or StepStatus.Asking => "Waiting on you",
         StepStatus.Waiting => "Not started",
+        StepStatus.AtLimit => "Provider limit",
         _ => status.ToString(),
     };
 
     public static string Css(StepStatus status) => status switch
     {
         StepStatus.Running => "running",
-        StepStatus.AwaitingDecision or StepStatus.Asking => "awaiting",
+        StepStatus.AwaitingDecision or StepStatus.Asking or StepStatus.AtLimit => "awaiting",
         StepStatus.Passed => "passed",
         StepStatus.Failed => "failed",
         StepStatus.Escalated => "escalated",

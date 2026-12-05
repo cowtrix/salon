@@ -115,6 +115,20 @@ public class PlanCarryTests
     }
 
     [Fact]
+    public async Task The_catalogue_moved_by_an_address_stops_no_check_from_being_carried()
+    {
+        using var repo = await Merged(Notes);
+        var passed = Tip(repo);
+        new Catalogue(repo.Root, "TST", repo.Source).Mint(Addresses.Task);
+        TookIn(repo, Ignored);
+        Assert.Contains(Catalogue.RelativePath, Opened(repo).PathsChanged(passed, Tip(repo)));
+
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+
+        Assert.Equal([new CarriedCheck("build", passed, 1)], LastOfBranch(repo).Carried);
+    }
+
+    [Fact]
     public async Task One_changed_path_a_check_does_not_ignore_has_it_run()
     {
         using var repo = await Merged(Notes);

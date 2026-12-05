@@ -16,7 +16,7 @@ public class HumanMovesSummaryTests
         return [.. all.Select((e, i) => e with { Seq = i + 1, At = at.AddSeconds(i) })];
     }
 
-    private static string Summary(params TaskEvent[] events) => SummaryWriter.Write(Log(events), new SalonConfig());
+    private static string Summary(params TaskEvent[] events) => SummaryWriter.Write(Log(events), Templates.Load("reviewed"), new SalonConfig());
 
     private static string Section(string summary)
     {

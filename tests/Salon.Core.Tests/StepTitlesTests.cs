@@ -4,6 +4,11 @@ namespace Salon.Core.Tests;
 
 public class StepTitlesTests
 {
+    private static readonly Address One = new("SAL", "PL", 1);
+    private static readonly Address Task = new("SAL", "TK", 7);
+
+    private const string Wrapped = "- [ ] [[a]] **Retry after a\n  merge.** Both.\n  - [ ] [[a.1]] **Find the\n    break.** Half.\n- [ ] [[c]] **Name the\n  thing.** All of it.\n- [ ] [[b]] {gate}\n  **Land.** It all lands.";
+
     private static PlanDocument Plan(string text) => PlanReadingTests.Plan(text);
 
     [Fact]
@@ -52,13 +57,63 @@ public class StepTitlesTests
         Assert.Equal($"Step a's title is 41 characters long, and the most is 40. {StepTitles.Form}", problem.Message);
     }
 
-    [Fact]
-    public void A_title_begun_on_one_line_and_closed_on_a_later_one_is_refused_with_the_reason_and_the_form()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void A_title_begun_on_one_line_and_closed_on_a_later_one_is_read_joined_as_one_line(string end)
     {
-        var problem = Assert.Single(Plans.Check(Plan("- [ ] [[a]] One.\n  - [ ] [[a.1]] **Find the\n    break.** Half.\n- [ ] [[b]] {gate} Land.")));
+        var plan = Plan(Wrapped.ReplaceLineEndings(end));
 
-        Assert.Equal((PlanProblemCode.BadTitle, "a.1", 2), (problem.Code, problem.Letter, problem.Line));
-        Assert.Equal($"Part a.1's title is not on one line. {StepTitles.Form}", problem.Message);
+        Assert.Equal("Retry after a merge", plan.Find("a")!.Title);
+        Assert.Equal("Find the break", plan.Find("a.1")!.Title);
+        Assert.Equal("Half.", StepTitles.Beneath(plan.Find("a.1")!.Text));
+        Assert.Empty(Plans.Check(plan));
+    }
+
+    [Fact]
+    public void A_wrapped_title_is_measured_joined_and_refused_where_that_is_over_forty_characters()
+    {
+        var twenty = new string('x', 20);
+        Assert.Empty(Plans.Check(Plan($"- [ ] [[a]] {{gate}} **{twenty}\n  {twenty[1..]}.** Land.")));
+
+        var problem = Assert.Single(Plans.Check(Plan($"- [ ] [[a]] {{gate}} **{twenty}\n  {twenty}.** Land.")));
+
+        Assert.Equal((PlanProblemCode.BadTitle, "a", 1), (problem.Code, problem.Letter, problem.Line));
+        Assert.Equal($"Step a's title is 41 characters long, and the most is 40. {StepTitles.Form}", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("a.1")]
+    [InlineData("c")]
+    public void A_step_or_part_with_a_wrapped_title_is_ticked_with_its_title_kept(string letter)
+    {
+        var title = Plan(Wrapped).Find(letter)!.Title;
+
+        var write = PlanStepTool.Ticking(One, Wrapped, letter, ["a", "c"], Task);
+
+        var plan = Plan(write.Text!);
+        Assert.Equal((true, Task, title), (plan.Find(letter)!.Ticked, plan.Find(letter)!.By, plan.Find(letter)!.Title));
+        Assert.Equal(Wrapped.Split('\n').Length, write.Text!.Split('\n').Length);
+        Assert.Empty(Plans.Check(plan));
+    }
+
+    [Fact]
+    public void A_step_with_a_wrapped_title_is_split_with_its_parts_beneath_its_last_line()
+    {
+        var write = PlanStepTool.Splitting(One, Wrapped, "c", """[{ "text": "**Read.** One.", "built": true }, { "text": "Two." }]""", ["c"], Task);
+
+        Assert.Contains("- [ ] [[c]] **Name the\n  thing.** All of it.\n  - [x] [[c.1]] {by SAL-TK-7} **Read.** One.\n  - [ ] [[c.2]] Two.\n", write.Text);
+        Assert.Equal("Name the thing", Plan(write.Text!).Find("c")!.Title);
+        Assert.Empty(Plans.Check(Plan(write.Text!)));
+    }
+
+    [Fact]
+    public void A_part_with_a_wrapped_title_is_split_into_parts_in_its_place()
+    {
+        var write = PlanStepTool.Splitting(One, Wrapped, "a.1", """[{ "text": "One.", "built": true }, { "text": "Two." }]""", ["a"], Task);
+
+        Assert.Contains("merge.** Both.\n  - [x] [[a.1]] {by SAL-TK-7} One.\n  - [ ] [[a.2]] Two.\n- [ ] [[c]]", write.Text);
+        Assert.Empty(Plans.Check(Plan(write.Text!)));
     }
 
     [Fact]

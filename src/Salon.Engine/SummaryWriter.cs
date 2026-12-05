@@ -12,9 +12,10 @@ public static class SummaryWriter
 
     private const string NoModels = "none";
 
+    /// <param name="workflow">The task's workflow, which says what each of its steps is.</param>
     /// <param name="weights">The main checkout's configuration as it is now, whose weights the tokens are counted with. Null where it cannot be read, which leaves them unsaid.</param>
     /// <param name="config">Names the reader of each check's output, so that a failed check says what failed. Null leaves each check as its exit code alone.</param>
-    public static string Write(IReadOnlyList<TaskEvent> log, SalonConfig? weights, SalonConfig? config = null)
+    public static string Write(IReadOnlyList<TaskEvent> log, Workflow workflow, SalonConfig? weights, SalonConfig? config = null)
     {
         var events = Process(log);
         var state = TaskState.Fold(events);
@@ -78,6 +79,8 @@ public static class SummaryWriter
             g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");
         Section(sb, "Scope violations", events.OfType<ScopeViolation>(),
             v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
+        Section(sb, "Files put back", events.OfType<FilesPutBack>(),
+            v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
         Section(sb, "Loops", events.OfType<LoopIteration>(),
             l => $"- {l.From} back to {l.BackTo}, iteration {l.Count}");
         Section(sb, "Escalations", events.OfType<Escalated>(), e => $"- {e.StepId}: {e.Reason}");
@@ -98,12 +101,15 @@ public static class SummaryWriter
         {
             WaitSet x => $"- had the task wait for {x.Address} to be merged before it is retried{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             GateSentBack x => $"- at gate {x.StepId}, sent the work back to {x.BackTo}: {OneLine(x.Note)}",
+            Retried { FinishOnly: true } x => $"- after {x.From} escalated, had the task's finish tried again",
             Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit or its plan's budget",
             BudgetRaised x => $"- raised the budget by {x.Tokens} weighted tokens",
             GivenUp x => $"- declined the task{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
             _ => "",
         });
+
+        Section(sb, "Friction", FrictionLines(Friction.Of(events, workflow), weights, config), line => line);
 
         var files = events.OfType<FileChanged>().Select(f => f.Path).Distinct().Order(StringComparer.Ordinal).ToList();
         Section(sb, "Files reported changed", files, f => $"- `{f}`");
@@ -164,6 +170,26 @@ public static class SummaryWriter
         return byModel;
     }
 
+    /// <summary>What salon counted, a line an item, then apart from it what agents said, each quoted whole.</summary>
+    private static List<string> FrictionLines(IReadOnlyList<FrictionItem> items, SalonConfig? weights, SalonConfig? config)
+    {
+        var lines = items.Where(item => item.Kind != FrictionKind.Said).Select(item => $"- {FrictionText.Line(item, weights, config)}").ToList();
+        var said = items.Where(item => item.Kind == FrictionKind.Said).ToList();
+        if (said.Count > 0)
+        {
+            if (lines.Count > 0)
+            {
+                lines.Add("");
+            }
+
+            lines.Add(Friction.SaidOpening);
+            lines.Add("");
+            lines.AddRange(said.SelectMany(item => Friction.SaidEntry(item)));
+        }
+
+        return lines.Count > 0 ? lines : ["None the log has."];
+    }
+
     private static string ByModelText(IReadOnlyDictionary<string, long> byModel) =>
         byModel.Count == 0
             ? NoModels
@@ -183,6 +209,7 @@ public static class SummaryWriter
     {
         TaskOutcome.Escalated => "escalated",
         TaskOutcome.BudgetExceeded => "budget",
+        TaskOutcome.ProviderLimit => "provider limit",
         TaskOutcome.Running => "running",
         _ => "gate",
     };

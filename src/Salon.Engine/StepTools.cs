@@ -59,6 +59,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private bool _closed;
     private WebFetcher? _fetcher;
     private int _fetches;
+    private int _reports;
     private readonly string? _planNotes;
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
@@ -79,6 +80,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="callWait">How long a call waits in the machine's line before it is answered that it still waits.</param>
     /// <param name="keptGrace">How long a place granted while no call waits on it is held for the next call.</param>
     /// <param name="fetched">The fetches the step made in earlier attempts, which count toward the most it may make.</param>
+    /// <param name="reported">The reports of friction this attempt left before it was resumed, which count toward the most it may leave.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -103,9 +105,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         PlanDocumentChange? planDocument = null,
         TimeSpan? callWait = null,
         TimeSpan? keptGrace = null,
-        int fetched = 0)
+        int fetched = 0,
+        int reported = 0)
     {
         _fetches = fetched;
+        _reports = reported;
         _callWait = callWait ?? ResourceQueue.CallWait;
         _places = new WaitingPlaces(keptGrace ?? ResourceQueue.KeptGrace);
         _planDocument = planDocument;
@@ -209,6 +213,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == DescribeChange.Tool)
             {
                 return Described(select);
+            }
+
+            if (tool == ReportFriction.Tool)
+            {
+                return FrictionSaid(select);
             }
 
             if (tool == Rights.FetchTool)
@@ -721,6 +730,29 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         _append(new ChangeDescribed { StepId = _step.Id, Attempt = _attempt, Text = text });
         return new ToolCallResult("Kept for the message of this attempt's commit. Calling again replaces it.", 0);
+    }
+
+    private ToolCallResult FrictionSaid(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(ReportFriction.Tool))
+        {
+            return Refuse(ReportFriction.Tool, given, "This step is not given report_friction.");
+        }
+
+        if (given is not [{ } said])
+        {
+            return Refuse(ReportFriction.Tool, given, "Give the text.");
+        }
+
+        var text = ReportFriction.Text(said);
+        if (ReportFriction.Refusal(text, _reports) is { } why)
+        {
+            return Refuse(ReportFriction.Tool, given, why);
+        }
+
+        _append(new FrictionReported { StepId = _step.Id, Attempt = _attempt, Text = text });
+        _reports++;
+        return new ToolCallResult("Kept with the task's friction. Go on with your work.", 0);
     }
 
     private ToolCallResult PlanNote(IReadOnlyList<string> given)

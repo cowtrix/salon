@@ -1,0 +1,122 @@
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>The person's mark that a human step or part of a plan is done: <c>salon plan done</c> and the page.</summary>
+public static class PlanMarksDone
+{
+    public const string ByCommand = "command";
+    public const string ByPage = "page";
+
+    /// <summary>
+    /// The plan's document as the repository's branch has it, where it was moved into <c>done/</c> too; null where
+    /// it is in neither place or the plan was never approved.
+    /// </summary>
+    public static PlanDocument? OnInto(IRepository repository, Address plan, PlanState state)
+    {
+        if (state is not { Into: { } into, Document: { } path })
+        {
+            return null;
+        }
+
+        try
+        {
+            var tip = repository.ResolveBranch(into);
+            var moved = $"{Plans.Folder}/done/{path[(path.LastIndexOf('/') + 1)..]}";
+            return (repository.ReadFileAt(tip, path) ?? repository.ReadFileAt(tip, moved)) is { } text ? Plans.Read(plan, text) : null;
+        }
+        catch (SourceControlException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Ticks the step in a commit of its own, on the plan's branch while the last gate has not landed and on the
+    /// repository's branch after, and records the mark. Throws <see cref="SalonSetupException"/>, with nothing
+    /// recorded, where it cannot be marked.
+    /// </summary>
+    public static StepMarkedDone Mark(IRepository repository, ISourceControl? sourceControl, Address plan, string letter, string how, string note, TimeProvider time)
+    {
+        StepMarkedDone? marked = null;
+        new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
+        {
+            if (state is not { Approved: true, Branch: { } branch, Into: { } into, Document: { } path })
+            {
+                throw Refused($"{plan} is not approved.");
+            }
+
+            var tip = repository.ResolveBranch(branch);
+            if (repository.ReadFileAt(tip, path) is not { } onBranch)
+            {
+                throw Refused($"The plan's document, {path}, is not on {branch}.");
+            }
+
+            var read = Plans.Read(plan, onBranch);
+            var landed = HumanSteps.HasLanded(read, state);
+            var target = landed ? into : branch;
+            var from = landed ? repository.ResolveBranch(into) : tip;
+            var document = HumanSteps.Ticked(read, state, landed ? OnInto(repository, plan, state) : null);
+            var unmet = false;
+            if (HumanSteps.Refusal(document, state, letter, after => OutsideMet.Holds(repository, sourceControl, from, after, ref unmet)) is { } why)
+            {
+                throw Refused(why);
+            }
+
+            if (repository.ReadFileAt(from, path) is not { } text)
+            {
+                throw Refused($"The plan's document, {path}, is not on {target}, so {plan}{letter} cannot be ticked there. Put it back, or tick the step in it by hand.");
+            }
+
+            var there = Plans.Read(plan, text);
+            if (there.Find(letter) is not { Ticked: false } step || !HumanSteps.IsHuman(there, step) || there.PartsOf(letter).Count > 0)
+            {
+                throw Refused($"{path} on {target} does not have {plan}{letter} as an unticked human step, so it cannot be ticked there.");
+            }
+
+            var ticked = Plans.Tick(plan, text, [letter]);
+            var message = CommitLines.Message(CommitKind.Tick, $"{letter} done") with { Plan = plan };
+            var checkedOut = repository.CheckedOutBranch();
+            if (checkedOut == target && !landed)
+            {
+                throw Refused($"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to {into}.");
+            }
+
+            var commit = PlanLandings.Written(repository, plan, from, path, ticked, message);
+            if (checkedOut != target)
+            {
+                repository.AdvanceBranch(target, commit, from);
+            }
+            else if (repository.Head() != from)
+            {
+                throw Refused($"{into} moved while {plan}{letter} was being ticked. Mark it again.");
+            }
+            else if (repository.Merge(commit, message) is { } said)
+            {
+                // A merge that would write over a change not committed is refused by source control, which says why.
+                throw Refused($"{path} could not be ticked on {into} without touching other work: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}");
+            }
+            else
+            {
+                commit = repository.ResolveBranch(into);
+            }
+
+            marked = new StepMarkedDone
+            {
+                Step = letter,
+                Branch = target,
+                From = from,
+                Commit = commit,
+                By = repository.UserName() ?? "",
+                How = how,
+                Note = note.Trim(),
+            };
+            return marked;
+        });
+
+        return marked ?? throw Refused($"{plan}{letter} was not marked.");
+    }
+
+    private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);
+}

@@ -10,12 +10,16 @@ public enum TaskOutcome
     Rejected,
     Escalated,
     BudgetExceeded,
+
+    /// <summary>The provider's usage limit ended a step: nothing was found wrong, and the task waits to be resumed.</summary>
+    ProviderLimit,
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
 [JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
+[JsonDerivedType(typeof(FrictionReported), "frictionReported")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
@@ -23,6 +27,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(UsageReported), "usageReported")]
 [JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
+[JsonDerivedType(typeof(FilesPutBack), "filesPutBack")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
 [JsonDerivedType(typeof(ToolCallStarted), "toolCallStarted")]
 [JsonDerivedType(typeof(ToolCallFinished), "toolCallFinished")]
@@ -43,6 +48,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(BudgetRaised), "budgetRaised")]
 [JsonDerivedType(typeof(GivenUp), "givenUp")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
+[JsonDerivedType(typeof(ProviderLimitReached), "providerLimitReached")]
+[JsonDerivedType(typeof(ProviderLimitResumed), "providerLimitResumed")]
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
@@ -111,6 +118,10 @@ public sealed record TaskStarted : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RewrittenDocument { get; init; }
 
+    /// <summary>Why the catalogue's file could not be committed as the task was given its addresses. Null where there was nothing to report.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CatalogueUncommitted { get; init; }
+
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Null for a task that has no plan.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Steps { get; init; }
@@ -170,6 +181,10 @@ public abstract record QuestionMove : TaskEvent
 {
     public required long Question { get; init; }
     public string By { get; init; } = "";
+
+    /// <summary>The name the move was kept under before it was recorded; null for one that was not kept.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? KeptAs { get; init; }
 }
 
 /// <summary>A reply in the question's thread. The first answers it; a later one follows it up.</summary>
@@ -206,6 +221,16 @@ public sealed record ChangeDescribed : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
+    public required string Text { get; init; }
+}
+
+/// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>
+public sealed record FrictionReported : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>The agent's own words, to be shown only as a quotation.</summary>
     public required string Text { get; init; }
 }
 
@@ -255,6 +280,10 @@ public sealed record UsageReported : TaskEvent
 
     /// <summary>The part of <see cref="InputTokens"/> read from the provider's cache.</summary>
     public long CachedInputTokens { get; init; }
+
+    /// <summary>The figures are a lower bound: the session used these tokens and may have used more.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AtLeast { get; init; }
 }
 
 /// <summary>An agent called one of salon's tools. The event's sequence number names the call.</summary>
@@ -366,7 +395,16 @@ public sealed record StartAdmitted : TaskEvent
     public long WaitedMs { get; init; }
 }
 
+/// <summary>Files an attempt wrote that it may not keep, for which the whole attempt failed.</summary>
 public sealed record ScopeViolation : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public IReadOnlyList<string> Paths { get; init; } = [];
+}
+
+/// <summary>Files an author wrote outside where it may, which salon put back as they were before the attempt. The rest of its work stands.</summary>
+public sealed record FilesPutBack : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
@@ -428,6 +466,10 @@ public sealed record StepFinished : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TimedOut { get; init; }
 
+    /// <summary>The step's agent was stopped at the step's time, whatever it was and whatever it kept. A log from before this was recorded shows it only by <see cref="TimedOut"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StoppedAtTime { get; init; }
+
     /// <summary>
     /// The paths of the attempt's commit, relative to the worktree with forward slashes, sorted; empty when it made none.
     /// Null in a log written before this was recorded.
@@ -446,6 +488,13 @@ public sealed record Escalated : TaskEvent
 {
     public required string StepId { get; init; }
     public required string Reason { get; init; }
+
+    /// <summary>
+    /// Every step had passed, and it was the task's finish that could not be made: nothing was found wrong with the
+    /// work. <see cref="StepId"/> is then the workflow's last step.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OfFinish { get; init; }
 }
 
 public sealed record GateOpened : TaskEvent
@@ -472,7 +521,9 @@ public sealed record GateSentBack : TaskEvent
 
 /// <summary>
 /// The human had an escalated task go on: <see cref="StepId"/> runs again after <see cref="From"/>, the step
-/// that failed, and every loop of the task has its limit once more.
+/// that failed, and every loop of the task has its limit once more. Where only the finish had failed
+/// (<see cref="Escalated.OfFinish"/>), nothing failed: either no step runs (<see cref="FinishOnly"/>) or, the task
+/// having been brought up to date since, <see cref="StepId"/> is the first of the steps that run again.
 /// </summary>
 public sealed record Retried : TaskEvent
 {
@@ -480,6 +531,10 @@ public sealed record Retried : TaskEvent
     public required string From { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
+
+    /// <summary>The finish is tried again and no step runs. <see cref="StepId"/> and <see cref="From"/> are the last step.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FinishOnly { get; init; }
 }
 
 /// <summary>
@@ -532,6 +587,29 @@ public sealed record BudgetExceeded : TaskEvent
     /// and <see cref="Budget"/> are then the plan's.
     /// </summary>
     public string? Plan { get; init; }
+}
+
+/// <summary>
+/// The provider's usage limit ended the step's agent. The attempt has not finished: resumed, it is run again from
+/// where it began, as an interrupted one is.
+/// </summary>
+public sealed record ProviderLimitReached : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>When the provider said it may be used again; null where it did not say so readably.</summary>
+    public DateTimeOffset? Until { get; init; }
+
+    /// <summary>What the provider said.</summary>
+    public string Said { get; init; } = "";
+}
+
+/// <summary>A task stopped at the provider's limit was resumed: by the human, or by the server once the reset had passed.</summary>
+public sealed record ProviderLimitResumed : TaskEvent
+{
+    /// <summary>The repository's user name, whichever of the two resumed it.</summary>
+    public string By { get; init; } = "";
 }
 
 public sealed record TaskFinished : TaskEvent

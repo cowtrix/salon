@@ -201,7 +201,7 @@ public static class PlanLandings
                 return new LandingWithdrawn { Gate = gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
             }
 
-            if (state.Landing != approving || !repository.IsAncestor(from, at))
+            if (state.Landing != approving || !new PlanBranches(repository, time).HoldsAllOf(at, from))
             {
                 return null;
             }
@@ -216,13 +216,24 @@ public static class PlanLandings
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
-                var summary = PlanSummaries.Text(log, state, marked, spending ?? new SpendingLimit(repository.MainRootFolder, time),
+                var summary = PlanSummaries.Text(repository, log, state, marked,spending ?? new SpendingLimit(repository.MainRootFolder, time),
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
                 tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, PlanSummaries.Message(log.Plan, marked));
             }
 
             if (checkedOut != into)
             {
+                // Where the repository's branch is ahead by the catalogue alone, that is kept by a merge.
+                if (!repository.IsAncestor(from, tick))
+                {
+                    if (repository.MergeCommits(tick, from, CommitLines.Message(CommitKind.Land, $"gate {gate}") with { Plan = log.Plan }) is not { } kept)
+                    {
+                        return null;
+                    }
+
+                    tick = kept;
+                }
+
                 repository.AdvanceBranch(into, tick, from);
             }
             else if (repository.Head() != from)

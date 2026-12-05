@@ -1,3 +1,4 @@
+using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 
@@ -151,6 +152,94 @@ public class PlanApprovalTests
         repo.Write("docs/salon/plans/TST-PL-2-second.md", "- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
 
         Assert.Contains("TST-PL-2-second.md has changes that are not committed", Refused(repo));
+    }
+
+    private const string Needing = "- [ ] [[a]] {after TST-PL-2c} One.\n- [ ] [[b]] {after a; gate} Land.\n";
+    private const string Needed = "docs/salon/plans/TST-PL-2-second.md";
+    private static readonly Address Two = new("TST", "PL", 2);
+
+    /// <summary>The first plan needs a step of the second, which is approved and has that step on its branch alone.</summary>
+    private static SimulatedTestRepo NeedingABranch()
+    {
+        var repo = Repo(Needing, commit: false);
+        repo.Write(Needed, "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("Plans");
+        Approve(repo, plan: Two);
+        var source = PlanLandings.Open(repo.Root, repo.Source);
+        var (change, refusals) = PlanChanges.Propose(source, Two, "- [ ] [[c]] Three.\n- [ ] [[b]] {after a, c; gate} Land.", null, 0, "One more.", TimeProvider.System);
+        Assert.Empty(refusals);
+        PlanChanges.Approve(source, Two, change!.Number, TimeProvider.System);
+        Assert.DoesNotContain("[[c]]", File.ReadAllText(Path.Combine(repo.Root, Needed)));
+        return repo;
+    }
+
+    [Fact]
+    public void A_plan_is_approved_on_a_change_that_only_the_needed_plans_branch_holds()
+    {
+        using var repo = NeedingABranch();
+
+        Approve(repo);
+    }
+
+    [Fact]
+    public void Changes_not_committed_to_the_checkouts_copy_of_a_plan_read_from_its_branch_do_not_stop_an_approval()
+    {
+        using var repo = NeedingABranch();
+        repo.Write(Needed, "- [ ] [[a]] {bogus} Not what is read.\n");
+
+        Approve(repo);
+    }
+
+    [Fact]
+    public void A_needed_plan_that_has_ended_is_read_from_the_checkout()
+    {
+        using var repo = NeedingABranch();
+        new PlanLog(repo.Root, Two).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "c", Tag = "t" });
+
+        Assert.Contains("comes after TST-PL-2c, which is not a step of TST-PL-2", Refused(repo));
+
+        repo.Write(Needed, "- [ ] [[c]] Three.\n- [ ] [[b]] {after c; gate} Land.\n");
+        Assert.Contains("TST-PL-2-second.md has changes that are not committed", Refused(repo));
+    }
+
+    [Fact]
+    public void A_plan_is_not_approved_while_a_plan_it_needs_cannot_be_read_from_its_branch()
+    {
+        using var repo = NeedingABranch();
+        var source = PlanLandings.Open(repo.Root, repo.Source);
+        source.DeleteBranch("tst/pl-2", source.ResolveBranch("tst/pl-2"));
+
+        Assert.Contains("TST-PL-2, which this plan needs, cannot be read as its branch has it", Refused(repo));
+
+        var said = new StringWriter();
+        PlanCheck.Run(repo.Root, said, repo.Source);
+        Assert.Contains("TST-PL-2 is left out of what runs side by side, and read as the checkout has it", said.ToString());
+    }
+
+    [Fact]
+    public void The_check_reads_an_approved_plan_from_its_branch()
+    {
+        using var repo = NeedingABranch();
+        repo.Write(Needed, "- [ ] [[a]] {bogus} Not what is read.\n");
+        var said = new StringWriter();
+
+        Assert.Equal(Program.Ok, PlanCheck.Run(repo.Root, said, repo.Source));
+
+        Assert.Contains("2 plans read, nothing refused.", said.ToString());
+    }
+
+    [Fact]
+    public void A_change_to_a_plan_reads_the_other_approved_plans_from_their_branches()
+    {
+        using var repo = NeedingABranch();
+        repo.Write("docs/salon/plans/TST-PL-3-third.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.CommitPath("docs/salon/plans/TST-PL-3-third.md", "A third plan");
+        var three = new Address("TST", "PL", 3);
+        Approve(repo, plan: three);
+
+        var (_, refusals) = PlanChanges.Propose(PlanLandings.Open(repo.Root, repo.Source), three, "- [ ] [[a]] {after TST-PL-2c} One.", null, 0, "After that.", TimeProvider.System);
+
+        Assert.Empty(refusals);
     }
 
     [Fact]

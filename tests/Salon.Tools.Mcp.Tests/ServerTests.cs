@@ -69,7 +69,7 @@ public sealed class ServerTests : IAsyncLifetime
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
 
-        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "describe_change", "fetch", "hand_over", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "report", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "describe_change", "fetch", "hand_over", "list_friction", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "report", "report_friction", "repository_state", "retry_task", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -169,6 +169,19 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_report_friction_tool_takes_one_required_text_and_passes_it_on()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tools = await client.ListToolsAsync();
+        var said = await client.CallToolAsync("report_friction", new Dictionary<string, object?> { ["text"] = "The look tool." });
+
+        Assert.Equal("ran report_friction The look tool.", Text(said));
+        var tool = Assert.Single(tools, t => t.Name == "report_friction");
+        Assert.Equal(["text"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+    }
+
+    [Fact]
     public async Task The_question_tools_pass_on_their_parts_in_order_and_the_options_as_one_document()
     {
         await using var client = await Connect(_endpoint);
@@ -257,7 +270,8 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["budget", "builds", "description", "loops", "name", "rewrites", "steps", "why", "workflow"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
-        Assert.All(new[] { "list_tasks", "task_status", "task_changes", "propose_task", "hand_over", "note", "repository_state" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
+        Assert.Empty(Parameters("list_friction"));
+        Assert.All(new[] { "list_tasks", "task_status", "task_changes", "list_friction", "propose_task","hand_over", "note", "repository_state" }, tool => Assert.Contains("Refused from anything else", tools[tool].Description));
         Assert.Empty(Parameters("repository_state"));
         Assert.Contains("last commit", tools["repository_state"].Description);
         Assert.Contains("starts nothing", tools["propose_task"].Description);

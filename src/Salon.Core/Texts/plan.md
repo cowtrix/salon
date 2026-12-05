@@ -4,7 +4,7 @@ Write the plan the task asks for. Change no code.
 
 A plan is a document that salon reads and carries out, one task for each step, and that the person approves before any of it starts. Write it for the agents who will carry it out, who begin with the plan and little else, and for the person who approves it.
 
-- A title, then a few lines on what the plan is for. Where the person's words set it, quote them with the date.
+- A title, then a few lines on what the plan is for. Where the person's words set it, quote them with the date. Leave the plan's address out of the title: the page writes it beside the title.
 - A line of its own, outside any step: `Territory: src/**, tests/**`, the paths the plan's tasks may write.
 - "What is there already": the code the plan builds on, by file and type, each as it is now. Read the code before you say what it does, and say nothing it does not bear out.
 - "Decided": only what the person said or the request says, each quoted with the date.
@@ -20,7 +20,7 @@ A plan is a document that salon reads and carries out, one task for each step, a
 A step is a line `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`: its letter in double square brackets, its marks in braces, then its text, which begins with its title. Begin each step with a title of a few words in bold, ending in a full stop, at most 40 characters: `**Retry after a merge.**`. The rest of the step says what is built and how it is shown to hold.
 
 - Letter the steps `a`, `b` and on, leaving out `i`, `l` and `o`.
-- In the braces, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the braces where a step has neither.
+- In the braces, `after` and what the step waits on: a letter of this plan, a step of another plan such as `SAL-PL-2c`, a task such as `SAL-TK-7`, or a whole plan such as `SAL-PL-2`. Then, after a `;`, its marks: `human` for what is the person's to do or decide, `spends` for a step that spends money, `gate` where the work so far lands and the person looks at it, `plan` for a step that is a plan of its own. Leave out the braces where a step has neither. A `human` step may come after the plan's last gate: the person marks it done, and the plan is not finished until they have.
 - A step is one task's work. Say what the code does once it is done, in terms a reviewer can hold against the code: what is defined and where, what is refused, which tests cover it.
 - Size each step a task does against the plan's other steps: mark it `small` or `large` in its braces, as `{after b; small}`, and leave a step of the size between unmarked. A gate, a `human`, `plan` or `dropped` step and a part take no size, and no step takes both. Salon works the plan's budget out from the sizes: write no budget.
 - Where two steps share a thing, the line of one says it defines it and the line of the other says it uses it.
@@ -34,6 +34,8 @@ Ask the person what only they can settle: a setting, command or file the plan ad
 
 ## How far a plan goes
 
-A plan may change as much of the behaviour as the request needs, what the design says now included. Say plainly what changes and why. Do not change `docs/salon/design.md`: the documentation is brought in line once the plan is carried out.
+A plan may change as much of the behaviour as the request needs, what the design says now included. Say plainly what changes and why.
+
+Where a plan changes behaviour that a document describes, such as `docs/salon/design.md`, name each such document in the plan's `Territory:` line, and say in each step that changes the behaviour that it updates the document. The text then changes with the behaviour and is reviewed with it. Do not update those documents in this task: the steps do.
 
 Salon runs `salon plan check` on what you write, and a plan it refuses comes back to you with what was refused. A reviewer then checks that what the plan says of the code holds, that each step can be checked, and that each answer of the person's is recorded.

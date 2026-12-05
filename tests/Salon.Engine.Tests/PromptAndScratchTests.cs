@@ -308,12 +308,15 @@ public class PromptAndScratchTests
 
         try
         {
-            await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+            var result = await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new TaskOptions());
 
             Assert.NotEmpty(worktrees);
             Assert.All(worktrees, w => Assert.False(Directory.Exists(w)));
             Assert.Equal(1, repo.WorktreeCount());
             Assert.True(File.Exists(Path.Combine(outside, "kept.txt")));
+            var finished = repo.Events(result.TaskId).OfType<StepFinished>().First(f => f.StepId == "implement");
+            Assert.False(finished.Succeeded);
+            Assert.Contains("'link/kept.txt' is reached through a link.", finished.Result, StringComparison.Ordinal);
         }
         finally
         {

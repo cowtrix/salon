@@ -332,7 +332,7 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
         var repo = new TestRepo();
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
         File.WriteAllText(script, TestRepo.Script(TestRepo.Passing).ToJson());
-        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "r");
+        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "r", "--wait");
         Assert.True(exitCode == 0, output);
 
         var path = Path.Combine(repo.TasksDirectory, "r", "task.json");
@@ -352,7 +352,7 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
         File.WriteAllText(script, TestRepo.Script(TestRepo.Passing).ToJson());
 
-        var (exitCode, output) = InstalledIn(repo, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "r");
+        var (exitCode, output) = InstalledIn(repo, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "r", "--wait");
 
         Assert.True(exitCode == 0, output);
         Assert.Equal(salon.Version, Driver.ReadTaskInfo(repo.Root, "r").Version);
@@ -376,11 +376,15 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
         try
         {
             var before = repo.Events("r").Count;
+            var drives = command[0] != "abandon";
 
-            var (exitCode, output) = InstalledIn(repo, command);
+            // An older build knows --detached, which the server gives it, and not --wait.
+            var waited = InstalledIn(repo, drives ? [.. command, "--wait"] : command);
+            var returning = InstalledIn(repo, command);
 
-            Assert.Equal(7, exitCode);
-            Assert.Equal(command.Select(a => $"[{a}]"), output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')));
+            Assert.Equal((7, 7), (waited.ExitCode, returning.ExitCode));
+            Assert.Equal(command.Select(a => $"[{a}]"), Lines(waited.Output));
+            Assert.Equal((drives ? ["--detached", .. command] : command).Select(a => $"[{a}]"), Lines(returning.Output));
             Assert.Equal(before, repo.Events("r").Count);
         }
         finally
@@ -388,6 +392,8 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
             Directory.Delete(stub, recursive: true);
         }
     }
+
+    private static IEnumerable<string> Lines(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'));
 
     [Fact]
     public void A_command_for_a_task_of_a_build_that_is_not_installed_is_refused()
@@ -454,7 +460,7 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     {
         using var repo = TaskAtGate(version);
 
-        var (exitCode, output) = InstalledIn(repo, "decide", "r", "approve");
+        var (exitCode, output) = InstalledIn(repo, "decide", "r", "approve", "--wait");
 
         Assert.True(exitCode == 0, output);
         Assert.Contains(repo.Events("r"), e => e is GateDecided { Approved: true });
@@ -467,7 +473,7 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
         var stub = Commands.InstallStub(salon.Home, Other);
         try
         {
-            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [("SALON_HOME", salon.Home)], HeldTask.Cli, "decide", "r", "approve");
+            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [("SALON_HOME", salon.Home)], HeldTask.Cli, "decide", "r", "approve", "--wait");
 
             Assert.True(exitCode == 0, output);
             Assert.Contains(repo.Events("r"), e => e is GateDecided { Approved: true });

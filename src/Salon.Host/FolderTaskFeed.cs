@@ -402,7 +402,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     var read = ReadPlan(plan, text);
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
-                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip), escalations);
+                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
+                    // A tick by hand on the repository's branch moves neither the log nor the plan's tip.
+                    unmet |= view.LeftToYou.Count > 0;
                     _warned.Remove(name);
                     var unread = $"{name} document";
                     if (read.Problems is [var first, ..])
@@ -443,7 +445,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private bool _unpriced;
 
         /// <summary>
-        /// The plans with an address in the checkout that have no log, so were never approved. Read again only when a plan's
+        /// The plans with an address in the checkout that have no log, so were never approved, judged among the plans as
+        /// <see cref="CurrentPlans"/> reads them. Read again only when a plan's
         /// document, a finished one's, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
         /// branch or whether that plan has ended has changed, or <c>salon.json</c> can be read again; with no plan's
         /// document, git is not asked.
@@ -465,8 +468,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     return false;
                 }
 
-                var read = PlanFiles.Texts(path).Select(f => (File: f.Name, f.Text, Document: ReadPlan(Salon.Core.Plans.AddressOf(f.Name)!.Value, f.Text))).ToList();
-                var plans = read.Select(r => r.Document).ToList();
+                var current = CurrentPlans.Read(path, () => _repository);
+                var plans = current.Documents;
                 IReadOnlyList<string> guarded;
                 try
                 {
@@ -477,7 +480,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     guarded = Policy.BuiltInProtectedPaths;
                 }
 
-                var unapproved = read.Where(r => !logged.Contains(r.Document.Address)).ToList();
+                var unapproved = current.Plans.Where(r => !logged.Contains(r.Document.Address)).ToList();
                 const string figures = "worked-out budgets";
                 PlanPricing? pricing = null;
                 _unpriced = false;
@@ -495,12 +498,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
                 }
 
-                IReadOnlyList<PlanOnBranch> approved = [.. _read.Values.Select(r => new PlanOnBranch(r.Document, r.State))];
+                var approved = current.OnBranches;
                 _unapproved = [.. unapproved.Select(r =>
                 {
-                    var committed = _repository.ReadFileAt(head, $"{Salon.Core.Plans.Folder}/{r.File}");
+                    var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    return new RepositoryPlan(key, PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved));
+                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved);
+                    return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;
                 _warned.Remove(warning);
@@ -575,7 +579,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         }
 
         private static bool Same(PlanView a, PlanView b) =>
-            a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Finished == b.Finished && a.Declined == b.Declined
+            a.Address == b.Address && a.Title == b.Title && a.Runs == b.Runs && a.Landed == b.Landed && a.Finished == b.Finished && a.Declined == b.Declined
+            && a.LeftToYou.SequenceEqual(b.LeftToYou)
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)
@@ -729,6 +734,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.Events.AddRange(read.Events);
                 task.Offset = read.Offset;
                 task.ReadProblem = read.Problem;
+                var kept = archive.Kept(id);
+                replaced |= kept.Count != task.Kept.Count;
+                task.Kept = kept;
             }
             catch (Exception e)
             {
@@ -743,6 +751,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             try
             {
                 task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, _readers, _weights) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
+                task.View = task.View.WithKept(task.Kept);
             }
             catch (Exception e)
             {
@@ -761,6 +770,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public string Identity = "";
         public string? ReadProblem;
         public int? DrivenBy;
+        public IReadOnlyList<QuestionMove> Kept = [];
         public TaskView? View;
     }
 }

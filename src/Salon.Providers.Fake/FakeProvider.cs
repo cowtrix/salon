@@ -30,6 +30,15 @@ public sealed record FakeAttempt
 
     /// <summary>When set, the provider throws this message after writing its files.</summary>
     public string? Throw { get; init; }
+
+    /// <summary>When set, the attempt ends at the provider's usage limit, its files written and its tools called.</summary>
+    public FakeLimit? Limit { get; init; }
+}
+
+/// <summary>The usage limit the fake ends at.</summary>
+public sealed record FakeLimit
+{
+    public DateTimeOffset? ResetsAt { get; init; }
 }
 
 public sealed record FakeToolCall
@@ -47,6 +56,9 @@ public sealed record FakeReply
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public bool Succeeded { get; init; } = true;
+
+    /// <summary>When set, the turn ends at the provider's usage limit.</summary>
+    public FakeLimit? Limit { get; init; }
 }
 
 public sealed record FakeScript
@@ -136,7 +148,9 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             yield return new AgentUsage(reply.InputTokens, reply.OutputTokens);
         }
 
-        yield return new AgentFinished("", reply?.Succeeded ?? true);
+        yield return reply?.Limit is { } limit
+            ? new AgentFinished("fake: at the limit", Succeeded: false, Limit: new ProviderLimit(limit.ResetsAt))
+            : new AgentFinished("", reply?.Succeeded ?? true);
     }
 
     public async IAsyncEnumerable<AgentEvent> RunStepAsync(
@@ -200,6 +214,8 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             throw new InvalidOperationException(attempt.Throw);
         }
 
-        yield return new AgentFinished(attempt.Result, attempt.Succeeded && !attempt.TimedOut, attempt.TimedOut);
+        yield return attempt.Limit is { } reached
+            ? new AgentFinished("fake: at the limit", Succeeded: false, Limit: new ProviderLimit(reached.ResetsAt))
+            : new AgentFinished(attempt.Result, attempt.Succeeded && !attempt.TimedOut, attempt.TimedOut);
     }
 }

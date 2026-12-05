@@ -6,7 +6,8 @@ namespace Salon.Engine;
 
 /// <summary>
 /// One repository's Desk as the engine sees it: where its conversation is kept, how its tasks are read, and what
-/// it may do. It starts no task, and writes nothing in the repository but the catalogue, which gives each proposal its address.
+/// it may do. It starts no task, and writes nothing in the repository but the catalogue, which gives each proposal its address
+/// and commits its file.
 /// </summary>
 public sealed class DeskRoom
 {
@@ -169,7 +170,7 @@ public sealed class DeskRoom
             if (Desk.StandingOf(task) is { } standing && !told.Contains((task.TaskId, standing, attempts)))
             {
                 host.Record(Settings, new TaskReported { TaskId = task.TaskId, Standing = standing, Attempts = attempts });
-                host.Say(Settings, ConversationState.Salon, Desk.Report(task));
+                host.Say(Settings, ConversationState.Salon, Desk.Report(task, FrictionOf(task.TaskId)));
             }
         }
 
@@ -184,6 +185,20 @@ public sealed class DeskRoom
             }
         }
     }
+
+    private TaskFriction FrictionOf(string taskId)
+    {
+        var (items, why) = FrictionReader.Of(_archive, taskId);
+        if (items is null)
+        {
+            return new TaskFriction(null, why!);
+        }
+
+        var weights = ConfigLoader.TryWeights(_archive.Root);
+        return new TaskFriction([.. items.Select(listed => FrictionLine(listed.Item, weights))]);
+    }
+
+    private string FrictionLine(FrictionItem item, SalonConfig? weights) => FrictionText.Line(Desk.Quotable(item), weights, _config, Desk.QuotableName);
 
     /// <summary>
     /// Whether a task the Desk dispatched has escalated, or waits at a gate that goes to the Desk, and the Desk has
@@ -238,7 +253,7 @@ public sealed class DeskRoom
                 Input = given.Length <= 500 ? given : given[..500],
             });
             var result = Carry(tool, select);
-            if (tool is Desk.TaskStatus or Desk.TaskChanges && !result.Refused)
+            if (tool is Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction && !result.Refused)
             {
                 room.Remember(Squeezed(result.Text));
             }
@@ -434,6 +449,7 @@ public sealed class DeskRoom
                 Desk.TaskStatus when select is [{ } id, { } step] => Status(id, step),
                 Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
+                Desk.ListFriction when select.Count == 0 => ListFriction(),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds] => Propose(name, description, workflow, budget, why, steps, builds),
@@ -444,7 +460,7 @@ public sealed class DeskRoom
                 Desk.RepositoryState when select.Count == 0 => State(),
                 Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
-                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -526,6 +542,16 @@ public sealed class DeskRoom
             return new ToolCallResult(string.Join('\n', lines), 0);
         }
 
+        private ToolCallResult ListFriction()
+        {
+            var friction = FrictionReader.All(room._archive);
+            var weights = ConfigLoader.TryWeights(room._archive.Root);
+            var lines = friction.Items.Take(Desk.FrictionListed)
+                .Select(listed => string.Create(CultureInfo.InvariantCulture, $"- `{Desk.Brief(listed.Task)}` {listed.Item.At.ToUniversalTime():yyyy-MM-dd HH:mm}Z {room.FrictionLine(listed.Item, weights)}"))
+                .ToList();
+            return new ToolCallResult(Desk.FrictionListText(lines, friction.Items.Count - lines.Count, [.. friction.Skipped.Select(s => (s.TaskId, s.Why))]), 0);
+        }
+
         /// <param name="step">One of the task's steps, to be told of every attempt of it, or empty for the task as a whole.</param>
         private ToolCallResult Status(string id, string step)
         {
@@ -540,7 +566,7 @@ public sealed class DeskRoom
                 if (step.Trim().Length == 0)
                 {
                     var unchanged = new UnchangedPassStore(room._dataFolder).Of(room._archive.Root)?.Where(pass => pass.TaskId == task.TaskId).ToList();
-                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task), unchanged), 0);
+                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task), unchanged, room.FrictionOf(task.TaskId)), 0);
                 }
 
                 return Desk.StepStatus(task, step.Trim()) is { } told
@@ -670,9 +696,11 @@ public sealed class DeskRoom
 
             // Last, once nothing else can refuse the call: a number given is not given again.
             string id;
+            string? uncommitted;
             try
             {
-                id = MintTaskAddress().ToString();
+                (var minted, uncommitted) = MintTaskAddress();
+                id = minted.ToString();
             }
             catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -680,11 +708,11 @@ public sealed class DeskRoom
             }
 
             host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting });
-            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", 0);
+            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
         /// <summary>The next task address of the repository's catalogue, above those of its tasks and of the Desk's proposals.</summary>
-        private Address MintTaskAddress()
+        private (Address Address, string? Uncommitted) MintTaskAddress()
         {
             var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
             var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
@@ -695,7 +723,9 @@ public sealed class DeskRoom
                 .Select(a => a.Number)
                 .DefaultIfEmpty(0)
                 .Max();
-            return new Catalogue(main, prefix, room._sourceControl).Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
+            var catalogue = new Catalogue(main, prefix, room._sourceControl);
+            var address = catalogue.Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
+            return (address, catalogue.LeftUncommitted);
         }
 
         private ToolCallResult HandOver(string note)

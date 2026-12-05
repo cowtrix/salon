@@ -8,7 +8,7 @@ public static class PlanSummaries
 {
     /// <summary>The summary of a plan as its log stands, with what is about to be recorded.</summary>
     /// <param name="text">The plan's document where the plan ends.</param>
-    internal static string Text(PlanLog log, PlanState state, string? text, SpendingLimit spending, params PlanEvent[] coming)
+    internal static string Text(IRepository repository, PlanLog log, PlanState state, string? text, SpendingLimit spending, params PlanEvent[] coming)
     {
         // A salon.json that cannot be read leaves what was used unsaid, and holds up no landing or decline.
         PlanSpent? spent = null;
@@ -21,7 +21,33 @@ public static class PlanSummaries
         {
         }
 
-        return PlanSummary.Write(log.Plan, [.. log.Read(), .. coming], text is null ? null : Plans.Read(log.Plan, text), spent, used);
+        return PlanSummary.Write(log.Plan, [.. log.Read(), .. coming], text is null ? null : Plans.Read(log.Plan, text), spent, used, EachFriction(repository, state));
+    }
+
+    /// <summary>The friction of each of the plan's tasks, by its id. A task whose log is not on this machine or cannot be read is not in it.</summary>
+    private static Dictionary<string, IReadOnlyList<FrictionItem>> EachFriction(IRepository repository, PlanState state)
+    {
+        var each = new Dictionary<string, IReadOnlyList<FrictionItem>>();
+        var archive = TaskArchive.OfMain(repository);
+        IReadOnlyList<string> here;
+        try
+        {
+            here = archive.TaskIds();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return each;
+        }
+
+        foreach (var id in state.Tasks.Select(task => task.TaskId).Distinct().Where(here.Contains))
+        {
+            if (FrictionReader.Of(archive, id).Items is { } items)
+            {
+                each[id] = [.. items.Select(listed => listed.Item)];
+            }
+        }
+
+        return each;
     }
 
     /// <summary>
@@ -52,7 +78,7 @@ public static class PlanSummaries
             }
 
             var path = PlanSummary.PathOf(plan);
-            var text = Text(log, state, written, spending ?? new SpendingLimit(repository.MainRootFolder, time));
+            var text = Text(repository, log, state, written, spending ?? new SpendingLimit(repository.MainRootFolder, time));
             if (repository.ReadFileAt(at, path) == text)
             {
                 commit = at;

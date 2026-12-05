@@ -66,6 +66,8 @@
     </details>
 }
 
+<TaskFriction Task="task" />
+
 @if (task.Problem is not null)
 {
     <div class="banner failed" role="alert"><b>Log cut short.</b> @task.Problem</div>
@@ -111,6 +113,20 @@ else if (task.GivenUp)
         else if (task.BudgetStop is { } spent)
         {
             <p class="muted note" data-tip="Weighted tokens">@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
+        }
+        else if (task.ProviderStop is not null)
+        {
+            <p class="muted note">Stopped at the provider's limit</p>
+        }
+    </div>
+}
+else if (task.ProviderStop is { } refused)
+{
+    <div class="banner awaiting">
+        <div><b>Waiting for the provider's limit</b>@(refused.Until is { } resets ? $" · resets {Format.Day(resets)}" : "")</div>
+        @if (!task.Finished)
+        {
+            <InterveneCommands @key="@($"provider {task.TaskId}")" Task="task" Folder="@folder" />
         }
     </div>
 }

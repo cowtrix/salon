@@ -38,6 +38,14 @@ public static class OutsideMet
 
                 var document = Plans.Read(after.Thing, text);
                 var gate = after.Letter is null ? document.LastGate : document.GateCarrying(after.Letter);
+
+                // A human step no gate waits on is no landing's to carry: its tick, in a plan that has landed, is what holds it.
+                if (gate is null && after.Letter is { } own && document.Find(own) is { Ticked: true } ticked && HumanSteps.IsHuman(document, ticked)
+                    && other.Landed.Any(landed => repository.IsAncestor(landed.Commit, tip)))
+                {
+                    return true;
+                }
+
                 var held = gate is not null && other.Landed.Any(landed => landed.Gate == gate.Letter && repository.IsAncestor(landed.Commit, tip));
                 unmetPlan |= !held;
                 return held;

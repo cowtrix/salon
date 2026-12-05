@@ -17,7 +17,7 @@ public class ReviewFixTests
         repo.ConfigureUserName("test");
         // The simulation reads only the top .gitignore and has no negation: the run state docs/salon/.gitignore ignores,
         // named file by file, with the summary and the outcome left out as that file leaves them.
-        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
+        repo.Write(".gitignore", "docs/salon/tasks/*/events.jsonl\ndocs/salon/tasks/*/task.json\ndocs/salon/tasks/*/task.lock\ndocs/salon/tasks/*/replies.lock\ndocs/salon/tasks/*/workflow.json\ndocs/salon/boards/\n");
         repo.Commit("ignore run state");
         return repo;
     }
@@ -235,7 +235,7 @@ public class ReviewFixGitTests
         var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         info.Environment["SALON_HOME"] = Path.Combine(repo.Root, ".git", "salon-home");
         info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments)
+        foreach (var argument in arguments is ["task" or "decide", ..] ? [.. arguments, "--wait"] : arguments)
         {
             info.ArgumentList.Add(argument);
         }

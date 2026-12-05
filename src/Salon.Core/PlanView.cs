@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Salon.Core;
 
 /// <summary>Where a step of a plan stands.</summary>
@@ -31,6 +33,9 @@ public sealed record PlanStepView
     public string Title => StepTitles.Of(Text);
 
     public bool Human { get; init; }
+
+    /// <summary>A human step or part whose turn has come: it may be marked done.</summary>
+    public bool YourTurn { get; init; }
     public bool Spends { get; init; }
     public bool Gate { get; init; }
     public bool Planning { get; init; }
@@ -123,11 +128,17 @@ public sealed record PlanView
     public required Address Address { get; init; }
     public string Title { get; init; } = "";
 
-    /// <summary>The plan is approved and neither finished nor declined.</summary>
+    /// <summary>The plan is approved, not declined, and its last gate has not landed.</summary>
     public bool Runs { get; init; }
 
-    /// <summary>Its last gate has landed.</summary>
+    /// <summary>Its last gate has landed, whatever still waits on the person.</summary>
+    public bool Landed { get; init; }
+
+    /// <summary>Its last gate has landed, and no human step is left neither ticked nor dropped.</summary>
     public bool Finished { get; init; }
+
+    /// <summary>For a landed plan that is not declined: the letters of the human steps and parts not yet marked done.</summary>
+    public IReadOnlyList<string> LeftToYou { get; init; } = [];
 
     public bool Declined { get; init; }
 
@@ -184,7 +195,7 @@ public sealed record PlanView
     /// </summary>
     public static IReadOnlyList<PlanEscalationView> EscalationsOf(PlanDocument document, PlanState state, IReadOnlyList<PlanEscalation> standing)
     {
-        var open = state.Approved && state.Declined is null && !IsFinished(document, state);
+        var open = state.Approved && state.Declined is null && !HumanSteps.HasLanded(document, state);
         return
         [
             .. standing.Select(escalation => new PlanEscalationView(
@@ -198,19 +209,19 @@ public sealed record PlanView
         ];
     }
 
-    private static bool IsFinished(PlanDocument document, PlanState state) =>
-        state.Approved && document.LastGate is { } last && state.Landed.Any(landed => landed.Gate == last.Letter);
-
     /// <summary>
     /// The plan as <c>salon plan show</c> reads it. <paramref name="met"/> says of anything else a step comes after
     /// whether it is held; where not given, none is. <paramref name="tip"/> is the commit the plan's branch is at;
     /// where not given, no landing is known to wait. <paramref name="escalations"/> are those that stand.
     /// </summary>
-    public static PlanView Of(PlanDocument document, PlanState state, string title, Func<After, bool>? met = null, string? tip = null, IReadOnlyList<PlanEscalation>? escalations = null)
+    public static PlanView Of(PlanDocument document, PlanState state, string title, Func<After, bool>? met = null, string? tip = null, IReadOnlyList<PlanEscalation>? escalations = null, PlanDocument? onInto = null)
     {
         met ??= _ => false;
+        document = HumanSteps.Ticked(document, state, onInto);
         var declined = state.Declined is not null;
-        var finished = IsFinished(document, state);
+        var landed = HumanSteps.HasLanded(document, state);
+        var left = landed && !declined ? HumanSteps.Unticked(document, state) : [];
+        var finished = landed && left.Count == 0;
         var ready = state.Approved
             ? PlanSchedule.Ready(state, document, met).Select(s => s.Letter).ToHashSet()
             : [];
@@ -221,6 +232,7 @@ public sealed record PlanView
             Letter = step.Letter,
             Text = step.Text,
             Human = step.Human,
+            YourTurn = HumanSteps.Refusal(document, state, step.Letter, met) is null,
             Spends = step.Spends,
             Gate = step.Gate,
             Planning = step.Planning,
@@ -244,15 +256,17 @@ public sealed record PlanView
         return new PlanView
         {
             Address = document.Address,
-            Title = title,
-            Runs = state.Approved && !declined && !finished,
+            Title = WithoutAddress(title, document.Address),
+            Runs = state.Approved && !declined && !landed,
+            Landed = landed,
             Finished = finished,
+            LeftToYou = [.. left.Select(step => step.Letter)],
             Declined = declined,
             Steps = steps,
-            Landing = declined || finished ? null : LandingOf(document, state, tip),
-            Checks = declined || finished ? null : PlanChecksView.Of(state),
-            Change = !declined && !finished && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
-            FailedChecks = declined || finished
+            Landing = declined || landed ? null : LandingOf(document, state, tip),
+            Checks = declined || landed ? null : PlanChecksView.Of(state),
+            Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
+            FailedChecks = declined || landed
                 ? []
                 : [.. Enum.GetValues<BranchFailure>()
                     .Where(of => state.FailureOf(of) is not null)
@@ -265,8 +279,9 @@ public sealed record PlanView
 
     /// <summary>
     /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be
-    /// refused for. <paramref name="plans"/> is every plan of the checkout. A budget is not asked of the document, since one may be
-    /// given at the approval or worked out. <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
+    /// refused for. <paramref name="plans"/> is every plan of the repository, an approved one that has not ended as its
+    /// branch has it. A budget is not asked of the document, since one may be given at the approval or worked out.
+    /// <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
     /// <paramref name="approved"/> is the approved plans, beside whose steps its own may run.
     /// </summary>
     public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null)
@@ -350,5 +365,22 @@ public sealed record PlanView
         }
 
         return "";
+    }
+
+    /// <summary>
+    /// <paramref name="title"/> without <paramref name="plan"/>'s own address where it opens with that and then a colon or
+    /// a dash, since the page writes the address before the title. Another plan's address stays.
+    /// </summary>
+    private static string WithoutAddress(string title, Address plan)
+    {
+        var address = plan.ToString();
+        if (!title.StartsWith(address, StringComparison.Ordinal))
+        {
+            return title;
+        }
+
+        var rest = title[address.Length..].TrimStart();
+        var separator = rest.StartsWith(':') ? 1 : rest.TakeWhile(c => char.GetUnicodeCategory(c) == UnicodeCategory.DashPunctuation).Count();
+        return separator > 0 ? rest[separator..].TrimStart() : title;
     }
 }

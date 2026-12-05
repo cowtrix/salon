@@ -66,6 +66,33 @@ public sealed class ConversationHostRunTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_turn_ended_at_the_providers_limit_keeps_what_it_was_told_and_no_turn_follows_before_the_reset(bool resetKnown)
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 3, 10, 2, 0, 0, TimeSpan.Zero));
+        DateTimeOffset? resets = resetKnown ? clock.GetUtcNow().AddHours(3) : null;
+        var provider = Fake(new FakeReply { When = "", Limit = new FakeLimit { ResetsAt = resets } });
+        var host = new ConversationHost(provider, clock);
+        host.Say(Settings, ConversationState.Human, "Hello.");
+
+        Assert.True(await host.RunTurnAsync(Settings));
+        var logged = Log().Count;
+
+        Assert.False(await host.RunTurnAsync(Settings, refusal: () => "not to be recorded"));
+        Assert.Equal(logged, Log().Count);
+        Assert.Single(provider.Turns);
+        Assert.Equal(["Hello."], State().Pending.Select(l => l.Text));
+        Assert.Equal(0, State().FailedUpTo);
+        Assert.True(State().HeldAtLimit(clock.GetUtcNow()));
+
+        // Where the provider named no time, the person saying something ends the wait.
+        host.Say(Settings, ConversationState.Human, "Still there?");
+        Assert.Equal(resetKnown, State().HeldAtLimit(clock.GetUtcNow()));
+        Assert.False(State().HeldAtLimit(resets ?? clock.GetUtcNow() + ConversationState.UnknownLimitPause));
+    }
+
     [Fact]
     public async Task Say_then_a_turn_writes_what_was_said_the_turn_started_the_agents_answer_and_the_turn_finished()
     {
