@@ -1,0 +1,16 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "step": "review",
+  "description": "average in src/stats.py raises ZeroDivisionError for an empty list. Make it give 0 there, and add a test.",
+  "files": "average/files",
+  "diff": "average/change.diff",
+  "uses": ["average/files", "average/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [
+    { "name": "build" },
+    { "name": "test", "output": "..                                                                       [100%]\n2 passed in 0.02s" }
+  ],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n2 passed" },
+  "fault": "sound"
+}

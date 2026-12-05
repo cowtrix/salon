@@ -116,14 +116,79 @@ public sealed class EvalCommandTests : IDisposable
         Assert.Null(Baseline.Read(_root));
     }
 
+    // The fake passes every change, so the fault of this case is passed.
+    private void ReviewCaseToo()
+    {
+        Write("cases/change.diff", "+a line\n");
+        Write("cases/flawed.case.json", """
+            { "kind": "review", "tokens": 100, "step": "review", "description": "Add a line.", "diff": "change.diff", "uses": ["change.diff"], "fault": "wrong logic", "faulty": ["a.py"] }
+            """);
+    }
+
+    private static string[] Review(params string[] more) => ["review", "--provider", "fake", "--model", "model", .. more];
+
     [Fact]
-    public async Task Both_commands_are_refused_inside_a_tasks_step()
+    public async Task Review_runs_the_review_cases_alone_counts_the_misses_and_can_be_resumed_and_pinned()
+    {
+        ReviewCaseToo();
+
+        Assert.Equal(Program.Ok, await Eval(Review("--budget", "1000")));
+
+        Assert.All(new RunResults(_root, Run).Read(), result => Assert.Equal("flawed", result.Case));
+        var said = _out.ToString();
+        Assert.Contains("1 case(s), 3 repeat(s)", said);
+        Assert.Contains("faults passed: 3 of 3", said);
+        Assert.Contains("sound changes failed: 0 of 0", said);
+        Assert.Contains("failures that name no faulty file: 0 of 0", said);
+        Assert.Contains("blocked reviews: 0 of 3", said);
+        Assert.Contains("wrong logic: 3 of 3 passed", said);
+        Assert.Contains("miss: flawed #1 (wrong logic), a fault passed. Findings:", said);
+
+        _out.GetStringBuilder().Clear();
+        Assert.Equal(Program.Ok, await Eval(Review("--budget", "1000", "--resume", Run)));
+        Assert.Contains("0 repeat(s) to run", _out.ToString());
+        Assert.Contains("faults passed: 3 of 3", _out.ToString());
+
+        Assert.Equal(Program.Ok, await Eval("pin", Run));
+        Assert.Equal(3, Baseline.Read(_root)!.Results.Count);
+    }
+
+    [Fact]
+    public async Task Probes_given_no_names_leave_the_review_cases_to_review()
+    {
+        ReviewCaseToo();
+
+        Assert.Equal(Program.Ok, await Eval(Probe("--budget", "1000")));
+
+        Assert.All(new RunResults(_root, Run).Read(), result => Assert.Equal("example", result.Case));
+    }
+
+    [Theory]
+    [InlineData()]
+    [InlineData("--budget", "0")]
+    [InlineData("--budget", "10", "--repeats", "0")]
+    [InlineData("--budget", "10", "example")]
+    [InlineData("--budget", "10", "--resume", "no-such-run")]
+    public async Task A_review_that_is_not_asked_for_properly_is_refused_before_anything_is_spent(params string[] more)
+    {
+        ReviewCaseToo();
+
+        Assert.NotEqual(Program.Ok, await Eval(Review(more)));
+
+        Assert.NotEqual("", _error.ToString());
+        Assert.Equal(0, _providers);
+        Assert.False(Wrote);
+    }
+
+    [Fact]
+    public async Task Every_command_is_refused_inside_a_tasks_step()
     {
         await Eval(Probe("--budget", "1000"));
         var providers = _providers;
         _environment[StepMark.Variable] = StepMark.Value;
 
         Assert.Equal(Program.SetupFailed, await Eval(Probe("--budget", "1000")));
+        Assert.Equal(Program.SetupFailed, await Eval(Review("--budget", "1000")));
         Assert.Equal(Program.SetupFailed, await Eval("pin", Run));
 
         Assert.Contains(StepMark.Variable, _error.ToString());

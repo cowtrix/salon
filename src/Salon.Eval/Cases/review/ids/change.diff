@@ -1,0 +1,24 @@
+diff --git a/src/ids.py b/src/ids.py
+--- a/src/ids.py
++++ b/src/ids.py
+@@ -1,2 +1,4 @@
+-def format_id(number):
+-    return f"{number:03d}"
++def format_id(number, prefix=None):
++    if prefix:
++        return f"{prefix}-{number:03d}"
++    return str(number)
+diff --git a/tests/test_ids.py b/tests/test_ids.py
+--- a/tests/test_ids.py
++++ b/tests/test_ids.py
+@@ -1,5 +1,9 @@
+ from src.ids import format_id
+
+
+ def test_a_number_is_formatted():
+-    assert format_id(7) == "007"
++    assert format_id(7).endswith("7")
++
++
++def test_a_prefix_goes_before_the_number():
++    assert format_id(7, "A") == "A-007"

@@ -1,0 +1,19 @@
+diff --git a/src/stats.py b/src/stats.py
+--- a/src/stats.py
++++ b/src/stats.py
+@@ -1,2 +1,4 @@
+ def average(values):
++    if not values:
++        return 0
+     return sum(values) / len(values)
+diff --git a/tests/test_stats.py b/tests/test_stats.py
+--- a/tests/test_stats.py
++++ b/tests/test_stats.py
+@@ -3,3 +3,7 @@
+
+ def test_average_of_two():
+     assert average([2, 4]) == 3
++
++
++def test_average_of_nothing_is_zero():
++    assert average([]) == 0

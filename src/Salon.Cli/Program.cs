@@ -47,6 +47,7 @@ public static class Program
         salon friction
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+        salon eval review [<case>...], with the options of probes
         salon eval pin <run>
         salon plan check
         salon plan address <file>
@@ -91,7 +92,9 @@ public static class Program
         friction lists what got in the way of this repository's tasks, newest first, as their logs on this machine show it.
         eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what
         --budget says, saves each result in evals/results and compares them with the pinned baseline. --repeats is 3 unless told
-        otherwise. eval pin pins a saved run as the baseline. Both are the person's, and refuse to run inside a task's step.
+        otherwise. Given no names it leaves out the cases that calibrate the reviewer: eval review runs those in the same way
+        and counts where the reviewer missed. eval pin pins a saved run as the baseline. All are the person's, and refuse to
+        run inside a task's step.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for, and the budget worked out from the steps of each that is not approved.
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.

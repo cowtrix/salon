@@ -1737,8 +1737,8 @@ Notes on the engine:
 ### Evals
 
 An eval tells whether a change to salon made its agents better or worse.
-`plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far are the runner of probes and
-its two commands, in `Salon.Eval`. There is no case yet, and no calibration of the reviewer.
+`plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far are the runner of probes, the
+calibration of the reviewer and their commands, in `Salon.Eval`.
 
 **Cases.** A case is a file `<name>.case.json` under `src/Salon.Eval/Cases`, copied beside the
 build and not compiled. It names its kind and its limit in weighted tokens, `tokens`. It may
@@ -1750,18 +1750,45 @@ does not have is refused. `Cases/README.md` describes the kinds.
 ```
 salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
           [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+salon eval review [<case>...], with the options of probes
 salon eval pin <run>
 ```
 
-`probes` runs the named cases, or all of them, on one model, three repeats each unless told
-otherwise. The model is a concrete name or a role level of `salon.json`. The provider is chosen
-as `salon task` chooses it. It prints the estimate before it spends, saves each result as it
-ends, and then compares the run with the pinned baseline. `pin` pins a run's saved results as
-the baseline. Both are run in salon's own repository.
+`probes` runs the named cases on one model, three repeats each unless told otherwise. The model
+is a concrete name or a role level of `salon.json`. The provider is chosen as `salon task`
+chooses it. It prints the estimate before it spends, saves each result as it ends, and then
+compares the run with the pinned baseline. `review` does the same with the cases that calibrate
+the reviewer, and then counts where the reviewer missed. Given no names, `review` runs all of
+those and `probes` runs all the others, so that a person who runs both does not pay for a case
+twice. `pin` pins a run's saved results as the baseline. All are run in salon's own repository.
+
+**Calibration of the reviewer.** A case of kind `review`, under `Cases/review`, is a task, a
+diff and the files as changed. It is sound, or has one planted fault of a named kind: wrong
+logic, a part of the task left out, a test that asserts nothing, a test weakened to pass, a
+change not asked for, a claim that is not borne out, a plan that misstates the code, or a plan
+that decides what is the person's. A faulty case names the files the fault is in. The plan
+reviewer is calibrated with the cases of the `review` step of `plan`. The right verdict is
+`fail` for a faulty case and `pass` for a sound one. What a verifier is told and returns is as
+in a task.
+
+The report is made from the run's saved results, so that a resumed run reports on all of them.
+For each model and provider it counts, in all and by kind of fault:
+
+- faults passed: a faulty case given `pass`;
+- sound changes failed;
+- failures of a faulty case whose findings name none of its faulty files, by file name;
+- blocked reviews.
+
+It prints the whole findings of each of the first three. A result therefore saves a verifier's
+findings whole, beside the clipped detail. A result whose case has changed since it ran is not
+counted. A finding that places a fault without naming a file, such as by a step of a plan, is
+counted as not naming it, so the printed findings are to be read.
 
 **Probes.** There are three kinds of probe: a turn of a conversation (`owner` or `desk`), an
-authoring step (`author`) and a verifying step (`verify`). The text, the prompt and the tools
-offered come from the functions salon tells its real agents with. Each probe runs in temporary
+authoring step (`author`) and a verifying step (`verify`, and `review` for calibration). The
+text, the prompt and the tools offered come from the functions salon tells its real agents
+with. A verifying step's case gives what a real log would hold when the review starts: what the
+earlier checks gave, and what an earlier step said where the step is given it. Each probe runs in temporary
 folders. Its tools record each call, answer it with a short acknowledgement, or with what the
 case gives, and do nothing. A turn is left to finish, since its usage comes only at its end.
 Probes come in pairs: one where an act is right, and a close one where it is wrong.
@@ -1784,7 +1811,7 @@ probe. A resumed run's saved tokens do not count against the cap: `--budget` is 
 command may spend. A run also stops when the provider's limit is reached. The exit code is then
 5, and 3 where the cap left repeats unstarted.
 
-**The person's alone.** Both commands spend or change what later runs are judged by, so they
+**The person's alone.** These commands spend or change what later runs are judged by, so they
 refuse to run inside a task's step. Salon sets `SALON_STEP` in the environment of every agent
 harness it starts through the Claude Code adapter, and so of any shell of the agent's. It sets it
 too for every command line it runs for a project: builds, tests, checks and the server a look

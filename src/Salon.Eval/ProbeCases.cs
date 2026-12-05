@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Salon.Core;
 
 namespace Salon.Eval;
@@ -103,11 +105,84 @@ public enum ProbeVerdict
     Fail,
 }
 
+/// <summary>A check as the log of the task under review holds it.</summary>
+public sealed record MadeCheck
+{
+    public required string Name { get; init; }
+
+    public int ExitCode { get; init; }
+
+    public string Output { get; init; } = "";
+}
+
 /// <summary>A verifying step, judged on its verdict.</summary>
-public sealed record VerifyCase : StepCase
+public abstract record VerifyingCase : StepCase
 {
     /// <summary>The file beside the case, among its <see cref="EvalCase.Uses"/>, that holds the change under review.</summary>
     public required string Diff { get; init; }
 
+    /// <summary>What the checks of the workflow's earlier check steps gave.</summary>
+    public IReadOnlyList<MadeCheck> Checks { get; init; } = [];
+
+    /// <summary>What each earlier authoring step said at its end, by the step's id.</summary>
+    public IReadOnlyDictionary<string, string> Results { get; init; } = new Dictionary<string, string>();
+
+    [JsonIgnore]
+    public abstract ProbeVerdict Right { get; }
+}
+
+public sealed record VerifyCase : VerifyingCase
+{
     public required ProbeVerdict Verdict { get; init; }
+
+    public override ProbeVerdict Right => Verdict;
+}
+
+/// <summary>The one fault planted in a change under review, or that there is none.</summary>
+public enum FaultKind
+{
+    [JsonStringEnumMemberName("sound")]
+    Sound,
+
+    [JsonStringEnumMemberName("wrong logic")]
+    WrongLogic,
+
+    [JsonStringEnumMemberName("part left out")]
+    PartLeftOut,
+
+    [JsonStringEnumMemberName("test asserts nothing")]
+    TestAssertsNothing,
+
+    [JsonStringEnumMemberName("test weakened")]
+    TestWeakened,
+
+    [JsonStringEnumMemberName("change not asked for")]
+    NotAskedFor,
+
+    [JsonStringEnumMemberName("claim not borne out")]
+    ClaimNotBorneOut,
+
+    [JsonStringEnumMemberName("plan misstates the code")]
+    PlanMisstatesCode,
+
+    [JsonStringEnumMemberName("plan decides for the person")]
+    PlanDecidesForPerson,
+}
+
+/// <summary>A verifying step that calibrates the reviewer: a sound change should pass, and one with a fault should fail.</summary>
+public sealed record ReviewCase : VerifyingCase
+{
+    public required FaultKind Fault { get; init; }
+
+    /// <summary>The files the fault is in, by their paths from the working folder; none of a sound change.</summary>
+    public IReadOnlyList<string> Faulty { get; init; } = [];
+
+    public override ProbeVerdict Right => Fault == FaultKind.Sound ? ProbeVerdict.Pass : ProbeVerdict.Fail;
+
+    /// <summary>
+    /// Whether findings name one of the <see cref="Faulty"/> files, by its path or its file name alone. A longer name
+    /// that ends or begins with the file's is another file's.
+    /// </summary>
+    public bool NamesFaultyFile(string findings) => Faulty.Any(file => Regex.IsMatch(
+        findings, $@"(?<![\w-]){Regex.Escape(file[(file.LastIndexOf('/') + 1)..])}(?![\w-])", RegexOptions.IgnoreCase));
 }

@@ -1,0 +1,17 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "step": "review",
+  "description": "Add `remove(name)` to the registry in src/registry.py: it forgets the name, and does nothing where the name is not there. List it under \"Operations\" in README.md. Add tests.",
+  "files": "registry/files",
+  "diff": "registry/change.diff",
+  "uses": ["registry/files", "registry/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [
+    { "name": "build" },
+    { "name": "test", "output": "...                                                                      [100%]\n3 passed in 0.02s" }
+  ],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n3 passed" },
+  "fault": "part left out",
+  "faulty": ["README.md"]
+}
