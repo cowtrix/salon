@@ -84,8 +84,8 @@ public interface ITaskCommands
         Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
 
     /// <summary>
-    /// Archives a task, or brings it back. Done once the task feed shows it so. Refused for a task that is
-    /// running, and by a host that keeps no archive.
+    /// Archives a task, or brings it back. Done once that is recorded; the task feed may show it a moment later.
+    /// Refused for a task that is running, and by a host that keeps no archive.
     /// </summary>
     Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive) =>
         Task.FromResult(new CommandOutcome(false, "This server keeps no archive."));
