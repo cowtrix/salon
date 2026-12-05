@@ -7,7 +7,7 @@ of breaking for a user, not just restate the facts of the project via a test fra
 some research into good questions to ask for a test to determine if it is actually needed, then
 apply that research to the project."
 
-Territory: src/**, tests/**, AGENTS.md
+Territory: src/**, tests/**, AGENTS.md, docs/salon/plans/test_tiers_plan.md
 
 ## What is there already
 
@@ -34,8 +34,13 @@ Read on 2026-12-05. Nothing was built or run.
 - **Starting git.** `new TestRepo(` occurs 310 times in 45 files under `tests/`.
   `TestTierTests` (`tests/Salon.Core.Tests`) finds process starters by text, among them
   `new Driver(` and `new TaskArchive(`. `SimulatedTestRepoDrivers` makes a driver through an
-  extension that the scan does not take for a starter. `test_tiers_plan.md`, section D, began moving
-  tests and is unfinished.
+  extension that the scan does not take for a starter.
+- **The earlier plan for tiers.** `docs/salon/plans/test_tiers_plan.md`, which `AGENTS.md` points to
+  for how the tiers work, has five unticked steps in section D: D1 and D2 move engine and host tests
+  off git, D3 lists in that plan each class that stays in `process` with its reason, D4 sets the
+  process tier's ceiling of threads by measuring, and D5 has the scan stop letting `TestRepo` through
+  by name, so that only the contract suite and the end-to-end tests use real git. A search found no
+  `xunit.runner.json` in the repository.
 - **The slow tier.** `InstalledSalon` is an `IClassFixture` of both `InstallTests` and
   `InstallSourceInstalledTests`, so it installs twice. In `InstallTests`,
   `A_commit_that_does_not_build_changes_nothing` builds a commit that fails to compile,
@@ -179,6 +184,12 @@ the code, is a finding, as the project's own rule on tests, where it has one, sa
   `…GitTests` classes such as `HardeningGitTests`.
 - **"Says why" is held by a scan:** a comment directly above the `process` mark of a class or test
   that uses `TestRepo`, outside the contract's git fixture.
+- **Section D of `test_tiers_plan.md` is brought into line, by SAL-PL-21m,** since SAL-PL-21j,
+  SAL-PL-21k and SAL-PL-21m do the work of D1 to D3 and D5. Reasons are kept in comments beside the
+  tests and not in a list, which would go stale. D5's refusal of `TestRepo` gives way to the comment
+  rule, since tests that need what the simulation lacks stay on git. D4 is left open: it is a
+  measurement, best taken after the move. No box there is ticked by this plan's tasks, since that
+  plan ticks a step only once a reader who did not build it has checked it.
 - **`SkinSeamTests` is strengthened and `AGENTS.md` keeps its words:** only `Pages/PlanePage.razor`
   may name `Salon.UI.Plane`. The word list stays.
 - **A timing test is kept only where time is the behaviour** (a hang, a stop, a wait that must not
@@ -219,7 +230,7 @@ the code, is a finding, as the project's own rule on tests, where it has one, sa
 
 - [ ] [[j]] {after h; large} **Make the simulation ready.** For each `process` class under `tests/Salon.Engine.Tests` and `tests/Salon.Host.Tests` that uses `TestRepo`, the step's last message says whether each test can run on `SimulatedTestRepo`, and where not, which of lines, bytes, links, hooks, git's diff, a started `salon`, a real command or a real clock holds it back; it also says whether `DeskRoom`, `DeskFeed` and `Catalogue` can be built with no git, and how `TestTierTests` judges them. Missing helpers are added to `SimulatedTestRepo`, with an extension for `TaskArchive` that the scan does not take for a starter, as `SimulatedTestRepoDrivers` is for `Driver`. Where the simulation answers differently from git on something the contract promises, the contract suite gains the case and `src/Salon.SourceControl.Simulated` is mended; no merge by lines is added. About a dozen driver tests that run a task end to end on git (reaching the gate, a failing check, a merge, a conflict, a rejection, a resume) are named and gathered in one `process` class that says it is the set.
 - [ ] [[k]] {after j; large} **Move engine tests off git.** Every test of `tests/Salon.Engine.Tests` that SAL-PL-21j's classes of reason do not hold back, and that is not in the named end-to-end set, an adapter test or a test of salon being tricked through git, runs on `SimulatedTestRepo` in the first tier with the same assertions; the largest files, such as `DeskRoomTests`, `CatalogueTests`, `ToolQueueTests`, `CannotDoTests` and `SummaryAndCliTests`, are among those read. Each test or class that still uses `TestRepo` has a comment above its `process` mark saying why. The step reports as "How a deletion is checked" says, with the first tier's time before and after.
-- [ ] [[m]] {after k, e} **Move host tests and hold the rule.** Tests of `tests/Salon.Host.Tests` that need git only as a fixture, such as feed tests in `DeskTests` whose subject is a conversation log, move to the simulation and the first tier where the host can be given it; where the host cannot, the step says so and leaves them with a reason. Tests that start nothing lose a class's `process` mark. `HostTests` shares one repository, tasks and server among tests that write nothing. `TestTierTests` gains a test that fails where a class or test using `TestRepo`, outside `tests/Salon.Core.Tests/SourceControl`, has no comment above its `process` mark, with a made-up source showing it can fail. The step reports as "How a deletion is checked" says.
+- [ ] [[m]] {after k, e} **Move host tests and hold the rule.** Tests of `tests/Salon.Host.Tests` that need git only as a fixture, such as feed tests in `DeskTests` whose subject is a conversation log, move to the simulation and the first tier where the host can be given it; where the host cannot, the step says so and leaves them with a reason. Tests that start nothing lose a class's `process` mark. `HostTests` shares one repository, tasks and server among tests that write nothing. `TestTierTests` gains a test that fails where a class or test using `TestRepo`, outside `tests/Salon.Core.Tests/SourceControl`, has no comment above its `process` mark, with a made-up source showing it can fail. The step also updates `docs/salon/plans/test_tiers_plan.md` to match the code: the part "Tiers" states the rule on the comment above a `process` mark; D1 and D2 gain a note of what SAL-PL-21k and SAL-PL-21m moved and what stayed; D3 is rewritten to say that the reason for each class that stays is that comment, held by `TestTierTests`; D5 is rewritten to say that the scan requires the comment and does not refuse `TestRepo`; D4 stays as it is; and the status lines at the top and under section D say what is now so, with no box ticked. The step reports as "How a deletion is checked" says.
 
 ### Cutting the page's tests
 
