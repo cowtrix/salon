@@ -415,7 +415,7 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_plans_scene_has_a_line_in_from_the_Desk_at_its_left_to_each_step_that_comes_after_none_and_a_line_out_from_each_gate_to_the_Desk_again()
+    public async Task A_plans_scene_has_a_line_in_from_the_Desk_above_it_to_each_step_that_comes_after_none_and_a_line_out_from_each_gate_to_the_Desk_again()
     {
         var cut = await Drawn("plans");
         var plan = Plan();
@@ -438,7 +438,8 @@ public class PlaneScenePageTests : PlaneContext
 
         var holder = layout.FlowIn!.Mark;
         Assert.Equal(desk, layout.FlowIn.Of);
-        Assert.True(holder.X + holder.R < box.X);
+        Assert.True(holder.Y + holder.R < box.Y);
+        Assert.True(Number(cut.Find("text.bound-name").GetAttribute("y")) < holder.Y - holder.R);
         foreach (var (letter, line) in new[] { "a", "b" }.Zip(cut.FindAll("path.spoke.out")))
         {
             var (from, to) = Ends(line);
@@ -447,19 +448,19 @@ public class PlaneScenePageTests : PlaneContext
             Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", line.GetAttribute("d")!);
         }
 
-        // A step stands right of the first gate in its row, so its Desk stands beneath it; nothing stands right of the last.
+        // A step stands beneath the first gate, so its Desk stands beside it; nothing stands beneath the last.
         var backs = cut.FindAll("path.spoke.back").Select(Ends).ToList();
-        var (beneath, beyond) = (layout.FlowOut(Step(plan, "e").Id)!, layout.FlowOut(Step(plan, "h").Id)!);
-        Assert.Contains(layout.Marks, m => m.X > At("e").X && Math.Abs(m.Y - At("e").Y) < 2 * m.R);
-        Assert.Equal((desk, desk), (beneath.Of, beyond.Of));
-        Assert.Equal(3, new[] { layout.FlowIn.Key, beneath.Key, beyond.Key }.Distinct().Count());
-        Assert.Equal(At("e").X, beneath.Mark.X);
+        var (beside, beneath) = (layout.FlowOut(Step(plan, "e").Id)!, layout.FlowOut(Step(plan, "h").Id)!);
+        Assert.Contains(layout.Marks, m => m.Y > At("e").Y && Math.Abs(m.X - At("e").X) < m.R);
+        Assert.Equal((desk, desk), (beside.Of, beneath.Of));
+        Assert.Equal(3, new[] { layout.FlowIn.Key, beside.Key, beneath.Key }.Distinct().Count());
+        Assert.Equal(At("e").Y, beside.Mark.Y);
+        Assert.True(beside.Mark.X - beside.Mark.R > box.X + box.Width);
         Assert.True(beneath.Mark.Y - beneath.Mark.R > box.Y + box.Height);
-        Assert.True(beyond.Mark.X - beyond.Mark.R > box.X + box.Width);
-        Assert.Equal(((At("e").X, At("e").Y + At("e").R), (At("e").X, beneath.Mark.Y - beneath.Mark.R - 3)), backs[0]);
+        Assert.Equal(((At("e").X + At("e").R, At("e").Y), (beside.Mark.X - beside.Mark.R - 3, At("e").Y)), backs[0]);
         Assert.Equal(At("h").R, Far(backs[1].From, At("h")), 0.1);
-        Assert.Equal(beyond.Mark.R + 3, Far(backs[1].To, beyond.Mark), 0.1);
-        Assert.All(new[] { layout.FlowIn, beneath, beyond }, proxy => Assert.Contains(PlaneContext.At(proxy.Mark), Proxies(cut)[proxy.Key].GetAttribute("style")));
+        Assert.Equal(beneath.Mark.R + 3, Far(backs[1].To, beneath.Mark), 0.1);
+        Assert.All(new[] { layout.FlowIn, beside, beneath }, proxy => Assert.Contains(PlaneContext.At(proxy.Mark), Proxies(cut)[proxy.Key].GetAttribute("style")));
     }
 
     [Fact]

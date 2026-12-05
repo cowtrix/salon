@@ -68,9 +68,6 @@ public sealed class PlaneLayout
     private const double FinishedPitch = (2 * FinishedRadius) + 20;
     private const double FinishedArcStep = 80;
     private const double PartPitch = (2 * PartRadius) + 70;
-    private const double ColumnPitch = (2 * TaskRadius) + 150;
-    private const double RowPitch = (2 * TaskRadius) + 110;
-    private const double WidestBand = 2200;
     private const double SmallestBound = 300;
 
     /// <summary>The room a scene keeps between its outermost marks and its bound, for the words under them.</summary>
@@ -128,6 +125,9 @@ public sealed class PlaneLayout
 
     /// <summary>The proxy of what holds a plan that the flow from one of its gates runs to.</summary>
     public Proxy? FlowOut(string gate) => _flowOut.GetValueOrDefault(gate);
+
+    /// <summary>The baseline of a scene's name: over its bound, and over the proxy that stands above the bound.</summary>
+    public double NameLine => Bound is not { Box: var box } ? 0 : Math.Min(box.Y, FlowIn is { Mark: var above } ? above.Y - above.R : box.Y) - 30;
 
     /// <summary>The proxy that stands for a thing outside the scene; null at the top and for a thing in the scene.</summary>
     public Proxy? ProxyFor(WorldView world, string id) =>
@@ -349,59 +349,31 @@ public sealed class PlaneLayout
         return radius + r;
     }
 
-    /// <summary>
-    /// A plan's steps in columns by what they come after, a step with nothing before it in the first, and a gate
-    /// last in its column. More columns than fit a band go on in a band beneath, as lines of text do.
-    /// </summary>
+    /// <summary>A plan's steps as a tree from the top down, as <see cref="PlaneTree"/> places them.</summary>
     private static Bound PlanScene(WorldView world, WorldNode plan, List<WorldNode> inside, Dictionary<string, Mark> marks)
     {
         var steps = inside.Where(n => n.Kind == NodeKind.PlanStep).ToList();
         var ids = steps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var before = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && ids.Contains(l.From) && ids.Contains(l.To)).ToLookup(l => l.To, l => l.From);
-        var depth = steps.ToDictionary(s => s.Id, _ => 0, StringComparer.Ordinal);
-
-        // As many passes as there are steps: a circle, which a plan may not have, then ends too.
-        for (var pass = 1; pass < steps.Count; pass++)
+        var gates = steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var (places, rows, spread) = PlaneTree.Of([.. steps.Select(s => s.Id)], before, gates);
+        var high = Math.Max(1, rows) * PlaneTree.RowPitch / 2;
+        foreach (var (id, place) in places)
         {
-            foreach (var step in steps)
-            {
-                depth[step.Id] = Math.Min(steps.Count - 1, before[step.Id].Select(b => depth[b] + 1).DefaultIfEmpty(0).Max());
-            }
-        }
-
-        var columns = steps.GroupBy(s => depth[s.Id]).OrderBy(g => g.Key)
-            .Select(g => g.OrderBy(s => s.Marks.Contains("gate")).ToList()).ToList();
-        var tallest = columns.Count == 0 ? 1 : columns.Max(c => c.Count);
-        var across = columns.Count;
-        if (columns.Count * ColumnPitch > WidestBand)
-        {
-            across = Enumerable.Range(1, columns.Count)
-                .First(k => k * ColumnPitch >= Math.Ceiling((double)columns.Count / k) * tallest * RowPitch || k == columns.Count);
-        }
-
-        var bands = Math.Max(1, (int)Math.Ceiling((double)columns.Count / Math.Max(1, across)));
-        var bandHeight = tallest * RowPitch;
-        for (var c = 0; c < columns.Count; c++)
-        {
-            var x = ((c % across) - ((Math.Min(across, columns.Count) - 1) / 2d)) * ColumnPitch;
-            var top = ((c / across) - ((bands - 1) / 2d)) * bandHeight;
-            for (var row = 0; row < columns[c].Count; row++)
-            {
-                var y = top + ((row - ((columns[c].Count - 1) / 2d)) * RowPitch);
-                marks[columns[c][row].Id] = new Mark(columns[c][row].Id, Math.Round(x, 2), Math.Round(y, 2), TaskRadius);
-            }
+            var y = (place.Row - ((rows - 1) / 2d)) * PlaneTree.RowPitch;
+            marks[id] = new Mark(id, place.X, Math.Round(y, 2), TaskRadius);
         }
 
         // Anything else a plan holds stands in a row beneath its steps.
         var rest = inside.Except(steps).ToList();
-        var low = (bands * bandHeight / 2) + PartRadius;
+        var low = high + PartRadius;
         for (var i = 0; i < rest.Count; i++)
         {
             marks[rest[i].Id] = new Mark(rest[i].Id, Math.Round((i - ((rest.Count - 1) / 2d)) * PartPitch, 2), Math.Round(low, 2), PartRadius);
         }
 
-        var halfWide = Math.Max(Math.Max(1, Math.Min(across, columns.Count)) * ColumnPitch / 2, (rest.Count * PartPitch / 2) + BoundPad);
-        var halfHigh = (bands * bandHeight / 2) + (rest.Count > 0 ? PartPitch : 0);
+        var halfWide = Math.Max((spread + PlaneTree.ColumnPitch) / 2, (rest.Count * PartPitch / 2) + BoundPad);
+        var halfHigh = high + (rest.Count > 0 ? PartPitch : 0);
         var half = Math.Max(halfWide, halfHigh) + CornerRoom;
         return new Bound(plan.Id, new Box(-half, -half, 2 * half, 2 * half), Square: true);
     }
@@ -469,10 +441,10 @@ public sealed class PlaneLayout
     }
 
     /// <summary>
-    /// The proxies of a scene. What holds it stands at the left where the scene has flow. For a plan's gate it stands
-    /// again at the right, and for a gate with a step to its right, beneath the gate. The outside end of each link
-    /// stands straight out from its end in the scene, turned aside, and then further out, until it is clear of
-    /// the others and of the scene's name over the bound.
+    /// The proxies of a scene. What holds it stands where the scene has flow: at the left of a task, above a plan.
+    /// For a plan's gates it stands again beneath, and for a gate whose line down would run through a mark, beside
+    /// the gate. The outside end of each link stands straight out from its end in the scene, turned aside, and then
+    /// further out, until it is clear of the others and of the scene's name over the bound.
     /// </summary>
     private void PlaceProxies(WorldView world, WorldNode within)
     {
@@ -482,9 +454,9 @@ public sealed class PlaneLayout
         if (flows && within.Parent is { } parent && Outside(world, within.Id, parent) is { } holder)
         {
             var away = (box.Width / 2) + ProxyGap + PartRadius;
-            FlowIn = new Proxy(holder, holder, new Mark(holder, box.CentreX - away, box.CentreY, PartRadius));
+            var (x, y) = within.Kind == NodeKind.Plan ? (box.CentreX, box.CentreY - away) : (box.CentreX - away, box.CentreY);
+            FlowIn = new Proxy(holder, holder, new Mark(holder, x, y, PartRadius));
             _proxies.Add(FlowIn);
-            var steps = within.Kind == NodeKind.Plan ? inside.Where(n => n.Kind == NodeKind.PlanStep).Select(n => Find(n.Id)).OfType<Mark>().ToList() : [];
             foreach (var gate in inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate")))
             {
                 if (Find(gate.Id) is not { } at)
@@ -492,18 +464,18 @@ public sealed class PlaneLayout
                     continue;
                 }
 
-                var beside = steps.Any(other => other.X > at.X && Math.Abs(other.Y - at.Y) < 2 * at.R);
-                var key = beside ? $"{holder}@out:{gate.Id}" : $"{holder}@out";
+                var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
+                var key = Clear(at, beneath) ? beneath.Id : $"{holder}@out:{gate.Id}";
                 if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
                 {
-                    var place = beside
-                        ? new Mark(key, at.X, box.Y + box.Height + ProxyGap + PartRadius, PartRadius)
-                        : new Mark(key, box.CentreX + away, box.CentreY, PartRadius);
+                    var right = new Mark(key, box.CentreX + away, at.Y, PartRadius);
+                    var left = right with { X = box.CentreX - away };
+                    var place = key == beneath.Id ? beneath : !Clear(at, right) && Clear(at, left) ? left : right;
 
-                    // Two gates of one column: the second's stands beside the first's, off the first's line.
+                    // Two gates of one row with a mark on each side: the second's stands under the first's.
                     while (_proxies.Any(p => Math.Abs(p.Mark.X - place.X) < ProxyPitch && Math.Abs(p.Mark.Y - place.Y) < ProxyPitch))
                     {
-                        place = place with { X = place.X + ProxyPitch };
+                        place = place with { Y = place.Y + ProxyPitch };
                     }
 
                     proxy = new Proxy(key, holder, place);
@@ -545,6 +517,18 @@ public sealed class PlaneLayout
                 }
             }
         }
+    }
+
+    /// <summary>Whether a straight line between two marks runs through no other mark of the scene.</summary>
+    internal bool Clear(Mark from, Mark to)
+    {
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var squared = Math.Max(1, (dx * dx) + (dy * dy));
+        return _marks.Values.Where(m => m.Id != from.Id && m.Id != to.Id).All(m =>
+        {
+            var along = Math.Clamp((((m.X - from.X) * dx) + ((m.Y - from.Y) * dy)) / squared, 0, 1);
+            return Math.Pow(from.X + (along * dx) - m.X, 2) + Math.Pow(from.Y + (along * dy) - m.Y, 2) >= m.R * m.R;
+        });
     }
 
     /// <summary>One repository, drawn about (0, 0).</summary>
