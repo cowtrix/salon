@@ -26,3 +26,12 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   is set; off by default), no query strings, no local, private or metadata addresses, caps on 
   size, time and count. A grant is an event and is named in the task summary. A verifier holds 
   none. `search` is planned, not built.
+
+## How the feed reads
+
+- **The look interval.** For each approved plan the feed asks the repository for its branch's
+  tip, whether the branch it lands into exists, and which commit is checked out. It keeps each
+  answer and asks again only after 5 seconds, or at once when the plan's log or a plan
+  document has changed. A quiet refresh therefore asks git nothing.
+- A branch that moves with no plan log or document changing, such as a landing, is seen up to
+  that interval later.
