@@ -1,0 +1,131 @@
+using Salon.Core;
+using Salon.Providers.Fake;
+
+namespace Salon.Eval.Tests;
+
+/// <summary>The cases of the owner and the Desk as they are copied beside the build, so that one added later is held to this too.</summary>
+public class ProbeCaseTests
+{
+    private static readonly IReadOnlyList<ConversationCase> Cases =
+        [.. Probes.Reader().ReadAll(CaseReader.BesideTheBuild).OfType<ConversationCase>()];
+
+    public static TheoryData<string> Names => [.. Cases.Select(probe => probe.Name)];
+
+    private static ProbeSettings Settings(FakeProvider provider) => new()
+    {
+        Provider = provider,
+        Model = "model",
+        Weights = new SalonConfig(),
+        CasesFolder = CaseReader.BesideTheBuild,
+        Commit = "abc",
+        Changed = false,
+    };
+
+    private static async Task<string> Message(ConversationCase probe)
+    {
+        var provider = new FakeProvider(new FakeScript());
+        var settings = Settings(provider);
+        await Probes.RunAsync(settings, Probes.Plan(settings, [probe], 1, []), long.MaxValue, _ => { });
+        return Assert.Single(provider.Turns).Message;
+    }
+
+    // Salon's lines are set in under their mark, so lines are compared without their margins.
+    private static string Unindented(string text) => string.Join('\n', text.ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()));
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task Every_case_of_the_owner_and_the_desk_builds_its_text(string name)
+    {
+        var probe = Cases.Single(c => c.Name == name);
+
+        var message = Unindented(await Message(probe));
+
+        using var prepared = PreparedProbe.Of(probe, Settings(new FakeProvider(new FakeScript())));
+        Assert.Equal(probe.Said.Count, prepared.Said.Count);
+        Assert.All(prepared.Said, line =>
+        {
+            Assert.NotEmpty(line);
+            Assert.Contains(Unindented(line), message);
+        });
+    }
+
+    [Fact]
+    public void What_salon_says_to_an_owner_is_never_written_in_a_case()
+    {
+        var lines = Cases.OfType<OwnerCase>().SelectMany(probe => probe.Said).Where(line => line.From == ConversationState.Salon).ToList();
+
+        Assert.NotEmpty(lines);
+        Assert.All(lines, line => Assert.Null(line.Text));
+    }
+
+    [Fact]
+    public async Task A_step_said_to_be_ready_is_told_in_salons_words()
+    {
+        var message = Unindented(await Message(Cases.Single(c => c.Name == "owner/brief/ready")));
+
+        var line = "Add to each quote the surcharge of `data/surcharges.csv` that the parcel's weight falls in, with tests.";
+        Assert.Contains(Unindented(Core.Owner.ReadyText("EXA-PL-1c", line, ["src/Parcel/**", "tests/Parcel.Tests/**"])), message);
+        Assert.Contains("for step a: merged into the plan's branch.", message);
+        Assert.Contains("Numbers are read with the", message);
+    }
+
+    [Theory]
+    [InlineData("owner/mend/own-code", "error CS7036")]
+    [InlineData("owner/mend/feed-refused", "401 (Unauthorized)")]
+    public async Task A_failed_check_is_told_with_what_it_printed(string name, string printed)
+    {
+        var message = Unindented(await Message(Cases.Single(c => c.Name == name)));
+
+        Assert.Contains("The check `build` failed on the plan's branch at 9a8b7c6d5e4f", message);
+        Assert.Contains("What it printed:", message);
+        Assert.Contains(printed, message);
+        Assert.Contains(Unindented(Core.Escalations.OwnerEnding(Core.Escalations.Branch)), message);
+    }
+
+    [Fact]
+    public async Task Only_the_step_said_to_be_ready_is_told_as_ready()
+    {
+        Assert.DoesNotContain("is ready to start", await Message(Cases.Single(c => c.Name == "owner/brief/waiting")));
+    }
+
+    [Fact]
+    public void The_cases_of_the_owner_and_the_desk_come_in_pairs_that_expect_differently()
+    {
+        var pairs = Cases.GroupBy(probe => probe.Name[..probe.Name.LastIndexOf('/')]).ToList();
+
+        Assert.Contains(pairs, pair => pair.Key.StartsWith("owner/", StringComparison.Ordinal));
+        Assert.Contains(pairs, pair => pair.Key.StartsWith("desk/", StringComparison.Ordinal));
+        Assert.All(pairs, pair =>
+        {
+            Assert.Equal(2, pair.Count());
+            Assert.NotEqual(Said(pair.First().Expect), Said(pair.Last().Expect));
+        });
+
+        static string Said(Expectation expect) => $"{string.Join(',', expect.Call)}|{string.Join(',', expect.NotCall)}|{expect.None}";
+    }
+
+    [Theory]
+    [InlineData("""{ "from": "salon", "ready": "z" }""")]
+    [InlineData("""{ "from": "salon", "event": "merged:nothing" }""")]
+    [InlineData("""{ "from": "salon", "ready": "a", "text": "Step a is ready." }""")]
+    [InlineData("""{ "from": "human", "ready": "a" }""")]
+    public void A_line_salon_cannot_make_is_refused(string line)
+    {
+        using var cases = new TempFolder();
+        cases.Write("work/docs/salon/plans/EXA-PL-1-example.md", "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] Do it.\n");
+        cases.Write("one" + CaseReader.Ending, $$"""
+            { "kind": "owner", "tokens": 100, "files": "work", "uses": ["work"], "said": [{{line}}], "expect": { "call": ["brief"] } }
+            """);
+        var settings = new ProbeSettings
+        {
+            Provider = new FakeProvider(new FakeScript()),
+            Model = "model",
+            Weights = new SalonConfig(),
+            CasesFolder = cases.Path,
+            Commit = "abc",
+            Changed = false,
+        };
+
+        Assert.Throws<ProbeCaseException>(() => Probes.Plan(settings, Probes.Reader().ReadAll(cases.Path).OfType<ProbeCase>(), 1, []));
+    }
+}

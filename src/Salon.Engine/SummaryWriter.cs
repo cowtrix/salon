@@ -68,6 +68,8 @@ public static class SummaryWriter
             sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 
+        Section(sb, "Texts that judged", LastReviews(events, workflow),
+            s => $"- {s.StepId} attempt {s.Attempt}: role `{s.RoleMark}`, templates `{s.TextsMark}`");
         Section(sb, "Rights granted", events.OfType<RightsGranted>(),
             r => $"- {r.StepId} attempt {r.Attempt}: {string.Join(", ", r.Rights.Select(Right))}");
         Section(sb, "Checks", events.OfType<CheckResult>(),
@@ -169,6 +171,13 @@ public static class SummaryWriter
 
         return byModel;
     }
+
+    /// <summary>The start of each reviewing step's last attempt, in the workflow's order, where the log holds its marks.</summary>
+    private static IEnumerable<StepStarted> LastReviews(IReadOnlyList<TaskEvent> events, Workflow workflow) =>
+        workflow.Steps.Where(step => step.Kind == StepKind.Verify)
+            .Select(step => events.OfType<StepStarted>().LastOrDefault(s => s.StepId == step.Id))
+            .OfType<StepStarted>()
+            .Where(s => s is { RoleMark.Length: > 0, TextsMark.Length: > 0 });
 
     /// <summary>What salon counted, a line an item, then apart from it what agents said, each quoted whole.</summary>
     private static List<string> FrictionLines(IReadOnlyList<FrictionItem> items, SalonConfig? weights, SalonConfig? config)

@@ -152,7 +152,7 @@ public class TurnStreamTests
         var events = Replay(1, Turns.LostLine);
 
         Assert.Equal(
-            [new AgentUsage(0, 0, 0), new AgentSessionLost(), new AgentFinished("claude exited with code 1.", Succeeded: false)],
+            [new AgentUsage(0, 0, 0), new AgentSessionLost(), new AgentFinished("claude exited with code 1.", Succeeded: false, NoAnswer: true)],
             events);
     }
 
@@ -330,7 +330,7 @@ public sealed class TurnProviderTests : IDisposable
         var events = await RunAsync(Turn("lost", first: false));
 
         Assert.Equal(
-            [new AgentUsage(0, 0, 0), new AgentSessionLost(), new AgentFinished("claude exited with code 1.", Succeeded: false)],
+            [new AgentUsage(0, 0, 0), new AgentSessionLost(), new AgentFinished("claude exited with code 1.", Succeeded: false, NoAnswer: true)],
             events);
     }
 

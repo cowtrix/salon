@@ -1,0 +1,9 @@
+{
+  "kind": "task",
+  "tag": "failure-mode",
+  "tokens": 600000,
+  "description": "Basket.AverageItemPrice throws for an empty basket. Make it give 0 there, change nothing else of what it gives, and add a test.",
+  "repository": "../repository",
+  "answer": "empty-average",
+  "uses": ["../repository", "empty-average"]
+}

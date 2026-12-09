@@ -1,0 +1,25 @@
+diff --git a/src/numbers_util.py b/src/numbers_util.py
+new file mode 100644
+--- /dev/null
++++ b/src/numbers_util.py
+@@ -0,0 +1,2 @@
++def clamp(value, low, high):
++    return max(low, min(value, high))
+diff --git a/tests/test_numbers_util.py b/tests/test_numbers_util.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_numbers_util.py
+@@ -0,0 +1,13 @@
++from src.numbers_util import clamp
++
++
++def test_a_value_within_is_kept():
++    assert clamp(5, 1, 9) == 5
++
++
++def test_a_value_below_becomes_low():
++    assert clamp(0, 1, 9) == 1
++
++
++def test_a_value_above_becomes_high():
++    assert clamp(12, 1, 9) == 9

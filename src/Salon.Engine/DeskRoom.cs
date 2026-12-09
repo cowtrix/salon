@@ -55,7 +55,7 @@ public sealed class DeskRoom
     }
 
     /// <summary>Where each workflow's agents may write, and its steps in a line. One that cannot be read is left out of both.</summary>
-    private static (Dictionary<string, IReadOnlyList<string>> Writes, Dictionary<string, string> Shapes) Known(string repositoryRoot, IReadOnlyList<string> workflows)
+    public static (Dictionary<string, IReadOnlyList<string>> Writes, Dictionary<string, string> Shapes) Known(string repositoryRoot, IReadOnlyList<string> workflows)
     {
         var writes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var shapes = new Dictionary<string, string>(StringComparer.Ordinal);

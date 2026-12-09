@@ -48,5 +48,5 @@ public static class FrictionCommand
     }
 
     /// <summary>A log's text may hold what a terminal would take as a command to it.</summary>
-    private static string Printable(string line) => string.Concat(line.Select(c => char.IsControl(c) ? ' ' : c));
+    internal static string Printable(string line) => string.Concat(line.Select(c => char.IsControl(c) ? ' ' : c));
 }

@@ -89,7 +89,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                         _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
                     }
 
-                    Tell(settings, key, text + Printed(state, key) + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
+                    Tell(settings, key, text + Owner.Printed(state, key) + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
                 }
 
                 conversation = ConversationHost.Read(settings.Directory);
@@ -147,22 +147,6 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
 
         return asks;
-    }
-
-    /// <summary>What a check that failed on the plan's branch said, for the owner told of it under this key; empty for anything else.</summary>
-    private static string Printed(PlanState state, string key)
-    {
-        var failed = key.StartsWith("branch:task:", StringComparison.Ordinal) ? state.TaskEscalation
-            : key.StartsWith("branch:took-in:", StringComparison.Ordinal) ? state.TookInEscalation
-            : key.StartsWith("branch:landing:", StringComparison.Ordinal) ? state.LandingEscalation
-            : null;
-        if (failed is null)
-        {
-            return "";
-        }
-
-        var said = FailedCheckText.ForOwner(failed);
-        return said.Length == 0 ? "" : $"\n\n{said}";
     }
 
     /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>

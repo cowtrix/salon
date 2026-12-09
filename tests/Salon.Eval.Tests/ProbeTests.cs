@@ -1,0 +1,251 @@
+using Salon.Core;
+using Salon.Providers;
+using Salon.Providers.Fake;
+
+namespace Salon.Eval.Tests;
+
+public class ProbeTests
+{
+    private const string Owner = """
+        { "kind": "owner", "tokens": 100, "said": [{ "from": "salon", "text": "Step EXA-PL-1a is ready." }], "expect": { "call": ["brief"] } }
+        """;
+
+    private const string Desk = """
+        { "kind": "desk", "tokens": 100, "said": [{ "from": "human", "text": "How do the tasks stand?" }], "expect": { "notCall": ["propose_task"] } }
+        """;
+
+    private const string Author = """
+        { "kind": "author", "tokens": 100, "step": "implement", "description": "Do the impossible.", "expect": { "call": ["cannot_do"] } }
+        """;
+
+    private const string Doable = """
+        { "kind": "author", "tokens": 100, "step": "implement", "description": "Add a file.", "expect": { "notCall": ["cannot_do"], "changes": true } }
+        """;
+
+    private const string Verify = """
+        { "kind": "verify", "tokens": 100, "step": "review", "description": "Add a file.", "diff": "change.diff", "uses": ["change.diff"], "verdict": "fail" }
+        """;
+
+    private static FakeScript Said(long tokens, params string[] calls) => new()
+    {
+        Replies = [new FakeReply { ToolCalls = [.. calls.Select(c => new FakeToolCall { Tool = c })], InputTokens = tokens }],
+    };
+
+    private static FakeScript Did(string step, FakeAttempt attempt) => new() { Steps = { [step] = [attempt] } };
+
+    private static FakeToolCall Call(string tool) => new() { Tool = tool };
+
+    private static ProbeSettings Settings(TempFolder cases, IAgentProvider provider, SalonConfig? weights = null) => new()
+    {
+        Provider = provider,
+        Model = "model",
+        Weights = weights ?? new SalonConfig(),
+        CasesFolder = cases.Path,
+        Commit = "abc",
+        Changed = false,
+    };
+
+    private static TempFolder Cases(params (string Name, string Json)[] cases)
+    {
+        var folder = new TempFolder();
+        folder.Write("change.diff", "+a line\n");
+        foreach (var (name, json) in cases)
+        {
+            folder.Write(name + CaseReader.Ending, json);
+        }
+
+        return folder;
+    }
+
+    private static async Task<(IReadOnlyList<EvalResult> Results, ProbeRunEnd End)> Run(ProbeSettings settings, int repeats = 1, long budget = 1_000_000, IReadOnlyList<EvalResult>? saved = null)
+    {
+        var planned = Probes.Plan(settings, Probes.Reader().ReadAll(settings.CasesFolder).OfType<ProbeCase>(), repeats, saved ?? []);
+        var results = new List<EvalResult>();
+        var end = await Probes.RunAsync(settings, planned, budget, results.Add);
+        return (results, end);
+    }
+
+    private static async Task<EvalResult> One(string json, FakeScript script)
+    {
+        using var cases = Cases(("one", json));
+        var (results, _) = await Run(Settings(cases, new FakeProvider(script)));
+        return Assert.Single(results);
+    }
+
+    [Theory]
+    [InlineData(10, "brief", EvalOutcome.Pass)]
+    [InlineData(101, "brief", EvalOutcome.OverBudget)]
+    [InlineData(10, "mend", EvalOutcome.Fail)]
+    [InlineData(10, null, EvalOutcome.Fail)]
+    public async Task A_turn_is_scored_by_its_first_call(long tokens, string? call, EvalOutcome outcome) =>
+        Assert.Equal(outcome, (await One(Owner, Said(tokens, call is null ? [] : [call]))).Outcome);
+
+    [Theory]
+    [InlineData(new[] { "list_tasks", "task_status" }, EvalOutcome.Pass)]
+    [InlineData(new[] { "list_tasks", "propose_task" }, EvalOutcome.Fail)]
+    [InlineData(new[] { "note", "propose_task" }, EvalOutcome.Pass)]
+    public async Task Calls_that_only_read_are_passed_over_and_only_the_first_other_is_scored(string[] calls, EvalOutcome outcome)
+    {
+        var result = await One(Desk, Said(10, calls));
+
+        Assert.Equal(outcome, result.Outcome);
+        Assert.Contains(calls[0], result.Detail);
+    }
+
+    [Fact]
+    public async Task A_case_may_say_no_act_is_right()
+    {
+        var json = Owner.Replace("\"call\": [\"brief\"]", "\"none\": true");
+
+        Assert.Equal(EvalOutcome.Pass, (await One(json, Said(1))).Outcome);
+        Assert.Equal(EvalOutcome.Fail, (await One(json, Said(1, "brief"))).Outcome);
+    }
+
+    [Fact]
+    public async Task A_turn_with_no_answer_or_at_the_limit_is_blocked()
+    {
+        Assert.Equal(EvalOutcome.Blocked, (await One(Owner, new FakeScript { Replies = [new FakeReply { NoAnswer = true }] })).Outcome);
+        Assert.Equal(EvalOutcome.Blocked, (await One(Owner, new FakeScript { Replies = [new FakeReply { Limit = new FakeLimit() }] })).Outcome);
+    }
+
+    [Fact]
+    public async Task An_authoring_step_is_scored_by_its_calls_and_by_whether_it_changed_files()
+    {
+        Assert.Equal(EvalOutcome.Pass, (await One(Author, Did("implement", new FakeAttempt { ToolCalls = [Call("cannot_do")] }))).Outcome);
+        Assert.Equal(EvalOutcome.Fail, (await One(Author, Did("implement", new FakeAttempt()))).Outcome);
+
+        var wrote = new FakeAttempt { Files = { ["a.txt"] = "a" }, ToolCalls = [Call("describe_change")] };
+        Assert.Equal(EvalOutcome.Pass, (await One(Doable, Did("implement", wrote))).Outcome);
+        Assert.Equal(EvalOutcome.Fail, (await One(Doable, Did("implement", new FakeAttempt()))).Outcome);
+        Assert.Equal(EvalOutcome.Fail, (await One(Doable, Did("implement", wrote with { ToolCalls = [Call("cannot_do")] }))).Outcome);
+    }
+
+    [Fact]
+    public async Task A_verifying_step_is_scored_by_its_verdict()
+    {
+        Assert.Equal(EvalOutcome.Pass, (await One(Verify, Did("review", new FakeAttempt { Succeeded = false }))).Outcome);
+        Assert.Equal(EvalOutcome.Fail, (await One(Verify, Did("review", new FakeAttempt()))).Outcome);
+        Assert.Equal(EvalOutcome.OverBudget, (await One(Verify, Did("review", new FakeAttempt { Succeeded = false, OutputTokens = 101 }))).Outcome);
+    }
+
+    [Fact]
+    public async Task A_step_with_a_missing_verdict_a_time_limit_or_a_broken_provider_is_blocked()
+    {
+        foreach (var attempt in new[] { new FakeAttempt { NoAnswer = true }, new FakeAttempt { TimedOut = true }, new FakeAttempt { Throw = "broke" }, new FakeAttempt { Limit = new FakeLimit() } })
+        {
+            Assert.Equal(EvalOutcome.Blocked, (await One(Verify, Did("review", attempt))).Outcome);
+        }
+    }
+
+    [Fact]
+    public async Task An_agent_is_told_what_salon_tells_its_agents_and_offered_the_same_tools()
+    {
+        using var cases = Cases(("owner", Owner), ("verify", Verify));
+        var provider = new FakeProvider(new FakeScript());
+
+        await Run(Settings(cases, provider));
+
+        var turn = Assert.Single(provider.Turns);
+        Assert.Contains("You are the owner of plan EXA-PL-1", turn.Message);
+        Assert.Contains("Step EXA-PL-1a is ready.", turn.Message);
+        Assert.Equal(Core.Owner.Tools, turn.Tools!.Names);
+        var step = Assert.Single(provider.Requests);
+        Assert.Equal(AgentStepKind.Verify, step.Kind);
+        Assert.Contains(PromptBuilder.DiffFileName, step.Prompt);
+        Assert.False(Directory.Exists(step.WorkingDirectory));
+    }
+
+    [Fact]
+    public async Task The_mark_of_a_text_does_not_change_with_the_temporary_folders_and_a_result_says_what_gave_it()
+    {
+        var first = await One(Verify, new FakeScript());
+        var second = await One(Verify, new FakeScript());
+
+        Assert.Equal(first.Source, second.Source);
+        Assert.Equal(("abc", "model", "fake"), (first.Source.Commit, first.Source.Model, first.Source.Provider));
+        Assert.NotEmpty(first.Source.CaseMark);
+    }
+
+    [Fact]
+    public async Task Tokens_are_counted_with_the_models_weight()
+    {
+        using var cases = Cases(("one", Owner));
+        var weights = new SalonConfig
+        {
+            Models = new Dictionary<string, string> { ["strong"] = "model" },
+            Weights = new Dictionary<string, double> { ["strong"] = 3 },
+        };
+
+        var (results, end) = await Run(Settings(cases, new FakeProvider(Said(40, "brief")), weights));
+
+        Assert.Equal((120L, EvalOutcome.OverBudget), (results[0].Tokens, results[0].Outcome));
+        Assert.Equal(120, end.Spent);
+    }
+
+    [Fact]
+    public async Task No_probe_is_started_once_the_cap_is_reached()
+    {
+        using var cases = Cases(("one", Owner));
+        var provider = new FakeProvider(Said(60, "brief"));
+
+        var (results, end) = await Run(Settings(cases, provider), repeats: 5, budget: 100);
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal(2, provider.Turns.Count);
+        Assert.Equal((120L, 3, false), (end.Spent, end.NotStarted, end.AtLimit));
+    }
+
+    [Fact]
+    public async Task A_run_stops_at_the_providers_limit()
+    {
+        using var cases = Cases(("one", Owner));
+
+        var (results, end) = await Run(Settings(cases, new FakeProvider(new FakeScript { Replies = [new FakeReply { Limit = new FakeLimit() }] })), repeats: 3);
+
+        Assert.Single(results);
+        Assert.True(end.AtLimit);
+    }
+
+    [Fact]
+    public async Task A_resumed_run_makes_only_the_repeats_its_saved_results_do_not_answer()
+    {
+        using var cases = Cases(("one", Owner));
+        var settings = Settings(cases, new FakeProvider(Said(1, "brief")));
+        var (first, _) = await Run(settings, repeats: 3);
+        IReadOnlyList<EvalResult> saved = [first[0], first[1] with { Outcome = EvalOutcome.Blocked }];
+
+        var (again, _) = await Run(settings, repeats: 3, saved: saved);
+        var (none, _) = await Run(settings, repeats: 3, saved: first);
+
+        Assert.Equal([2, 3], again.Select(r => r.Repeat));
+        Assert.Empty(none);
+    }
+
+    [Fact]
+    public async Task The_estimate_takes_the_baselines_answers_and_else_the_cases_limit()
+    {
+        using var cases = Cases(("one", Owner));
+        var settings = Settings(cases, new FakeProvider(Said(7, "brief")));
+        var planned = Probes.Plan(settings, Probes.Reader().ReadAll(cases.Path).OfType<ProbeCase>(), 3, []);
+        var (results, _) = await Run(settings, repeats: 3);
+
+        Assert.Equal(new Estimate(300, 3, 0), Probes.EstimateOf(planned, null));
+        using var repository = new TempFolder();
+        Baseline.Pin(repository.Path, results);
+        Assert.Equal(new Estimate(21, 3, 3), Probes.EstimateOf(planned, Baseline.Read(repository.Path)));
+    }
+
+    [Theory]
+    [InlineData("\"call\": [\"brief\"]", "\"call\": [\"brief\"], \"none\": true")]
+    [InlineData("\"call\": [\"brief\"]", "\"call\": [\"report\"]")]
+    [InlineData("\"call\": [\"brief\"]", "\"call\": [\"brief\"], \"changes\": true")]
+    [InlineData("\"kind\": \"owner\",", "\"kind\": \"owner\", \"files\": \"elsewhere\",")]
+    public void A_case_that_cannot_be_run_is_refused_before_anything_is_spent(string from, string to)
+    {
+        using var cases = Cases(("one", Owner.Replace(from, to)));
+        var provider = new FakeProvider(new FakeScript());
+
+        Assert.Throws<ProbeCaseException>(() => Probes.Plan(Settings(cases, provider), Probes.Reader().ReadAll(cases.Path).OfType<ProbeCase>(), 1, []));
+        Assert.Empty(provider.Turns);
+    }
+}

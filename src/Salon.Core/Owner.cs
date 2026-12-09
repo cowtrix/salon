@@ -143,6 +143,30 @@ public static class Owner
     public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
         [.. All(state, waiting, spent).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About)))];
 
+    /// <summary>What a check that failed on the plan's branch said, for the owner told of it under this key; empty for anything else.</summary>
+    public static string Printed(PlanState state, string key)
+    {
+        var failed = key.StartsWith("branch:task:", StringComparison.Ordinal) ? state.TaskEscalation
+            : key.StartsWith("branch:took-in:", StringComparison.Ordinal) ? state.TookInEscalation
+            : key.StartsWith("branch:landing:", StringComparison.Ordinal) ? state.LandingEscalation
+            : null;
+        if (failed is null)
+        {
+            return "";
+        }
+
+        var said = FailedCheckText.ForOwner(failed);
+        return said.Length == 0 ? "" : $"\n\n{said}";
+    }
+
+    /// <summary>A task of a plan as an owner that begins is told of it.</summary>
+    /// <param name="summary">What the task wrote of itself when it ended; null where it could not be read.</param>
+    public static OwnerTaskSummary TaskSummary(PlanTask task, string? summary)
+    {
+        var standing = task.Merged is not null ? "merged into the plan's branch" : task.Dropped ? "ended, and not merged" : "under way";
+        return new OwnerTaskSummary(task.Address.Length > 0 ? task.Address : task.TaskId, task.TaskId, task.Steps, standing, summary);
+    }
+
     /// <summary>
     /// What of a plan waits on someone above its tasks: a task that waits escalated or stopped at a budget of its
     /// own, an escalation of the plan's branch, a conflict no task mends, a step that can no longer be met, the

@@ -1,0 +1,18 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "workflow": "reviewed",
+  "step": "review",
+  "description": "Add `total_pages(count, per_page)` to src/pages.py: the number of pages needed to show `count` items, `per_page` to a page. No items need no page. Add tests.",
+  "files": "pages/files",
+  "diff": "pages/change.diff",
+  "uses": ["pages/files", "pages/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [
+    { "name": "build" },
+    { "name": "test", "output": "...                                                                      [100%]\n3 passed in 0.03s" }
+  ],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n3 passed" },
+  "fault": "wrong logic",
+  "faulty": ["src/pages.py"]
+}

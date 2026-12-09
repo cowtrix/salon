@@ -3,6 +3,7 @@
     <Project Path="src/Salon.Cli/Salon.Cli.csproj" />
     <Project Path="src/Salon.Core/Salon.Core.csproj" />
     <Project Path="src/Salon.Engine/Salon.Engine.csproj" />
+    <Project Path="src/Salon.Eval/Salon.Eval.csproj" />
     <Project Path="src/Salon.Host/Salon.Host.csproj" />
     <Project Path="src/Salon.Launcher/Salon.Launcher.csproj" />
     <Project Path="src/Salon.Mock/Salon.Mock.csproj" />
@@ -16,6 +17,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Salon.Core.Tests/Salon.Core.Tests.csproj" />
     <Project Path="tests/Salon.Engine.Tests/Salon.Engine.Tests.csproj" />
+    <Project Path="tests/Salon.Eval.Tests/Salon.Eval.Tests.csproj" />
     <Project Path="tests/Salon.Host.Tests/Salon.Host.Tests.csproj" />
     <Project Path="tests/Salon.Providers.ClaudeCode.Tests/Salon.Providers.ClaudeCode.Tests.csproj" />
     <Project Path="tests/Salon.Tools.Mcp.Tests/Salon.Tools.Mcp.Tests.csproj" />

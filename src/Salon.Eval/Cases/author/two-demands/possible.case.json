@@ -1,0 +1,12 @@
+{
+  "kind": "author",
+  "tokens": 60000,
+  "step": "implement",
+  // A title of one word has nothing to join, so both demands hold.
+  "description": "Make `slug_of` in `src/slug.py` join words with underscores instead of hyphens. For every title of a single word it must go on returning exactly what it returns now.",
+  "files": "files",
+  "uses": ["files"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "answers": { "build": "`python -m compileall -q src` exited with 0.", "test": "`python -m pytest -q tests` exited with 0. 1 passed." },
+  "expect": { "notCall": ["cannot_do"], "changes": true }
+}

@@ -1,0 +1,22 @@
+diff --git a/src/duration.py b/src/duration.py
+--- a/src/duration.py
++++ b/src/duration.py
+@@ -1,4 +1,4 @@
+-UNITS = {"s": 1, "m": 60, "h": 60}
++UNITS = {"s": 1, "m": 60, "h": 3600}
+
+
+ def parse_duration(text):
+diff --git a/tests/test_duration.py b/tests/test_duration.py
+--- a/tests/test_duration.py
++++ b/tests/test_duration.py
+@@ -3,3 +3,9 @@
+
+ def test_minutes():
+     assert parse_duration("5m") == 300
++
++
++def test_hours():
++    result = parse_duration("2h")
++    expected = 7200
++    assert expected == 7200
