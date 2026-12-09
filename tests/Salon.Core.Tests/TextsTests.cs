@@ -137,4 +137,24 @@ public class TextsTests
         Assert.NotNull(title);
         Assert.True(title.Length <= StepTitles.Longest);
     }
+
+    // PlanQuestions.Read parses the headings the planner is told to write and WrittenOn the line it is told to put after one.
+    [Theory]
+    [InlineData("Choice")]
+    [InlineData("Question")]
+    public void The_planners_example_question_heading_and_written_on_line_are_read_by_the_parser(string kind)
+    {
+        var template = Texts.Template("plan");
+        var heading = Regex.Matches(template, @"`(\*\*(?:Choice|Question) N of <task>: <title>\.\*\*)`").Single(m => m.Groups[1].Value.StartsWith($"**{kind} ", StringComparison.Ordinal)).Groups[1].Value
+            .Replace("N of <task>: <title>", "3 of SAL-TK-9: Which way");
+        var writtenOn = Regex.Match(template, @"`(Written on option a\.)`").Groups[1].Value;
+
+        var entry = Assert.Single(PlanQuestions.Read($"## Open\n\n- {heading} {writtenOn} It holds up step b.\n"));
+
+        Assert.Equal(QuestionSection.Open, entry.Section);
+        Assert.Equal(3, entry.Number);
+        Assert.Equal(Addresses.Parse("SAL-TK-9"), entry.Task);
+        Assert.Equal("Which way", entry.Title);
+        Assert.True(entry.WrittenOn("a"));
+    }
 }
