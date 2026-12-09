@@ -389,7 +389,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
-            repository.Plans = archive is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, Reads, _time);
+            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, Reads, _time, repository.Tasks);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -437,7 +437,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// also move with the logs of the plan's tasks and of its owner, which is what its spending is counted from: when
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
-    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl? sourceControl, FeedReads reads, TimeProvider time)
+    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl? sourceControl, FeedReads reads, TimeProvider time, RepositoryTasks tasks)
     {
         private readonly Dictionary<string, Read> _read = [];
 
@@ -476,7 +476,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public bool Refresh(ILogger logger, Clock clock)
         {
             _clock = clock;
-            var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            if (_repository is not null)
+            {
+                ReadingRepository.Forget(_repository);
+            }
+
+            var runs =System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
             var changed = false;
             var files = PlanFiles.Stamp(path);
@@ -528,7 +533,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     var openAt = Stopwatch.GetTimestamp();
-                    _repository ??= PlanLandings.Open(path, sourceControl);
+                    _repository ??= ReadingRepository.Over(PlanLandings.Open(path, sourceControl));
                     var resolveAt = Stopwatch.GetTimestamp();
                     var opened = _repository;
                     var tip = Ask("ResolveBranch", branch, () => opened.ResolveBranch(branch));
@@ -635,7 +640,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             try
             {
                 var logged = runs.Select(Addresses.Parse).OfType<Address>().Where(p => p.Kind == Addresses.Plan && new PlanLog(path, p).Stamp() is not null).ToHashSet();
-                _repository ??= PlanLandings.Open(path, sourceControl);
+                _repository ??= ReadingRepository.Over(PlanLandings.Open(path, sourceControl));
                 var files = PlanFiles.Stamp(path);
                 var headAt = Stopwatch.GetTimestamp();
                 var repository = _repository;
@@ -776,8 +781,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         }
 
                         reads.CountPlanTaskLogs(1);
-                        var read = archive.Events(task.TaskId).ReadFrom(0);
-                        last = (stamp, read.Problem is null ? TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events, weights: weights) : null);
+                        if (tasks.TryShare(task.TaskId, log, stamp, out var flow, out var shared))
+                        {
+                            last = (stamp, TaskView.Build(task.TaskId, flow, shared, weights: weights));
+                        }
+                        else
+                        {
+                            reads.CountLogOpen();
+                            var read = archive.Events(task.TaskId).ReadFrom(0);
+                            last = (stamp, read.Problem is null ? TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events, weights: weights) : null);
+                        }
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
@@ -900,6 +913,23 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         public IReadOnlyList<TaskView> Views { get; private set; } = [];
 
+        /// <summary>
+        /// What a task's reading holds of its log, where that was read from a log standing as <paramref name="stamp"/> and
+        /// without fault: the workflow and the events, so that the log need not be read again.
+        /// </summary>
+        public bool TryShare(string id, string log, string stamp, out Workflow workflow, out IReadOnlyList<TaskEvent> events)
+        {
+            if (_followed.TryGetValue(id, out var task) && task.ReadProblem is null && task.Workflow is { } held && task.LogStamp == stamp
+                && string.Equals(archive.Events(id).Path, log, StringComparison.Ordinal))
+            {
+                (workflow, events) = (held, [.. task.Events]);
+                return true;
+            }
+
+            (workflow, events) = (null!, []);
+            return false;
+        }
+
         /// <summary>Reads what is new in every task folder. Returns whether anything was.</summary>
         public bool Refresh(Clock clock)
         {
@@ -952,6 +982,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return changed;
         }
 
+        /// <summary>
+        /// What <see cref="TaskArchive.Identity"/> gives for a log whose first line is this event as salon writes it. A log
+        /// written otherwise gives another, and is read again once as though replaced.
+        /// </summary>
+        private static string LineIdentity(TaskEvent first) =>
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(SalonJson.SerializeEvent(first))));
+
         /// <summary>Brings one task up to date. Whatever goes wrong is shown on that task and tried again next time.</summary>
         private bool Read(string id, Followed task, bool reconfigured)
         {
@@ -961,11 +998,22 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var replaced = false;
             try
             {
+                task.LogStamp = null;
                 var at = Stopwatch.GetTimestamp();
                 task.DrivenBy = archive.DrivenBy(id);
                 var drivenAt = Stopwatch.GetTimestamp();
-                reads.CountIdentity();
-                var identity = archive.Identity(id);
+                // A task not seen before has no identity to compare with, so its log is opened once, to read its lines;
+                // its identity is taken from the first of them, which is how the next reading's is checked.
+                var first = !task.Seen;
+                var identity = "";
+                if (!first)
+                {
+                    reads.CountIdentity();
+                    reads.CountLogOpen();
+                    identity = archive.Identity(id);
+                }
+
+                task.Seen = true;
                 var identifiedAt = Stopwatch.GetTimestamp();
                 _clock.DrivenBy += drivenAt - at;
                 _clock.Identity += identifiedAt - drivenAt;
@@ -982,11 +1030,15 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.Workflow ??= archive.Workflow(id);
                 var readAt = Stopwatch.GetTimestamp();
                 _clock.Workflow += readAt - workflowAt;
+                // Looked at before the log is read, so that what is written meanwhile is seen next time.
+                var stamp = SpendingLimit.Stamps([archive.Events(id).Path]);
+                reads.CountLogOpen();
                 var read = archive.Events(id).ReadFrom(task.Offset);
                 if (read.Offset < task.Offset)
                 {
                     replaced = true;
                     task.Events.Clear();
+                    reads.CountLogOpen();
                     read = archive.Events(id).ReadFrom(0);
                 }
 
@@ -995,6 +1047,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.Events.AddRange(read.Events);
                 task.Offset = read.Offset;
                 task.ReadProblem = read.Problem;
+                task.LogStamp = stamp;
+                if (first && task.Events.Count > 0)
+                {
+                    task.Identity = LineIdentity(task.Events[0]);
+                }
                 var keptAt = Stopwatch.GetTimestamp();
                 reads.CountKept();
                 var kept = archive.Kept(id);
@@ -1035,6 +1092,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public List<TaskEvent> Events { get; } = [];
         public long Offset;
         public string Identity = "";
+
+        /// <summary>Whether the task has been read before.</summary>
+        public bool Seen;
+
+        /// <summary>How the log stood just before <see cref="Events"/> was last read from it; null where that read did not end.</summary>
+        public string? LogStamp;
+
         public string? ReadProblem;
         public int? DrivenBy;
         public IReadOnlyList<QuestionMove> Kept = [];

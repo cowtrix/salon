@@ -39,3 +39,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   view of each unmerged task beside the stamp of its log and of `salon.json`, and builds a view
   again only for a task whose log moved, or for all of them when `salon.json` moved. A new line
   in one task reads that task's log alone.
+- **A first read.** A new feed opens each task's log once. It takes a task's identity, which
+  tells a replaced log, from the log's first event, not from a second opening. A plan task's view is built from
+  what the task's own reading has, where the log has not moved since, and not from the log
+  again. The repository is asked for each branch tip, branch and commit once for each plan.
