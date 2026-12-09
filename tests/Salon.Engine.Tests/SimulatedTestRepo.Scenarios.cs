@@ -9,7 +9,7 @@ namespace Salon.Engine.Tests;
 /// </summary>
 internal sealed partial class SimulatedTestRepo
 {
-    /// <summary>Checks a commit out with no branch (the head's own when none is given): <see cref="CheckedOutBranch"/> is then null.</summary>
+    /// <summary>Checks a commit out with no branch (the head's own when none is given): the checked-out branch is then null.</summary>
     public void DetachHead(string? commit = null) => _source.DetachHead(Root, commit ?? _repository.Head());
 
     /// <summary>Checks a branch out in the main checkout.</summary>
