@@ -22,7 +22,7 @@ public class FirstReadCountTests
     }
 
     [Fact]
-    public void A_first_read_opens_each_task_log_once()
+    public void A_first_read_opens_each_task_log_once_for_the_feeds_own_reading()
     {
         using var repo = LargeWorldOn();
         var feed = SimulatedFeeds.Feed(repo, repo.Source);
