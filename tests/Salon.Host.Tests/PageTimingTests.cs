@@ -24,6 +24,12 @@ public class PageTimingTests(ITestOutputHelper output)
 
     private static readonly Address Plan = LargeWorld.Plan;
 
+    /// <summary>
+    /// What SAL-PL-19a (SAL-TK-198) measured over the same world before the mends of SAL-PL-23, Debug build, one Windows
+    /// machine, which the times below are to be read beside.
+    /// </summary>
+    private const string Before = "Before the mends (SAL-PL-19a): quiet refresh about 175 ms (168 to 206); after a line in a task of no plan about 185 ms; after a line in a task of the plan about 228 ms; first read by a new feed over 1000 ms. WorldView.Of and PlaneLayout.Of each under 1 ms.";
+
     [Fact]
     public void The_times_of_reading_mapping_and_laying_out_a_large_world_are_written_out()
     {
@@ -68,6 +74,7 @@ public class PageTimingTests(ITestOutputHelper output)
 
             var events = feed.Tasks.Sum(task => task.EventCount);
             output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"World: {Tasks} live tasks, {Tasks * AgentsPerTask} agents, a plan of {PlanSteps} steps; {world.Nodes.Count} nodes, {world.Links.Count} links; {events} events, {bytes / 1e6:F1} MB of task logs."));
+            output.WriteLine(Before);
             output.WriteLine($"FolderTaskFeed.Refresh, first read by a new feed (opens the repository, reads every log and the plan; once, code not yet compiled): {Milliseconds(first)}");
             output.WriteLine($"FolderTaskFeed.Refresh, later read with nothing changed: {quiet}");
             output.WriteLine($"FolderTaskFeed.Refresh, later read after one line in the log of a task of no plan: {alone}");

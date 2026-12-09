@@ -25,6 +25,21 @@ internal static class LargeWorld
 
     public static string TaskId(int number) => $"task-{number:D2}";
 
+    /// <summary>The world on a simulated repository, its plan approved, with no task held by a driver.</summary>
+    public static Engine.Tests.SimulatedTestRepo OnSimulated()
+    {
+        var repo = new Engine.Tests.SimulatedTestRepo();
+        Build(
+            repo.Root,
+            (path, text) => repo.Write(path, text),
+            message => repo.Commit(message),
+            () => repo.Head(),
+            () => PlanApprovals.Approve(repo.Root, repo.Source, Plan, 1_000_000_000, ["src/**"], TimeProvider.System),
+            Engine.Tests.SimulatedTestRepo.DefaultConfig.Models,
+            _ => { });
+        return repo;
+    }
+
     /// <summary>
     /// Commits and approves the plan, and writes the task folders. <paramref name="placed"/> is told of each task once its
     /// folder is written. Returns the size of the task logs.

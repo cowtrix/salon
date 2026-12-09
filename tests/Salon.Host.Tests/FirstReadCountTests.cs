@@ -7,19 +7,7 @@ namespace Salon.Host.Tests;
 
 public class FirstReadCountTests
 {
-    private static SimulatedTestRepo LargeWorldOn()
-    {
-        var repo = new SimulatedTestRepo();
-        LargeWorld.Build(
-            repo.Root,
-            (path, text) => repo.Write(path, text),
-            message => repo.Commit(message),
-            () => repo.Head(),
-            () => PlanApprovals.Approve(repo.Root, repo.Source, LargeWorld.Plan, 1_000_000_000, ["src/**"], TimeProvider.System),
-            SimulatedTestRepo.DefaultConfig.Models,
-            _ => { });
-        return repo;
-    }
+    private static SimulatedTestRepo LargeWorldOn() => LargeWorld.OnSimulated();
 
     [Fact]
     public void A_first_read_opens_each_task_log_once_for_the_feeds_own_reading()
