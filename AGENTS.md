@@ -19,13 +19,10 @@ src/Salon.SourceControl.*    the source control abstraction: Git, and Simulated 
 src/Salon.Tools.Mcp/     the tools salon offers its agents
 src/Salon.Mock/          made-up worlds for the page
 tests/Salon.*.Tests/     the tests; StubClaude and StubSalon stand in for those programs
-<<<<<<< 81b9fe4e27fbe388862df8da7f77e02b45813540
 tests/Salon.Eval.Tests/  the tests of the evals' cases, results and baseline; they spend nothing
-=======
 docs/salon/README.md     the map of salon's documents: read the ones your work touches
 docs/salon/concepts/     salon's terms, SAL-CN-<n>-<term>.md: what each means and how salon treats it
 docs/salon/manual/       the rest of how salon behaves: commands, workflows, the server, the page
->>>>>>> 29ce6c150bf5d2f08dab65db97a8c283f1b89e8c
 docs/salon/design.md     the design: what is decided and why
 docs/salon/plans/        plans; a step's task may be one of these
 ```
