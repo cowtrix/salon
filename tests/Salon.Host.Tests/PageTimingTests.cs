@@ -25,10 +25,11 @@ public class PageTimingTests(ITestOutputHelper output)
     private static readonly Address Plan = LargeWorld.Plan;
 
     /// <summary>
-    /// What SAL-PL-19a (SAL-TK-198) measured over the same world before the mends of SAL-PL-23, Debug build, one Windows
-    /// machine, which the times below are to be read beside.
+    /// What SAL-PL-23a (SAL-TK-251) measured over the same world before the mends of SAL-PL-23, one Windows machine,
+    /// which the times below are to be read beside. SAL-PL-19a's older figures (quiet about 175 ms, after a line
+    /// about 185 and 228 ms, first read over 1000 ms) were taken on older code and are given only as an extra.
     /// </summary>
-    private const string Before = "Before the mends (SAL-PL-19a): quiet refresh about 175 ms (168 to 206); after a line in a task of no plan about 185 ms; after a line in a task of the plan about 228 ms; first read by a new feed over 1000 ms. WorldView.Of and PlaneLayout.Of each under 1 ms.";
+    private const string Before = "Before the mends (SAL-PL-23a): first read 1885 ms (Identity 553, RefreshUnapproved 303, branch resolves 136, ReadEscalations 110); quiet refresh median 122.5 ms (113.6 to 242.0; RefreshUnapproved 154, branch resolves 40); after a line in a task of no plan median 124.6 ms; after a line in a task of the plan median 162.9 ms; WorldView.Of 0.42 ms; PlaneLayout.Of 0.01 ms at the top and 1.60 ms for the plan's scene. (SAL-PL-19a, older code: quiet about 175 ms, 185 and 228 ms after a line, first read over 1000 ms.)";
 
     [Fact]
     public void The_times_of_reading_mapping_and_laying_out_a_large_world_are_written_out()
