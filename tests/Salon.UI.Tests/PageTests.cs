@@ -293,7 +293,7 @@ public class TaskPageTests : BunitContext
         var page = Open(Samples.AtGate(description: "  \n  "));
 
         Assert.Equal("20261125-0900-reviewed", page.Find("h1").TextContent);
-        Assert.Empty(page.FindAll("details.whole-description"));
+        Assert.Empty(page.FindAll(".task-description .long-open"));
     }
 
     [Fact]
@@ -380,8 +380,10 @@ public class TaskPageTests : BunitContext
         var page = Open(Samples.AtGate(description: "First line\nSecond line"));
 
         Assert.Equal("First line", page.Find("h1").TextContent);
-        Assert.Equal("First line\nSecond line", page.Find("details.whole-description pre").TextContent);
-        Assert.Empty(Open(Samples.AtGate()).FindAll("details.whole-description"));
+        Assert.Equal("First line", page.Find(".task-description .first-line").TextContent);
+        page.Find(".task-description .long-open").Click();
+        Assert.Contains("Second line", page.Find("[role=dialog]").TextContent);
+        Assert.Empty(Open(Samples.AtGate()).FindAll(".task-description"));
     }
 
     [Fact]
@@ -451,10 +453,12 @@ public class TaskPageTests : BunitContext
 
         Tab(page, "Records");
 
-        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("pre.record").Count));
-        Assert.Equal($"# Task\n{Samples.Markup}", page.FindAll("pre.record")[0].TextContent);
-        Assert.Equal("decision: rejected", page.FindAll("pre.record")[1].TextContent);
-        Assert.Empty(page.FindAll("pre.record script, pre.record b"));
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".record").Count));
+        Assert.Equal("Task", page.FindAll(".record")[0].QuerySelector(".first-line")!.TextContent);
+        Assert.Equal("decision: rejected", page.FindAll(".record")[1].TextContent.Trim());
+        page.Find(".record .long-open").Click();
+        Assert.Contains(Samples.Markup, page.Find("[role=dialog] .markdown").TextContent);
+        Assert.Empty(page.FindAll(".record script, .record b"));
         Assert.Contains("Commit dddddddd", page.FindAll(".panel-head")[0].TextContent);
         Assert.Contains("Not committed", page.FindAll(".panel-head")[1].TextContent);
     }
@@ -468,7 +472,7 @@ public class TaskPageTests : BunitContext
 
         page.WaitForAssertion(() => Assert.Contains("No summary yet.", page.Markup));
         Assert.Contains("No outcome yet.", page.Markup);
-        Assert.Empty(page.FindAll("pre.record"));
+        Assert.Empty(page.FindAll(".record"));
     }
 }
 
@@ -497,7 +501,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal(["failed", "passed", "passed"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
         Assert.Equal("Attempt 3 Passed", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
         Assert.Equal("cccccccc", Facts(detail, ".attempt > dl.facts")["Commit"]);
-        Assert.Equal("Fixed the test.", detail.Find(".result.passed pre").TextContent);
+        Assert.Equal("Fixed the test.", detail.Find(".result.passed .markdown").TextContent.Trim());
     }
 
     [Fact]
@@ -548,7 +552,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("Edit {\"file_path\":\"src/a.cs\"}", items[1].QuerySelector(".text")!.TextContent);
         Assert.Empty(detail.FindAll(".transcript script, .transcript b"));
 
-        Assert.Equal("scope violation: docs/notes.md", detail.Find(".result.failed pre").TextContent);
+        Assert.Equal("scope violation: docs/notes.md", detail.Find(".result.failed .markdown").TextContent.Trim());
         var lists = detail.FindAll("ul.files").Select(l => l.TextContent.Trim()).ToList();
         Assert.Equal(3, lists.Count);
         Assert.Equal("docs/notes.md", lists[0]);
@@ -573,7 +577,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("built", checks[0].QuerySelector("pre")!.TextContent);
         Assert.Equal($"1 test failed {Samples.Markup}", checks[1].QuerySelector("pre")!.TextContent);
         Assert.Empty(detail.FindAll("details script, details b:not(summary b)"));
-        Assert.Equal("check failed: test", detail.Find(".result.failed pre").TextContent);
+        Assert.Equal("check failed: test", detail.Find(".result.failed .markdown").TextContent.Trim());
         Assert.Equal("build, test", Facts(detail, "section > dl.facts")["Checks"]);
         Assert.Empty(detail.FindAll(".transcript"));
     }
@@ -595,7 +599,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("implement", step["Reviews"]);
         Assert.Equal("implement", step["Inputs"]);
         Assert.Equal("None", step["Write scope"]);
-        Assert.Equal("Correct and complete.", detail.Find(".result.passed pre").TextContent);
+        Assert.Equal("Correct and complete.", detail.Find(".result.passed .markdown").TextContent.Trim());
         Assert.Contains("Nothing said yet.", detail.Markup);
         Assert.Empty(detail.FindAll(".tabs.small"));
     }
@@ -610,12 +614,12 @@ public class StepDetailTests : BunitContext
 
         var approved = Open(Samples.Approved(), "approve");
         Assert.StartsWith("Approved by Sean at ", approved.Find(".result.passed h3").TextContent);
-        Assert.Equal("Looks right.", approved.Find(".result.passed pre").TextContent);
+        Assert.Equal("Looks right.", approved.Find(".result.passed .markdown").TextContent.Trim());
         Assert.Equal("Approved", approved.Find(".panel-head .badge").TextContent);
 
         var rejected = Open(Samples.Rejected(), "approve");
         Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
-        Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed pre").TextContent);
+        Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed .markdown").TextContent.Trim());
         Assert.Empty(rejected.FindAll("script, .result b"));
         Assert.Equal("Rejected", rejected.Find(".panel-head .badge").TextContent);
     }
@@ -628,7 +632,7 @@ public class StepDetailTests : BunitContext
 
         Assert.StartsWith("Sent back by Sean at ", sent.Find(".result.failed h3").TextContent);
         Assert.DoesNotContain("Rejected", sent.Find(".result.failed h3").TextContent);
-        Assert.Contains("Sent back to implement: smaller", sent.Find(".result.failed pre").TextContent);
+        Assert.Contains("Sent back to implement: smaller", sent.Find(".result.failed").TextContent);
 
         var rejected = Open(Samples.Rejected(), "approve");
         Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);

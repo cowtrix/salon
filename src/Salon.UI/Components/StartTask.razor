@@ -1,6 +1,24 @@
+@inherits SendingComponent
 @inject NavigationManager Navigation
 
+@{
+    var held = Held();
+    var move = Sent.On(Key(Chosen));
+    var busy = move is { Waiting: true };
+}
+
 <button type="button" class="primary new-task" @onclick="Open">New task</button>
+@if (!_open && held is { } pending)
+{
+    if (pending.Move.Waiting)
+    {
+        <SentMark />
+    }
+    else if (Refusal(pending.Move) is { } unseen)
+    {
+        <div class="banner failed" role="alert">@unseen</div>
+    }
+}
 
 @if (_open)
 {
@@ -15,7 +33,7 @@
                     <select id="start-repository" value="@Chosen" @onchange="Choose">
                         @foreach (var repository in Repositories)
                         {
-                            <option value="@repository.Key" data-tip="@repository.Path">@repository.Key</option>
+                            <option value="@repository.Key" @attributes="Tip.On(repository.Path)">@repository.Key</option>
                         }
                     </select>
                 </div>
@@ -31,17 +49,22 @@
                         }
                     </select>
                     <label for="start-budget">Budget in tokens</label>
-                    <input id="start-budget" type="number" min="0" step="1" @bind="_budget" placeholder="Default" data-tip="Weighted tokens" />
+                    <input id="start-budget" type="number" min="0" step="1" @bind="_budget" placeholder="Default" @attributes='Tip.On("Weighted tokens")' />
                 </div>
             </details>
-            @if (_message is not null)
+            @if (move is not null && Refusal(move) is { } message)
             {
-                <div class="banner failed" role="alert">@_message</div>
+                <div class="banner failed" role="alert">@message</div>
             }
             <div class="modal-foot">
-                <span class="hint"></span>
+                <span class="hint">
+                    @if (busy)
+                    {
+                        <SentMark />
+                    }
+                </span>
                 <button type="button" @onclick="Close">Cancel</button>
-                <button type="submit" class="primary" disabled="@_busy">Start</button>
+                <button type="submit" class="primary" disabled="@busy">Start</button>
             </div>
         </form>
     </div>
@@ -54,6 +77,16 @@
 
     private void Open()
     {
+        // A start that is not done is shown with what was written for it.
+        if (Held() is { Move: { AsSent: false } or { Waiting: true } } held && held.Move.What is Written written)
+        {
+            _repository = held.Repository;
+            if (_description.Length == 0)
+            {
+                (_description, _workflow, _budget) = (written.Description, written.Workflow, written.Budget);
+            }
+        }
+
         _open = true;
         _focus = true;
     }
@@ -61,7 +94,30 @@
     private void Close()
     {
         _open = false;
-        _message = null;
+        Sent.Forget(Key(Chosen));
+    }
+
+    private static string Key(string repository) => $"start {repository}";
+
+    /// <summary>The start held for one of these repositories, one that waits before one that was refused.</summary>
+    private (string Repository, SentMove Move)? Held() => Repositories
+        .Select(r => (Repository: r.Key, Move: Sent.On(Key(r.Key))))
+        .Where(one => one.Move is not null && (one.Move.Waiting || Refusal(one.Move) is not null))
+        .OrderByDescending(one => one.Move!.Waiting)
+        .Select(one => ((string, SentMove)?)(one.Repository, one.Move!))
+        .FirstOrDefault();
+
+    /// <summary>What salon said of a start that began no task.</summary>
+    private static string? Refusal(SentMove move) => move.Answer is { } answer and not { Done: true, TaskId: not null } ? answer.Message : null;
+
+    protected override void OnMoveChanged()
+    {
+        // A task that was started takes what was written for it along, though it was sent from here before the person left.
+        if (Sent.On(Key(Chosen)) is { Answer: { Done: true, TaskId: not null }, What: Written written } && _description == written.Description)
+        {
+            _description = "";
+            _open = false;
+        }
     }
 
     private void OnKey(KeyboardEventArgs key)
@@ -85,8 +141,6 @@
     private string? _repository;
     private string? _workflow;
     private long? _budget;
-    private bool _busy;
-    private string? _message;
 
     [Parameter, EditorRequired]
     public ITaskCommands Commands { get; set; } = default!;
@@ -100,6 +154,31 @@
 
     private IReadOnlyList<string> Workflows => Chosen.Length == 0 ? [] : Commands.Workflows(Chosen);
 
+    private ITaskCommands? _heard;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _heard = Commands;
+        _heard.WorkflowsChanged += OnWorkflowsChanged;
+    }
+
+    protected override void OnDisposed()
+    {
+        if (_heard is not null)
+        {
+            _heard.WorkflowsChanged -= OnWorkflowsChanged;
+        }
+    }
+
+    private void OnWorkflowsChanged() => _ = InvokeAsync(() =>
+    {
+        if (!Left)
+        {
+            StateHasChanged();
+        }
+    });
+
     private void Choose(ChangeEventArgs chosen)
     {
         _repository = chosen.Value?.ToString();
@@ -108,32 +187,27 @@
 
     private async Task StartAsync()
     {
-        if (_busy)
+        var (commands, repository, description, budget) = (Commands, Chosen, _description, _budget);
+        var workflows = Workflows;
+        var workflow = workflows.Contains(_workflow) ? _workflow! : workflows.FirstOrDefault() ?? "";
+        var outcome = await Sent.SendAsync(
+            Key(repository),
+            () => commands.StartAsync(repository, description, workflow, budget),
+            new Written(description, workflow, budget));
+        if (outcome is null || Left)
         {
             return;
         }
 
-        _busy = true;
-        _message = null;
-        try
+        if (outcome is { Done: true, TaskId: { } taskId })
         {
-            var repository = Chosen;
-            var workflows = Workflows;
-            var workflow = workflows.Contains(_workflow) ? _workflow! : workflows.FirstOrDefault() ?? "";
-            var outcome = await Commands.StartAsync(repository, _description, workflow, _budget);
-            if (outcome is { Done: true, TaskId: { } taskId })
-            {
-                Navigation.NavigateTo(Format.Address(repository, taskId));
-            }
-            else
-            {
-                _message = outcome.Message;
-                _focus = true;
-            }
+            Navigation.NavigateTo(Format.Address(repository, taskId));
         }
-        finally
+        else
         {
-            _busy = false;
+            _focus = _open;
         }
     }
+
+    private sealed record Written(string Description, string Workflow, long? Budget);
 }

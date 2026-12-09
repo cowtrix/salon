@@ -1,5 +1,6 @@
 @* A task's friction, behind a disclosure that is absent where there is none. *@
 @using System.Globalization
+@implements IDisposable
 @inject IServiceProvider Services
 
 @if (Services.GetService(typeof(IFrictionFeed)) is IFrictionFeed feed && feed.OfTask(Task.Repository, Task.TaskId) is var found
@@ -27,4 +28,33 @@
 
 @code {
     [Parameter, EditorRequired] public TaskView Task { get; set; } = null!;
+
+    private IFrictionFeed? _feed;
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        _feed = Services.GetService(typeof(IFrictionFeed)) as IFrictionFeed;
+        if (_feed is not null)
+        {
+            _feed.Changed += OnChanged;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_feed is not null)
+        {
+            _feed.Changed -= OnChanged;
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    });
 }

@@ -6,7 +6,7 @@
     <p>
         @if (Task.WeightedTokens is { } spent)
         {
-            <span data-tip="Weighted tokens">
+            <span @attributes='Tip.On("Weighted tokens")'>
                 <b>@Format.Tokens(spent)</b> tokens used
                 @if (Task.Budget > 0)
                 {
@@ -16,7 +16,7 @@
         }
         else if (Task.Budget > 0)
         {
-            <span data-tip="Weighted tokens">Budget <b>@Format.Tokens(Task.Budget)</b></span>
+            <span @attributes='Tip.On("Weighted tokens")'>Budget <b>@Format.Tokens(Task.Budget)</b></span>
         }
         @if (Task.Budget <= 0)
         {
@@ -33,7 +33,7 @@
     <h3>By step</h3>
     <table class="split">
         <thead>
-            <tr><th>Step</th><th class="number">Attempts</th><th class="number">In</th><th class="number">Out</th><th class="number" data-tip="Weighted tokens">Total</th><th class="share">Share</th></tr>
+            <tr><th>Step</th><th class="number">Attempts</th><th class="number">In</th><th class="number">Out</th><th class="number" @attributes='Tip.On("Weighted tokens")'>Total</th><th class="share">Share</th></tr>
         </thead>
         <tbody>
             @foreach (var step in Task.Steps.Where(s => s.Step.RunsOnProvider))
@@ -64,7 +64,7 @@
     {
         <table class="split">
             <thead>
-                <tr><th>Model</th><th class="number" data-tip="Weighted tokens">Total</th><th class="share">Share</th></tr>
+                <tr><th>Model</th><th class="number" @attributes='Tip.On("Weighted tokens")'>Total</th><th class="share">Share</th></tr>
             </thead>
             <tbody>
                 @foreach (var model in Task.TokensByModel.Keys.OrderByDescending(m => OfModel(m)).ThenBy(m => m, StringComparer.Ordinal))

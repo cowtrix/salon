@@ -321,7 +321,7 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_desk_hint_is_a_button_whose_description_is_the_tip_and_the_head_is_named_aloud()
+    public async Task The_desk_hint_is_a_button_carrying_the_tip_once_and_the_head_is_named_aloud()
     {
         var cut = List("three-repositories");
         const string tip = "The repository's agent. It proposes tasks and starts none without approval.";
@@ -332,9 +332,8 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal(tip, hint.GetAttribute("data-tip"));
         Assert.Equal("About", hint.GetAttribute("aria-label"));
         Assert.EndsWith("#info", hint.QuerySelector("svg.icon use")!.GetAttribute("href"));
-        var described = Column(cut).QuerySelectorAll("#" + hint.GetAttribute("aria-describedby")).Single();
-        Assert.Equal(tip, described.TextContent);
-        Assert.True(described.HasAttribute("hidden"));
+        Assert.False(hint.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(Column(cut).QuerySelectorAll("[hidden]"), e => e.TextContent == tip);
         Assert.Empty(Column(cut).QuerySelectorAll("details.about, .column-head span.about"));
         Assert.Equal("Desk of demo", Column(cut).QuerySelector(".column-head h2")!.GetAttribute("aria-label"));
 
@@ -718,9 +717,10 @@ public class WorldColumnTests : PlaneContext
     [Fact]
     public void The_full_width_page_of_a_task_with_no_agent_to_talk_to_has_no_conversation()
     {
-        Open("quiet-task");
+        Open("review-loop");
         WithCommands();
         var task = Find(n => n.Kind == NodeKind.Task);
+        Assert.DoesNotContain(World.World.Nodes, n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true });
 
         var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository!).Add(x => x.TaskId, task.TaskId!));
 

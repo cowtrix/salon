@@ -438,9 +438,8 @@ public class DisclosureTests : PlaneContext
         Assert.Equal(tip, about.GetAttribute("data-tip"));
         Assert.Equal("About", about.GetAttribute("aria-label"));
         Assert.EndsWith("#info", about.QuerySelector("svg.icon use")!.GetAttribute("href"));
-        var described = column.QuerySelectorAll("#" + about.GetAttribute("aria-describedby")).Single();
-        Assert.Equal(tip, described.TextContent);
-        Assert.True(described.HasAttribute("hidden"));
+        Assert.False(about.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(column.QuerySelectorAll("[hidden]"), e => e.TextContent == tip);
         Assert.Empty(column.QuerySelectorAll("details.about, p.about, span.about"));
         Assert.DoesNotContain("A Desk is a repository", column.InnerHtml);
         Assert.Null(column.QuerySelector(".column-head .unavailable"));
@@ -469,15 +468,16 @@ public class DisclosureTests : PlaneContext
         new("Desk", Stamp, "Fix the login", "Do the thing", "direct", budget, where, why, ProposalState.Open, null, "");
 
     [Fact]
-    public void The_location_justification_is_inside_a_closed_details_and_not_in_what_shows()
+    public void A_long_location_justification_shows_its_first_line_and_the_rest_only_on_request()
     {
-        var cut = Proposal(Widget());
+        var cut = Proposal(Widget(why: "A long and careful reason,\nnaming the files it shares."));
 
-        var details = cut.Find("details.why");
-        Assert.False(details.HasAttribute("open"));
-        Assert.Equal("Why here", details.QuerySelector("summary")!.TextContent);
-        Assert.Contains("A long and careful reason", details.TextContent);
-        Assert.All(cut.FindAll("*").Where(e => e.ChildNodes.OfType<AngleSharp.Dom.IText>().Any(t => t.Data.Contains("careful reason", StringComparison.Ordinal))), e => Assert.NotNull(e.Closest("details:not([open])")));
+        Assert.Equal("A long and careful reason,", cut.Find(".why .first-line").TextContent);
+        Assert.DoesNotContain("the files it shares", cut.Markup);
+
+        cut.Find(".why .long-open").Click();
+
+        Assert.Contains("the files it shares", cut.Find("[role=dialog]").TextContent);
     }
 
     [Fact]

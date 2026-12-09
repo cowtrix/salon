@@ -1,7 +1,21 @@
+@inherits SendingComponent
 @inject IServiceProvider Services
 
 @* What the human may do to a task that escalated, stopped for budget, stalled or is running. With no commands it says what to type. *@
 @{
+    var move = Sent.On(Key);
+    var sent = move is { Answer.Done: true, What: Move { Waits: false } done } ? done.Intervention switch
+    {
+        Intervention.GiveUp => "Declined",
+        Intervention.RaiseBudget => "Budget raised",
+        Intervention.Resume => "Resumed",
+        Intervention.Merge => null,
+        _ => "Retrying",
+    } : null;
+    // A merge that was done shows as sent until the task shows it.
+    var pressed = move is { AsSent: true, What: Move held } && (move.Waiting || held.Intervention == Intervention.Merge) ? held.Intervention : (Intervention?)null;
+    var busy = pressed is not null;
+    RenderFragment Beside(params Intervention[] button) => @<text>@if (pressed is { } one && button.Contains(one)) { <SentMark /> }</text>;
     var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
     var escalated = Task.Outcome == TaskOutcome.Escalated;
     var overBudget = Task.Outcome == TaskOutcome.BudgetExceeded;
@@ -11,9 +25,9 @@
     var unmerged = Task.MergeWaits;
 }
 
-@if (_sent is not null)
+@if (sent is not null)
 {
-    <p class="muted">@_sent</p>
+    <p class="muted">@sent</p>
 }
 else if (commands is null)
 {
@@ -37,18 +51,18 @@ else if (commands is null)
         else if (atLimit)
         {
             <code>salon resume @Task.TaskId</code>
-            <code data-tip="Weighted tokens">salon allow &lt;tokens&gt;</code>
+            <code @attributes='Tip.On("Weighted tokens")'>salon allow &lt;tokens&gt;</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else if (atPlan)
         {
-            <code data-tip="Weighted tokens">salon plan budget @Task.BudgetStop!.Plan &lt;tokens to add&gt;</code>
+            <code @attributes='Tip.On("Weighted tokens")'>salon plan budget @Task.BudgetStop!.Plan &lt;tokens to add&gt;</code>
             <code>salon resume @Task.TaskId</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else if (overBudget)
         {
-            <code data-tip="Weighted tokens">salon budget @Task.TaskId &lt;tokens to add&gt;</code>
+            <code @attributes='Tip.On("Weighted tokens")'>salon budget @Task.TaskId &lt;tokens to add&gt;</code>
             <code>salon abandon @Task.TaskId</code>
         }
         else
@@ -64,74 +78,87 @@ else if (commands is null)
 else if (unmerged)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" data-tip="Merge into the current branch" @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="Never merge" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <button type="button" disabled="@busy" @attributes='Tip.On("Merge into the current branch")' @onclick="() => DoAsync(commands, Intervention.Merge)">Merge</button>
+        @Beside(Intervention.Merge)
+        <button type="button" class="danger" disabled="@busy" @attributes='Tip.On("Never merge")' @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        @Beside(Intervention.GiveUp)
     </div>
 }
 else if (escalated)
 {
     <div class="commands">
-        <input type="text" aria-label="Note for the agent" placeholder="Note, if any" @bind="_note" />
+        <input type="text" aria-label="Note for the agent" placeholder="Note, if any" disabled="@busy" @bind="_note" />
         @if (Task.Plan is null)
         {
-            <input type="text" class="after" aria-label="Task to wait for before retrying" placeholder="After task, if any" data-tip="Such as SAL-TK-7" @bind="_after" />
+            <input type="text" class="after" aria-label="Task to wait for before retrying" placeholder="After task, if any" @attributes='Tip.On("Such as SAL-TK-7")' disabled="@busy" @bind="_after" />
         }
-        <button type="button" disabled="@_busy" data-tip="Run the failed step again" @onclick="() => DoAsync(commands, Intervention.Retry)">Retry</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <button type="button" disabled="@busy" @attributes='Tip.On("Run the failed step again")' @onclick="() => DoAsync(commands, Intervention.Retry)">Retry</button>
+        @Beside(Intervention.Retry)
+        <button type="button" class="danger" disabled="@busy" @attributes='Tip.On("End the task as it stands")' @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        @Beside(Intervention.GiveUp)
     </div>
 }
 else if (atProvider)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" data-tip="Run the step again" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <button type="button" disabled="@busy" @attributes='Tip.On("Run the step again")' @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        @Beside(Intervention.Resume)
+        <button type="button" class="danger" disabled="@busy" @attributes='Tip.On("End the task as it stands")' @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        @Beside(Intervention.GiveUp)
     </div>
 }
 else if (atLimit)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" data-tip="After the period ends or more is allowed" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <button type="button" disabled="@busy" @attributes='Tip.On("After the period ends or more is allowed")' @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        @Beside(Intervention.Resume)
+        <button type="button" class="danger" disabled="@busy" @attributes='Tip.On("End the task as it stands")' @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        @Beside(Intervention.GiveUp)
     </div>
 }
 else if (atPlan)
 {
     <div class="commands">
-        <button type="button" disabled="@_busy" data-tip="After adding to the plan's budget" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <button type="button" disabled="@busy" @attributes="@(Tip.On("After adding to the plan's budget"))" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+        @Beside(Intervention.Resume)
+        <button type="button" class="danger" disabled="@busy" @attributes='Tip.On("End the task as it stands")' @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        @Beside(Intervention.GiveUp)
     </div>
 }
 else if (overBudget)
 {
     <div class="commands">
-        <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" data-tip="Weighted tokens" @bind="_tokens" />
-        <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.RaiseBudget)">Add budget and resume</button>
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task as it stands" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" @attributes='Tip.On("Weighted tokens")' disabled="@busy" @bind="_tokens" />
+        <button type="button" disabled="@busy" @onclick="() => DoAsync(commands, Intervention.RaiseBudget)">Add budget and resume</button>
+        @Beside(Intervention.RaiseBudget)
+        <button type="button" class="danger" disabled="@busy" @attributes='Tip.On("End the task as it stands")' @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        @Beside(Intervention.GiveUp)
     </div>
 }
 else
 {
     <div class="commands">
-        @if (Task is { DrivenBy: null, WaitsOnAnswers: false })
+        @if (Task is { DrivenBy: null, WaitsOnAnswers: false } || pressed == Intervention.Resume)
         {
-            <button type="button" disabled="@_busy" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+            <button type="button" disabled="@busy" @onclick="() => DoAsync(commands, Intervention.Resume)">Resume</button>
+            @Beside(Intervention.Resume)
         }
-        <button type="button" class="danger" disabled="@_busy" data-tip="End the task where it is" @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        <button type="button" class="danger" disabled="@busy" @attributes='Tip.On("End the task where it is")' @onclick="() => DoAsync(commands, Intervention.GiveUp)">Decline</button>
+        @* A move whose button the task's new state no longer offers is still marked. *@
+        @Beside(Intervention.GiveUp, Intervention.Retry, Intervention.RaiseBudget, Intervention.Merge)
     </div>
 }
 
-@if (_message is not null)
+@if (move?.Refusal is { } refusal)
 {
-    <div class="banner failed" role="alert">@_message</div>
+    <div class="banner failed" role="alert">@refusal</div>
 }
 
 @code {
     private string _note = "";
     private string _after = "";
     private long _tokens;
-    private bool _busy;
-    private string? _sent;
-    private string? _message;
+    private SentMove? _restored;
 
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
@@ -140,45 +167,58 @@ else
     [Parameter]
     public string Folder { get; set; } = "";
 
-    /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used, where that is known.</summary>
-    protected override void OnInitialized() => _tokens = Math.Max(Task.Budget, (Task.WeightedTokens ?? 0) - Task.Budget + 1);
+    private string Key => $"intervene {Task.Repository} {Task.TaskId}";
 
-    private async System.Threading.Tasks.Task DoAsync(ITaskCommands commands, Intervention what)
+    /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used, where that is known.</summary>
+    protected override void OnInitialized()
     {
-        if (_busy)
+        base.OnInitialized();
+        _tokens = Math.Max(Task.Budget, (Task.WeightedTokens ?? 0) - Task.Budget + 1);
+    }
+
+    protected override void OnParametersSet() => Restore();
+
+    protected override void OnMoveChanged() => Restore();
+
+    /// <summary>
+    /// What was typed for a move that is not done is put back where it was typed. A retry that waits for another task
+    /// leaves this one escalated, so its controls stay for the next move, with what was typed gone.
+    /// </summary>
+    private void Restore()
+    {
+        if (Sent.On(Key) is not { What: Move what } move || ReferenceEquals(move, _restored))
         {
             return;
         }
 
-        _busy = true;
-        _message = null;
-        try
+        _restored = move;
+        if (move.Answer is { Done: true })
         {
-            var after = _after.Trim();
-            var waits = what == Intervention.Retry && after.Length > 0;
-            var outcome = waits
-                ? await commands.RetryAfterAsync(Task.Repository, Task.TaskId, after, _note)
-                : await commands.InterveneAsync(Task.Repository, Task.TaskId, what, _note, what == Intervention.RaiseBudget ? _tokens : 0);
-            _message = outcome.Done ? null : outcome.Message;
-            if (waits && outcome.Done)
+            if (what.Waits && _note == what.Note && _after.Trim() == what.After)
             {
-                // The task is still escalated, so its controls stay for the next move.
                 (_note, _after) = ("", "");
-                return;
             }
-
-            _sent = !outcome.Done ? null : what switch
-            {
-                Intervention.GiveUp => "Declined",
-                Intervention.RaiseBudget => "Budget raised",
-                Intervention.Resume => "Resumed",
-                Intervention.Merge => null,
-                _ => "Retrying",
-            };
         }
-        finally
+        else if (_note.Length == 0 && _after.Length == 0)
         {
-            _busy = false;
+            (_note, _after) = (what.Note, what.After);
+            _tokens = what.Intervention == Intervention.RaiseBudget ? what.Tokens : _tokens;
         }
     }
+
+    private System.Threading.Tasks.Task DoAsync(ITaskCommands commands, Intervention what)
+    {
+        var (repository, taskId, note, after, tokens) = (Task.Repository, Task.TaskId, _note, _after.Trim(), _tokens);
+        var waits = what == Intervention.Retry && after.Length > 0;
+        var feed = Services.GetService(typeof(ITaskFeed)) as ITaskFeed;
+        return Sent.SendAsync(
+            Key,
+            () => waits
+                ? commands.RetryAfterAsync(repository, taskId, after, note)
+                : commands.InterveneAsync(repository, taskId, what, note, what == Intervention.RaiseBudget ? tokens : 0),
+            new Move(what, waits, note, after, tokens),
+            () => SentMoves.Standing(feed?.Find(repository, taskId)));
+    }
+
+    private sealed record Move(Intervention Intervention, bool Waits, string Note, string After, long Tokens);
 }

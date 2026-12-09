@@ -319,10 +319,11 @@ public abstract class PlaneContext : BunitContext
 
     /// <summary>
     /// The links a picture draws: those whose ends are stood for by two different marks, and in a scene those
-    /// with one end in it and the other outside.
+    /// with one end in it and the other outside, but for the wait of a step outside on one in it.
     /// </summary>
     protected static List<WorldLink> LinksDrawn(WorldView world, ICollection<string> marks, bool scene) =>
-        [.. world.Links.Where(l => (StandsFor(world, marks, l.From), StandsFor(world, marks, l.To)) is var (a, b) && a != b && (scene || (a is not null && b is not null)))];
+        [.. world.Links.Where(l => (StandsFor(world, marks, l.From), StandsFor(world, marks, l.To)) is var (a, b) && a != b
+            && (b is not null ? scene || a is not null : scene && !PlaneLayout.BetweenSteps(world, l)))];
 
     /// <summary>The first and the last point of a drawn path.</summary>
     protected static ((double X, double Y) From, (double X, double Y) To) Ends(AngleSharp.Dom.IElement path)
@@ -339,9 +340,9 @@ public abstract class PlaneContext : BunitContext
     protected static string NodeId(AngleSharp.Dom.IElement mark) => mark.GetAttribute("id")!["mark:".Length..];
 
     /// <summary>The marks of what is in the picture, by node; a proxy is not one.</summary>
-    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<SkinPlane> cut) => cut.FindAll(".mark:not(.proxy)").ToDictionary(NodeId);
+    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<SkinPlane> cut) => cut.FindAll(".mark:not(.proxy):not(.owner)").ToDictionary(NodeId);
 
-    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<PlanePage> cut) => cut.FindAll(".mark:not(.proxy)").ToDictionary(NodeId);
+    protected static Dictionary<string, AngleSharp.Dom.IElement> Marks(IRenderedComponent<PlanePage> cut) => cut.FindAll(".mark:not(.proxy):not(.owner)").ToDictionary(NodeId);
 
     /// <summary>The proxies drawn, by key.</summary>
     protected static Dictionary<string, AngleSharp.Dom.IElement> Proxies<T>(IRenderedComponent<T> cut)
@@ -391,7 +392,7 @@ public class PlaneWithAPlanTests : PlaneContext
         Assert.Equal(steps.Select(s => s.Id).Order(StringComparer.Ordinal), marks.Keys.Order(StringComparer.Ordinal));
         Assert.All(steps.Where(n => !n.Marks.Contains("gate")), step => Assert.Equal(step.Letter, marks[step.Id].QuerySelector(".letter")!.TextContent));
 
-        Assert.All(steps.Where(s => World.World.Children(s.Id).Any()), step =>
+        Assert.All(steps.Where(s => Session.HoldsScene(s.Id)), step =>
         {
             Enter(cut, step.Id);
             Assert.Equal(World.World.Children(step.Id).Select(t => t.Id).Order(StringComparer.Ordinal), Marks(cut).Keys.Order(StringComparer.Ordinal));
@@ -435,7 +436,16 @@ public class PlaneWithAPlanTests : PlaneContext
         foreach (var step in world.Nodes.Where(n => n.Kind == NodeKind.PlanStep && world.Children(n.Id).Any()))
         {
             Enter(cut, step.Id);
-            inSteps.AddRange(Marks(cut).Keys);
+            if (Session.OnlyTask(step.Id) is { } only)
+            {
+                // The step is passed over: choosing it chooses its one task.
+                Assert.Equal(only.Id, Session.Selected);
+                inSteps.Add(only.Id);
+            }
+            else
+            {
+                inSteps.AddRange(Marks(cut).Keys);
+            }
         }
 
         Assert.NotEmpty(inSteps);
@@ -539,9 +549,10 @@ public class PlaneWithAPlanTests : PlaneContext
         Assert.All(layout.Marks, m => Assert.True(Math.Sqrt(Math.Pow(m.X - region.CentreX, 2) + Math.Pow(m.Y - region.CentreY, 2)) + m.R <= (region.Width / 2) + 0.05, $"{m.Id} is outside the region"));
 
         var holders = InScene.Holders(world);
-        Assert.Equal(steps == 0 ? 0 : (running + 2) * (1 + (tasksOfAStep == 0 ? 0 : steps)), holders.Count);
+        // A step with one task is no scene.
+        Assert.Equal(steps == 0 ? 0 : (running + 2) * (1 + (tasksOfAStep > 1 ? steps : 0)), holders.Count);
         Assert.All(holders, id => InScene.AssertSound(world, id));
-        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Task && n.Parent != "r"), task => Assert.NotNull(PlaneLayout.Of(world, task.Parent).Find(task.Id)));
+        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Task && holders.Contains(n.Parent!)), task => Assert.NotNull(PlaneLayout.Of(world, task.Parent).Find(task.Id)));
     }
 
     [Theory]

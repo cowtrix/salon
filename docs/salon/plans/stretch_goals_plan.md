@@ -22,7 +22,8 @@ into a plan with an address, or is run as a task with no plan.
   process tier, run and recorded. C3, a human reading the result, follows it.
 - `done/task_names_and_intervening_plan.md`, B9: `design.md` and `CLAUDE.md` say what
   changed.
-- `done/desk_notes_plan.md`, N5: the `CLAUDE.md` half of its documents.
+- `done/desk_notes_plan.md`, N5: the half of its documents the user gave for `CLAUDE.md`, now in
+  `docs/salon/manual/server.md`.
 
 ## Left over, the person's to try
 

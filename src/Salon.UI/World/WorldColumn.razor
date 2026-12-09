@@ -1,6 +1,7 @@
 @namespace Salon.UI.World
 @inject IWorldFeed World
 @inject ITaskFeed Tasks
+@inject SentMoves Sent
 @inject IServiceProvider Services
 
 @{
@@ -24,10 +25,10 @@
 
 <aside class="column" aria-label="What is selected">
     <div class="column-detail">
-    <button type="button" class="widen icon-button" data-tip="@(Wide ? "Narrow" : "Widen")" aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden"><Icon Name="@(Wide ? "chevrons-right" : "chevrons-left")" /></button>
+    <button type="button" class="widen icon-button" @attributes='Tip.On(Wide ? "Narrow" : "Widen")' aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden"><Icon Name="@(Wide ? "chevrons-right" : "chevrons-left")" /></button>
     @if (Session.Selected is not null)
     {
-        <button type="button" class="close icon-button" data-tip="Close" aria-label="Close" @onclick="Session.Clear"><Icon Name="x" /></button>
+        <button type="button" class="close icon-button" @attributes='Tip.On("Close")' aria-label="Close" @onclick="Session.Clear"><Icon Name="x" /></button>
     }
 
     @* What is selected is named by the heading below, so the crumbs hold only what is above it. *@
@@ -38,7 +39,14 @@
                 @foreach (var above in path)
                 {
                     <li @key="above.Id">
-                        <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                        @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
+                        {
+                            <span @attributes="Tip.On(Session.SpokenNameOf(above))">@Format.Cut(Crumb(above), 28)</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="as-link" @attributes="Tip.On(Session.SpokenNameOf(above))" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                        }
                     </li>
                 }
             </ol>
@@ -72,6 +80,17 @@
     }
     else
     {
+        @* A step with one task has no view of its own: what it says and asks is shown above the task. *@
+        @if (node.Kind == NodeKind.Task && Session.StepOfOnly(node.Id) is { } over)
+        {
+            <section class="step-above" aria-label="Step">
+                <h3>@over.Letter @StepTitles.Of(over.Text ?? "")</h3>
+                <StatusBadge Kind="@Format.Css(over.State)" Text="@WorldSession.StateName(over)" />
+                @Escalated(over)
+                @StepSaid(over)
+            </section>
+        }
+
         <header class="column-head">
             @if ((step is not null && node.Kind != NodeKind.Attempt ? Format.Label(step.Step.Kind) : WorldSession.KindName(node.Kind)) is var kind
                 && !string.Equals(kind, node.Label, StringComparison.OrdinalIgnoreCase))
@@ -82,8 +101,7 @@
             <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
             @if (node.Kind == NodeKind.Desk)
             {
-                <button type="button" class="about" aria-label="About" aria-describedby="about-desk" data-tip="@AboutDesk"><Icon Name="info" /></button>
-                <span id="about-desk" hidden>@AboutDesk</span>
+                <button type="button" class="about" aria-label="About" @attributes="Tip.On(AboutDesk)"><Icon Name="info" /></button>
                 @if (!node.MayBeTalkedTo)
                 {
                     <span class="muted unavailable">Not available yet</span>
@@ -119,7 +137,7 @@
 
             @if (node.Address is { } address)
             {
-                <code class="address" data-tip="How to refer to this">@address</code>
+                <code class="address" @attributes='Tip.On("How to refer to this")'>@address</code>
             }
         </header>
 
@@ -130,34 +148,12 @@
                 <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {WorldSession.SpeakerName(speaker)}")</button>
                 @foreach (var item in open)
                 {
-                    <button type="button" class="waits" data-tip="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
+                    <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
                 }
             </div>
         }
 
-        @if (node.Escalations.Count > 0)
-        {
-            <section class="escalations" aria-label="Escalations">
-                <h3>Escalations <span class="count">@node.Escalations.Count</span></h3>
-                <ul>
-                    @foreach (var escalation in node.Escalations)
-                    {
-                        <li @key="@($"{node.Id} {escalation.Key}")">
-                            <b>@EscalationName(escalation)</b>
-                            <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
-                            @foreach (var passing in escalation.Passes)
-                            {
-                                <p class="passing">@passing</p>
-                            }
-                            <details class="about">
-                                <summary>About</summary>
-                                <p>@escalation.Text</p>
-                            </details>
-                        </li>
-                    }
-                </ul>
-            </section>
-        }
+        @Escalated(node)
 
         @switch (node.Kind)
         {
@@ -262,7 +258,7 @@
                 <ul class="waiting-list plan-steps">
                     @foreach (var one in Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep))
                     {
-                        <li @key="one.Id">
+                        <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))">
                             <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @StepTitles.Of(one.Text ?? "")</button>
                             <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
                         </li>
@@ -270,36 +266,7 @@
                 </ul>
                 break;
             case NodeKind.PlanStep:
-                @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
-                {
-                    <p class="step-text">@beneath</p>
-                }
-
-                @if (node.Marks.Count > 0)
-                {
-                    <p class="muted">@string.Join(", ", node.Marks)</p>
-                }
-
-                @if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves stepMoves
-                    && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
-                {
-                    var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
-                    <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" />
-                }
-
-                @if (node.Parts.Count > 0)
-                {
-                    <h3>Parts</h3>
-                    <ul class="waiting-list step-parts">
-                        @foreach (var part in node.Parts)
-                        {
-                            <li @key="part.Letter" data-tip="@(part.By is { } by ? $"Ticked by {by}" : null)">
-                                <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
-                                <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
-                            </li>
-                        }
-                    </ul>
-                }
+                @StepSaid(node)
 
                 var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
@@ -308,7 +275,7 @@
                     <ul class="waiting-list step-tasks">
                         @foreach (var one in stepTasks)
                         {
-                            <li @key="one.Id">
+                            <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one)))">
                                 <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
                                 <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
                             </li>
@@ -370,9 +337,70 @@
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 
     private PlanMoveState MovesOn(string planNode) =>
-        _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState();
+        _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
+
+    private RenderFragment Escalated(WorldNode node) => __builder =>
+    {
+        @if (node.Escalations.Count > 0)
+        {
+            <section class="escalations" aria-label="Escalations">
+                <h3>Escalations <span class="count">@node.Escalations.Count</span></h3>
+                <ul>
+                    @foreach (var escalation in node.Escalations)
+                    {
+                        <li @key="@($"{node.Id} {escalation.Key}")">
+                            <b>@EscalationName(escalation)</b>
+                            <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
+                            @foreach (var passing in escalation.Passes)
+                            {
+                                <p class="passing">@passing</p>
+                            }
+                            <div class="about-escalation">
+                                <LongText Title="Escalation" Text="@escalation.Text" />
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    };
+
+    /// <summary>A step's text, marks, moves and parts.</summary>
+    private RenderFragment StepSaid(WorldNode node) => __builder =>
+    {
+        @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
+        {
+            <div class="step-text"><LongText @key="node.Id" Title="Step" Text="@beneath" /></div>
+        }
+
+        @if (node.Marks.Count > 0)
+        {
+            <p class="muted">@string.Join(", ", node.Marks)</p>
+        }
+
+        @if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves stepMoves
+            && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
+        {
+            var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
+            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" />
+        }
+
+        @if (node.Parts.Count > 0)
+        {
+            <h3>Parts</h3>
+            <ul class="waiting-list step-parts">
+                @foreach (var part in node.Parts)
+                {
+                    <li @key="part.Letter" @attributes='Tip.On(part.By is { } by ? $"Ticked by {by}" : null)'>
+                        <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
+                        <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
+                    </li>
+                }
+            </ul>
+        }
+    };
 
     private static string EscalationName(PlanEscalationView escalation) => escalation.About switch
     {

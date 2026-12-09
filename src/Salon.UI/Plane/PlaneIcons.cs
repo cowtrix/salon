@@ -36,6 +36,9 @@ internal static class PlaneIcons
 
     public const string Stalled = "M-2 -3 V3 M2 -3 V3";
 
+    /// <summary>A plan's owner.</summary>
+    public const string Owner = "M0 -9 a4.5 4.5 0 1 0 0.01 0 Z M-8 9 C-8 -1 8 -1 8 9";
+
     /// <summary>A number as a stylesheet or an SVG attribute takes it, whatever the machine's own way of writing one.</summary>
     public static string N(double value) => Math.Round(value, 2).ToString(CultureInfo.InvariantCulture);
 }

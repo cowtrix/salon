@@ -13,6 +13,7 @@ public class RightsTests
         var commands = ToolCommands.OfferedTo(step, workflow);
         return
         [
+            .. step.Kind == StepKind.Author && step.WriteScope.Count > 0 ? [DeleteFiles.Tool] : Array.Empty<string>(),
             .. commands ? ToolCommands.Available(Config) : [],
             .. naming ? [TaskNames.Tool] : Array.Empty<string>(),
             .. step.Kind == StepKind.Author ? [CannotDo.Tool, DescribeChange.Tool] : Array.Empty<string>(),
@@ -64,10 +65,10 @@ public class RightsTests
     {
         var workflow = Assembled();
         var docs = After(workflow.Steps[0], workflow, 2, true);
-        Assert.Equal([CannotDo.Tool, DescribeChange.Tool, ReportFriction.Tool], docs);
+        Assert.Equal([DeleteFiles.Tool, CannotDo.Tool, DescribeChange.Tool, ReportFriction.Tool], docs);
         Assert.Equal([ReportFriction.Tool], After(workflow.Steps[1], workflow, 2, true));
 
-        Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, CannotDo.Tool, DescribeChange.Tool, ReportFriction.Tool], After(workflow.Steps[2], workflow, 2, true));
+        Assert.Equal([DeleteFiles.Tool, ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, CannotDo.Tool, DescribeChange.Tool, ReportFriction.Tool], After(workflow.Steps[2], workflow, 2, true));
         Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ReportFriction.Tool], After(workflow.Steps[3], workflow, 2, true));
         Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ReportFriction.Tool], After(workflow.Steps[4], workflow, 2, true));
     }

@@ -914,6 +914,10 @@ them, per step and only an author, in the workflow; approving the proposal is th
 The preview marks each right on each step, and says in a banner when a step can read the
 whole web. The driver records `RightsGranted` when the step starts, and the task summary
 has a "Rights granted" section. A grant may narrow what `salon.json` offers, never widen it.
+The right `write` gives the tool `delete`, which removes files from the worktree. Salon
+checks every path before it deletes any: each must be a file, reached through no link, not
+ignored by git, and inside where the step may write and not protected. One that fails
+refuses the whole call.
 The first is `web-read`, which gives the `fetch` tool. It reads one URL, no query string,
 from the step's hosts, a list or `any`; `any` is refused unless `salon.json` sets it. It
 refuses local, private, link-local and metadata addresses, checks each redirect again,
@@ -1119,7 +1123,7 @@ docs/salon/
     <feature>_plan.md    active plans
     done/                finished plans
   concepts/
-    <address>.md         a concept ticket
+    <address>-<term>.md  a concept ticket: SAL-CN-10-gate.md
   stretch_goals.md       harvested from plans
   workflows/             project workflow templates (optional)
   roles/                 project role prompts (optional)
@@ -2313,7 +2317,7 @@ project. The second real user of salon should be an existing project for that re
 Proposal, not decided. Raised 2026-11-24.
 
 Give things agents refer to a short, stable address of the form `XXX-FF-7` (written as a
-shortcode; see `concepts/SAL-CN-1.md`):
+shortcode; see `concepts/SAL-CN-1-address.md`):
 
 - `XXX`: three letters for the project (`SAL` here)
 - `FF`: two letters for the kind of thing

@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime Script
 @inject NavigationManager Navigation
+@inject IWorldFeed Feed
 
 @* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
 <div class="plane" @ref="_element" tabindex="0" role="application" aria-label="Plane" aria-description="Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects"
@@ -29,7 +30,7 @@
                         <PlaneText Class="region-name" Along="@NameArcId(region.Repository)" Hidden="true" Text="@Format.Cut(region.Repository, 16)" />
                         @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
                         {
-                            <path class="spoke small" d="@Line(centre, earlier)" style="d: path('@Line(centre, earlier)')" aria-hidden="true" />
+                            <path class="spoke small" d="@PlaneLayout.Straight(centre, earlier)" style="d: path('@PlaneLayout.Straight(centre, earlier)')" aria-hidden="true" />
                             <g class="rest earlier" style="transform: translate(@(PlaneIcons.N(earlier.X))px, @(PlaneIcons.N(earlier.Y))px)" role="link" aria-label="@region.EarlierCount earlier @(region.EarlierCount == 1 ? "task" : "tasks") in @region.Repository, in the list"
                                @onclick="() => OpenList(region.Repository)" @onclick:stopPropagation="true">
                                 <circle r="@PlaneIcons.N(earlier.R)" />
@@ -51,12 +52,22 @@
                         {
                             <circle class="bound-box" cx="@PlaneIcons.N(bound.Box.CentreX)" cy="@PlaneIcons.N(bound.Box.CentreY)" r="@PlaneIcons.N(bound.Box.Width / 2)" />
                         }
-                        <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(bound.Box.Y - 30)" Hidden="true" Text="@Format.Cut(BoundName(within), Math.Max(12, (int)(bound.Box.Width / 20)))" />
+                        <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(layout.NameLine)" Hidden="true" Text="@Format.Cut(BoundName(within), Math.Max(12, (int)(bound.Box.Width / 20)))" />
                     </g>
 
                     @foreach (var (id, way, path) in Flow(world, layout, within))
                     {
                         <path @key="@((id, way))" class="spoke @way opened" data-of="@id" d="@path" style="d: path('@path')" marker-end="url(#plane-arrow)" aria-hidden="true" />
+                    }
+
+                    @* Not to be pressed: a selected link would leave the scene. *@
+                    @foreach (var (id, path) in layout.Joins)
+                    {
+                        if (world.FindLink(id) is { } link)
+                        {
+                            <path @key="@((id, "join"))" class="join @link.State.ToString().ToLowerInvariant()" data-of="@id" d="@path" style="d: path('@path')"
+                                  marker-end="url(#plane-arrow)" role="img" aria-label="@Session.SpokenName(link)" />
+                        }
                     }
                 }
 
@@ -65,50 +76,46 @@
                 {
                     if (node.Parent is { } parent && !Centre(node) && shown.Contains(node.Id) && layout.Find(node.Id) is { } to && layout.Find(parent) is { } from)
                     {
-                        var line = Line(from, to);
+                        var line = PlaneLayout.Straight(from, to);
                         <path @key="@((node.Id, "spoke"))" class="spoke @(to.R < PlaneLayout.TaskRadius ? "small" : "")"
                               data-of="@node.Id" d="@line" style="d: path('@line')" aria-hidden="true" />
                     }
                 }
 
-                var between = new Dictionary<(string?, string?), int>();
-                @foreach (var link in world.Links)
+                @foreach (var (link, path, style) in Links(world, layout, shown))
                 {
-                    // An end that is not drawn is stood for by what is drawn and holds it; in a scene, one outside it by its proxy.
-                    var (a, b) = (Stand(world, shown, link.From), Stand(world, shown, link.To));
-                    var from = a is null ? layout.ProxyFor(world, link.From)?.Mark : layout.Find(a);
-                    var to = b is null ? layout.ProxyFor(world, link.To)?.Mark : layout.Find(b);
-                    if (a == b || from is null || to is null)
-                    {
-                        continue;
-                    }
-
-                    var curve = layout.RouteOf(link.Id)?.Path;
-                    if (curve is null)
-                    {
-                        var nth = between.GetValueOrDefault((from.Id, to.Id));
-                        between[(from.Id, to.Id)] = nth + 1;
-                        curve = Curve(from, to, nth, ArrivalAt(world, layout, to));
-                    }
-
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
-                          d="@curve" style="d: path('@curve')" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
+                          d="@path" style="@style" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
+                }
+
+                @* Where links run along together, a press takes them in turn. *@
+                @foreach (var (path, links) in layout.Shared)
+                {
+                    <path @key="@((path, "shared"))" class="shared" d="@path" aria-hidden="true" @onclick="() => SelectNext(links)" @onclick:stopPropagation="true" />
                 }
 
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
                 {
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
                                Label="@Label(node, layout)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
-                               OnSelect="Session.Select" Drawn="OnMarkDrawn" />
+                               After="@NodeTips.After(world, node)" OnSelect="Session.Select" Drawn="OnMarkDrawn" />
                 }
 
                 @foreach (var proxy in layout.Proxies)
                 {
                     if (world.Find(proxy.Of) is { } node)
                     {
-                        <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@ProxyLabel(node)" Spoken="@Session.SpokenNameOf(node)" OnSelect="Session.Select" />
+                        <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@ProxyLabel(node)" Spoken="@Session.SpokenNameOf(node)"
+                                   After="@NodeTips.After(world, node)" Joined="@JoinedTo(world, shown, layout, proxy)" OnSelect="Session.Select" />
                     }
+                }
+
+                @if (layout.Owner is { } owner && layout.Scope is { } owned && world.Find(owned) is { } plan)
+                {
+                    var conversation = Feed.Conversation(owned);
+                    <PlaneOwner @key="@((owned, "owner"))" Plan="@owned" Name="@WorldSession.SpeakerName(plan)" Place="owner" Selected="@(Session.Selected == owned)"
+                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.Select" />
                 }
             }
         </g>
@@ -403,6 +410,103 @@
 
     internal const string BoundId = "plane-bound";
 
+    /// <summary>
+    /// The links that are drawn, each with its path, in the order they are painted. Between steps of a plan, where
+    /// links share their way, the one painted last is seen: the more under way over the less, and the selected over all.
+    /// </summary>
+    private IEnumerable<(WorldLink Link, string Path, string Style)> Links(WorldView world, PlaneLayout layout, HashSet<string> shown)
+    {
+        var drawn = new List<(WorldLink Link, string Path, string Style)>();
+        var between = new Dictionary<(string, string), int>();
+        var waits = new Dictionary<(string, string), int>();
+        foreach (var link in world.Links)
+        {
+            if (layout.AcrossOf(link.Id) is { } across)
+            {
+                drawn.Add((link, across, $"d: path('{across}')"));
+                continue;
+            }
+
+            // An end that is not drawn is stood for by what is drawn and holds it; in a scene, one outside it by its proxy.
+            var (a, b) = (Stand(world, shown, link.From), Stand(world, shown, link.To));
+            var from = a is null ? layout.ProxyFor(world, link.From)?.Mark : layout.Find(a);
+            var to = b is null ? layout.ProxyFor(world, link.To)?.Mark : layout.Find(b);
+            // A wait between two steps that are both outside a scene says nothing of what is in it.
+            if (a == b || from is null || to is null || (a is null && b is null && PlaneLayout.BetweenSteps(world, link)))
+            {
+                continue;
+            }
+
+            // At the top, the waits of one plan's steps on another's come to one line, in the state of the most under way.
+            if (layout.Scope is null && a is not null && b is not null && PlaneLayout.BetweenSteps(world, link))
+            {
+                if (waits.TryGetValue((a, b), out var at))
+                {
+                    if (Strength(link.State) > Strength(drawn[at].Link.State))
+                    {
+                        drawn[at] = (link, drawn[at].Path, drawn[at].Style);
+                    }
+
+                    continue;
+                }
+
+                waits[(a, b)] = drawn.Count;
+            }
+
+            if (layout.WayOf(link.Id) is { } way)
+            {
+                drawn.Add((link, way.Path, $"d: path('{way.Path}'); stroke-dashoffset: {PlaneIcons.N(-way.Phase)}"));
+                continue;
+            }
+
+            var curve = layout.RouteOf(link.Id)?.Path;
+            if (curve is null)
+            {
+                var nth = between.GetValueOrDefault((from.Id, to.Id));
+                between[(from.Id, to.Id)] = nth + 1;
+                curve = Curve(from, to, nth, ArrivalAt(world, layout, to));
+            }
+
+            drawn.Add((link, curve, $"d: path('{curve}')"));
+        }
+
+        return layout.Bound is { Square: true }
+            ? drawn.OrderBy(d => d.Link.Id == Session.Selected).ThenBy(d => Strength(d.Link.State))
+            : drawn;
+
+        static int Strength(LinkState state) => state switch
+        {
+            LinkState.Waiting => 0,
+            LinkState.Done => 1,
+            LinkState.Live => 2,
+            _ => 3,
+        };
+    }
+
+    /// <summary>What a proxy's links reach inside the scene: the names of the nodes at their other ends, or null where it has none.</summary>
+    private static string? JoinedTo(WorldView world, HashSet<string> shown, PlaneLayout layout, Proxy proxy)
+    {
+        var ends = new List<string>();
+        foreach (var link in world.Links)
+        {
+            var (here, there) = layout.ProxyFor(world, link.From)?.Key == proxy.Key ? (link.From, link.To)
+                : layout.ProxyFor(world, link.To)?.Key == proxy.Key ? (link.To, link.From)
+                : (null, null);
+            if (here is not null && Stand(world, shown, there!) is { } other && world.Find(other) is { } node && !ends.Contains(NodeTips.Name(node)))
+            {
+                ends.Add(NodeTips.Name(node));
+            }
+        }
+
+        return ends.Count == 0 ? null : string.Join(", ", ends);
+    }
+
+    private void SelectNext(IReadOnlyList<string> links)
+    {
+        var at = links.ToList().IndexOf(Session.Selected ?? "");
+        Session.Select(links[(at + 1) % links.Count]);
+    }
+
     private static string BoundName(WorldNode within) => within.Kind switch
     {
         NodeKind.PlanStep => $"{within.Address} {StepTitles.Of(within.Text ?? "")}",
@@ -452,14 +556,15 @@
             }
             else if (flow.Count > 1 && layout.Find(flow[0].Id) is { } first && layout.Find(flow[^1].Id) is { } last)
             {
-                yield return (first.Id, "out", Line(holder, first with { R = ArrivalAt(world, layout, first) }));
-                yield return (last.Id, "back", Line(last, holder with { R = ArrivalAt(world, layout, holder) }));
+                yield return (first.Id, "out", PlaneLayout.Straight(holder, first with { R = ArrivalAt(world, layout, first) }));
+                yield return (last.Id, "back", PlaneLayout.Straight(last, holder with { R = ArrivalAt(world, layout, holder) }));
             }
 
             yield break;
         }
 
-        var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+        // A step that waits only on another plan's step is still the top of its tree.
+        var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && world.Find(l.From)?.Parent == within.Id).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
         foreach (var step in world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep))
         {
             if (layout.Find(step.Id) is not { } at)
@@ -469,12 +574,12 @@
 
             if (!after.Contains(step.Id))
             {
-                yield return (step.Id, "out", Line(holder, at with { R = at.R + 3 }));
+                yield return (step.Id, "out", PlaneLayout.Straight(holder, at with { R = at.R + 3 }));
             }
 
             if (layout.FlowOut(step.Id) is { Mark: var beyond })
             {
-                yield return (step.Id, "back", Line(at, beyond with { R = beyond.R + 3 }));
+                yield return (step.Id, "back", PlaneLayout.Straight(at, beyond with { R = beyond.R + 3 }));
             }
         }
     }
@@ -551,15 +656,6 @@
             && n.Repository == (centre.Kind == NodeKind.Repository ? centre.Id : centre.Repository));
 
     private void OpenList(string repository) => Navigation.NavigateTo($"r/{repository}");
-
-    /// <summary>A straight line from the edge of what holds a thing to the edge of the thing.</summary>
-    private static string Line(Mark from, Mark to)
-    {
-        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
-        var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
-        var (ux, uy) = (dx / length, dy / length);
-        return $"M{PlaneIcons.N(from.X + (ux * from.R))} {PlaneIcons.N(from.Y + (uy * from.R))} L{PlaneIcons.N(to.X - (ux * to.R))} {PlaneIcons.N(to.Y - (uy * to.R))}";
-    }
 
     /// <summary>
     /// A bent line between two marks, leaving and arriving on the side it bends to. A link back bends the other

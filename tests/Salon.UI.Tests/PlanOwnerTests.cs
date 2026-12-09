@@ -35,17 +35,21 @@ public class PlanOwnerTests : BunitContext
     private readonly FakeCommands _commands = new();
     private readonly WorldSession _session = new();
 
-    /// <summary>A plan with a task beneath its one step, in which the nodes named may be talked to.</summary>
+    /// <summary>
+    /// A plan with two tasks beneath its one step, so that the step is chosen for itself, in which the nodes named may
+    /// be talked to.
+    /// </summary>
     private static WorldView World(params string[] talkable)
     {
+        var other = Task with { TaskId = $"{Task.TaskId}-again" };
         var plan = new PlanView
         {
             Address = One,
             Title = "The title",
             Runs = true,
-            Steps = [new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Running, TaskIds = [Task.TaskId] }],
+            Steps = [new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Running, TaskIds = [Task.TaskId, other.TaskId] }],
         };
-        var world = WorldView.Of([new(FakeFeed.Demo)], [Task], [new RepositoryPlan(FakeFeed.Demo, plan)]);
+        var world = WorldView.Of([new(FakeFeed.Demo)], [Task, other], [new RepositoryPlan(FakeFeed.Demo, plan)]);
         return new WorldView(world.Nodes.Select(n => n with { MayBeTalkedTo = talkable.Contains(n.Id) }), world.Links);
     }
 

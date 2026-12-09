@@ -12,12 +12,12 @@
     <p class="turn-figures muted">
         @if (ContextTokens is { } tokens)
         {
-            <span class="context" data-tip="Size at the last turn">Context @Format.Tokens(tokens) tokens</span>
+            <span class="context" @attributes='Tip.On("Size at the last turn")'>Context @Format.Tokens(tokens) tokens</span>
         }
 
         @if (running is { } span)
         {
-            <span class="running" data-tip="How long this turn has run">Running @Format.Duration(span < TimeSpan.Zero ? TimeSpan.Zero : span)</span>
+            <span class="running" @attributes='Tip.On("How long this turn has run")'>Running @Format.Duration(span < TimeSpan.Zero ? TimeSpan.Zero : span)</span>
         }
     </p>
 }

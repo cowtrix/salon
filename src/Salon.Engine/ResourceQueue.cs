@@ -7,7 +7,8 @@ namespace Salon.Engine;
 /// <summary>What a command asks for, and who is asking.</summary>
 /// <param name="Owner">A name for the caller, as shown to a person.</param>
 /// <param name="Takes">How long the command is expected to run once granted; null where that is not known.</param>
-public sealed record ResourceRequest(string Owner, string Task, string Step, IReadOnlyDictionary<string, int> Claim, TimeSpan? Takes = null);
+/// <param name="Command">The command line to be run under the claim; null where it is not said.</param>
+public sealed record ResourceRequest(string Owner, string Task, string Step, IReadOnlyDictionary<string, int> Claim, TimeSpan? Takes = null, string? Command = null);
 
 /// <summary>A claim held or waiting for, as written in the queue's file.</summary>
 public sealed record QueueEntry(
@@ -21,7 +22,8 @@ public sealed record QueueEntry(
     DateTimeOffset? CommandStartedAt,
     Dictionary<string, int> Claim,
     DateTimeOffset At,
-    long? TakesMs = null);
+    long? TakesMs = null,
+    string? Command = null);
 
 /// <summary>What the queue's file holds: the claims now held, and the waiters in the order they asked.</summary>
 public sealed record ResourceQueueState(IReadOnlyList<QueueEntry> Claims, IReadOnlyList<QueueEntry> Waiters);
@@ -115,7 +117,7 @@ public sealed class ResourceQueue : IResourceQueue
         using var self = Process.GetCurrentProcess();
         var id = Guid.NewGuid().ToString("N");
         var entry = new QueueEntry(id, request.Owner, request.Task, request.Step, self.Id, ProcessIdentity.StartOf(self),
-            null, null, new Dictionary<string, int>(request.Claim), _time.GetUtcNow(), (long?)request.Takes?.TotalMilliseconds);
+            null, null, new Dictionary<string, int>(request.Claim), _time.GetUtcNow(), (long?)request.Takes?.TotalMilliseconds, request.Command);
 
         Change(state =>
         {
@@ -155,7 +157,7 @@ public sealed class ResourceQueue : IResourceQueue
 
                 if (granted)
                 {
-                    return new ResourceClaim(this, id, request.Claim);
+                    return new ResourceClaim(this, id, request.Claim, request.Command);
                 }
 
                 if (queued is not null && seen.Place > 0 && seen != told)
@@ -210,6 +212,19 @@ public sealed class ResourceQueue : IResourceQueue
             }
 
             state.Claims[at] = state.Claims[at] with { CommandProcessId = processId, CommandStartedAt = startedAt };
+            return true;
+        });
+
+    internal void Rename(string id, string command) =>
+        Change(state =>
+        {
+            var at = state.Claims.FindIndex(c => c.Id == id);
+            if (at < 0)
+            {
+                return false;
+            }
+
+            state.Claims[at] = state.Claims[at] with { Command = command };
             return true;
         });
 
@@ -332,6 +347,11 @@ public interface IResourceClaim : IDisposable
 
     /// <summary>Records the command that holds what was claimed.</summary>
     void Attach(Process command);
+
+    /// <summary>Records the command line about to be run under the claim, which may not be the one it was asked for with.</summary>
+    void Runs(string commandLine)
+    {
+    }
 }
 
 /// <summary>A claim held. Disposing lets it go, and is safe to do twice.</summary>
@@ -339,10 +359,12 @@ public sealed class ResourceClaim : IResourceClaim
 {
     private readonly ResourceQueue _queue;
     private int _released;
+    private string? _command;
 
-    internal ResourceClaim(ResourceQueue queue, string id, IReadOnlyDictionary<string, int> claim)
+    internal ResourceClaim(ResourceQueue queue, string id, IReadOnlyDictionary<string, int> claim, string? command)
     {
         _queue = queue;
+        _command = command;
         Id = id;
         Claim = claim;
     }
@@ -359,6 +381,24 @@ public sealed class ResourceClaim : IResourceClaim
         if (Volatile.Read(ref _released) == 0)
         {
             _queue.Attach(Id, processId, startedAt);
+        }
+    }
+
+    public void Runs(string commandLine)
+    {
+        if (commandLine == _command || Volatile.Read(ref _released) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _queue.Rename(Id, commandLine);
+            _command = commandLine;
+        }
+        catch (ResourceQueueException)
+        {
+            // Only what is shown of the claim is wrong; the command runs all the same.
         }
     }
 

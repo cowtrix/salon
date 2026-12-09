@@ -241,6 +241,22 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void A_step_keeps_its_waits_on_steps_and_parts_of_other_plans_apart_from_those_of_its_own()
+    {
+        const string text = "- [ ] [[a]] One.\n- [ ] [[b]] {after a, TST-PL-2a, TST-PL-3b.1, TST-PL-4, TST-TK-7} Two.\n- [ ] [[c]] {gate} Land.\n";
+        var view = PlanView.Of(Read(text), Approved(text), "");
+
+        var b = Step(view, "b");
+        Assert.Equal(["a"], b.After);
+        Assert.Equal(
+            [new StepAddress(new Address("TST", Addresses.Plan, 2), "a"), new StepAddress(new Address("TST", Addresses.Plan, 3), "b.1")],
+            b.AfterElsewhere);
+        Assert.Empty(Step(view, "a").AfterElsewhere);
+        Assert.True(b.Same(b with { AfterElsewhere = [.. b.AfterElsewhere] }));
+        Assert.False(b.Same(b with { AfterElsewhere = [b.AfterElsewhere[0]] }));
+    }
+
+    [Fact]
     public void Two_views_of_steps_are_the_same_only_where_their_lists_are()
     {
         var view = PlanView.Of(Read(SplitText), Approved(SplitText), "");

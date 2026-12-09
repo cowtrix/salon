@@ -49,13 +49,12 @@ public class ProposalViewTests : BunitContext
         Assert.Equal("direct", facts["Workflow"]);
         Assert.Equal("50,000 tokens", facts["Budget"].Replace(" ", ","));
         Assert.Equal("Own worktree", facts["Run location"]);
-        Assert.Equal("Why here", cut.Find("details.why summary").TextContent);
-        Assert.False(cut.Find("details.why").HasAttribute("open"));
-        Assert.Equal("nothing else is near", cut.Find("details.why .markdown").TextContent.Trim());
+        Assert.Equal("Why here", cut.Find(".why > span").TextContent);
+        Assert.Equal("nothing else is near", cut.Find(".why .markdown").TextContent.Trim());
         Assert.Equal("Do the thing\nin full", cut.Find("textarea").GetAttribute("value"));
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
         Assert.Contains("Waiting on you", cut.Find("header").TextContent);
-        Assert.Empty(cut.FindAll("pre.text"));
+        Assert.Empty(cut.FindAll(".description"));
     }
 
     [Fact]
@@ -64,7 +63,7 @@ public class ProposalViewTests : BunitContext
         var cut = Render(Open(budget: 0, why: ""));
 
         Assert.Equal("Default", cut.FindAll("dl.facts dd")[1].TextContent);
-        Assert.Empty(cut.FindAll("details.why"));
+        Assert.Empty(cut.FindAll(".why"));
     }
 
     [Theory]
@@ -215,7 +214,7 @@ public class ProposalViewTests : BunitContext
         Assert.NotNull(cut.Find("article.widget.proposal.approved"));
         Assert.Empty(cut.FindAll("form"));
         Assert.Empty(cut.FindAll("textarea"));
-        Assert.Equal("Changed text", cut.Find("pre.text").TextContent);
+        Assert.Equal("Changed text", cut.Find(".description .markdown").TextContent.Trim());
         Assert.Equal("20261126-0900-direct", cut.Find("p.muted code").TextContent);
         Assert.Equal("Task 20261126-0900-direct", cut.Find("p.muted").TextContent);
         Assert.Contains("Approved", cut.Find("header").TextContent);
@@ -247,7 +246,7 @@ public class ProposalViewTests : BunitContext
         var cut = Render(Open(), canAnswer: false);
 
         Assert.Empty(cut.FindAll("form"));
-        Assert.Equal("Do the thing\nin full", cut.Find("pre.text").TextContent);
+        Assert.Equal("Do the thing", cut.Find(".description .first-line").TextContent);
         Assert.Contains("Waiting on you", cut.Find("header").TextContent);
     }
 
@@ -280,7 +279,7 @@ public class ProposalViewTests : BunitContext
         cut.Render(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: Open(why: "changed why"))).Add(x => x.CanAnswer, true));
 
         Assert.Equal("mine", cut.Find("textarea").GetAttribute("value"));
-        Assert.Contains("changed why", cut.Find("details.why").TextContent);
+        Assert.Contains("changed why", cut.Find(".why").TextContent);
 
         cut.Render(p => p.Add(x => x.Item, new ConversationItem("P2", Widget: Open(description: "second"))).Add(x => x.CanAnswer, true));
 
@@ -372,7 +371,7 @@ public class ProposalInConversationTests : PlaneContext
         var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal("x"))]));
 
         Assert.Empty(cut.FindAll("article.proposal form"));
-        Assert.NotNull(cut.Find("article.proposal pre.text"));
+        Assert.NotNull(cut.Find("article.proposal .description"));
     }
 
     [Fact]

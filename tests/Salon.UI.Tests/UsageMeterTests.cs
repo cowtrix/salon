@@ -19,4 +19,16 @@ public class UsageMeterTests : BunitContext
         Assert.StartsWith(width, meter.Find(".meter span").GetAttribute("style"));
         Assert.Equal("figures", meter.Find(".meter").GetAttribute("aria-label"));
     }
+
+    [Fact]
+    public void A_titled_tip_shows_rows_and_the_label_keeps_its_own_words()
+    {
+        var tip = Tip.Titled("Weighted tokens", new TipRow("Used", "5"), new TipRow("Limit", "10"), new TipRow("Left", "5"));
+
+        var meter = Render<UsageMeter>(p => p.Add(m => m.Used, 5).Add(m => m.Limit, 10).Add(m => m.Tip, tip).Add(m => m.Label, "5 of 10 tokens used")).Find(".meter");
+
+        Assert.Equal("Weighted tokens", meter.GetAttribute("data-tip"));
+        Assert.Equal("[[\"Used\",\"5\"],[\"Limit\",\"10\"],[\"Left\",\"5\"]]", meter.GetAttribute("data-tip-rows"));
+        Assert.Equal("5 of 10 tokens used", meter.GetAttribute("aria-label"));
+    }
 }

@@ -76,12 +76,24 @@ public sealed class WorldSession
     /// <summary>What the one talked to at a node is called: a plan's node stands for its owner, any other for itself.</summary>
     public static string SpeakerName(WorldNode node) => node.Kind == NodeKind.Plan ? $"Owner of {node.Address}" : node.Label;
 
+    /// <summary>The task of a plan's step that holds exactly one. Such a step is no scene, and choosing it chooses the task.</summary>
+    public WorldNode? OnlyTask(string id) => OnlyTask(World, id);
+
+    internal static WorldNode? OnlyTask(WorldView world, string id) =>
+        world.Find(id) is { Kind: NodeKind.PlanStep } && world.Children(id).Where(n => n.Kind == NodeKind.Task).Take(2).ToList() is [var only] ? only : null;
+
+    /// <summary>The step a task is the only task of.</summary>
+    public WorldNode? StepOfOnly(string id) => Parent(id) is { } step && OnlyTask(step.Id)?.Id == id ? step : null;
+
     /// <summary>
     /// The thing whose inside the selection is in: the nearest plan, plan step or task that holds something, at or
-    /// above what is selected. An agent is none: its attempts hold nothing. A selected link counts as what its start
-    /// sits inside. Null at the top.
+    /// above what is selected, passing over a step that holds exactly one task. An agent is none: its attempts hold
+    /// nothing. A selected link counts as what its start sits inside, but for a wait on another plan's step, which
+    /// counts as what the step that waits sits inside. Null at the top.
     /// </summary>
-    public string? Scope => ScopeAt(SelectedLink is { } link ? Parent(link.From) : SelectedNode);
+    public string? Scope => ScopeAt(SelectedLink is { } link ? Parent(AcrossPlans(link) ? link.To : link.From) : SelectedNode);
+
+    private bool AcrossPlans(WorldLink link) => link.Kind == LinkKind.ComesBefore && Parent(link.From)?.Id != Parent(link.To)?.Id;
 
     /// <summary>Whether a thing has an inside to be shown: selecting it makes it the scope.</summary>
     public bool HoldsScene(string id) => World.Find(id) is { } node && ScopeAt(node) == id;
@@ -90,7 +102,7 @@ public sealed class WorldSession
     {
         for (var steps = 0; node is not null && steps <= World.Nodes.Count; steps++, node = Parent(node.Id))
         {
-            if (node.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task && World.Children(node.Id).Any())
+            if (node.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task && World.Children(node.Id).Any() && OnlyTask(node.Id) is null)
             {
                 return node.Id;
             }
@@ -101,7 +113,7 @@ public sealed class WorldSession
 
     /// <summary>
     /// Goes up one: selects what holds the scope, as far as that has a scope of its own, and otherwise nothing.
-    /// Focus is left on what was come out of.
+    /// Focus is left on what was come out of, and for a step's only task on the step, which stands for it outside.
     /// </summary>
     public void Leave()
     {
@@ -111,15 +123,20 @@ public sealed class WorldSession
             return;
         }
 
-        if (ScopeAt(Parent(scope)) is { } above)
+        // A step's only task with nothing inside is in the scene around its step, so that scene is where leaving it goes.
+        var (from, above) = SelectedNode is { } at && at.Id != scope && StepOfOnly(at.Id) is not null
+            ? (at.Id, scope)
+            : (scope, ScopeAt(Parent(scope)));
+        var focus = StepOfOnly(from)?.Id ?? from;
+        if (above is not null)
         {
             Selected = above;
-            Focus = scope;
+            Focus = focus;
             Changed?.Invoke();
         }
         else
         {
-            ClearTo(scope);
+            ClearTo(focus);
         }
     }
 
@@ -149,6 +166,13 @@ public sealed class WorldSession
         }
 
         Focus = Focus is { } focus ? Surviving(focus) : null;
+
+        // A task that has become its step's only one is no longer drawn beside others: unless its scene is shown,
+        // the focus goes to the step that stands for it.
+        if (Focus is { } on && StepOfOnly(on) is { } over && OnlyTask(before, over.Id) is null && Scope != on)
+        {
+            Focus = over.Id;
+        }
 
         // No walk outward is longer than the world it is in, whatever the world says sits inside what.
         string? Surviving(string? id)
@@ -180,14 +204,17 @@ public sealed class WorldSession
         Changed?.Invoke();
     }
 
-    /// <summary>Selects a node or a link by id and puts focus on a selected node. An id of nothing in the world selects nothing.</summary>
+    /// <summary>
+    /// Selects a node or a link by id and puts focus on a selected node. A step that holds exactly one task selects the
+    /// task; where that task has no inside to show, the focus is on the step. An id of nothing in the world selects nothing.
+    /// </summary>
     public void Select(string? id)
     {
-        var node = id is null ? null : World.Find(id);
-        Selected = node is not null || (id is not null && World.FindLink(id) is not null) ? id : null;
+        var node = id is null ? null : OnlyTask(id) ?? World.Find(id);
+        Selected = node?.Id ?? (id is not null && World.FindLink(id) is not null ? id : null);
         if (node is not null)
         {
-            Focus = node.Id;
+            Focus = HoldsScene(node.Id) ? node.Id : StepOfOnly(node.Id)?.Id ?? node.Id;
             Repository = RepositoryOf(node) ?? Repository;
         }
 
@@ -302,7 +329,7 @@ public sealed class WorldSession
             case "ArrowLeft" or "ArrowUp":
                 Move(FocusMove.Previous);
                 return true;
-            case "Enter" when Focus is { } at && Children(at).Count == 0:
+            case "Enter" when Focus is { } at && (Children(at).Count == 0 || OnlyTask(at) is not null):
                 Select(at);
                 return true;
             case "Enter":

@@ -309,6 +309,7 @@ public sealed class LookToolTests
         Assert.Equal(2, queue.Requests.Count);
         var request = queue.Requests[0];
         Assert.Equal(("task-1", "implement", 2), (request.Task, request.Step, request.Claim[ResourceNames.Processors]));
+        Assert.Equal(Assert.Single(looker.Jobs).Request.Serve, request.Command);
         Assert.Equal(ClaimEstimate.Of(queue.Budget, []), queue.Requests[1].Claim);
         Assert.NotNull(Assert.Single(looker.Jobs).Started);
         Assert.Equal((0, 2), (releasedWhileLooking, queue.Released));

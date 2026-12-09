@@ -182,7 +182,7 @@ configuration, and granted to a step, never taken.
    does not hold it, as it refuses `build`, `test` and `report` when not offered
    (`StepTools.cs:178-181`): a new method on `StepToolCalls` is registered for every caller,
    so the list and the refusal are the only two things that keep it from other steps. Fit: the HTTP client belongs in `Salon.Engine`, not
-   `Salon.Core` (CLAUDE.md invariant); `fetch` must append `ToolCallStarted` and
+   `Salon.Core` (an invariant in `AGENTS.md`); `fetch` must append `ToolCallStarted` and
    `ToolCallFinished` itself, as `Report` does; `ToolCommands.Claims` returns none for a tool
    that is not `build` or `test`, so a fetch claims nothing of the machine.
 6. **Every grant is an event on the task's log**, folded in `TaskState` and `TaskView`, shown

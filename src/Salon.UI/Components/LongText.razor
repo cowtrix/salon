@@ -1,0 +1,145 @@
+@using Microsoft.JSInterop
+
+@* A short single line is shown where it stands. Anything longer shows its first line, and the whole in a dialog that
+   is drawn only while it is open. *@
+@if (_short)
+{
+    <MarkdownText Text="@Text" />
+}
+else
+{
+    <div class="long-text">
+        <span class="first-line">@_first</span>
+        <button type="button" class="long-open" aria-haspopup="dialog" @ref="_opener" @onclick="OpenAsync">Open</button>
+    </div>
+}
+
+@if (_open)
+{
+    @* Nothing pressed or clicked in the dialog reaches what holds it. The empty spans turn Tab back inside. *@
+    <div class="modal-backdrop" @onclick="CloseAsync" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
+        <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
+        <div class="modal text-modal" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onclick:stopPropagation="true">
+            <h2>@Title</h2>
+            <div class="text-modal-body" tabindex="0" @ref="_body">
+                <MarkdownText Text="@Text" />
+            </div>
+            <div class="modal-foot">
+                <span class="hint"></span>
+                <button type="button" class="long-close" @ref="_close" @onclick="CloseAsync">Close</button>
+            </div>
+        </div>
+        <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_body)"></span>
+    </div>
+}
+
+@code {
+    /// <summary>The most characters a single line may have and still be shown where it stands.</summary>
+    internal const int InPlace = 200;
+
+    /// <summary>The most characters of a longer text's first line that are shown.</summary>
+    internal const int Preview = 120;
+
+    private ElementReference _opener;
+    private ElementReference _body;
+    private ElementReference _close;
+    private string? _read;
+    private string _first = "";
+    private bool _short = true;
+    private bool _open;
+    private bool _enter;
+    private bool _leave;
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+
+    /// <summary>What the text is, which heads the dialog.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>Told when the dialog opens and closes, so that what holds this can stay as it is meanwhile.</summary>
+    [Parameter]
+    public EventCallback<bool> OnOpenChanged { get; set; }
+
+    internal static bool IsShort(string text)
+    {
+        var trimmed = text.AsSpan().Trim();
+        return trimmed.Length <= InPlace && trimmed.IndexOfAny('\r', '\n') < 0;
+    }
+
+    /// <summary>The first line that says something, without the marks of a heading, a quotation, bold or code.</summary>
+    internal static string FirstWords(string text)
+    {
+        foreach (var each in text.AsSpan().EnumerateLines())
+        {
+            var line = each.Trim();
+            if (line.StartsWith("```") || line.StartsWith("~~~"))
+            {
+                continue;
+            }
+
+            line = line.TrimStart("#> ");
+            if (line.TrimStart("-=*_ ").Length > 0)
+            {
+                // Cut before the marks are looked for, so that a line of any length costs no more than a short one.
+                return Format.Cut(StepTitles.Plain(Format.Cut(line.ToString(), InPlace)).Replace("`", ""), Preview);
+            }
+        }
+
+        return "…";
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_read, Text))
+        {
+            _read = Text;
+            _short = IsShort(Text ?? "");
+            _first = _short ? "" : FirstWords(Text!);
+        }
+    }
+
+    private Task OpenAsync()
+    {
+        _open = true;
+        _enter = true;
+        return OnOpenChanged.InvokeAsync(true);
+    }
+
+    private Task CloseAsync()
+    {
+        _open = false;
+        _leave = true;
+        return OnOpenChanged.InvokeAsync(false);
+    }
+
+    private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_enter && _open)
+        {
+            _enter = false;
+            await FocusAsync(_body);
+        }
+        else if (_leave && !_open)
+        {
+            _leave = false;
+            if (!_short)
+            {
+                await FocusAsync(_opener);
+            }
+        }
+    }
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+}

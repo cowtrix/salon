@@ -1,5 +1,13 @@
+@inherits SendingComponent
 @inject IServiceProvider Services
 @inject ITaskFeed Feed
+
+@{
+    var move = Sent.On(Key);
+    var pressed = move is { Waiting: true } ? move.What as Decision : null;
+    var busy = pressed is not null;
+    var message = _message ?? move?.Refusal;
+}
 
 @if (_commands is null)
 {
@@ -17,49 +25,64 @@
         <code>salon decide @TaskId revise --reason "&lt;what to change&gt;"</code>
     </div>
 }
-else if (_sent)
+else if (move is { Answer.Done: true })
 {
     <p class="muted">Decision sent</p>
 }
-else if (_rejecting)
+else if (_rejecting && !busy)
 {
     <div class="commands" role="alertdialog" aria-label="Confirm rejecting the task">
         <span><b>Reject?</b> This ends the task.</span>
-        <button type="button" class="danger" disabled="@_busy" @onclick="() => DecideAsync(false)">Reject</button>
-        <button type="button" disabled="@_busy" @ref="_keep" @onclick="() => _rejecting = false">Cancel</button>
+        <button type="button" class="danger" @onclick="() => DecideAsync(false)">Reject</button>
+        <button type="button" @ref="_keep" @onclick="() => _rejecting = false">Cancel</button>
     </div>
 }
 else
 {
     <div class="commands">
-        <input type="text" aria-label="Note" placeholder="Note, if any" @bind="_reason" />
+        <input type="text" aria-label="Note" placeholder="Note, if any" disabled="@busy" @bind="_reason" />
         @if (NotInPlan.Count > 0)
         {
             @Waits
         }
         else
         {
-            <button type="button" disabled="@_busy" @onclick="() => DecideAsync(true)">Approve</button>
+            <button type="button" disabled="@busy" @onclick="() => DecideAsync(true)">Approve</button>
+            @if (pressed?.Button == Approving)
+            {
+                <SentMark />
+            }
         }
-        <button type="button" disabled="@_busy" data-tip="The note goes to the agent" @onclick="SendBackAsync">Send back</button>
-        <button type="button" disabled="@_busy" @onclick="AskToReject">Reject…</button>
+        <button type="button" disabled="@busy" @attributes='Tip.On("The note goes to the agent")' @onclick="SendBackAsync">Send back</button>
+        @if (pressed?.Button == SendingBack)
+        {
+            <SentMark />
+        }
+        <button type="button" disabled="@busy" @onclick="AskToReject">Reject…</button>
+        @if (pressed?.Button == Rejecting)
+        {
+            <SentMark />
+        }
     </div>
 }
 
-@if (_message is not null)
+@if (message is not null)
 {
-    <div class="banner failed" role="alert">@_message</div>
+    <div class="banner failed" role="alert">@message</div>
 }
 
 @code {
+    private const string Approving = "approve";
+    private const string SendingBack = "send back";
+    private const string Rejecting = "reject";
+
     private ITaskCommands? _commands;
     private string _reason = "";
     private bool _rejecting;
-    private bool _busy;
-    private bool _sent;
     private string? _message;
     private ElementReference _keep;
     private bool _focusKeep;
+    private SentMove? _restored;
 
     [Parameter, EditorRequired]
     public string Repository { get; set; } = "";
@@ -75,9 +98,32 @@ else
     [Parameter, EditorRequired]
     public IReadOnlyList<long> NotInPlan { get; set; } = [];
 
-    private RenderFragment Waits => @<span data-tip="@($"{(NotInPlan.Count == 1 ? "Question" : "Questions")} {string.Join(", ", NotInPlan)}")">Answers not in the plan</span>;
+    private RenderFragment Waits => @<span @attributes='Tip.On($"{(NotInPlan.Count == 1 ? "Question" : "Questions")} {string.Join(", ", NotInPlan)}")'>Answers not in the plan</span>;
 
-    protected override void OnInitialized() => _commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    private string Key => $"decide {Repository} {TaskId}";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    }
+
+    protected override void OnParametersSet() => Restore();
+
+    protected override void OnMoveChanged() => Restore();
+
+    /// <summary>The note of a move that was not done is put back where it was typed.</summary>
+    private void Restore()
+    {
+        if (Sent.On(Key) is { AsSent: false, What: Decision decision } move && !ReferenceEquals(move, _restored))
+        {
+            _restored = move;
+            if (_reason.Length == 0)
+            {
+                _reason = decision.Note;
+            }
+        }
+    }
 
     private void AskToReject()
     {
@@ -95,52 +141,41 @@ else
         }
     }
 
-    private async Task SendBackAsync()
+    private Task SendBackAsync()
     {
-        if (_busy || _commands is null)
+        if (_commands is not { } commands || Sent.Waits(Key))
         {
-            return;
+            return Task.CompletedTask;
         }
 
         if (string.IsNullOrWhiteSpace(_reason))
         {
             _message = "Give a note first.";
-            return;
+            return Task.CompletedTask;
         }
 
-        _busy = true;
-        _message = null;
-        try
-        {
-            var outcome = await _commands.InterveneAsync(Repository, TaskId, Intervention.SendBack, _reason);
-            _sent = outcome.Done;
-            _message = outcome.Done ? null : outcome.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
+        var (repository, taskId, note) = (Repository, TaskId, _reason);
+        return SendAsync(SendingBack, () => commands.InterveneAsync(repository, taskId, Intervention.SendBack, note));
     }
 
-    private async Task DecideAsync(bool approve)
+    private Task DecideAsync(bool approve)
     {
-        if (_busy || _commands is null)
+        if (_commands is not { } commands)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _busy = true;
-        _message = null;
-        try
-        {
-            var outcome = await _commands.DecideAsync(Repository, TaskId, approve, _reason);
-            _sent = outcome.Done;
-            _message = outcome.Done ? null : outcome.Message;
-            _rejecting = false;
-        }
-        finally
-        {
-            _busy = false;
-        }
+        var (repository, taskId, note) = (Repository, TaskId, _reason);
+        _rejecting = false;
+        return SendAsync(approve ? Approving : Rejecting, () => commands.DecideAsync(repository, taskId, approve, note));
     }
+
+    private Task SendAsync(string button, Func<Task<CommandOutcome>> move)
+    {
+        _message = null;
+        var (feed, repository, taskId) = (Feed, Repository, TaskId);
+        return Sent.SendAsync(Key, move, new Decision(button, _reason), () => SentMoves.Standing(feed.Find(repository, taskId)));
+    }
+
+    private sealed record Decision(string Button, string Note);
 }

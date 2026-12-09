@@ -115,6 +115,25 @@ else
     private const int TestsListed = 20;
     private const int Unlisted = 20;
     private string? _chosen;
+    private IFrictionFeed? _friction;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _friction = Services.GetService(typeof(IFrictionFeed)) as IFrictionFeed;
+        if (_friction is not null)
+        {
+            _friction.Changed += OnFeedChanged;
+        }
+    }
+
+    protected override void OnDisposed()
+    {
+        if (_friction is not null)
+        {
+            _friction.Changed -= OnFeedChanged;
+        }
+    }
 
     private sealed record Counted(string Name, int Times);
 

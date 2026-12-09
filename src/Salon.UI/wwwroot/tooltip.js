@@ -1,6 +1,6 @@
-// Hints. An element carries its hint as data-tip; one set of listeners on the document reads it, so showing a tip
-// never waits on the server. The service gives a tip to an element by id through show(). One tip at a time, shown
-// after a short delay on hover and at once on keyboard focus, and it never takes focus or catches a click.
+// Hints. An element carries its hint as data-tip, with data-tip-rows where it is a title with rows, as Tip.cs writes
+// them. One set of listeners on the document reads them, so showing a tip never waits on the server. One tip at a
+// time, shown after a short delay on hover and at once on keyboard focus, and it never takes focus or catches a click.
 
 const HOVER_DELAY = 450;
 const PRESS_DELAY = 500;
@@ -11,9 +11,11 @@ let tip = null;
 let target = null;
 let timer = 0;
 let longPressed = false;
-let describedBefore = null;
 let pressed = false;
 let listening = false;
+
+// What a shown tip says may change under it, or go.
+const watcher = new MutationObserver(() => textOf(target) ? fill() : hide());
 
 function holder(node) {
     return node instanceof Element ? node.closest('[data-tip]') : null;
@@ -21,6 +23,40 @@ function holder(node) {
 
 function textOf(element) {
     return element && (element.getAttribute('data-tip') ?? '').trim();
+}
+
+// Rows that cannot be read are left out, and the title still shows.
+function rowsOf(element) {
+    try {
+        const rows = JSON.parse(element.getAttribute('data-tip-rows') ?? '[]');
+        return Array.isArray(rows)
+            ? rows.filter(row => Array.isArray(row) && row.length === 2 && row.every(part => typeof part === 'string'))
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+function piece(tag, name, ...children) {
+    const made = document.createElement(tag);
+    made.className = name;
+    made.append(...children);
+    return made;
+}
+
+// The punctuation is heard and not seen: without it a title and its rows are read as one run of words.
+function draw(title, rows) {
+    if (!rows.length) {
+        tip.textContent = title;
+        return;
+    }
+
+    const pause = text => piece('span', 'tooltip-said', text);
+    tip.replaceChildren(
+        piece('div', 'tooltip-title', title, pause('. ')),
+        ...rows.map(([name, value], at) => piece('div', 'tooltip-row',
+            piece('span', 'tooltip-name', name), pause(': '),
+            piece('span', 'tooltip-value', value), pause(at < rows.length - 1 ? '. ' : ''))));
 }
 
 function place() {
@@ -49,8 +85,46 @@ function place() {
     tip.setAttribute('data-side', side);
 }
 
-function reveal(element, text) {
-    if (!tip || !element || !text) {
+const flat = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+
+function describersOf(element) {
+    return (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id);
+}
+
+function undescribe(element) {
+    const ids = describersOf(element);
+    if (!ids.includes(tip?.id)) {
+        return;
+    }
+
+    const rest = ids.filter(id => id !== tip.id);
+    if (rest.length) {
+        element.setAttribute('aria-describedby', rest.join(' '));
+    } else {
+        element.removeAttribute('aria-describedby');
+    }
+}
+
+// An element whose aria-label or description says the same already has the words: it is not told twice.
+function describe(element) {
+    undescribe(element);
+    const words = flat(tip.textContent);
+    const ids = describersOf(element);
+    const told = flat(element.getAttribute('aria-label')) === words
+        || ids.some(id => flat(document.getElementById(id)?.textContent) === words);
+    if (!told) {
+        element.setAttribute('aria-describedby', [...ids, tip.id].join(' '));
+    }
+}
+
+function fill() {
+    draw(textOf(target), rowsOf(target));
+    place();
+    describe(target);
+}
+
+function reveal(element) {
+    if (!tip || !element || !textOf(element)) {
         return;
     }
 
@@ -60,37 +134,21 @@ function reveal(element, text) {
 
     window.clearTimeout(timer);
     target = element;
-    tip.textContent = text;
+    fill();
     tip.hidden = false;
     place();
-
-    // An element whose aria-label or description says the same already has the words: it is not told twice.
-    const said = (element.getAttribute('aria-label') ?? '').trim();
-    const described = (element.getAttribute('aria-describedby') ?? '').split(/\s+/)
-        .some(id => id && document.getElementById(id)?.textContent.trim() === text);
-    if (said !== text && !described) {
-        describedBefore = element.getAttribute('aria-describedby');
-        element.setAttribute('aria-describedby', describedBefore ? `${describedBefore} ${tip.id}` : tip.id);
-    } else {
-        describedBefore = null;
-    }
+    watcher.disconnect();
+    watcher.observe(element, { attributeFilter: ['data-tip', 'data-tip-rows', 'aria-label'] });
 }
 
 function hide() {
     window.clearTimeout(timer);
     timer = 0;
     pressed = false;
+    watcher.disconnect();
     if (target) {
-        if (target.getAttribute('aria-describedby')?.split(/\s+/).includes(tip?.id)) {
-            if (describedBefore) {
-                target.setAttribute('aria-describedby', describedBefore);
-            } else {
-                target.removeAttribute('aria-describedby');
-            }
-        }
-
+        undescribe(target);
         target = null;
-        describedBefore = null;
     }
 
     if (tip) {
@@ -101,21 +159,21 @@ function hide() {
 
 function later(element, delay) {
     window.clearTimeout(timer);
-    const text = textOf(element);
-    if (!text) {
+    if (!textOf(element)) {
         return;
     }
 
     timer = window.setTimeout(() => {
         const byPress = pressed;
-        reveal(element, text);
+        reveal(element);
         longPressed = byPress;
         pressed = byPress;
     }, delay);
 }
 
 const over = (e) => {
-    if (e.pointerType === 'touch') {
+    // A pointer that is dragging something, or has a button down, is not resting on what it passes.
+    if (e.pointerType === 'touch' || e.buttons) {
         return;
     }
 
@@ -136,7 +194,38 @@ const out = (e) => {
     }
 };
 
+// An element that names the one that stands for its focus, as the plane does, shows that one's tip.
+const standing = new MutationObserver(() => follow());
+let owner = null;
+let byKey = false;
+
+function follow() {
+    const next = owner?.hasAttribute('aria-activedescendant') ? document.getElementById(owner.getAttribute('aria-activedescendant')) : null;
+    if (next && byKey && textOf(next)) {
+        reveal(next);
+    } else {
+        hide();
+    }
+}
+
+function release() {
+    standing.disconnect();
+    owner = null;
+}
+
 const focus = (e) => {
+    if (e.target instanceof Element && e.target.hasAttribute('aria-activedescendant')) {
+        if (e.target !== owner) {
+            release();
+            owner = e.target;
+            standing.observe(owner, { attributeFilter: ['aria-activedescendant'] });
+        }
+
+        byKey = e.target.matches(':focus-visible');
+        follow();
+        return;
+    }
+
     const element = holder(e.target);
     if (!element) {
         return;
@@ -144,17 +233,28 @@ const focus = (e) => {
 
     // A focus that a press brought is not a keyboard focus: the click will hide it.
     if (element.matches(':focus-visible')) {
-        reveal(element, textOf(element));
+        reveal(element);
     }
 };
 
 const blur = (e) => {
-    if (holder(e.target)) {
+    if (e.target === owner) {
+        release();
+        hide();
+    } else if (holder(e.target)) {
+        hide();
+    }
+};
+
+// A view that moves under a resting pointer leaves the tip where nothing is.
+const wheel = () => {
+    if (target || timer) {
         hide();
     }
 };
 
 const down = (e) => {
+    byKey = false;
     longPressed = false;
     if (e.pointerType === 'touch') {
         const element = holder(e.target);
@@ -192,6 +292,7 @@ const click = (e) => {
 };
 
 const key = (e) => {
+    byKey = true;
     if (e.key === 'Escape' && (target || timer)) {
         hide();
     }
@@ -218,6 +319,7 @@ const listeners = [
     ['pointercancel', lift, true],
     ['click', click, true],
     ['keydown', key, true],
+    ['wheel', wheel, true],
     ['scroll', scroll, true],
     ['contextmenu', contextmenu, true],
     ['resize', scroll, false],
@@ -241,6 +343,7 @@ export function start(element) {
 }
 
 export function stop() {
+    release();
     hide();
     for (const [name, handler, capture] of listeners) {
         (name === 'resize' ? window : document).removeEventListener(name, handler, capture);
@@ -249,15 +352,3 @@ export function stop() {
     listening = false;
     tip = null;
 }
-
-// A tip given by code to an element by its id.
-export function show(id, text) {
-    const element = id ? document.getElementById(id) : null;
-    if (element && text) {
-        reveal(element, text);
-    } else {
-        hide();
-    }
-}
-
-export { hide };

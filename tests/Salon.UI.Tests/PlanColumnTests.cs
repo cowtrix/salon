@@ -65,6 +65,38 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, $"Answered: done {First}b ''");
     }
 
+    [Fact]
+    public async Task Above_a_steps_only_task_the_step_is_completed_and_once_it_has_a_second_task_nothing_of_the_step_stands_there()
+    {
+        var cut = Column(true, new PlanView
+        {
+            Address = First,
+            Title = "T",
+            Runs = true,
+            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, YourTurn = true, State = PlanStepState.Waiting }],
+        });
+        var step = WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b");
+        var task = new WorldNode { Id = "demo/only", Kind = NodeKind.Task, Label = "only", Parent = step, Repository = FakeFeed.Demo };
+        var world = Session.World;
+        await cut.InvokeAsync(() =>
+        {
+            Session.Show(new WorldView([.. world.Nodes, task], world.Links));
+            Session.Select(step);
+        });
+        cut.Render();
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Contains("Look.", cut.Find(".step-above .step-text").TextContent);
+        Press(cut, ".step-above .plan-done", "Complete step");
+        Answers(cut, $"Answered: done {First}b ''");
+
+        await cut.InvokeAsync(() => Session.Show(new WorldView([.. world.Nodes, task, task with { Id = "demo/second" }], world.Links)));
+        cut.Render();
+
+        Assert.Equal(task.Id, Session.Selected);
+        Assert.Empty(cut.FindAll(".step-above"));
+    }
+
     private sealed class Feed : ITaskFeed
     {
         private readonly FakeFeed _tasks = new();
@@ -115,6 +147,30 @@ public class PlanColumnTests : PlaneContext
 
     private static void Answers(IRenderedComponent<WorldColumn> cut, string expected) =>
         cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".plan-answer").TextContent));
+
+    [Fact]
+    public async Task A_plan_move_stays_sent_through_selecting_another_plan_and_marks_no_other()
+    {
+        var failed = new PlanFailedCheckView(BranchFailure.ForLanding, "process", "0123456789abcdef");
+        var cut = Column(true, Running() with { FailedChecks = [failed] }, Running(Second) with { FailedChecks = [failed] });
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+
+        Press(cut, ".plan-checks", "Check again");
+        Assert.Equal("Sent", cut.Find(".plan-checks .sent").TextContent);
+
+        await Select(cut, Second);
+        Assert.Empty(cut.FindAll(".sent"));
+        Assert.False(cut.FindAll(".plan-checks button").Single().HasAttribute("disabled"));
+
+        await Select(cut, First);
+        Assert.Equal("Sent", cut.Find(".plan-checks .sent").TextContent);
+        Assert.True(cut.FindAll(".plan-checks button").Single().HasAttribute("disabled"));
+        Assert.Single(_moves.Asked);
+
+        _moves.Held.SetResult(new CommandOutcome(false, "No checks run now."));
+        Answers(cut, "No checks run now.");
+        Assert.Empty(cut.FindAll(".sent"));
+    }
 
     [Fact]
     public void Check_again_stands_beside_a_failed_check_and_asks_for_the_plans_checks()
@@ -284,7 +340,9 @@ public class PlanColumnTests : PlaneContext
             "Throws away this stretch's work and holds the plan.",
         ];
         Assert.Equal(tips, buttons.Select(b => b.GetAttribute("data-tip")));
-        Assert.Equal(tips, buttons.Select(b => cut.Find($"#{b.GetAttribute("aria-describedby")}").TextContent));
+        Assert.All(buttons, b => Assert.Equal("BUTTON", b.TagName));
+        Assert.All(buttons, b => Assert.False(b.HasAttribute("aria-describedby")));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => tips.Contains(e.TextContent));
         Assert.Empty(cut.FindAll(".plan-landing details"));
     }
 
@@ -517,7 +575,9 @@ public class PlanColumnTests : PlaneContext
 
         var shown = cut.Find(unapproved ? ".plan-asks dd[data-tip]" : ".plan-budget b");
         Assert.Equal("Weighted tokens", shown.GetAttribute("data-tip"));
-        Assert.Equal("Weighted tokens", cut.Find($"#{shown.GetAttribute("aria-describedby")}").TextContent);
+        Assert.Equal("0", shown.GetAttribute("tabindex"));
+        Assert.False(shown.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => e.TextContent == "Weighted tokens");
     }
 
     [Fact]
@@ -526,8 +586,9 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Spent = new PlanSpent(1_000, 200, 5_000) });
 
         var bar = cut.Find(".plan-budget .meter");
-        Assert.Equal("1,200 of 5,000 tokens used", bar.GetAttribute("data-tip"));
-        Assert.Equal(bar.GetAttribute("data-tip"), bar.GetAttribute("aria-label"));
+        Assert.Equal("1,200 of 5,000 tokens used", bar.GetAttribute("aria-label"));
+        Assert.Equal("Weighted tokens", bar.GetAttribute("data-tip"));
+        Assert.Equal("""[["Used","1,200"],["Limit","5,000"],["Left","3,800"]]""", bar.GetAttribute("data-tip-rows"));
         Assert.Equal("img", bar.GetAttribute("role"));
         Assert.Equal("0", bar.GetAttribute("tabindex"));
         Assert.Equal("width: 24%", bar.QuerySelector("span")!.GetAttribute("style"));
@@ -560,7 +621,9 @@ public class PlanColumnTests : PlaneContext
 
         var button = cut.FindAll(".plan-budget button").Single(b => b.TextContent == label);
         Assert.Equal(tip, button.GetAttribute("data-tip"));
-        Assert.Equal(tip, cut.Find($"#{button.GetAttribute("aria-describedby")}").TextContent);
+        Assert.Equal("BUTTON", button.TagName);
+        Assert.False(button.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => e.TextContent == tip);
         button.Click();
 
         Answers(cut, $"Answered: budget TST-PL-1 {tokens}");
@@ -646,7 +709,9 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running());
         var end = cut.Find(".plan-decline button");
         Assert.Equal("Ends the plan and every task of it still running.", end.GetAttribute("data-tip"));
-        Assert.Equal(end.GetAttribute("data-tip"), cut.Find($"#{end.GetAttribute("aria-describedby")}").TextContent);
+        Assert.Equal("BUTTON", end.TagName);
+        Assert.False(end.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => e.TextContent == end.GetAttribute("data-tip"));
 
         Press(cut, ".plan-decline", "End plan…");
         Assert.Equal("alertdialog", cut.Find(".plan-decline").GetAttribute("role"));
@@ -762,7 +827,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("With the owner", shown[2].TextContent);
         Assert.Equal(["The owner said so.", "The Desk said so."], shown[0].QuerySelectorAll(".passing").Select(p => p.TextContent));
         Assert.Empty(shown[2].QuerySelectorAll(".passing"));
-        Assert.Contains("The budget is used up.", shown[0].QuerySelector("details")!.TextContent);
+        Assert.Equal("The budget is used up.", shown[0].QuerySelector(".about-escalation")!.TextContent.Trim());
 
         await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
         cut.Render();
@@ -852,6 +917,60 @@ public class PlanColumnTests : PlaneContext
 
         Assert.Equal("Landing at gate d The moves", cut.Find(".plan-landing h3").TextContent);
         Assert.Equal("The moves land.", cut.Find(".plan-landing p").TextContent);
+    }
+
+    [Fact]
+    public void Long_texts_of_a_landing_and_an_escalation_open_whole_with_html_as_characters()
+    {
+        var text = $"The first line.\n\n{Samples.Markup}";
+
+        var landing = Column(true, Running() with
+        {
+            Landing = Waiting with { Text = $"**Gate.** {text}" },
+            Escalations = [new("conflict:abc", "conflict", text, Escalations.Owner) { Open = true }],
+        });
+        OpensWhole(landing, ".plan-landing");
+        OpensWhole(landing, ".about-escalation");
+    }
+
+    [Fact]
+    public void A_changes_long_reason_opens_whole()
+    {
+        var cut = Column(true, Running() with { Change = Change with { Why = $"The first line.\n\n{Samples.Markup}" } });
+
+        OpensWhole(cut, ".plan-change .why");
+    }
+
+    [Fact]
+    public async Task Long_step_text_opens_whole_and_does_not_stay_open_under_another_step()
+    {
+        var cut = Column(false, Running() with
+        {
+            Steps =
+            [
+                new PlanStepView { Letter = "b", Text = $"**Two.** The first line.\n{Samples.Markup}" },
+                new PlanStepView { Letter = "c", Text = "**Three.** Another.\nMore." },
+            ],
+        });
+        await SelectStep(cut, "b");
+        OpensWhole(cut, ".step-text");
+        cut.Find(".step-text .long-open").Click();
+
+        await SelectStep(cut, "c");
+
+        Assert.Empty(cut.FindAll("[role=dialog]"));
+    }
+
+    private static void OpensWhole(IRenderedComponent<WorldColumn> cut, string place)
+    {
+        Assert.Equal("The first line.", cut.Find($"{place} .first-line").TextContent);
+
+        cut.Find($"{place} .long-open").Click();
+
+        Assert.Contains(Samples.Markup, cut.Find("[role=dialog]").TextContent);
+        Assert.Empty(cut.FindAll("[role=dialog] script, [role=dialog] b"));
+        cut.Find(".long-close").Click();
+        Assert.Empty(cut.FindAll("[role=dialog]"));
     }
 
     [Fact]

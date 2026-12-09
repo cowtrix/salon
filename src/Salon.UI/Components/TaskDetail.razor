@@ -1,7 +1,7 @@
 @{
     var task = Task;
     var folder = Folder;
-    var selected = task.FindStep(_selectedStep ?? task.CurrentStep ?? "") ?? task.Steps.FirstOrDefault();
+    var selected = task.FindStep(_readingStep ?? _selectedStep ?? task.CurrentStep ?? "") ?? task.Steps.FirstOrDefault();
 }
 
 @if (Head)
@@ -47,7 +47,7 @@
     <div><dt>Events</dt><dd>@task.EventCount <span class="muted">(last @Format.Day(task.LastEventAt))</span></dd></div>
     <div>
         <dt>Tokens</dt>
-        <dd data-tip="Weighted tokens">
+        <dd @attributes='Tip.On("Weighted tokens")'>
             @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
             @if (task.Budget > 0)
             {
@@ -58,12 +58,12 @@
 </dl>
 </details>
 
-@if (task.Description.Trim() is var whole && (whole.Contains('\n') || whole.Length > 200))
+@* A short description of a task with no name is its title already. *@
+@if (!string.IsNullOrWhiteSpace(task.Description) && (task.Name is not null || !LongText.IsShort(task.Description)))
 {
-    <details class="whole-description">
-        <summary>Description</summary>
-        <pre class="text">@task.Description</pre>
-    </details>
+    <div class="task-description">
+        <LongText @key="task.TaskId" Title="Description" Text="@task.Description" />
+    </div>
 }
 
 <TaskFriction Task="task" />
@@ -112,7 +112,7 @@ else if (task.GivenUp)
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note" data-tip="Weighted tokens">@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
+            <p class="muted note" @attributes='Tip.On("Weighted tokens")'>@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
         }
         else if (task.ProviderStop is not null)
         {
@@ -149,15 +149,15 @@ else if (task.BudgetStop is { } stop)
     <div class="banner escalated">
         @if (stop.Until is { } until)
         {
-            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
         }
         else if (stop.Plan is { } plan)
         {
-            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
         }
         else
         {
-            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
         }
         @if (!task.Finished)
         {
@@ -181,7 +181,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     else
     {
         <div class="banner failed" role="alert">
-            <b data-tip="No driving process">Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
+            <b @attributes='Tip.On("No driving process")'>Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
             @task.LastWords
             <InterveneCommands @key="@($"stalled {task.TaskId}")" Task="task" Folder="@folder" />
         </div>
@@ -216,7 +216,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     default:
         @if (selected is not null)
         {
-            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" />
+            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
         }
 
         break;
@@ -228,6 +228,9 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     private string? _shown;
     private string? _selectedStep;
     private string _tab = "step";
+
+    /// <summary>The step a text of which is open, which stays shown though the task goes on to another.</summary>
+    private string? _readingStep;
 
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
@@ -257,6 +260,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
         {
             _shown = shown;
             _selectedStep = Step;
+            _readingStep = null;
             _tab = Tabs.Any(t => t.Id == Tab) ? Tab! : "step";
         }
     }
