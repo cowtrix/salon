@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Salon.Core;
 using Salon.Engine;
-using Salon.Providers.Fake;
+using Salon.Providers;
 using Salon.SourceControl;
 using Salon.SourceControl.Simulated;
 
@@ -14,7 +14,7 @@ namespace Salon.Engine.Tests;
 /// </summary>
 internal static class SimulatedTestRepoDrivers
 {
-    public static Driver Driver(this SimulatedTestRepo repo, FakeProvider provider, TimeProvider? time = null) =>
+    public static Driver Driver(this SimulatedTestRepo repo, IAgentProvider provider, TimeProvider? time = null) =>
         new(repo.Root, provider, time, sourceControl: repo.Source);
 }
 

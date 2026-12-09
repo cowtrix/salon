@@ -172,6 +172,24 @@ public sealed class FakeProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_scripted_attempt_may_give_no_answer_and_then_has_not_succeeded()
+    {
+        var script = FakeScript.Parse("""{ "steps": { "s": [ { "noAnswer": true, "result": "nothing" } ] } }""");
+
+        Assert.Equal(new AgentFinished("nothing", false, NoAnswer: true), (await Collect(new FakeProvider(script), Request("s", 1)))[^1]);
+    }
+
+    [Fact]
+    public async Task An_attempt_stopped_at_its_time_or_at_the_limit_gave_no_answer()
+    {
+        var script = new FakeScript { Steps = { ["s"] = [new FakeAttempt { TimedOut = true }, new FakeAttempt { Limit = new FakeLimit() }] } };
+        var provider = new FakeProvider(script);
+
+        Assert.True(Assert.IsType<AgentFinished>((await Collect(provider, Request("s", 1)))[^1]).NoAnswer);
+        Assert.True(Assert.IsType<AgentFinished>((await Collect(provider, Request("s", 2)))[^1]).NoAnswer);
+    }
+
+    [Fact]
     public async Task It_can_write_anywhere_it_is_told_to()
     {
         var script = new FakeScript { Steps = { ["s"] = [new FakeAttempt { Files = { ["outside/x.txt"] = "x" } }] } };

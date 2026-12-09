@@ -1,0 +1,30 @@
+diff --git a/src/registry.py b/src/registry.py
+--- a/src/registry.py
++++ b/src/registry.py
+@@ -7,3 +7,6 @@
+
+     def get(self, name):
+         return self._values.get(name)
++
++    def remove(self, name):
++        self._values.pop(name, None)
+diff --git a/tests/test_registry.py b/tests/test_registry.py
+--- a/tests/test_registry.py
++++ b/tests/test_registry.py
+@@ -5,3 +5,16 @@
+     registry = Registry()
+     registry.add("a", 1)
+     assert registry.get("a") == 1
++
++
++def test_remove_forgets_a_name():
++    registry = Registry()
++    registry.add("a", 1)
++    registry.remove("a")
++    assert registry.get("a") is None
++
++
++def test_remove_of_a_missing_name_does_nothing():
++    registry = Registry()
++    registry.remove("a")
++    assert registry.get("a") is None

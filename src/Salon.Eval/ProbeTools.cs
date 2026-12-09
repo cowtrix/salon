@@ -1,0 +1,57 @@
+using Salon.Core;
+using Salon.Providers;
+
+namespace Salon.Eval;
+
+/// <summary>What makes tools reachable by a provider whose agents call them over the tool endpoint.</summary>
+public sealed record ToolServing(Func<IStepTools, ToolEndpoint> Register, Action<ToolEndpoint> Unregister);
+
+/// <summary>The tools of a probe: each call is recorded and answered, and nothing is done.</summary>
+public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<string, string> answers) : IStepTools
+{
+    public const string Acknowledgement = "Salon has taken the call.";
+
+    /// <summary>
+    /// Salon's tools that only tell the agent something. An agent that reads before it acts has not yet chosen, so these
+    /// are recorded and not scored.
+    /// </summary>
+    public static IReadOnlyList<string> Reading { get; } =
+    [
+        Desk.ListTasks, Desk.TaskStatus, Desk.TaskChanges, Desk.ListFriction, Desk.RepositoryState,
+        ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ToolCommands.Look, Rights.FetchTool,
+    ];
+
+    private readonly List<string> _calls = [];
+
+    public IReadOnlyList<string> Names => names;
+
+    /// <summary>Every call made, in order.</summary>
+    public IReadOnlyList<string> Calls
+    {
+        get
+        {
+            lock (_calls)
+            {
+                return [.. _calls];
+            }
+        }
+    }
+
+    /// <summary>The first call that is scored; null where there is none.</summary>
+    public string? FirstAct => Calls.FirstOrDefault(call => !Reading.Contains(call));
+
+    public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
+    {
+        if (!names.Contains(tool))
+        {
+            return Task.FromResult(new ToolCallResult("That tool is not offered.", null, Refused: true));
+        }
+
+        lock (_calls)
+        {
+            _calls.Add(tool);
+        }
+
+        return Task.FromResult(new ToolCallResult(answers.GetValueOrDefault(tool, Acknowledgement), 0));
+    }
+}

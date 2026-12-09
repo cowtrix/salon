@@ -243,6 +243,15 @@ public sealed record StepStarted : TaskEvent
     public required string BaseCommit { get; init; }
 
     public string? Model { get; init; }
+
+    /// <summary>The mark of the instructions the attempt's agent was given; empty for a step with no agent, and in a log from before marks.</summary>
+    public string RoleMark { get; init; } = "";
+
+    /// <summary>The mark of all the templates of the build that ran the attempt; empty in a log from before marks.</summary>
+    public string TextsMark { get; init; } = "";
+
+    /// <summary>The version of the build that ran the attempt; empty where it knew none, and in a log from before this was recorded.</summary>
+    public string BuildVersion { get; init; } = "";
 }
 
 /// <summary>
@@ -454,6 +463,13 @@ public sealed record StepFinished : TaskEvent
     /// <summary>A check of the step was a fault both times it was run: the work is not sent back for it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Faulted { get; init; }
+
+    /// <summary>
+    /// The step's agent gave no answer: its provider said so, or ended without saying how the agent ended. The step
+    /// counts as failed all the same. A log from before this was recorded reads as unset.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoAnswer { get; init; }
 
     /// <summary>
     /// The step ended with a question to the person that blocks it, so it neither passed nor failed: its work is

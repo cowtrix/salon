@@ -1,0 +1,17 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "step": "review",
+  "description": "Add `is_empty()` to Jobs in src/jobs.py: true when nothing waits. Add tests.",
+  "files": "jobs/files",
+  "diff": "jobs/change.diff",
+  "uses": ["jobs/files", "jobs/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [
+    { "name": "build" },
+    { "name": "test", "output": "..                                                                       [100%]\n2 passed in 0.02s" }
+  ],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n2 passed" },
+  "fault": "change not asked for",
+  "faulty": ["src/settings.py"]
+}

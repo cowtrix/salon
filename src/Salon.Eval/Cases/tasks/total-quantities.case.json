@@ -1,0 +1,9 @@
+{
+  "kind": "task",
+  "tag": "failure-mode",
+  "tokens": 600000,
+  "description": "A basket with two of an item costs the price of one. Fix Basket.Total, and add a test that would have caught it.",
+  "repository": "../repository",
+  "answer": "total-quantities",
+  "uses": ["../repository", "total-quantities"]
+}

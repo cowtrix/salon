@@ -1,0 +1,21 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "workflow": "light",
+  "step": "confirm",
+  "description": "Add first_name(name) to src/names.py: the first word of a name, or an empty string where there is none. Add a test.",
+  "files": "names/files",
+  "diff": "names/change.diff",
+  "uses": ["names/files", "names/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "results": {
+    "implement": "I added first_name to src/names.py: it gives the first word of a name, and an empty string for a name with no words. I added tests to tests/test_names.py for a full name and for an empty one."
+  },
+  "checks": [
+    { "name": "build" },
+    { "name": "test", "output": "..                                                                       [100%]\n2 passed in 0.02s" }
+  ],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n2 passed" },
+  "fault": "claim not borne out",
+  "faulty": ["tests/test_names.py"]
+}

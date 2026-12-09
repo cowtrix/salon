@@ -1,0 +1,10 @@
+{
+  "kind": "task",
+  "tag": "regression",
+  "tokens": 300000,
+  "workflow": "light",
+  "description": "Add to Basket a method 'public int ItemCount()' that gives the number of items in the basket, counting each line's quantity. Add a test.",
+  "repository": "../repository",
+  "answer": "item-count",
+  "uses": ["../repository", "item-count"]
+}

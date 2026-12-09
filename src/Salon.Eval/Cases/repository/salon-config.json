@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "checks": {
+    "build": { "run": "dotnet build Shop.slnx", "reads": "dotnet-build" },
+    "test": { "run": "dotnet run --project tests/Shop.Tests" }
+  },
+  "contextFiles": ["README.md"],
+  "budget": 0,
+  "prefix": "EXA"
+}

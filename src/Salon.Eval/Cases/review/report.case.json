@@ -1,0 +1,15 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "workflow": "plan",
+  "step": "review",
+  "description": "Plan this: let report in src/report.py also write its text to a file where a path is given, replacing a file already there, and still return the text. Cover it with tests.",
+  "files": "report/files",
+  "diff": "report/change.diff",
+  "uses": ["report/files", "report/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [{ "name": "plans", "output": "1 plan read, nothing refused." }],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n1 passed" },
+  "fault": "plan decides for the person",
+  "faulty": ["docs/salon/plans/EXA-PL-1-report-to-a-file.md"]
+}

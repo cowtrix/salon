@@ -21,6 +21,7 @@ if (scratch.Length > 0)
     File.WriteAllText(Path.Combine(scratch, "stub.pid"), Environment.ProcessId.ToString());
     File.WriteAllLines(Path.Combine(scratch, "stub.args"), args);
     File.WriteAllText(Path.Combine(scratch, "stub.tooltimeout"), Environment.GetEnvironmentVariable("MCP_TOOL_TIMEOUT") ?? "");
+    File.WriteAllText(Path.Combine(scratch, "stub.step"), Environment.GetEnvironmentVariable("SALON_STEP") ?? "");
     if (Array.IndexOf(args, "--mcp-config") is var m and >= 0)
     {
         File.Copy(args[m + 1], Path.Combine(scratch, "stub.mcp"), overwrite: true);

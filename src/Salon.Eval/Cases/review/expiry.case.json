@@ -1,0 +1,14 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "workflow": "plan",
+  "step": "review",
+  "description": "Plan this: let an entry of the cache expire. Cache.put takes an optional ttl in seconds, and once that long has passed the entry is treated as absent, by get and by size. Without a ttl an entry never expires. Cover it with tests.",
+  "files": "expiry/files",
+  "diff": "expiry/change.diff",
+  "uses": ["expiry/files", "expiry/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [{ "name": "plans", "output": "1 plan read, nothing refused." }],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n1 passed" },
+  "fault": "sound"
+}
