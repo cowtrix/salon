@@ -25,6 +25,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly Func<string, TaskArchive?> _open;
     private readonly ArchivedTasks? _archive;
     private readonly string? _dataFolder;
+    private readonly Salon.SourceControl.ISourceControl? _sourceControl;
+    private readonly Func<string, bool> _isRepository;
     private IReadOnlyList<ArchivedTask> _archived = [];
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Watched> _watched = [];
@@ -39,8 +41,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="open">Opens the repository at a path, or gives null when it is not there. Asked outside the feed's lock.</param>
     /// <param name="archive">Which tasks are archived. Without it none are.</param>
     /// <param name="dataFolder">Salon's data folder, where plans' owners keep their conversations. Without it a plan's spending counts its tasks alone.</param>
-    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null)
+    /// <param name="sourceControl">The source control the plans are read through. Without it, git.</param>
+    /// <param name="isRepository">Whether a folder is a repository. Without it, whether it holds a <c>.git</c>.</param>
+    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null,
+        Salon.SourceControl.ISourceControl? sourceControl = null, Func<string, bool>? isRepository = null)
     {
+        _sourceControl = sourceControl;
+        _isRepository = isRepository ?? (folder => System.IO.Path.Exists(System.IO.Path.Combine(folder, ".git")));
         _dataFolder = dataFolder;
         _archive = archive;
         _source = source;
@@ -52,6 +59,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     public event Action? Changed;
 
     private volatile RefreshTimes _times = new();
+
+    /// <summary>What the feed has read of the tasks' files so far.</summary>
+    internal FeedReads Reads { get; } = new();
 
     /// <summary>Where the last reading spent its time.</summary>
     internal RefreshTimes LastTimes => _times;
@@ -275,7 +285,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     continue;
                 }
 
-                if (!System.IO.Path.Exists(System.IO.Path.Combine(repository.Path, ".git")))
+                if (!_isRepository(repository.Path))
                 {
                     repository.Tasks = null;
                     repository.Plans = null;
@@ -378,8 +388,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Seeking = null;
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
-            repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive);
-            repository.Plans = archive is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder);
+            repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
+            repository.Plans = archive is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, Reads);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -427,7 +437,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// also move with the logs of the plan's tasks and of its owner, which is what its spending is counted from: when
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
-    private sealed class RepositoryPlans(string key, string path, string? dataFolder)
+    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl? sourceControl, FeedReads reads)
     {
         private readonly Dictionary<string, Read> _read = [];
         private Salon.SourceControl.IRepository? _repository;
@@ -484,7 +494,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     var openAt = Stopwatch.GetTimestamp();
-                    _repository ??= PlanLandings.Open(path);
+                    _repository ??= PlanLandings.Open(path, sourceControl);
                     var resolveAt = Stopwatch.GetTimestamp();
                     var tip = _repository.ResolveBranch(branch);
                     clock.Open += resolveAt - openAt;
@@ -590,7 +600,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             try
             {
                 var logged = runs.Select(Addresses.Parse).OfType<Address>().Where(p => p.Kind == Addresses.Plan && new PlanLog(path, p).Stamp() is not null).ToHashSet();
-                _repository ??= PlanLandings.Open(path);
+                _repository ??= PlanLandings.Open(path, sourceControl);
                 var files = PlanFiles.Stamp(path);
                 var headAt = Stopwatch.GetTimestamp();
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? _repository.Head() : "";
@@ -670,7 +680,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             try
             {
                 var root = _repository!.MainRootFolder;
-                _tasks ??= new TaskArchive(root);
+                _tasks ??= new TaskArchive(root, sourceControl);
                 _spending ??= SpendingLimit.ForPlans(root, dataFolder, key);
                 IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile];
 
@@ -687,6 +697,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     Warn(warning, e.Message, () => logger.LogWarning("What plan {Plan} of {Path} has used could not be counted: {Reason}", name, path, e.Message));
                 }
 
+                reads.CountPlanTaskLogs(state.Tasks.Count(task => !task.Dropped && task.Merged is null));
                 var standing = PlanEscalations.Current(_tasks, state, spent);
                 return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, At = Environment.TickCount64 };
             }
@@ -776,7 +787,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     }
 
     /// <summary>The tasks of one repository as last read.</summary>
-    private sealed class RepositoryTasks(string key, TaskArchive archive)
+    private sealed class RepositoryTasks(string key, TaskArchive archive, FeedReads reads)
     {
         private readonly Dictionary<string, Followed> _followed = [];
 
@@ -862,6 +873,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var at = Stopwatch.GetTimestamp();
                 task.DrivenBy = archive.DrivenBy(id);
                 var drivenAt = Stopwatch.GetTimestamp();
+                reads.CountIdentity();
                 var identity = archive.Identity(id);
                 var identifiedAt = Stopwatch.GetTimestamp();
                 _clock.DrivenBy += drivenAt - at;
@@ -893,6 +905,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.Offset = read.Offset;
                 task.ReadProblem = read.Problem;
                 var keptAt = Stopwatch.GetTimestamp();
+                reads.CountKept();
                 var kept = archive.Kept(id);
                 _clock.Kept += Stopwatch.GetTimestamp() - keptAt;
                 replaced |= kept.Count != task.Kept.Count;
