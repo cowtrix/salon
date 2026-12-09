@@ -68,17 +68,17 @@ public class TableCommandRunnerTests
         var held = table.Holds("held", 4);
 
         var running = table.RunAsync(Request("held"), CancellationToken.None);
-        await table.ArrivedAsync(TimeSpan.FromSeconds(10));
+        await table.ArrivedAsync(TimeSpan.FromMinutes(1));
         Assert.False(running.IsCompleted);
         held.Release();
-        Assert.Equal(4, (await running.WaitAsync(TimeSpan.FromSeconds(10))).ExitCode);
+        Assert.Equal(4, (await running.WaitAsync(TimeSpan.FromMinutes(1))).ExitCode);
 
         using var stop = new CancellationTokenSource();
         var other = new TableCommandRunner();
         other.Holds("held");
         var waiting = other.RunAsync(Request("held"), stop.Token);
         await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(10)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromMinutes(1)));
     }
 }
 

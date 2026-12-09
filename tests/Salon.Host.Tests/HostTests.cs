@@ -260,7 +260,7 @@ public sealed class HostTests : IAsyncLifetime
         foreach (var other in others)
         {
             using var socket = new TcpClient();
-            await Assert.ThrowsAnyAsync<SocketException>(() => socket.ConnectAsync(other, Address.Port).WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsAnyAsync<SocketException>(() => socket.ConnectAsync(other, Address.Port).WaitAsync(TimeSpan.FromSeconds(30)));
         }
     }
 

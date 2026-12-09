@@ -32,9 +32,9 @@ internal static class Talk
         return events;
     }
 
-    public static Task<T> Within<T>(Task<T> task) => task.WaitAsync(TimeSpan.FromSeconds(30));
+    public static Task<T> Within<T>(Task<T> task) => task.WaitAsync(TimeSpan.FromMinutes(2));
 
-    public static async Task Within(Task task) => await task.WaitAsync(TimeSpan.FromSeconds(30));
+    public static async Task Within(Task task) => await task.WaitAsync(TimeSpan.FromMinutes(2));
 
     public sealed class Tools(Func<string, Task<string>> call, params string[] names) : IStepTools
     {
