@@ -52,6 +52,26 @@ error to its console, and where no browser is found.
 
 The build treats analyzer warnings as errors. Fix the warning; do not suppress it.
 
+## What to test
+
+Test what a user could meet broken: the person at the page or the command line, an agent given
+salon's texts and tools, another build reading the same files. A test's expected value comes from
+what was asked for, never from reading the code.
+
+Write no test that restates the code: a constant, a default, the names in a list, the words of a
+text or label, a record's shape, the markup's nesting or classes, that something removed is gone.
+Where something outside the code depends on the exact value (a parser, a file another build reads,
+a tool an agent calls, a script's selector), test it through what depends on it, or say in the test
+what does.
+
+One test for each behaviour and one row for each branch. A fact is asserted in one place. A test of
+a fake or a made-up scene is no test, unless the same test runs against the real thing. Assume git
+works. A test starts git, salon or a server only where that is what it tests, and one above the git
+adapter that starts git says why; the rest use the simulated repository. A test fails only where
+the code is wrong, on a busy machine too.
+
+A change that removes behaviour removes its tests. Fewer tests is no fault in a review.
+
 ## Looking at the page
 
 `look` serves the page with `serve --mock`, from the build in your worktree: call `build`

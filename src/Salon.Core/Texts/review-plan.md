@@ -9,5 +9,6 @@ Review the plan the task asked for. The change under review is a plan, not code:
 - Two steps with nothing between them that change the same file are a finding. Read the code to tell which files a step changes.
 - A step with a sentence that is not whole, or that names its subject only by "it", "this", "that" or "the above", is a finding; so is a step named other than by its full address.
 - Each step's size is borne out by its text. Of the steps a task does that are not ticked, one marked `small` or `large`, or left unmarked as the size between, whose text does not bear that out against the plan's other steps is a finding.
+- A step that asks for a test of wording, constants or shape that nothing outside the code reads is a finding.
 
 A plan may propose changing behaviour, the design included. Do not fail it for departing from what the code or the design says now; fail it only where it misstates what they say.
