@@ -172,7 +172,8 @@ function later(element, delay) {
 }
 
 const over = (e) => {
-    if (e.pointerType === 'touch') {
+    // A pointer that is dragging something, or has a button down, is not resting on what it passes.
+    if (e.pointerType === 'touch' || e.buttons) {
         return;
     }
 
@@ -193,7 +194,38 @@ const out = (e) => {
     }
 };
 
+// An element that names the one that stands for its focus, as the plane does, shows that one's tip.
+const standing = new MutationObserver(() => follow());
+let owner = null;
+let byKey = false;
+
+function follow() {
+    const next = owner?.hasAttribute('aria-activedescendant') ? document.getElementById(owner.getAttribute('aria-activedescendant')) : null;
+    if (next && byKey && textOf(next)) {
+        reveal(next);
+    } else {
+        hide();
+    }
+}
+
+function release() {
+    standing.disconnect();
+    owner = null;
+}
+
 const focus = (e) => {
+    if (e.target instanceof Element && e.target.hasAttribute('aria-activedescendant')) {
+        if (e.target !== owner) {
+            release();
+            owner = e.target;
+            standing.observe(owner, { attributeFilter: ['aria-activedescendant'] });
+        }
+
+        byKey = e.target.matches(':focus-visible');
+        follow();
+        return;
+    }
+
     const element = holder(e.target);
     if (!element) {
         return;
@@ -206,12 +238,23 @@ const focus = (e) => {
 };
 
 const blur = (e) => {
-    if (holder(e.target)) {
+    if (e.target === owner) {
+        release();
+        hide();
+    } else if (holder(e.target)) {
+        hide();
+    }
+};
+
+// A view that moves under a resting pointer leaves the tip where nothing is.
+const wheel = () => {
+    if (target || timer) {
         hide();
     }
 };
 
 const down = (e) => {
+    byKey = false;
     longPressed = false;
     if (e.pointerType === 'touch') {
         const element = holder(e.target);
@@ -249,6 +292,7 @@ const click = (e) => {
 };
 
 const key = (e) => {
+    byKey = true;
     if (e.key === 'Escape' && (target || timer)) {
         hide();
     }
@@ -275,6 +319,7 @@ const listeners = [
     ['pointercancel', lift, true],
     ['click', click, true],
     ['keydown', key, true],
+    ['wheel', wheel, true],
     ['scroll', scroll, true],
     ['contextmenu', contextmenu, true],
     ['resize', scroll, false],
@@ -298,6 +343,7 @@ export function start(element) {
 }
 
 export function stop() {
+    release();
     hide();
     for (const [name, handler, capture] of listeners) {
         (name === 'resize' ? window : document).removeEventListener(name, handler, capture);

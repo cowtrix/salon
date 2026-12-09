@@ -249,7 +249,7 @@
             <b tabindex="0" @attributes="Tip.On(WeightedTip)">Budget</b>
             @if (plan.Spent is { } spent)
             {
-                <UsageMeter Used="spent.Used" Limit="spent.Budget" Tip="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" />
+                <UsageMeter Used="spent.Used" Limit="spent.Budget" Label="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" Tip="@BudgetTip(spent)" />
                 @if (spent.Budget > 0)
                 {
                     @foreach (var percent in Raises)
@@ -390,6 +390,10 @@
         BranchFailure.AfterTakingIn => "after taking in",
         _ => "for the landing",
     };
+
+    private static Tip BudgetTip(PlanSpent spent) => spent.Budget > 0
+        ? Tip.Titled(WeightedTip, new TipRow("Used", Number(spent.Used)), new TipRow("Limit", Number(spent.Budget)), new TipRow("Left", Number(spent.Left)))
+        : Tip.Titled(WeightedTip, new TipRow("Used", Number(spent.Used)));
 
     private static string Number(long tokens) => tokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 

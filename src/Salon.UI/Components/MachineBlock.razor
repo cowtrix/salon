@@ -8,9 +8,9 @@
         @if (Collapsed)
         {
             <div class="machine-meters">
-                @foreach (var (_, held, budget, load, tip) in Meters(machine))
+                @foreach (var (_, held, budget, load, words, tip) in Meters(machine))
                 {
-                    <MachineMeter Held="held" Budget="budget" Load="load" Tip="@tip" Focusable="true" />
+                    <MachineMeter Held="held" Budget="budget" Load="load" Label="@words" Tip="@tip" Focusable="true" />
                 }
             </div>
         }
@@ -31,11 +31,11 @@
                     <span class="machine-chevron" aria-hidden="true">@(_open ? "▾" : "▸")</span>
                 </span>
                 <span class="machine-meters">
-                    @foreach (var (label, held, budget, load, tip) in Meters(machine))
+                    @foreach (var (label, held, budget, load, words, tip) in Meters(machine))
                     {
                         <span class="machine-meter">
                             <span class="machine-label">@label</span>
-                            <MachineMeter Held="held" Budget="budget" Load="load" Tip="@tip" />
+                            <MachineMeter Held="held" Budget="budget" Load="load" Label="@words" Tip="@tip" />
                         </span>
                     }
                 </span>
@@ -57,7 +57,7 @@
                         <ul class="machine-list machine-claims">
                             @foreach (var claim in machine.Claims)
                             {
-                                <li class="machine-entry">
+                                <li class="machine-entry" @attributes="Tip.On(EntryTip(claim, true))">
                                     <div class="machine-line">
                                         @TaskLink(claim)
                                         <span class="machine-since">since <time datetime="@claim.Since.ToString("o")">@claim.Since.ToLocalTime().ToString("HH:mm")</time></span>
@@ -65,7 +65,7 @@
                                     @Rest(claim)
                                     @if (claim.Command is { Length: > 0 } command)
                                     {
-                                        <div class="machine-command" @attributes="Tip.On(command)">@command</div>
+                                        <div class="machine-command">@command</div>
                                     }
                                 </li>
                             }
@@ -78,7 +78,7 @@
                         <ol class="machine-list machine-waiters">
                             @foreach (var (waiter, place) in machine.Waiters.Select((w, i) => (w, i + 1)))
                             {
-                                <li class="machine-entry">
+                                <li class="machine-entry" @attributes="Tip.On(EntryTip(waiter, false))">
                                     <div class="machine-line">
                                         @TaskLink(waiter)
                                         <span class="machine-place" @attributes='Tip.On("Place in line")'>@Ordinal(place)</span>
@@ -136,18 +136,70 @@
         }
     });
 
-    private static (string Label, int Held, int Budget, MachineLoad? Load, string Tip)[] Meters(MachineView m) =>
+    private static (string Label, int Held, int Budget, MachineLoad? Load, string Words, Tip Tip)[] Meters(MachineView m) =>
     [
         ("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad,
             (m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory held" : $"{m.UsedMemoryMb} MB of memory held, budget unknown")
-            + OtherUse(m.MemoryLoad, " MB")),
+            + OtherUse(m.MemoryLoad, " MB"),
+            MeterTip("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad, " MB")),
         ("Processors", m.UsedProcessors, m.Processors, m.CpuLoad,
             (m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} held" : $"{Processors(m.UsedProcessors)} held, budget unknown")
-            + OtherUse(m.CpuLoad, "")),
+            + OtherUse(m.CpuLoad, ""),
+            MeterTip("Processors", m.UsedProcessors, m.Processors, m.CpuLoad, "")),
     ];
 
     private static string OtherUse(MachineLoad? load, string unit) =>
         load is null ? "" : string.Create(CultureInfo.InvariantCulture, $"; other use {load.Other:0.#}{unit}; machine {load.Total:0.#}{unit}");
+
+    /// <summary>What salon holds of a resource, its budget and what is left of it; the budget and what is left only where the budget is known.</summary>
+    private static Tip MeterTip(string title, int held, int budget, MachineLoad? load, string unit)
+    {
+        var rows = new List<TipRow> { new("Used", $"{Number(held)}{unit}") };
+        if (budget > 0)
+        {
+            rows.Add(new("Limit", $"{Number(budget)}{unit}"));
+            rows.Add(new("Left", $"{Number(Math.Max(0, budget - held))}{unit}"));
+        }
+
+        if (load is not null)
+        {
+            rows.Add(new("Other use", string.Create(CultureInfo.InvariantCulture, $"{load.Other:0.#}{unit}")));
+            rows.Add(new("Machine", string.Create(CultureInfo.InvariantCulture, $"{load.Total:0.#}{unit}")));
+        }
+
+        return Tip.Titled(title, [.. rows]);
+    }
+
+    private static string Number(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>A claim or a waiter: its task and what it asks or holds. A waiter has no command.</summary>
+    private static Tip EntryTip(MachineEntry entry, bool claimed)
+    {
+        var rows = new List<TipRow>();
+        if (entry.Name is { Length: > 0 } name)
+        {
+            rows.Add(new("Task", name));
+        }
+
+        rows.Add(new("Step", entry.Step));
+        if (claimed && entry.Command is { Length: > 0 } command)
+        {
+            rows.Add(new("Command", command));
+        }
+
+        if (entry.MemoryMb > 0)
+        {
+            rows.Add(new("Memory", entry.HoldsMb is { } holds ? $"{Number(holds)} of {Number(entry.MemoryMb)} MB held" : $"{Number(entry.MemoryMb)} MB"));
+        }
+
+        if (entry.Cpus > 0)
+        {
+            rows.Add(new("Processors", Number(entry.Cpus)));
+        }
+
+        rows.Add(new("Since", entry.Since.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)));
+        return Tip.Titled(entry.Reference, [.. rows]);
+    }
 
     private static string Size(MachineEntry entry)
     {
@@ -172,11 +224,11 @@
         @<text>
             @if (entry.Name is { Length: > 0 } name)
             {
-                <div class="machine-name" @attributes="Tip.On(name)">@name</div>
+                <div class="machine-name">@name</div>
             }
             <div class="machine-line">
-                <span class="machine-step" @attributes="Tip.On(entry.Step)">@entry.Step</span>
-                <span class="machine-size" @attributes='Tip.On(entry.HoldsMb is null ? null : "Held now, of the claim")'>@Size(entry)</span>
+                <span class="machine-step">@entry.Step</span>
+                <span class="machine-size">@Size(entry)</span>
             </div>
         </text>;
 }

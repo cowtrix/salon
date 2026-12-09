@@ -258,7 +258,7 @@
                 <ul class="waiting-list plan-steps">
                     @foreach (var one in Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep))
                     {
-                        <li @key="one.Id">
+                        <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))">
                             <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @StepTitles.Of(one.Text ?? "")</button>
                             <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
                         </li>
@@ -275,7 +275,7 @@
                     <ul class="waiting-list step-tasks">
                         @foreach (var one in stepTasks)
                         {
-                            <li @key="one.Id">
+                            <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one)))">
                                 <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
                                 <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
                             </li>

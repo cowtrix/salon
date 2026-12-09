@@ -99,14 +99,15 @@
                 {
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
                                Label="@Label(node, layout)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
-                               OnSelect="Session.Select" Drawn="OnMarkDrawn" />
+                               After="@NodeTips.After(world, node)" OnSelect="Session.Select" Drawn="OnMarkDrawn" />
                 }
 
                 @foreach (var proxy in layout.Proxies)
                 {
                     if (world.Find(proxy.Of) is { } node)
                     {
-                        <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@ProxyLabel(node)" Spoken="@Session.SpokenNameOf(node)" OnSelect="Session.Select" />
+                        <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@ProxyLabel(node)" Spoken="@Session.SpokenNameOf(node)"
+                                   After="@NodeTips.After(world, node)" Joined="@JoinedTo(world, shown, layout, proxy)" OnSelect="Session.Select" />
                     }
                 }
 
@@ -480,6 +481,24 @@
             LinkState.Live => 2,
             _ => 3,
         };
+    }
+
+    /// <summary>What a proxy's links reach inside the scene: the names of the nodes at their other ends, or null where it has none.</summary>
+    private static string? JoinedTo(WorldView world, HashSet<string> shown, PlaneLayout layout, Proxy proxy)
+    {
+        var ends = new List<string>();
+        foreach (var link in world.Links)
+        {
+            var (here, there) = layout.ProxyFor(world, link.From)?.Key == proxy.Key ? (link.From, link.To)
+                : layout.ProxyFor(world, link.To)?.Key == proxy.Key ? (link.To, link.From)
+                : (null, null);
+            if (here is not null && Stand(world, shown, there!) is { } other && world.Find(other) is { } node && !ends.Contains(NodeTips.Name(node)))
+            {
+                ends.Add(NodeTips.Name(node));
+            }
+        }
+
+        return ends.Count == 0 ? null : string.Join(", ", ends);
     }
 
     private void SelectNext(IReadOnlyList<string> links)

@@ -31,7 +31,10 @@ public class MachineBlockTests : BunitContext
     }
 
     private static IEnumerable<string?> Tips<T>(IRenderedComponent<T> shown) where T : Microsoft.AspNetCore.Components.IComponent =>
-        shown.FindAll(".machine .meter").Select(m => m.GetAttribute("data-tip"));
+        shown.FindAll(".machine .meter").Select(m => m.GetAttribute("aria-label"));
+
+    private static IEnumerable<(string Name, string Value)> Rows(AngleSharp.Dom.IElement element) =>
+        System.Text.Json.JsonSerializer.Deserialize<string[][]>(element.GetAttribute("data-tip-rows") ?? "[]")!.Select(r => (r[0], r[1]));
 
     [Fact]
     public void An_idle_machine_shows_two_empty_bars_and_no_lists()
@@ -135,8 +138,42 @@ public class MachineBlockTests : BunitContext
         var block = Render<MachineBlock>();
 
         Assert.Equal(["4096 of 6144 MB of memory held", "4 of 8 processors held"], Tips(block));
-        Assert.All(block.FindAll(".meter"), m => Assert.Equal(("img", m.GetAttribute("data-tip")), (m.GetAttribute("role"), m.GetAttribute("aria-label"))));
+        Assert.All(block.FindAll(".meter"), m => Assert.Equal("img", m.GetAttribute("role")));
+        Assert.Equal(["Memory", "Processors"], block.FindAll(".meter").Select(m => m.GetAttribute("data-tip")));
+        Assert.Equal([("Used", "4,096 MB"), ("Limit", "6,144 MB"), ("Left", "2,048 MB")], Rows(block.FindAll(".meter")[0]));
+        Assert.Equal([("Used", "4"), ("Limit", "8"), ("Left", "4")], Rows(block.FindAll(".meter")[1]));
         Assert.DoesNotContain("6144", block.Find("section.machine").TextContent);
+    }
+
+    [Fact]
+    public void An_unknown_budget_has_a_used_row_and_no_limit_or_left_and_a_known_load_adds_two_rows()
+    {
+        _machine.Machine = new(0, 8, 2048, 1, [], []) { MemoryLoad = new(16384, 4096) };
+
+        var meters = Render<MachineBlock>().FindAll(".meter");
+
+        Assert.Equal([("Used", "2,048 MB"), ("Other use", "4096 MB"), ("Machine", "16384 MB")], Rows(meters[0]));
+        Assert.Equal([("Used", "1"), ("Limit", "8"), ("Left", "7")], Rows(meters[1]));
+    }
+
+    [Fact]
+    public void A_claim_has_a_titled_tip_with_its_task_step_command_memory_processors_and_since_and_a_waiter_has_no_command()
+    {
+        var command = "dotnet test -m:6 --filter \"Tier!=slow\"\n  --no-build";
+        _machine.Machine = new(6144, 8, 2048, 2,
+            [Entry("t-1", "check", 2048, 2, address: "SAL-TK-1", name: "First") with { Command = command, HoldsMb = 700 }],
+            [Entry("t-9", "build", 0, 0) with { Command = "dotnet build" }]);
+
+        var block = Opened();
+
+        var claim = block.Find(".machine-claims li");
+        Assert.Equal("SAL-TK-1", claim.GetAttribute("data-tip"));
+        Assert.Equal(
+            [("Task", "First"), ("Step", "check"), ("Command", command), ("Memory", "700 of 2,048 MB held"), ("Processors", "2"), ("Since", Since.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture))],
+            Rows(claim));
+        var waiter = block.Find(".machine-waiters li");
+        Assert.Equal("t-9", waiter.GetAttribute("data-tip"));
+        Assert.Equal(["Step", "Since"], Rows(waiter).Select(r => r.Name));
     }
 
     [Fact]
@@ -189,7 +226,7 @@ public class MachineBlockTests : BunitContext
 
         var holder = Assert.Single(block.FindAll(".machine-claims li"));
         Assert.Equal("SAL-TK-1", holder.QuerySelector(".machine-task")!.TextContent);
-        Assert.Equal(("First", "First"), (holder.QuerySelector(".machine-name")!.TextContent, holder.QuerySelector(".machine-name")!.GetAttribute("data-tip")));
+        Assert.Equal("First", holder.QuerySelector(".machine-name")!.TextContent);
         Assert.Equal("check", holder.QuerySelector(".machine-step")!.TextContent);
         Assert.Equal("2048 MB, 2 processors", holder.QuerySelector(".machine-size")!.TextContent);
         Assert.StartsWith("since ", holder.QuerySelector(".machine-since")!.TextContent);
@@ -200,7 +237,7 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void A_holder_whose_command_was_read_shows_what_it_holds_of_its_claim_with_a_tip()
+    public void A_holder_whose_command_was_read_shows_what_it_holds_of_its_claim()
     {
         _machine.Machine = new(6144, 8, 3072, 3,
             [Entry("t-1", "check", 2048, 2) with { HoldsMb = 700 }, Entry("t-2", "build", 1024, 1)], []);
@@ -209,9 +246,7 @@ public class MachineBlockTests : BunitContext
 
         var sizes = block.FindAll(".machine-claims .machine-size");
         Assert.Equal("700 of 2048 MB, 2 processors", sizes[0].TextContent);
-        Assert.Equal("Held now, of the claim", sizes[0].GetAttribute("data-tip"));
         Assert.Equal("1024 MB, 1 processor", sizes[1].TextContent);
-        Assert.Null(sizes[1].GetAttribute("data-tip"));
     }
 
     [Fact]
@@ -226,7 +261,10 @@ public class MachineBlockTests : BunitContext
 
         var shown = Assert.Single(block.FindAll(".machine-command"));
         Assert.Same(shown.ParentElement, block.FindAll(".machine-claims li")[0]);
-        Assert.Equal((command, command), (shown.TextContent, shown.GetAttribute("data-tip")));
+        Assert.Equal(command, shown.TextContent);
+        Assert.Equal(command, Rows(shown.ParentElement!).Single(r => r.Name == "Command").Value);
+        Assert.DoesNotContain("Command", Rows(block.FindAll(".machine-claims li")[1]).Select(r => r.Name));
+        Assert.DoesNotContain("Command", Rows(block.Find(".machine-waiters li")).Select(r => r.Name));
     }
 
     [Fact]

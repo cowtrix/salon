@@ -91,6 +91,9 @@ public sealed record WorldNode
 
     public DateTimeOffset? ChangedAt { get; init; }
 
+    /// <summary>For a plan, a task, or a step of one that runs on a provider: what it has used, in weighted tokens. Null where that is not known.</summary>
+    public long? Tokens { get; init; }
+
     /// <summary>
     /// For a check or agent step: what a call or check of its latest attempt is queued for, when one is
     /// ("waiting for resources"). The step is still running; this is not a failure and waits on no one.
@@ -153,6 +156,7 @@ public sealed class WorldView
 {
     private readonly Dictionary<string, WorldNode> _byId;
     private readonly ILookup<string?, WorldNode> _byParent;
+    private readonly Lazy<ILookup<string, WorldNode>> _notDoneBefore;
 
     public WorldView(IEnumerable<WorldNode> nodes, IEnumerable<WorldLink> links)
     {
@@ -170,6 +174,11 @@ public sealed class WorldView
         Links = [.. links];
 
         _byParent = Nodes.ToLookup(n => n.Parent);
+        _notDoneBefore = new Lazy<ILookup<string, WorldNode>>(() => Links
+            .Where(l => l.Kind is LinkKind.ComesBefore or LinkKind.HandsOverTo)
+            .Select(l => (l.To, From: Find(l.From)))
+            .Where(l => l.From is { State: not NodeState.Passed })
+            .ToLookup(l => l.To, l => l.From!, StringComparer.Ordinal));
     }
 
     public static WorldView Empty { get; } = new([], []);
@@ -184,6 +193,9 @@ public sealed class WorldView
 
     /// <summary>The nodes that sit directly inside the one named, in the order they were given. Null gives the repositories.</summary>
     public IEnumerable<WorldNode> Children(string? id) => _byParent[id];
+
+    /// <summary>The nodes that a node comes after, or is handed work by, and that have not passed, in the order of the links.</summary>
+    public IReadOnlyList<WorldNode> NotDoneBefore(string id) => _notDoneBefore.Value[id].ToList();
 
     public static string TaskNodeId(string repository, string taskId) => $"{repository}/{taskId}";
 
@@ -255,6 +267,7 @@ public sealed class WorldView
                 WaitsOnHuman = plan.Unapproved,
                 Live = !ended,
                 Landed = plan.LeftToYou.Count > 0,
+                Tokens = plan.Spent?.Used,
                 AsksYou = plan.Change is not null || plan.Escalations.Any(e => e.WaitsOnYou),
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
@@ -440,6 +453,7 @@ public sealed class WorldView
                 _ => NodeState.Escalated,
             },
             Progress = new Progress(task.Steps.Count(s => s.Status == StepStatus.Passed), task.Steps.Count),
+            Tokens = task.WeightedTokens,
             WaitingFor = !unread && task.WaitsToStart && task.DrivenBy is not null ? WorldNode.WaitingToStart : null,
             Parent = parent ?? task.Repository,
             WaitsOnHuman = waits,
@@ -475,6 +489,7 @@ public sealed class WorldView
                     _ => "",
                 },
                 State = Of(step.Status),
+                Tokens = agent ? step.WeightedTokens : null,
                 WaitingFor = step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1])
                     ? WorldNode.WaitingForResources : null,
                 Parent = id,

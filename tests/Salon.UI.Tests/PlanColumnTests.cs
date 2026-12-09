@@ -586,8 +586,9 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Spent = new PlanSpent(1_000, 200, 5_000) });
 
         var bar = cut.Find(".plan-budget .meter");
-        Assert.Equal("1,200 of 5,000 tokens used", bar.GetAttribute("data-tip"));
-        Assert.Equal(bar.GetAttribute("data-tip"), bar.GetAttribute("aria-label"));
+        Assert.Equal("1,200 of 5,000 tokens used", bar.GetAttribute("aria-label"));
+        Assert.Equal("Weighted tokens", bar.GetAttribute("data-tip"));
+        Assert.Equal("""[["Used","1,200"],["Limit","5,000"],["Left","3,800"]]""", bar.GetAttribute("data-tip-rows"));
         Assert.Equal("img", bar.GetAttribute("role"));
         Assert.Equal("0", bar.GetAttribute("tabindex"));
         Assert.Equal("width: 24%", bar.QuerySelector("span")!.GetAttribute("style"));
