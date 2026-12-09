@@ -460,16 +460,7 @@ public static class Program
     /// <summary>The exit code of the task's own build when the command belongs there; null when it is to be done here.</summary>
     private static int? Elsewhere(string taskId, string[] args)
     {
-        var asked = args is [TaskLauncher.Detached, ..] ? args[1..] : args;
-        var known = asked
-            is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
-            or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
-            or ["retry", _] or ["retry", _, "--note", _] or ["retry", _, "--after", _] or ["retry", _, "--after", _, "--note", _]
-            or ["retry", _, "--note", _, "--after", _] or ["retry", _, "--waited", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
-            || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _))
-            || (asked is ["answer", _, var question, var first, ..] && long.TryParse(question, out _)
-                && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
-        if (!known || !Validator.IsValidTaskId(taskId))
+        if (!IsHandable(args) || !Validator.IsValidTaskId(taskId))
         {
             return null;
         }
@@ -482,6 +473,20 @@ public static class Program
             HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {SalonHome.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
             _ => null,
         };
+    }
+
+    /// <summary>Whether the command is one a build may hand to the build that started the task.</summary>
+    internal static bool IsHandable(string[] args)
+    {
+        var asked = args is [TaskLauncher.Detached, ..] ? args[1..] : args;
+        return asked
+            is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
+            or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
+            or ["retry", _] or ["retry", _, "--note", _] or ["retry", _, "--after", _] or ["retry", _, "--after", _, "--note", _]
+            or ["retry", _, "--note", _, "--after", _] or ["retry", _, "--waited", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
+            || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _))
+            || (asked is ["answer", _, var question, var first, ..] && long.TryParse(question, out _)
+                && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
     }
 
     private static async Task<Driver> NewDriver(IAgentProvider provider)
