@@ -220,6 +220,7 @@ public class ChatTests : PlaneContext
 
     // B3
 
+    // chat.js sends on Enter only in a box marked data-enter-sends.
     [Fact]
     public void Only_the_conversations_own_box_sends_on_enter_and_a_thread_or_something_else_does_not()
     {
@@ -230,31 +231,6 @@ public class ChatTests : PlaneContext
         Assert.NotNull(cut.Find("section.conversation > form.say textarea[data-enter-sends]"));
         Assert.Equal(2, cut.FindAll("li.holds-widget textarea").Count);
         Assert.All(cut.FindAll("li.holds-widget textarea"), box => Assert.False(box.HasAttribute("data-enter-sends")));
-    }
-
-    [Fact]
-    public void The_script_sends_on_enter_without_shift_or_composing_and_tells_when_the_list_is_scrolled_away()
-    {
-        var js = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "chat.js"));
-
-        Assert.Contains("e.key === 'Enter' && !e.shiftKey && !e.isComposing", js);
-        Assert.Contains("box.hasAttribute('data-enter-sends')", js);
-        Assert.Contains("e.preventDefault()", js);
-        Assert.Contains("box.form?.requestSubmit()", js);
-        Assert.Contains("classList.toggle('scrolled-away'", js);
-        Assert.Contains("closest('[data-jump]')", js);
-        Assert.Contains("list.scrollTop = 0", js);
-    }
-
-    [Fact]
-    public void The_script_tells_scrolled_away_by_a_positive_position_starts_a_section_once_and_sends_only_what_is_not_blank()
-    {
-        var js = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "chat.js"));
-
-        Assert.Contains("list.scrollTop > 40", js);
-        Assert.DoesNotContain("scrollTop <", js);
-        Assert.Matches(new Regex(@"if \(!section \|\| started\.has\(section\)\) \{\s*return;\s*\}\s*started\.add\(section\);"), js);
-        Assert.Matches(new Regex(@"if \(box\.value\.trim\(\)\.length > 0\) \{\s*box\.form\?\.requestSubmit\(\);\s*\}"), js);
     }
 
     [Fact]

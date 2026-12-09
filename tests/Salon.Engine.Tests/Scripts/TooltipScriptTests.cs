@@ -67,6 +67,21 @@ public sealed class TooltipScriptTests(ScriptFixture scripts)
     });
 
     [Fact]
+    public Task A_shown_tip_is_drawn_by_the_stylesheet_next_to_its_element_and_within_the_window() => RunAsync(async tab =>
+    {
+        await TabToAsync(tab, "plain");
+
+        Assert.Equal("true", await ValueAsync(tab, """
+            (() => {
+              const tip = document.getElementById('salon-tooltip').getBoundingClientRect();
+              const at = document.getElementById('plain').getBoundingClientRect();
+              return tip.width > 0 && tip.left >= 0 && tip.top >= 0 && tip.right <= innerWidth && tip.bottom <= innerHeight
+                && (Math.abs(tip.top - at.bottom) < 40 || Math.abs(tip.bottom - at.top) < 40);
+            })()
+            """));
+    });
+
+    [Fact]
     public Task A_title_with_rows_is_read_with_breaks_and_drawn_as_text_and_never_markup() => RunAsync(async tab =>
     {
         await TabToAsync(tab, "rows");
