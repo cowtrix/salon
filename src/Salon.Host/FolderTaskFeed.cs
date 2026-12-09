@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Salon.Core;
 using Salon.Engine;
 using Salon.UI;
@@ -49,6 +50,54 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     }
 
     public event Action? Changed;
+
+    private volatile RefreshTimes _times = new();
+
+    /// <summary>Where the last reading spent its time.</summary>
+    internal RefreshTimes LastTimes => _times;
+
+    /// <summary>
+    /// How long a reading spent on each phase, summed over the repositories and tasks. <c>Total</c> is the whole
+    /// reading; <c>Wait</c> is the time spent waiting for repositories being looked for, which is where a first
+    /// reading opens them. Phases are not disjoint: <c>Head</c> is within <c>Unapproved</c>.
+    /// </summary>
+    internal sealed record RefreshTimes
+    {
+        public TimeSpan Total { get; init; }
+        public TimeSpan Wait { get; init; }
+        public TimeSpan Icon { get; init; }
+        public TimeSpan DrivenBy { get; init; }
+        public TimeSpan Identity { get; init; }
+        public TimeSpan Workflow { get; init; }
+        public TimeSpan LogRead { get; init; }
+        public TimeSpan Kept { get; init; }
+        public TimeSpan Build { get; init; }
+
+        /// <summary>Opening the repository to resolve branches in.</summary>
+        public TimeSpan Open { get; init; }
+
+        /// <summary><c>ResolveBranch</c> and <c>BranchExists</c> of the approved plans.</summary>
+        public TimeSpan Resolves { get; init; }
+
+        public TimeSpan Escalations { get; init; }
+        public TimeSpan Unapproved { get; init; }
+        public TimeSpan Head { get; init; }
+    }
+
+    /// <summary>Ticks of <see cref="Stopwatch"/> spent on each phase of one reading.</summary>
+    private sealed class Clock
+    {
+        public long Icon, DrivenBy, Identity, Workflow, LogRead, Kept, Build, Open, Resolves, Escalations, Unapproved, Head;
+
+        public RefreshTimes Of(TimeSpan total, TimeSpan wait) => new()
+        {
+            Total = total, Wait = wait, Icon = Span(Icon), DrivenBy = Span(DrivenBy), Identity = Span(Identity), Workflow = Span(Workflow),
+            LogRead = Span(LogRead), Kept = Span(Kept), Build = Span(Build), Open = Span(Open), Resolves = Span(Resolves),
+            Escalations = Span(Escalations), Unapproved = Span(Unapproved), Head = Span(Head),
+        };
+
+        private static TimeSpan Span(long ticks) => Stopwatch.GetElapsedTime(0, ticks);
+    }
 
     public IReadOnlyList<RepositoryView> Repositories => _snapshot.Repositories;
 
@@ -148,6 +197,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private bool Refresh(bool wait, bool requested = false)
     {
         var changed = false;
+        var started = Stopwatch.GetTimestamp();
+        var clock = new Clock();
+        var waited = TimeSpan.Zero;
         Task[] seeking;
         lock (_gate)
         {
@@ -209,7 +261,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         if (wait)
         {
+            var waitedAt = Stopwatch.GetTimestamp();
             Task.WaitAll(seeking, SeekPatience);
+            waited = Stopwatch.GetElapsedTime(waitedAt);
         }
 
         lock (_gate)
@@ -230,16 +284,20 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     continue;
                 }
 
+                var iconAt = Stopwatch.GetTimestamp();
                 var icon = RepositoryIcon.DataAddress(repository.Path);
+                clock.Icon += Stopwatch.GetTimestamp() - iconAt;
                 if (icon != repository.Icon)
                 {
                     repository.Icon = icon;
                     changed = true;
                 }
 
-                changed |= repository.Tasks.Refresh();
-                changed |= repository.Plans?.Refresh(_logger) ?? false;
+                changed |= repository.Tasks.Refresh(clock);
+                changed |= repository.Plans?.Refresh(_logger, clock) ?? false;
             }
+
+            _times = clock.Of(Stopwatch.GetElapsedTime(started), waited);
 
             changed |= _looked;
             _looked = false;
@@ -376,11 +434,15 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private TaskArchive? _tasks;
         private SpendingLimit? _spending;
 
+        /// <summary>That of the reading under way, which the methods it calls add to.</summary>
+        private Clock? _clock;
+
         public IReadOnlyList<RepositoryPlan> Plans { get; private set; } = [];
 
         /// <summary>Returns whether the plans differ from the last reading.</summary>
-        public bool Refresh(ILogger logger)
+        public bool Refresh(ILogger logger, Clock clock)
         {
+            _clock = clock;
             var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
             var changed = false;
@@ -421,8 +483,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         continue;
                     }
 
+                    var openAt = Stopwatch.GetTimestamp();
                     _repository ??= PlanLandings.Open(path);
+                    var resolveAt = Stopwatch.GetTimestamp();
                     var tip = _repository.ResolveBranch(branch);
+                    clock.Open += resolveAt - openAt;
+                    clock.Resolves += Stopwatch.GetTimestamp() - resolveAt;
                     var now = Environment.TickCount64;
                     // What ran checks may be gone with nothing of the log moved.
                     if (before is not null && before.Stamp == stamp && before.Tip == tip
@@ -452,7 +518,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         continue;
                     }
 
+                    var fromAt = Stopwatch.GetTimestamp();
                     var from = state.Into is { } into && _repository.BranchExists(into) ? _repository.ResolveBranch(into) : tip;
+                    clock.Resolves += Stopwatch.GetTimestamp() - fromAt;
                     var repository = _repository;
                     var unmet = false;
                     var ignored = false;
@@ -491,7 +559,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
             }
 
+            var unapprovedAt = Stopwatch.GetTimestamp();
             changed |= RefreshUnapproved(logger, names);
+            clock.Unapproved += Stopwatch.GetTimestamp() - unapprovedAt;
             if (changed)
             {
                 Plans = [.. _read.Values.Select(r => r.Plan).Concat(_unapproved)
@@ -522,7 +592,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var logged = runs.Select(Addresses.Parse).OfType<Address>().Where(p => p.Kind == Addresses.Plan && new PlanLog(path, p).Stamp() is not null).ToHashSet();
                 _repository ??= PlanLandings.Open(path);
                 var files = PlanFiles.Stamp(path);
+                var headAt = Stopwatch.GetTimestamp();
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? _repository.Head() : "";
+                _clock!.Head += Stopwatch.GetTimestamp() - headAt;
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
                 var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches]);
                 // A file that was only held open reads again with its stamp unmoved.
@@ -594,6 +666,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private EscalationRead ReadEscalations(ILogger logger, string name, Address plan, PlanState state, PlanDocument document, EscalationRead? last)
         {
             var warning = $"{name} escalations";
+            var started = Stopwatch.GetTimestamp();
             try
             {
                 var root = _repository!.MainRootFolder;
@@ -621,6 +694,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             {
                 Warn(warning, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "What waits of plan {Plan} of {Path} could not be read: {Reason}", name, path, e.Message));
                 return new EscalationRead(last?.Views ?? [], [], "") { Spent = last?.Spent, Failed = true, At = Environment.TickCount64 };
+            }
+            finally
+            {
+                _clock!.Escalations += Stopwatch.GetTimestamp() - started;
             }
         }
 
@@ -714,13 +791,17 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         private string? _configStamp;
 
+        /// <summary>That of the reading under way.</summary>
+        private Clock _clock = new();
+
         public TaskArchive Archive => archive;
 
         public IReadOnlyList<TaskView> Views { get; private set; } = [];
 
         /// <summary>Reads what is new in every task folder. Returns whether anything was.</summary>
-        public bool Refresh()
+        public bool Refresh(Clock clock)
         {
+            _clock = clock;
             var ids = archive.TaskIds();
             var changed = false;
             var reconfigured = ReadConfig();
@@ -778,8 +859,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var replaced = false;
             try
             {
+                var at = Stopwatch.GetTimestamp();
                 task.DrivenBy = archive.DrivenBy(id);
+                var drivenAt = Stopwatch.GetTimestamp();
                 var identity = archive.Identity(id);
+                var identifiedAt = Stopwatch.GetTimestamp();
+                _clock.DrivenBy += drivenAt - at;
+                _clock.Identity += identifiedAt - drivenAt;
                 if (task.Identity.Length > 0 && identity != task.Identity)
                 {
                     replaced = true;
@@ -789,7 +875,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 task.Identity = identity;
+                var workflowAt = Stopwatch.GetTimestamp();
                 task.Workflow ??= archive.Workflow(id);
+                var readAt = Stopwatch.GetTimestamp();
+                _clock.Workflow += readAt - workflowAt;
                 var read = archive.Events(id).ReadFrom(task.Offset);
                 if (read.Offset < task.Offset)
                 {
@@ -798,10 +887,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     read = archive.Events(id).ReadFrom(0);
                 }
 
+                _clock.LogRead += Stopwatch.GetTimestamp() - readAt;
+
                 task.Events.AddRange(read.Events);
                 task.Offset = read.Offset;
                 task.ReadProblem = read.Problem;
+                var keptAt = Stopwatch.GetTimestamp();
                 var kept = archive.Kept(id);
+                _clock.Kept += Stopwatch.GetTimestamp() - keptAt;
                 replaced |= kept.Count != task.Kept.Count;
                 task.Kept = kept;
             }
@@ -815,6 +908,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 return false;
             }
 
+            var buildAt = Stopwatch.GetTimestamp();
             try
             {
                 task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, _readers, _weights) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
@@ -824,6 +918,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             {
                 task.View = new TaskView { TaskId = id, Repository = key, Problem = e.Message };
             }
+
+            _clock.Build += Stopwatch.GetTimestamp() - buildAt;
 
             return true;
         }

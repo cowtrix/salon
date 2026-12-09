@@ -40,6 +40,7 @@ public class PageTimingTests(ITestOutputHelper output)
             var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance);
 
             var first = Time(() => Assert.True(feed.Refresh()));
+            var firstPhases = feed.LastTimes;
 
             Assert.Equal(Tasks, feed.Tasks.Count);
             Assert.All(feed.Tasks, task => Assert.Null(task.Problem));
@@ -48,8 +49,11 @@ public class PageTimingTests(ITestOutputHelper output)
             Assert.NotNull(plan.Spent);
 
             var quiet = Times(10, () => { }, () => Assert.False(feed.Refresh()));
+            var quietPhases = feed.LastTimes;
             var alone = Times(5, () => Say(repo, TaskId(PlanTasks)), () => Assert.True(feed.Refresh()));
+            var alonePhases = feed.LastTimes;
             var ofPlan = Times(5, () => Say(repo, TaskId(0)), () => Assert.True(feed.Refresh()));
+            var ofPlanPhases = feed.LastTimes;
 
             var repositories = feed.Repositories.Select(r => new WorldRepository(r.Key, r.Missing)).ToList();
             WorldView Map() => WorldView.Of(repositories, feed.Tasks, feed.Plans);
@@ -73,6 +77,10 @@ public class PageTimingTests(ITestOutputHelper output)
             output.WriteLine($"FolderTaskFeed.Refresh, later read with nothing changed: {quiet}");
             output.WriteLine($"FolderTaskFeed.Refresh, later read after one line in the log of a task of no plan: {alone}");
             output.WriteLine($"FolderTaskFeed.Refresh, later read after one line in the log of a task of the plan: {ofPlan}");
+            output.WriteLine($"Phases of the first read: {Phases(firstPhases)}");
+            output.WriteLine($"Phases of the last quiet read: {Phases(quietPhases)}");
+            output.WriteLine($"Phases of the last read after a line in a task of no plan: {Phases(alonePhases)}");
+            output.WriteLine($"Phases of the last read after a line in a task of the plan: {Phases(ofPlanPhases)}");
             output.WriteLine($"WorldView.Of, the whole world from what the feed holds: {mapping}");
             output.WriteLine($"PlaneLayout.Of, the top ({PlaneLayout.Of(world).Marks.Count} marks): {top}");
             output.WriteLine($"PlaneLayout.Of, the plan's scene ({PlaneLayout.Of(world, planId).Marks.Count} marks): {scene}");
@@ -106,6 +114,14 @@ public class PageTimingTests(ITestOutputHelper output)
         var median = (times[(count - 1) / 2] + times[count / 2]) / 2;
         return $"median {Milliseconds(median)} (from {Milliseconds(times[0])} to {Milliseconds(times[^1])}, {count} runs)";
     }
+
+    private static string Phases(FolderTaskFeed.RefreshTimes t) =>
+        string.Join(", ", new (string, TimeSpan)[]
+        {
+            ("total", t.Total), ("wait for seek", t.Wait), ("icon", t.Icon), ("DrivenBy", t.DrivenBy), ("Identity", t.Identity),
+            ("workflow", t.Workflow), ("log read", t.LogRead), ("Kept", t.Kept), ("view build", t.Build), ("open repository", t.Open),
+            ("branch resolves", t.Resolves), ("ReadEscalations", t.Escalations), ("RefreshUnapproved", t.Unapproved), ("of it Head", t.Head),
+        }.Select(p => $"{p.Item1} {Milliseconds(p.Item2.TotalMilliseconds)}"));
 
     private static string Milliseconds(double time) => string.Create(CultureInfo.InvariantCulture, $"{time:F2} ms");
 
