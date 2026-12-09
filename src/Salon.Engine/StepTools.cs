@@ -210,6 +210,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refused(select);
             }
 
+            if (tool == DeleteFiles.Tool)
+            {
+                return Delete(select);
+            }
+
             if (tool == DescribeChange.Tool)
             {
                 return Described(select);
@@ -708,6 +713,129 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         Cannot = reason;
         return new ToolCallResult("Taken. This attempt ends as one that could not be done, and nothing it wrote is kept. Stop now.", 0);
+    }
+
+    /// <summary>
+    /// Deletes files of the worktree. Every path is checked first, and one that fails refuses the call whole.
+    /// A deletion is the agent's change like a file it writes, so it is not left behind by a call.
+    /// </summary>
+    private ToolCallResult Delete(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(DeleteFiles.Tool))
+        {
+            return Refuse(DeleteFiles.Tool, given, "This step does not write files, and is given no delete.");
+        }
+
+        var paths = given.Select(path => path ?? "").ToList();
+        if (DeleteFiles.Refusal(paths) is { } why)
+        {
+            return Refuse(DeleteFiles.Tool, given, why);
+        }
+
+        var files = paths
+            .Select(path => Spelled(Resolved(path)))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var ignored = _repository.IgnoredFiles(_worktree).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var kept = _outsideScope(files);
+        foreach (var file in files)
+        {
+            var full = Path.Combine(_worktree.Folder, file);
+            string? refusal = null;
+            try
+            {
+                WorkingCopyFolders.RequireNoLink(_worktree.Folder, [file]);
+            }
+            catch (SourceControlException e)
+            {
+                refusal = e.Message;
+            }
+
+            if (refusal is null)
+            {
+                refusal = Directory.Exists(full) ? $"'{file}' is a folder. Only files are deleted."
+                    : !File.Exists(full) ? $"'{file}' is not a file of the worktree."
+                    : ignored.Contains(file) ? $"'{file}' is ignored by git."
+                    : kept.Contains(file, StringComparer.Ordinal) ? $"'{file}' is outside where this step may write, or is protected."
+                    : null;
+            }
+
+            if (refusal is not null)
+            {
+                return Refuse(DeleteFiles.Tool, given, $"{refusal} Nothing was deleted.");
+            }
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = DeleteFiles.Tool, Select = Shown(given) });
+        var deleted = new List<string>();
+        try
+        {
+            foreach (var file in files)
+            {
+                File.Delete(Path.Combine(_worktree.Folder, file));
+                deleted.Add(file);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            var said = $"{e.Message} Deleted before it: {(deleted.Count == 0 ? "none" : string.Join(", ", deleted))}.";
+            _append(Finished(started, -1, said, ToolCallFinished.Failed));
+            return new ToolCallResult($"{DeleteFiles.Tool} could not be carried out: {said}", null);
+        }
+
+        var text = $"Deleted: {string.Join(", ", deleted)}.";
+        _append(Finished(started, 0, text, ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
+    }
+
+    /// <summary>The path without empty and `.` segments, and with each `..` taken against the segment before it.</summary>
+    private static string Resolved(string path)
+    {
+        var segments = new List<string>();
+        foreach (var segment in path.Split('/', '\\').Where(s => s.Length > 0 && s != "."))
+        {
+            if (segment == ".." && segments.Count > 0)
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else
+            {
+                segments.Add(segment);
+            }
+        }
+
+        return string.Join('/', segments);
+    }
+
+    /// <summary>The path as the file system spells it, so that scope, protection and ignore checks see one spelling.</summary>
+    private string Spelled(string path)
+    {
+        var folder = _worktree.Folder;
+        var spelled = new List<string>();
+        foreach (var segment in path.Split('/'))
+        {
+            string? found = null;
+            try
+            {
+                found = Directory.EnumerateFileSystemEntries(folder)
+                    .Select(Path.GetFileName)
+                    .FirstOrDefault(name => string.Equals(name, segment, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            if (found is null)
+            {
+                spelled.Add(segment);
+                continue;
+            }
+
+            spelled.Add(found);
+            folder = Path.Combine(folder, found);
+        }
+
+        return string.Join('/', spelled);
     }
 
     private ToolCallResult Described(IReadOnlyList<string> given)

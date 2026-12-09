@@ -62,7 +62,7 @@ None.
 
 ## Steps
 
-- [ ] [[a]] {small} **Offer delete with write.**
+- [x] [[a]] {by SAL-TK-246; small} **Offer delete with write.**
   `src/Salon.Core` gains a class for the tool, beside `CannotDo`, holding its name `delete` and
   the refusal of a path given to it: empty, absolute, reaching outside the worktree with `..`,
   or naming more than 50 paths in one call. The right `write` in `src/Salon.Core/Rights.cs`
@@ -72,7 +72,7 @@ None.
   in `tests/Salon.Core.Tests` show that an author with a write scope is offered `delete`, that
   a verifier and an author with no write scope are not, and that each refused form of path is
   refused.
-- [ ] [[b]] {after a} **Answer delete in a step.**
+- [x] [[b]] {after a; by SAL-TK-247} **Answer delete in a step.**
   `StepTools.CallAsync` in `src/Salon.Engine/StepTools.cs` answers `delete`, and
   `McpToolServer` declares it. Each path given is deleted from the step's worktree, or the
   whole call is refused and nothing is deleted, where a path is not a file, passes through a
@@ -83,7 +83,7 @@ None.
   `tests/Salon.Engine.Tests`, through `FakeProvider`, show a deleted file gone from the task's
   commit; a protected path, a path out of scope, a folder and an ignored file refused with the
   file still there; and a later `build` not refused because of the deletion.
-- [ ] [[c]] {after b; gate} **Deletion lands.**
+- [x] [[c]] {after b; gate} **Deletion lands.**
   The person reads the change and lands it on main.
 - [ ] [[d]] {after c; human} **Finish SAL-PL-19q.2.**
   The person runs the process tier, installs the build with `salon install`, and retries

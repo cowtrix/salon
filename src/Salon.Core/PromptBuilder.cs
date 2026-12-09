@@ -255,6 +255,13 @@ public static class PromptBuilder
                 sb.Append("Do not finish as though the work were done: a step that changes nothing has failed.\n");
             }
 
+            if (tools.Contains(DeleteFiles.Tool))
+            {
+                sb.Append("\n## Deleting files\n\n");
+                sb.Append($"Delete a file with `{DeleteFiles.Tool}`, giving `paths` relative to the worktree, at most {DeleteFiles.MostPaths} in a call. ");
+                sb.Append("Never leave a file emptied in place of deleting it. Folders are not deleted: a folder goes when its last file does.\n");
+            }
+
             if (tools.Contains(DescribeChange.Tool))
             {
                 sb.Append("\n## Saying what you changed\n\n");
@@ -299,7 +306,7 @@ public static class PromptBuilder
                 sb.Append("\n## What got in your way\n\n").Append(Texts.Template("report-friction")).Append('\n');
             }
 
-            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or CannotDo.Tool or DescribeChange.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose or ReportFriction.Tool))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
+            Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or DeleteFiles.Tool or CannotDo.Tool or DescribeChange.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose or ReportFriction.Tool))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
         }
 
         foreach (var input in step.Inputs.Where(state.Results.ContainsKey))
