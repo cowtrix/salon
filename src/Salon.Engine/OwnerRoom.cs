@@ -528,7 +528,6 @@ public sealed class OwnerRoom
         {
         }
 
-        var standing = task.Merged is not null ? "merged into the plan's branch" : task.Dropped ? "ended, and not merged" : "under way";
-        return new OwnerTaskSummary(task.Address.Length > 0 ? task.Address : task.TaskId, task.TaskId, task.Steps, standing, summary);
+        return Owner.TaskSummary(task, summary);
     }
 }

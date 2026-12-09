@@ -156,7 +156,7 @@ public sealed class FakeConversationTests : IDisposable
 
         var events = await Talk.Run(Provider(), Talk.Turn(Talk.Session, false, "again"));
 
-        Assert.Equal([new AgentSessionLost(), new AgentFinished("the fake does not hold this session", Succeeded: false)], events);
+        Assert.Equal([new AgentSessionLost(), new AgentFinished("the fake does not hold this session", Succeeded: false, NoAnswer: true)], events);
         Assert.False(File.Exists(Path.Combine(_sessions, Talk.Session + ".txt")));
     }
 
@@ -224,6 +224,20 @@ public sealed class FakeConversationTests : IDisposable
         Assert.DoesNotContain(free, e => e is AgentUsage);
         Assert.Contains(new AgentUsage(0, 7), await Talk.Run(provider, Talk.Turn(Talk.Session, false, "wordy")));
         Assert.Contains(new AgentUsage(9, 0), await Talk.Run(provider, Talk.Turn(Talk.Session, false, "curious")));
+    }
+
+    [Fact]
+    public async Task A_reply_may_give_no_answer_and_one_at_the_limit_gives_none()
+    {
+        var provider = Provider(
+            new FakeReply { When = "silent", Say = "um", NoAnswer = true },
+            new FakeReply { When = "spent", Say = "no more", Limit = new FakeLimit() });
+
+        var silent = await Talk.Run(provider, Talk.Turn(Talk.Session, true, "silent"));
+        var spent = await Talk.Run(provider, Talk.Turn(Talk.Session, false, "spent"));
+
+        Assert.Equal(new AgentFinished("", false, NoAnswer: true), silent[^1]);
+        Assert.True(Assert.IsType<AgentFinished>(spent[^1]).NoAnswer);
     }
 
     [Fact]

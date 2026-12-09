@@ -147,7 +147,12 @@ public sealed record AgentSessionCompressed(CompressionTrigger Trigger, long Tok
 /// <summary>The last event of a step. For a Verify step, <see cref="Succeeded"/> is the verdict.</summary>
 /// <param name="TimedOut">The agent was stopped at the step's time, what it wrote standing as it was.</param>
 /// <param name="Limit">The provider ended it because its usage limit was reached: nothing was judged. <see cref="Succeeded"/> is then false.</param>
-public sealed record AgentFinished(string Result, bool Succeeded, bool TimedOut = false, ProviderLimit? Limit = null) : AgentEvent;
+/// <param name="NoAnswer">
+/// The agent gave no answer, so its failure says nothing of its work: it broke, was stopped, ended without a result,
+/// met the provider's limit, or gave no readable verdict where one was asked. A verdict of fail that was given is an
+/// answer. <see cref="Succeeded"/> is false wherever this is set.
+/// </param>
+public sealed record AgentFinished(string Result, bool Succeeded, bool TimedOut = false, ProviderLimit? Limit = null, bool NoAnswer = false) : AgentEvent;
 
 /// <summary>The provider's usage limit, which ended a step or a turn.</summary>
 /// <param name="ResetsAt">When the provider says it may be used again; null where that could not be read.</param>

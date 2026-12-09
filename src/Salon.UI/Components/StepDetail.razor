@@ -18,7 +18,7 @@
         @if (Step.Step.RunsOnProvider)
         {
             <div><dt>Model</dt><dd>@(Step.Model ?? Format.NoValue)@if (Step.Model != Step.Step.Model) { <span class="muted"> (@Step.Step.Model)</span> }</dd></div>
-            <div><dt>Role</dt><dd>@Step.Step.Role</dd></div>
+            <div><dt>Role</dt><dd><LongText @key="Step.Step.Id" Title="Role" Text="@Step.Step.Role" OnOpenChanged="Reading" /></dd></div>
             <div><dt>Write scope</dt><dd>@(Step.Step.WriteScope.Count == 0 ? "None" : string.Join(", ", Step.Step.WriteScope))</dd></div>
         }
         @if (Step.Step.Verifies.Count > 0)
@@ -81,7 +81,7 @@
                         <h3>@(decision.Approved ? "Approved" : decision.SentBack ? "Sent back" : "Rejected")@(decision.By.Length > 0 ? $" by {decision.By}" : "") at @Format.Time(decision.At)</h3>
                         @if (decision.Reason.Length > 0)
                         {
-                            <pre class="text">@decision.Reason</pre>
+                            <LongText @key="(Step.Step.Id, attempt.Number)" Title="Reason" Text="@decision.Reason" OnOpenChanged="Reading" />
                         }
                     </div>
                 }
@@ -96,7 +96,7 @@
             {
                 <div class="result @Format.Css(attempt)">
                     <h3>Result</h3>
-                    <pre class="text">@attempt.Result</pre>
+                    <LongText @key="(Step.Step.Id, attempt.Number)" Title="Result" Text="@attempt.Result" OnOpenChanged="Reading" />
                 </div>
             }
 
@@ -116,7 +116,7 @@
             @if (attempt.PutBack.Count > 0)
             {
                 <div class="result">
-                    <h3 data-tip="Written out of scope; the rest was kept">Put back</h3>
+                    <h3 @attributes='Tip.On("Written out of scope; the rest was kept")'>Put back</h3>
                     <ul class="files">
                         @foreach (var path in attempt.PutBack)
                         {
@@ -142,10 +142,10 @@
                     if (check.Rerun is { } rerun)
                     {
                         <details class="check-runs">
-                            <summary data-tip="@FailedCheckText.Twice(check)"><b>@check.Name</b> @(check.PassedUnchanged ? "failed, then passed unchanged" : rerun.FaultAgain is not null ? "faulted twice" : "run twice") at <code>@Format.Commit(check.Commit)</code></summary>
+                            <summary @attributes="Tip.On(FailedCheckText.Twice(check))"><b>@check.Name</b> @(check.PassedUnchanged ? "failed, then passed unchanged" : rerun.FaultAgain is not null ? "faulted twice" : "run twice") at <code>@Format.Commit(check.Commit)</code></summary>
                             <h4>First run</h4>
                             <pre class="output">@(rerun.First.Length == 0 ? "No output" : rerun.First)</pre>
-                            <h4 data-tip="@($"Ran {rerun.Again()}")">Second run</h4>
+                            <h4 @attributes='Tip.On($"Ran {rerun.Again()}")'>Second run</h4>
                             <pre class="output">@(rerun.Second.Length == 0 ? "No output" : rerun.Second)</pre>
                         </details>
                     }
@@ -195,7 +195,7 @@
 
             @if (Step.Step.RunsOnProvider)
             {
-                var hidden = _wholeTranscript ? 0 : Math.Max(0, attempt.Transcript.Count - TranscriptWindow);
+                var hidden = FirstShown(attempt);
                 <h3>Transcript <span class="count">@attempt.Transcript.Count</span></h3>
                 @if (attempt.Transcript.Count == 0)
                 {
@@ -211,11 +211,12 @@
                         </p>
                     }
                     <ol class="transcript">
-                        @foreach (var item in attempt.Transcript.Skip(hidden))
+                        @* Keyed by place in the whole transcript, so that an open text stays with its own entry. *@
+                        @foreach (var (item, place) in attempt.Transcript.Skip(hidden).Select((item, i) => (item, hidden + i)))
                         {
                             @if (item.Call is { } call)
                             {
-                                <li class="tool salon-tool @(call.State == ToolCallView.Queued ? "queued waiting" : call.State)">
+                                <li @key="(attempt.Number, place)" class="tool salon-tool @(call.State == ToolCallView.Queued ? "queued waiting" : call.State)">
                                     <span class="when">@Format.Time(item.At)</span>
                                     <span class="kind">salon</span>
                                     <div class="text">
@@ -245,10 +246,17 @@
                                 continue;
                             }
 
-                            <li class="@(item.Kind == "toolCall" ? "tool" : "said")">
+                            <li @key="(attempt.Number, place)" class="@(item.Kind == "toolCall" ? "tool" : "said")">
                                 <span class="when">@Format.Time(item.At)</span>
                                 <span class="kind">@(item.Kind == "toolCall" ? "Tool" : "Text")</span>
-                                <pre class="text">@item.Text</pre>
+                                @if (item.Kind == "toolCall")
+                                {
+                                    <pre class="text">@item.Text</pre>
+                                }
+                                else
+                                {
+                                    <div class="text"><LongText Title="Text" Text="@item.Text" OnOpenChanged="Reading" /></div>
+                                }
                             </li>
                         }
                     </ol>
@@ -264,6 +272,10 @@
     private string? _stepId;
     private int? _attempt;
     private bool _wholeTranscript;
+
+    /// <summary>While a text is open: the attempt shown and the first entry of its transcript, which a newer feed does not move.</summary>
+    private (int Attempt, int From)? _reading;
+
     private string? _changeOf;
     private IReadOnlyDictionary<string, ChangeKind> _kinds = new Dictionary<string, ChangeKind>();
 
@@ -285,7 +297,23 @@
     [Parameter]
     public int? Attempt { get; set; }
 
-    private IPageClock? Clock => Services.GetService(typeof(IPageClock)) as IPageClock;
+    /// <summary>Told when a text of the step opens and closes.</summary>
+    [Parameter]
+    public EventCallback<bool> OnReading { get; set; }
+
+    private int FirstShown(AttemptView attempt)
+    {
+        var first = _wholeTranscript ? 0 : Math.Max(0, attempt.Transcript.Count - TranscriptWindow);
+        return _reading is { } reading ? Math.Min(first, reading.From) : first;
+    }
+
+    private Task Reading(bool open)
+    {
+        _reading = open && Step.Attempts.Count > 0 ? (Step.Attempts.ToList().IndexOf(Chosen), FirstShown(Chosen)) : null;
+        return OnReading.InvokeAsync(open);
+    }
+
+    private IPageClock? Clock=> Services.GetService(typeof(IPageClock)) as IPageClock;
 
     /// <summary>The time since it queued is as of the last render; without a clock on the page it is left out.</summary>
     private string WaitText(int place, int total, DateTimeOffset since)
@@ -338,7 +366,7 @@
     };
 
     /// <summary>The latest attempt, until the user picks one.</summary>
-    private AttemptView Chosen => Step.Attempts[_attempt is { } index && index < Step.Attempts.Count ? index : Step.Attempts.Count - 1];
+    private AttemptView Chosen => Step.Attempts[(_reading?.Attempt ?? _attempt) is { } index && index < Step.Attempts.Count ? index : Step.Attempts.Count - 1];
 
     protected override void OnParametersSet()
     {
@@ -347,6 +375,7 @@
             _stepId = Step.Step.Id;
             _attempt = Attempt is { } number && Step.Attempts.ToList().FindIndex(a => a.Number == number) is >= 0 and var at ? at : null;
             _wholeTranscript = false;
+            _reading = null;
         }
     }
 

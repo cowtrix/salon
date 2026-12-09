@@ -331,7 +331,6 @@ public class HeaderLayoutTests : BunitContext
         var feed = new ArchiveFeed();
         Services.AddSingleton<ITaskFeed>(feed);
         Services.AddSingleton(new WorldSession());
-        Services.AddSingleton(new TooltipService());
         if (build is not null)
         {
             Services.AddSingleton(build);

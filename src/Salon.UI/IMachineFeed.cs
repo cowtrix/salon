@@ -4,6 +4,7 @@ namespace Salon.UI;
 /// A claim held, or a waiter in line, on the machine's budget. <see cref="Repository"/>, <see cref="Address"/> and
 /// <see cref="Name"/> are filled in where the host knows the task, and are null where it does not.
 /// <see cref="HoldsMb"/> is what a held claim's command holds of memory now, null where that was not read.
+/// <see cref="Command"/> is the command line run under the claim, null where the queue has none.
 /// </summary>
 public sealed record MachineEntry(
     string TaskId,
@@ -14,7 +15,8 @@ public sealed record MachineEntry(
     string? Repository = null,
     string? Address = null,
     string? Name = null,
-    long? HoldsMb = null)
+    long? HoldsMb = null,
+    string? Command = null)
 {
     /// <summary>How a person names the task: its address, else its id.</summary>
     public string Reference => Address ?? TaskId;

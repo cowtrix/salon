@@ -361,6 +361,8 @@ public class CliTests
         Assert.Equal(0, decide.ExitCode);
         Assert.Contains("Approved", decide.Output);
         Assert.Equal("pass", repo.Show(repo.Branch(taskId), "src/ok.txt"));
+        // This build is of a git checkout, so it knows the commit it was built at.
+        Assert.All(repo.Events(taskId).OfType<StepStarted>(), s => Assert.StartsWith("dev ", s.BuildVersion));
     }
 
     [Fact]

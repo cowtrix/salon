@@ -68,9 +68,6 @@ public sealed class PlaneLayout
     private const double FinishedPitch = (2 * FinishedRadius) + 20;
     private const double FinishedArcStep = 80;
     private const double PartPitch = (2 * PartRadius) + 70;
-    private const double ColumnPitch = (2 * TaskRadius) + 150;
-    private const double RowPitch = (2 * TaskRadius) + 110;
-    private const double WidestBand = 2200;
     private const double SmallestBound = 300;
 
     /// <summary>The room a scene keeps between its outermost marks and its bound, for the words under them.</summary>
@@ -86,6 +83,12 @@ public sealed class PlaneLayout
     private const double ProxyPitch = 170;
     private const double ProxyTurn = 0.3;
     private const double LabelRoom = 40;
+
+    /// <summary>The least distance across between a proxy of a step that is waited on or waits, and its neighbour, for their long names.</summary>
+    public const double NamedPitch = 340;
+
+    /// <summary>How much further than another proxy one beside a plan's square stands, so that its name clears the square.</summary>
+    private const double NamedAside = 60;
 
     /// <summary>The room between what two neighbouring steps of a task's ring draw, for the arrow from one to the next.</summary>
     private const double StepRoom = 30;
@@ -104,7 +107,12 @@ public sealed class PlaneLayout
     private readonly List<Proxy> _proxies = [];
     private readonly Dictionary<string, Proxy> _flowOut = [];
     private readonly HashSet<string> _steps = [];
+    private readonly Dictionary<string, Way> _ways = [];
+    private readonly List<(string Path, IReadOnlyList<string> Links)> _shared = [];
     private Dictionary<string, Route> _routes = [];
+    private readonly HashSet<string> _named = [];
+    private readonly List<(string Link, string Path)> _joins = [];
+    private readonly Dictionary<string, string> _across = [];
 
     private PlaneLayout()
     {
@@ -129,12 +137,44 @@ public sealed class PlaneLayout
     /// <summary>The proxy of what holds a plan that the flow from one of its gates runs to.</summary>
     public Proxy? FlowOut(string gate) => _flowOut.GetValueOrDefault(gate);
 
+    /// <summary>
+    /// In the scene of a plan that runs: where its owner stands, within the top of the square. It is not among
+    /// <see cref="Marks"/>: it is no node, and no link ends on it.
+    /// </summary>
+    public Mark? Owner { get; private set; }
+
+    /// <summary>The room kept for an owner's mark with its label under it, and a gap at each side that no line is to enter.</summary>
+    public static Box OwnerBox(Mark owner) => new(owner.X - OwnerHalfWidth, owner.Y - owner.R, 2 * OwnerHalfWidth, (2 * owner.R) + OwnerLabelRoom);
+
+    /// <summary>The baseline of a scene's name: over its bound, and over the proxies that stand above the bound.</summary>
+    public double NameLine => Bound is not { Box: var box } ? 0 : _proxies.Select(p => p.Mark)
+        .Where(m => m.Y + m.R <= box.Y && Math.Abs(m.X - box.CentreX) < (box.Width / 2) + m.R)
+        .Select(m => m.Y - m.R)
+        .Append(box.Y)
+        .Min() - 30;
+
     /// <summary>The proxy that stands for a thing outside the scene; null at the top and for a thing in the scene.</summary>
     public Proxy? ProxyFor(WorldView world, string id) =>
-        Scope is { } scope && Outside(world, scope, id) is { } of ? _proxies.FirstOrDefault(p => p.Key == of) : null;
+        Scope is not { } scope ? null
+        : _proxies.FirstOrDefault(p => p.Key == id) ?? (Outside(world, scope, id) is { } of ? _proxies.FirstOrDefault(p => p.Key == of) : null);
+
+    /// <summary>
+    /// In a step's scene and the scene of a step's task: the lines between the bound and the proxies of the steps the
+    /// step comes after and of those that come after it, each with the id of its link.
+    /// </summary>
+    internal IReadOnlyList<(string Link, string Path)> Joins => _joins;
+
+    /// <summary>In a plan's scene, the line of a link from the proxy of another plan's step; null for any other link.</summary>
+    internal string? AcrossOf(string link) => _across.GetValueOrDefault(link);
 
     /// <summary>The lane a link is drawn in; null for a link drawn straight from the one mark to the other.</summary>
     public Route? RouteOf(string link) => _routes.GetValueOrDefault(link);
+
+    /// <summary>The way at right angles of a link between two steps of a plan's scene; null for any other link.</summary>
+    internal Way? WayOf(string link) => _ways.GetValueOrDefault(link);
+
+    /// <summary>The stretches that links between steps run along together, each with the ids of those links.</summary>
+    internal IReadOnlyList<(string Path, IReadOnlyList<string> Links)> Shared => _shared;
 
     /// <summary>Whether a mark is a step of a task's flow in the task's scene, which <see cref="PlaneShape"/> draws as such.</summary>
     public bool IsStep(string id) => _steps.Contains(id);
@@ -155,8 +195,9 @@ public sealed class PlaneLayout
             var (left, top, right, bottom) = (box.X, box.Y, box.X + box.Width, box.Y + box.Height);
             foreach (var mark in _proxies.Select(p => p.Mark))
             {
-                (left, top) = (Math.Min(left, mark.X - mark.R - LabelRoom), Math.Min(top, mark.Y - mark.R));
-                (right, bottom) = (Math.Max(right, mark.X + mark.R + LabelRoom), Math.Max(bottom, mark.Y + mark.R + LabelRoom));
+                var aside = _named.Contains(mark.Id) ? NamedPitch / 2 : mark.R + LabelRoom;
+                (left, top) = (Math.Min(left, mark.X - aside), Math.Min(top, mark.Y - mark.R));
+                (right, bottom) = (Math.Max(right, mark.X + aside), Math.Max(bottom, mark.Y + mark.R + LabelRoom));
             }
 
             return new Box(left, top, right - left, bottom - top);
@@ -349,65 +390,107 @@ public sealed class PlaneLayout
         return radius + r;
     }
 
-    /// <summary>
-    /// A plan's steps in columns by what they come after, a step with nothing before it in the first, and a gate
-    /// last in its column. More columns than fit a band go on in a band beneath, as lines of text do.
-    /// </summary>
-    private static Bound PlanScene(WorldView world, WorldNode plan, List<WorldNode> inside, Dictionary<string, Mark> marks)
+    /// <summary>A plan's steps as a tree from the top down, as <see cref="PlaneTree"/> places them.</summary>
+    private Bound PlanScene(WorldView world, WorldNode plan, List<WorldNode> inside, Dictionary<string, Mark> marks)
     {
         var steps = inside.Where(n => n.Kind == NodeKind.PlanStep).ToList();
         var ids = steps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var before = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && ids.Contains(l.From) && ids.Contains(l.To)).ToLookup(l => l.To, l => l.From);
-        var depth = steps.ToDictionary(s => s.Id, _ => 0, StringComparer.Ordinal);
-
-        // As many passes as there are steps: a circle, which a plan may not have, then ends too.
-        for (var pass = 1; pass < steps.Count; pass++)
+        var gates = steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var (places, rows, spread, bundles) = PlaneTree.Of([.. steps.Select(s => s.Id)], before, gates);
+        var routed = PlaneRouter.Of(places, rows, bundles);
+        var high = ((rows == 0 ? 0 : routed.Rows[^1] - routed.Rows[0]) + PlaneTree.RowPitch) / 2;
+        foreach (var (id, place) in places)
         {
-            foreach (var step in steps)
-            {
-                depth[step.Id] = Math.Min(steps.Count - 1, before[step.Id].Select(b => depth[b] + 1).DefaultIfEmpty(0).Max());
-            }
+            marks[id] = new Mark(id, place.X, routed.Rows[place.Row], TaskRadius);
         }
 
-        var columns = steps.GroupBy(s => depth[s.Id]).OrderBy(g => g.Key)
-            .Select(g => g.OrderBy(s => s.Marks.Contains("gate")).ToList()).ToList();
-        var tallest = columns.Count == 0 ? 1 : columns.Max(c => c.Count);
-        var across = columns.Count;
-        if (columns.Count * ColumnPitch > WidestBand)
+        var between = new Dictionary<(string, string), string>();
+        foreach (var link in world.Links.Where(l => l.Kind == LinkKind.ComesBefore && routed.Ways.ContainsKey((l.From, l.To))))
         {
-            across = Enumerable.Range(1, columns.Count)
-                .First(k => k * ColumnPitch >= Math.Ceiling((double)columns.Count / k) * tallest * RowPitch || k == columns.Count);
+            _ways[link.Id] = routed.Ways[(link.From, link.To)];
+            between[(link.From, link.To)] = link.Id;
         }
 
-        var bands = Math.Max(1, (int)Math.Ceiling((double)columns.Count / Math.Max(1, across)));
-        var bandHeight = tallest * RowPitch;
-        for (var c = 0; c < columns.Count; c++)
-        {
-            var x = ((c % across) - ((Math.Min(across, columns.Count) - 1) / 2d)) * ColumnPitch;
-            var top = ((c / across) - ((bands - 1) / 2d)) * bandHeight;
-            for (var row = 0; row < columns[c].Count; row++)
-            {
-                var y = top + ((row - ((columns[c].Count - 1) / 2d)) * RowPitch);
-                marks[columns[c][row].Id] = new Mark(columns[c][row].Id, Math.Round(x, 2), Math.Round(y, 2), TaskRadius);
-            }
-        }
+        _shared.AddRange(routed.Shared.Select(s => (s.Path, (IReadOnlyList<string>)[.. s.Links.Select(l => between[l])])));
 
         // Anything else a plan holds stands in a row beneath its steps.
         var rest = inside.Except(steps).ToList();
-        var low = (bands * bandHeight / 2) + PartRadius;
+        var low = high + PartRadius;
         for (var i = 0; i < rest.Count; i++)
         {
             marks[rest[i].Id] = new Mark(rest[i].Id, Math.Round((i - ((rest.Count - 1) / 2d)) * PartPitch, 2), Math.Round(low, 2), PartRadius);
         }
 
-        var halfWide = Math.Max(Math.Max(1, Math.Min(across, columns.Count)) * ColumnPitch / 2, (rest.Count * PartPitch / 2) + BoundPad);
-        var halfHigh = (bands * bandHeight / 2) + (rest.Count > 0 ? PartPitch : 0);
+        var halfWide = Math.Max((spread + PlaneTree.ColumnPitch) / 2, (rest.Count * PartPitch / 2) + BoundPad);
+        var halfHigh = high + (rest.Count > 0 ? PartPitch : 0) + (plan.State == NodeState.Running ? OwnerRoom : 0);
         var half = Math.Max(halfWide, halfHigh) + CornerRoom;
         return new Bound(plan.Id, new Box(-half, -half, 2 * half, 2 * half), Square: true);
     }
 
     /// <summary>The room a plan's square keeps about its steps so that none reaches into a rounded corner.</summary>
     private const double CornerRoom = 40;
+
+    public const double OwnerRadius = PartRadius;
+
+    /// <summary>The room a square with an owner keeps above and below its tree, so that the owner clears the top steps.</summary>
+    private const double OwnerRoom = 60;
+    private const double OwnerTop = 24;
+    /// <summary>Half the width of the ring or the label, whichever is wider, which is about 44, and a gap to be seen beside it.</summary>
+    private const double OwnerHalfWidth = 64;
+    private const double OwnerLabelRoom = LabelRoom;
+
+    /// <summary>How far to a side of the middle the owner may stand to be clear of the lines.</summary>
+    private const double OwnerAside = 240;
+
+    /// <summary>
+    /// The owner stands at the top of the square: in the middle, or as little to a side as keeps the most lines
+    /// from what holds the plan off it.
+    /// </summary>
+    private void PlaceOwner(WorldView world, string plan)
+    {
+        var box = Bound!.Box;
+        var lines = FlowLines(world);
+        var y = box.Y + OwnerTop + OwnerRadius;
+        var most = Math.Max(0, Math.Min(OwnerAside, (box.Width / 2) - Corner(box) - OwnerHalfWidth));
+        Owner = Enumerable.Range(0, (int)(most / 4) + 1)
+            .SelectMany(i => i == 0 ? [0d] : new[] { i * 4d, i * -4d })
+            .Select(aside => new Mark($"{plan}@owner", box.CentreX + aside, y, OwnerRadius))
+            .MinBy(place => lines.Count(l => Crosses(l.From, l.To, OwnerBox(place))));
+    }
+
+    /// <summary>The lines between what holds a plan, outside its square, and its steps.</summary>
+    private List<(Mark From, Mark To)> FlowLines(WorldView world)
+    {
+        var lines = new List<(Mark From, Mark To)>();
+        if (FlowIn is { Mark: var holder })
+        {
+            var within = world.Links.Where(l => BetweenSteps(world, l) && Find(l.From) is not null).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+            lines.AddRange(_marks.Values.Where(m => !within.Contains(m.Id) && world.Find(m.Id)?.Kind == NodeKind.PlanStep).Select(m => (holder, m)));
+            lines.AddRange(_flowOut.Where(o => Find(o.Key) is not null).Select(o => (Find(o.Key)!, o.Value.Mark)));
+        }
+
+        return lines;
+    }
+
+    /// <summary>Whether the straight line between the centres of two marks enters a box.</summary>
+    internal static bool Crosses(Mark from, Mark to, Box box)
+    {
+        var (enter, leave) = (0d, 1d);
+        return Within(from.X, to.X - from.X, box.X, box.X + box.Width) && Within(from.Y, to.Y - from.Y, box.Y, box.Y + box.Height) && enter < leave;
+
+        bool Within(double start, double run, double low, double high)
+        {
+            if (Math.Abs(run) < 1e-9)
+            {
+                return start > low && start < high;
+            }
+
+            var (a, b) = ((low - start) / run, (high - start) / run);
+            (enter, leave) = (Math.Max(enter, Math.Min(a, b)), Math.Min(leave, Math.Max(a, b)));
+            return true;
+        }
+    }
 
     /// <summary>
     /// The thing that stands for <paramref name="id"/> outside a scene: itself where it holds the scene, else the
@@ -469,22 +552,26 @@ public sealed class PlaneLayout
     }
 
     /// <summary>
-    /// The proxies of a scene. What holds it stands at the left where the scene has flow. For a plan's gate it stands
-    /// again at the right, and for a gate with a step to its right, beneath the gate. The outside end of each link
-    /// stands straight out from its end in the scene, turned aside, and then further out, until it is clear of
-    /// the others and of the scene's name over the bound.
+    /// The proxies of a scene. What holds it stands where the scene has flow: at the left of a task, above a plan.
+    /// For a plan's gates it stands again beneath, and for a gate whose line down would run through a mark, beside
+    /// the gate. Steps waited on and waiting stand as <see cref="PlaceBeforeAndAfter"/> and
+    /// <see cref="PlaceWaitedOn"/> place them. The outside end of each other link stands straight out from its end in
+    /// the scene, turned aside, and then further out, until it is clear of the others and of the scene's name over
+    /// the bound.
     /// </summary>
     private void PlaceProxies(WorldView world, WorldNode within)
     {
         var box = Bound!.Box;
         var inside = world.Children(within.Id).ToList();
         var flows = within.Kind == NodeKind.Plan ? inside.Any(n => n.Kind == NodeKind.PlanStep) : within.Kind == NodeKind.Task && inside.Any(IsFlow);
-        if (flows && within.Parent is { } parent && Outside(world, within.Id, parent) is { } holder)
+        // A step whose only task this is leads back to it, so the plan stands for what holds the scene.
+        var parent = within.Parent is { } over && WorldSession.OnlyTask(world, over) is not null ? world.Find(over)?.Parent : within.Parent;
+        if (flows && parent is not null && Outside(world, within.Id, parent) is { } holder)
         {
             var away = (box.Width / 2) + ProxyGap + PartRadius;
-            FlowIn = new Proxy(holder, holder, new Mark(holder, box.CentreX - away, box.CentreY, PartRadius));
+            var (x, y) = within.Kind == NodeKind.Plan ? (box.CentreX, box.CentreY - away) : (box.CentreX - away, box.CentreY);
+            FlowIn = new Proxy(holder, holder, new Mark(holder, x, y, PartRadius));
             _proxies.Add(FlowIn);
-            var steps = within.Kind == NodeKind.Plan ? inside.Where(n => n.Kind == NodeKind.PlanStep).Select(n => Find(n.Id)).OfType<Mark>().ToList() : [];
             foreach (var gate in inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate")))
             {
                 if (Find(gate.Id) is not { } at)
@@ -492,18 +579,20 @@ public sealed class PlaneLayout
                     continue;
                 }
 
-                var beside = steps.Any(other => other.X > at.X && Math.Abs(other.Y - at.Y) < 2 * at.R);
-                var key = beside ? $"{holder}@out:{gate.Id}" : $"{holder}@out";
+                var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
+                // A line straight down from a gate that leads on would lie on its links.
+                var along = Math.Abs(at.X - beneath.X) < at.R && world.Links.Any(l => l.Kind == LinkKind.ComesBefore && l.From == gate.Id && Find(l.To) is not null);
+                var key = !along && Clear(at, beneath) ? beneath.Id : $"{holder}@out:{gate.Id}";
                 if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
                 {
-                    var place = beside
-                        ? new Mark(key, at.X, box.Y + box.Height + ProxyGap + PartRadius, PartRadius)
-                        : new Mark(key, box.CentreX + away, box.CentreY, PartRadius);
+                    var right = new Mark(key, box.CentreX + away, at.Y, PartRadius);
+                    var left = right with { X = box.CentreX - away };
+                    var place = key == beneath.Id ? beneath : !Clear(at, right) && Clear(at, left) ? left : right;
 
-                    // Two gates of one column: the second's stands beside the first's, off the first's line.
+                    // Two gates of one row with a mark on each side: the second's stands under the first's.
                     while (_proxies.Any(p => Math.Abs(p.Mark.X - place.X) < ProxyPitch && Math.Abs(p.Mark.Y - place.Y) < ProxyPitch))
                     {
-                        place = place with { X = place.X + ProxyPitch };
+                        place = place with { Y = place.Y + ProxyPitch };
                     }
 
                     proxy = new Proxy(key, holder, place);
@@ -514,7 +603,25 @@ public sealed class PlaneLayout
             }
         }
 
-        foreach (var link in world.Links)
+        if (within.Kind == NodeKind.Plan)
+        {
+            if (within.State == NodeState.Running)
+            {
+                PlaceOwner(world, within.Id);
+            }
+
+            PlaceWaitedOn(world);
+        }
+        else if (within.Kind == NodeKind.PlanStep)
+        {
+            PlaceBeforeAndAfter(world, within.Id);
+        }
+        else if (within.Parent is { } step && world.Find(step) is { Kind: NodeKind.PlanStep })
+        {
+            PlaceBeforeAndAfter(world, step);
+        }
+
+        foreach (var link in world.Links.Where(l => !BetweenSteps(world, l)))
         {
             var (from, to) = (Stand(world, link.From), Stand(world, link.To));
             if ((from is null) == (to is null) || Outside(world, within.Id, from is null ? link.From : link.To) is not { } of || _proxies.Any(p => p.Key == of))
@@ -538,13 +645,141 @@ public sealed class PlaneLayout
                 var far = reach + ProxyGap + PartRadius + further;
                 var (x, y) = (Math.Round(box.CentreX + (ux * far), 2), Math.Round(box.CentreY + (uy * far), 2));
                 var underName = y - PartRadius < box.Y && Math.Abs(x - box.CentreX) < (box.Width / 2) + PartRadius;
-                if (!underName && _proxies.All(p => Math.Sqrt(Math.Pow(p.Mark.X - x, 2) + Math.Pow(p.Mark.Y - y, 2)) >= ProxyPitch))
+                // For one whole turn, a place whose line would run through the owner is passed over.
+                var overOwner = attempt < turns && Owner is not null && Crosses(new Mark(of, x, y, PartRadius), source, OwnerBox(Owner));
+                if (!underName && !overOwner && _proxies.All(p => Math.Sqrt(Math.Pow(p.Mark.X - x, 2) + Math.Pow(p.Mark.Y - y, 2)) >= ProxyPitch))
                 {
                     _proxies.Add(new Proxy(of, of, new Mark(of, x, y, PartRadius)));
                     break;
                 }
             }
         }
+    }
+
+    /// <summary>Whether a link says that one step of a plan comes before another, of the same plan or not.</summary>
+    internal static bool BetweenSteps(WorldView world, WorldLink link) =>
+        link.Kind == LinkKind.ComesBefore && world.Find(link.From)?.Kind == NodeKind.PlanStep && world.Find(link.To)?.Kind == NodeKind.PlanStep;
+
+    /// <summary>
+    /// In the scene of a step or of its task: a row above the bound of the steps <paramref name="step"/> comes after,
+    /// and a row below of those that come after it, each joined to the bound by a line that heads for its middle.
+    /// The line of a proxy above starts under its name, so that it crosses none.
+    /// </summary>
+    private void PlaceBeforeAndAfter(WorldView world, string step)
+    {
+        var box = Bound!.Box;
+        var waits = world.Links.Where(l => BetweenSteps(world, l)).ToList();
+        Row([.. waits.Where(l => l.To == step).Select(l => (l.Id, l.From))], before: true);
+        Row([.. waits.Where(l => l.From == step).Select(l => (l.Id, l.To))], before: false);
+
+        void Row(List<(string Link, string Of)> row, bool before)
+        {
+            var away = (box.Height / 2) + ProxyGap + PartRadius;
+            for (var i = 0; i < row.Count; i++)
+            {
+                var (link, of) = row[i];
+                // Parts of two steps may wait on each other, which makes one step both.
+                var key = _proxies.Any(p => p.Key == of) ? $"{of}@after" : of;
+                var x = Math.Round(box.CentreX + ((i - ((row.Count - 1) / 2d)) * NamedPitch), 2);
+                var mark = new Mark(key, x, box.CentreY + (before ? -away : away), PartRadius);
+                _proxies.Add(new Proxy(key, of, mark));
+                _named.Add(key);
+                var middle = new Mark(Bound.Id, box.CentreX, box.CentreY, box.Width / 2);
+                var underName = mark with { Y = NameOf(mark).Y + NameOf(mark).Height, R = 0 };
+                _joins.Add((link, before ? Straight(underName, middle with { R = middle.R + 3 }) : Straight(middle, mark with { R = mark.R + 3 })));
+            }
+        }
+    }
+
+    /// <summary>The room under the mark of a proxy of a step that is waited on or waits, which its name is written in.</summary>
+    internal static Box NameOf(Mark proxy) => new(proxy.X - (NamedPitch / 2), proxy.Y + proxy.R, NamedPitch, LabelRoom);
+
+    /// <summary>
+    /// In a plan's scene: a proxy for each step of another plan that a step here waits on, above the bound or beside
+    /// it. Of the places clear of the other proxies it takes one whose lines run through the fewest marks, and of
+    /// those the nearest to the highest step that waits, a place above that step before one below.
+    /// </summary>
+    private void PlaceWaitedOn(WorldView world)
+    {
+        var box = Bound!.Box;
+        var waited = world.Links.Where(l => BetweenSteps(world, l) && Find(l.From) is null && Find(l.To) is not null).GroupBy(l => l.From).ToList();
+        if (waited.Count == 0)
+        {
+            return;
+        }
+
+        // The lines of the flow, which no proxy is to stand on.
+        var lines = FlowLines(world);
+        foreach (var group in waited)
+        {
+            var waiting = group.Select(l => Find(l.To)!).ToList();
+            var highest = waiting.MinBy(m => (m.Y, m.X))!;
+            var places = new List<Mark>();
+            for (var further = 0; further < 3 || places.Count == 0; further++)
+            {
+                places.AddRange(Around(group.Key, highest, further).Where(place =>
+                    _proxies.All(p => Math.Abs(p.Mark.X - place.X) >= NamedPitch || Math.Abs(p.Mark.Y - place.Y) >= ProxyPitch)));
+            }
+
+            var chosen = places
+                .OrderBy(place => waiting.Count(w => !Clear(place, w) || _proxies.Any(p => Through(place, w, p.Mark)) || (Owner is not null && Crosses(place, w, OwnerBox(Owner))))
+                    + lines.Count(l => Through(l.From, l.To, place)))
+                .ThenBy(place => Math.Sqrt(Math.Pow(place.X - highest.X, 2) + Math.Pow(place.Y - highest.Y, 2)) + (2 * Math.Max(0, place.Y - highest.Y)))
+                .First();
+            _proxies.Add(new Proxy(group.Key, group.Key, chosen));
+            _named.Add(group.Key);
+            foreach (var link in group)
+            {
+                var to = Find(link.To)!;
+                _across[link.Id] = Straight(chosen, to with { R = to.R + 3 });
+                lines.Add((chosen, to));
+            }
+        }
+
+        IEnumerable<Mark> Around(string id, Mark highest, int further)
+        {
+            var aside = (box.Width / 2) + ProxyGap + PartRadius + NamedAside + (further * NamedPitch);
+            var (low, high) = (box.Y + PartRadius, box.Y + box.Height - PartRadius);
+            var heights = Enumerable.Range(0, (int)((high - low) / (ProxyPitch / 2)) + 1).Select(i => low + (i * ProxyPitch / 2)).Append(highest.Y);
+            foreach (var y in heights)
+            {
+                yield return new Mark(id, box.CentreX - aside, Math.Round(y, 2), PartRadius);
+                yield return new Mark(id, box.CentreX + aside, Math.Round(y, 2), PartRadius);
+            }
+
+            var above = box.Y - ProxyGap - PartRadius - (further * ProxyPitch);
+            var across = Enumerable.Range(0, (int)((box.Width - (2 * PartRadius)) / PartRadius) + 1).Select(i => box.X + PartRadius + (i * PartRadius)).Append(highest.X);
+            foreach (var x in across)
+            {
+                yield return new Mark(id, Math.Round(x, 2), Math.Round(above, 2), PartRadius);
+            }
+        }
+    }
+
+    /// <summary>Whether a straight line between two marks runs through no other mark of the scene.</summary>
+    internal bool Clear(Mark from, Mark to) => _marks.Values.All(m => !Through(from, to, m));
+
+    /// <summary>Whether a straight line between two marks runs through a third.</summary>
+    internal static bool Through(Mark from, Mark to, Mark mark)
+    {
+        if (mark.Id == from.Id || mark.Id == to.Id)
+        {
+            return false;
+        }
+
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var squared = Math.Max(1, (dx * dx) + (dy * dy));
+        var along = Math.Clamp((((mark.X - from.X) * dx) + ((mark.Y - from.Y) * dy)) / squared, 0, 1);
+        return Math.Pow(from.X + (along * dx) - mark.X, 2) + Math.Pow(from.Y + (along * dy) - mark.Y, 2) < mark.R * mark.R;
+    }
+
+    /// <summary>A straight line from the edge of one mark to the edge of another.</summary>
+    internal static string Straight(Mark from, Mark to)
+    {
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
+        var (ux, uy) = (dx / length, dy / length);
+        return $"M{PlaneIcons.N(from.X + (ux * from.R))} {PlaneIcons.N(from.Y + (uy * from.R))} L{PlaneIcons.N(to.X - (ux * to.R))} {PlaneIcons.N(to.Y - (uy * to.R))}";
     }
 
     /// <summary>One repository, drawn about (0, 0).</summary>

@@ -105,7 +105,7 @@
 
                     @if (node.Problem is { } problem)
                     {
-                        <span class="problem" data-tip="@problem">@(node.Kind == NodeKind.Merge ? "Not merged" : "Log unreadable")</span>
+                        <span class="problem" @attributes="Tip.On(problem)">@(node.Kind == NodeKind.Merge ? "Not merged" : "Log unreadable")</span>
                     }
 
                     @if (node.Address is { } address && node.Kind is NodeKind.Task or NodeKind.Desk)
@@ -125,7 +125,7 @@
 
                     @if (node is { Kind: NodeKind.Task, Repository: { } key, TaskId: { } taskId })
                     {
-                        <a class="open" tabindex="-1" href="@Format.Address(key, taskId)" data-tip="Open at full width" @onclick:stopPropagation="true">Open</a>
+                        <a class="open" tabindex="-1" href="@Format.Address(key, taskId)" @attributes='Tip.On("Open at full width")' @onclick:stopPropagation="true">Open</a>
                     }
                 }
             </div>

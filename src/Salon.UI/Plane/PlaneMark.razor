@@ -22,7 +22,7 @@
 
 <g id="@(Proxy is { } key ? ProxyId(key) : ElementId(Node.Id))" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Proxy is null ? "" : "proxy") @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "")"
    style="transform: translate(@(PlaneIcons.N(Place.X))px, @(PlaneIcons.N(Place.Y))px)"
-   role="button" aria-label="@SpokenText" aria-pressed="@(Selected ? "true" : "false")"
+   role="button" aria-label="@SpokenText" aria-pressed="@(Selected ? "true" : "false")" @attributes="Tip.On(NodeTips.Of(Node, After, Joined))"
    @onclick="() => OnSelect.InvokeAsync(Node.Id)" @onclick:stopPropagation="true">
     <title>@SpokenText</title>
     @if (Node.Kind == NodeKind.Plan)
@@ -145,6 +145,14 @@
     [Parameter]
     public string? Proxy { get; set; }
 
+    /// <summary>What the node comes after and is not done, as <see cref="NodeTips.After"/> says it.</summary>
+    [Parameter]
+    public string? After { get; set; }
+
+    /// <summary>For a proxy: what is at its other end.</summary>
+    [Parameter]
+    public string? Joined { get; set; }
+
     [Parameter]
     public EventCallback<string> OnSelect { get; set; }
 
@@ -156,7 +164,7 @@
 
     internal static string ProxyId(string key) => $"proxy:{key}";
 
-    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Held, Proxy, Step);
+    private object Snapshot => (Node, Place, Selected, Focused, Label, Count, Spoken, Held, Proxy, Step, After, Joined);
 
     private static string SignClass(SignKind kind, string state) => kind switch
     {

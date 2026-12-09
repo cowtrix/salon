@@ -1,0 +1,9 @@
+{
+  "kind": "task",
+  "tag": "regression",
+  "tokens": 600000,
+  "description": "Add to Basket a method 'public bool Remove(string name)' that removes every line of that name and says whether there was one. Add tests.",
+  "repository": "../repository",
+  "answer": "remove-line",
+  "uses": ["../repository", "remove-line"]
+}

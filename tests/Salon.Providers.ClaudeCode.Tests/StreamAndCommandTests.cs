@@ -180,6 +180,44 @@ public class StreamTests
 
     private const string Success = """{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"verdict":"pass","findings":[]}}""";
 
+    [Theory]
+    [InlineData("""{"type":"result","is_error":false}""")]
+    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"maybe","findings":[]}}""")]
+    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"fail"}}""")]
+    public void A_missing_or_malformed_verdict_is_no_answer(string line)
+    {
+        var finished = End(Requests.Verify(), new ProcessEnd(0), line);
+
+        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
+    }
+
+    [Theory]
+    [InlineData("pass", true)]
+    [InlineData("fail", false)]
+    public void A_verdict_that_was_given_is_an_answer(string verdict, bool succeeded)
+    {
+        var finished = End(Requests.Verify(), new ProcessEnd(0),
+            $$$"""{"type":"result","is_error":false,"structured_output":{"verdict":"{{{verdict}}}","findings":[]}}""");
+
+        Assert.Equal((succeeded, false), (finished.Succeeded, finished.NoAnswer));
+    }
+
+    [Fact]
+    public void An_ordinary_successful_result_is_an_answer() =>
+        Assert.False(End(Requests.Author(), new ProcessEnd(0), Success).NoAnswer);
+
+    [Theory]
+    [InlineData(0, true, Success)]
+    [InlineData(3, false, Success)]
+    [InlineData(0, false, """{"type":"result","subtype":"error_during_execution","is_error":true,"result":"no"}""")]
+    [InlineData(0, false, """{"type":"assistant"}""")]
+    public void A_session_stopped_broken_or_without_a_result_is_no_answer(int exitCode, bool timedOut, string line)
+    {
+        var finished = End(Requests.Author(), new ProcessEnd(exitCode, TimedOutAfter: timedOut ? TimeSpan.FromMinutes(1) : null), line);
+
+        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
+    }
+
     [Fact]
     public void No_result_line_is_a_failure_that_carries_the_end_of_standard_error()
     {

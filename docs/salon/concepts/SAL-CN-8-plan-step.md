@@ -1,0 +1,56 @@
+# SAL-CN-8 Plan step
+
+Kind `CN`: a project term with an agreed meaning.
+
+## Definition
+
+A **plan step** is one line of a plan: a checkbox with a label and marks, `SAL-PL-1a`, which a
+task builds or a person does. Its form is in SAL-CN-7.
+
+## Tasks of a plan
+
+A task of a plan is started with `salon task <workflow> --steps SAL-PL-1b`, and only for an
+approved plan. It starts from the plan's branch and may write only within the plan's territory. A step of it
+that may write anything may write the whole territory, whatever its workflow's own scope; a
+step that may write nothing still may not, and protected paths are refused as before.
+Its workflow runs without the gate at its end, so it must have a review of its own (SAL011,
+SAL012). When the review passes, the task's own process merges its branch into the plan's
+branch, ticks there the task's steps it neither ticked nor split, with `by`, and runs the
+workflow's checks on that branch; a failure is recorded in the plan's log as an escalation
+about the branch. Nothing is checked out, and the repository's branch does not move. Work that
+conflicts with the plan's branch escalates the task before it ends.
+
+A task may build steps of a plan with an address that is not approved: `salon task
+<workflow> --builds SAL-PL-3c`, or the `builds` of a Desk proposal. It is a task of no plan,
+merged as any other, and ticks its steps itself. A step that another unfinished task or an
+open proposal builds is refused, and so is a step of an approved plan.
+
+## How the server starts steps
+
+The server starts a plan's steps by itself. A step is ready when it was approved, is
+unticked, no task has begun on it, and every step it comes after is ticked on the plan's
+branch; a step after a task waits until that task's merge is in the plan's branch, one
+after a gate until that landing is merged, and one after another plan's step, or after a
+whole plan, until the landing that carries the step, or the plan's last, is merged and its
+own plan's branch has taken that in. A step of another plan that was ticked when that plan
+was approved is met once that plan is approved, its own plan's branch taking in the commit
+that plan was approved at. The
+server looks every five seconds and starts a `reviewed` task for each ready step, its
+description the step's line and a sentence naming the step and the plan, as far as
+`running` leaves room, once the plan's owner has had its turn on the step (below). It starts a step once: a step whose task was declined or ended
+unmerged is started again only with `salon task --steps`. Nothing is started while the
+plan's branch has an escalation from a task's merge or a taking in, and a start that fails is
+tried again after five minutes.
+`human`, `gate` and `plan` steps are not started.
+
+## Kept in step with the code
+
+An author whose task builds steps of a plan is offered `plan_step`, by which it keeps the
+plan in step with the code. `tick` ticks one of the task's steps or parts, with `by`. `split`
+writes one as parts, each with its text, whether it is built and what it comes after, and
+ticks those built. It acts on no other step and rewords nothing. Salon writes the change
+into the plan's document in the step's worktree, so the reviewer holds it to the code and
+the user sees it at the gate. A task's change to its plan's document is kept only where it
+is such ticks and splits; any other is refused. A split needs no approval, and the plan's
+owner is told of it. The server starts a part left as it starts a step, and never starts a
+split step whole.

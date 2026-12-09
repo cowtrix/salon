@@ -20,6 +20,13 @@ public interface IFrictionFeed
     /// <summary>The configuration that names the readers of checks and what each model weighs; null where it is not known.</summary>
     SalonConfig? Config(string repository);
 
+    /// <summary>Raised on any thread once a configuration differs.</summary>
+    event Action? Changed
+    {
+        add { }
+        remove { }
+    }
+
     /// <summary>The friction of every task of a repository; null where its tasks cannot be listed.</summary>
     FrictionShown? OfRepository(string repository);
 

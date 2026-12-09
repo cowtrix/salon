@@ -1,0 +1,17 @@
+diff --git a/src/text.py b/src/text.py
+new file mode 100644
+--- /dev/null
++++ b/src/text.py
+@@ -0,0 +1,2 @@
++def slug(title):
++    return "-".join(title.lower().split())
+diff --git a/tests/test_text.py b/tests/test_text.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_text.py
+@@ -0,0 +1,5 @@
++from src.text import slug
++
++
++def test_words_are_lowered_and_joined():
++    assert slug("A  Good Day") == "a-good-day"

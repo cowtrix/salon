@@ -220,7 +220,7 @@ Each step ends with the build clean and every tier green. Times are measured and
   the session, not re-measured by a reader. To confirm, run
   `dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"` and time it, and run the process
   tier by hand (`dotnet test --filter "Tier!=slow&Tier!=live"` includes it).
-- [ ] A5. `CLAUDE.md` gives the three commands in place of `--filter "Speed!=slow"`.
+- [ ] A5. `AGENTS.md` gives the three commands in place of `--filter "Speed!=slow"`.
   Not ticked: partly done. `CLAUDE.md` is right, but `Speed!=slow` remains in two active plans.
   `docs/salon/plans/done/installed_build_plan.md:163` is standing guidance, not a record: it says the
   publishing tests "carry the trait `Speed=slow`, so `dotnet test --filter "Speed!=slow"` leaves
@@ -315,8 +315,8 @@ merge is the Desk's. See `done/desk_notes_plan.md`.)
   `TableCommandRunnerTests` pins it, and `CommandRunnerSeamTests` (`Tier=process`, as it makes a
   `TestRepo`) drives a `Driver` through it: pass, fail, timeout, a claim in the queue, a held check
   and a stop. The runner is `internal`, set on the driver, not given in its constructor.
-- [ ] B5. The scanning test for the new invariant. `CLAUDE.md` and `design.md` sections 5
-  and 9 say what is now so.
+- [ ] B5. The scanning test for the new invariant. `AGENTS.md`'s invariants and `design.md`
+  sections 5 and 9 say what is now so.
   Not ticked: the scan is only partly there. What exists: `DriverSourceControlSourceTests`
   (`DriverSourceControlSeamTests.cs`), which forbids `new Git(`, `Git.FindRoot`, `AddWorktree`
   and a few more in `Driver.cs` and `StepTools.cs`; `DriverSourceControlSeamTests` itself, which

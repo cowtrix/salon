@@ -82,6 +82,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     /// <summary>The scene has checks that claim the machine: it reports who holds it and who waits. Otherwise the machine is idle.</summary>
     internal bool ShowsMachine { get; set; }
 
+    /// <summary>The command line each held claim of the machine shows; null for none.</summary>
+    internal string? ClaimCommand { get; set; }
+
     private volatile MachineView _machine = MachineView.Empty;
 
     /// <summary>The machine's budget as the scene plays it.</summary>
@@ -231,6 +234,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         var used = step?.Attempts.LastOrDefault(a => a.InputTokens > 0)?.InputTokens;
         return conversation with
         {
+            Answering = conversation.Answering || (turn.Since is not null && World.Find(id)?.Kind == NodeKind.Plan),
             ContextTokens = used ?? (turn.Context > 0 ? turn.Context : null),
             TurnSince = turn.Since ?? (running ? attempt!.StartedAt : null),
         };
@@ -387,7 +391,27 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return new CommandOutcome(true, "");
     });
 
-    public Task<CommandOutcome> SendAsync(string nodeId, string text) => Do(() =>
+    /// <summary>How long, in the scene's own time, a message waits to be answered and listed; nothing where it is answered at once.</summary>
+    internal TimeSpan SendsAnswerAfter { get; set; }
+
+    /// <summary>Makes a command when the scene's time has run on by <paramref name="after"/>, and answers it then.</summary>
+    private Task<CommandOutcome> Later(TimeSpan after, Func<CommandOutcome> command)
+    {
+        if (after == TimeSpan.Zero)
+        {
+            return Do(command);
+        }
+
+        var answer = new TaskCompletionSource<CommandOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            At(_elapsed + after, () => answer.SetResult(command()));
+        }
+
+        return answer.Task;
+    }
+
+    public Task<CommandOutcome> SendAsync(string nodeId, string text) => Later(SendsAnswerAfter, () =>
     {
         if (!_talkable.Contains(nodeId) || World.Find(nodeId) is not { } node)
         {
@@ -400,7 +424,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         Say(nodeId, "you", text.Trim(), mine: true);
-        _turns[nodeId] = (_turns.GetValueOrDefault(nodeId).Context, Now);
+        BeginTurn(nodeId);
         At(_elapsed + BeatLength, () => Say(nodeId, node.Label, node.Kind == NodeKind.Desk
             ? "Noted. This Desk is made up, so nothing was started."
             : "Understood. This agent is made up, so nothing changes."));
@@ -507,6 +531,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
     }
 
+    /// <summary>An escalation of the last plan added stands with its owner, not yet passed up.</summary>
+    internal void Escalate(string key, string about, string text)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, new PlanEscalationView(key, about, text, Escalations.Owner) { Open = true }] } };
+    }
+
     /// <summary>The repository's Desk, which may be talked to.</summary>
     internal string AddDesk(string repository, string doing, NodeState state = NodeState.Waiting)
     {
@@ -556,6 +587,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     }
 
     internal void MayTalkTo(string nodeId) => _talkable.Add(nodeId);
+
+    /// <summary>The agent with the id given is taking a turn, until it next says something.</summary>
+    internal void BeginTurn(string id) => _turns[id] = (_turns.GetValueOrDefault(id).Context, Now);
 
     /// <summary>Takes a task out of the world, so that a scene that plays without end does not grow without end.</summary>
     internal void Forget(MockTask task) => _tasks.Remove(task);
@@ -668,6 +702,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         [
             .. mapped.Nodes.Where(n => !made.Contains(n.Id)).Select(n => n.TaskId is { } id && n.Address is { } address
                 ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) }
+                : n.Kind == NodeKind.Plan && _talkable.Contains(n.Id) ? n with { MayBeTalkedTo = true }
                 : n),
             .. _extras.Where(n => listed.Contains(n.Repository!)),
         ];
@@ -680,11 +715,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
-        _machine = MachineOf(ShowsMachine ? tasks : [], codes);
+        _machine = MachineOf(ShowsMachine ? tasks : [], codes, ClaimCommand);
     }
 
     /// <summary>Whose checks hold the machine's budget and whose wait for it, read from the tasks as they are shown.</summary>
-    private static MachineView MachineOf(IEnumerable<TaskView> tasks, Dictionary<string, string> codes)
+    private static MachineView MachineOf(IEnumerable<TaskView> tasks, Dictionary<string, string> codes, string? command)
     {
         List<MachineEntry> held = [];
         List<MachineEntry> waiting = [];
@@ -696,7 +731,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
                 var attempt = step.Attempts[^1];
                 var queued = attempt.QueuedCheck;
                 (queued is null ? held : waiting).Add(new MachineEntry(task.TaskId, step.Step.Id, Scenes.ClaimMemoryMb, Scenes.ClaimCpus, queued?.Since ?? attempt.StartedAt, task.Repository, code, task.Name,
-                    queued is null ? Scenes.ClaimHoldsMb : null));
+                    queued is null ? Scenes.ClaimHoldsMb : null, queued is null ? command : null));
             }
         }
 

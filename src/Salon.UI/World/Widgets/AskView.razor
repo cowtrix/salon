@@ -4,13 +4,18 @@
 {
     var open = ask.State == AskState.Open;
     var takesReply = CanAnswer && (open || (CanFollowUp && ask.State == AskState.Answered));
+    var sent = _busy || Move is { AsSent: true };
     <article class="widget ask @ask.State.ToString().ToLowerInvariant()" aria-label="Question from @ask.From: @ask.Question">
         <header>
             <span class="tool">Question</span>
             <StatusBadge Kind="@(open ? "awaiting" : ask.State == AskState.Answered ? "passed" : "waiting")" Text="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")" />
             @if (open && CanAnswer && CanWithdraw)
             {
-                <button type="button" class="withdraw" data-tip="Not to be answered" disabled="@_busy" @onclick="WithdrawAsync">Withdraw</button>
+                <button type="button" class="withdraw" @attributes='Tip.On("Not to be answered")' disabled="@sent" @onclick="WithdrawAsync">Withdraw</button>
+            }
+            @if (sent)
+            {
+                <SentMark />
             }
         </header>
         <p class="ask-question">@ask.Question</p>
@@ -46,16 +51,16 @@
                 @if (takesReply)
                 {
                     <form class="say" @onsubmit="ReplyAsync">
-                        <textarea rows="2" aria-label="Reply to the question from @ask.From" placeholder="@(open ? "Reply in this thread" : "Follow up")" @bind="_text" @bind:event="oninput" disabled="@_busy"></textarea>
-                        <button type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_text))">Reply</button>
+                        <textarea rows="2" aria-label="Reply to the question from @ask.From" placeholder="@(open ? "Reply in this thread" : "Follow up")" @bind="_text" @bind:event="oninput" disabled="@sent"></textarea>
+                        <button type="submit" disabled="@(sent || string.IsNullOrWhiteSpace(_text))">Reply</button>
                     </form>
                 }
             </div>
         }
 
-        @if (_refusal is not null)
+        @if ((_refusal ?? Move?.Refusal) is { } refusal)
         {
-            <p class="banner failed" role="alert">@_refusal</p>
+            <p class="banner failed" role="alert">@refusal</p>
         }
     </article>
 }
@@ -64,6 +69,20 @@
     private string _text = "";
     private string? _refusal;
     private bool _busy;
+    private SentMove? _restored;
+
+    /// <summary>The answer sent to this, where one is held; null where this is drawn with nothing that holds them.</summary>
+    [CascadingParameter]
+    public SentMove? Move { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Move is { What: SentAnswer { Text: { } text } } move && !ReferenceEquals(move, _restored))
+        {
+            _restored = move;
+            _text = move.Answer is { Done: true } ? (_text == text ? "" : _text) : _text.Length == 0 ? text : _text;
+        }
+    }
 
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
@@ -94,12 +113,13 @@
 
     private async Task SendAsync(string? option, string? text)
     {
-        if (_busy || Answer is null)
+        if (_busy || Move is { AsSent: true } || Answer is null)
         {
             return;
         }
 
         _busy = true;
+        _refusal = null;
         try
         {
             _refusal = await Answer(option, text);

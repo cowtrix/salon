@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -5,71 +6,97 @@ using Salon.UI.Layout;
 
 namespace Salon.UI.Tests;
 
-public class TooltipServiceTests
+public class TipTests : BunitContext
 {
-    [Fact]
-    public void Nothing_is_held_at_first()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  \n")]
+    public void No_words_make_no_tip_and_put_nothing_on_the_element(string? words)
     {
-        var tips = new TooltipService();
+        Tip? tip = words;
 
-        Assert.Null(tips.TargetId);
-        Assert.Null(tips.Text);
-        Assert.False(tips.Showing);
+        Assert.Null(tip);
+        Assert.Null(Tip.On(tip));
     }
 
     [Fact]
-    public void A_tip_is_set_for_an_element_by_its_id_and_cleared()
+    public void Plain_words_are_one_attribute_holding_them_as_written()
     {
-        var tips = new TooltipService();
-        var raised = 0;
-        tips.Changed += () => raised++;
+        var attributes = Tip.On("Send \"it\" <now>")!;
 
-        tips.Show("send", "Send it");
-
-        Assert.Equal(("send", "Send it", true), (tips.TargetId, tips.Text, tips.Showing));
-        Assert.Equal(1, raised);
-
-        tips.Hide();
-
-        Assert.Equal((null, null, false), (tips.TargetId, tips.Text, tips.Showing));
-        Assert.Equal(2, raised);
+        var only = Assert.Single(attributes);
+        Assert.Equal(("data-tip", "Send \"it\" <now>"), (only.Key, (string)only.Value));
     }
 
     [Fact]
-    public void Only_one_tip_is_held_and_a_second_replaces_the_first()
+    public void A_title_with_rows_arrives_as_written_whatever_its_names_and_values_hold()
     {
-        var tips = new TooltipService();
+        TipRow[] rows =
+        [
+            new("\"quoted\"", "two\nlines"),
+            new("a: b. c, d; e|f", "[\"x\",\"y\"]"),
+            new("<b>", "</div><img src=x onerror=alert(1)> & 'so' \\"),
+        ];
 
-        tips.Show("a", "first");
-        tips.Show("b", "second");
+        var cut = Rendered("div", Tip.Titled("A <title>", rows));
 
-        Assert.Equal(("b", "second"), (tips.TargetId, tips.Text));
+        var element = cut.Find("div");
+        Assert.Equal("A <title>", element.GetAttribute("data-tip"));
+        var arrived = JsonSerializer.Deserialize<string[][]>(element.GetAttribute("data-tip-rows")!)!;
+        Assert.Equal(rows, arrived.Select(pair => new TipRow(pair[0], pair[1])));
+        Assert.Empty(element.Children);
     }
 
     [Fact]
-    public void Giving_the_same_tip_again_or_clearing_nothing_raises_nothing()
+    public void Six_rows_are_the_most_a_tip_can_be_made_with()
     {
-        var tips = new TooltipService();
-        var raised = 0;
-        tips.Changed += () => raised++;
+        static TipRow[] Rows(int count) => [.. Enumerable.Range(1, count).Select(n => new TipRow($"n{n}", $"v{n}"))];
 
-        tips.Hide();
-        tips.Show("a", "first");
-        tips.Show("a", "first");
-
-        Assert.Equal(1, raised);
+        Assert.Equal(6, Tip.Titled("t", Rows(6)).Rows.Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Tip.Titled("t", Rows(7)));
     }
 
     [Fact]
-    public void An_empty_text_clears_the_tip()
+    public void Rows_cannot_be_changed_once_the_tip_is_made()
     {
-        var tips = new TooltipService();
-        tips.Show("a", "first");
+        TipRow[] rows = [new("a", "1")];
+        var tip = Tip.Titled("t", rows);
 
-        tips.Show("a", "");
+        rows[0] = new("b", "2");
 
-        Assert.False(tips.Showing);
+        Assert.Equal(new TipRow("a", "1"), Assert.Single(tip.Rows));
     }
+
+    [Fact]
+    public void A_tip_is_spoken_with_a_break_after_the_title_and_each_row()
+    {
+        Assert.Equal("Usage", ((Tip?)"Usage")!.Spoken);
+        Assert.Equal("Usage. Spent: 3. Left: 4", Tip.Titled("Usage", new("Spent", "3"), new("Left", "4")).Spoken);
+    }
+
+    [Theory]
+    [InlineData("button")]
+    [InlineData("circle")]
+    public void The_helper_puts_the_tip_beside_other_attributes_on_html_and_svg_elements(string name)
+    {
+        var cut = Rendered(name, Tip.Titled("t", new TipRow("a", "1")));
+
+        var element = cut.Find(name);
+        Assert.Equal("kept", element.GetAttribute("class"));
+        Assert.Equal("also", element.GetAttribute("data-other"));
+        Assert.Equal("t", element.GetAttribute("data-tip"));
+        Assert.True(element.HasAttribute("data-tip-rows"));
+    }
+
+    private IRenderedComponent<IComponent> Rendered(string name, Tip? tip) => Render(builder =>
+    {
+        builder.OpenElement(0, name);
+        builder.AddAttribute(1, "class", "kept");
+        builder.AddMultipleAttributes(2, new Dictionary<string, object> { ["data-other"] = "also" });
+        builder.AddMultipleAttributes(3, Tip.On(tip));
+        builder.CloseElement();
+    });
 }
 
 public class TooltipComponentTests : BunitContext
@@ -80,7 +107,6 @@ public class TooltipComponentTests : BunitContext
     {
         Services.AddSingleton<ITaskFeed>(_feed);
         Services.AddSingleton(new WorldSession());
-        Services.AddSingleton(new TooltipService());
     }
 
     [Fact]
@@ -108,24 +134,6 @@ public class TooltipComponentTests : BunitContext
         await DisposeComponentsAsync();
 
         Assert.Single(module.Invocations["stop"]);
-    }
-
-    [Fact]
-    public void A_tip_the_service_holds_is_passed_to_the_script_and_clearing_it_hides_it()
-    {
-        var module = JSInterop.SetupModule("./_content/Salon.UI/tooltip.js");
-        module.Mode = JSRuntimeMode.Loose;
-        var tips = Services.GetRequiredService<TooltipService>();
-        var cut = Render<Tooltip>();
-        cut.WaitForAssertion(() => Assert.Single(module.Invocations["start"]));
-
-        tips.Show("send", "Send it");
-
-        cut.WaitForAssertion(() => Assert.Equal(["send", "Send it"], module.Invocations["show"][0].Arguments));
-
-        tips.Hide();
-
-        cut.WaitForAssertion(() => Assert.Single(module.Invocations["hide"]));
     }
 
     [Fact]
@@ -165,6 +173,24 @@ public class TooltipComponentTests : BunitContext
         var send = layout.Find("button.bar-send");
         Assert.Equal(send.GetAttribute("aria-label"), send.GetAttribute("data-tip"));
         Assert.False(send.HasAttribute("aria-describedby"));
+    }
+}
+
+public class NoHandWrittenTipTests
+{
+    [Fact]
+    public void Only_the_helper_names_the_attribute_a_tip_is_carried_in()
+    {
+        var files = Source.Files(".razor", ".cs").ToList();
+
+        Assert.Contains(files, f => Path.GetExtension(f) == ".razor");
+        var byHand = files
+            .Where(f => Path.GetRelativePath(Source.UI, f) != "Tip.cs")
+            .Where(f => File.ReadAllText(f).Contains("data-tip", StringComparison.OrdinalIgnoreCase))
+            .Select(f => Path.GetRelativePath(Source.UI, f))
+            .ToList();
+
+        Assert.Empty(byHand);
     }
 }
 

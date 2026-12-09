@@ -1,0 +1,29 @@
+# Installing
+
+```
+salon install [<commit>] [--from <path>]    builds a commit (HEAD unless told) and makes it the version in use
+salon version                               the commit an installed build was made from; "dev" for the source tree
+dotnet run --project src/Salon.Cli -- install    the first install on a machine, when there is no `salon` yet
+```
+
+- **Install with `salon install`, not `dotnet run`.** The installed build takes the commit from git
+  and builds it in a folder of its own under the data folder, so nothing is built in the working
+  tree and none of its build output is held. `dotnet run` builds the working tree first, and is only for the first install.
+- It runs in any folder. Salon's repository is the one `--from` names, else the current folder's,
+  else the one the last install was made from, which `salon/source` in the data folder records.
+
+- An install goes to `salon/versions/<first 12 of the commit hash>/` under the local application
+  data folder, and `salon/current` names the version in use. `SALON_HOME` names another folder;
+  tests set it so the real one is never touched.
+- `salon` on the path is a launcher in `salon/bin` that starts the version in use. It is put
+  there by the first install and not replaced after; delete `bin` and install again to replace it.
+- Uncommitted changes are never installed.
+- **Run the process tier before installing.** A task's `test` check is the first tier alone, so a
+  merged task may have broken a test that starts git, salon or a server.
+- **Salon's own tasks use the installed build.** A task on this repository is started with
+  `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
+- A task stays on the build that started it. `decide` and `resume` hand over to that build.
+
+Salon starts Claude Code without `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so that an
+agent is charged to the sign-in Claude Code has and not to an API account; a headless run
+uses a key whenever one is in its environment. `SALON_CLAUDE_USE_API_KEY=1` keeps them.

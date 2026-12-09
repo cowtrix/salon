@@ -646,6 +646,47 @@ public class WorldViewTests
             Before(world));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_step_has_a_link_from_a_step_of_another_plan_it_comes_after_whichever_plan_is_listed_first(bool waitingFirst)
+    {
+        var waited = new RepositoryPlan("demo", APlan(steps: [PStep("a", PlanStepState.Done)]));
+        var waiting = new RepositoryPlan("demo", APlan(steps:
+        [
+            PStep("a", PlanStepState.Running) with { AfterElsewhere = [new StepAddress(PlanAddress, "a")] },
+        ]) with
+        { Address = PlanAddress with { Number = 2 } });
+
+        var world = WorldView.Of(Listed, [], waitingFirst ? [waiting, waited] : [waited, waiting]);
+
+        Assert.Equal([(StepId("a"), StepId("a", 2), LinkState.Live)], Before(world));
+    }
+
+    [Fact]
+    public void A_wait_on_a_part_of_another_plan_is_a_link_from_its_step_once_and_a_step_with_no_node_gives_none()
+    {
+        var waited = APlan(steps: [PStep("a", PlanStepState.Done)]);
+        var waiting = APlan(steps:
+        [
+            PStep("a", PlanStepState.Waiting) with
+            {
+                AfterElsewhere =
+                [
+                    new StepAddress(PlanAddress, "a.1"),
+                    new StepAddress(PlanAddress, "a.2"),
+                    new StepAddress(PlanAddress, "z"),
+                    new StepAddress(PlanAddress with { Number = 9 }, "a"),
+                ],
+            },
+        ]) with
+        { Address = PlanAddress with { Number = 2 } };
+
+        var world = WorldView.Of(Listed, [], [new RepositoryPlan("demo", waited), new RepositoryPlan("demo", waiting)]);
+
+        Assert.Equal([(StepId("a"), StepId("a", 2), LinkState.Waiting)], Before(world));
+    }
+
     [Fact]
     public void A_split_step_carries_its_parts_which_are_no_nodes_and_what_is_of_a_part_is_on_its_step()
     {

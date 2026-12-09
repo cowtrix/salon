@@ -467,12 +467,15 @@ public class ChatTests : PlaneContext
 
         Assert.Equal(choose.Options.Select(o => $"Take the option {o.Label}"), take.Select(b => b.GetAttribute("aria-label")));
 
+        // A choice that was taken stands as sent until the conversation shows it, so each answer is given to a page of its own.
         take[1].Click();
+        Services.GetRequiredService<SentMoves>().Forget($"answer {Agent} w4");
         take = [.. Li(cut, "w4").QuerySelectorAll("button").Where(b => b.TextContent == "Choose")];
         take[2].Click();
 
         Assert.Equal([(Agent, "w4", "row-per-try", (string?)null), (Agent, "w4", "event-log", (string?)null)], commands.Answered);
 
+        Services.GetRequiredService<SentMoves>().Forget($"answer {Agent} w4");
         Li(cut, "w4").QuerySelector("details.something-else textarea")!.Input("None of these");
         Li(cut, "w4").QuerySelector("details.something-else form")!.Submit();
 
@@ -1148,7 +1151,7 @@ public class TaskDetailParityTests : BunitContext
         Assert.NotEqual(task.StartedAt, task.LastEventAt);
         Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
         Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
-        Assert.Empty(detail.QuerySelectorAll("details.whole-description"));
+        Assert.Empty(detail.QuerySelectorAll(".task-description .long-open"));
         Assert.DoesNotContain("The log cannot be read", detail.TextContent);
     }
 
@@ -1207,8 +1210,8 @@ public class TaskDetailParityTests : BunitContext
         var detail = Column(Samples.Running() with { Description = "First line of it\nSecond line of it" }).Find("aside.column .column-detail");
 
         Assert.Equal("First line of it", detail.QuerySelector(".column-head h2")!.TextContent);
-        Assert.Equal("Description",detail.QuerySelector("details.whole-description summary")!.TextContent);
-        Assert.Equal("First line of it\nSecond line of it", detail.QuerySelector("details.whole-description pre")!.TextContent);
+        Assert.Equal("First line of it", detail.QuerySelector(".task-description .first-line")!.TextContent);
+        Assert.Equal("Open", detail.QuerySelector(".task-description button")!.TextContent);
     }
 
     [Fact]

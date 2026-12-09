@@ -91,6 +91,9 @@ public sealed record WorldNode
 
     public DateTimeOffset? ChangedAt { get; init; }
 
+    /// <summary>For a plan, a task, or a step of one that runs on a provider: what it has used, in weighted tokens. Null where that is not known.</summary>
+    public long? Tokens { get; init; }
+
     /// <summary>
     /// For a check or agent step: what a call or check of its latest attempt is queued for, when one is
     /// ("waiting for resources"). The step is still running; this is not a failure and waits on no one.
@@ -101,6 +104,9 @@ public sealed record WorldNode
 
     /// <summary>A plan whose last gate has landed and that is not finished.</summary>
     public bool Landed { get; init; }
+
+    /// <summary>On a plan: a proposed change, or an escalation of it shown on it or on anything in it, waits on the person.</summary>
+    public bool AsksYou { get; init; }
 
     /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
     public const string WaitingToStart = "waiting to start";
@@ -150,6 +156,7 @@ public sealed class WorldView
 {
     private readonly Dictionary<string, WorldNode> _byId;
     private readonly ILookup<string?, WorldNode> _byParent;
+    private readonly Lazy<ILookup<string, WorldNode>> _notDoneBefore;
 
     public WorldView(IEnumerable<WorldNode> nodes, IEnumerable<WorldLink> links)
     {
@@ -167,6 +174,11 @@ public sealed class WorldView
         Links = [.. links];
 
         _byParent = Nodes.ToLookup(n => n.Parent);
+        _notDoneBefore = new Lazy<ILookup<string, WorldNode>>(() => Links
+            .Where(l => l.Kind is LinkKind.ComesBefore or LinkKind.HandsOverTo)
+            .Select(l => (l.To, From: Find(l.From)))
+            .Where(l => l.From is { State: not NodeState.Passed })
+            .ToLookup(l => l.To, l => l.From!, StringComparer.Ordinal));
     }
 
     public static WorldView Empty { get; } = new([], []);
@@ -181,6 +193,9 @@ public sealed class WorldView
 
     /// <summary>The nodes that sit directly inside the one named, in the order they were given. Null gives the repositories.</summary>
     public IEnumerable<WorldNode> Children(string? id) => _byParent[id];
+
+    /// <summary>The nodes that a node comes after, or is handed work by, and that have not passed, in the order of the links.</summary>
+    public IReadOnlyList<WorldNode> NotDoneBefore(string id) => _notDoneBefore.Value[id].ToList();
 
     public static string TaskNodeId(string repository, string taskId) => $"{repository}/{taskId}";
 
@@ -230,6 +245,8 @@ public sealed class WorldView
         var seenPlans = new HashSet<string>(StringComparer.Ordinal);
         // Each escalation with the node it is about and the plan's, which takes it where that node is not there.
         var escalations = new List<(string About, string Plan, PlanEscalationView Escalation)>();
+        // A step of another plan may be listed later, so these are linked once every plan has its nodes.
+        var elsewhere = new List<(string Before, string Step, LinkState State)>();
         foreach (var (repository, plan) in (plans ?? []).Where(p => listed.Contains(p.Repository)))
         {
             var planId = PlanNodeId(repository, plan.Address);
@@ -250,6 +267,8 @@ public sealed class WorldView
                 WaitsOnHuman = plan.Unapproved,
                 Live = !ended,
                 Landed = plan.LeftToYou.Count > 0,
+                Tokens = plan.Spent?.Used,
+                AsksYou = plan.Change is not null || plan.Escalations.Any(e => e.WaitsOnYou),
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,
@@ -283,13 +302,13 @@ public sealed class WorldView
 
                 foreach (var before in step.After.Select(StepOf).Distinct().Where(letter => letter != step.Letter && plan.Steps.Any(s => s.Letter == letter)))
                 {
-                    links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, before), stepId, LinkKind.ComesBefore, step.State switch
-                    {
-                        PlanStepState.Done => LinkState.Done,
-                        PlanStepState.Running or PlanStepState.AtGate => LinkState.Live,
-                        _ => LinkState.Waiting,
-                    }));
+                    links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, before), stepId, LinkKind.ComesBefore, WaitOf(step.State)));
                 }
+
+                elsewhere.AddRange(step.AfterElsewhere
+                    .Select(before => PlanStepNodeId(repository, before.Plan, StepOf(before.Letter)))
+                    .Distinct()
+                    .Select(before => (before, stepId, WaitOf(step.State))));
             }
 
             foreach (var escalation in plan.Escalations)
@@ -300,6 +319,9 @@ public sealed class WorldView
                 escalations.Add((about, planId, escalation));
             }
         }
+
+        var there = nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+        links.AddRange(elsewhere.Where(wait => there.Contains(wait.Before)).Select(wait => new WorldLink(wait.Before, wait.Step, LinkKind.ComesBefore, wait.State)));
 
         foreach (var task in tasks.Where(t => listed.Contains(t.Repository)))
         {
@@ -352,6 +374,14 @@ public sealed class WorldView
         PlanStepState.Running => NodeState.Running,
         PlanStepState.AtGate => NodeState.AwaitingHuman,
         _ => NodeState.Waiting,
+    };
+
+    /// <summary>The state of the links into a step from what it comes after.</summary>
+    private static LinkState WaitOf(PlanStepState later) => later switch
+    {
+        PlanStepState.Done => LinkState.Done,
+        PlanStepState.Running or PlanStepState.AtGate => LinkState.Live,
+        _ => LinkState.Waiting,
     };
 
     /// <summary>The letter of the step a part is of, or the letter given where it is a step's.</summary>
@@ -423,6 +453,7 @@ public sealed class WorldView
                 _ => NodeState.Escalated,
             },
             Progress = new Progress(task.Steps.Count(s => s.Status == StepStatus.Passed), task.Steps.Count),
+            Tokens = task.WeightedTokens,
             WaitingFor = !unread && task.WaitsToStart && task.DrivenBy is not null ? WorldNode.WaitingToStart : null,
             Parent = parent ?? task.Repository,
             WaitsOnHuman = waits,
@@ -458,6 +489,7 @@ public sealed class WorldView
                     _ => "",
                 },
                 State = Of(step.Status),
+                Tokens = agent ? step.WeightedTokens : null,
                 WaitingFor = step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1])
                     ? WorldNode.WaitingForResources : null,
                 Parent = id,

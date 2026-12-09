@@ -1,0 +1,42 @@
+# SAL-CN-12 Plan owner
+
+Kind `CN`: a project term with an agreed meaning.
+
+## Definition
+
+A plan's **owner** is the agent that keeps an approved plan: it is told what happens to the
+plan, briefs the tasks of its steps, settles or passes up what waits (SAL-CN-3), and proposes
+changes (SAL-CN-11).
+
+## Its note
+
+A step that may write under `docs/salon/plans/` is offered `plan_note`, which leaves the
+note for the agent that will own a plan once it is approved: what was considered and
+dropped, where trouble is expected, which code matters most. It names a plan whose document
+is in the step's worktree. The note is at most 4,000 characters, a longer one refused, and
+each call replaces it whole. It is kept for a repository on the machine's list only, and is
+not written again once the plan is approved.
+
+## Its turns
+
+An approved plan has an owner: an agent with a conversation of its own, kept on the machine
+beside the note. A session of it begins with its standing text, the plan as it stands on
+the plan's branch, the note, and the summaries of the plan's tasks; a session that is lost
+begins again the same way. It ends when the plan's last gate has landed or the plan is
+declined, and is given no turn after.
+
+The server tells the owner, once each, of what happens to its plan: a step ready to start,
+a task merged or ended, a task that waits escalated or stopped, an escalation or a conflict
+of the plan's branch, a merged task sent back, a landing merged, sent back or rejected, a
+step that can no longer be met. It then gives the
+owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
+Nothing else does, and no timer. What had happened before the owner was first told
+anything is not said to it.
+
+A ready step is put to the owner before it is started. The owner's one tool, `brief`,
+records what the step's task is to be told, and starts nothing: the server starts the
+step's `reviewed` task, by its own rules, with the brief and the step's line after it.
+A brief is refused for a step the owner was not told is ready, one that is ticked, and
+one a task has begun on, ended or not. A step is held for that turn only: where the turn
+ends with no brief for it, fails, is refused or cannot be given, the server starts the
+step with its line, as it does where the server has no data folder.

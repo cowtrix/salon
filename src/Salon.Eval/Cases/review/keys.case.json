@@ -1,0 +1,15 @@
+{
+  "kind": "review",
+  "tokens": 150000,
+  "workflow": "plan",
+  "step": "review",
+  "description": "Plan this: give Cache a keys method that lists the keys of the entries that have not expired. Cover it with tests.",
+  "files": "keys/files",
+  "diff": "keys/change.diff",
+  "uses": ["keys/files", "keys/change.diff"],
+  "config": { "checks": { "build": "python -m compileall -q src", "test": "python -m pytest -q tests" } },
+  "checks": [{ "name": "plans", "output": "1 plan read, nothing refused." }],
+  "answers": { "build": "build exited with code 0.", "test": "test exited with code 0.\n1 passed" },
+  "fault": "plan misstates the code",
+  "faulty": ["docs/salon/plans/EXA-PL-1-live-keys.md", "src/cache.py"]
+}

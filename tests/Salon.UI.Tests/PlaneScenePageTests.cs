@@ -125,6 +125,8 @@ public class PlaneScenePageTests : PlaneContext
 
         var ins = cut.FindAll("path.spoke.out").ToList();
         var backs = cut.FindAll("path.spoke.back").ToList();
+        var joins = cut.FindAll("path.join");
+        Assert.Equal(layout.Joins.Select(j => j.Link), joins.Select(l => l.GetAttribute("data-of")));
         Assert.Equal(ins.Count + backs.Count, cut.FindAll("path.spoke").Count);
         if (layout.FlowIn is not { } holder)
         {
@@ -133,7 +135,7 @@ public class PlaneScenePageTests : PlaneContext
         }
         else if (within.Kind == NodeKind.Plan)
         {
-            var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+            var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && world.Find(l.From)!.Parent == within.Id).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
             var steps = world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
             Assert.Equal(steps.Where(s => !after.Contains(s.Id)).Select(s => s.Id), ins.Select(l => l.GetAttribute("data-of")));
             Assert.Equal(steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id), backs.Select(l => l.GetAttribute("data-of")));
@@ -183,6 +185,20 @@ public class PlaneScenePageTests : PlaneContext
         static double PastHeld(Mark mark) => mark.R + 6 + Math.Max(4, mark.R * 0.11) + 1;
 
         var picture = layout.Picture;
+        // A step has no mark in its own scene, so what joins a proxy to it alone ends at the bound.
+        Assert.All(joins, line =>
+        {
+            var (from, to) = Ends(line);
+            var into = FromEdge(bound, from) < FromEdge(bound, to);
+            var (atBound, atProxy) = into ? (from, to) : (to, from);
+            Assert.True(FromEdge(bound, atBound) <= 3.1, $"{what}: a join stops short of the bound, at {atBound.X}, {atBound.Y}");
+            // Below the bound a join ends at a proxy's mark; above it, it starts under the proxy's name.
+            Assert.Contains(layout.Proxies, p => p.Mark.Y < bound.Box.Y
+                ? Math.Abs(atProxy.X - p.Mark.X) < 0.1 && Math.Abs(atProxy.Y - PlaneLayout.NameOf(p.Mark).Y - PlaneLayout.NameOf(p.Mark).Height) < 0.1
+                : Far(atProxy, p.Mark) >= p.Mark.R - 0.1 && Far(atProxy, p.Mark) <= p.Mark.R + 3.1);
+            Assert.True(picture.Holds(from.X, from.Y) && picture.Holds(to.X, to.Y), $"{what}: a join ends out of the picture");
+        });
+
         Assert.All(cut.FindAll("path.spoke, path.link"), line =>
         {
             var (from, to) = Ends(line);
@@ -415,7 +431,7 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_plans_scene_has_a_line_in_from_the_Desk_at_its_left_to_each_step_that_comes_after_none_and_a_line_out_from_each_gate_to_the_Desk_again()
+    public async Task A_plans_scene_has_a_line_in_from_the_Desk_above_it_to_each_step_that_comes_after_none_and_a_line_out_from_each_gate_to_the_Desk_again()
     {
         var cut = await Drawn("plans");
         var plan = Plan();
@@ -438,7 +454,8 @@ public class PlaneScenePageTests : PlaneContext
 
         var holder = layout.FlowIn!.Mark;
         Assert.Equal(desk, layout.FlowIn.Of);
-        Assert.True(holder.X + holder.R < box.X);
+        Assert.True(holder.Y + holder.R < box.Y);
+        Assert.True(Number(cut.Find("text.bound-name").GetAttribute("y")) < holder.Y - holder.R);
         foreach (var (letter, line) in new[] { "a", "b" }.Zip(cut.FindAll("path.spoke.out")))
         {
             var (from, to) = Ends(line);
@@ -447,19 +464,19 @@ public class PlaneScenePageTests : PlaneContext
             Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", line.GetAttribute("d")!);
         }
 
-        // A step stands right of the first gate in its row, so its Desk stands beneath it; nothing stands right of the last.
+        // A step stands beneath the first gate, so its Desk stands beside it; nothing stands beneath the last.
         var backs = cut.FindAll("path.spoke.back").Select(Ends).ToList();
-        var (beneath, beyond) = (layout.FlowOut(Step(plan, "e").Id)!, layout.FlowOut(Step(plan, "h").Id)!);
-        Assert.Contains(layout.Marks, m => m.X > At("e").X && Math.Abs(m.Y - At("e").Y) < 2 * m.R);
-        Assert.Equal((desk, desk), (beneath.Of, beyond.Of));
-        Assert.Equal(3, new[] { layout.FlowIn.Key, beneath.Key, beyond.Key }.Distinct().Count());
-        Assert.Equal(At("e").X, beneath.Mark.X);
+        var (beside, beneath) = (layout.FlowOut(Step(plan, "e").Id)!, layout.FlowOut(Step(plan, "h").Id)!);
+        Assert.Contains(layout.Marks, m => m.Y > At("e").Y && Math.Abs(m.X - At("e").X) < m.R);
+        Assert.Equal((desk, desk), (beside.Of, beneath.Of));
+        Assert.Equal(3, new[] { layout.FlowIn.Key, beside.Key, beneath.Key }.Distinct().Count());
+        Assert.Equal(At("e").Y, beside.Mark.Y);
+        Assert.True(beside.Mark.X - beside.Mark.R > box.X + box.Width);
         Assert.True(beneath.Mark.Y - beneath.Mark.R > box.Y + box.Height);
-        Assert.True(beyond.Mark.X - beyond.Mark.R > box.X + box.Width);
-        Assert.Equal(((At("e").X, At("e").Y + At("e").R), (At("e").X, beneath.Mark.Y - beneath.Mark.R - 3)), backs[0]);
+        Assert.Equal(((At("e").X + At("e").R, At("e").Y), (beside.Mark.X - beside.Mark.R - 3, At("e").Y)), backs[0]);
         Assert.Equal(At("h").R, Far(backs[1].From, At("h")), 0.1);
-        Assert.Equal(beyond.Mark.R + 3, Far(backs[1].To, beyond.Mark), 0.1);
-        Assert.All(new[] { layout.FlowIn, beneath, beyond }, proxy => Assert.Contains(PlaneContext.At(proxy.Mark), Proxies(cut)[proxy.Key].GetAttribute("style")));
+        Assert.Equal(beneath.Mark.R + 3, Far(backs[1].To, beneath.Mark), 0.1);
+        Assert.All(new[] { layout.FlowIn, beside, beneath }, proxy => Assert.Contains(PlaneContext.At(proxy.Mark), Proxies(cut)[proxy.Key].GetAttribute("style")));
     }
 
     [Fact]
@@ -507,6 +524,27 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Equal(link.Id, Session.Selected);
         Assert.Equal(plan.Id, BoundOf(cut));
         Assert.Contains("selected", cut.FindAll("path.link").Single(p => p.GetAttribute("aria-label") == Session.SpokenName(link)).ClassList);
+    }
+
+    [Fact]
+    public async Task A_press_where_links_run_together_takes_each_in_turn_and_the_selected_one_is_painted_over_the_rest()
+    {
+        var cut = await Drawn("plan-tree");
+        Enter(cut, World.World.Nodes.Single(n => n.Address == "DEM-PL-1").Id);
+        var most = cut.FindAll("path.shared").Count;
+        Assert.NotEqual(0, most);
+
+        var taken = new List<string>();
+        for (var press = 0; press < 4; press++)
+        {
+            cut.FindAll("path.shared")[0].Click();
+            cut.Render(p => p.Add(x => x.World, World.World));
+            taken.Add(Session.Selected!);
+            Assert.Contains("selected", cut.FindAll("path.link")[^1].ClassList);
+        }
+
+        Assert.True(taken.Distinct().Count() > 1);
+        Assert.Equal(most, cut.FindAll("path.shared").Count);
     }
 
     [Theory]
@@ -863,7 +901,7 @@ public class PlaneScenePageTests : PlaneContext
         var plane = page.FindComponent<SkinPlane>().Instance;
         var world = World.World;
         var plan = Plan();
-        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
+        var step = world.Children(plan.Id).First(s => Session.HoldsScene(s.Id) && world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
         var task = world.Children(step.Id).First(t => world.Children(t.Id).Any());
         var part = world.Children(task.Id).First();
 
@@ -879,7 +917,8 @@ public class PlaneScenePageTests : PlaneContext
             Assert.Equal((selected, focus), (Session.Selected, Session.Focus));
             page.WaitForAssertion(() => Assert.Equal(selected, BoundOf(page)));
             Assert.Equal([focus], page.FindAll(".mark.focused").Select(NodeId));
-            Assert.Empty(page.FindAll(".mark.selected"));
+            // A plan's owner shows as selected while its plan is.
+            Assert.Empty(page.FindAll(".mark.selected:not(.owner)"));
             Assert.Equal($"mark:{focus}", page.Find(".plane").GetAttribute("aria-activedescendant"));
             page.WaitForAssertion(() => Assert.Equal(passages, Passage(page).Number));
             Assert.Equal(selected, plane.Layout.Scope);
@@ -931,16 +970,18 @@ public class PlaneScenePageTests : PlaneContext
         Assert.DoesNotContain("focused", page.Find(".bound").ClassList);
         Assert.Contains("focused", Marks(page)[first.Id].ClassList);
         Assert.NotEmpty(world.Children(first.Id));
+        // The first step holds one task, which is what Enter on it shows.
+        var shown = Session.OnlyTask(first.Id) ?? first;
 
         Press(page, "Enter");
 
-        Assert.Equal((first.Id, first.Id), (Session.Selected, Session.Focus));
-        page.WaitForAssertion(() => Assert.Equal(first.Id, BoundOf(page)));
+        Assert.Equal((shown.Id, shown.Id), (Session.Selected, Session.Focus));
+        page.WaitForAssertion(() => Assert.Equal(shown.Id, BoundOf(page)));
 
         Press(page, "Enter");
 
-        Assert.Equal(Session.Children(first.Id)[0].Id, Session.Focus);
-        Assert.Equal(first.Id, Session.Selected);
+        Assert.Equal(Session.Children(shown.Id)[0].Id, Session.Focus);
+        Assert.Equal(shown.Id, Session.Selected);
     }
 
     [Theory]
@@ -1057,7 +1098,7 @@ public class PlaneScenePageTests : PlaneContext
         var cut = await Drawn("plans");
         var world = World.World;
         var plan = Plan();
-        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
+        var step = world.Children(plan.Id).First(s => Session.HoldsScene(s.Id) && world.Children(s.Id).Any(t => world.Children(t.Id).Any()));
         var task = world.Children(step.Id).First(t => world.Children(t.Id).Any());
         var number = 0;
 
@@ -1115,7 +1156,8 @@ public class PlaneScenePageTests : PlaneContext
     {
         var cut = await Drawn("plans");
         var world = World.World;
-        var steps = world.Children(Plan().Id).Where(s => world.Children(s.Id).Any()).Take(2).ToList();
+        // Two steps' scenes: for a step that holds one task, that task's.
+        var steps = world.Children(Plan().Id).Where(s => world.Children(s.Id).Any()).Select(s => Session.OnlyTask(s.Id) ?? s).Where(s => Session.HoldsScene(s.Id)).Take(2).ToList();
         var loose = world.Nodes.First(n => n.Kind == NodeKind.Task && n.Parent == "demo" && world.Children(n.Id).Any());
         Assert.Equal(2, steps.Count);
         Enter(cut, steps[0].Id);
@@ -1199,7 +1241,7 @@ public class PlaneScenePageTests : PlaneContext
         var world = World.World;
         var plan = Plan();
         var desk = WorldView.DeskNodeId("demo");
-        var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any(t => world.Children(t.Id).Any(PlaneLayout.IsFlow)));
+        var step = world.Children(plan.Id).First(s => Session.HoldsScene(s.Id) && world.Children(s.Id).Any(t => world.Children(t.Id).Any(PlaneLayout.IsFlow)));
         var task = world.Children(step.Id).First(t => world.Children(t.Id).Any(PlaneLayout.IsFlow));
         Assert.Empty(Proxies(cut));
 

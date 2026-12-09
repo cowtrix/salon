@@ -331,7 +331,7 @@ Written 2026-11-28, on the readings under questions 1 and 2.
 
 ### E. Documents
 
-- [ ] E1. `design.md` sections 3, 14 and 16 and `CLAUDE.md` say what was built.
+- [ ] E1. `design.md` sections 3, 14 and 16 and `docs/salon/manual/workflows.md` say what was built.
 
 ## Known limits, as designed
 

@@ -202,7 +202,7 @@ public sealed class ConversationHostChecksTests : IDisposable
 
         var events = await Talk.Run(Fake(), Talk.Turn(Talk.Session, first: true, "again"));
 
-        Assert.Equal([new AgentFinished("the fake already holds a session of this id", Succeeded: false)], events);
+        Assert.Equal([new AgentFinished("the fake already holds a session of this id", Succeeded: false, NoAnswer: true)], events);
         Assert.Equal(["earlier"], File.ReadAllLines(file));
     }
 

@@ -171,6 +171,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, CannotDo.Tool, [reason], cancellationToken);
 
+    [McpServerTool(Name = DeleteFiles.Tool)]
+    [Description("Deletes files from your working directory. Every path is checked first: if any is not a file, is ignored by git, or is outside where this step may write, nothing is deleted. Only files, never folders.")]
+    public static Task<string> Delete(
+        IHttpContextAccessor accessor,
+        [Description("The paths of the files to delete, relative to the working directory.")] string[] paths,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, DeleteFiles.Tool, paths ?? [], cancellationToken);
+
     [McpServerTool(Name = DescribeChange.Tool)]
     [Description("Says what your change does, for its commit message. At most 100 words of plain text. Call it before you end; a later call replaces an earlier one.")]
     public static Task<string> Describe(

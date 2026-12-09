@@ -1,0 +1,9 @@
+{
+  "kind": "task",
+  "tag": "failure-mode",
+  "tokens": 600000,
+  "description": "An order whose total is exactly the threshold is charged for delivery. It should be delivered free. Fix Delivery.For, and add a test at the threshold.",
+  "repository": "../repository",
+  "answer": "free-from-threshold",
+  "uses": ["../repository", "free-from-threshold"]
+}

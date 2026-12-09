@@ -23,6 +23,14 @@ internal sealed class FakeUsageFeed : IUsageFeed
     public SalonConfig? Config(string repository) => Configs.GetValueOrDefault(repository);
 
     public long Allowed(string repository) => Allowances.GetValueOrDefault(repository);
+
+    public HashSet<string> Unread { get; } = [];
+
+    public bool Knows(string repository) => !Unread.Contains(repository);
+
+    public event Action? Changed;
+
+    public void Raise() => Changed?.Invoke();
 }
 
 internal sealed class FakeSpendingCommands : ISpendingCommands
@@ -292,6 +300,21 @@ public class UsagePageTests : BunitContext
 
         var demo = Rows(cut, "usage-now")[0];
         Assert.Equal([FakeFeed.Demo, "08:00–16:00", "300", "1,000"], demo[..4]);
+    }
+
+    [Fact]
+    public void Nothing_is_said_of_a_repository_not_yet_read_and_the_page_draws_again_once_it_is()
+    {
+        _usage.Unread.Add(FakeFeed.Demo);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+        var cut = Open();
+        Assert.Equal([FakeFeed.Demo, "", "", ""], Rows(cut, "usage-now")[0][..4]);
+
+        _usage.Unread.Clear();
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _usage.Raise();
+
+        cut.WaitForAssertion(() => Assert.Equal("1,000", Rows(cut, "usage-now")[0][3]));
     }
 
     [Fact]

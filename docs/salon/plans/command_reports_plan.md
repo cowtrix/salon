@@ -128,9 +128,10 @@ A check given as a plain string still means what it does today.
 Built, checked against the code 2026-11-28, but for what is left. A2, B1, B2, B3, B4, C1
 and C2 are built and ticked; B4 is the agent's call returning the report, with a `report`
 tool for one failed test or the log's tail. A1 is built but one of its words is not true
-(below), so it is not ticked. D1 needs `CLAUDE.md` and `salon.json`, which a documentation
-step cannot write (`salon.json` still names no reader; `CLAUDE.md` does not yet list the
-scene `failing-checks`), and E1 is the human's. Neither is done.
+(below), so it is not ticked. D1 needs the manual and `salon.json`: `salon.json` now gives
+`reads` for `build`, `test` and `process`, and `docs/salon/manual/page.md` lists the scene
+`failing-checks`, but no concept or part of the manual describes reports or readers. E1 is
+the human's. Neither is done.
 
 ## Steps
 
@@ -196,7 +197,7 @@ scene `failing-checks`), and E1 is the human's. Neither is done.
       The scene `failing-checks` (`Scenes.cs`, `FailingChecks`) with `MockOutput.TestFailed`,
       `BuildFailed` and `TestBrokenOff`; `Each_new_mock_scene_check_parses_to_the_report_it_says`
       in `CommandReportUiTests.cs`. `CLAUDE.md`'s list of scenes does not name it yet (D1).
-- [ ] **D1** `CLAUDE.md` and `design.md` describe it; salon's own `salon.json` names its
+- [ ] **D1** The manual (`docs/salon/manual/`) and `design.md` describe it; salon's own `salon.json` names its
       readers.
 - [ ] **E1** (the human) A task on salon with a failing check shows its failures on the
       page.

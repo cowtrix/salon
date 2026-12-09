@@ -81,8 +81,11 @@ internal static class InScene
             Assert.NotEqual(layout.Scope, p.Of);
             Assert.True(double.IsFinite(p.Mark.X) && double.IsFinite(p.Mark.Y) && p.Mark.R > 0, $"{what}: the proxy {p.Key} has no place");
             Assert.True(Outside(bound, p.Mark.X, p.Mark.Y) >= p.Mark.R - Rounding, $"{what}: the proxy {p.Key} reaches into the bound");
+            // Over the bound only the flow into a plan and a step that is waited on stand, and the name is over them.
+            var above = (bound.Square && p == layout.FlowIn) || world.Find(p.Of)!.Kind == NodeKind.PlanStep;
             Assert.True(
-                p.Mark.Y - p.Mark.R >= box.Y - Rounding || Math.Abs(p.Mark.X - box.CentreX) >= (box.Width / 2) + p.Mark.R - Rounding,
+                p.Mark.Y - p.Mark.R >= box.Y - Rounding || Math.Abs(p.Mark.X - box.CentreX) >= (box.Width / 2) + p.Mark.R - Rounding
+                    || (above && layout.NameLine < p.Mark.Y - p.Mark.R),
                 $"{what}: the proxy {p.Key} stands over the bound, where its name is");
         });
         AssertApart(proxies.Select(p => p.Mark), $"{what}, proxies");
@@ -90,8 +93,18 @@ internal static class InScene
         if (layout.FlowIn is { } flowIn)
         {
             Assert.Contains(flowIn, proxies);
-            Assert.True(flowIn.Mark.X + flowIn.Mark.R < box.X, $"{what}: the flow does not come in from the left");
-            Assert.Equal(box.CentreY, flowIn.Mark.Y);
+            if (bound.Square)
+            {
+                Assert.True(flowIn.Mark.Y + flowIn.Mark.R < box.Y, $"{what}: the flow does not come in from above");
+                Assert.Equal(box.CentreX, flowIn.Mark.X);
+                Assert.True(layout.NameLine < flowIn.Mark.Y - flowIn.Mark.R, $"{what}: the proxy above stands on the scene's name");
+            }
+            else
+            {
+                Assert.True(flowIn.Mark.X + flowIn.Mark.R < box.X, $"{what}: the flow does not come in from the left");
+                Assert.Equal(box.CentreY, flowIn.Mark.Y);
+                Assert.True(layout.NameLine <= box.Y - 30);
+            }
         }
 
         var gates = world.Children(layout.Scope!).Where(n => n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate")).ToList();
@@ -108,11 +121,11 @@ internal static class InScene
         });
         Assert.All(world.Children(layout.Scope!).Except(gates), n => Assert.Null(layout.FlowOut(n.Id)));
 
-        // A link with one end in the scene has a proxy for the other.
+        // A link with one end in the scene has a proxy for the other, but for another plan's step that only waits.
         Assert.All(world.Links, link =>
         {
             var (from, to) = (Stand(world, layout, link.From), Stand(world, layout, link.To));
-            if ((from is null) != (to is null))
+            if ((from is null) != (to is null) && !(bound.Square && to is null && PlaneLayout.BetweenSteps(world, link)))
             {
                 var outside = from is null ? link.From : link.To;
                 var proxy = layout.ProxyFor(world, outside);
@@ -285,7 +298,9 @@ public class PlaneSceneTests
         var holders = InScene.Holders(world);
         Assert.All(holders, id => InScene.AssertSound(world, id, $"{name}, {id}"));
         Assert.Equal(
-            world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task && world.Children(n.Id).Any()).Select(n => n.Id),
+            world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task && world.Children(n.Id).Any()
+                // A step that holds exactly one task is passed over for the task.
+                && !(n.Kind == NodeKind.PlanStep && world.Children(n.Id).Count(c => c.Kind == NodeKind.Task) == 1)).Select(n => n.Id),
             holders);
         Assert.All(holders, id => Assert.DoesNotContain(PlaneLayout.Of(world, id).Marks, m => world.Find(m.Id)!.Kind == NodeKind.Attempt));
     }
@@ -337,7 +352,7 @@ public class PlaneSceneTests
     [InlineData(false)]
     public void A_scene_is_drawn_about_the_middle_of_its_bound_and_its_bounds_keep_room_about_the_bound_and_its_proxies_and_over_them_for_the_name(bool proxies)
     {
-        var world = proxies ? Made.World(new Shape("r", 3, 0, Parts: 5)) : MadePlan.World(3, s => s == 0 ? [] : [s - 1], tasks: s => s == 1 ? 2 : 0);
+        var world = proxies ? Made.World(new Shape("r", 3, 0, Parts: 5)) : MadePlan.World(3, _ => [], tasks: s => s == 1 ? 2 : 0);
         var layout = PlaneLayout.Of(world, proxies ? Made.TaskId("r", "L01") : MadePlan.Step(1));
         var box = layout.Bound!.Box;
         var picture = layout.Picture;
@@ -444,51 +459,52 @@ public class PlaneSceneTests
     }
 
     [Fact]
-    public void Two_gates_of_one_column_with_a_step_beside_each_have_the_Desk_beneath_them_one_beside_the_other()
+    public void Two_gates_of_one_row_with_a_step_beneath_each_have_the_Desk_beside_them_one_at_each_side()
     {
-        // One step, two gates after it in one column, and a step after each gate.
-        var world = MadePlan.World(5, s => s is 1 or 2 ? [0] : s == 3 ? [1] : s == 4 ? [2] : [], gate: s => s is 1 or 2);
+        // One step, two gates after it in one row, and two steps in turn after each gate.
+        var world = MadePlan.World(7, s => s is 1 or 2 ? [0] : s > 2 ? [s - 2] : [], gate: s => s is 1 or 2);
 
         var layout = InScene.AssertSound(world, MadePlan.Plan);
+        var (left, right) = (layout.Find(MadePlan.Step(1))!, layout.Find(MadePlan.Step(2))!);
         var (first, second) = (layout.FlowOut(MadePlan.Step(1))!.Mark, layout.FlowOut(MadePlan.Step(2))!.Mark);
 
-        Assert.Equal(layout.Find(MadePlan.Step(1))!.X, layout.Find(MadePlan.Step(2))!.X);
-        Assert.Equal(first.Y, second.Y);
-        Assert.Equal(layout.Find(MadePlan.Step(1))!.X, first.X);
-        Assert.True(second.X - first.X >= 2 * PlaneLayout.PartRadius);
+        Assert.Equal(left.Y, right.Y);
+        Assert.True(left.X < right.X);
+        Assert.Equal((left.Y, right.Y), (first.Y, second.Y));
+        Assert.True(first.X < layout.Bound!.Box.X && second.X > layout.Bound.Box.X + layout.Bound.Box.Width);
     }
 
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 1)]
     [InlineData(3, 2)]
-    public void A_plans_scene_has_the_Desk_at_its_left_where_it_has_steps_and_again_at_the_right_or_beneath_for_its_gates(int gatesAtTheEnd, int gatesWithAStepBeside)
+    public void A_plans_scene_has_the_Desk_above_it_where_it_has_steps_and_again_beneath_or_beside_for_its_gates(int gatesAtTheEnd, int gatesWithAStepBeneath)
     {
-        // Steps in a row; of the gates named, the first have a later step to their right and the rest are the last column.
-        var steps = (2 * gatesWithAStepBeside) + 2;
+        // Steps in a chain; of the gates named, the first have a later step beneath them and the rest are the last row.
+        var steps = (2 * gatesWithAStepBeneath) + 2;
         var world = MadePlan.World(
             steps + gatesAtTheEnd,
             s => s == 0 ? [] : s < steps ? [s - 1] : [steps - 1],
-            gate: s => s >= steps || (s % 2 == 1 && s < 2 * gatesWithAStepBeside));
+            gate: s => s >= steps || (s % 2 == 1 && s < 2 * gatesWithAStepBeneath));
         var desk = WorldView.DeskNodeId("r");
 
         var layout = InScene.AssertSound(world, MadePlan.Plan);
         var box = layout.Bound!.Box;
 
         Assert.Equal((desk, desk), (layout.FlowIn!.Key, layout.FlowIn.Of));
-        Assert.Equal(box.X - PlaneLayout.ProxyGap - PlaneLayout.PartRadius, layout.FlowIn.Mark.X);
+        Assert.Equal(box.Y - PlaneLayout.ProxyGap - PlaneLayout.PartRadius, layout.FlowIn.Mark.Y);
         Assert.Equal(PlaneLayout.PartRadius, layout.FlowIn.Mark.R);
         Assert.Same(layout.FlowIn, layout.ProxyFor(world, desk));
         Assert.Same(layout.FlowIn, layout.ProxyFor(world, "r"));
 
         var beside = Enumerable.Range(0, steps).Where(s => world.Find(MadePlan.Step(s))!.Marks.Contains("gate")).ToList();
-        Assert.Equal(gatesWithAStepBeside, beside.Count);
+        Assert.Equal(gatesWithAStepBeneath, beside.Count);
         Assert.All(beside, s =>
         {
             var (gate, beyond) = (layout.Find(MadePlan.Step(s))!, layout.FlowOut(MadePlan.Step(s))!);
             Assert.Equal(desk, beyond.Of);
-            Assert.Equal(gate.X, beyond.Mark.X);
-            Assert.Equal(box.Y + box.Height + PlaneLayout.ProxyGap + PlaneLayout.PartRadius, beyond.Mark.Y);
+            Assert.Equal(gate.Y, beyond.Mark.Y);
+            Assert.Equal(box.X + box.Width + PlaneLayout.ProxyGap + PlaneLayout.PartRadius, beyond.Mark.X);
         });
         Assert.Equal(beside.Count, beside.Select(s => layout.FlowOut(MadePlan.Step(s))!.Key).Distinct().Count());
 
@@ -496,16 +512,82 @@ public class PlaneSceneTests
         Assert.All(last, beyond =>
         {
             Assert.Equal(desk, beyond.Of);
-            Assert.Equal((box.X + box.Width + PlaneLayout.ProxyGap + PlaneLayout.PartRadius, box.CentreY), (beyond.Mark.X, beyond.Mark.Y));
+            Assert.Equal((box.CentreX, box.Y + box.Height + PlaneLayout.ProxyGap + PlaneLayout.PartRadius), (beyond.Mark.X, beyond.Mark.Y));
         });
         Assert.True(last.Distinct().Count() <= 1);
         Assert.Equal(1 + beside.Count + (gatesAtTheEnd > 0 ? 1 : 0), layout.Proxies.Count);
     }
 
+    [Theory]
+    // Two trees whose children are written in the other order.
+    [InlineData("- - 1 0 3 2")]
+    [InlineData("- - - 2 1 0")]
+    // Two steps that each come after two of three, one of the three shared.
+    [InlineData("- - - 0,2 0,1")]
+    // A fan that joins again, written crosswise.
+    [InlineData("- 0 0 0 3 1 2 4,5,6")]
+    // A link past a row, beside a chain.
+    [InlineData("- 0 1 0 2,3")]
+    public void Links_of_a_plan_that_can_be_drawn_without_crossing_do_not_cross(string after)
+    {
+        var written = after.Split(' ').Select(s => s == "-" ? [] : s.Split(',').Select(n => int.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToList();
+        var world = MadePlan.World(written.Count, s => written[s]);
+
+        var layout = InScene.AssertSound(world, MadePlan.Plan, after);
+
+        Assert.Empty(Crossing(world, layout));
+    }
+
+    [Fact]
+    public void A_step_stands_under_the_middle_of_what_it_comes_after()
+    {
+        var world = MadePlan.World(7, s => s switch { 0 => [], 1 or 2 => [0], 3 or 4 => [1], 5 => [3, 4], _ => [2] });
+
+        var layout = InScene.AssertSound(world, MadePlan.Plan);
+        double X(int s) => layout.Find(MadePlan.Step(s))!.X;
+
+        Assert.Equal((X(3) + X(4)) / 2, X(5), InScene.Rounding);
+        Assert.Equal(X(2), X(6), InScene.Rounding);
+        Assert.Equal((X(1) + X(2)) / 2, X(0), InScene.Rounding);
+    }
+
+    [Fact]
+    public void The_plan_tree_mock_scene_has_its_rows_one_crossing_it_cannot_avoid_and_a_clear_lane_for_the_link_past_a_row()
+    {
+        var world = Scenes.Load("plan-tree")!.World;
+        var plan = world.Nodes.Single(n => n.Address == "DEM-PL-1");
+        var layout = InScene.AssertSound(world, plan.Id);
+        Mark At(string letter) => layout.Find(world.Children(plan.Id).Single(s => s.Letter == letter).Id)!;
+
+        Assert.Equal((At("a").Y, At("c").Y), (At("b").Y, At("d").Y));
+        Assert.True(At("a").Y < At("c").Y && At("c").Y < At("e").Y && At("e").Y < At("f").Y);
+        Assert.Equal((At("a").X + At("b").X) / 2, (At("c").X + At("d").X) / 2, InScene.Rounding);
+        Assert.Equal(At("c").X, At("e").X, InScene.Rounding);
+        Assert.Equal((At("d").X + At("e").X) / 2, At("f").X, InScene.Rounding);
+
+        // Each of c and d comes after both a and b, which no order of two rows draws without one crossing.
+        Assert.Single(Crossing(world, layout));
+        Assert.True(layout.Clear(At("d"), At("f")), "the link past a row runs through a step");
+    }
+
+    /// <summary>The pairs of links between steps that cross, each drawn straight. Two that share an end do not.</summary>
+    private static List<(WorldLink, WorldLink)> Crossing(WorldView world, PlaneLayout layout)
+    {
+        var links = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && layout.Find(l.From) is not null && layout.Find(l.To) is not null).ToList();
+        double Side(Mark a, Mark b, Mark p) => Math.Sign(((b.X - a.X) * (p.Y - a.Y)) - ((b.Y - a.Y) * (p.X - a.X)));
+        bool Cross(WorldLink one, WorldLink other)
+        {
+            var (a, b, c, d) = (layout.Find(one.From)!, layout.Find(one.To)!, layout.Find(other.From)!, layout.Find(other.To)!);
+            return Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0;
+        }
+
+        return [.. links.SelectMany((one, i) => links.Skip(i + 1).Where(other => Cross(one, other)).Select(other => (one, other)))];
+    }
+
     [Fact]
     public void A_scene_with_no_flow_has_no_proxy_of_what_holds_it()
     {
-        var steps = MadePlan.World(3, s => s == 0 ? [] : [s - 1], tasks: s => s == 1 ? 2 : 0);
+        var steps = MadePlan.World(3, _ => [], tasks: s => s == 1 ? 2 : 0);
         var made = Made.World(new Shape("r", 1, 0, Parts: 0));
         var task = Made.TaskId("r", "L00");
         var boards = new WorldView([.. made.Nodes, new WorldNode { Id = $"{task}/@board/b", Kind = NodeKind.Board, Label = "b", Parent = task, Repository = "r" }], []);
@@ -517,16 +599,23 @@ public class PlaneSceneTests
     }
 
     [Fact]
-    public void A_tasks_scene_has_what_holds_the_task_at_its_left_its_step_where_it_is_of_a_plan_and_else_the_Desk_or_the_repository()
+    public void A_tasks_scene_has_what_holds_the_task_at_its_left_its_step_or_for_a_steps_only_task_its_plan_and_else_the_Desk_or_the_repository()
     {
-        var ofPlan = MadePlan.World(2, s => s == 0 ? [] : [0], tasks: _ => 1);
         var planTask = MadePlan.TaskOf(1, 0);
-        var withParts = new WorldView(
-            [.. ofPlan.Nodes, new WorldNode { Id = $"{planTask}/a", Kind = NodeKind.Agent, Label = "a", Parent = planTask, Repository = "r" }, new WorldNode { Id = $"{planTask}/b", Kind = NodeKind.Agent, Label = "b", Parent = planTask, Repository = "r" }],
-            ofPlan.Links);
-        var loose = Made.World(new Shape("r", 1, 0, Parts: 2), new Shape("bare", 1, 0, Parts: 2, Desk: false));
+        WorldView WithParts(int tasks)
+        {
+            var ofPlan = MadePlan.World(2, s => s == 0 ? [] : [0], tasks: _ => tasks);
+            return new WorldView(
+                [.. ofPlan.Nodes, new WorldNode { Id = $"{planTask}/a", Kind = NodeKind.Agent, Label = "a", Parent = planTask, Repository = "r" }, new WorldNode { Id = $"{planTask}/b", Kind = NodeKind.Agent, Label = "b", Parent = planTask, Repository = "r" }],
+                ofPlan.Links);
+        }
 
-        Assert.Equal(MadePlan.Step(1), InScene.AssertSound(withParts, planTask).FlowIn!.Of);
+        var loose = Made.World(new Shape("r", 1, 0, Parts: 2), new Shape("bare", 1, 0, Parts: 2, Desk: false));
+        var several = WithParts(2);
+        var only = WithParts(1);
+
+        Assert.Equal(MadePlan.Step(1), InScene.AssertSound(several, planTask).FlowIn!.Of);
+        Assert.Equal(only.Find(MadePlan.Step(1))!.Parent, InScene.AssertSound(only, planTask).FlowIn!.Of);
         Assert.Equal(WorldView.DeskNodeId("r"), InScene.AssertSound(loose, Made.TaskId("r", "L00")).FlowIn!.Of);
         Assert.Equal("bare", InScene.AssertSound(loose, Made.TaskId("bare", "L00")).FlowIn!.Of);
     }
@@ -653,7 +742,7 @@ public class PlaneSceneTests
 
     [Theory]
     [MemberData(nameof(Plans))]
-    public void A_plans_scene_holds_each_step_as_large_as_a_task_and_no_step_stands_before_one_it_comes_after(string shape, int steps)
+    public void A_plans_scene_holds_each_step_as_large_as_a_task_and_a_later_step_stands_lower(string shape, int steps)
     {
         var world = PlanOf(shape, steps);
 
@@ -664,7 +753,7 @@ public class PlaneSceneTests
         Assert.All(world.Links, link =>
         {
             var (before, after) = (layout.Find(link.From)!, layout.Find(link.To)!);
-            Assert.True(after.X > before.X || after.Y - after.R >= before.Y + before.R, $"{link.To} stands before {link.From}");
+            Assert.True(after.Y - after.R > before.Y + before.R, $"{link.To} does not stand lower than {link.From}");
         });
     }
 
@@ -673,76 +762,68 @@ public class PlaneSceneTests
     [InlineData("wide", 6)]
     [InlineData("diamond", 8)]
     [InlineData("backwards", 7)]
-    public void In_one_band_of_a_plans_scene_a_step_stands_further_right_the_more_steps_lead_to_it(string shape, int steps)
+    public void In_a_plans_scene_a_step_stands_in_a_lower_row_the_more_steps_lead_to_it(string shape, int steps)
     {
         var world = PlanOf(shape, steps);
         var layout = PlaneLayout.Of(world, MadePlan.Plan);
         var depths = MadePlan.Depths(world);
 
-        var columns = depths.GroupBy(d => d.Value).OrderBy(g => g.Key).Select(g => g.Select(d => layout.Find(d.Key)!.X).Distinct().ToList()).ToList();
+        var rows = depths.GroupBy(d => d.Value).OrderBy(g => g.Key).Select(g => g.Select(d => layout.Find(d.Key)!.Y).Distinct().ToList()).ToList();
 
-        Assert.All(columns, xs => Assert.Single(xs));
-        Assert.Equal(columns.Select(xs => xs[0]).Order(), columns.Select(xs => xs[0]));
-        Assert.Equal(columns.Count, columns.Select(xs => xs[0]).Distinct().Count());
-        Assert.All(world.Links, link => Assert.True(layout.Find(link.To)!.X > layout.Find(link.From)!.X));
+        Assert.All(rows, ys => Assert.Single(ys));
+        Assert.Equal(rows.Select(ys => ys[0]).Order(), rows.Select(ys => ys[0]));
+        Assert.Equal(rows.Count, rows.Select(ys => ys[0]).Distinct().Count());
     }
 
     [Fact]
-    public void A_plan_of_many_steps_in_a_row_goes_on_in_a_band_beneath_as_lines_of_text_do()
+    public void A_plan_of_many_steps_in_a_chain_stands_in_one_line_from_the_top_down()
     {
-        var world = MadePlan.Chain(40);
-        var layout = PlaneLayout.Of(world, MadePlan.Plan);
+        var layout = PlaneLayout.Of(MadePlan.Chain(40), MadePlan.Plan);
         var marks = Enumerable.Range(0, 40).Select(s => layout.Find(MadePlan.Step(s))!).ToList();
 
-        var bands = marks.Select(m => m.Y).Distinct().ToList();
-        Assert.True(bands.Count > 1);
-        Assert.Equal(bands.Order(), bands);
-        for (var s = 1; s < marks.Count; s++)
-        {
-            Assert.True(marks[s].Y == marks[s - 1].Y ? marks[s].X > marks[s - 1].X : marks[s].Y > marks[s - 1].Y && marks[s].X < marks[s - 1].X, $"step {s} is out of its place");
-        }
-
-        var box = layout.Bound!.Box;
-        Assert.True(box.Width < 40 * 2 * PlaneLayout.TaskRadius, "forty steps stand in one row");
+        Assert.All(marks, m => Assert.Equal(0, m.X));
+        Assert.Equal(marks.Select(m => m.Y).Order(), marks.Select(m => m.Y));
+        Assert.Equal(40, marks.Select(m => m.Y).Distinct().Count());
     }
 
     [Theory]
     [InlineData("diamond", 8)]
     [InlineData("chain", 5)]
-    public void A_gate_is_the_lowest_of_its_column(string shape, int steps)
+    public void A_gate_is_the_last_of_its_row(string shape, int steps)
     {
         var world = PlanOf(shape, steps);
         var layout = PlaneLayout.Of(world, MadePlan.Plan);
         var gates = world.Nodes.Where(n => n.Marks.Contains("gate")).ToList();
 
         Assert.NotEmpty(gates);
-        Assert.All(gates, gate => Assert.All(layout.Marks.Where(m => m.X == layout.Find(gate.Id)!.X), m => Assert.True(m.Y <= layout.Find(gate.Id)!.Y)));
+        Assert.All(gates, gate => Assert.All(layout.Marks.Where(m => m.Y == layout.Find(gate.Id)!.Y), m => Assert.True(m.X <= layout.Find(gate.Id)!.X)));
     }
 
     [Fact]
-    public void A_gate_written_before_a_step_of_its_column_still_stands_beneath_it()
+    public void A_gate_written_before_a_step_of_its_row_still_stands_after_it()
     {
         var world = MadePlan.World(4, s => s == 0 ? [] : [0], gate: s => s == 1);
         var layout = PlaneLayout.Of(world, MadePlan.Plan);
 
         var gate = layout.Find(MadePlan.Step(1))!;
-        Assert.All(new[] { 2, 3 }, s => Assert.True(layout.Find(MadePlan.Step(s)) is { } other && other.X == gate.X && other.Y < gate.Y));
+        Assert.All(new[] { 2, 3 }, s => Assert.True(layout.Find(MadePlan.Step(s)) is { } other && other.Y == gate.Y && other.X < gate.X));
     }
 
     [Fact]
-    public void The_steps_of_the_plans_mock_scene_stand_in_the_columns_their_document_gives()
+    public void The_steps_of_the_plans_mock_scene_stand_in_the_rows_their_document_gives()
     {
         var world = Scenes.Load("plans")!.World;
         var plan = world.Nodes.First(n => n is { Kind: NodeKind.Plan, Live: true });
         var layout = InScene.AssertSound(world, plan.Id);
         Mark At(string letter) => layout.Find(world.Children(plan.Id).Single(s => s.Letter == letter).Id)!;
 
-        Assert.Equal(At("a").X, At("b").X);
-        Assert.Equal(At("c").X, At("d").X);
-        Assert.Equal(At("f").X, At("g").X);
-        Assert.Equal(new[] { "a", "c", "e", "f", "h" }.Select(l => At(l).X).Order(), new[] { "a", "c", "e", "f", "h" }.Select(l => At(l).X));
-        Assert.Equal(5, new[] { "a", "c", "e", "f", "h" }.Select(l => At(l).X).Distinct().Count());
-        Assert.True(At("a").Y < At("b").Y && At("c").Y < At("d").Y);
+        Assert.Equal(At("a").Y, At("b").Y);
+        Assert.Equal(At("c").Y, At("d").Y);
+        Assert.Equal(At("f").Y, At("g").Y);
+        Assert.Equal(new[] { "a", "c", "e", "f", "h" }.Select(l => At(l).Y).Order(), new[] { "a", "c", "e", "f", "h" }.Select(l => At(l).Y));
+        Assert.Equal(5, new[] { "a", "c", "e", "f", "h" }.Select(l => At(l).Y).Distinct().Count());
+        Assert.True(At("a").X < At("b").X && At("c").X < At("d").X);
+        Assert.Empty(Crossing(world, layout));
     }
 }
 

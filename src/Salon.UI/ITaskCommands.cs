@@ -34,6 +34,13 @@ public interface ITaskCommands
     /// <summary>The workflows a task in the repository may be started with. A page offers these and sends back one of them.</summary>
     IReadOnlyList<string> Workflows(string repository);
 
+    /// <summary>Raised on any thread once <see cref="Workflows"/> gives something else. A host that holds none back never raises it.</summary>
+    event Action? WorkflowsChanged
+    {
+        add { }
+        remove { }
+    }
+
     /// <summary>Done once the task exists and is being driven, with its id.</summary>
     Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget);
 
@@ -84,8 +91,8 @@ public interface ITaskCommands
         Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
 
     /// <summary>
-    /// Archives a task, or brings it back. Done once the task feed shows it so. Refused for a task that is
-    /// running, and by a host that keeps no archive.
+    /// Archives a task, or brings it back. Done once that is recorded; the task feed may show it a moment later.
+    /// Refused for a task that is running, and by a host that keeps no archive.
     /// </summary>
     Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive) =>
         Task.FromResult(new CommandOutcome(false, "This server keeps no archive."));

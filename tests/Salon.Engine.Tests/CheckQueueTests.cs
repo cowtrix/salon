@@ -111,6 +111,7 @@ public class CheckQueueTests
         var request = Assert.Single(queue.Requests);
         Assert.Equal("check", request.Step);
         Assert.Equal(Small, request.Claim);
+        Assert.Equal("git --version", request.Command);
         var claim = Assert.Single(queue.Claims);
         Assert.Equal(1, claim.Disposed);
         Assert.NotNull(claim.Attached);

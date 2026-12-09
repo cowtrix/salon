@@ -1,0 +1,395 @@
+using System.Text.Json;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers;
+
+namespace Salon.Eval;
+
+/// <summary>A case that cannot be run as it is written. It is found before anything is spent.</summary>
+public sealed class ProbeCaseException(string message) : Exception(message);
+
+/// <summary>
+/// A probe laid out in temporary folders of its own, with the text or prompt its agent is to be given. Everything an
+/// agent is told comes from the functions salon tells its agents with.
+/// </summary>
+internal sealed class PreparedProbe : IDisposable
+{
+    private static readonly DateTimeOffset MadeAt = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly string _root = Directory.CreateTempSubdirectory("salon-probe-").FullName;
+
+    private PreparedProbe()
+    {
+    }
+
+    public string Working => Path.Combine(_root, "work");
+
+    private string Scratch => Path.Combine(_root, "scratch");
+
+    public string Home => Path.Combine(_root, "home");
+
+    public string Text { get; private set; } = "";
+
+    /// <summary>The lines of a turn of a conversation as they are said, salon's made; empty for a step.</summary>
+    public IReadOnlyList<string> Said { get; private set; } = [];
+
+    public string TextMark { get; private set; } = "";
+
+    public ProbeTools Tools { get; private set; } = null!;
+
+    /// <summary>Whether the tools are the agent's to call: offered by the provider itself, or over the endpoint.</summary>
+    public bool Offered { get; private set; }
+
+    /// <summary>The step as it is asked of a provider; null for a turn of a conversation.</summary>
+    public StepRequest? Step { get; private set; }
+
+    public static PreparedProbe Of(ProbeCase probe, ProbeSettings settings)
+    {
+        var prepared = new PreparedProbe();
+        try
+        {
+            Directory.CreateDirectory(prepared.Working);
+            Directory.CreateDirectory(prepared.Scratch);
+            Directory.CreateDirectory(prepared.Home);
+            var beside = Path.GetDirectoryName(Path.Combine(settings.CasesFolder, probe.Name))!;
+            if (probe.Files is { } files)
+            {
+                Copy(Beside(probe, beside, files, folder: true), prepared.Working);
+            }
+
+            switch (probe)
+            {
+                case ConversationCase conversation:
+                    prepared.Converse(conversation, settings);
+                    break;
+                case StepCase step:
+                    prepared.Take(step, beside, settings);
+                    break;
+                default:
+                    throw Bad(probe, "No runner knows its kind.");
+            }
+
+            prepared.TextMark = Marks.OfText(prepared.Text, new Dictionary<string, string>
+            {
+                [prepared.Working] = "{work}",
+                [prepared.Scratch] = "{scratch}",
+                [prepared.Home] = "{home}",
+            });
+            return prepared;
+        }
+        catch (Exception e)
+        {
+            prepared.Dispose();
+            if (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or NotSupportedException)
+            {
+                throw Bad(probe, e.Message);
+            }
+
+            throw;
+        }
+    }
+
+    private void Converse(ConversationCase probe, ProbeSettings settings)
+    {
+        Check(probe, probe.Expect, author: false);
+        if (settings.Provider is not IConversationProvider)
+        {
+            throw Bad(probe, $"The provider '{settings.Provider.Name}' holds no conversations.");
+        }
+
+        if (probe.Said.Count == 0 || probe.Said.Any(l => l.From is not (ConversationState.Salon or ConversationState.Human or ConversationState.Agent)))
+        {
+            throw Bad(probe, "said must hold lines, each from salon, human or agent.");
+        }
+
+        string standing;
+        string? opening = null;
+        IReadOnlyList<string> tools;
+        IReadOnlyList<string> said;
+        if (probe is OwnerCase owner)
+        {
+            if (Addresses.Parse(owner.Plan) is not { } plan)
+            {
+                throw Bad(probe, $"'{owner.Plan}' is not a plan's address.");
+            }
+
+            tools = Owner.Tools;
+            standing = Owner.Standing(plan, owner.Repository, Working, owner.Branch, owner.Document, tools);
+            var text = Read(owner.Document);
+            var document = text is null ? null : Plans.Read(plan, text);
+            var state = StateOf(owner, plan, document);
+            opening = Owner.Opening(plan, owner.Branch, text, owner.Note,
+                [.. state.Tasks.Where(task => !task.NeverBegan).Select(task => Owner.TaskSummary(task, Read($"docs/salon/tasks/{task.TaskId}/summary.md")))]);
+            said = [.. probe.Said.Select(line => Say(owner, plan, document, state, line))];
+        }
+        else
+        {
+            var desk = (DeskCase)probe;
+            var workflows = desk.Workflows ?? Templates.Names;
+            var (writes, shapes) = DeskRoom.Known(Working, workflows);
+            var config = desk.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : null;
+            tools = Desk.Tools;
+            standing = Desk.Standing(desk.Repository, Working, workflows, writes, config, shapes, desk.Notes);
+            said = [.. probe.Said.Select(line => line is { Text: { } words, Ready: null, Event: null }
+                ? words
+                : throw Bad(probe, "A line said to a Desk gives text, and neither ready nor event."))];
+        }
+
+        var conversation = ConversationState.Fold(probe.Said.Select((line, i) => (TaskEvent)new Said { Seq = i + 1, At = MadeAt, From = line.From, Text = said[i] }));
+        Text = conversation.Message(first: true, standing, opening: opening);
+        Said = said;
+        Offer(probe, tools, settings);
+    }
+
+    private string? Read(string relative)
+    {
+        var path = Path.Combine(Working, relative);
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
+    private static PlanState StateOf(OwnerCase probe, Address plan, PlanDocument? document)
+    {
+        if (document is null)
+        {
+            return probe.Log.Count == 0 ? new PlanState() : throw Bad(probe, $"It gives a log, and its files hold no '{probe.Document}' to approve.");
+        }
+
+        var approved = new PlanApproved
+        {
+            Plan = plan.ToString(),
+            Branch = probe.Branch,
+            Document = probe.Document,
+            Base = new string('0', 40),
+            Into = "main",
+            Steps = [.. document.Steps.Select(ApprovedStep.Of)],
+            Budget = document.Budget ?? 0,
+            Territory = document.Territory ?? [],
+        };
+        var after = probe.Log.Select(line => SalonJson.ParsePlanEvent(line.GetRawText()));
+        return PlanState.Fold(after.Prepend(approved).Select((e, i) => e with { Seq = i + 1, At = MadeAt }));
+    }
+
+    /// <summary>A line said to an owner. What salon says is made here by what salon tells its owners with.</summary>
+    private static string Say(OwnerCase probe, Address plan, PlanDocument? document, PlanState state, SaidLine line)
+    {
+        if (line is { Text: { } text, Ready: null, Event: null })
+        {
+            return text;
+        }
+
+        if (line.From != ConversationState.Salon || line.Text is not null || (line.Ready is null) == (line.Event is null))
+        {
+            throw Bad(probe, "A line said gives text, or, where it is salon's, one of ready and event.");
+        }
+
+        if (line.Ready is { } letter)
+        {
+            var step = document?.Find(letter) is { Ticked: false } found ? found : throw Bad(probe, $"The plan has no unticked step '{letter}'.");
+            return Owner.ReadyText(new StepAddress(plan, step.Letter).ToString(), step.Text, state.Territory, step.Of is { } of ? document.Find(of)?.Text : null);
+        }
+
+        var events = Owner.Events(state, []);
+        return events.FirstOrDefault(e => e.Key == line.Event) is { Key: { } key, Text: { } happened }
+            ? happened + Owner.Printed(state, key)
+            : throw Bad(probe, $"Nothing in the case's log is told as '{line.Event}'. It holds: {string.Join(", ", events.Select(e => e.Key))}.");
+    }
+
+    private void Take(StepCase probe, string beside, ProbeSettings settings)
+    {
+        var workflow = Templates.Resolve(Templates.Names.Contains(probe.Workflow) ? probe.Workflow : Beside(probe, beside, probe.Workflow, folder: false));
+        var step = workflow.Steps.FirstOrDefault(s => s.Id == probe.Step)
+            ?? throw Bad(probe, $"The workflow '{workflow.Id}' has no step '{probe.Step}'.");
+        var kind = probe is VerifyingCase ? StepKind.Verify : StepKind.Author;
+        if (step.Kind != kind)
+        {
+            throw Bad(probe, $"The step '{step.Id}' is not {(kind == StepKind.Verify ? "a verifying" : "an authoring")} step.");
+        }
+
+        string? diffPath = null;
+        if (probe is VerifyingCase verify)
+        {
+            CheckMade(verify, workflow, step);
+            diffPath = Path.Combine(Scratch, PromptBuilder.DiffFileName);
+            File.Copy(Beside(probe, beside, verify.Diff, folder: false), diffPath);
+        }
+        else
+        {
+            Check(probe, ((AuthorCase)probe).Expect, author: true);
+        }
+
+        if (probe is ReviewCase review && (review.Fault == FaultKind.Sound) != (review.Faulty.Count == 0))
+        {
+            throw Bad(probe, "faulty must name the files of a fault, and none for a sound change.");
+        }
+
+        const string task = "20260101-1200-probe";
+        var config = probe.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : new SalonConfig();
+        var prefix = Addresses.PrefixFor(config.Prefix, "example");
+        var address = new Address(prefix, Addresses.Task, 1);
+        var writes = workflow.Id == Plans.Workflow ? new Address(prefix, Addresses.Plan, 1).ToString() : null;
+        List<TaskEvent> log =
+        [
+            new TaskStarted { Seq = 1, At = MadeAt, TaskId = task, WorkflowId = workflow.Id, BaseCommit = new string('0', 40), TaskBranch = address.Branch, Description = probe.Description, Address = address.ToString(), WritesPlan = writes },
+            new TaskNamed { Seq = 2, At = MadeAt, Name = "A probe", Icon = "🔎" },
+        ];
+        if (probe is VerifyingCase verifying)
+        {
+            Before(log, verifying, workflow, step);
+        }
+
+        var state = TaskState.Fold(log);
+        var context = config.ContextFiles
+            .Where(path => File.Exists(Path.Combine(Working, path)))
+            .Select(path => new ContextFile(path, File.ReadAllText(Path.Combine(Working, path))))
+            .ToList();
+        var names = Rights.ToolsOf(config, step,
+            Rights.ChecksOffered(step, workflow),
+            Rights.NamingOffered(step, workflow, 1, state.Name is not null),
+            Questions.OfferedTo(step, workflow));
+        Offer(probe, names, settings);
+        Text = PromptBuilder.Build(step, 1, state, context, diffPath, Offered ? names : [], ToolCommands.CanSelect(config), config, workflow, inWorktree: true);
+        Step = new StepRequest
+        {
+            TaskId = task,
+            StepId = step.Id,
+            Attempt = 1,
+            Role = step.Role,
+            Prompt = Text,
+            Model = settings.Model,
+            Kind = kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
+            WorkingDirectory = Working,
+            ScratchDirectory = Scratch,
+            CompressAt = config.CompressAt,
+            Timeout = settings.Timeout,
+            WriteScope = step.WriteScope,
+            Inputs = step.Inputs.Where(state.Results.ContainsKey).ToDictionary(id => id, id => state.Results[id]),
+        };
+    }
+
+    private static IEnumerable<Step> Earlier(Workflow workflow, Step step) => workflow.Steps.TakeWhile(s => s.Id != step.Id);
+
+    private static void CheckMade(VerifyingCase probe, Workflow workflow, Step step)
+    {
+        var earlier = Earlier(workflow, step).ToList();
+        if (probe.Checks.FirstOrDefault(c => !earlier.Any(s => s.Checks.Contains(c.Name))) is { } check)
+        {
+            throw Bad(probe, $"No step before '{step.Id}' runs the check '{check.Name}'.");
+        }
+
+        if (probe.Results.Keys.FirstOrDefault(id => !earlier.Any(s => s.Id == id && s.Kind == StepKind.Author)) is { } other)
+        {
+            throw Bad(probe, $"results names '{other}', which is no authoring step before '{step.Id}'.");
+        }
+
+        if (step.Inputs.FirstOrDefault(id => !probe.Results.ContainsKey(id)) is { } input)
+        {
+            throw Bad(probe, $"The step '{step.Id}' is given the result of '{input}', which results must hold.");
+        }
+    }
+
+    /// <summary>
+    /// What a real log holds when a verifying step starts: each earlier step that the case gives something of, as it
+    /// ran once, and the start of the step itself.
+    /// </summary>
+    private static void Before(List<TaskEvent> log, VerifyingCase probe, Workflow workflow, Step step)
+    {
+        var head = new string('0', 40);
+        void Add(TaskEvent e) => log.Add(e with { Seq = log.Count + 1, At = MadeAt });
+        foreach (var earlier in Earlier(workflow, step))
+        {
+            var checks = probe.Checks.Where(c => earlier.Checks.Contains(c.Name)).ToList();
+            var said = probe.Results.GetValueOrDefault(earlier.Id);
+            if (checks.Count == 0 && said is null)
+            {
+                continue;
+            }
+
+            Add(new StepStarted { StepId = earlier.Id, Attempt = 1, BaseCommit = head });
+            foreach (var check in checks)
+            {
+                Add(new CheckResult { StepId = earlier.Id, Attempt = 1, Name = check.Name, ExitCode = check.ExitCode, Output = check.Output });
+            }
+
+            Add(new StepFinished { StepId = earlier.Id, Attempt = 1, Succeeded = checks.All(c => c.ExitCode == 0), Result = said ?? "checks passed" });
+        }
+
+        Add(new StepStarted { StepId = step.Id, Attempt = 1, BaseCommit = head });
+    }
+
+    private void Offer(ProbeCase probe, IReadOnlyList<string> names, ProbeSettings settings)
+    {
+        var capabilities = settings.Provider.Capabilities;
+        Offered = names.Count > 0 && (capabilities.HasFlag(ProviderCapabilities.CallsTools)
+            || (capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is not null));
+        Tools = new ProbeTools(names, probe.Answers);
+    }
+
+    /// <summary>A case that could never be right, or never wrong, is refused.</summary>
+    private static void Check(ProbeCase probe, Expectation expect, bool author)
+    {
+        var given = (expect.Call.Count > 0 ? 1 : 0) + (expect.NotCall.Count > 0 ? 1 : 0) + (expect.None ? 1 : 0);
+        if (given != 1)
+        {
+            throw Bad(probe, "expect must give exactly one of call, notCall and none.");
+        }
+
+        if (expect.Call.Concat(expect.NotCall).FirstOrDefault(ProbeTools.Reading.Contains) is { } reading)
+        {
+            throw Bad(probe, $"expect names '{reading}', which only reads and is never scored.");
+        }
+
+        if (!author && expect.Changes is not null)
+        {
+            throw Bad(probe, "expect.changes is for an authoring step: a conversation writes nothing.");
+        }
+    }
+
+    /// <summary>A path the case names, which its mark must cover.</summary>
+    private static string Beside(ProbeCase probe, string beside, string relative, bool folder)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(beside, relative)));
+        var covered = probe.Uses
+            .Select(use => Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(beside, use))))
+            .Any(used => full == used || full.StartsWith(used + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        if (!covered)
+        {
+            throw Bad(probe, $"It names '{relative}', which its uses do not hold, so a change to it would not change the case's mark.");
+        }
+
+        if (!(folder ? Directory.Exists(full) : File.Exists(full)))
+        {
+            throw Bad(probe, $"'{relative}' is not a {(folder ? "folder" : "file")}.");
+        }
+
+        return full;
+    }
+
+    private static ProbeCaseException Bad(ProbeCase probe, string why) => new($"The case '{probe.Name}' cannot be run. {why}");
+
+    private static void Copy(string from, string to)
+    {
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Something the agent left still holds a file; the folder is the system's temporary one.
+        }
+    }
+}

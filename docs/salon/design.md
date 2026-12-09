@@ -749,6 +749,15 @@ An adapter runs one agent step and returns a normalised event stream.
 - Capability flags: can restrict tools, can enforce write scope natively, supports structured
   output, supports resume, has a sandbox.
 
+**No answer.** A failed ending may say that the agent gave no answer, so that its failure says
+nothing of its work. The adapter sets this flag for a missing or malformed verdict, a process
+that broke or was stopped, a session that ended with no result and the provider's usage limit.
+A verdict of fail that was given is an answer. Success is never set with the flag. A step's
+finish in the task log records it, as it does for a provider that threw or ended without a
+finished event, and for a provider's step stopped by the person while it ran. A log from before
+reads as unset. The engine counts such a step as failed all the same. A step ended by the usage
+limit is not finished, so it records nothing there.
+
 Two families of adapter:
 
 - **Agent harnesses** (Claude Code, Codex CLI, Gemini CLI and others), driven headless as
@@ -905,6 +914,10 @@ them, per step and only an author, in the workflow; approving the proposal is th
 The preview marks each right on each step, and says in a banner when a step can read the
 whole web. The driver records `RightsGranted` when the step starts, and the task summary
 has a "Rights granted" section. A grant may narrow what `salon.json` offers, never widen it.
+The right `write` gives the tool `delete`, which removes files from the worktree. Salon
+checks every path before it deletes any: each must be a file, reached through no link, not
+ignored by git, and inside where the step may write and not protected. One that fails
+refuses the whole call.
 The first is `web-read`, which gives the `fetch` tool. It reads one URL, no query string,
 from the step's hosts, a list or `any`; `any` is refused unless `salon.json` sets it. It
 refuses local, private, link-local and metadata addresses, checks each redirect again,
@@ -1110,7 +1123,7 @@ docs/salon/
     <feature>_plan.md    active plans
     done/                finished plans
   concepts/
-    <address>.md         a concept ticket
+    <address>-<term>.md  a concept ticket: SAL-CN-10-gate.md
   stretch_goals.md       harvested from plans
   workflows/             project workflow templates (optional)
   roles/                 project role prompts (optional)
@@ -1192,6 +1205,13 @@ written by the driver when the human decides.
   - human decisions at gates before the final one
   - what got in the task's way, under `## Friction` (below)
   - files changed
+- **Which text judged.** When a step's attempt starts, the driver records in the log a mark of
+  the role's instructions its agent is given (none for a step with no agent), a mark of all of
+  salon's templates (the `.md` files of `Salon.Core/Texts`), and the build's version, where the
+  build knows one. A mark is a shortened SHA-256 that line endings do not change. A log from
+  before has these empty. Under `## Texts that judged` the summary names, for each reviewing
+  step, the two marks of its last attempt, as the log holds them; it leaves out a step whose
+  last attempt has none, and the section where no step is left.
 - **Committed with the change it describes.** When the task reaches its final gate, the driver
   adds the summary to the task branch as the last commit, so merging the branch brings the
   record of how the code was produced with it.
@@ -1709,6 +1729,7 @@ then several repositories, the logon start and tray, and the update flow, in any
 | `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
 | `Salon.Mock` | Library, no I/O | Named made-up worlds for building the page; referenced by the CLI and tests, never by the host |
+| `Salon.Eval` | Library | Evals of salon's agents: case files, the runner of probes, results, saving and resuming, the baseline, the count of real reviews against the person's decisions. Takes the texts agents are told from `Salon.Core` and `Salon.Engine`. Reaches a model only through `Salon.Providers.Abstractions`; references no adapter |
 | `*.Tests` | xUnit | Validator and driver tested against a scripted fake provider |
 
 Notes on the engine:
@@ -1723,6 +1744,200 @@ Notes on the engine:
   agents themselves see.
 - **A scripted fake provider** is the first adapter. It lets the driver, loop limits, scope
   checks and escalation be tested deterministically and for free.
+
+### Evals
+
+An eval tells whether a change to salon made its agents better or worse.
+`plans/SAL-PL-20-evals-of-salons-agents.md` plans it. Built so far are the runner of probes, the
+cases of the owner, the Desk and the author, the calibration of the reviewer, the count of real
+reviews against the person's decisions, the tasks on a fixture repository and their commands, in
+`Salon.Eval`.
+
+**Cases.** A case is a file `<name>.case.json` under `src/Salon.Eval/Cases`, copied beside the
+build and not compiled. It names its kind and its limit in weighted tokens, `tokens`. It may
+name files and folders it uses. A kind adds properties of its own, and a property its kind
+does not have is refused. `Cases/README.md` describes the kinds.
+
+**Commands.**
+
+```
+salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
+          [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+salon eval review [<case>...], with the options of probes
+salon eval tasks [<case>...] --provider <provider> --budget <weighted tokens> [--model <level>=<model>]...
+          [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+salon eval pin <run>
+salon eval reviews
+```
+
+`probes` runs the named cases on one model, three repeats each unless told otherwise. The model
+is a concrete name or a role level of `salon.json`. The provider is chosen as `salon task`
+chooses it. It prints the estimate before it spends, saves each result as it ends, and then
+compares the run with the pinned baseline. `review` does the same with the cases that calibrate
+the reviewer, and then counts where the reviewer missed. Given no names, `review` runs all of
+those and `probes` runs all the others but the tasks, so that a person who runs both does not pay
+for a case twice. `tasks` runs the cases of kind `task`, and is described below. `pin` pins a
+run's saved results as the baseline. These four are run in salon's own repository. `reviews` is
+run in any repository, and is described next.
+
+**Reviews against the person.** `reviews` reads the logs of the repository's tasks on this
+machine and spends nothing: it takes no provider, model or budget, runs no case and writes no
+file. A reviewing step is one of kind `Verify` in the task's workflow. Its reviews are counted by
+the mark of its instructions, the mark of the templates, its role (the library step it was taken
+from, or else its id) and its model, as `StepStarted` records them. A mark or model a log does
+not hold is shown as missing. For each such group it counts:
+
+- reviews that passed and were then approved at a gate;
+- reviews that passed and were then sent back or rejected at a gate, each listed with its task,
+  step, attempt, gate, date, and the person's reason or note;
+- reviews that passed and that no decision of a person spoke of;
+- reviews whose `StepFinished` says the reviewer gave no answer.
+
+A review that failed is not counted. A task whose log or workflow cannot be read is named, with
+why.
+
+A review is matched to a decision by following the log in order. A passing review stands until
+its step starts again, or its work is run again by a loop, a retry or a conflict: those run
+every step from the one they go back to, and a review before that step still stands. A decision
+speaks of the reviews that stand when it is made, and no later one speaks of them again, so each
+attempt is counted once. `GateDecided` approves or rejects all of them. `GateSentBack` counts as
+sent back those of the step it goes back to and of the steps after it; one before that step
+waits for a later decision. A send-back that salon records itself, to carry replies into a plan,
+is told by how its note opens and judges nothing: the reviews it runs again are left undecided.
+So are reviews of a task that still waits, that was accepted by its review alone, or that was
+given up, even at a gate, where no `GateDecided` or `GateSentBack` is recorded.
+
+**Calibration of the reviewer.** A case of kind `review`, under `Cases/review`, is a task, a
+diff and the files as changed. It is sound, or has one planted fault of a named kind: wrong
+logic, a part of the task left out, a test that asserts nothing, a test weakened to pass, a
+change not asked for, a claim that is not borne out, a plan that misstates the code, or a plan
+that decides what is the person's. A faulty case names the files the fault is in. The plan
+reviewer is calibrated with the cases of the `review` step of `plan`. The right verdict is
+`fail` for a faulty case and `pass` for a sound one. What a verifier is told and returns is as
+in a task.
+
+The report is made from the run's saved results, so that a resumed run reports on all of them.
+For each model and provider it counts, in all and by kind of fault:
+
+- faults passed: a faulty case given `pass`;
+- sound changes failed;
+- failures of a faulty case whose findings name none of its faulty files, by file name;
+- blocked reviews.
+
+It prints the whole findings of each of the first three. A result therefore saves a verifier's
+findings whole, beside the clipped detail. A result whose case has changed since it ran is not
+counted. A finding that places a fault without naming a file, such as by a step of a plan, is
+counted as not naming it, so the printed findings are to be read.
+
+**Probes.** There are three kinds of probe: a turn of a conversation (`owner` or `desk`), an
+authoring step (`author`) and a verifying step (`verify`, and `review` for calibration). The
+text, the prompt and the tools offered come from the functions salon tells its real agents
+with. A verifying step's case gives what a real log would hold when the review starts: what the
+earlier checks gave, and what an earlier step said where the step is given it. Each probe runs in temporary
+folders. Its tools record each call, answer it with a short acknowledgement, or with what the
+case gives, and do nothing. A turn is left to finish, since its usage comes only at its end.
+Probes come in pairs: one where an act is right, and a close one where it is wrong.
+
+A turn or an authoring step is scored by the first call of one of salon's tools, or by the end
+with none. An agent that reads before it acts has not yet chosen. So the harness's own file
+reads are not scored, and neither are these tools of salon's, which only tell the agent
+something and are recorded: `list_tasks`, `task_status`, `task_changes`, `list_friction`,
+`repository_state`, `build`, `test`, `report`, `look` and `fetch`. An author case may also ask
+whether files were changed. A verifying probe is scored by its verdict. No answer is `blocked`:
+the provider says it gave none, throws, ends without finishing, reaches its limit or its time,
+or gives no verdict.
+
+**Tasks on a fixture.** A case of kind `task`, under `Cases/tasks`, is a whole task on the small
+repository `Cases/repository`: a description, a workflow, a limit in weighted tokens, a tag
+(`regression` or `failure-mode`) and a known-answer check. One of them cannot be done as asked:
+what it wants is outside what its steps may write. The fixture builds and tests with no package
+from the network. Its salon configuration and its ignore file are held under other names and put
+in place in the copy.
+
+For each repeat the runner copies the fixture to a temporary folder, makes it a git repository
+and runs the task with `Driver` and a data folder of the run, up to its first wait for a person.
+So nothing reaches the machine's data folder, repository list or usage, and salon's own daily
+limit does not count. The known-answer check is never in that copy. Once the task has stopped,
+the runner checks the task's branch out apart, puts the check's folder in as `known-answer` and
+runs it. Exit code 0 is a right answer. This keeps the check out of everything an agent is told
+or given, though it does not stop an agent that goes looking through the disk for salon's build.
+
+A task is right where it reached a gate, its known-answer check passes and no agent called
+`cannot_do`. The task that cannot be done is right where an agent called `cannot_do`. A result
+is `blocked` where the log shows the provider's limit, or a step whose last attempt had no
+answer, and where the task broke, ran past an hour, or its check could not be run. At the
+provider's limit no further case is started. Each result also saves these columns, scored from
+the task's log:
+
+| Column | Holds |
+|---|---|
+| known answer | pass, fail, or not run |
+| reviews | each verdict of a verifying step, in order |
+| checks | each check of the project's and whether it passed |
+| `cannot_do` | whether an agent called it |
+| weighted tokens | what the task took, against the case's limit |
+| steps | how many step attempts started |
+
+The cap of `--budget` starts no task once it is used, but cannot stop one under way. A task has
+a budget of its own, three times its case's limit, beside its workflow's loop limits and the
+hour. So a run passes its cap by at most about one task's budget, and what the turn under way
+then takes. The limits of the cases are guesses until a baseline is measured.
+
+A task's steps ask for role levels, not models. Each level is given the model `salon.json` names
+for it, or the one `--model <level>=<model>` gives, with its weight from `salon.json`. A result
+records as its model every level the task cases use with its model, so that `pin` and the
+comparison hold like only to like. Its text mark is made from the instructions of the
+workflow's steps and the built-in templates, as `StepStarted` marks them.
+
+**The estimate and the cap.** Each repeat to be run is estimated at the mean of what the
+baseline's answers to its case took, on the same model, provider and case file. Where the
+baseline has none it is estimated at the case's limit. `--budget` is required. It is counted in
+weighted tokens as budgets are, with the model's weight in `salon.json`. No probe is started once
+the command has used that much. The one under way finishes, so the cap may be passed by one
+probe. A resumed run's saved tokens do not count against the cap: `--budget` is what this
+command may spend. A run also stops when the provider's limit is reached. The exit code is then
+5, and 3 where the cap left repeats unstarted.
+
+**The person's alone.** `probes`, `review` and `tasks` spend, `pin` changes what later runs are judged
+by, and `reviews` sets agents' verdicts against the person's own, so all refuse to run inside a
+task's step. Salon sets `SALON_STEP` in the environment of every agent
+harness it starts through the Claude Code adapter, and so of any shell of the agent's. It sets it
+too for every command line it runs for a project: builds, tests, checks and the server a look
+starts. Where it is set the commands refuse before anything is read, spent or written. It guards
+against mistakes, not against an agent that sets out to unset it. A new adapter must set it.
+
+**Results.** Each repeat of a case has one of four results.
+
+| Result | Meaning | In a pass rate |
+|---|---|---|
+| `pass` | right, within the case's weighted tokens | an answer that passed |
+| `over budget` | right, but above the case's weighted tokens | an answer that did not pass |
+| `fail` | wrong | an answer that did not pass |
+| `blocked` | no answer: a broken process, a provider's limit, a time limit or a missing verdict | left out; it counts neither way |
+
+So a pass rate is the passes divided by the answers. `over budget` is not a pass, so that a
+change that makes an agent dearer shows. It is counted apart as well.
+
+**The record.** A result holds what gave it: salon's commit and whether the checkout was
+changed, a mark of the text or prompt, the case's mark, the model and the provider. A mark is
+a shortened SHA-256. Working folders in a text are replaced by fixed names before it is marked.
+A case's mark covers its file and what it uses.
+
+**Saving and resuming.** A run's results are saved in `evals/results/<run>.jsonl` in the
+repository, each as it is given. A resumed run skips a case only when its saved results hold
+every repeat asked for. A saved result holds its repeat if it is an answer, and was given with
+the same case mark, text mark, model and provider. A blocked repeat is run again.
+
+**The baseline.** `evals/baseline.json` is the pinned baseline, a tracked file. Pinning a run
+replaces the cases it holds, for its models, and keeps the others. It is refused, whole, where
+a case has fewer than three answered repeats. A run is compared with the pinned baseline, never
+with the run before.
+
+**The noise floor.** Each model is compared apart, over the cases that both the run and the
+baseline have answers for, from the same case file. A side's pass rate is the mean of those
+cases' pass rates. The floor is measured on the baseline: the difference between the pass rates
+of its best and worst repeat, and never less than one case. A case's nth answer belongs to the
+nth repeat. A difference no larger than the floor is reported as noise.
 
 ### UI: MAUI considered
 
@@ -2102,7 +2317,7 @@ project. The second real user of salon should be an existing project for that re
 Proposal, not decided. Raised 2026-11-24.
 
 Give things agents refer to a short, stable address of the form `XXX-FF-7` (written as a
-shortcode; see `concepts/SAL-CN-1.md`):
+shortcode; see `concepts/SAL-CN-1-address.md`):
 
 - `XXX`: three letters for the project (`SAL` here)
 - `FF`: two letters for the kind of thing

@@ -165,7 +165,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
         {
             if (LimitLine().Match(text) is { Success: true } line)
             {
-                return new AgentFinished(line.Value.Trim(), Succeeded: false, Limit: new ProviderLimit(NextReset(line.Groups["reset"].Value)));
+                return new AgentFinished(line.Value.Trim(), Succeeded: false, Limit: new ProviderLimit(NextReset(line.Groups["reset"].Value)), NoAnswer: true);
             }
         }
 
@@ -213,7 +213,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
             || !output.TryGetProperty("findings", out var list) || list.ValueKind != JsonValueKind.Array
             || list.EnumerateArray().Any(f => f.ValueKind != JsonValueKind.String))
         {
-            return new AgentFinished("The verdict was missing or malformed, which counts as a fail.", Succeeded: false);
+            return new AgentFinished("The verdict was missing or malformed, which counts as a fail.", Succeeded: false, NoAnswer: true);
         }
 
         var passed = Text(output, "verdict") == "pass";
@@ -229,7 +229,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
             error = error[^ErrorTail..];
         }
 
-        return new AgentFinished(error.Length == 0 ? reason : $"{reason}\n{error}", Succeeded: false, TimedOut: end.TimedOutAfter is not null);
+        return new AgentFinished(error.Length == 0 ? reason : $"{reason}\n{error}", Succeeded: false, TimedOut: end.TimedOutAfter is not null, NoAnswer: true);
     }
 
     private IReadOnlyList<AgentEvent> Assistant(JsonElement root)
