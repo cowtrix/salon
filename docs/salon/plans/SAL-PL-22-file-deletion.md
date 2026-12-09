@@ -83,7 +83,7 @@ None.
   `tests/Salon.Engine.Tests`, through `FakeProvider`, show a deleted file gone from the task's
   commit; a protected path, a path out of scope, a folder and an ignored file refused with the
   file still there; and a later `build` not refused because of the deletion.
-- [ ] [[c]] {after b; gate} **Deletion lands.**
+- [x] [[c]] {after b; gate} **Deletion lands.**
   The person reads the change and lands it on main.
 - [ ] [[d]] {after c; human} **Finish SAL-PL-19q.2.**
   The person runs the process tier, installs the build with `salon install`, and retries
