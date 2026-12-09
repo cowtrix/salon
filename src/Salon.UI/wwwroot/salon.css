@@ -276,6 +276,15 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .modal .banner { margin: 0; }
 .modal-foot { align-items: center; display: flex; gap: 0.6rem; }
 .modal-foot .hint { flex: 1; font-size: 0.87rem; }
+
+/* A long text: its first line where it stands, and the whole in a dialog. The dialog sits wherever the line does, so it sets what it would otherwise take from there. */
+.long-text { align-items: baseline; display: flex; gap: 0.6rem; min-width: 0; }
+.long-text .first-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
+.long-open { flex: none; font-size: 0.8rem; padding: 0.05rem 0.6rem; }
+.modal.text-modal { color: var(--text); cursor: auto; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1rem; font-style: normal; font-weight: 400; text-align: left; white-space: normal; width: min(52rem, 94vw); }
+.text-modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; unicode-bidi: isolate; }
+.modal.text-modal .markdown p, .modal.text-modal .markdown ul, .modal.text-modal .markdown ol, .modal.text-modal .markdown pre { margin: 0.6rem 0 0; }
+.modal.text-modal .markdown > :first-child { margin-top: 0; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
 .path-bar { display: flex; gap: 0.4rem; }
 .path-bar input { flex: 1; font-family: var(--mono); font-size: 0.87rem; min-width: 0; }
@@ -442,9 +451,8 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.7rem; vertical-ali
 .assembled li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; overflow-wrap: anywhere; padding: 0.15rem 0; unicode-bidi: isolate; }
 .assembled .step-id { font-weight: 600; }
 
-.whole-description { margin: 0.5rem 0; }
-.whole-description summary, .check summary { cursor: pointer; }
-.whole-description pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-top: 0.4rem; padding: 0.7rem; }
+.task-description { margin: 0.5rem 0; }
+.check summary { cursor: pointer; }
 
 .banner {
     background: color-mix(in srgb, var(--status) 10%, var(--panel));
@@ -547,7 +555,7 @@ button.link:hover { text-decoration: underline; }
 
 .transcript { list-style: none; margin: 0; padding: 0; }
 
-.transcript li {
+.transcript > li {
     border-top: 1px solid var(--line);
     column-gap: 0.7rem;
     display: grid;
@@ -616,7 +624,7 @@ button.link:hover { text-decoration: underline; }
     .top { padding: 0.75rem 0.8rem; }
     .build, body:has(.side.collapsed) .build { bottom: 0; font-size: 0.65rem; left: 0.8rem; line-height: 0.75rem; position: absolute; }
     .task-head { flex-direction: column; }
-    .transcript li { grid-template-columns: 4.6rem minmax(0, 1fr); }
+    .transcript > li { grid-template-columns: 4.6rem minmax(0, 1fr); }
     .transcript .kind { display: none; }
 }
 
@@ -649,9 +657,9 @@ main:has(> .world) { max-width: none; padding: 0; }
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
 .column .waiting-list { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .waiting-list li { align-items: center; display: flex; gap: 0.6rem; }
-.column .escalations ul { list-style: none; margin: 0 0 1rem; padding: 0; }
-.column .escalations li > b { margin-right: 0.6rem; }
-.column .escalations .passing, .column .escalations details p { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+.column .escalations > ul > li > b { margin-right: 0.6rem; }
+.column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }
 .column .escalations .passing { margin: 0.3rem 0 0; }
 .column .widen, .column .close { color: var(--muted); position: absolute; top: 0.6rem; }
 .column .widen { right: 0.5rem; }
@@ -690,8 +698,8 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
 .conversation .said { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0 0 0.7rem; padding: 0; }
-.conversation .said li { background: var(--soft); border-radius: 10px; max-width: 92%; padding: 0.4rem 0.7rem; }
-.conversation .said li.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+.conversation .said > li { background: var(--soft); border-radius: 10px; max-width: 92%; padding: 0.4rem 0.7rem; }
+.conversation .said > li.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
 .conversation .said .who { font-size: 0.8rem; font-weight: 700; }
 .conversation .said time { font-size: 0.75rem; }
 .conversation .said p { margin: 0.15rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -723,7 +731,7 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .column details.about { font-size: 0.85rem; margin: 0 0 0.8rem; }
 .column-head .about { align-self: center; background: none; border: 0; color: var(--muted); cursor: help; display: inline-flex; font-size: inherit; margin: 0; padding: 0; }
 .column-head .unavailable { font-size: 0.85rem; }
-.column details.about summary, .widget details.why summary { cursor: pointer; }
+.column details.about summary { cursor: pointer; }
 .column details.about p { margin: 0.3rem 0 0; }
 .conversation .say { display: flex; flex-direction: column; gap: 0.4rem; }
 .conversation .say textarea { resize: vertical; width: 100%; }
@@ -736,7 +744,7 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .conversation .said-scroll { display: flex; flex-direction: column; }
 .conversation.docked .said-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .conversation .said { margin: 0; }
-.conversation .said li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
+.conversation .said > li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
 .conversation .jump { align-self: center; display: none; top: 0.4rem; font-size: 0.8rem; padding: 0.1rem 0.7rem; position: absolute; z-index: 2; }
 .conversation.scrolled-away .jump { display: block; }
 .waiting-strip { align-items: center; display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.3rem; }

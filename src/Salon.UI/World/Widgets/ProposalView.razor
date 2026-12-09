@@ -119,10 +119,10 @@
 
         @if (proposal.Why.Length > 0)
         {
-            <details class="why">
-                <summary>Why here</summary>
-                <MarkdownText Text="@proposal.Why" />
-            </details>
+            <div class="why">
+                <span class="muted">Why here</span>
+                <LongText @key="Item.Id" Title="Why here" Text="@proposal.Why" />
+            </div>
         }
 
         @if (open && CanAnswer)
@@ -141,7 +141,7 @@
         }
         else
         {
-            <pre class="text">@proposal.Description</pre>
+            <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" /></div>
             @if (proposal.TaskId is { } task)
             {
                 <p class="muted">Task <code>@task</code></p>

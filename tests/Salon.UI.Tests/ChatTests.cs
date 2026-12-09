@@ -1151,7 +1151,7 @@ public class TaskDetailParityTests : BunitContext
         Assert.NotEqual(task.StartedAt, task.LastEventAt);
         Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
         Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
-        Assert.Empty(detail.QuerySelectorAll("details.whole-description"));
+        Assert.Empty(detail.QuerySelectorAll(".task-description .long-open"));
         Assert.DoesNotContain("The log cannot be read", detail.TextContent);
     }
 
@@ -1210,8 +1210,8 @@ public class TaskDetailParityTests : BunitContext
         var detail = Column(Samples.Running() with { Description = "First line of it\nSecond line of it" }).Find("aside.column .column-detail");
 
         Assert.Equal("First line of it", detail.QuerySelector(".column-head h2")!.TextContent);
-        Assert.Equal("Description",detail.QuerySelector("details.whole-description summary")!.TextContent);
-        Assert.Equal("First line of it\nSecond line of it", detail.QuerySelector("details.whole-description pre")!.TextContent);
+        Assert.Equal("First line of it", detail.QuerySelector(".task-description .first-line")!.TextContent);
+        Assert.Equal("Open", detail.QuerySelector(".task-description button")!.TextContent);
     }
 
     [Fact]

@@ -321,16 +321,17 @@ public class MarkdownInConversationTests : PlaneContext
     }
 
     [Fact]
-    public void A_proposals_location_justification_is_drawn_as_markdown_inside_a_closed_details()
+    public void A_proposals_location_justification_is_drawn_as_markdown_once_opened()
     {
         var widget = new ProposalWidget("Desk", Stamp, "n", "d", "direct", 0, "main", "- near **x**\n- `y.cs`\n<script>alert(1)</script>", ProposalState.Open, null, "");
         var cut = View(new Conversation([new ConversationItem("P1", Widget: widget)]));
 
-        var details = cut.Find("details.why");
-        Assert.False(details.HasAttribute("open"));
-        Assert.Equal("Why here", details.QuerySelector("summary")!.TextContent);
-        Assert.Equal(["near x", "y.cs"], details.QuerySelectorAll("ul > li").Select(l => l.TextContent));
-        Assert.Equal("<script>alert(1)</script>", details.QuerySelector("pre > code")!.TextContent);
+        cut.Find(".why .long-open").Click();
+
+        var dialog = cut.Find("[role=dialog]");
+        Assert.Equal("Why here", dialog.QuerySelector("h2")!.TextContent);
+        Assert.Equal(["near x", "y.cs"], dialog.QuerySelectorAll("ul > li").Select(l => l.TextContent));
+        Assert.Equal("<script>alert(1)</script>", dialog.QuerySelector("pre > code")!.TextContent);
         Assert.Empty(cut.FindAll("script"));
     }
 }

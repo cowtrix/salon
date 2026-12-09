@@ -358,10 +358,9 @@
                             {
                                 <p class="passing">@passing</p>
                             }
-                            <details class="about">
-                                <summary>About</summary>
-                                <p>@escalation.Text</p>
-                            </details>
+                            <div class="about-escalation">
+                                <LongText Title="Escalation" Text="@escalation.Text" />
+                            </div>
                         </li>
                     }
                 </ul>
@@ -374,7 +373,7 @@
     {
         @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
         {
-            <p class="step-text">@beneath</p>
+            <div class="step-text"><LongText @key="node.Id" Title="Step" Text="@beneath" /></div>
         }
 
         @if (node.Marks.Count > 0)

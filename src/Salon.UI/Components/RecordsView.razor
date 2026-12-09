@@ -14,7 +14,7 @@
     }
     else if (_summary is not null)
     {
-        <pre class="record">@_summary</pre>
+        <div class="record"><LongText @key="Task.TaskId" Title="Summary" Text="@_summary" /></div>
     }
     else
     {
@@ -36,7 +36,7 @@
     }
     else if (_outcome is not null)
     {
-        <pre class="record">@_outcome</pre>
+        <div class="record"><LongText @key="Task.TaskId" Title="Outcome" Text="@_outcome" /></div>
     }
     else
     {

@@ -1,7 +1,7 @@
 @{
     var task = Task;
     var folder = Folder;
-    var selected = task.FindStep(_selectedStep ?? task.CurrentStep ?? "") ?? task.Steps.FirstOrDefault();
+    var selected = task.FindStep(_readingStep ?? _selectedStep ?? task.CurrentStep ?? "") ?? task.Steps.FirstOrDefault();
 }
 
 @if (Head)
@@ -58,12 +58,12 @@
 </dl>
 </details>
 
-@if (task.Description.Trim() is var whole && (whole.Contains('\n') || whole.Length > 200))
+@* A short description of a task with no name is its title already. *@
+@if (!string.IsNullOrWhiteSpace(task.Description) && (task.Name is not null || !LongText.IsShort(task.Description)))
 {
-    <details class="whole-description">
-        <summary>Description</summary>
-        <pre class="text">@task.Description</pre>
-    </details>
+    <div class="task-description">
+        <LongText @key="task.TaskId" Title="Description" Text="@task.Description" />
+    </div>
 }
 
 <TaskFriction Task="task" />
@@ -216,7 +216,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     default:
         @if (selected is not null)
         {
-            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" />
+            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
         }
 
         break;
@@ -228,6 +228,9 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     private string? _shown;
     private string? _selectedStep;
     private string _tab = "step";
+
+    /// <summary>The step a text of which is open, which stays shown though the task goes on to another.</summary>
+    private string? _readingStep;
 
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
@@ -257,6 +260,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
         {
             _shown = shown;
             _selectedStep = Step;
+            _readingStep = null;
             _tab = Tabs.Any(t => t.Id == Tab) ? Tab! : "step";
         }
     }

@@ -818,7 +818,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("With the owner", shown[2].TextContent);
         Assert.Equal(["The owner said so.", "The Desk said so."], shown[0].QuerySelectorAll(".passing").Select(p => p.TextContent));
         Assert.Empty(shown[2].QuerySelectorAll(".passing"));
-        Assert.Contains("The budget is used up.", shown[0].QuerySelector("details")!.TextContent);
+        Assert.Equal("The budget is used up.", shown[0].QuerySelector(".about-escalation")!.TextContent.Trim());
 
         await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
         cut.Render();
@@ -908,6 +908,60 @@ public class PlanColumnTests : PlaneContext
 
         Assert.Equal("Landing at gate d The moves", cut.Find(".plan-landing h3").TextContent);
         Assert.Equal("The moves land.", cut.Find(".plan-landing p").TextContent);
+    }
+
+    [Fact]
+    public void Long_texts_of_a_landing_and_an_escalation_open_whole_with_html_as_characters()
+    {
+        var text = $"The first line.\n\n{Samples.Markup}";
+
+        var landing = Column(true, Running() with
+        {
+            Landing = Waiting with { Text = $"**Gate.** {text}" },
+            Escalations = [new("conflict:abc", "conflict", text, Escalations.Owner) { Open = true }],
+        });
+        OpensWhole(landing, ".plan-landing");
+        OpensWhole(landing, ".about-escalation");
+    }
+
+    [Fact]
+    public void A_changes_long_reason_opens_whole()
+    {
+        var cut = Column(true, Running() with { Change = Change with { Why = $"The first line.\n\n{Samples.Markup}" } });
+
+        OpensWhole(cut, ".plan-change .why");
+    }
+
+    [Fact]
+    public async Task Long_step_text_opens_whole_and_does_not_stay_open_under_another_step()
+    {
+        var cut = Column(false, Running() with
+        {
+            Steps =
+            [
+                new PlanStepView { Letter = "b", Text = $"**Two.** The first line.\n{Samples.Markup}" },
+                new PlanStepView { Letter = "c", Text = "**Three.** Another.\nMore." },
+            ],
+        });
+        await SelectStep(cut, "b");
+        OpensWhole(cut, ".step-text");
+        cut.Find(".step-text .long-open").Click();
+
+        await SelectStep(cut, "c");
+
+        Assert.Empty(cut.FindAll("[role=dialog]"));
+    }
+
+    private static void OpensWhole(IRenderedComponent<WorldColumn> cut, string place)
+    {
+        Assert.Equal("The first line.", cut.Find($"{place} .first-line").TextContent);
+
+        cut.Find($"{place} .long-open").Click();
+
+        Assert.Contains(Samples.Markup, cut.Find("[role=dialog]").TextContent);
+        Assert.Empty(cut.FindAll("[role=dialog] script, [role=dialog] b"));
+        cut.Find(".long-close").Click();
+        Assert.Empty(cut.FindAll("[role=dialog]"));
     }
 
     [Fact]

@@ -56,7 +56,8 @@ export function start(wrap) {
     };
 
     wrap.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !e.isComposing) {
+        // A dialog inside the bar takes its own Escape, which reaches it only if it is let by here.
+        if (e.key === 'Escape' && !e.isComposing && !(e.target instanceof Element && e.target.closest('[aria-modal="true"], .modal-backdrop'))) {
             e.stopPropagation();
             dismiss();
         } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target === box()) {
