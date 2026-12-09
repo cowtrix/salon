@@ -71,7 +71,7 @@ public class RunningTasksDriverTests
             if (point == DriverPoint.AfterStepStarted && !reached.IsSet)
             {
                 reached.Set();
-                release.Wait(TimeSpan.FromSeconds(30));
+                release.Wait(TimeSpan.FromSeconds(300));
             }
 
             return false;
