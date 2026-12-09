@@ -13,7 +13,7 @@ public sealed record Right(string Name, string Lets);
 /// </summary>
 public static class Rights
 {
-    /// <summary>Write under the step's territories (<see cref="Step.WriteScope"/>). Offers no tool of salon's.</summary>
+    /// <summary>Write under the step's territories (<see cref="Step.WriteScope"/>), and delete files with <see cref="DeleteFiles.Tool"/>.</summary>
     public const string Write = "write";
 
     /// <summary>Run the project's build and test and ask for their reports: <c>build</c>, <c>test</c> and <c>report</c>.</summary>
@@ -52,7 +52,7 @@ public static class Rights
     /// <summary>Every right, in the order the tools they offer are listed.</summary>
     public static IReadOnlyList<Right> All { get; } =
     [
-        new(Write, "Write files under the territories the step is given."),
+        new(Write, "Write files under the territories the step is given, and delete them with `delete`."),
         new(Checks, "Run the project's build and test, and ask for the report of a failed test."),
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
@@ -254,6 +254,9 @@ public static class Rights
 
             switch (right.Name)
             {
+                case Write:
+                    tools.Add(DeleteFiles.Tool);
+                    break;
                 case Checks:
                     tools.AddRange(ToolCommands.Available(config));
                     break;
