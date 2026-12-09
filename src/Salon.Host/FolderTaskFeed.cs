@@ -733,8 +733,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     Warn(warning, e.Message, () => logger.LogWarning("What plan {Plan} of {Path} has used could not be counted: {Reason}", name, path, e.Message));
                 }
 
-                reads.CountPlanTaskLogs(state.Tasks.Count(task => !task.Dropped && task.Merged is null));
-                var standing = PlanEscalations.Current(_tasks, state, spent);
+                var standing = Owner.Escalations(state, Waiting(name, _tasks, state), spent);
                 return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, At = Environment.TickCount64 };
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -747,6 +746,59 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _clock!.Escalations += Stopwatch.GetTimestamp() - started;
             }
         }
+
+        /// <summary>
+        /// A plan's tasks' views as <see cref="PlanEscalations.Waiting"/> builds them, each kept beside the stamp of its log
+        /// and the weights' file, and built again only when its log or that file has moved. A log that cannot be read is
+        /// left out and read again next time.
+        /// </summary>
+        private IReadOnlyList<TaskView> Waiting(string name, TaskArchive archive, PlanState state)
+        {
+            var weightsStamp = SpendingLimit.Stamps([_spending!.WeightsFile]);
+            var held = _views.GetValueOrDefault(name);
+            var reuse = held is not null && held.Weights == weightsStamp;
+            var kept = new Dictionary<string, (string Stamp, TaskView? View)>();
+            var views = new List<TaskView>();
+            SalonConfig? weights = null;
+            var weighed = false;
+            foreach (var task in state.Tasks.Where(task => !task.Dropped && task.Merged is null))
+            {
+                var log = archive.Events(task.TaskId).Path;
+                var stamp = SpendingLimit.Stamps([log]);
+                if (!(kept.TryGetValue(task.TaskId, out var last) || (reuse && held!.Tasks.TryGetValue(task.TaskId, out last))) || last.Stamp != stamp)
+                {
+                    try
+                    {
+                        if (!weighed)
+                        {
+                            weights = ConfigLoader.TryWeights(archive.Root);
+                            weighed = true;
+                        }
+
+                        reads.CountPlanTaskLogs(1);
+                        var read = archive.Events(task.TaskId).ReadFrom(0);
+                        last = (stamp, read.Problem is null ? TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events, weights: weights) : null);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                    {
+                        continue;
+                    }
+                }
+
+                kept[task.TaskId] = last;
+                if (last.View is { } view)
+                {
+                    views.Add(view);
+                }
+            }
+
+            _views[name] = new PlanViews(weightsStamp, kept);
+            return views;
+        }
+
+        private readonly Dictionary<string, PlanViews> _views = [];
+
+        private sealed record PlanViews(string Weights, Dictionary<string, (string Stamp, TaskView? View)> Tasks);
 
         /// <summary>Milliseconds before a plan with something unmet outside it is looked at again with nothing of its own moved.</summary>
         internal const long UnmetLook = 5000;

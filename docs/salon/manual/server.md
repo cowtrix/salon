@@ -35,3 +35,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   document has changed. A quiet refresh therefore asks git nothing.
 - A branch that moves with no plan log or document changing, such as a landing, is seen up to
   that interval later.
+- **A plan's escalations.** What waits in a plan is read again task by task. The feed keeps a
+  view of each unmerged task beside the stamp of its log and of `salon.json`, and builds a view
+  again only for a task whose log moved, or for all of them when `salon.json` moved. A new line
+  in one task reads that task's log alone.
