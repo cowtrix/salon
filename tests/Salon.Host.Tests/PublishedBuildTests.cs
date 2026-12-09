@@ -40,11 +40,11 @@ internal static class PublishedBuild
 
 }
 
+[Trait("Tier", "slow")]
 [Collection(InstalledSalonCollection.Name)]
 public class PublishedBuildTests(InstalledSalon salon)
 {
     [Fact]
-    [Trait("Tier", "slow")]
     public async Task An_installed_build_serves_the_page_its_stylesheet_and_its_script()
     {
         using var repo = new TestRepo();
