@@ -48,7 +48,7 @@ The code, as read in main for this plan (read, not timed):
 
 ## Open
 
-**Choice 75 of SAL-TK-250: The bound for slow.** Written on option a. What a refresh may take before it is mended: a) 50 ms quiet and 100 ms after one new line, over the large world; b) 100 ms quiet and 200 ms after one line; c) no bound, every phase over 10 ms mended and held by counts alone. It holds up which of `SAL-PL-23c`, `SAL-PL-23d` and `SAL-PL-23e` are made, and the clock test of `SAL-PL-23f`. This plan reads the bound as 50 ms quiet and 100 ms after one new line.
+- **Choice 75 of SAL-TK-250: What is slow for the feed's refresh.** Written on option a. It holds up which of `SAL-PL-23c`, `SAL-PL-23d` and `SAL-PL-23e` are made, and the clock test of `SAL-PL-23f`. Option a is 50 ms for a quiet read and 100 ms after one new line, over the large world; option b is 100 ms and 200 ms; option c is no bound, every phase over 10 ms mended and held by counts alone.
 
 ## Steps
 
