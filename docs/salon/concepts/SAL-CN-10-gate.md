@@ -1,0 +1,58 @@
+# SAL-CN-10 Gate
+
+Kind `CN`: a project term with an agreed meaning.
+
+## Definition
+
+A **gate** is a step of a plan, marked `gate`, where the plan stops until the user decides on
+what its branch holds. A **landing** is what a gate carries to the repository's branch when the
+user approves it.
+
+## Rules
+
+A plan at a gate starts no step. A gate is reached when every step it waits on is ticked on
+the plan's branch, and whatever it comes after outside the plan is met. Once every task of
+the plan has ended, the plan's branch takes in the repository's branch if that has moved,
+and the landing's checks are run on it: those `salon.json` names in
+`"landing": ["build", "process"]`, or the checks a task runs where it names none. When they
+pass the landing is recorded in the plan's log as shown, and when one fails none is and it
+is an escalation about the branch, which holds the plan only at that gate; checks that
+failed are run again only when the branch has moved. A gate shown stands though the
+repository's branch moves. It is withdrawn when a task is merged into the plan's branch,
+and the checks are then run again, or when a task's checks of its merge fail, which is an
+escalation of its own. A check given as `{ "run": "...", "landing": true }` is for
+landings only: `landing` must name it, and a workflow whose check step names it is refused.
+
+`salon plan show SAL-PL-1` says what waits, each task of the plan under way, and where the
+difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
+document, the repository's branch is moved up to the plan's branch, and the plan's steps
+after the gate start. Where the repository's branch has moved since the gate was shown,
+the approval stands while the server takes that in and runs the checks again, and the plan
+lands without a second asking if they pass; a failure or a conflict withdraws the gate and
+the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made, and approving again
+tries it.
+
+`salon plan decide SAL-PL-1 revise --reason <text>` sends the landing back. The plan's branch
+is kept as it is, the gate is no longer shown, and the plan's owner is given the note as an
+escalation of the branch, for which it may dispatch one mend; `salon task <workflow> --mend`
+starts one too. Nothing is taken in meanwhile. Once a task is merged into the plan's branch
+the landing's checks are run and the gate is shown again. A note the owner dispatches no mend
+for goes up as any escalation does.
+
+`salon decide <task-id> revise --reason <text>`, for a task already merged into the branch of
+a plan that still runs, sends that task back. Nothing is unmerged and nothing of the plan
+waits: steps start, and a gate is shown and may land, as before. The note is recorded in
+the plan's log and given to the plan's owner as an escalation of the branch, for which it
+may dispatch one mend; `salon task <workflow> --mend` starts one too. The note stands
+until a mend of the branch started after it is merged, whatever that mend was told, and
+`salon plan show` says it meanwhile. A note the owner dispatches no mend for goes up as any escalation does. A task
+whose work a rejected landing discarded is not sent back, nor one of a plan that has
+ended.
+
+`salon plan decide SAL-PL-1 reject` discards the stretch. The plan's branch is tagged where
+it stood, `salon/rejected/sal/pl-1`, and set back to the repository's branch, where the steps
+of the stretch are unticked; a plan's branch that is checked out is not moved, and the
+rejection is refused, as it is while a task of the plan is under way. The owner is told the
+reason and may propose a change, or the same steps again. Nothing of the plan starts, is
+taken in or lands while the rejection stands. It ends when the user approves that change,
+and the steps of the stretch are then started again; `salon plan decline` ends the plan.

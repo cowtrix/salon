@@ -1110,7 +1110,7 @@ docs/salon/
     <feature>_plan.md    active plans
     done/                finished plans
   concepts/
-    <address>.md         a concept ticket
+    <address>-<term>.md  a concept ticket: SAL-CN-10-gate.md
   stretch_goals.md       harvested from plans
   workflows/             project workflow templates (optional)
   roles/                 project role prompts (optional)
@@ -2102,7 +2102,7 @@ project. The second real user of salon should be an existing project for that re
 Proposal, not decided. Raised 2026-11-24.
 
 Give things agents refer to a short, stable address of the form `XXX-FF-7` (written as a
-shortcode; see `concepts/SAL-CN-1.md`):
+shortcode; see `concepts/SAL-CN-1-address.md`):
 
 - `XXX`: three letters for the project (`SAL` here)
 - `FF`: two letters for the kind of thing

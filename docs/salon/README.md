@@ -1,15 +1,53 @@
 # docs/salon
 
-Everything salon knows about this project.
+Everything salon knows about this project. `CLAUDE.md` and `AGENTS.md` point here; read what
+the work touches, not all of it.
 
-| Path | What | In git |
+| Path | Read it for | In git |
 |---|---|---|
-| `design.md` | Salon's own design: decisions, proposals, open points | Yes |
-| `plans/` | Active plans, one per feature, `<feature>_plan.md` | Yes |
-| `plans/done/` | Plans whose required steps are all verified | Yes |
-| `runs/<run-id>/summary.md` | Record of one run | Yes |
-| `runs/<run-id>/` (the rest) | Event log, transcripts, diffs | No |
-| `boards/` | Agent message boards | No |
+| `concepts/` | salon's terms, one a file, `SAL-CN-<n>-<term>.md`: what each means and how salon treats it. Listed below | Yes |
+| `manual/` | what is not a term: commands, workflows, the server, the page, installing. Listed below | Yes |
+| `design.md` | why: decisions, proposals, open points. Before designing anything | Yes |
+| `styles/` | how the page looks (`visual.md`), how salon's words read (`language.md`), how a view is audited (`audit.md`) | Yes |
+| `plans/` | active plans: `SAL-PL-<n>-<name>.md` with an address, `<feature>_plan.md` without | Yes |
+| `plans/done/` | plans whose required steps are all verified | Yes |
+| `tasks/<task>/summary.md` | the record of one task, with `outcome.md`; the rest of its folder is not committed | Those two only |
+| `plan-runs/<address>/summary.md` | the record of one approved plan; its log is not committed | Summary only |
+| `salon.json` | this repository's configuration: models, checks, scopes, tools, `contextFiles` | Yes |
+| `catalogue.json` | the next number of each kind of address; only salon writes it | Yes |
+
+## Concepts
+
+A concept is cited by its address, so a pointer to it holds wherever its text moves.
+`catalogue.json` holds the next number.
+
+| Address | Term | Read it for |
+|---|---|---|
+| SAL-CN-1 | Address | shortcodes, parts beneath a thing, who gives addresses |
+| SAL-CN-2 | Task | its name, its merge, its branch and tags, declining and archiving |
+| SAL-CN-3 | Escalation | what a waiting task needs; a step that fails, `cannot_do`; what goes up from a plan, and the owner's and Desk's tools for it |
+| SAL-CN-4 | Limit | spending in each period, weights, `salon allow` |
+| SAL-CN-5 | Running | how many tasks run at once |
+| SAL-CN-6 | Claim | memory and processors, the machine's queue, `budget.json` |
+| SAL-CN-7 | Plan | the plan's document, marks, territory, approval, declining, its summary |
+| SAL-CN-8 | Plan step | tasks of a plan, `--builds`, when the server starts a step, `plan_step` |
+| SAL-CN-9 | Plan's branch | taking in the repository's branch, conflicts, mends |
+| SAL-CN-10 | Gate | landings, and approving, sending back or rejecting them |
+| SAL-CN-11 | Plan change | `propose_change`, and approving one |
+| SAL-CN-12 | Plan owner | its note, its turns, `brief` |
+| SAL-CN-13 | Plan budget | what a plan may spend, and what stops at it |
+
+## The manual
+
+| File | Read it for |
+|---|---|
+| `manual/commands.md` | `salon decide`, `retry`, `abandon` and the rest; `salon plan` and its commands |
+| `manual/workflows.md` | the built-in workflows, `docs` and `plan`, and `look` |
+| `manual/server.md` | `salon serve`, `salon repos`, the data folder, the Desk's notes, rights |
+| `manual/page.md` | the page's paths, its three layers, the plane, the bar, archiving, `serve --mock` and its scenes |
+| `manual/installing.md` | `salon install`, versions, the launcher, API keys |
+
+The concepts and the manual say what is built, and change with the code; `design.md` says why.
 
 ## Plans
 
