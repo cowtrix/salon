@@ -62,7 +62,7 @@ None.
 
 ## Steps
 
-- [ ] [[a]] {small} **Offer delete with write.**
+- [x] [[a]] {by SAL-TK-246; small} **Offer delete with write.**
   `src/Salon.Core` gains a class for the tool, beside `CannotDo`, holding its name `delete` and
   the refusal of a path given to it: empty, absolute, reaching outside the worktree with `..`,
   or naming more than 50 paths in one call. The right `write` in `src/Salon.Core/Rights.cs`
