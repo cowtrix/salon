@@ -463,6 +463,28 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             _asked[at] = (answer, time.GetTimestamp());
             return answer;
         }
+
+        /// <summary>
+        /// How the checkout's branch files stand, so that a branch made, moved or deleted by git is not hidden by
+        /// <see cref="_asked"/>. Empty where the checkout has no <c>.git</c> folder.
+        /// </summary>
+        private static string RefsStamp(string checkout)
+        {
+            var git = System.IO.Path.Combine(checkout, ".git");
+            if (!Directory.Exists(git))
+            {
+                return "";
+            }
+
+            var heads = System.IO.Path.Combine(git, "refs", "heads");
+            var marks = (Directory.Exists(heads) ? Directory.EnumerateFiles(heads, "*", SearchOption.AllDirectories) : [])
+                .Append(System.IO.Path.Combine(git, "packed-refs"))
+                .Select(file => new FileInfo(file))
+                .Select(f => f.Exists ? $"{f.FullName}:{f.Length}:{f.LastWriteTimeUtc.Ticks}" : "")
+                .Order(StringComparer.Ordinal);
+            return string.Join("|", marks);
+        }
+
         private Salon.SourceControl.IRepository? _repository;
         private TaskArchive? _tasks;
         private SpendingLimit? _spending;
@@ -484,7 +506,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
             var changed = false;
-            var files = PlanFiles.Stamp(path);
+            var files = $"{PlanFiles.Stamp(path)}#{RefsStamp(path)}";
             if (files != _filesStamp)
             {
                 _asked.Clear();
