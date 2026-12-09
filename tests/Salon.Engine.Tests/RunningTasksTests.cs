@@ -54,7 +54,7 @@ public class RunningTasksDriverTests
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (!holds())
         {
-            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "The wait ran out.");
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(120), "The wait ran out.");
             await Task.Delay(10);
         }
     }

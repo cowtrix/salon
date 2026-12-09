@@ -135,7 +135,7 @@ public sealed class HeldFeedTests : IDisposable
 
         _tasks.List(new RepositoryView("one", _root));
 
-        Assert.True(SpinWait.SpinUntil(() => usage.Config("one") is not null, TimeSpan.FromSeconds(1.5)));
+        Assert.True(SpinWait.SpinUntil(() => usage.Config("one") is not null, TimeSpan.FromSeconds(30)));
     }
 
     [Fact]

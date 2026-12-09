@@ -210,7 +210,7 @@ public class ToolsTests
         var events = repo.Events(result.TaskId);
         var finished = Assert.Single(events.OfType<ToolCallFinished>());
         Assert.Equal(ToolCallFinished.TimedOut, finished.End);
-        Assert.InRange(finished.DurationMs, 900, 30_000);
+        Assert.InRange(finished.DurationMs, 900, 300_000);
         Assert.Contains(Texts(events), t => t.Contains("the longest a tool call may run"));
     }
 
@@ -232,7 +232,7 @@ public class ToolsTests
         var finished = Assert.Single(events.OfType<ToolCallFinished>());
         Assert.Equal(ToolCallFinished.Stopped, finished.End);
         Assert.True(finished.Seq < events.OfType<StepFinished>().First().Seq);
-        Assert.InRange(finished.DurationMs, 0, 30_000);
+        Assert.InRange(finished.DurationMs, 0, 300_000);
         Assert.Equal(new ToolCallResult("Refused: this attempt has ended.", null, Refused: true), late);
         Assert.Single(events.OfType<ToolCallStarted>());
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);

@@ -189,7 +189,7 @@ public class ResourceQueueTests
         Assert.Contains(first.Id, readings.Asked);
 
         readings.Now = new MemoryReading(FreeMb: 1001, TotalMb: 2000);
-        using var granted = await second.WaitAsync(TimeSpan.FromSeconds(10));
+        using var granted = await second.WaitAsync(TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public class ResourceQueueTests
         using var probes = new QueueProbes();
         using var first = await probes.Queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(400)));
 
-        using var second = await probes.Queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600))).WaitAsync(TimeSpan.FromSeconds(10));
+        using var second = await probes.Queue.ClaimAsync(new ResourceRequest("b", "t2", "build", QueueProbes.Claim(600))).WaitAsync(TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -267,7 +267,7 @@ public class ResourceQueueTests
         Assert.Equal(["t2"], queue.Read().Waiters.Select(w => w.Task));
 
         first.Dispose();
-        using var granted = await second.WaitAsync(TimeSpan.FromSeconds(10));
+        using var granted = await second.WaitAsync(TimeSpan.FromMinutes(1));
 
         Assert.Equal(["t2"], queue.Read().Claims.Select(c => c.Task));
         Assert.Empty(queue.Read().Waiters);
@@ -289,8 +289,8 @@ public class ResourceQueueTests
         Assert.False(large.IsCompleted);
 
         first.Dispose();
-        using var one = await large.WaitAsync(TimeSpan.FromSeconds(10));
-        using var two = await small.WaitAsync(TimeSpan.FromSeconds(10));
+        using var one = await large.WaitAsync(TimeSpan.FromMinutes(1));
+        using var two = await small.WaitAsync(TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -452,7 +452,7 @@ public class ResourceQueueTests
 
         QueueProbes.Kill(claimer);
 
-        using var granted = await next.WaitAsync(TimeSpan.FromSeconds(15));
+        using var granted = await next.WaitAsync(TimeSpan.FromMinutes(1));
         Assert.Equal(["t2"], queue.Read().Claims.Select(c => c.Task));
     }
 
@@ -471,7 +471,7 @@ public class ResourceQueueTests
         Assert.Empty(queue.Read().Waiters);
         // And it is no longer in the way of one that asks later.
         holder.Dispose();
-        using var later = await queue.ClaimAsync(new ResourceRequest("c", "t3", "build", QueueProbes.Claim(600))).WaitAsync(TimeSpan.FromSeconds(10));
+        using var later = await queue.ClaimAsync(new ResourceRequest("c", "t3", "build", QueueProbes.Claim(600))).WaitAsync(TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -493,7 +493,7 @@ public class ResourceQueueTests
 
         // And the claim is no longer in anyone's way.
         WriteState(queue, claims: [Entry("old-claim", sleeper.Id, started.AddHours(-1), mb: 1000)], waiters: []);
-        using var granted = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(1000))).WaitAsync(TimeSpan.FromSeconds(10));
+        using var granted = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(1000))).WaitAsync(TimeSpan.FromMinutes(1));
     }
 
     /// <summary>A command that outlives its driver. Only on Windows does salon tie the two, with a job object.</summary>

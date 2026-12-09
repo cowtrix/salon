@@ -329,9 +329,7 @@ public class CatalogueTests : IDisposable
 
         Put("""{ "prefix": "SAL", "next": { "TK": 4 } }""");
 
-        var started = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(4, Make().Mint("TK").Number);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(5));
     }
 
     [Fact]

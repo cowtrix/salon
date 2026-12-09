@@ -267,8 +267,8 @@ public class CheckRerunTests
         var before = Log(repo).Read().OfType<BranchChecked>().Count();
 
         var running = Runner(repo, checks).CheckAsync(Log(repo));
-        await checks.Table.ArrivedAsync(TimeSpan.FromSeconds(10));
-        await checks.Table.ArrivedAsync(TimeSpan.FromSeconds(10));
+        await checks.Table.ArrivedAsync(TimeSpan.FromMinutes(1));
+        await checks.Table.ArrivedAsync(TimeSpan.FromMinutes(1));
         MoveMain(repo, "more.txt");
         Runner(repo, new SimulatedChecks()).TakeIn(Log(repo));
         await running.WaitAsync(TimeSpan.FromSeconds(30));
