@@ -481,7 +481,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 ReadingRepository.Forget(_repository);
             }
 
-            var runs =System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
             var changed = false;
             var files = PlanFiles.Stamp(path);
@@ -982,12 +982,15 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return changed;
         }
 
-        /// <summary>
-        /// What <see cref="TaskArchive.Identity"/> gives for a log whose first line is this event as salon writes it. A log
-        /// written otherwise gives another, and is read again once as though replaced.
-        /// </summary>
-        private static string LineIdentity(TaskEvent first) =>
-            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(SalonJson.SerializeEvent(first))));
+        private static string LineIdentity(string line) =>
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(line)));
+
+        private bool FirstEventIs(string id, string line)
+        {
+            reads.CountLogOpen();
+            var events = archive.Events(id).ReadFrom(0).Events;
+            return events.Count > 0 && SalonJson.SerializeEvent(events[0]) == line;
+        }
 
         /// <summary>Brings one task up to date. Whatever goes wrong is shown on that task and tried again next time.</summary>
         private bool Read(string id, Followed task, bool reconfigured)
@@ -1002,8 +1005,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var at = Stopwatch.GetTimestamp();
                 task.DrivenBy = archive.DrivenBy(id);
                 var drivenAt = Stopwatch.GetTimestamp();
-                // A task not seen before has no identity to compare with, so its log is opened once, to read its lines;
-                // its identity is taken from the first of them, which is how the next reading's is checked.
+                // A task not seen before has no identity to compare with, so its log is opened once, to read its lines.
+                // Its identity is set by the next reading, which checks it against the first event this one read.
                 var first = !task.Seen;
                 var identity = "";
                 if (!first)
@@ -1017,7 +1020,21 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var identifiedAt = Stopwatch.GetTimestamp();
                 _clock.DrivenBy += drivenAt - at;
                 _clock.Identity += identifiedAt - drivenAt;
-                if (task.Identity.Length > 0 && identity != task.Identity)
+                if (task.FirstLine is { } firstLine)
+                {
+                    // Taken from the first reading's events, not from the log's bytes, so that a log written otherwise than
+                    // salon writes it differs here: it is the same log still where its first event reads the same.
+                    task.Identity = identity;
+                    task.FirstLine = null;
+                    if (identity != LineIdentity(firstLine) && !FirstEventIs(id, firstLine))
+                    {
+                        replaced = true;
+                        task.Workflow = null;
+                        task.Events.Clear();
+                        task.Offset = 0;
+                    }
+                }
+                else if (task.Identity.Length > 0 && identity != task.Identity)
                 {
                     replaced = true;
                     task.Workflow = null;
@@ -1050,8 +1067,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.LogStamp = stamp;
                 if (first && task.Events.Count > 0)
                 {
-                    task.Identity = LineIdentity(task.Events[0]);
+                    task.FirstLine = SalonJson.SerializeEvent(task.Events[0]);
                 }
+
                 var keptAt = Stopwatch.GetTimestamp();
                 reads.CountKept();
                 var kept = archive.Kept(id);
@@ -1092,6 +1110,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public List<TaskEvent> Events { get; } = [];
         public long Offset;
         public string Identity = "";
+
+        /// <summary>The first event as the first reading had it, serialised, until the next reading sets <see cref="Identity"/>.</summary>
+        public string? FirstLine;
 
         /// <summary>Whether the task has been read before.</summary>
         public bool Seen;

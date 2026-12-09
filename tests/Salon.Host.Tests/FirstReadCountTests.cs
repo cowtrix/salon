@@ -45,6 +45,7 @@ public class FirstReadCountTests
         feed.Refresh();
 
         Assert.Single(feed.Plans);
+        // The plan's branch and the branch it lands into are each resolved once.
         Assert.Equal(
             (2, 1, 1),
             (SimulatedFeeds.Count(calls, nameof(IRepository.ResolveBranch)), SimulatedFeeds.Count(calls, nameof(IRepository.Head)), SimulatedFeeds.Count(calls, nameof(IRepository.BranchExists))));

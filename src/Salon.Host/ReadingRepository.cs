@@ -8,6 +8,7 @@ namespace Salon.Host;
 /// <see cref="Forget"/> is called, so that what a reading asks of it in several places costs one call. Every other call
 /// goes through.
 /// </summary>
+// Public because DispatchProxy cannot build a proxy over a type it cannot see.
 public class ReadingRepository : DispatchProxy
 {
     private static readonly HashSet<string> Remembered = [nameof(IRepository.ResolveBranch), nameof(IRepository.BranchExists), nameof(IRepository.Head)];
