@@ -477,12 +477,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             }
 
             var heads = System.IO.Path.Combine(git, "refs", "heads");
-            var marks = (Directory.Exists(heads) ? Directory.EnumerateFiles(heads, "*", SearchOption.AllDirectories) : [])
-                .Append(System.IO.Path.Combine(git, "packed-refs"))
-                .Select(file => new FileInfo(file))
-                .Select(f => f.Exists ? $"{f.FullName}:{f.Length}:{f.LastWriteTimeUtc.Ticks}" : "")
+            // Git replaces a ref file or packed-refs by renaming over it, which moves its folder's time.
+            var folders = (Directory.Exists(heads) ? Directory.EnumerateDirectories(heads, "*", SearchOption.AllDirectories) : [])
+                .Concat([git, heads])
+                .Select(folder => $"{folder}:{Directory.GetLastWriteTimeUtc(folder).Ticks}")
                 .Order(StringComparer.Ordinal);
-            return string.Join("|", marks);
+            return string.Join("|", folders);
         }
 
         private Salon.SourceControl.IRepository? _repository;
