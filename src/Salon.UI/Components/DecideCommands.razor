@@ -53,7 +53,7 @@ else
                 <SentMark />
             }
         }
-        <button type="button" disabled="@busy" data-tip="The note goes to the agent" @onclick="SendBackAsync">Send back</button>
+        <button type="button" disabled="@busy" @attributes='Tip.On("The note goes to the agent")' @onclick="SendBackAsync">Send back</button>
         @if (pressed?.Button == SendingBack)
         {
             <SentMark />
@@ -98,7 +98,7 @@ else
     [Parameter, EditorRequired]
     public IReadOnlyList<long> NotInPlan { get; set; } = [];
 
-    private RenderFragment Waits => @<span data-tip="@($"{(NotInPlan.Count == 1 ? "Question" : "Questions")} {string.Join(", ", NotInPlan)}")">Answers not in the plan</span>;
+    private RenderFragment Waits => @<span @attributes='Tip.On($"{(NotInPlan.Count == 1 ? "Question" : "Questions")} {string.Join(", ", NotInPlan)}")'>Answers not in the plan</span>;
 
     private string Key => $"decide {Repository} {TaskId}";
 

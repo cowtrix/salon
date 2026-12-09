@@ -153,7 +153,7 @@ public sealed class HostTests : IAsyncLifetime
         Assert.DoesNotContain("<b>bold</b>", change);
         Assert.DoesNotContain("summary.md", change);
 
-        Assert.Contains("stopped: gate", records);
+        Assert.Contains("<span class=\"first-line\">task: at-gate</span>", records);
         Assert.Contains("No outcome yet.", records);
 
         Assert.Contains("At <code>check</code>", escalated);

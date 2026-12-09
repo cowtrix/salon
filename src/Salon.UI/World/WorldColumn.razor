@@ -25,10 +25,10 @@
 
 <aside class="column" aria-label="What is selected">
     <div class="column-detail">
-    <button type="button" class="widen icon-button" data-tip="@(Wide ? "Narrow" : "Widen")" aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden"><Icon Name="@(Wide ? "chevrons-right" : "chevrons-left")" /></button>
+    <button type="button" class="widen icon-button" @attributes='Tip.On(Wide ? "Narrow" : "Widen")' aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden"><Icon Name="@(Wide ? "chevrons-right" : "chevrons-left")" /></button>
     @if (Session.Selected is not null)
     {
-        <button type="button" class="close icon-button" data-tip="Close" aria-label="Close" @onclick="Session.Clear"><Icon Name="x" /></button>
+        <button type="button" class="close icon-button" @attributes='Tip.On("Close")' aria-label="Close" @onclick="Session.Clear"><Icon Name="x" /></button>
     }
 
     @* What is selected is named by the heading below, so the crumbs hold only what is above it. *@
@@ -41,11 +41,11 @@
                     <li @key="above.Id">
                         @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
                         {
-                            <span data-tip="@Session.SpokenNameOf(above)">@Format.Cut(Crumb(above), 28)</span>
+                            <span @attributes="Tip.On(Session.SpokenNameOf(above))">@Format.Cut(Crumb(above), 28)</span>
                         }
                         else
                         {
-                            <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                            <button type="button" class="as-link" @attributes="Tip.On(Session.SpokenNameOf(above))" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
                         }
                     </li>
                 }
@@ -101,8 +101,7 @@
             <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
             @if (node.Kind == NodeKind.Desk)
             {
-                <button type="button" class="about" aria-label="About" aria-describedby="about-desk" data-tip="@AboutDesk"><Icon Name="info" /></button>
-                <span id="about-desk" hidden>@AboutDesk</span>
+                <button type="button" class="about" aria-label="About" @attributes="Tip.On(AboutDesk)"><Icon Name="info" /></button>
                 @if (!node.MayBeTalkedTo)
                 {
                     <span class="muted unavailable">Not available yet</span>
@@ -138,7 +137,7 @@
 
             @if (node.Address is { } address)
             {
-                <code class="address" data-tip="How to refer to this">@address</code>
+                <code class="address" @attributes='Tip.On("How to refer to this")'>@address</code>
             }
         </header>
 
@@ -149,7 +148,7 @@
                 <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {WorldSession.SpeakerName(speaker)}")</button>
                 @foreach (var item in open)
                 {
-                    <button type="button" class="waits" data-tip="Waiting on you" @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
+                    <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
                 }
             </div>
         }
@@ -394,7 +393,7 @@
             <ul class="waiting-list step-parts">
                 @foreach (var part in node.Parts)
                 {
-                    <li @key="part.Letter" data-tip="@(part.By is { } by ? $"Ticked by {by}" : null)">
+                    <li @key="part.Letter" @attributes='Tip.On(part.By is { } by ? $"Ticked by {by}" : null)'>
                         <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
                         <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
                     </li>

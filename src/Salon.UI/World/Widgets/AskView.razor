@@ -11,7 +11,7 @@
             <StatusBadge Kind="@(open ? "awaiting" : ask.State == AskState.Answered ? "passed" : "waiting")" Text="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")" />
             @if (open && CanAnswer && CanWithdraw)
             {
-                <button type="button" class="withdraw" data-tip="Not to be answered" disabled="@sent" @onclick="WithdrawAsync">Withdraw</button>
+                <button type="button" class="withdraw" @attributes='Tip.On("Not to be answered")' disabled="@sent" @onclick="WithdrawAsync">Withdraw</button>
             }
             @if (sent)
             {

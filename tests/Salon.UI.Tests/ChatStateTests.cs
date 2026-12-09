@@ -438,9 +438,8 @@ public class DisclosureTests : PlaneContext
         Assert.Equal(tip, about.GetAttribute("data-tip"));
         Assert.Equal("About", about.GetAttribute("aria-label"));
         Assert.EndsWith("#info", about.QuerySelector("svg.icon use")!.GetAttribute("href"));
-        var described = column.QuerySelectorAll("#" + about.GetAttribute("aria-describedby")).Single();
-        Assert.Equal(tip, described.TextContent);
-        Assert.True(described.HasAttribute("hidden"));
+        Assert.False(about.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(column.QuerySelectorAll("[hidden]"), e => e.TextContent == tip);
         Assert.Empty(column.QuerySelectorAll("details.about, p.about, span.about"));
         Assert.DoesNotContain("A Desk is a repository", column.InnerHtml);
         Assert.Null(column.QuerySelector(".column-head .unavailable"));

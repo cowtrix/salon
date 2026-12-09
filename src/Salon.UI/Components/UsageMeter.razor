@@ -1,6 +1,6 @@
 @* How much of a limit is used, its figures a tip: amber from three quarters, red once used up, and never past full.
    With no limit above nought it is empty and neither. *@
-<div class="meter @Level" role="img" tabindex="0" aria-label="@Tip" data-tip="@Tip">
+<div class="meter @Level" role="img" tabindex="0" aria-label="@Tip?.Spoken" @attributes="Tip.On(Tip)">
     <span style="width: @Format.Percent(Used, Limit)"></span>
 </div>
 
@@ -12,7 +12,7 @@
     public long Limit { get; set; }
 
     [Parameter, EditorRequired]
-    public string Tip { get; set; } = "";
+    public Tip? Tip { get; set; }
 
     private string? Level =>
         Limit <= 0 ? null

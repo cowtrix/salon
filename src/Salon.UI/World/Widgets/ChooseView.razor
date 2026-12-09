@@ -9,10 +9,10 @@
     <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="Choice from @choose.From: @choose.Fork">
         <header>
             <span class="tool">Choice</span>
-            <span data-tip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")"><StatusBadge Kind="@(open ? "awaiting" : choose.State == ChooseState.Withdrawn ? "waiting" : "passed")" Text="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })" /></span>
+            <span @attributes='Tip.On(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")'><StatusBadge Kind="@(open ? "awaiting" : choose.State == ChooseState.Withdrawn ? "waiting" : "passed")" Text="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })" /></span>
             @if (open && CanAnswer && CanWithdraw)
             {
-                <button type="button" class="withdraw" data-tip="Not to be answered" disabled="@sent" @onclick="() => AnswerAsync(Widgets.Withdraw, null)">Withdraw</button>
+                <button type="button" class="withdraw" @attributes='Tip.On("Not to be answered")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Withdraw, null)">Withdraw</button>
             }
             @if (sent)
             {

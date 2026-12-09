@@ -79,12 +79,12 @@
                 @if (plan.Budget is { } budget)
                 {
                     <dt>Budget</dt>
-                    <dd data-tip="@WeightedTip" aria-describedby="tip-weighted-approval">@Number(budget)</dd>
+                    <dd tabindex="0" @attributes="Tip.On(WeightedTip)">@Number(budget)</dd>
                 }
                 @if (plan.WorkedOut is { } worked)
                 {
                     <dt>Worked out</dt>
-                    <dd data-tip="@WeightedTip" aria-describedby="tip-weighted-approval">@(worked.Total is { } total ? Number(total) : "None")</dd>
+                    <dd tabindex="0" @attributes="Tip.On(WeightedTip)">@(worked.Total is { } total ? Number(total) : "None")</dd>
                 }
                 @if (plan.SideBySide.Count > 0)
                 {
@@ -110,11 +110,10 @@
                 </details>
             }
             <div class="commands">
-                <input type="number" min="1" step="1000" aria-label="Budget in tokens" placeholder="Other budget" data-tip="@WeightedTip" aria-describedby="tip-weighted-approval" @bind="_budget" @bind:event="oninput" />
+                <input type="number" min="1" step="1000" aria-label="Budget in tokens" placeholder="Other budget" @attributes="Tip.On(WeightedTip)" @bind="_budget" @bind:event="oninput" />
                 <button type="button" disabled="@(busy || plan.Refusals.Count > 0 || _budget is <= 0 || (_budget ?? plan.Budget ?? plan.WorkedOut?.Total) is null)"
                         @onclick='() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, _budget), "approve")'>Approve</button>
                 @Beside("approve")
-                <span id="tip-weighted-approval" hidden>@WeightedTip</span>
             </div>
         </section>
     }
@@ -159,7 +158,7 @@
                 <ul class="plan-carried" aria-label="Carried checks">
                     @foreach (var check in carried.Checks)
                     {
-                        <li data-tip="@check.Changed @(check.Changed == 1 ? "path" : "paths") changed since"><code>@check.Check</code> passed at @check.From[..Math.Min(12, check.From.Length)]</li>
+                        <li @attributes='Tip.On($"{check.Changed} {(check.Changed == 1 ? "path" : "paths")} changed since")'><code>@check.Check</code> passed at @check.From[..Math.Min(12, check.From.Length)]</li>
                     }
                 </ul>
             }
@@ -170,9 +169,8 @@
                 @if (landing.Waits)
                 {
                     <div class="commands">
-                        <button type="button" disabled="@busy" data-tip="@ApproveTip" aria-describedby="tip-approve-landing" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve again</button>
+                        <button type="button" disabled="@busy" @attributes="Tip.On(ApproveTip)" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve again</button>
                         @Beside("land")
-                        <span id="tip-approve-landing" hidden>@ApproveTip</span>
                     </div>
                 }
             }
@@ -189,15 +187,12 @@
             {
                 <div class="commands">
                     <input type="text" aria-label="Note or reason" placeholder="Note or reason" @bind="_note" />
-                    <button type="button" disabled="@busy" data-tip="@ApproveTip" aria-describedby="tip-approve-landing" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve</button>
+                    <button type="button" disabled="@busy" @attributes="Tip.On(ApproveTip)" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve</button>
                     @Beside("land")
-                    <button type="button" disabled="@busy" data-tip="@SendBackTip" aria-describedby="tip-send-back" @onclick="() => SendBackAsync(repository, address, landing.Gate)">Send back</button>
+                    <button type="button" disabled="@busy" @attributes="Tip.On(SendBackTip)" @onclick="() => SendBackAsync(repository, address, landing.Gate)">Send back</button>
                     @Beside("send back")
-                    <button type="button" class="danger" disabled="@busy" data-tip="@DiscardTip" aria-describedby="tip-discard" @onclick="AskToDiscard">Discard…</button>
+                    <button type="button" class="danger" disabled="@busy" @attributes="Tip.On(DiscardTip)" @onclick="AskToDiscard">Discard…</button>
                     @Beside("discard")
-                    <span id="tip-approve-landing" hidden>@ApproveTip</span>
-                    <span id="tip-send-back" hidden>@SendBackTip</span>
-                    <span id="tip-discard" hidden>@DiscardTip</span>
                 </div>
             }
         </section>
@@ -225,7 +220,7 @@
             <ul>
                 @foreach (var passed in plan.PassedUnchanged)
                 {
-                    <li data-tip="@(passed.Tests.Length > 0 ? passed.Tests : null)"><code>@passed.Check</code> failed, then passed unchanged, at @passed.Commit[..Math.Min(12, passed.Commit.Length)]</li>
+                    <li @attributes="Tip.On(passed.Tests)"><code>@passed.Check</code> failed, then passed unchanged, at @passed.Commit[..Math.Min(12, passed.Commit.Length)]</li>
                 }
             </ul>
         </section>
@@ -251,8 +246,7 @@
     @if (whole && runs)
     {
         <div class="commands plan-budget" role="group" aria-label="Budget">
-            <b data-tip="@WeightedTip" aria-describedby="tip-weighted-budget">Budget</b>
-            <span id="tip-weighted-budget" hidden>@WeightedTip</span>
+            <b tabindex="0" @attributes="Tip.On(WeightedTip)">Budget</b>
             @if (plan.Spent is { } spent)
             {
                 <UsageMeter Used="spent.Used" Limit="spent.Budget" Tip="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" />
@@ -261,16 +255,14 @@
                     @foreach (var percent in Raises)
                     {
                         var more = ShareOf(spent.Budget, percent);
-                        var tip = $"Adds {Number(more)} tokens";
-                        <button type="button" disabled="@busy" data-tip="@tip" aria-describedby="tip-add-@percent" @onclick="() => AddAsync(repository, address, more)">+@(percent)%</button>
-                        <span id="tip-add-@percent" hidden>@tip</span>
+                        <button type="button" disabled="@busy" @attributes='Tip.On($"Adds {Number(more)} tokens")' @onclick="() => AddAsync(repository, address, more)">+@(percent)%</button>
                     }
                 }
             }
             <button type="button" disabled="@busy" aria-expanded="@(_other ? "true" : "false")" @onclick="() => _other = !_other">Other…</button>
             @if (_other)
             {
-                <input type="number" min="1" step="1000" disabled="@busy" aria-label="Tokens to add to the budget" placeholder="Tokens" data-tip="@WeightedTip" aria-describedby="tip-weighted-budget" @bind="_tokens" />
+                <input type="number" min="1" step="1000" disabled="@busy" aria-label="Tokens to add to the budget" placeholder="Tokens" @attributes="Tip.On(WeightedTip)" @bind="_tokens" />
                 <button type="button" disabled="@busy" @onclick="() => AddAsync(repository, address, _tokens ?? 0)">Add</button>
             }
             @Beside("budget")
@@ -291,9 +283,8 @@
         else
         {
             <div class="commands plan-decline">
-                <button type="button" class="danger" disabled="@busy" data-tip="@endTip" aria-describedby="tip-end-plan" @onclick="AskToDecline">End plan…</button>
+                <button type="button" class="danger" disabled="@busy" @attributes="Tip.On(endTip)" @onclick="AskToDecline">End plan…</button>
                 @Beside("end")
-                <span id="tip-end-plan" hidden>@endTip</span>
             </div>
         }
     }

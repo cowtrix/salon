@@ -340,7 +340,9 @@ public class PlanColumnTests : PlaneContext
             "Throws away this stretch's work and holds the plan.",
         ];
         Assert.Equal(tips, buttons.Select(b => b.GetAttribute("data-tip")));
-        Assert.Equal(tips, buttons.Select(b => cut.Find($"#{b.GetAttribute("aria-describedby")}").TextContent));
+        Assert.All(buttons, b => Assert.Equal("BUTTON", b.TagName));
+        Assert.All(buttons, b => Assert.False(b.HasAttribute("aria-describedby")));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => tips.Contains(e.TextContent));
         Assert.Empty(cut.FindAll(".plan-landing details"));
     }
 
@@ -573,7 +575,9 @@ public class PlanColumnTests : PlaneContext
 
         var shown = cut.Find(unapproved ? ".plan-asks dd[data-tip]" : ".plan-budget b");
         Assert.Equal("Weighted tokens", shown.GetAttribute("data-tip"));
-        Assert.Equal("Weighted tokens", cut.Find($"#{shown.GetAttribute("aria-describedby")}").TextContent);
+        Assert.Equal("0", shown.GetAttribute("tabindex"));
+        Assert.False(shown.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => e.TextContent == "Weighted tokens");
     }
 
     [Fact]
@@ -616,7 +620,9 @@ public class PlanColumnTests : PlaneContext
 
         var button = cut.FindAll(".plan-budget button").Single(b => b.TextContent == label);
         Assert.Equal(tip, button.GetAttribute("data-tip"));
-        Assert.Equal(tip, cut.Find($"#{button.GetAttribute("aria-describedby")}").TextContent);
+        Assert.Equal("BUTTON", button.TagName);
+        Assert.False(button.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => e.TextContent == tip);
         button.Click();
 
         Answers(cut, $"Answered: budget TST-PL-1 {tokens}");
@@ -702,7 +708,9 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running());
         var end = cut.Find(".plan-decline button");
         Assert.Equal("Ends the plan and every task of it still running.", end.GetAttribute("data-tip"));
-        Assert.Equal(end.GetAttribute("data-tip"), cut.Find($"#{end.GetAttribute("aria-describedby")}").TextContent);
+        Assert.Equal("BUTTON", end.TagName);
+        Assert.False(end.HasAttribute("aria-describedby"));
+        Assert.DoesNotContain(cut.FindAll("[hidden]"), e => e.TextContent == end.GetAttribute("data-tip"));
 
         Press(cut, ".plan-decline", "End plan…");
         Assert.Equal("alertdialog", cut.Find(".plan-decline").GetAttribute("role"));

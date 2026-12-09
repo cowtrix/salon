@@ -65,7 +65,7 @@
                                     @Rest(claim)
                                     @if (claim.Command is { Length: > 0 } command)
                                     {
-                                        <div class="machine-command" data-tip="@command">@command</div>
+                                        <div class="machine-command" @attributes="Tip.On(command)">@command</div>
                                     }
                                 </li>
                             }
@@ -81,7 +81,7 @@
                                 <li class="machine-entry">
                                     <div class="machine-line">
                                         @TaskLink(waiter)
-                                        <span class="machine-place" data-tip="Place in line">@Ordinal(place)</span>
+                                        <span class="machine-place" @attributes='Tip.On("Place in line")'>@Ordinal(place)</span>
                                     </div>
                                     @Rest(waiter)
                                 </li>
@@ -172,11 +172,11 @@
         @<text>
             @if (entry.Name is { Length: > 0 } name)
             {
-                <div class="machine-name" data-tip="@name">@name</div>
+                <div class="machine-name" @attributes="Tip.On(name)">@name</div>
             }
             <div class="machine-line">
-                <span class="machine-step" data-tip="@entry.Step">@entry.Step</span>
-                <span class="machine-size" data-tip="@(entry.HoldsMb is null ? null : "Held now, of the claim")">@Size(entry)</span>
+                <span class="machine-step" @attributes="Tip.On(entry.Step)">@entry.Step</span>
+                <span class="machine-size" @attributes='Tip.On(entry.HoldsMb is null ? null : "Held now, of the claim")'>@Size(entry)</span>
             </div>
         </text>;
 }

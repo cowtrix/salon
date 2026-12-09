@@ -25,8 +25,8 @@
             {
                 <div><dt>Rewrites</dt><dd>@rewrites</dd></div>
             }
-            <div><dt>Budget</dt><dd data-tip="Weighted tokens">@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
-            <div><dt>Run location</dt><dd data-tip="@WhereNote(proposal.Where)">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
+            <div><dt>Budget</dt><dd @attributes='Tip.On("Weighted tokens")'>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
+            <div><dt>Run location</dt><dd @attributes="Tip.On(WhereNote(proposal.Where))">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>
         @if (proposal.Assembled is { } workflow)
         {
@@ -43,12 +43,12 @@
 
                         @if (step.Model.Length > 0)
                         {
-                            <span class="tag" data-tip="Model level">@step.Model</span>
+                            <span class="tag" @attributes='Tip.On("Model level")'>@step.Model</span>
                         }
 
                         @if (step.Territories is { } territories)
                         {
-                            <span class="tag" data-tip="@string.Join(", ", step.WriteScope)">@string.Join(", ", territories)</span>
+                            <span class="tag" @attributes='Tip.On(string.Join(", ", step.WriteScope))'>@string.Join(", ", territories)</span>
                         }
                         else
                         {
@@ -65,7 +65,7 @@
 
                         @foreach (var right in step.Rights ?? [])
                         {
-                            <span class="tag right" data-tip="@RightNote(right)">@RightText(right)</span>
+                            <span class="tag right" @attributes="Tip.On(RightNote(right))">@RightText(right)</span>
                         }
 
                         @if (authors > 1 && step.Verifies.Count > 0)
@@ -75,12 +75,12 @@
 
                         @if (step.Inputs.Count > 0)
                         {
-                            <span class="muted" data-tip="Given what these steps said">from @string.Join(", ", step.Inputs)</span>
+                            <span class="muted" @attributes='Tip.On("Given what these steps said")'>from @string.Join(", ", step.Inputs)</span>
                         }
 
                         @if (step.GoesToDesk)
                         {
-                            <span class="tag" data-tip="The Desk reviews here; you decide">Desk</span>
+                            <span class="tag" @attributes='Tip.On("The Desk reviews here; you decide")'>Desk</span>
                         }
                     </li>
                 }
@@ -90,7 +90,7 @@
                 <ul class="assembled loops" aria-label="Loops">
                     @foreach (var loop in workflow.Loops)
                     {
-                        <li class="muted" data-tip="@($"When {loop.From} fails, back to {loop.BackTo}, at most {loop.Limit} times")">@loop.From → @loop.BackTo ×@(loop.Limit)</li>
+                        <li class="muted" @attributes='Tip.On($"When {loop.From} fails, back to {loop.BackTo}, at most {loop.Limit} times")'>@loop.From → @loop.BackTo ×@(loop.Limit)</li>
                     }
                 </ul>
             }
@@ -105,7 +105,7 @@
                         <span class="step-id">@step.Id</span>
                         @foreach (var right in step.Rights!)
                         {
-                            <span class="tag right" data-tip="@RightNote(right)">@RightText(right)</span>
+                            <span class="tag right" @attributes="Tip.On(RightNote(right))">@RightText(right)</span>
                         }
                     </li>
                 }
@@ -129,10 +129,10 @@
         {
             <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
                 <label>Description
-                    <textarea rows="8" aria-label="Task description" data-tip="The agent's brief" @bind="_description" @bind:event="oninput" disabled="@sent"></textarea>
+                    <textarea rows="8" aria-label="Task description" @attributes="@(Tip.On("The agent's brief"))" @bind="_description" @bind:event="oninput" disabled="@sent"></textarea>
                 </label>
-                <button type="submit" class="primary" data-tip="Start the task" disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
-                <button type="button" data-tip="Start nothing" disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
+                <button type="submit" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
+                <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
                 @if (sent)
                 {
                     <SentMark />

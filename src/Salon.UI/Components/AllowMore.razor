@@ -7,7 +7,7 @@
 }
 <span class="commands allow-more">
     <input type="number" min="1" step="100000" aria-label="@($"Tokens to allow {Repository} beyond its limit")" placeholder="Tokens" disabled="@busy" @bind="_tokens" />
-    <button type="button" disabled="@(busy || _tokens is not > 0)" data-tip="For this period only" @onclick="AllowAsync">Allow more</button>
+    <button type="button" disabled="@(busy || _tokens is not > 0)" @attributes='Tip.On("For this period only")' @onclick="AllowAsync">Allow more</button>
     @if (busy)
     {
         <SentMark />

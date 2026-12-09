@@ -30,7 +30,7 @@
 @* The panel is opened and closed by the script; the server only knows whether it is pinned. The box is in the panel; the header holds a stand-in that opens it. *@
 <div class="bar-wrap @(_pinned ? "pinned" : "")" @ref="_wrap">
 <button type="button" class="bar-fake" data-bar-open aria-controls="bar-panel">
-    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" data-tip="@(line.IsCommand || listener is not null ? "Where what you type goes" : "Select an agent or a Desk")">
+    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" @attributes='Tip.On(line.IsCommand || listener is not null ? "Where what you type goes" : "Select an agent or a Desk")'>
         @if (line.IsCommand)
         {
             <text>Command</text>
@@ -61,9 +61,9 @@
     <form class="bar" role="search" @onsubmit="SubmitAsync">
         <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(name ?? "no one"), or a command beginning with a stroke"
                   placeholder="@placeholder" autocomplete="off" spellcheck="false"
-                  data-tip="Enter sends. Shift+Enter makes a new line." @ref="_box"
+                  @attributes='Tip.On("Enter sends. Shift+Enter makes a new line.")' @ref="_box"
                   @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
-        <button type="submit" class="bar-send icon-button" aria-label="Send" data-tip="Send" disabled="@answering"><Icon Name="corner-down-left" /></button>
+        <button type="submit" class="bar-send icon-button" aria-label="Send" @attributes='Tip.On("Send")' disabled="@answering"><Icon Name="corner-down-left" /></button>
     </form>
     <header class="bar-panel-head">
         <nav class="bar-target" aria-label="Who this is with">
@@ -80,11 +80,11 @@
                         <li @key="above.Id">
                             @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
                             {
-                                <span data-tip="@Session.SpokenNameOf(above)">@crumb</span>
+                                <span @attributes="Tip.On(Session.SpokenNameOf(above))">@crumb</span>
                             }
                             else
                             {
-                                <button type="button" class="as-link" data-tip="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@crumb</button>
+                                <button type="button" class="as-link" @attributes="Tip.On(Session.SpokenNameOf(above))" @onclick="() => Session.Select(above.Id)">@crumb</button>
                             }
                         </li>
                     }
@@ -95,11 +95,11 @@
         <div class="bar-chips" role="group" aria-label="Commands that apply">
             @foreach (var command in Bar.Offered(task, Session.Selected is not null))
             {
-                <button type="button" @key="command.Name" data-tip="@command.About" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
+                <button type="button" @key="command.Name" @attributes="Tip.On(command.About)" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
             }
         </div>
-        <button type="button" class="pin icon-button" aria-pressed="@(_pinned ? "true" : "false")" aria-label="Pin" data-tip="Keep this open" @onclick="() => _pinned = !_pinned"><Icon Name="pin" /></button>
-        <button type="button" class="shut icon-button" data-bar-close aria-label="Close" data-tip="Close" @onclick="() => _pinned = false"><Icon Name="x" /></button>
+        <button type="button" class="pin icon-button" aria-pressed="@(_pinned ? "true" : "false")" aria-label="Pin" @attributes='Tip.On("Keep this open")' @onclick="() => _pinned = !_pinned"><Icon Name="pin" /></button>
+        <button type="button" class="shut icon-button" data-bar-close aria-label="Close" @attributes='Tip.On("Close")' @onclick="() => _pinned = false"><Icon Name="x" /></button>
     </header>
 
     @if (offered.Count > 0)

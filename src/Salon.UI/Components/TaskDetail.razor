@@ -47,7 +47,7 @@
     <div><dt>Events</dt><dd>@task.EventCount <span class="muted">(last @Format.Day(task.LastEventAt))</span></dd></div>
     <div>
         <dt>Tokens</dt>
-        <dd data-tip="Weighted tokens">
+        <dd @attributes='Tip.On("Weighted tokens")'>
             @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
             @if (task.Budget > 0)
             {
@@ -112,7 +112,7 @@ else if (task.GivenUp)
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note" data-tip="Weighted tokens">@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
+            <p class="muted note" @attributes='Tip.On("Weighted tokens")'>@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
         }
         else if (task.ProviderStop is not null)
         {
@@ -149,15 +149,15 @@ else if (task.BudgetStop is { } stop)
     <div class="banner escalated">
         @if (stop.Until is { } until)
         {
-            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
         }
         else if (stop.Plan is { } plan)
         {
-            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
         }
         else
         {
-            <b data-tip="Weighted tokens">@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
         }
         @if (!task.Finished)
         {
@@ -181,7 +181,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     else
     {
         <div class="banner failed" role="alert">
-            <b data-tip="No driving process">Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
+            <b @attributes='Tip.On("No driving process")'>Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
             @task.LastWords
             <InterveneCommands @key="@($"stalled {task.TaskId}")" Task="task" Folder="@folder" />
         </div>

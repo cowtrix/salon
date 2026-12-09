@@ -196,7 +196,7 @@ else
 
         <section class="panel usage-passed" aria-labelledby="usage-passed">
             <header class="panel-head">
-                <h2 id="usage-passed" data-tip="Failed a check, then passed unchanged">Passed on rerun</h2>
+                <h2 id="usage-passed" @attributes='Tip.On("Failed a check, then passed unchanged")'>Passed on rerun</h2>
             </header>
             @if (passes is null)
             {
@@ -217,7 +217,7 @@ else
                                 <td>@test.Check</td>
                                 <td>@test.Repository</td>
                                 <td class="num">@test.Count</td>
-                                <td data-tip="@($"At {Format.Commit(test.Commit)}")">@TimeZoneInfo.ConvertTime(test.Last, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td>
+                                <td @attributes='Tip.On($"At {Format.Commit(test.Commit)}")'>@TimeZoneInfo.ConvertTime(test.Last, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td>
                             </tr>
                         }
                     </tbody>

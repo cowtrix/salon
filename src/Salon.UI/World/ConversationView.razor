@@ -27,7 +27,7 @@
         @if (mayWrite && Writes)
         {
             <form class="say" @onsubmit="SendAsync">
-                <textarea rows="2" data-enter-sends aria-label="Message to @name" placeholder="Message @name" data-tip="Enter sends. Shift+Enter makes a new line." @bind="_text" @bind:event="oninput" disabled="@waits"></textarea>
+                <textarea rows="2" data-enter-sends aria-label="Message to @name" placeholder="Message @name" @attributes='Tip.On("Enter sends. Shift+Enter makes a new line.")' @bind="_text" @bind:event="oninput" disabled="@waits"></textarea>
                 <button type="submit" class="primary" disabled="@(waits || string.IsNullOrWhiteSpace(_text))">Send</button>
                 @if (waits && unlisted is null)
                 {
@@ -50,7 +50,7 @@
             }
             else if (conversation is { Unanswered: true })
             {
-                <p class="unanswered" role="status" data-tip="Send a message to retry">Not answered yet.</p>
+                <p class="unanswered" role="status" @attributes='Tip.On("Send a message to retry")'>Not answered yet.</p>
             }
 
             @if (said is { Count: > 0 } || unlisted is not null)

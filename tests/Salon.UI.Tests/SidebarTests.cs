@@ -337,7 +337,6 @@ public class LayoutTests : BunitContext
     {
         Services.AddSingleton<ITaskFeed>(_feed);
         Services.AddSingleton(new WorldSession());
-        Services.AddSingleton(new TooltipService());
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
