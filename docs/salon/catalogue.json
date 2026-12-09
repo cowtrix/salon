@@ -1,6 +1,7 @@
 {
   "prefix": "SAL",
   "next": {
+    "CN": 14,
     "PL": 22,
     "TK": 243
   }

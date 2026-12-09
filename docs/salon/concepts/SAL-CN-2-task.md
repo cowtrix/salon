@@ -1,0 +1,28 @@
+# SAL-CN-2 Task
+
+Kind `CN`: a project term with an agreed meaning.
+
+## Definition
+
+A **task** is one request made to salon: a workflow run on a branch of its own, in one
+repository. Its address is of the kind `TK`.
+
+## Rules
+
+A task is named by its id or by its address (`SAL-TK-7`, with no leading zeroes), which
+the repository's catalogue gives it when it starts. `docs/salon/catalogue.json` holds the
+next number of each kind of address; only salon writes it, and it is committed like a
+summary.
+
+An approved task's branch is merged into the branch the repository is on, as the task's last
+act: a fast-forward or a merge commit. A merge that would conflict, or would overwrite
+changes in the working tree, or into a checkout with a merge, rebase, pick or revert of its own under way,
+is not begun; the task then shows "Not merged" with the reason
+and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
+and `salon merge` is told.
+
+A task's branch is named from its address: `sal/tk-5` for SAL-TK-5. It is kept after the
+merge. Work that must not come back is tagged where the task ended: `salon/rejected/<branch>`
+when the work was rejected at a gate, `salon/declined/<branch>` when the task was declined
+with `salon abandon` or on the page. Declining is not archiving: archiving only hides a task
+on this machine, and asks to decline first when the task still waits.

@@ -1,0 +1,38 @@
+# Commands
+
+What salon's command does, by what it acts on. What each term means is in `docs/salon/concepts/`.
+
+## Tasks
+
+```
+salon decide <task-id> approve|reject [--reason <text>]       at a gate
+salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
+salon decide <task-id> revise --reason <text>                 a task merged into its plan's branch: gives the plan's owner the note
+salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
+salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
+salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
+salon abandon <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
+salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
+salon merge <task-id>                                         an approved task whose branch was not merged
+salon answer <task-id> <question> <text>                      a planning task's question, by its number: answers it, or follows it up
+salon answer <task-id> <question> --option <letter> [<text>]  takes an option of choices not yet answered
+salon answer <task-id> <question> --withdraw                  withdraws an open question
+salon allow <tokens>                                          lets this repository spend more than its limit, this period only
+```
+
+## Plans
+
+```
+salon plan check                                              reads every plan with an address and says what its steps are refused for
+salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it
+salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same
+salon plan show <address>                                     where an approved plan stands, and the landing that waits
+salon plan budget <address> <tokens>                          adds to an approved plan's budget
+salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
+salon plan decide <address> revise --reason <text>            at a plan's gate: sends the landing back with a note, the work kept
+salon plan decide <address> reject [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
+salon plan change <address> approve <number>                  approves the change to a plan that waits, by its number
+salon plan change <address> reject <number> [--reason <text>] rejects it, and the plan stays as approved
+salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
+salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
+```

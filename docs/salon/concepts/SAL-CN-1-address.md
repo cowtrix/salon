@@ -56,7 +56,7 @@ Files and symbols keep their paths and names, which are already single.
 - A task is named by its address or by its dated id. It is given an address when it starts
   and keeps its dated id as the name of its folder and branch.
 - A task from before the Catalogue has no address, and its id serves.
-- A repository and a board have no address. A link has none and is named by its ends.
+- A repository has no address. A link has none and is named by its ends.
 - A Desk's address has the kind `DK` (`plans/done/canvas_plan.md`).
 
 ## Terminology
@@ -64,10 +64,19 @@ Files and symbols keep their paths and names, which are already single.
 "Address" is the concept and "shortcode" is its written form. Do not call it a tag, a handle
 or an id: a task's dated id is a different name, kept beside its address.
 
-## Its own address
+## Addresses of concepts
 
-This ticket's number, 1, was given by the person looking after the task that wrote it. The
-allocator was not asked: nothing in salon's command line or tools asks it for a `CN`
-address (`Driver.cs` is its only caller, for tasks), and `docs/salon/catalogue.json` is
-written only by salon. The catalogue therefore does not know `SAL-CN-1` is taken, and until
-it is told, it could give that number again.
+Salon is to give every address, of every kind, as it gives tasks' and plans'. It does not
+yet for concepts: nothing in salon asks the allocator for a `CN` address. It gives only
+tasks' (`TK`, in `Driver.cs` and `DeskRoom.cs`) and plans' (`PL`, in `Driver.cs` and
+`PlanAddressing.cs`). SAL-CN-1 to SAL-CN-13 were numbered by hand, and on 2026-12-08
+`"CN": 14` was written into `docs/salon/catalogue.json` with them, so the allocator knows they are
+taken and would not give them again.
+
+Until salon gives them, a new concept takes the number `catalogue.json` gives for `CN`, and
+raises it by one in the same commit. Only a person, or a session working with one by hand,
+can do that, as salon's agents never write `catalogue.json`. A task may change a concept
+that has an address; one that finds a new concept is wanted says so in its last message.
+
+A concept's file is `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`. The
+term is for a person reading the folder; the address is what is cited.

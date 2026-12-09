@@ -33,7 +33,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | Step | Verdict | Evidence |
 |---|---|---|
 | A1 | Wanted | Code built: `CommandReport.cs`, `DotnetTestReader.cs`, `DotnetBuildReader.cs`. The plan's "Differs": not tested on the recorded outputs of SAL-TK-4 and SAL-TK-5. |
-| D1 | Wanted | In part: `salon.json` gives `reads` for `build`, `test` and `process`; `design.md` names the readers (about line 690). `CLAUDE.md` does not describe reports, readers or `reads`; it only lists the scene `failing-checks`. What is left is `CLAUDE.md`, which no workflow writes. |
+| D1 | Wanted | In part: `salon.json` gives `reads` for `build`, `test` and `process`; `design.md` names the readers (about line 690). No concept or part of the manual describes reports, readers or `reads`; `manual/page.md` only lists the scene `failing-checks`. What is left is the manual, which a plan whose territory names it may write. |
 | E1 | Person's | Marked human. |
 
 ## desk_and_dogfooding_plan.md
@@ -82,7 +82,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | G2 | Overtaken | SAL-PL-2b, SAL-PL-2c; approving a plan is SAL-PL-5p8. |
 | G3 | Overtaken | SAL-PL-2e. |
 | G4 | Wanted | In part: scene `plans` (`Salon.Mock/Scenes.cs:487`) has steps done, running and waiting. It has no landing waiting (gates e and h are `Waiting`, none `AtGate`) and no escalation. |
-| G5 | Wanted | `CLAUDE.md` describes plans at length. Unsure of `design.md`, which was not read through. |
+| G5 | Wanted | SAL-CN-7 to SAL-CN-13 describe plans at length. Unsure of `design.md`, which was not read through. |
 | G6 | Person's | Marked human, spends. |
 
 ## plane_plans_plan.md
@@ -94,7 +94,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 ## plane_stable_layout_plan.md
 
 `done/plane_scenes_plan.md` replaced the layout these steps change: `PlaneLayout.Of(world,
-scope)` draws one scene at a time and nothing over anything else (`CLAUDE.md`, "The page").
+scope)` draws one scene at a time and nothing over anything else (`docs/salon/manual/page.md`).
 It has no address, so these are "Not meant" rather than "Overtaken".
 
 | Step | Verdict | Evidence |
@@ -151,7 +151,7 @@ again as a new attempt. No session or worktree is kept while a question waits.
 | C1 | Overtaken | SAL-PL-5p6. |
 | C2 | Overtaken | SAL-PL-5p6, SAL-PL-5p7. |
 | C3 | Not meant | `resource_queue_plan.md` has since had its points settled and section F built. SAL-PL-7f is the open trial of a planner. |
-| D1 | Not meant | The server starts an approved plan's steps (`CLAUDE.md`), so the Desk proposes none of them. |
+| D1 | Not meant | The server starts an approved plan's steps (SAL-CN-8 Plan step), so the Desk proposes none of them. |
 | D2 | Not meant | As D1; a step is ticked by salon. |
 | E1 | Wanted | Unsure: `design.md` names `Texts/plan.md` (about line 415); sections 3, 14 and 16 were not read through. |
 
@@ -162,7 +162,7 @@ again as a new attempt. No session or worktree is kept while a question waits.
 | D5 | Person's | Marked human. |
 | F8 | Person's | Marked human, spends. |
 | S2 | Wanted | Stretch. No named exclusive resource; claims are memory and processors. |
-| S3 | Wanted | Stretch. The queue admits the first waiter first (`CLAUDE.md`). |
+| S3 | Wanted | Stretch. The queue admits the first waiter first (SAL-CN-6 Claim). |
 | S4 | Overtaken | SAL-PL-5r1, SAL-PL-5r2: `running` in `salon.json`. |
 
 ## rights_plan.md
@@ -174,10 +174,10 @@ again as a new attempt. No session or worktree is kept while a question waits.
 | R4 | Built | `Events.cs`, `Driver.cs`, `SummaryWriter.cs`; `RightsGrantDriverTests`, `RightsGrantSummaryTests`. |
 | R5 | Built | `Desk.cs`; `World/Widgets/ProposalView.razor` shows rights for assembled steps and for a named workflow's (lines 98 to 112). |
 | R6 | Built | `WebFetcher.cs`, `fetch` in `Rights.cs` and `StepTools.cs`. `WebFetcherTests` and `FetchToolTests` name each refusal and cap the step lists. |
-| R8 | Wanted | Blocked until the user chooses a search provider. No `search` tool; `CLAUDE.md` says "planned, not built". |
+| R8 | Wanted | Blocked until the user chooses a search provider. No `search` tool; `docs/salon/manual/server.md` says "planned, not built". |
 | R9 | Person's | Marked human. `salon.json` has no `rights`. |
 | R10 | Person's | Marked human, spends. Waits on R9. |
-| R12 | Built | `CLAUDE.md`, "The server", "Rights". |
+| R12 | Built | `docs/salon/manual/server.md`, "Rights". |
 
 ## standing_texts_plan.md
 
@@ -228,7 +228,7 @@ from a full comparison; a planner is to check it.
 | Group | Steps | What it is for | Touches |
 |---|---|---|---|
 | 1. What reviews and retries are told | desk R1, R2, R3, R10; standing 9, 10, 13 | An author and a reviewer each see what the other said, and findings are not lost. | SAL-PL-11 (a, c: `PromptBuilder.cs`, `TaskState.cs`, `Events.cs`), SAL-PL-13 (c), SAL-PL-14 (c) |
-| 2. Standing texts and addresses | standing 8, 11, 14; desk C2; command reports D1 | The Desk's, owner's and mends' words are templates, agents name steps by address, and `CLAUDE.md` is brought up to date. C2, D1 and part of 11 are `CLAUDE.md`, which no workflow writes. | SAL-PL-11 (b: `Owner.cs`; e: texts), SAL-PL-12, SAL-PL-13, SAL-PL-14 (d) |
+| 2. Standing texts and addresses | standing 8, 11, 14; desk C2; command reports D1 | The Desk's, owner's and mends' words are templates, agents name steps by address, and `CLAUDE.md` is brought up to date. C2 and part of 11 are `CLAUDE.md`, which no workflow writes; D1 is the manual. | SAL-PL-11 (b: `Owner.cs`; e: texts), SAL-PL-12, SAL-PL-13, SAL-PL-14 (d) |
 | 3. Measuring from task to task | desk R5, R6, R7 | Slow checks, tests that fail then pass, and lost usage are seen. | SAL-PL-12 (how usage is counted), SAL-PL-9 (`PlanView`, the page), SAL-PL-11 (`Driver.cs`) |
 | 4. Small mends | desk R9, R12, H2; command reports A1 | Flaky tests, the small faults of point 11, the commit's time, the readers tried on real logs. | SAL-PL-11 (c, d: `Driver.cs`), SAL-PL-13 (source control types and commits) |
 | 5. Source control seam | test tiers B2, B3, B5 | `Salon.Engine` no longer holds or defaults to git. | SAL-PL-11 (c, d), SAL-PL-13 (a, b) |

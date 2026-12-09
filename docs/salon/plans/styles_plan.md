@@ -41,7 +41,7 @@ first to stick.
   (`Driver.cs`, `PromptBuilder.Build`). A style guide named there would reach every agent
   today with no code changed.
 - **It is all or nothing.** A step that writes only tests is given the same text as one
-  that writes the page. `CLAUDE.md` here is about 200 lines; three guides would be in the
+  that writes the page. `AGENTS.md`, which `salon.json` names here, is about 120 lines; three guides would be in the
   prompt of every step whatever it touches.
 - **This repository has no style guide.**
   - Visual: `src/Salon.UI/wwwroot/salon.css` is the only record, 758 lines. Nothing says
@@ -143,6 +143,12 @@ F; B; E.
      registry with its checksum matched: `src/Salon.UI/wwwroot/icons/lucide.svg` (2,437
      icons, 620 KB, fetched once by the browser) and `lucide.LICENSE` beside it. An `Icon`
      component draws one by name from the sheet. Not yet built or used.
+
+10. **How is a view audited?** 2026-12-08, the human asked that LobeHub's ux-audit skill be
+    folded in. Read in `research_notes/UX audit/lobehub_ux_audit.md`; a first draft is
+    `docs/salon/styles/audit.md`, a fourth guide beside the three of A. Its core is that a
+    verdict on how a view looks is made only from a picture (`look`), which bears on C and
+    E. Not yet the person's.
 
 ## Steps
 

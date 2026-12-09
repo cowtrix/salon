@@ -1,0 +1,79 @@
+# SAL-CN-3 Escalation
+
+Kind `CN`: a project term with an agreed meaning.
+
+## Definition
+
+An **escalation** is work stopping to wait on someone above it. A task that escalates waits for
+a person, or for its plan's owner; what of a plan waits goes up one agent at a time: the plan's
+owner (SAL-CN-12), the repository's Desk, the user.
+
+## A task
+
+A task that escalates or stops for budget is not finished: it waits until one of these is
+done to it. The page offers the same moves beside what waits.
+
+A step fails without an error in two ways. An author step that changes nothing has failed, unless a step of the task has already changed files.
+An agent that finds its work cannot be done as asked calls `cannot_do` with the reason, and
+the task escalates at once, whatever loop the step is in. `abandon` on a running task ends
+the process driving it and everything that process started.
+
+## In a plan
+
+The owner has two tools for a task of its plan that waits escalated. `retry_task` has it
+run its failed work again, with a note, and, given another task of the plan to come
+after, once that task is merged and this one is brought up to date with the plan's
+branch. `update_task` brings it up to date and leaves it waiting. Each only records what
+is asked: the server does it at its next look, once, as `salon retry` and `salon update`
+do, and tells the owner where a retry could not be made and how a bringing up to date
+went. `salon update` merges the plan's branch, or for a task of no plan the branch the
+repository is on, into the task's work; one that would conflict is not made, and the
+task says why. Like `retry` and `resume` it is handed to the build that started the
+task, and a task started by a build from before the command cannot be brought up to date.
+
+`add_budget` is the owner's tool for a task of its plan that stopped at a budget of its
+own: it adds tokens to that budget, no more than the plan has left, and the server then
+does it as `salon budget` does and tells the owner only where it could not.
+
+What of a plan waits on someone above its tasks goes up one agent at a time: the plan's
+owner, the repository's Desk, the user. It is a task that waits escalated or stopped at a
+budget of its own, a check failed on the plan's branch, a conflict no task mends, a step
+that can no longer be met, or the plan's budget used up. The owner is told of it and
+given a turn. It settles it with a tool of its own, or passes it up with `pass_up` and a
+line; a turn told of it that ends with neither, fails or cannot be given passes it up
+without one, and what has gone up is no longer the owner's to act on. A check that
+fails on the branch does not go up while a mend the owner asked for is to start or is
+under way. For an hour after a mend is merged it goes up only by the owner's `pass_up`,
+not by a turn that ends or fails: the checks run again on that merge end it or fail
+anew. The owner is told the end of what a failing check printed.
+The server then tells the Desk, with what the owner said, and gives it a turn; the Desk
+has no tool that acts on a plan, and its `pass_up`, or its turn ending, passes it to the
+user. Each passing is recorded in the plan's log, and `salon plan show` says what is
+with the Desk or waits on the user, with what each agent said. Nothing a task or a plan
+does waits on an agent's turn that was not waiting before.
+
+The owner acts on a task only so often before someone else has: `salon.json`'s
+`"escalation": { "acts": 1 }`, counted for each task over `retry_task` and `add_budget`.
+At that number its tools for the task are refused, it is told so when the task waits
+again, and it passes it up. A task the user moves on from an escalation is counted from
+nothing again.
+
+A task whose agent called `cannot_do` is told to the owner as that, and the note of its
+`retry_task` may be as long as a brief: that is the brief written again. `mend` is the
+owner's tool for the plan's branch: the server starts one `reviewed` task of the plan,
+told what failed or conflicts and then the owner's text. It is for a conflict that no
+mend is under way for, the server's own having ended or not started, for a check
+that fails on the branch, and for a landing or a merged task the user sent back; `salon task <workflow> --mend`
+starts the same for a failing check or a landing or task sent back, a task for no step cut at the
+plan's branch. Its
+merge ends an escalation from a task's merge by its own checks, has every check run again
+after one from a taking in, and has the landing's run again. The owner's mends are
+counted as its acts are, for the branch, until the branch stands clean, and from nothing
+again when the user sends a landing or a merged task back.
+
+The Desk's one power over a plan is `add_plan_budget`: once for a plan, when the plan's
+budget being used up has reached it, by at most the part `"escalation": { "topUp": 0.25 }`
+gives of the plan's budget, by more than the plan is over, and by no more than the
+repository has left of its limit. The server adds it at its next look and resumes the
+plan's tasks that had stopped for the budget. The Desk is also told in one line, with no
+turn of its own, when a plan lands, waits at a gate or is declined.

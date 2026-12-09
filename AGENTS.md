@@ -18,9 +18,16 @@ src/Salon.SourceControl.*    the source control abstraction: Git, and Simulated 
 src/Salon.Tools.Mcp/     the tools salon offers its agents
 src/Salon.Mock/          made-up worlds for the page
 tests/Salon.*.Tests/     the tests; StubClaude and StubSalon stand in for those programs
+docs/salon/README.md     the map of salon's documents: read the ones your work touches
+docs/salon/concepts/     salon's terms, SAL-CN-<n>-<term>.md: what each means and how salon treats it
+docs/salon/manual/       the rest of how salon behaves: commands, workflows, the server, the page
 docs/salon/design.md     the design: what is decided and why
 docs/salon/plans/        plans; a step's task may be one of these
 ```
+
+Before changing what salon does, read the concept or the part of the manual that says it.
+Cite a concept by its address. Where your step may write it, change it with the code; where
+it may not, say in your last message what it should now say.
 
 ## Build and test
 
@@ -51,7 +58,8 @@ first. Its view is a scene of `src/Salon.Mock/Scenes.cs`, such as `plans`, `quie
 node with `?at=`, escaped: `/plane?at=demo%2F%40plan%2FDEM-PL-2` selects a plan, and `/list`
 takes the same. A node is named `demo/<task id>` for a task, `demo/<task id>/<step>` for its
 step, `demo/@plan/<address>` for a plan, `demo/@plan/<address>/<letter>` for a plan's step and
-`demo/@desk` for the Desk. `/list` shows what a scene holds.
+`demo/@desk` for the Desk. `/list` shows what a scene holds; `docs/salon/manual/page.md`
+lists the scenes and how the page is built.
 
 `look` takes `steps`, done on each path in order, at most 20: `click`, `hover`, `type` with
 `text`, `press` with `key`, `wheel` and `drag` with `by` as `[x, y]`, `wait` with `ms`, and
