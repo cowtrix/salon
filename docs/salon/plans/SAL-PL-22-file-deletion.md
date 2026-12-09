@@ -72,7 +72,7 @@ None.
   in `tests/Salon.Core.Tests` show that an author with a write scope is offered `delete`, that
   a verifier and an author with no write scope are not, and that each refused form of path is
   refused.
-- [ ] [[b]] {after a} **Answer delete in a step.**
+- [x] [[b]] {after a; by SAL-TK-247} **Answer delete in a step.**
   `StepTools.CallAsync` in `src/Salon.Engine/StepTools.cs` answers `delete`, and
   `McpToolServer` declares it. Each path given is deleted from the step's worktree, or the
   whole call is refused and nothing is deleted, where a path is not a file, passes through a

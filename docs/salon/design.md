@@ -905,6 +905,10 @@ them, per step and only an author, in the workflow; approving the proposal is th
 The preview marks each right on each step, and says in a banner when a step can read the
 whole web. The driver records `RightsGranted` when the step starts, and the task summary
 has a "Rights granted" section. A grant may narrow what `salon.json` offers, never widen it.
+The right `write` gives the tool `delete`, which removes files from the worktree. Salon
+checks every path before it deletes any: each must be a file, reached through no link, not
+ignored by git, and inside where the step may write and not protected. One that fails
+refuses the whole call.
 The first is `web-read`, which gives the `fetch` tool. It reads one URL, no query string,
 from the step's hosts, a list or `any`; `any` is refused unless `salon.json` sets it. It
 refuses local, private, link-local and metadata addresses, checks each redirect again,
