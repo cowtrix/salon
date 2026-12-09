@@ -85,7 +85,7 @@ None.
   file still there; and a later `build` not refused because of the deletion.
 - [x] [[c]] {after b; gate} **Deletion lands.**
   The person reads the change and lands it on main.
-- [ ] [[d]] {after c; human} **Finish SAL-PL-19q.2.**
+- [x] [[d]] {after c; human} **Finish SAL-PL-19q.2.**
   The person runs the process tier, installs the build with `salon install`, and retries
   SAL-TK-245, so that `src/Salon.UI/TooltipService.cs` is deleted on the branch of SAL-PL-19
   and SAL-PL-19q.2 is ticked by its task.
