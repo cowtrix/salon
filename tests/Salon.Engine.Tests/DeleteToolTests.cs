@@ -54,6 +54,8 @@ public class DeleteToolTests
 
     [Theory]
     [InlineData("docs/salon/salon.json", "protected")]
+    [InlineData("src/../docs/salon/salon.json", "protected")]
+    [InlineData("src/../README.md", "outside where this step may write")]
     [InlineData("README.md", "outside where this step may write")]
     [InlineData("src", "is a folder")]
     [InlineData("src/missing.txt", "is not a file")]

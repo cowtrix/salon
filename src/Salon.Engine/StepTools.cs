@@ -733,10 +733,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         var files = paths
-            .Select(path => string.Join('/', path.Split('/', '\\').Where(s => s.Length > 0 && s != ".")))
+            .Select(path => Spelled(Resolved(path)))
             .Distinct(StringComparer.Ordinal)
             .ToList();
-        var ignored = _repository.IgnoredFiles(_worktree).ToHashSet(StringComparer.Ordinal);
+        var ignored = _repository.IgnoredFiles(_worktree).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var kept = _outsideScope(files);
         foreach (var file in files)
         {
@@ -786,6 +786,56 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var text = $"Deleted: {string.Join(", ", deleted)}.";
         _append(Finished(started, 0, text, ToolCallFinished.Completed));
         return new ToolCallResult(text, 0);
+    }
+
+    /// <summary>The path without empty and `.` segments, and with each `..` taken against the segment before it.</summary>
+    private static string Resolved(string path)
+    {
+        var segments = new List<string>();
+        foreach (var segment in path.Split('/', '\\').Where(s => s.Length > 0 && s != "."))
+        {
+            if (segment == ".." && segments.Count > 0)
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else
+            {
+                segments.Add(segment);
+            }
+        }
+
+        return string.Join('/', segments);
+    }
+
+    /// <summary>The path as the file system spells it, so that scope, protection and ignore checks see one spelling.</summary>
+    private string Spelled(string path)
+    {
+        var folder = _worktree.Folder;
+        var spelled = new List<string>();
+        foreach (var segment in path.Split('/'))
+        {
+            string? found = null;
+            try
+            {
+                found = Directory.EnumerateFileSystemEntries(folder)
+                    .Select(Path.GetFileName)
+                    .FirstOrDefault(name => string.Equals(name, segment, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            if (found is null)
+            {
+                spelled.Add(segment);
+                continue;
+            }
+
+            spelled.Add(found);
+            folder = Path.Combine(folder, found);
+        }
+
+        return string.Join('/', spelled);
     }
 
     private ToolCallResult Described(IReadOnlyList<string> given)
