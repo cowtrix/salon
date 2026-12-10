@@ -3,6 +3,8 @@
     <IsPackable>false</IsPackable>  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="bunit" />
+    <!-- bunit brings in 10.0.13, which has advisory GHSA-rqwp-67g9-2w53 and so fails the build. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" VersionOverride="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
