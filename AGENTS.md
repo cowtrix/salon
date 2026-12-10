@@ -124,7 +124,7 @@ Each says the test that holds it. One held by no test is held by these words alo
 - Nothing outside `src/Salon.UI/Plane/` knows where anything is drawn. `SkinSeamTests`.
 - A changed template of `src/Salon.Core/Texts/` passes the rules of
   `docs/salon/styles/language.md`. `tests/Salon.Core.Tests/TextRulesTests.cs` holds the rules
-  a program can check, for the templates its `NotYetRewritten` list does not name.
+  a program can check, for every template.
 - Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`,
   `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**` or
   `docs/salon/plan-runs/**`; salon refuses such a change (`Policy.BuiltInProtectedPaths` in
