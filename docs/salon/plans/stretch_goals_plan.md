@@ -48,14 +48,33 @@ Each is a step marked for the human in the plan named, and is still unticked the
 From plans not finished, sorted 2026-12-04 (`open_steps_triage.md`). Each is marked for the
 human, done by hand, or spends tokens, and is still unticked in the plan named:
 
-- `adoption_plan.md`, P1 (by hand), P2, P3 (spend tokens)
+- `done/adoption_plan.md`, P1 (by hand), P2, P3 (spend tokens)
 - `command_reports_plan.md`, E1
 - `desk_and_dogfooding_plan.md`, A7, B10, R8, G4, H5, C1
-- `look_plan.md`, 7
-- `plan_execution_plan.md`, G6
-- `plane_plans_plan.md`, 5
-- `resource_queue_plan.md`, D5, F8
-- `rights_plan.md`, R9, R10
+- `done/look_plan.md`, 7
+- `done/plan_execution_plan.md`, G6
+- `done/plane_plans_plan.md`, 5
+- `done/resource_queue_plan.md`, D5, F8
+- `done/rights_plan.md`, R9, R10
+
+## Moved 2026-12-10
+
+The human, 2026-12-10, of moving the plans whose open steps were the person's, overtaken or
+no longer meant: "Let's do it". Eight plans went to `done/`: `adoption_plan.md`,
+`look_plan.md`, `plane_plans_plan.md`, `page_pass_plan.md`, `planning_step_plan.md`,
+`plan_execution_plan.md`, `resource_queue_plan.md` and `rights_plan.md`. Their steps the
+person is to try are listed above. These were still wanted in `open_steps_triage.md` and
+are still unticked in the plan named:
+
+- `done/page_pass_plan.md`, H1: the tests of `done/canvas_plan.md` A3 to A7 pass. The plane
+  has been redrawn since, so some of those tests may not exist.
+- `done/planning_step_plan.md`, A14 (questions in `summary.md`), B5 (an open question in a
+  mock scene), E1 (`design.md` and `manual/workflows.md` say what was built).
+- `done/plan_execution_plan.md`, P4 (a planning step's task writes a plan), E6 (an
+  escalation shown where it began), G4 (a landing and an escalation in a mock scene), G5
+  (the design says it as built).
+- `done/resource_queue_plan.md`, S2 (named exclusive resources), S3 (small claims go first).
+- `done/rights_plan.md`, R8: the `search` right, blocked until the person chooses a provider.
 
 ## Open points and proposals in finished plans
 
@@ -73,6 +92,11 @@ were not read through when the plans were moved; what in them still matters is n
 - `done/installed_build_plan.md`: Open questions
 - `done/machine_service_plan.md`: Open questions
 - `done/where_work_is_plan.md`: Proposed shape, Open
+- `done/adoption_plan.md`: Proposed shape, Open
+- `done/planning_step_plan.md`: Proposed shape, Open questions, Stretch
+- `done/plan_execution_plan.md`: Proposed shape, Open
+- `done/resource_queue_plan.md`: Proposed shape, Open
+- `done/rights_plan.md`: Proposed shape, Open
 
 ## Not moved
 

@@ -179,7 +179,7 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       `owner.md` and one for each mend, with what depends on the configuration or the call
       left in code and passed as values. Each gives the same text, character for
       character: temporary tests hold the old methods and compare, and are deleted in the
-      next commit.
+      next commit. Taken up by SAL-PL-25.
 - [ ] **9** R1: the `review` step of `reviewed.json` and `docs.json` names the step it
       verifies in `inputs`, and `Assembly.Build` gives every Verify step of an assembled
       workflow the ids it verifies among its inputs. Tests find the author's last result
@@ -191,7 +191,8 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       files reach a step only by `contextFiles`, which salon leaves empty and names no
       place for, and what a step's prompt carries. The
       invariant on I/O says that reading a resource built into the assembly is not I/O.
-      R1, R2 and R11 of `desk_and_dogfooding_plan.md` are ticked.
+      R1, R2 and R11 of `desk_and_dogfooding_plan.md` are ticked. Taken up by SAL-PL-25,
+      but for the ticks of the last sentence.
 - [x] **12** An author stopped at its time keeps what it wrote. The human, 2026-12-02, on
       step 6's "a step stopped at its time keeps nothing it wrote": "This seems wasteful,
       no? What if we were 95% the way there?" Of 166 tasks, one author was stopped so
@@ -222,7 +223,7 @@ Decided, by the human's answers to SAL-TK-103, 2026-12-02:
       2026-12-02, of a description that named a step so: "this works semantically, but if
       agents write notes in this way, future agents may struggle to search for a specific
       step shortcode." Salon's own lines already name the address. `step.md` says it, and
-      the Desk's and owner's texts with step 8, each with a test.
+      the Desk's and owner's texts with step 8, each with a test. Taken up by SAL-PL-25.
 
 ## The words of a step
 

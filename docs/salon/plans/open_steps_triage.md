@@ -20,7 +20,7 @@ Read 2026-12-04 from the code and the plans. Nothing was built or run. Verdicts:
 `checks_that_fail_unfairly_plan.md`, `scopes_plan.md` and `stretch_goals_plan.md` have no
 rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 
-## adoption_plan.md
+## done/adoption_plan.md
 
 | Step | Verdict | Evidence |
 |---|---|---|
@@ -49,7 +49,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | R5 | Wanted | `command-runs.json` keeps memory, processors and duration of the last five runs, for claims only. Nothing compares check times or says a check slowed. |
 | R6 | Wanted | No store of tests that failed and then passed found. SAL-PL-10g runs failed checks again but lists nothing. |
 | R7 | Wanted | Unsure: no record of unknown usage found in `Driver.cs`; a step stopped at its time now keeps its work (`standing_texts_plan.md` 12), which says nothing of usage. |
-| R8 | Person's | Marked human. In part done: `salon.json` names readers. No `claims` (measured now, `resource_queue_plan.md` F) and no `limit`. The rest of `command_reports_plan.md` D1 is not in R8's wording. |
+| R8 | Person's | Marked human. In part done: `salon.json` names readers. No `claims` (measured now, `done/resource_queue_plan.md` F) and no `limit`. The rest of `command_reports_plan.md` D1 is not in R8's wording. |
 | R9 | Wanted | Unsure: the named UI tests were not read or run, and the plan records no cause. |
 | R10 | Wanted | A second `docs` review is given nothing of the first. Bears on `standing_texts_plan.md` 13. |
 | R11 | Built | Taken into `standing_texts_plan.md` 6, ticked: `PromptBuilder` and `Texts/step.md` say scope and time. Warnings as errors are left to `AGENTS.md` by the human's decision there. |
@@ -60,19 +60,19 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | C1 | Person's | Marked human. |
 | C2 | Wanted | `CLAUDE.md` "Process" still says the process is followed by hand "until the engine can run its own work". No workflow writes `CLAUDE.md`. |
 
-## look_plan.md
+## done/look_plan.md
 
 | Step | Verdict | Evidence |
 |---|---|---|
 | 7 | Person's | Marked human, spends. |
 
-## page_pass_plan.md
+## done/page_pass_plan.md
 
 | Step | Verdict | Evidence |
 |---|---|---|
 | H1 | Wanted | Unsure: a test run, which this reading could not make. The steps it names are in `done/canvas_plan.md`; the plane has been redrawn since (`done/plane_scenes_plan.md`), so some may not exist. |
 
-## plan_execution_plan.md
+## done/plan_execution_plan.md
 
 | Step | Verdict | Evidence |
 |---|---|---|
@@ -85,7 +85,7 @@ rows. Ticks and boxes in `done/` are left to `stretch_goals_plan.md`.
 | G5 | Wanted | SAL-CN-7 to SAL-CN-13 describe plans at length. Unsure of `design.md`, which was not read through. |
 | G6 | Person's | Marked human, spends. |
 
-## plane_plans_plan.md
+## done/plane_plans_plan.md
 
 | Step | Verdict | Evidence |
 |---|---|---|
@@ -121,7 +121,7 @@ It has no address, so these are "Not meant" rather than "Overtaken".
 The wish behind the plan (the human, 2026-11-30: "nodes have a continuous position") may
 still stand against the scenes. This reading did not test it.
 
-## planning_step_plan.md
+## done/planning_step_plan.md
 
 SAL-PL-5 built asking another way: the planner ends, its draft is committed, and it runs
 again as a new attempt. No session or worktree is kept while a question waits.
@@ -150,12 +150,12 @@ again as a new attempt. No session or worktree is kept while a question waits.
 | B5 | Wanted | Unsure: no `QuestionAsked` found in `Salon.Mock`, so the `questions` scene seems to place widgets still. |
 | C1 | Overtaken | SAL-PL-5p6. |
 | C2 | Overtaken | SAL-PL-5p6, SAL-PL-5p7. |
-| C3 | Not meant | `resource_queue_plan.md` has since had its points settled and section F built. SAL-PL-7f is the open trial of a planner. |
+| C3 | Not meant | `done/resource_queue_plan.md` has since had its points settled and section F built. SAL-PL-7f is the open trial of a planner. |
 | D1 | Not meant | The server starts an approved plan's steps (SAL-CN-8 Plan step), so the Desk proposes none of them. |
 | D2 | Not meant | As D1; a step is ticked by salon. |
 | E1 | Wanted | Unsure: `design.md` names `Texts/plan.md` (about line 415); sections 3, 14 and 16 were not read through. |
 
-## resource_queue_plan.md
+## done/resource_queue_plan.md
 
 | Step | Verdict | Evidence |
 |---|---|---|
@@ -165,7 +165,7 @@ again as a new attempt. No session or worktree is kept while a question waits.
 | S3 | Wanted | Stretch. The queue admits the first waiter first (SAL-CN-6 Claim). |
 | S4 | Overtaken | SAL-PL-5r1, SAL-PL-5r2: `running` in `salon.json`. |
 
-## rights_plan.md
+## done/rights_plan.md
 
 | Step | Verdict | Evidence |
 |---|---|---|
@@ -201,7 +201,7 @@ again as a new attempt. No session or worktree is kept while a question waits.
 | L3 | Wanted | The plan's last check says it does not hold; unsure what has been mended since. SAL-PL-9 changes some views, with no pass of this kind. |
 | L4 | Wanted | As L3. |
 | L5 | Wanted | No test of the page's labels found. |
-| S1 | Built | The `look` tool (`look_plan.md`; `tools.look` in `salon.json`) takes pictures of mock scenes, light or dark. It is salon's tool, not a script. |
+| S1 | Built | The `look` tool (`done/look_plan.md`; `tools.look` in `salon.json`) takes pictures of mock scenes, light or dark. It is salon's tool, not a script. |
 
 ## test_tiers_plan.md
 
@@ -238,3 +238,23 @@ from a full comparison; a planner is to check it.
 | 9. What plans and questions still lack | plan execution P4, E6, G4, G5; planning step A14, B5, E1 | Plan steps that are plans, escalations shown where they began, a landing and an escalation in the mock, questions in summaries and the mock, and the design brought in line. | SAL-PL-9 (page), SAL-PL-11 (page, `PlanView.cs`), SAL-PL-14 (questions) |
 | 10. Queue stretch | resource queue S2, S3 | Named resources and small claims going first. Neither has shown a need. | None seen |
 | 11. Waiting on the person's choice | desk R4; rights R8 | What the gate is for, and a `search` right once a provider is chosen. Neither can be planned before the choice. | R4: none, no code until settled. R8: SAL-PL-12, SAL-PL-13 (`McpToolServer.cs`), SAL-PL-13, SAL-PL-14 (`StepTools.cs`) |
+
+## Since 2026-12-04
+
+Read 2026-12-10 from the plans with an address. The rows and groups above are left as read
+on 2026-12-04.
+
+- **Taken up.** SAL-PL-15 took desk R3 (group 1) and R6 (group 3) and left R5. SAL-PL-17f
+  built R6. SAL-PL-17 did not take R5, R7, command reports A1, or test tiers A4 and D1 to
+  D5. SAL-PL-21, approved and not landed, takes group 6 but for page pass H1, and SAL-PL-21w
+  brings `test_tiers_plan.md` into line with it.
+- **Moved to `done/`, 2026-12-10.** The eight plans whose headings here begin `done/`.
+  Their wanted steps are listed in `stretch_goals_plan.md`, "Moved 2026-12-10", and stay in
+  groups 6, 9, 10 and 11 above.
+- **Not taken.** Groups 1 (but for R3), 2, 4, 5, 7, 8, 9, 10 and 11.
+
+What the person was offered as the order to take them, 2026-12-10: group 2 next, with the
+recommendations of `research_notes/Technical writing/asd_ste100.md` for
+`styles/language.md`, since the Desk's, owner's and mends' words must be templates before a
+test can hold them to that file; then group 1, which changes the same texts; groups 4 and 5
+after SAL-PL-21 lands, since they change the same test projects.

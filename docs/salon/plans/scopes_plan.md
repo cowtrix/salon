@@ -35,12 +35,12 @@ graphics, and another for control systems."
   persistent agent)".
 
 - **A Specialist is a planning agent.** The human, 2026-11-28, in
-  `planning_step_plan.md`: "We might consider that a Specialist is a type of planning agent
+  `done/planning_step_plan.md`: "We might consider that a Specialist is a type of planning agent
   which is capable, like the Desk, of proposing work and is stickier than the single
   planning session."
 
 - **A plan has an owner, which is a scope with a branch and a lifetime.** The human,
-  2026-11-30, in `plan_execution_plan.md`: "we sort of need a persistent agent per-plan,
+  2026-11-30, in `done/plan_execution_plan.md`: "we sort of need a persistent agent per-plan,
   to coordinate (a specialist who owns that branch?)" That plan also answers "Whether the
   Desks above a task's own are told of it" for escalations: each is given a turn on the
   way up.
@@ -92,5 +92,5 @@ we are saying we don't care about token cost").
   `done/desk_workflows_plan.md`, a `scopes` section of `salon.json`.)
 - Whether the Desks above a task's own are told of it.
 - Whether a Specialist writes a plan itself, in its own conversation, or has a `plan` task
-  write it (`planning_step_plan.md`). A Desk writes nothing in the repository.
+  write it (`done/planning_step_plan.md`). A Desk writes nothing in the repository.
 - How nested scopes are drawn.

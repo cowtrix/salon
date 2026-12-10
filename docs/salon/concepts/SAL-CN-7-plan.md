@@ -36,7 +36,7 @@ that is running or waits, as `salon abandon` does; one it could not end is named
 declining again ends it. Every other approved plan with a step after something the
 declined plan had not landed has those steps recorded in its log as never to be met, which
 `salon plan show` says; the steps wait, and the rest of that plan goes on.
-`plans/plan_execution_plan.md` has what is
+`plans/done/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
 
 A plan that ends has a summary, `docs/salon/plan-runs/SAL-PL-1/summary.md`, written from

@@ -1,7 +1,7 @@
 # Plans on the page: a plan in the world
 
 The first plan salon runs for itself. It is the first half of G1 of
-`plan_execution_plan.md`: an approved plan becomes a node of the world, and the list
+`done/plan_execution_plan.md`: an approved plan becomes a node of the world, and the list
 draws it. It is small on purpose, so that a fault in running plans costs little.
 
 "Are we ready to try salon under this new model?" (the human, 2026-11-30), and to a
@@ -39,7 +39,7 @@ An approved plan is shown on the page, read-only:
 - Nothing outside `Salon.UI/Plane/` may know where anything is drawn. The plane is not
   asked to draw a plan well here, only not to fail when the world holds one.
 - No move is offered on a plan's node, and no conversation with its owner: those are
-  later steps of `plan_execution_plan.md`.
+  later steps of `done/plan_execution_plan.md`.
 - A world with no plan is mapped and drawn as it is now.
 
 ## Steps

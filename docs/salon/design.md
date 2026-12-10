@@ -867,7 +867,7 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   test's whole message, trace and output, or the tail of the log. The page shows a check or
   a call as a line with its failures, and the log behind a disclosure. Not built: a check
   whose run broke off is not run again.
-- **Built 2026-12-01** (`plans/look_plan.md`): **`look` takes pictures of the project's
+- **Built 2026-12-01** (`plans/done/look_plan.md`): **`look` takes pictures of the project's
   page.** A project that has a page says in `tools.look` of `salon.json` what command
   serves it. Salon starts that command in the step's worktree on a free port, has a
   headless browser of the machine's load each path the agent gives, writes a picture of
@@ -886,7 +886,7 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   task's own plan steps.** It is offered to an author whose task names steps of a plan.
   Salon writes the change into the plan's document in the step's worktree, refuses any
   other change to it, and the reviewer holds it to the code.
-- **Built 2026-12-02** (`plans/resource_queue_plan.md`): **a call may wait before it
+- **Built 2026-12-02** (`plans/done/resource_queue_plan.md`): **a call may wait before it
   begins.** A `build`, `test` or `look`, and each check, claims memory and processors from
   the machine first, and waits in one line with every salon command on the machine. A check or
   tool may declare `claims` in `salon.json` in place of the measured estimate. A call that
@@ -907,7 +907,7 @@ as the spawn grant in section 10. A step holding it is marked as such in the tas
 Without an OS sandbox a shell right is the user's full rights (see the limit noted under
 "Enforcement belongs to salon" below), which is the reason it is a right and not a default.
 
-**Rights, built 2026-11-30** (`plans/rights_plan.md`). A right is a named ability of a step
+**Rights, built 2026-11-30** (`plans/done/rights_plan.md`). A right is a named ability of a step
 beyond reading and writing its own worktree. Salon defines each in code (`Rights.cs`);
 the repository offers some in the `rights` section of `salon.json`; a step is granted
 them, per step and only an author, in the workflow; approving the proposal is the grant.
@@ -1678,7 +1678,7 @@ A command that starts others, as `dotnet test` starts a host for each project, i
 measured as a whole, by its job, until its shell exits.
 
 The five runs, the quarter and the tenth are provisional, to be looked at again once a day of
-real tasks is measured. `plans/resource_queue_plan.md` has the rest.
+real tasks is measured. `plans/done/resource_queue_plan.md` has the rest.
 
 ### Installing and updating
 
@@ -2615,7 +2615,7 @@ the human talks to, and uses the Catalogue as any agent does.
   Desk dispatched, gives it a turn when the task arrives there. The Desk decides no gate: it
   is told that the gate is the user's, looks at the task, and tells the user.
 
-**Decided 2026-11-30** (`plans/plan_execution_plan.md`), the human: "the Desk should
+**Decided 2026-11-30** (`plans/done/plan_execution_plan.md`), the human: "the Desk should
 execute on a plan basis, not a task basis." Not built.
 
 - A plan is approved whole and has a branch of its own. Plans meet only in the
