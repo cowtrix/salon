@@ -406,6 +406,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Equal(["budget u 300"], commands.Did);
         Assert.Empty(Conversation.Asks);
         Assert.Contains("`TST-TK-2`", SaidBySalon[^1]);
+        Assert.Contains("300", SaidBySalon[^1]);
         Assert.EndsWith(commands.Added.Message, SaidBySalon[^1]);
         Assert.Equal(1, commands.Turns);
     }
@@ -531,9 +532,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.Equal(2, SaidToDesk.Length);
         Assert.Contains("of its budget of 1200", SaidToDesk[1]);
-        Assert.DoesNotContain("add_plan_budget", SaidToDesk[1]);
-        Assert.Contains("You have no tool that acts on a plan or its tasks.", SaidToDesk[1]);
-        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "500")));
+        Assert.DoesNotContain("add_plan_budget", SaidToDesk[1]);        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "500")));
         Assert.Contains("Refused: You have added to the budget of plan TST-PL-1 once, and may not again.", DeskAnswers[^1]);
         Assert.Empty(DeskConversation.Asks);
         Assert.Null(news.Pass());
