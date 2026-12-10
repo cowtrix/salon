@@ -1142,16 +1142,30 @@ public static class PlanSchedule
             return [];
         }
 
-        return [.. onBranch.Steps.Where(step =>
-            step is { Runs: true, Ticked: false, Gate: false, Planning: false }
-            && onBranch.PartsOf(step.Letter).Count == 0
-            && (step.Of is null ? step : onBranch.Find(step.Of)) is { Runs: true } whole
-            && state.Steps.Any(approved => approved.Letter == whole.Letter && !approved.Dropped)
-            && state.Change?.Touches.Contains(whole.Letter) != true
-            && state.Tasks.All(task => task.NeverBegan || task.Discarded
-                || (!task.Steps.Contains(step.Letter) && (step.Of is null || task.Merged is not null || task.Dropped || !task.Steps.Contains(step.Of))))
-            && Met(onBranch, step, met) && (step.Of is null || Met(onBranch, whole, met)))];
+        return [.. onBranch.Steps.Where(step => Startable(state, onBranch, step, met))];
     }
+
+    /// <summary>
+    /// What a reached gate holds: the gate <see cref="Reached"/> finds, and each step or part, as written, that
+    /// <see cref="Ready"/> would give were no gate reached and the plan's branch waited on nothing. The branch's
+    /// holds are left out because checks are owed while a landing takes the repository's branch in. Null where no
+    /// gate is reached.
+    /// </summary>
+    public static (PlanStep Gate, IReadOnlyList<PlanStep> Steps)? Held(PlanState state, PlanDocument onBranch, Func<After, bool> met) =>
+        Reached(state, onBranch, met) is { } gate
+            ? (gate, [.. onBranch.Steps.Where(step => Startable(state, onBranch, step, met))])
+            : null;
+
+    /// <summary>What <see cref="Ready"/> asks of a step itself, whatever holds the plan or its branch.</summary>
+    private static bool Startable(PlanState state, PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
+        step is { Runs: true, Ticked: false, Gate: false, Planning: false }
+        && onBranch.PartsOf(step.Letter).Count == 0
+        && (step.Of is null ? step : onBranch.Find(step.Of)) is { Runs: true } whole
+        && state.Steps.Any(approved => approved.Letter == whole.Letter && !approved.Dropped)
+        && state.Change?.Touches.Contains(whole.Letter) != true
+        && state.Tasks.All(task => task.NeverBegan || task.Discarded
+            || (!task.Steps.Contains(step.Letter) && (step.Of is null || task.Merged is not null || task.Dropped || !task.Steps.Contains(step.Of))))
+        && Met(onBranch, step, met) && (step.Of is null || Met(onBranch, whole, met));
 
     private static bool Met(PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
         onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })

@@ -905,6 +905,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .link.sendsback { stroke: var(--awaiting); }
 .link.spawned { stroke-dasharray: 1 4; stroke-linecap: round; }
 .link.comesbefore.done { stroke: var(--passed); }
+.link.holds, .join.holds { stroke-dasharray: 14 5 3 5; }
 .link.live.talksto, .link.live.handsoverto { animation: plane-flow 1.2s linear infinite; stroke-dasharray: 7 3; }
 .link.selected { opacity: 1; stroke: var(--accent); stroke-width: 5; }
 .shared { cursor: pointer; fill: none; pointer-events: stroke; stroke: transparent; stroke-width: 12; }
