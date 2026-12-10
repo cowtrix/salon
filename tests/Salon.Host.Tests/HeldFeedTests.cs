@@ -109,7 +109,7 @@ public sealed class HeldFeedTests : IDisposable
     [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "reads": "dotnet-test" } } }""")]
     [InlineData("""{ "checks": { "test": { "run": "t", "claims": { "cpus": 2 } } } }""", """{ "checks": { "test": { "run": "t", "claims": { "cpus": 4 } } } }""")]
     [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "ignores": ["docs/**"] } } }""")]
-    [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "landing": true } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } }, "landing": ["test"] }""", """{ "checks": { "test": { "run": "t", "landing": true } }, "landing": ["test"] }""")]
     [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "alone": true } } }""")]
     [InlineData("{}", """{ "rights": { "web-read": { "hosts": ["example.org"] } } }""")]
     [InlineData("{}", """{ "scopes": { "code": { "paths": ["src/**"] } } }""")]
@@ -118,10 +118,13 @@ public sealed class HeldFeedTests : IDisposable
         Write(SalonConfig.RelativePath, before);
         var usage = new UsageFeed(_tasks, null, _time, _data);
         usage.Refresh();
+        Assert.NotNull(usage.Config("one"));
 
         Write(SalonConfig.RelativePath, after);
 
+        // A refused file is a change too, so each side must have been read.
         Assert.True(usage.Refresh());
+        Assert.NotNull(usage.Config("one"));
         Assert.False(usage.Refresh());
     }
 

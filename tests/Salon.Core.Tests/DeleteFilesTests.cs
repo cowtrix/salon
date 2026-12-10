@@ -16,7 +16,8 @@ public class DeleteFilesTests
         Assert.Equal("delete", DeleteFiles.Tool);
         Assert.Contains(DeleteFiles.Tool, Offered(author));
         Assert.DoesNotContain(DeleteFiles.Tool, Offered(unscoped));
-        Assert.DoesNotContain(DeleteFiles.Tool, Offered(verifier));    }
+        Assert.DoesNotContain(DeleteFiles.Tool, Offered(verifier));
+    }
 
     [Theory]
     [InlineData("src/a.cs")]

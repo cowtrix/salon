@@ -47,8 +47,8 @@ public class TaskNamesTests
         Assert.Contains("one emoji", TaskNames.Refusal("a", "ab"));
     }
 
-    [Fact]
     // Agents call the tool by this name.
+    [Fact]
     public void The_tool_is_called_name_task() => Assert.Equal("name_task", TaskNames.Tool);
 
     [Fact]
