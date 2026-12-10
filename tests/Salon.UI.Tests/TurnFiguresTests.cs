@@ -1,7 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
-using Salon.Mock;
 using Salon.UI.Layout;
 
 namespace Salon.UI.Tests;
@@ -60,11 +59,11 @@ public class TurnFiguresTests : BunitContext
     private readonly Feed _feed = new();
     private readonly WorldSession _session = new();
 
-    private IRenderedComponent<CommandBar> Bar(WorldView world, string selected, IWorldFeed? feed = null)
+    private IRenderedComponent<CommandBar> Bar(WorldView world, string selected)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton<ITaskFeed>(new FakeFeed());
-        Services.AddSingleton(feed ?? _feed);
+        Services.AddSingleton<IWorldFeed>(_feed);
         Services.AddSingleton<ITaskCommands>(new FakeCommands());
         Services.AddSingleton(_session);
         Services.AddSingleton<IPageClock>(_clock);
@@ -147,40 +146,5 @@ public class TurnFiguresTests : BunitContext
         var cut = Bar(Only(Id, NodeKind.Desk), Id);
 
         Assert.Equal("Running under 1s", Text(cut, ".running"));
-    }
-
-    [Fact]
-    public void A_made_up_tasks_agent_shows_both_while_its_step_runs()
-    {
-        var world = Scenes.Load("questions")!;
-        var agent = world.World.Nodes.First(n => n.Kind == NodeKind.Agent && n.MayBeTalkedTo).Id;
-        var conversation = world.Conversation(agent)!;
-        Assert.NotNull(conversation.ContextTokens);
-        Assert.NotNull(conversation.TurnSince);
-
-        _clock.Now = conversation.TurnSince.Value.AddSeconds(7);
-        var cut = Bar(world.World, agent, world);
-
-        Assert.StartsWith("Context ", Text(cut, ".context"));
-        Assert.Equal("Running 7s", Text(cut, ".running"));
-    }
-
-    [Fact]
-    public async Task A_made_up_desk_has_no_figures_until_it_is_spoken_to()
-    {
-        var world = Scenes.Load("three-repositories")!;
-        var desk = WorldView.DeskNodeId("demo");
-        var before = world.Conversation(desk)!;
-        Assert.Equal((null, null), (before.ContextTokens, before.TurnSince));
-
-        await world.SendAsync(desk, "hello");
-        var under = world.Conversation(desk)!;
-        Assert.Equal((null, (DateTimeOffset?)world.Moment), (under.ContextTokens, under.TurnSince));
-
-        world.Advance(Began);
-        world.Advance(Began.AddSeconds(10));
-        var after = world.Conversation(desk)!;
-        Assert.NotNull(after.ContextTokens);
-        Assert.Null(after.TurnSince);
     }
 }

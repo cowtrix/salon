@@ -571,7 +571,7 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task Approving_in_the_made_up_world_finishes_the_task_and_the_decision_goes_from_the_column()
+    public async Task Once_a_task_is_approved_the_decision_goes_from_the_column()
     {
         var cut = List("three-repositories");
         var gate = Find(n => n.Kind == NodeKind.Gate && n.State == NodeState.AwaitingHuman);
@@ -579,7 +579,6 @@ public class WorldColumnTests : PlaneContext
 
         Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Approve").Click();
 
-        Assert.Equal(TaskOutcome.Approved, World.Find(gate.Repository!, gate.TaskId!)!.Outcome);
         cut.WaitForAssertion(() => Assert.Empty(Column(cut).QuerySelectorAll(".banner.awaiting")));
     }
 

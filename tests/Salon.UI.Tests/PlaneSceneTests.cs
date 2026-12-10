@@ -557,8 +557,10 @@ public class PlaneSceneTests
         var world = Scenes.Load("plan-tree")!.World;
         var plan = world.Nodes.Single(n => n.Address == "DEM-PL-1");
         var layout = InScene.AssertSound(world, plan.Id);
-        Mark At(string letter) => layout.Find(world.Children(plan.Id).Single(s => s.Letter == letter).Id)!;
+        string Id(string letter) => world.Children(plan.Id).Single(s => s.Letter == letter).Id;
+        Mark At(string letter) => layout.Find(Id(letter))!;
 
+        Assert.Contains(world.Links, l => l.From == Id("d") && l.To == Id("f"));
         Assert.Equal((At("a").Y, At("c").Y), (At("b").Y, At("d").Y));
         Assert.True(At("a").Y < At("c").Y && At("c").Y < At("e").Y && At("e").Y < At("f").Y);
         Assert.Equal((At("a").X + At("b").X) / 2, (At("c").X + At("d").X) / 2, InScene.Rounding);

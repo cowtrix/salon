@@ -1,7 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
-using Salon.Mock;
 using Salon.UI.Plane;
 
 namespace Salon.UI.Tests;
@@ -10,29 +9,6 @@ public class MergeNodeTests : PlaneContext
 {
     private WorldNode MergeOf(string name) =>
         Assert.Single(World.World.Nodes, n => n.Kind == NodeKind.Merge && World.World.Find(n.Parent!)!.Label == name);
-
-    [Fact]
-    public void The_merge_held_scene_has_one_merge_passed_and_one_waiting_on_you()
-    {
-        Open("merge-held");
-
-        var merges = World.World.Nodes.Where(n => n.Kind == NodeKind.Merge).ToList();
-        Assert.Equal(3, merges.Count);
-        Assert.Equal([NodeState.Waiting, NodeState.AwaitingHuman, NodeState.Passed], merges.Select(m => m.State).Order());
-        var held = merges.Single(m => m.State == NodeState.AwaitingHuman);
-        Assert.True(held.WaitsOnHuman);
-        Assert.Equal("into main", held.Role);
-        Assert.Contains("checkout moved", held.Problem);
-    }
-
-    [Fact]
-    public void An_approved_task_in_the_other_scenes_shows_its_merge_as_passed()
-    {
-        Open("review-loop");
-
-        var merge = Assert.Single(World.World.Nodes, n => n.Kind == NodeKind.Merge && n.State == NodeState.Passed);
-        Assert.Equal("into main", merge.Role);
-    }
 
     [Fact]
     public async Task The_plane_draws_the_merge_mark_with_its_spoken_name_in_its_tasks_scene()

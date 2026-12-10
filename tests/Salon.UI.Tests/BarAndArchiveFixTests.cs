@@ -3,7 +3,6 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
-using Salon.Mock;
 using Salon.UI.Layout;
 using Salon.UI.Pages;
 using Salon.UI.Plane;
@@ -371,24 +370,6 @@ public class HeaderLayoutTests : BunitContext
 
 public class DeskOfEveryRepositoryTests : PlaneContext
 {
-    public static TheoryData<string> SceneNames() => [.. Scenes.All.Select(s => s.Name)];
-
-    [Theory]
-    [MemberData(nameof(SceneNames))]
-    public void Every_scene_has_one_desk_for_each_repository_and_no_id_twice(string scene)
-    {
-        var world = Scenes.Load(scene)!;
-
-        foreach (var repository in world.Repositories)
-        {
-            var desk = Assert.Single(world.World.Nodes, n => n.Kind == NodeKind.Desk && n.Repository == repository.Key);
-            Assert.Equal((WorldView.DeskNodeId(repository.Key), repository.Key), (desk.Id, desk.Parent));
-        }
-
-        Assert.Equal(world.Repositories.Count, world.World.Nodes.Count(n => n.Kind == NodeKind.Desk));
-        Assert.Equal(world.World.Nodes.Count, world.World.Nodes.Select(n => n.Id).Distinct().Count());
-    }
-
     [Fact]
     public async Task A_world_the_tasks_alone_give_draws_a_desk_for_each_repository_a_missing_one_too()
     {

@@ -312,26 +312,19 @@ public class SentMessageUiTests : PlaneContext
     }
 
     [Fact]
-    public void The_quiet_scene_answers_a_message_late_so_that_it_is_seen_sent()
+    public async Task A_message_salon_has_taken_is_listed_as_sent_until_the_conversation_holds_it()
     {
-        Open("quiet-task");
-        var now = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
-        World.Advance(now);
-        var agent = World.World.Nodes.Single(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true }).Id;
-        var cut = Render<ConversationView>(p => p.Add(x => x.Id, agent).Add(x => x.Node, World.World.Find(agent)).Add(x => x.Commands, World));
+        Open("questions");
+        var cut = View(Desk, new FakeCommands());
 
         Say(cut, "Hello");
-        World.Advance(now.AddSeconds(7));
-        cut.Render();
         Assert.Equal("Hello", cut.Find("li.unlisted p").TextContent);
 
-        World.Advance(now.AddSeconds(8));
-        cut.WaitForAssertion(() =>
-        {
-            cut.Render();
-            Assert.Empty(cut.FindAll(".sent"));
-            Assert.Single(cut.FindAll("li.mine p"), p => p.TextContent == "Hello");
-        });
+        await World.SendAsync(Desk, "Hello");
+        cut.Render();
+
+        Assert.Empty(cut.FindAll(".sent"));
+        Assert.Single(cut.FindAll("li.mine p"), p => p.TextContent == "Hello");
     }
 
     [Fact]

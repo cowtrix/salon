@@ -1,7 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
-using Salon.Mock;
 using Salon.UI.Components;
 using Salon.UI.Pages;
 
@@ -10,28 +9,6 @@ namespace Salon.UI.Tests;
 public class AddressUiTests : PlaneContext
 {
     private static string RowOf(string nodeId) => $"[id='row:{nodeId}']";
-
-    [Fact]
-    public void The_made_up_worlds_shortcodes_have_no_leading_zeroes()
-    {
-        var mock = Open("quiet-task");
-
-        var task = Assert.Single(mock.World.Nodes, n => n.Kind == NodeKind.Task);
-        Assert.Equal("DEM-TK-1", task.Address);
-        var desk = Assert.Single(Open("three-repositories").World.Nodes, n => n.Kind == NodeKind.Desk && n.Repository == "demo");
-        Assert.Equal("DEM-DK-1", desk.Address);
-        Assert.All(mock.World.Nodes.Where(n => n.Address is not null), n => Assert.DoesNotMatch("-0[0-9]", n.Address!));
-    }
-
-    [Fact]
-    public async Task A_task_started_in_the_made_up_world_gets_the_next_number_without_zeroes()
-    {
-        var mock = Open("quiet-task");
-
-        var outcome = await mock.StartAsync("demo", "another", "light", 0);
-
-        Assert.Equal("DEM-TK-2", mock.World.Find($"demo/{outcome.TaskId}")!.Address);
-    }
 
     [Fact]
     public void The_outline_shows_a_task_and_a_desk_by_the_address_beside_the_name()

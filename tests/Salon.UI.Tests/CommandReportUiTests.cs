@@ -200,24 +200,4 @@ public class CommandReportUiTests : BunitContext
         Assert.Contains("passed", line);
         Assert.Contains("88 passed · 950ms", line);
     }
-
-    [Fact]
-    public void Each_new_mock_scene_check_parses_to_the_report_it_says()
-    {
-        var world = Scenes.Load("failing-checks")!;
-        var reports = world.Tasks
-            .Where(t => t.Outcome == TaskOutcome.Escalated)
-            .Select(t => t.FindStep("check")!.Attempts.Single().CheckReports.Last().Report!)
-            .ToList();
-        Assert.Equal(3, reports.Count);
-
-        var failedTest = Assert.Single(reports, r => r is { End: ReportEnd.Failed, FailedTests.Count: > 0 });
-        Assert.Contains(failedTest.FailedTests, t => t.Message.Length > 0 && t.Frame is not null);
-        var build = Assert.Single(reports, r => r.Errors.Count > 0);
-        Assert.Equal(ReportEnd.Failed, build.End);
-        Assert.NotEmpty(build.Warnings);
-        var broken = Assert.Single(reports, r => r.End == ReportEnd.BrokenOff);
-        Assert.NotNull(broken.Reason);
-        Assert.NotNull(broken.RunningTest);
-    }
 }

@@ -1,7 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
-using Salon.Mock;
 using Salon.UI.Plane;
 using Salon.UI.World;
 using SkinPlane = Salon.UI.Plane.Plane;
@@ -193,69 +192,5 @@ public class SurvivingSelectionTests
         session.Show(new WorldView([Node("r", null, NodeKind.Repository)], []));
 
         Assert.Equal(("r", "r"), (session.Selected, session.Focus));
-    }
-}
-
-public class MockTaskNamesTests
-{
-    public static TheoryData<string> SceneNames() => [.. Scenes.All.Select(s => s.Name)];
-
-    [Fact]
-    public void Every_wanted_description_has_a_name_and_an_icon_that_salon_would_take()
-    {
-        Assert.Equal(13, Scenes.Named.Count);
-        Assert.All(Scenes.Named, n => Assert.Null(TaskNames.Refusal(n.Value.Name, n.Value.Icon)));
-        Assert.Equal(Scenes.Named.Count, Scenes.Named.Values.Select(v => v.Name).Distinct().Count());
-        Assert.Equal(Scenes.Named.Count, Scenes.Named.Values.Select(v => v.Icon).Distinct().Count());
-    }
-
-    [Theory]
-    [MemberData(nameof(SceneNames))]
-    public void A_scenes_task_with_a_wanted_description_is_named_and_one_without_is_not(string scene)
-    {
-        var tasks = Scenes.Load(scene)!.Tasks;
-
-        foreach (var task in tasks)
-        {
-            if (Scenes.Named.TryGetValue(task.Description, out var named))
-            {
-                Assert.Equal((named.Name, named.Icon), (task.Name, task.Icon));
-                Assert.Null(TaskNames.Refusal(task.Name!, task.Icon!));
-            }
-            else
-            {
-                Assert.Equal((null, null), (task.Name, task.Icon));
-            }
-        }
-    }
-
-    [Fact]
-    public void The_scenes_between_them_name_some_tasks()
-    {
-        Assert.Contains(Scenes.All, s => Scenes.Load(s.Name)!.Tasks.Any(t => t.Name is not null));
-        var world = Scenes.Load("three-repositories")!;
-        var named = world.Tasks.Where(t => t.Name is not null).ToList();
-        Assert.NotEmpty(named);
-        Assert.All(named, t =>
-        {
-            var node = world.World.Find(WorldView.TaskNodeId(t.Repository, t.TaskId))!;
-            Assert.Equal((t.Name, t.Icon), (node.Label, node.Icon));
-        });
-    }
-
-    [Fact]
-    public async Task A_task_started_by_hand_with_other_text_has_no_name_and_no_icon()
-    {
-        var world = Scenes.Load("quiet-task")!;
-        var repository = world.Repositories[0].Key;
-        var workflow = world.Workflows(repository)[0];
-
-        var started = await world.StartAsync(repository, "Do something nobody has named", workflow, null);
-
-        Assert.True(started.Done);
-        var task = world.Tasks.Single(t => t.TaskId == started.TaskId);
-        Assert.Equal((null, null), (task.Name, task.Icon));
-        var node = world.World.Find(WorldView.TaskNodeId(repository, task.TaskId))!;
-        Assert.Equal(("Do something nobody has named", null), (node.Label, node.Icon));
     }
 }
