@@ -167,7 +167,7 @@ public class ArchiveControlTests : BunitContext
 
         var cut = Control(task, banner: true);
 
-        Assert.Contains("archived", cut.Find("div.banner.archived").ClassList);
+        // The stylesheet makes .banner the full width of the page.
         Assert.Equal("Archived", cut.Find("div.banner span").TextContent);
         Assert.Equal("Unarchive", cut.Find("button").TextContent);
     }

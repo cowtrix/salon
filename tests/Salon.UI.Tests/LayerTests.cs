@@ -6,6 +6,7 @@ namespace Salon.UI.Tests;
 public partial class LayerTests
 {
     private const string Dark = "@media (prefers-color-scheme: dark)";
+    // The contrasts here are worked out from the layers, so they hold only while each surface paints the layer read for it.
     private const string Raised = ".bar-panel, .skins ul, .plane-key";
 
     private static readonly List<(string Selector, string Body)> Rules = Split(CommentPattern().Replace(Sources.Wwwroot("salon.css"), ""));

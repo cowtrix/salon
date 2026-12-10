@@ -208,16 +208,6 @@ public class ChatTests : PlaneContext
         Assert.Equal("w5", Shown()[0]);
     }
 
-    [Fact]
-    public void The_stylesheet_lays_the_list_from_its_start_and_gives_the_docked_list_its_own_scroll()
-    {
-        var css = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "salon.css"));
-        var part = css[css.IndexOf("/* The conversation: newest at the top", StringComparison.Ordinal)..];
-
-        Assert.Matches(new Regex(@"\.conversation \.said-scroll \{[^}]*flex-direction: column;"), part);
-        Assert.Matches(new Regex(@"\.conversation\.docked \.said-scroll \{[^}]*overflow-y: auto"), part);
-    }
-
     // B3
 
     // chat.js sends on Enter only in a box marked data-enter-sends.

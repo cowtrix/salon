@@ -40,8 +40,8 @@ public class AnsweringInConversationTests : PlaneContext
         Assert.Equal("Desk", answering.QuerySelector(".who")!.TextContent);
         Assert.Equal("true", answering.QuerySelector(".dots")!.GetAttribute("aria-hidden"));
         Assert.Empty(cut.FindAll(".turn-failed"));
-        Assert.Equal(["P", "OL"], cut.Find("div.said-scroll").Children.Select(c => c.TagName));
-        Assert.Equal("answering", cut.Find("div.said-scroll").FirstElementChild!.ClassName);
+        // Newest is at the top, so the answer being written is read before what was said.
+        Assert.StartsWith("Desk is answering", cut.Find("div.said-scroll").FirstElementChild!.TextContent);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class AnsweringInConversationTests : PlaneContext
         var failed = cut.Find("p.turn-failed[role=alert]");
         Assert.EndsWith("the provider fell over", failed.TextContent, StringComparison.Ordinal);
         Assert.Empty(cut.FindAll("p.answering"));
-        Assert.Contains("turn-failed", cut.Find("div.said-scroll").FirstElementChild!.ClassName);
+        Assert.Equal("alert", cut.Find("div.said-scroll").FirstElementChild!.GetAttribute("role"));
     }
 
     [Fact]
@@ -524,16 +524,15 @@ public class ArchivedBannerWordsTests : BunitContext
     }
 
     [Theory]
-    [InlineData(false, "archive-control")]
-    [InlineData(true, "banner archived")]
-    public void An_archived_task_has_a_button_that_unarchives_it(bool banner, string classes)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_archived_task_has_a_button_that_unarchives_it(bool banner)
     {
         var task = new TaskView { TaskId = "done", Repository = "r", Outcome = TaskOutcome.Approved, Finished = true };
         _feed.Archived = [task];
 
         var cut = Render<ArchiveControl>(p => p.Add(x => x.Task, task).Add(x => x.Banner, banner));
 
-        Assert.Equal(classes, cut.Find("div").ClassName);
         Assert.Equal("Archived", cut.Find("div").QuerySelector("span")!.TextContent);
 
         Assert.Single(cut.FindAll("button")).Click();

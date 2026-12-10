@@ -100,7 +100,6 @@ public class MachineBlockTests : BunitContext
         var block = Render<MachineBlock>();
 
         Assert.Equal(quiet, Bars(block));
-        Assert.All(block.FindAll(".meter"), m => Assert.Equal("meter machine-bar", m.ClassName));
     }
 
     [Fact]

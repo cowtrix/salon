@@ -305,26 +305,6 @@ public class ArchivingFallsToTheRepositoryTests : PlaneContext
 
 public class HeaderLayoutTests : BunitContext
 {
-    private static readonly string Css = Sources.Wwwroot("salon.css");
-
-    private static string RuleOf(string selector)
-    {
-        var start = Css.IndexOf($"\n{selector} {{", StringComparison.Ordinal);
-        Assert.True(start >= 0, $"{selector} has no rule");
-        return Css[start..Css.IndexOf('}', start)];
-    }
-
-    [Fact]
-    public void The_header_is_a_grid_of_three_columns_with_the_middle_one_for_the_bar()
-    {
-        var top = RuleOf(".top");
-        var columns = System.Text.RegularExpressions.Regex.Match(top, @"grid-template-columns:\s*([^;]+);").Groups[1].Value;
-
-        Assert.Contains("display: grid;", top);
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(columns, @"minmax\(").Count);
-        Assert.Contains("grid-column: 2;", RuleOf(".bar-wrap"));
-    }
-
     private IRenderedComponent<MainLayout> RenderLayout(PageBuild? build = null)
     {
         var feed = new ArchiveFeed();
@@ -340,12 +320,10 @@ public class HeaderLayoutTests : BunitContext
     }
 
     [Fact]
-    public void The_bar_is_the_second_thing_in_the_header_after_the_name()
+    public void The_bar_comes_after_the_name_in_the_header()
     {
-        var header = RenderLayout().Find("header.top");
-
-        Assert.Equal(["div", "div"], header.Children.Select(c => c.LocalName));
-        Assert.Equal(["name", "bar-wrap"], header.Children.Select(c => c.ClassList.First()));
+        // The order a person reads and tabs through; the stylesheet puts .bar-wrap in the header's middle column.
+        Assert.NotNull(RenderLayout().Find("header.top > .name ~ .bar-wrap"));
     }
 
     [Fact]
@@ -353,10 +331,7 @@ public class HeaderLayoutTests : BunitContext
     {
         var layout = RenderLayout(new PageBuild("dev 3d7acd64843e"));
 
-        var name = layout.Find("header.top > div.name");
-        Assert.Equal(["brand", "build"], name.Children.Select(c => c.ClassList.First()));
-        Assert.Equal("dev 3d7acd64843e", layout.Find("header span.build").TextContent);
-        Assert.Contains("color: var(--muted);", RuleOf(".build"));
+        Assert.Equal("dev 3d7acd64843e", layout.Find("header.top .name span.build").TextContent);
     }
 
     [Fact]

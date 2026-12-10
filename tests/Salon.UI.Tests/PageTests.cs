@@ -496,6 +496,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("src/**, tests/**", step["Write scope"]);
         Assert.Equal(["Attempt 1 Failed", "Attempt 2 Passed", "Attempt 3 Passed"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["Failed", "Passed", "Passed"], detail.FindAll(".tabs.small button .state").Select(b => b.TextContent));
+        // The stylesheet colours a tab's state by the button's class.
         Assert.Equal(["failed", "passed", "passed"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
         Assert.Equal("Attempt 3 Passed", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
         Assert.Equal("cccccccc", Facts(detail, ".attempt > dl.facts")["Commit"]);
@@ -544,6 +545,7 @@ public class StepDetailTests : BunitContext
         Assert.Contains("(1m 10s)", attempt["Finished"]);
 
         var items = detail.FindAll(".transcript li");
+        // The stylesheet sets what was said apart from a tool's input by the class of the item.
         Assert.Equal(["said", "tool"], items.Select(i => i.ClassName));
         Assert.Equal(["Text", "Tool"], items.Select(i => i.QuerySelector(".kind")!.TextContent));
         Assert.Equal($"I will add it. {Samples.Markup}", items[0].QuerySelector(".text")!.TextContent);

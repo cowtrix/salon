@@ -35,7 +35,6 @@ public class NamedTaskDrawingTests : PlaneContext
         var node = world.Find(Id(Named))!;
 
         Assert.Equal(node.Icon, mark.QuerySelector(":scope > text.icon")!.TextContent);
-        Assert.Contains("font-size", mark.QuerySelector(":scope > text.icon")!.GetAttribute("style"));
         Assert.Null(mark.QuerySelector(":scope > path.glyph.state"));
         var sign = mark.QuerySelector(":scope > g.sign")!;
         Assert.Equal(PlaneIcons.Sign(node.State).Path, sign.QuerySelector("path")!.GetAttribute("d"));

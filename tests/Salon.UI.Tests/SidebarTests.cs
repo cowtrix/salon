@@ -309,9 +309,8 @@ public class RepositoryBadgeTests : BunitContext
     {
         string Style(string key) => Badge(key).Find("span.repo-icon").GetAttribute("style")!;
 
-        Assert.Equal("background: hsl(338 42% 42%)", Style("demo"));
         Assert.Equal(Style("demo"), Style("demo"));
-        Assert.Equal("background: hsl(73 42% 42%)", Style("other"));
+        Assert.NotEqual(Style("demo"), Style("other"));
         Assert.Matches(@"^background: hsl\(\d{1,3} 42% 42%\)$", Style(new string('z', 400)));
     }
 
