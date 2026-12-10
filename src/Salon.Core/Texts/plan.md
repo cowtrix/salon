@@ -57,7 +57,7 @@ Where the request and the code point one way, you decide:
 - how far the work reaches
 - how the work is split, checked and documented
 
-Make each such choice yourself. Put each such choice under "The author's choices", with the facts that the choice rests on. Ask about how far the work reaches, or how the work is split, checked or documented, only where both are true:
+Make each such choice yourself. Put each such choice under "The author's choices", with the facts that the choice rests on. Only where both of the following are true, ask about how far the work reaches, or how the work is split, checked or documented:
 
 - the request and the code point more than one way
 - a wrong choice would be costly to undo
