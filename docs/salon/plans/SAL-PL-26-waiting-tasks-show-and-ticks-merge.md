@@ -58,6 +58,10 @@ Read from the logs that the person gave under "Decided", and from `Driver.cs`.
   `sal/pl-25` at `61c38b53`. Salon merged `61c38b53` into the task's branch and
   wrote the document itself, giving `20a3edd7`. The author had nothing left to
   change, so its attempt committed nothing.
+- The person's account says that the branch never took in `sal/pl-25` after the
+  second conflict. The code reads that one point differently: the head of a
+  `conflictBegun` line is salon's own merge, so `20a3edd7` already held
+  `sal/pl-25` as far as `61c38b53`.
 - SAL-PL-25b then merged into `sal/pl-25`, on the line beside SAL-PL-25c. The
   finish met that new conflict, and a third try is refused. The retry met the same
   refusal.
@@ -87,38 +91,33 @@ From the request of 2026-12-10:
 - "Tests of salon's logic run on `SimulatedTestRepo`, in the first tier."
 - "Steps that change the same files come after one another."
 
-**Question 61 of SAL-TK-275: The logs of SAL-TK-272.** The person, 2026-12-10,
-read `docs/salon/tasks/20261210-1840-reviewed-3/events.jsonl` on the machine:
-"It has no mergeHeld or scopeViolation lines."
-
-- "seq 186, conflictBegun with sal/pl-25, base 116d81a3, head d3ba2977. Files and
-  marked: tests/Salon.UI.Tests/Salon.UI.Tests.csproj, a real conflict over one
-  comment. implement attempt 4 resolved it and committed 733f7afd. Check and
-  review passed. This used the first try."
-- "seq 240, conflictBegun with sal/pl-25, base 61c38b53, head 20a3edd7. Files: the
-  SAL-PL-25 document. Marked: []. implement attempt 5 found no marks and committed
-  nothing: its stepFinished has no commit. Check and review ran on 20a3edd7. Then
-  seq 286, escalated, ofFinish true: "Its work conflicts with sal/pl-25 in
-  docs/salon/plans/SAL-PL-25-agent-texts-as-templates.md. It has set out to resolve
-  its own conflict twice already, and does not a third time.""
-- "seq 287, retried by the person to implement, with a note to take the document as
-  sal/pl-25 has it and tick step c only. implement attempt 6 changed no files and
-  committed nothing, still on 20a3edd7. No conflictBegun came before it. Check and
-  review passed. seq 325, escalated again, same reason."
-- "So after the document-only conflict the branch never took in sal/pl-25. The
-  author had nothing to resolve, nothing was committed, and the merge at finish met
-  the same conflict. The two tries counted the unrelated csproj conflict, and the
-  retry did not reset them."
-- "taskMerged in docs/salon/plan-runs/SAL-PL-25/events.jsonl": "seq 5, SAL-TK-270
-  (a), 116d81a3, 07:59:52Z", "seq 10, SAL-TK-273 (d), 8b1526f5, 08:11:33Z", "seq
-  15, SAL-TK-274 (j), 61c38b53, 08:24:14Z" and "seq 19, SAL-TK-271 (b), 8ad4b020,
-  08:32:37Z".
-- "The second conflict began at 08:26 on base 61c38b53. Step b merged at 08:32,
-  before the first escalation at 08:33."
-
-The code reads one point differently. The head of a `conflictBegun` line is
-salon's own merge, so `20a3edd7` already held `sal/pl-25` as far as `61c38b53`.
-The conflict at the finish was therefore a new one, with the tick of SAL-PL-25b.
+- **Question 61 of SAL-TK-275: The logs of SAL-TK-272.** (cowtrix, 2026-12-10):
+  "From docs/salon/tasks/20261210-1840-reviewed-3/events.jsonl, read on the machine
+  on 2026-12-10. It has no mergeHeld or scopeViolation lines."
+  - "1. seq 186, conflictBegun with sal/pl-25, base 116d81a3, head d3ba2977. Files
+    and marked: tests/Salon.UI.Tests/Salon.UI.Tests.csproj, a real conflict over one
+    comment. implement attempt 4 resolved it and committed 733f7afd. Check and
+    review passed. This used the first try."
+  - "2. seq 240, conflictBegun with sal/pl-25, base 61c38b53, head 20a3edd7. Files:
+    the SAL-PL-25 document. Marked: []. implement attempt 5 found no marks and
+    committed nothing: its stepFinished has no commit. Check and review ran on
+    20a3edd7. Then seq 286, escalated, ofFinish true: "Its work conflicts with
+    sal/pl-25 in docs/salon/plans/SAL-PL-25-agent-texts-as-templates.md. It has set
+    out to resolve its own conflict twice already, and does not a third time.""
+  - "3. seq 287, retried by the person to implement, with a note to take the
+    document as sal/pl-25 has it and tick step c only. implement attempt 6 changed
+    no files and committed nothing, still on 20a3edd7. No conflictBegun came before
+    it. Check and review passed. seq 325, escalated again, same reason."
+  - "So after the document-only conflict the branch never took in sal/pl-25. The
+    author had nothing to resolve, nothing was committed, and the merge at finish
+    met the same conflict. The two tries counted the unrelated csproj conflict, and
+    the retry did not reset them."
+  - "taskMerged in docs/salon/plan-runs/SAL-PL-25/events.jsonl: seq 5, SAL-TK-270
+    (a), 116d81a3, 07:59:52Z; seq 10, SAL-TK-273 (d), 8b1526f5, 08:11:33Z; seq 15,
+    SAL-TK-274 (j), 61c38b53, 08:24:14Z; seq 19, SAL-TK-271 (b), 8ad4b020,
+    08:32:37Z."
+  - "The second conflict began at 08:26 on base 61c38b53. Step b merged at 08:32,
+    before the first escalation at 08:33."
 
 ## The author's choices
 
@@ -145,15 +144,14 @@ The conflict at the finish was therefore a new one, with the tick of SAL-PL-25b.
 
 ## Open
 
-**Choice 62 of SAL-TK-275: The words of the new mark.** Written on option a.
-The rows of the plan and of the step keep "running" and add "waiting inside".
-The other options are "waiting on you" beside "running", and "waiting inside" in
-place of "running". Holds up: the words in SAL-PL-26c.
-
-**Choice 63 of SAL-TK-275: A conflict in the document alone.** Written on
-option a. Salon merges the work itself and runs no step. The other options are to
-run the check and the review again with no author, and to keep the steps as they
-are with a higher limit of tries. Holds up: SAL-PL-26f.
+- **Choice 62 of SAL-TK-275: The words of the new mark.** Written on option a.
+  The rows of the plan and of the step keep "running" and add "waiting inside".
+  The other options are "waiting on you" beside "running", and "waiting inside" in
+  place of "running". Holds up: the words in SAL-PL-26c.
+- **Choice 63 of SAL-TK-275: A conflict in the document alone.** Written on
+  option a. Salon merges the work itself and runs no step. The other options are
+  to run the check and the review again with no author, and to keep the steps as
+  they are with a higher limit of tries. Holds up: SAL-PL-26f.
 
 ## Steps
 
