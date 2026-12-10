@@ -66,8 +66,8 @@ A reader gives no report for text it does not know.
 ### Naming a reader
 
 A check in `docs/salon/salon.json` is its command line, or an object with its command line in
-`run`. The object names the check's reader in `reads`. This repository's checks, without their
-`ignores`:
+`run`. The object names the check's reader in `reads`. Two of this repository's checks, without
+their `ignores`:
 
 ```json
 "checks": {
@@ -106,9 +106,10 @@ A failed check is told to the agent that the work goes back to, and to a reviewe
 report followed by the first 2,000 and the last 4,000 characters of what the check printed.
 Without a report, they are given those characters alone. The same holds for a mend of a plan's
 branch. A plan's owner is given a shorter report of at most 4,000 characters, and the first 500
-and the last 1,500 characters of the output. Where the check was run twice, each run's output
-has half of those limits. A report that says the run passed, or that gives no reason for
-breaking off, is left out of what is told of a failed check.
+and the last 1,500 characters of the output. Where a check on a plan's branch was run twice, a
+mend and the plan's owner are given each run's output, and each output has half of the limits
+that the mend or the owner has for one run. A report that says the run passed, or that gives no
+reason for breaking off, is left out of what is told of a failed check.
 
 A reviewer is also told of each check that passed: its exit code, and one line of its report
 where there is one.
