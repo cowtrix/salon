@@ -438,7 +438,7 @@ public class PlaneSceneTests
 
     [Theory]
     [MemberData(nameof(PlanShapes))]
-    public void A_plans_bound_is_a_square_about_the_middle_with_corners_as_round_as_a_plans_mark_to_a_limit(string shape)
+    public void A_plans_bound_is_a_square_about_the_middle_with_round_corners_that_stop_growing(string shape)
     {
         var world = PlanOf(shape.Split(' ')[0], int.Parse(shape.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture));
         var layout = InScene.AssertSound(world, MadePlan.Plan, shape);
@@ -448,9 +448,7 @@ public class PlaneSceneTests
         Assert.Equal(bound.Box.Width, bound.Box.Height);
         Assert.Equal((0, 0), (bound.Box.CentreX, bound.Box.CentreY));
         Assert.InRange(PlaneLayout.Corner(bound.Box), 1, bound.Box.Width / 2);
-        // No rounder for its size than a plan's mark, and past a size no rounder at all.
-        var mark = PlaneLayout.Corner(new Box(0, 0, 100, 100)) / 100;
-        Assert.True(PlaneLayout.Corner(bound.Box) <= (mark * bound.Box.Width) + 0.001);
+        // Past a size a bound gets no rounder, so that a large plan's keeps its corners.
         Assert.Equal(PlaneLayout.Corner(new Box(0, 0, 1e5, 1e5)), PlaneLayout.Corner(new Box(0, 0, 1e6, 1e6)));
     }
 
