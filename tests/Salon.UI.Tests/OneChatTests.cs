@@ -101,7 +101,7 @@ public class OneChatBarTests : BunitContext
         _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]);
         var cut = Open();
 
-        // chat.js opens the panel from what is marked data-bar-open; a browser drops a form nested in a form.
+        // bar.js opens the panel from what is marked data-bar-open; a browser drops a form nested in a form.
         Assert.Equal("button", cut.Find("div.bar-wrap button[data-bar-open]").GetAttribute("type"));
         Assert.Empty(cut.FindAll("form.bar form"));
         Assert.Empty(cut.FindAll("form.bar .bar-panel"));
@@ -292,7 +292,7 @@ public class OneChatBarTests : BunitContext
         Assert.Equal("false", cut.Find("button.pin").GetAttribute("aria-pressed"));
     }
 
-    // chat.js opens the panel by setting data-open: a rule that also showed it on focus would reopen what was closed.
+    // bar.js opens the panel by setting data-open: a rule that also showed it on focus would reopen what was closed.
     [Fact]
     public void The_stylesheet_shows_the_panel_only_while_open_or_pinned_and_never_by_focus_within()
     {

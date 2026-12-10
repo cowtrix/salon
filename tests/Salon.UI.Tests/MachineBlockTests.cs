@@ -19,9 +19,9 @@ public class MachineBlockTests : BunitContext
     private static MachineEntry Entry(string id, string step, int memory, int cpus, string? repository = "demo", string? address = null, string? name = null) =>
         new(id, step, memory, cpus, Since, repository, address, name);
 
-    /// <summary>Each bar's segments and mark, as their class and style.</summary>
+    /// <summary>Each bar's segments and mark, as their class and style. The stylesheet draws them only inside <c>.machine-bar</c>.</summary>
     private static IEnumerable<string> Bars<T>(IRenderedComponent<T> shown) where T : Microsoft.AspNetCore.Components.IComponent =>
-        shown.FindAll(".machine .meter").Select(m => string.Join("; ", m.QuerySelectorAll("i").Select(i => $"{i.ClassName} {i.GetAttribute("style")}")));
+        shown.FindAll(".machine .machine-bar").Select(m => string.Join("; ", m.QuerySelectorAll("i").Select(i => $"{i.ClassName} {i.GetAttribute("style")}")));
 
     private IRenderedComponent<MachineBlock> Opened()
     {
