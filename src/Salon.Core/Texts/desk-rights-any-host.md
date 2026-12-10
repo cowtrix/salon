@@ -1,1 +1,1 @@
- and, as `"any": true` in place of hosts, any host: the step could then read the whole web
+. A step may also be given any host, as `"any": true` in place of hosts. A step with `"any": true` could read the whole web

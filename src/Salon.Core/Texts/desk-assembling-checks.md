@@ -1,1 +1,1 @@
-A `check` step runs every check of the repository ({{checks}}); you do not choose among them.
+A `check` step runs every check of the repository ({{checks}}). You do not choose among the checks.

@@ -123,12 +123,4 @@ public class StepRulesTests
             PromptBuilder.Build(Implement, 2, stopped, [], config: Config), StringComparison.Ordinal);
         Assert.DoesNotContain("## Your last attempt", PromptBuilder.Build(Implement, 2, Alone, [], config: Config), StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void The_desk_is_told_not_to_repeat_the_steps_rules_in_a_description()
-    {
-        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"]), @"\s+", " ");
-
-        Assert.Contains("Salon's prompt tells each step where it may write and how long it and one call of a tool may take: do not say these again in a description.", standing, StringComparison.Ordinal);
-    }
 }

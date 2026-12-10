@@ -7,10 +7,6 @@ public partial class TextRulesTests
 {
     private static readonly string[] NotYetRewritten =
     [
-        "desk", "desk-assembling", "desk-assembling-checks", "desk-assembling-no-checks", "desk-conditions", "desk-conditions-checks",
-        "desk-levels", "desk-notes", "desk-plan-rewrite", "desk-rights", "desk-rights-any-host", "desk-rights-hosts", "desk-rights-no-host",
-        "desk-rights-search", "desk-rights-web-read", "desk-shape-loop", "desk-shape-loop-once", "desk-shape-step", "desk-shapes",
-        "desk-writes", "desk-writes-nothing",
         "mend-check", "mend-conflict", "mend-landing", "mend-sent-back",
         "owner", "owner-no-tools", "owner-tool-add-budget", "owner-tool-brief", "owner-tool-mend", "owner-tool-other", "owner-tool-pass-up",
         "owner-tool-propose-change", "owner-tool-retry-task", "owner-tool-update-task", "owner-tools",

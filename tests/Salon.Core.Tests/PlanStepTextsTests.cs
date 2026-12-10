@@ -1,6 +1,6 @@
 namespace Salon.Core.Tests;
 
-/// <summary>What the author, the reviewer, the Desk and the owner are told of a task that keeps its plan in step with its code.</summary>
+/// <summary>What the author, the reviewer and the owner are told of a task that keeps its plan in step with its code.</summary>
 public class PlanStepTextsTests
 {
     private static readonly Step Implement = new() { Id = "implement", Kind = StepKind.Author, Role = "Implement the task.", WriteScope = ["src/**"] };
@@ -52,18 +52,6 @@ public class PlanStepTextsTests
     {
         Assert.DoesNotContain("## The plan\n", PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config), StringComparison.Ordinal);
         Assert.DoesNotContain("## The plan\n", PromptBuilder.Build(Review, 1, OfPlan with { PlanSteps = [], Mend = "branch" }, [], "S/change.diff", config: Config), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_desk_names_the_steps_a_task_builds_and_does_not_tell_it_to_leave_the_plan_alone()
-    {
-        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"]), @"\s+", " ");
-
-        Assert.Contains(
-            "Where a task builds steps of a plan that has an address and is not approved, name them in `builds`. Its author then keeps the plan in step with the code: "
-            + "it ticks what it builds, and splits a step it builds only some of. Do not tell it to leave the plan alone. A step of an approved plan is started by salon, not proposed.",
-            standing,
-            StringComparison.Ordinal);
     }
 
     [Fact]

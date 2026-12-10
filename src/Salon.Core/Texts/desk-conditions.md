@@ -1,1 +1,1 @@
-- A step has {{stepMinutes}} minutes, and one call of a tool within it {{toolMinutes}}. An author stopped at its time keeps what it wrote and is run once more to go on from it; one stopped twice escalates.{{checks}}
+- A step has {{stepMinutes}} minutes. One call of a tool within a step has {{toolMinutes}} minutes. Where an author is stopped at its time, the author keeps what the author wrote. Salon then runs the author once more, to continue from what the author wrote. Where an author is stopped twice, the author escalates.{{checks}}
