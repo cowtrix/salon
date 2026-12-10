@@ -395,7 +395,10 @@ public sealed class PlaneLayout
     {
         var steps = inside.Where(n => n.Kind == NodeKind.PlanStep).ToList();
         var ids = steps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        var before = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && ids.Contains(l.From) && ids.Contains(l.To)).ToLookup(l => l.To, l => l.From);
+        var waits = world.Links.Where(l => IsWait(l.Kind) && ids.Contains(l.From) && ids.Contains(l.To)).ToList();
+        var written = waits.Where(l => l.Kind == LinkKind.ComesBefore).ToLookup(l => l.To, l => l.From);
+        // A split step may be held by a gate that comes after a done part of it. That hold places nothing, or the tree would go round.
+        var before = waits.Where(l => l.Kind == LinkKind.ComesBefore || !ComesAfter(written, l.From, l.To)).ToLookup(l => l.To, l => l.From);
         var gates = steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var (places, rows, spread, bundles) = PlaneTree.Of([.. steps.Select(s => s.Id)], before, gates);
         var routed = PlaneRouter.Of(places, rows, bundles);
@@ -406,7 +409,7 @@ public sealed class PlaneLayout
         }
 
         var between = new Dictionary<(string, string), string>();
-        foreach (var link in world.Links.Where(l => l.Kind == LinkKind.ComesBefore && routed.Ways.ContainsKey((l.From, l.To))))
+        foreach (var link in waits.Where(l => routed.Ways.ContainsKey((l.From, l.To))))
         {
             _ways[link.Id] = routed.Ways[(link.From, link.To)];
             between[(link.From, link.To)] = link.Id;
@@ -426,6 +429,22 @@ public sealed class PlaneLayout
         var halfHigh = high + (rest.Count > 0 ? PartPitch : 0) + (plan.State == NodeState.Running ? OwnerRoom : 0);
         var half = Math.Max(halfWide, halfHigh) + CornerRoom;
         return new Bound(plan.Id, new Box(-half, -half, 2 * half, 2 * half), Square: true);
+    }
+
+    /// <summary>Whether <paramref name="step"/> comes after <paramref name="other"/>, directly or through others.</summary>
+    private static bool ComesAfter(ILookup<string, string> before, string step, string other)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var left = new Stack<string>([step]);
+        while (left.TryPop(out var next))
+        {
+            foreach (var earlier in before[next].Where(seen.Add))
+            {
+                left.Push(earlier);
+            }
+        }
+
+        return seen.Contains(other);
     }
 
     /// <summary>The room a plan's square keeps about its steps so that none reaches into a rounded corner.</summary>
@@ -581,7 +600,7 @@ public sealed class PlaneLayout
 
                 var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
                 // A line straight down from a gate that leads on would lie on its links.
-                var along = Math.Abs(at.X - beneath.X) < at.R && world.Links.Any(l => l.Kind == LinkKind.ComesBefore && l.From == gate.Id && Find(l.To) is not null);
+                var along = Math.Abs(at.X - beneath.X) < at.R && world.Links.Any(l => IsWait(l.Kind) && l.From == gate.Id && Find(l.To) is not null);
                 var key = !along && Clear(at, beneath) ? beneath.Id : $"{holder}@out:{gate.Id}";
                 if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
                 {
@@ -656,9 +675,12 @@ public sealed class PlaneLayout
         }
     }
 
-    /// <summary>Whether a link says that one step of a plan comes before another, of the same plan or not.</summary>
+    /// <summary>Whether a link of that kind says that its end waits on its start, as a step's after or a gate's hold does.</summary>
+    internal static bool IsWait(LinkKind kind) => kind is LinkKind.ComesBefore or LinkKind.Holds;
+
+    /// <summary>Whether a link says that one step of a plan waits on another, of the same plan or not.</summary>
     internal static bool BetweenSteps(WorldView world, WorldLink link) =>
-        link.Kind == LinkKind.ComesBefore && world.Find(link.From)?.Kind == NodeKind.PlanStep && world.Find(link.To)?.Kind == NodeKind.PlanStep;
+        IsWait(link.Kind) &&world.Find(link.From)?.Kind == NodeKind.PlanStep && world.Find(link.To)?.Kind == NodeKind.PlanStep;
 
     /// <summary>
     /// In the scene of a step or of its task: a row above the bound of the steps <paramref name="step"/> comes after,

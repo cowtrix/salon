@@ -22,6 +22,13 @@
   is a proxy beside the bound (`PlaneLayout.Proxies`). On a change of scene the page writes
   `data-passage` and `plane.js` moves the view from the mark to its scene or back.
   `plans/done/plane_scenes_plan.md` and `plans/done/plane_passage_plan.md` have the rest.
+- **A reached gate shows what it holds.** While a plan's gate is reached (its landing being
+  checked, shown, or approved and not yet merged, or held up on the way there), each step or
+  part that only the gate keeps from starting is "held by a gate". The plan's tree has a
+  dash-dot link from the gate to each held step, which stands in a row below the gate, and
+  the step's tip names the gate under "Waits on". A split step is held where no part of it
+  runs or is ready. A step with an unmet after, a gate, a human step and a `{plan}` step are
+  not shown as held (SAL-CN-10 has the hold itself).
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
   how it works: the reader learns that once. No sentence stands on a view to explain it.
@@ -42,6 +49,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`. Scenes with a Desk or a board show proposals, and say so.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`. Scenes with a Desk or a board show proposals, and say so.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
