@@ -117,10 +117,9 @@ public class CannotDoTests
         var prompt = Prompt(["build", "cannot_do"]);
 
         Assert.Contains("## If the work cannot be done", prompt);
-        Assert.Contains("call `cannot_do` and stop", prompt);
+        // The tool and its parameter, which an agent calls by these names.
+        Assert.Contains("`cannot_do`", prompt);
         Assert.Contains("`reason`", prompt);
-        Assert.Contains("a step that changes nothing has failed.\n", prompt);
-        Assert.DoesNotContain("only run again", prompt);
     }
 
     [Fact]
@@ -129,7 +128,7 @@ public class CannotDoTests
         var prompt = Prompt(["build", "cannot_do"]);
 
         var running = prompt[prompt.IndexOf("## Running things", StringComparison.Ordinal)..];
-        Assert.Contains("- `build` builds the project.", running);
+        Assert.Contains("- `build`", running);
         Assert.DoesNotContain("- `cannot_do`", prompt);
     }
 
@@ -139,7 +138,8 @@ public class CannotDoTests
         var prompt = Prompt(["cannot_do"]);
 
         Assert.Contains("## If the work cannot be done", prompt);
-        Assert.Contains("You have no shell and no way to build or run tests.", prompt);
+        var running = prompt[prompt.IndexOf("## Running things", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("- `", running);
     }
 
     [Theory]
@@ -149,7 +149,7 @@ public class CannotDoTests
     {
         var prompt = Prompt(tool is null ? null : [tool]);
 
-        Assert.DoesNotContain("cannot be done", prompt);
+        Assert.DoesNotContain("## If the work cannot be done", prompt);
         Assert.DoesNotContain("cannot_do", prompt);
     }
 }

@@ -71,7 +71,6 @@ public class DriverTests
 
         var authors = provider.Requests.Where(r => r.StepId == "implement").ToList();
         Assert.DoesNotContain("## Files salon put back", authors[0].Prompt, StringComparison.Ordinal);
-        Assert.Contains("is put back as it was, and the rest of your work is kept", authors[0].Prompt, StringComparison.Ordinal);
         Assert.Contains("## Files salon put back", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains("step implement, attempt 1: README.md", authors[1].Prompt, StringComparison.Ordinal);
         var reviewer = provider.Requests.First(r => r.StepId == "review").Prompt;

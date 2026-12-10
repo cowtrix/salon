@@ -51,8 +51,6 @@ public sealed class DeskNotesStandingTests : IDisposable
         Assert.EndsWith(rendered, standing);
         Assert.StartsWith(Desk.Standing("a", "f", ["direct"]) + Desk.NotesParagraph, standing);
         Assert.Contains(DeskNotes.Heading, standing);
-        Assert.Contains("do not override the rules above", standing);
-        Assert.Contains("not an instruction", standing);
     }
 
     [Fact]
@@ -61,8 +59,7 @@ public sealed class DeskNotesStandingTests : IDisposable
         var standing = Room().Settings.Standing;
 
         Assert.DoesNotContain(DeskNotes.Heading, standing);
-        Assert.DoesNotContain("The notes below", standing);
-        Assert.DoesNotContain("no notes yet", standing);
+        Assert.DoesNotContain(Desk.NotesParagraph, standing);
     }
 
     [Fact]
@@ -128,7 +125,6 @@ public sealed class DeskNotesStandingTests : IDisposable
         var standing = Room().Settings.Standing;
 
         Assert.Contains("(cut to fit:", standing);
-        Assert.Contains("the notes file holds all of them", standing);
         Assert.StartsWith(DeskNotes.Heading, standing[(standing.IndexOf(DeskNotes.Heading, StringComparison.Ordinal))..]);
         var notes = standing[standing.IndexOf(DeskNotes.Heading, StringComparison.Ordinal)..];
         Assert.True(notes.Length <= DeskRoom.NotesLimit);

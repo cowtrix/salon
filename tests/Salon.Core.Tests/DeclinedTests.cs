@@ -86,6 +86,7 @@ public class DeclinedTests
     [Fact]
     public void The_desk_tells_an_approved_task_declined_after_a_held_merge_is_not_to_be_merged()
     {
+        // A conversation's log records which standing the Desk was told of in these words, and salon matches them.
         Assert.Equal("approved, then declined by the user: its branch is not to be merged", Desk.StandingOf(ViewOf(new GivenUp { By = "sean" })));
     }
 

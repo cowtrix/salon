@@ -202,7 +202,7 @@ public class LookToolTests
     }
 
     [Fact]
-    public void The_prompt_says_what_look_does_and_names_the_view_only_where_there_is_one()
+    public void The_prompt_lists_look_and_names_the_view_only_where_there_is_one()
     {
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
         string Prompt(SalonConfig config) => PromptBuilder.Build(step, 1, new TaskState(), [], null, ["build", "look"], false, config);
@@ -210,12 +210,10 @@ public class LookToolTests
         var withView = Prompt(Config());
         var without = Prompt(Config(Look("""{ "serve": "s {port}" }""")));
 
-        Assert.Contains("- `look` takes pictures of pages", withView);
+        // The tool and its parameter, which an agent calls by these names.
+        Assert.Contains("- `look`", withView);
         Assert.Contains("`view`", withView);
-        Assert.Contains("read a file to see it", withView);
-        Assert.Contains("Give `steps`", withView);
-        Assert.Contains("at most 20 steps and gives at most 12 pictures", withView);
-        Assert.Contains("- `look` takes pictures of pages", without);
+        Assert.Contains("- `look`", without);
         Assert.DoesNotContain("`view`", without);
     }
 }

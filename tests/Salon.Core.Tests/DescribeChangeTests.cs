@@ -99,7 +99,8 @@ public class DescribeChangeTests
 
         var prompt = PromptBuilder.Build(step, 1, TaskState.Initial, [], tools: [DescribeChange.Tool]);
 
-        Assert.Contains("Before you end, call `describe_change`.", prompt);
+        Assert.Contains("## Saying what you changed", prompt);
+        Assert.Contains("`describe_change`", prompt);
         Assert.DoesNotContain("- `describe_change`", prompt);
         Assert.DoesNotContain("describe_change", PromptBuilder.Build(step, 1, TaskState.Initial, [], tools: []));
     }

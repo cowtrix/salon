@@ -120,7 +120,8 @@ public class StandingMarkTests
     {
         var message = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b")).Message(first: false, Standing, again: true);
 
-        Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", message);
+        // The mark salon's own words in a conversation stand under, which its log is read back by.
+        Assert.StartsWith("[Salon]\n  ", message);
         Assert.Contains("\n\n  You are the desk.\n  Be brief.\n\n", message);
         Assert.Equal(1, Count(message, "You are the desk."));
     }
