@@ -25,3 +25,90 @@ both. The pictures are files in the step's scratch directory, which the agent re
 `{home}` is an empty folder made for the call, `settle` the seconds a page is given before
 its picture, `browser` the browser's executable where salon is not to look for one, and
 `claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.
+
+## Check reports
+
+A report is what salon reads from the output of a check, or of a `build` or `test` call
+(`CommandReport`). A reader makes the report from the text of one tool, and the rest of salon
+knows only the report. Salon derives the report from the output again each time. A task's
+log keeps the output and no report. Where a check fails on a plan's branch, salon also records
+the report's text, since the plan's log may keep only the start and the end of the output.
+
+A report holds:
+
+- the name of the reader that made it;
+- how the run ended: passed, failed, or broken off, which means the run did not finish;
+- each test project that reported: its name, its framework, how many tests passed, failed and
+  were skipped, and how long the project took;
+- each failed test: its name, its message, and the first line of its stack trace that is in a
+  file of the repository;
+- each error and each warning of a build, once: the file, the line, the code and the message;
+- for a broken-off run, the reason, and the tests that were running where the output names them.
+
+An agent reads the report as text of at most 8,000 characters. The text shows at most 15
+projects, 15 failed tests, 20 errors and 10 warnings, and says how many more there are.
+
+### Readers
+
+There are two readers.
+
+- `dotnet-build` reads the output of `dotnet build`: the errors and the warnings. A run is
+  broken off where the build could not start, where the build crashed, or where salon stopped
+  the check at its time limit.
+- `dotnet-test` reads the output of `dotnet test` as the VSTest console logger writes it: the
+  projects and the failed tests. A run is broken off where the run was aborted, where a test
+  hung, where the build failed and no test ran, or where salon stopped the check at its time
+  limit. Only this reader can give one failed test's whole message, trace and output, which
+  `report` returns.
+
+A reader gives no report for text it does not know.
+
+### Naming a reader
+
+A check in `docs/salon/salon.json` is its command line, or an object with its command line in
+`run`. The object names the check's reader in `reads`. This repository's checks, without their
+`ignores`:
+
+```json
+"checks": {
+  "build": { "run": "dotnet build -m:6", "reads": "dotnet-build" },
+  "test": { "run": "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live\"", "reads": "dotnet-test" }
+}
+```
+
+A check given as a command line has no reader, and neither has an object without `reads`.
+Salon refuses a `salon.json` where `reads` is neither a string nor null, or names no reader
+that salon has.
+The case of the name counts. The refusal of an unknown name lists the readers.
+
+A `build` call is read by the reader of the check `build`, and a `test` call by the reader of
+the check `test`. That holds for a `test` call with `select`, and where `tools` gives the call
+a command of its own. A call has no report where `checks` has no check of its name.
+
+### Where there is no report
+
+There is no report where no reader is named, or where the reader does not know the output.
+
+A `build` or `test` call answers with how it ended, how long it took, and the files it left
+changed. With a report, the report follows, and the answer gives the number of the call. The
+output itself is left out. Without a report, the output follows. Of an output longer than
+20,000 characters, the agent is given the first 2,000 and the last 18,000.
+
+A call that was stopped has a report only where the reader says the run was broken off. Where
+a call was stopped, or its report gives no reason for breaking off, the last 4,000 characters
+of the output follow the report.
+
+`report` needs a report to give a failed test. For a call without one, `report` refuses a
+test's name, and with `log` it gives the last 4,000 characters of the output. Without `call`,
+`report` takes the latest call that has a report, and with `log` the latest call.
+
+A failed check is told to the agent that the work goes back to, and to a reviewer, as its
+report followed by the first 2,000 and the last 4,000 characters of what the check printed.
+Without a report, they are given those characters alone. The same holds for a mend of a plan's
+branch. A plan's owner is given a shorter report of at most 4,000 characters, and the first 500
+and the last 1,500 characters of the output. Where the check was run twice, each run's output
+has half of those limits. A report that says the run passed, or that gives no reason for
+breaking off, is left out of what is told of a failed check.
+
+A reviewer is also told of each check that passed: its exit code, and one line of its report
+where there is one.
