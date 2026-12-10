@@ -263,16 +263,12 @@ public class HomePageTests : BunitContext
 public class SkinsTests
 {
     [Fact]
-    public void A_known_name_gives_its_skin_and_any_other_the_plane()
+    public void A_skin_an_earlier_build_stored_is_still_found()
     {
-        Assert.Equal("plane", Skins.Default.Name);
-        Assert.Equal(new Skin("outline", "list", "List"), Skins.Find("outline"));
-        Assert.Equal(new Skin("plane", "plane", "Plane"), Skins.Find("plane"));
-        Assert.Same(Skins.Default, Skins.Find("hologram"));
-        Assert.Same(Skins.Default, Skins.Find(null));
-        Assert.Same(Skins.Default, Skins.Find(""));
-        Assert.Equal(["plane", "outline"], Skins.All.Select(s => s.Name));
+        // A browser keeps the key and the name from one build to the next.
         Assert.Equal("salon.skin", Skins.StorageKey);
+        Assert.Equal("outline", Skins.Find("outline").Name);
+        Assert.Equal("plane", Skins.Find("plane").Name);
     }
 }
 

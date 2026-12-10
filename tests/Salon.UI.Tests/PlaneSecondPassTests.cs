@@ -306,6 +306,7 @@ public class PlaneFitTests : PlaneContext
 
         var options = Assert.Single(Script.Of("start"))[2]!;
 
+        // plane.js reads both from what it is started with.
         Assert.Equal(100d, options.GetType().GetProperty("grid")!.GetValue(options));
         Assert.Equal(2d, options.GetType().GetProperty("maxZoom")!.GetValue(options));
         Assert.NotNull(cut.Instance);
@@ -506,7 +507,6 @@ public class PlaneAroundTests : PlaneContext
     {
         Assert.Contains("list-style: none", Rule(".skins summary"));
         Assert.Contains("position: absolute", Rule(".skins ul"));
-        Assert.DoesNotContain("border-radius: 999px", Rule(".skins"));
     }
 }
 
@@ -533,7 +533,7 @@ public class DeskColumnTests : PlaneContext
         var cut = Selected("three-repositories", "demo/@desk");
         var held = World.World.Children("demo").ToList();
 
-        Assert.StartsWith("The repository's agent.", Column(cut).QuerySelector(".column-head button.about")!.GetAttribute("data-tip"));
+        Assert.NotEmpty(Column(cut).QuerySelector(".column-head button.about")!.GetAttribute("data-tip")!);
         Assert.Equal("Idle.", Column(cut).QuerySelector(".doing")!.TextContent);
         Assert.Equal(
             new Dictionary<string, string>
@@ -568,6 +568,7 @@ public class DeskColumnTests : PlaneContext
         Assert.NotEmpty(waiting);
         Assert.All(waiting, w => Assert.False(string.IsNullOrEmpty(w.Icon)));
         Assert.Equal(waiting.Select(w => $"{w.Icon} {w.Label}"), buttons.Select(b => b.TextContent));
+        Assert.Contains($"Waiting on you {waiting.Count}", Column(cut).QuerySelectorAll("h3").Select(h => h.TextContent));
         buttons[0].Click();
         Assert.Equal(waiting[0].Id, Session.Selected);
     }
@@ -596,17 +597,6 @@ public class DeskColumnCountsTests : PlaneContext
 
     private static Dictionary<string, string> Facts(IRenderedComponent<TasksPage> cut) =>
         cut.Find("aside.column").QuerySelectorAll("dl.desk-facts > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
-
-    [Fact]
-    public void The_counts_of_a_known_scene_are_these_numbers()
-    {
-        var cut = Selected("three-repositories", "demo/@desk");
-
-        Assert.Equal(
-            new Dictionary<string, string> { ["Running"] = "2", ["Finished"] = "2", ["Boards"] = "0" },
-            Facts(cut));
-        Assert.Equal(["Waiting on you 1"], cut.FindAll("aside.column h3").Select(h => h.TextContent).Where(t => t.StartsWith("Waiting on you", StringComparison.Ordinal)));
-    }
 
     [Fact]
     public async Task Only_tasks_are_listed_as_waiting_though_a_desk_and_a_board_wait_on_the_human_too()

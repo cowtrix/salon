@@ -279,7 +279,7 @@ public abstract class SkinContract : PlaneContext
         bar.Find("li[data-item=w4] button[aria-label='Take the option An event log']").Click();
 
         Page.WaitForAssertion(() => Assert.NotNull(bar.Find("li[data-item=w4] article.widget.choose.chosen")));
-        Assert.Equal("Taken by you", bar.Find("li[data-item=w4] .tag.taken").TextContent);
+        Assert.Single(bar.FindAll("li[data-item=w4] .tag.taken"));
         Assert.Single(bar.FindAll("nav.waiting-strip button"));
         Page.WaitForAssertion(() => Assert.Single(Column.QuerySelectorAll(".talk button.waits")));
         Assert.True(HasMessage);

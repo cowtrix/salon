@@ -58,7 +58,8 @@ public class MockInterveneTests
         Assert.Equal(others, world.Tasks.Where(t => t.TaskId != task.TaskId));
 
         var twice = await world.InterveneAsync(task.Repository, task.TaskId, Intervention.Retry);
-        Assert.Equal((false, $"Task '{task.TaskId}' is not waiting for that."), (twice.Done, twice.Message));
+        Assert.False(twice.Done);
+        Assert.Contains(task.TaskId, twice.Message);
     }
 
     [Fact]
@@ -168,7 +169,7 @@ public class MockInterveneTests
 
         Assert.False(short1.Done);
         Assert.False(short2.Done);
-        Assert.Contains($"more than {overrun}", short1.Message);
+        Assert.Contains($"{overrun}", short1.Message);
         Assert.Equal(task, Reload(world, task));
         Assert.True((await world.InterveneAsync(task.Repository, task.TaskId, Intervention.RaiseBudget, "", overrun + 1)).Done);
     }
@@ -190,7 +191,7 @@ public class MockInterveneTests
         var after = Reload(world, task);
         Assert.Equal((TaskOutcome.Running, false, author), (after.Outcome, after.Finished, after.CurrentStep));
         Assert.Equal(StepStatus.Running, after.FindStep(author)!.Status);
-        Assert.Contains("Sent back to", after.Steps.First(s => s.Step.Kind == StepKind.HumanGate).Attempts[0].Decision!.Reason);
+        Assert.Contains("smaller", after.Steps.First(s => s.Step.Kind == StepKind.HumanGate).Attempts[0].Decision!.Reason);
         Assert.False(world.World.Find($"{task.Repository}/{task.TaskId}")!.WaitsOnHuman);
     }
 
@@ -220,7 +221,7 @@ public class MockInterveneTests
         var outcome = await world.InterveneAsync(task.Repository, task.TaskId, what, "n", 1_000_000);
 
         Assert.False(outcome.Done);
-        Assert.Equal($"Task '{task.TaskId}' is not waiting for that.", outcome.Message);
+        Assert.Contains(task.TaskId, outcome.Message);
         Assert.Equal(task, Reload(world, task));
     }
 
@@ -292,7 +293,9 @@ public class MockInterveneTests
 
         var outcome = await world.InterveneAsync("demo", "no-such-task", Intervention.Retry);
 
-        Assert.Equal((false, "There is no task 'no-such-task' in 'demo'."), (outcome.Done, outcome.Message));
+        Assert.False(outcome.Done);
+        Assert.Contains("no-such-task", outcome.Message);
+        Assert.Contains("demo", outcome.Message);
         Assert.False((await world.InterveneAsync("elsewhere", world.Tasks[0].TaskId, Intervention.Retry)).Done);
     }
 

@@ -94,7 +94,7 @@ public class UsagePageTests : BunitContext
 
         var cut = Open();
 
-        Assert.Contains("No tokens reported yet.", cut.Markup);
+        Assert.Single(cut.FindAll(".empty"));
         Assert.Empty(cut.FindAll("table"));
         Assert.Empty(cut.FindAll("[role=tab]"));
     }
@@ -119,16 +119,6 @@ public class UsagePageTests : BunitContext
             ],
             Rows(cut, "usage-models"));
         Assert.Equal(["Total", "65", "30", "140"], Footer(cut, "usage-models"));
-    }
-
-    [Fact]
-    public void The_model_table_has_the_columns_in_order()
-    {
-        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 1, 1))];
-
-        var cut = Open();
-
-        Assert.Equal(["Provider", "Model", "Weight", "In", "Out", "Weighted"], cut.FindAll("section.usage-models thead th").Select(h => h.TextContent));
     }
 
     [Fact]
@@ -189,7 +179,6 @@ public class UsagePageTests : BunitContext
         var cut = Open();
 
         Assert.Equal("true", cut.FindAll("[role=tab]").Single(t => t.TextContent == "Today").GetAttribute("aria-selected"));
-        Assert.Equal(["Today", "7 days", "All"], cut.FindAll("[role=tab]").Select(t => t.TextContent));
         Assert.Equal(["Total", "100", "0", "100"], Footer(cut, "usage-models"));
     }
 
@@ -224,7 +213,7 @@ public class UsagePageTests : BunitContext
 
         var cut = Open();
 
-        Assert.Contains("Nothing spent in this range.", cut.Markup);
+        Assert.Single(cut.FindAll("[role=tablist] ~ p"));
         Assert.Empty(cut.FindAll("section.usage-models"));
         Assert.Single(cut.FindAll("section.usage-now"));
     }

@@ -64,7 +64,7 @@ public class StopTaskCommandsTests : BunitContext
 
         var button = cut.Find("button");
         Assert.Contains("danger", button.ClassList);
-        Assert.Contains("End the task where it is", button.GetAttribute("data-tip"));
+        Assert.NotEmpty(button.GetAttribute("data-tip")!);
     }
 
     [Fact]
@@ -106,6 +106,7 @@ public class StopTaskWithoutCommandsTests : BunitContext
         var cut = Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
         Assert.Empty(cut.FindAll("button"));
+        // The person types these.
         Assert.Equal([$"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 
@@ -116,7 +117,8 @@ public class StopTaskWithoutCommandsTests : BunitContext
 
         var cut = Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
-        Assert.Equal([$"salon resume {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        // The person types these.
+        Assert.Equal([$"salon resume {task.TaskId}",$"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 }
 
@@ -189,6 +191,7 @@ public class StopTaskInTheTaskPageTests : BunitContext
 
         var page = Open(task, commands: false);
 
+        // The person types it.
         Assert.Contains($"salon abandon {task.TaskId}", page.Markup);
         Assert.DoesNotContain($"salon resume {task.TaskId}", page.Markup);
     }

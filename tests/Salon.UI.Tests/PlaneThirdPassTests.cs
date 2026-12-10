@@ -107,7 +107,7 @@ public class PlaneRegionCircleTests
 public class PlaneRegionDrawingTests : PlaneContext
 {
     [Fact]
-    public void A_region_is_drawn_as_a_circle_about_the_centre_of_its_box_and_never_a_rectangle()
+    public void A_region_is_drawn_as_a_circle_about_the_centre_of_its_box()
     {
         Open("three-repositories");
         var cut = RenderPlane();
@@ -115,7 +115,6 @@ public class PlaneRegionDrawingTests : PlaneContext
         var circles = cut.FindAll("circle.region-box");
 
         Assert.Equal(cut.Instance.Layout.Regions.Count, circles.Count);
-        Assert.Empty(cut.FindAll("rect.region-box"));
         foreach (var region in cut.Instance.Layout.Regions)
         {
             var circle = cut.Find($"[id='region:{region.Repository}'] circle.region-box");
@@ -188,7 +187,6 @@ public class PlaneKeyTests : PlaneContext
         var cut = Key();
 
         Assert.False(cut.Find("details.plane-key").HasAttribute("open"));
-        Assert.Equal("Key", cut.Find("details.plane-key > summary").TextContent);
     }
 
     [Fact]

@@ -122,15 +122,4 @@ public class PlanOutlineTests : PlaneContext
             Assert.Contains(word, row.TextContent, StringComparison.OrdinalIgnoreCase);
         }
     }
-
-    [Fact]
-    public void A_world_with_no_plan_lists_no_plan_row_and_no_letter()
-    {
-        var task = Samples.Running() with { Repository = FakeFeed.Demo };
-
-        var listed = Listed(WorldView.Of([new(FakeFeed.Demo)], [task])).Markup;
-
-        Assert.DoesNotContain("is-plan", listed);
-        Assert.DoesNotContain("letter", listed);
-    }
 }

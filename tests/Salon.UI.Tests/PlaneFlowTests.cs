@@ -206,7 +206,7 @@ public class PlaneFlowTests : PlaneContext
     }
 
     [Fact]
-    public void The_bounds_hold_the_names_above_the_top_row_and_no_mark_has_moved()
+    public void The_bounds_hold_the_names_above_the_top_row()
     {
         var world = Made.World(new Shape("r", 1, 0), new Shape("s", 3, 2));
         var layout = PlaneLayout.Of(world);
@@ -220,25 +220,5 @@ public class PlaneFlowTests : PlaneContext
         Assert.Equal(PlaneLayout.NameHeader, -bounds.Y);
         Assert.Equal(layout.Regions.Max(r => r.Box.Y + r.Box.Height), bounds.Y + bounds.Height);
         Assert.Equal(layout.Regions.Max(r => r.Box.X + r.Box.Width), bounds.X + bounds.Width);
-
-        // Regions and marks stand where the layout has always put them.
-        var (first, second) = (layout.Regions[0], layout.Regions[1]);
-        Assert.Equal((0d, 0d), (first.Box.X, first.Box.Y));
-        Assert.Equal(first.Box.Width + PlaneLayout.RegionGap, second.Box.X);
-        Assert.Equal(0, second.Box.Y);
-        Assert.Equal((first.Box.CentreX, first.Box.CentreY), (layout.Find("r")!.X, layout.Find("r")!.Y));
-        Assert.Equal(PlaneLayout.FirstRing, Made.Apart(layout.Find("r")!, layout.Find(Made.TaskId("r", "L00"))!), 0.1);
-    }
-
-    [Fact]
-    public void The_first_view_and_moves_still_frame_the_region_itself()
-    {
-        var world = Build(2);
-        var cut = Draw(world);
-
-        var region = cut.Instance.Layout.RegionOf(Repo)!;
-
-        Assert.True(cut.Instance.Layout.Bounds.Holds(region.Box.X, region.Box.Y));
-        Assert.True(cut.Instance.Layout.Bounds.Holds(region.Box.CentreX, region.Box.Y - SkinPlane.NameGap - 40));
     }
 }

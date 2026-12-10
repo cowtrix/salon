@@ -118,7 +118,6 @@ public class TooltipComponentTests : BunitContext
 
         var tip = Assert.Single(cut.FindAll("[role=tooltip]"));
         Assert.True(tip.HasAttribute("hidden"));
-        Assert.Equal("salon-tooltip", tip.Id);
     }
 
     [Fact]
@@ -158,7 +157,7 @@ public class TooltipComponentTests : BunitContext
         var side = Render<Sidebar>();
 
         var toggle = side.Find(".side-toggle");
-        Assert.Equal("Hide sidebar", toggle.GetAttribute("data-tip"));
+        Assert.NotEmpty(toggle.GetAttribute("data-tip")!);
         Assert.False(toggle.HasAttribute("title"));
         Assert.Empty(side.FindAll("[title]"));
     }

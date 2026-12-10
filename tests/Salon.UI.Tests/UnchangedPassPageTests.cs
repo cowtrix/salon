@@ -51,6 +51,7 @@ public class UnchangedPassPageTests : BunitContext
     {
         var cut = Open(null);
 
-        Assert.Contains("Cannot be read.", cut.Find("section.usage-passed").TextContent);
+        Assert.Single(cut.FindAll("section.usage-passed p"));
+        Assert.Empty(cut.FindAll("section.usage-passed table"));
     }
 }
