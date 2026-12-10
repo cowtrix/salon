@@ -117,8 +117,16 @@ public sealed class InstalledSalon : IDisposable
     }
 }
 
+/// <summary>One install of the sources, shared by every class that asks questions of an installed build.</summary>
+[CollectionDefinition(Name)]
+public sealed class InstalledSalonCollection : ICollectionFixture<InstalledSalon>
+{
+    public const string Name = "An installed salon";
+}
+
 [Trait("Tier", "slow")]
-public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
+[Collection(InstalledSalonCollection.Name)]
+public class InstallTests(InstalledSalon salon)
 {
     private (int ExitCode, string Output) Installed(params string[] arguments) =>
         Commands.Run(Path.Combine(salon.VersionFolder, Commands.ExecutableName), salon.Repository, [], arguments);
@@ -251,36 +259,25 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
     }
 
     [Fact]
-    public void An_install_goes_through_while_the_machines_server_runs_and_its_check_leaves_the_servers_files_alone()
+    public async Task A_version_folder_without_its_marker_is_built_again_while_the_machines_server_runs_and_no_other_install_runs_meanwhile()
     {
         var owner = Path.Combine(salon.Home, ServerLock.OwnerFile);
         Assert.False(File.Exists(owner));
-        File.Delete(Path.Combine(salon.VersionFolder, "complete"));
-        using var server = ServerLock.Take(salon.Home);
-        server.Announce("http://127.0.0.1:1", "dev");
-        var announced = File.ReadAllText(owner);
-
-        var (exitCode, output) = salon.Install();
-
-        Assert.True(exitCode == 0, output);
-        Assert.Contains($"building {salon.Version}", output);
-        Assert.Equal(announced, File.ReadAllText(owner));
-        Assert.False(File.Exists(Path.Combine(salon.Home, RepositoryList.FileName)));
-    }
-
-    [Fact]
-    public async Task A_version_folder_without_its_marker_is_built_again_and_no_other_install_runs_meanwhile()
-    {
         var marker = Path.Combine(salon.VersionFolder, "complete");
         var leftover = Path.Combine(salon.VersionFolder, "left-by-a-crash.txt");
         File.Delete(marker);
         File.WriteAllText(leftover, "partial");
+        using var server = ServerLock.Take(salon.Home);
+        server.Announce("http://127.0.0.1:1", "dev");
+        var announced = File.ReadAllText(owner);
 
         var first = Task.Run(() => salon.Install());
         HeldTask.WaitFor(() => Directory.GetDirectories(Path.Combine(salon.Home, "versions"), ".staging-*").Length > 0 || first.IsCompleted, "the install to start building");
         var second = salon.Install();
         var (exitCode, output) = await first;
 
+        Assert.Equal(announced, File.ReadAllText(owner));
+        Assert.False(File.Exists(Path.Combine(salon.Home, RepositoryList.FileName)));
         Assert.Equal(4, second.ExitCode);
         Assert.Contains("Another install is at work", second.Output);
         Assert.True(exitCode == 0, output);
@@ -360,15 +357,7 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
 
     [Theory]
     [InlineData("resume", "r")]
-    [InlineData("decide", "r", "approve")]
-    [InlineData("decide", "r", "reject", "--reason", "not \"this\" one")]
-    [InlineData("decide", "r", "revise", "--reason", "make \"it\" smaller")]
-    [InlineData("decide", "r", "revise", "--reason", "smaller", "--to", "implement")]
-    [InlineData("retry", "r")]
-    [InlineData("retry", "r", "--note", "use the other way")]
-    [InlineData("budget", "r", "5000")]
-    [InlineData("abandon", "r")]
-    [InlineData("abandon", "r", "--reason", "not worth it")]
+    [InlineData("abandon", "r", "--reason", "not \"worth\" it")]
     public void A_command_for_a_task_of_another_installed_build_is_handed_to_that_build(params string[] command)
     {
         using var repo = TaskAtGate(Other);
@@ -423,26 +412,14 @@ public class InstallTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
         Assert.Equal(before, repo.Events("r").Count);
     }
 
-    [Theory]
-    [InlineData("decide", "r", "maybe")]
-    [InlineData("decide", "r", "approve", "extra")]
-    [InlineData("resume", "r", "extra")]
-    [InlineData("decide", "r", "revise")]
-    [InlineData("decide", "r", "revise", "--reason")]
-    [InlineData("decide", "r", "revise", "--to", "implement")]
-    [InlineData("retry", "r", "--note")]
-    [InlineData("retry", "r", "extra")]
-    [InlineData("budget", "r")]
-    [InlineData("budget", "r", "5000", "extra")]
-    [InlineData("abandon", "r", "extra")]
-    [InlineData("abandon", "r", "--reason")]
-    public void A_command_that_is_not_one_is_not_handed_over(params string[] command)
+    [Fact]
+    public void A_command_that_is_not_one_is_not_handed_over()
     {
         using var repo = TaskAtGate(Other);
         var stub = Commands.InstallStub(salon.Home, Other);
         try
         {
-            var (exitCode, output) = InstalledIn(repo, command);
+            var (exitCode, output) = InstalledIn(repo, "decide", "r", "maybe");
 
             Assert.Equal(1, exitCode);
             Assert.Contains("salon decide <task-id> approve|reject", output);
@@ -609,6 +586,41 @@ public sealed class LauncherTests : IDisposable
 
 public class HandOverTests
 {
+    [Theory]
+    [InlineData("resume", "r")]
+    [InlineData("decide", "r", "approve")]
+    [InlineData("decide", "r", "reject", "--reason", "not \"this\" one")]
+    [InlineData("decide", "r", "revise", "--reason", "make \"it\" smaller")]
+    [InlineData("decide", "r", "revise", "--reason", "smaller", "--to", "implement")]
+    [InlineData("retry", "r")]
+    [InlineData("retry", "r", "--note", "use the other way")]
+    [InlineData("budget", "r", "5000")]
+    [InlineData("abandon", "r")]
+    [InlineData("abandon", "r", "--reason", "not worth it")]
+    public void A_command_for_a_task_is_one_that_may_be_handed_to_the_build_that_started_it(params string[] command)
+    {
+        Assert.True(Salon.Cli.Program.IsHandable(command));
+        Assert.True(Salon.Cli.Program.IsHandable(["--detached", .. command]));
+    }
+
+    [Theory]
+    [InlineData("decide", "r", "maybe")]
+    [InlineData("decide", "r", "approve", "extra")]
+    [InlineData("resume", "r", "extra")]
+    [InlineData("decide", "r", "revise")]
+    [InlineData("decide", "r", "revise", "--reason")]
+    [InlineData("decide", "r", "revise", "--to", "implement")]
+    [InlineData("retry", "r", "--note")]
+    [InlineData("retry", "r", "extra")]
+    [InlineData("budget", "r")]
+    [InlineData("budget", "r", "5000", "extra")]
+    [InlineData("abandon", "r", "extra")]
+    [InlineData("abandon", "r", "--reason")]
+    public void Anything_else_is_not_handed_to_the_build_that_started_the_task(params string[] command)
+    {
+        Assert.False(Salon.Cli.Program.IsHandable(command));
+    }
+
     private const string Own = "aaaaaaaaaaaa";
     private const string Other = "bbbbbbbbbbbb";
 

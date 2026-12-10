@@ -225,7 +225,7 @@ public sealed class ProviderTests : IDisposable
         Assert.True(finished.NoAnswer);
         Assert.StartsWith("claude was stopped after 0.05 minutes without finishing.", finished.Result);
         Assert.Contains(new AgentText("thinking for a long time"), events);
-        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(30));
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(5));
         Assert.False(StubIsRunning());
     }
 

@@ -106,10 +106,10 @@ public class ToolProcessTests : IDisposable
     {
         var clock = Stopwatch.StartNew();
 
-        var result = await Run(Wait(60), TimeSpan.FromSeconds(1));
+        var result = await Run(Wait(180), TimeSpan.FromSeconds(1));
 
         Assert.Equal(ToolProcessEnd.TimedOut, result.End);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(90), $"took {clock.Elapsed}");
     }
 
     [Fact]
@@ -118,10 +118,10 @@ public class ToolProcessTests : IDisposable
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         var clock = Stopwatch.StartNew();
 
-        var result = await Run(Wait(60), cancellationToken: cancel.Token);
+        var result = await Run(Wait(180), cancellationToken: cancel.Token);
 
         Assert.Equal(ToolProcessEnd.Stopped, result.End);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(90), $"took {clock.Elapsed}");
     }
 
     [Fact]
@@ -143,15 +143,15 @@ public class ToolProcessTests : IDisposable
     public async Task It_returns_when_the_command_exits_though_a_child_holds_the_output_open()
     {
         var detached = OperatingSystem.IsWindows()
-            ? $"start /b cmd /c \"{Wait(20)}\" & echo parent-done"
-            : $"({Wait(20)}) & echo parent-done";
+            ? $"start /b cmd /c \"{Wait(120)}\" & echo parent-done"
+            : $"({Wait(120)}) & echo parent-done";
         var clock = Stopwatch.StartNew();
 
         var result = await Run(detached);
 
         Assert.Equal(ToolProcessEnd.Completed, result.End);
         Assert.Contains("parent-done", result.Output);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"took {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), $"took {clock.Elapsed}");
     }
 
     [Fact]

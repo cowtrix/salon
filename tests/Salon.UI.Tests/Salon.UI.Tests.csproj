@@ -4,7 +4,11 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="bunit" />
+<<<<<<< bd33b6254244eb3731f41b6a5d2f4139b5d6cc6a
     <!-- bunit brings a version with a known vulnerability (GHSA-rqwp-67g9-2w53), which fails the restore. -->
+=======
+    <!-- Held above the version bunit brings, which has a known vulnerability (GHSA-rqwp-67g9-2w53). -->
+>>>>>>> 6584df8e882731a0c187133aed2a1a8d1e70cee4
     <PackageReference Include="Microsoft.Extensions.Validation" VersionOverride="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

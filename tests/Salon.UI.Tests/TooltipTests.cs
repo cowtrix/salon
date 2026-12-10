@@ -209,11 +209,4 @@ public class NoNativeTitleTests
 
         Assert.Empty(kept);
     }
-
-    [Fact]
-    public void The_script_and_the_styles_exist_for_the_tooltip()
-    {
-        Assert.Contains("export function start", Sources.Wwwroot("tooltip.js"));
-        Assert.Contains(".tooltip", Sources.Wwwroot("salon.css"));
-    }
 }

@@ -316,7 +316,8 @@ public sealed class InstallSourceTests : IDisposable
 }
 
 [Trait("Tier", "slow")]
-public class InstallSourceInstalledTests(InstalledSalon salon) : IClassFixture<InstalledSalon>
+[Collection(InstalledSalonCollection.Name)]
+public class InstallSourceInstalledTests(InstalledSalon salon)
 {
     [Fact]
     public void The_first_install_records_the_repository_it_was_made_from()

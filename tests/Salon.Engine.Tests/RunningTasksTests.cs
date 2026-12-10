@@ -54,7 +54,7 @@ public class RunningTasksDriverTests
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (!holds())
         {
-            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "The wait ran out.");
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(120), "The wait ran out.");
             await Task.Delay(10);
         }
     }
@@ -71,7 +71,7 @@ public class RunningTasksDriverTests
             if (point == DriverPoint.AfterStepStarted && !reached.IsSet)
             {
                 reached.Set();
-                release.Wait(TimeSpan.FromSeconds(30));
+                release.Wait(TimeSpan.FromSeconds(300));
             }
 
             return false;

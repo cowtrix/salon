@@ -1,0 +1,160 @@
+namespace Salon.Engine.Tests.Scripts;
+
+/// <summary>What <c>chat.js</c> does to a conversation marked up as <c>ConversationView.razor</c> marks it.</summary>
+[Trait("Tier", "process")]
+[Collection(ScriptCollection.Name)]
+public sealed class ChatScriptTests(ScriptFixture scripts)
+{
+    // The page holds back the form's own submission and counts it.
+    private const string Page = """
+        <!doctype html><html><body>
+          <section class="conversation" id="section">
+            <form class="say" id="say">
+              <textarea id="box" rows="2" data-enter-sends aria-label="Message"></textarea>
+              <button type="submit">Send</button>
+            </form>
+            <div class="said-scroll" id="list" style="height: 100px; overflow-y: auto">
+              <div style="height: 1000px">Long</div>
+            </div>
+            <button type="button" class="jump" data-jump>Newest</button>
+            <ol class="said"><li class="holds-widget">
+              <form class="say" id="reply"><textarea id="thread" aria-label="Reply"></textarea><button type="submit">Reply</button></form>
+            </li></ol>
+          </section>
+          <p id="elsewhere">Elsewhere</p>
+          <script type="module">
+            import * as chat from '/chat.js';
+            window.submits = [];
+            for (const form of document.forms) {
+              form.addEventListener('submit', e => { e.preventDefault(); submits.push(form.id); });
+            }
+            chat.start(section);
+            Object.assign(window, { chat });
+            window.started = true;
+          </script>
+        </body></html>
+        """;
+
+    private Task RunAsync(Func<BrowserTab, Task> test) => scripts.RunAsync(Page, async tab =>
+    {
+        await tab.WaitUntilAsync("window.started", "the conversation started");
+        await test(tab);
+    });
+
+    private static async Task<string> ValueAsync(BrowserTab tab, string expression) => (await tab.EvaluateAsync(expression))!.ToString();
+
+    private static Task AwayAsync(BrowserTab tab, bool away) =>
+        tab.WaitUntilAsync($"section.classList.contains('scrolled-away') === {(away ? "true" : "false")}", away ? "the list scrolled away" : "the list back at its start");
+
+    /// <summary>For a claim that nothing happens: gives it the time to, then says how the page stands.</summary>
+    private static Task SettleAsync(BrowserTab tab) =>
+        tab.EvaluateAsync("new Promise(done => requestAnimationFrame(() => setTimeout(done, 150)))");
+
+    [Fact]
+    public Task Enter_in_the_conversations_box_sends_once_and_Shift_Enter_makes_a_line() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("box.focus()");
+        await tab.TypeAsync("one");
+
+        await tab.PressAsync("Shift+Enter");
+        await tab.TypeAsync("two");
+        await tab.WaitUntilAsync("box.value === 'one\\ntwo'", "the second line");
+
+        Assert.Equal("0", await ValueAsync(tab, "submits.length"));
+
+        await tab.PressAsync("Enter");
+
+        await tab.WaitUntilAsync("submits.length > 0", "the submission");
+        await SettleAsync(tab);
+        Assert.Equal("""["say"]""", await ValueAsync(tab, "JSON.stringify(submits)"));
+        Assert.Equal("one\ntwo", await ValueAsync(tab, "box.value"));
+    });
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(" \\n\\t ")]
+    public Task Enter_on_a_blank_box_sends_nothing_and_writes_nothing(string held) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync($"box.value = '{held}'; box.focus()");
+
+        await tab.PressAsync("Enter");
+
+        await SettleAsync(tab);
+        Assert.Equal("0", await ValueAsync(tab, "submits.length"));
+        Assert.Equal("true", await ValueAsync(tab, $"box.value === '{held}'"));
+    });
+
+    // The browser's input cannot say that a key was pressed while composing, so the event is made in the page.
+    [Fact]
+    public Task Enter_pressed_while_composing_sends_nothing_and_is_left_to_the_browser() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("box.value = 'word'; box.focus()");
+        const string Enter = "box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true";
+
+        // True where nothing prevented what the browser does by the key.
+        Assert.Equal("true", await ValueAsync(tab, $"{Enter}, isComposing: true }}))"));
+
+        await SettleAsync(tab);
+        Assert.Equal("0", await ValueAsync(tab, "submits.length"));
+        Assert.Equal("false", await ValueAsync(tab, $"{Enter} }}))"));
+        Assert.Equal("1", await ValueAsync(tab, "submits.length"));
+    });
+
+    [Fact]
+    public Task Enter_in_a_box_not_marked_to_send_makes_a_line_and_sends_nothing() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("thread.focus()");
+        await tab.TypeAsync("reply");
+
+        await tab.PressAsync("Enter");
+        await tab.TypeAsync("more");
+
+        await tab.WaitUntilAsync("thread.value === 'reply\\nmore'", "the second line");
+        await SettleAsync(tab);
+        Assert.Equal("0", await ValueAsync(tab, "submits.length"));
+    });
+
+    [Fact]
+    public Task The_conversation_tells_when_its_list_is_scrolled_away_from_the_newest_and_when_it_is_back() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("list.scrollTop = 40");
+        await SettleAsync(tab);
+        Assert.Equal("false", await ValueAsync(tab, "section.classList.contains('scrolled-away')"));
+
+        await tab.EvaluateAsync("list.scrollTop = 41");
+        await AwayAsync(tab, true);
+
+        await tab.EvaluateAsync("list.scrollTop = 0");
+        await AwayAsync(tab, false);
+    });
+
+    [Fact]
+    public Task The_jump_control_takes_the_list_back_to_the_newest_and_a_press_elsewhere_does_not() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("list.scrollTop = 500");
+        await AwayAsync(tab, true);
+
+        await tab.ClickAsync(PageTarget.Selected("#elsewhere"));
+        await SettleAsync(tab);
+        Assert.Equal("500", await ValueAsync(tab, "list.scrollTop"));
+
+        await tab.ClickAsync(PageTarget.Selected(".jump"));
+
+        await tab.WaitUntilAsync("list.scrollTop === 0", "the list at the newest");
+        await AwayAsync(tab, false);
+    });
+
+    [Fact]
+    public Task Starting_twice_does_what_starting_once_does() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("chat.start(section)");
+        await tab.EvaluateAsync("box.value = 'hello'; box.focus()");
+
+        await tab.PressAsync("Enter");
+
+        await tab.WaitUntilAsync("submits.length > 0", "the submission");
+        await SettleAsync(tab);
+        Assert.Equal("1", await ValueAsync(tab, "submits.length"));
+    });
+}

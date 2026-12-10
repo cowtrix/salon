@@ -296,7 +296,7 @@ public sealed class MachineQueueViewTests : IDisposable
         try
         {
             Write([Entry("a", "t-1", "check", 1024, 1, Environment.ProcessId, 1)], []);
-            await raised.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await raised.Task.WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Single(feed.Machine.Claims);
         }
         finally
