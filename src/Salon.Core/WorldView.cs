@@ -307,7 +307,8 @@ public sealed class WorldView
                     Text = step.Text,
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
-                    Parts = [.. step.Parts.Select(part => part with { WaitsInside = Holds(part) })],
+                    // Nodes compare their lists by reference, so the plan's own is kept where no part is marked.
+                    Parts = step.Parts.Any(Holds) ? [.. step.Parts.Select(part => part with { WaitsInside = Holds(part) })] : step.Parts,
                     WaitsInside = Holds(step),
                     State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
                     WaitsOnHuman = step.State == PlanStepState.AtGate || YourTurn(step),
