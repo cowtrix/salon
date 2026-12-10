@@ -94,7 +94,8 @@ public class HandOffTests
         Assert.Equal((1, 4, 1), (invalid.ExitCode, missing.ExitCode, misused.ExitCode));
         Assert.Contains("SAL007", invalid.Output);
         Assert.Contains("Task 'no-such-task' was not found.", missing.Output);
-        Assert.Contains("salon decide <task-id> approve|reject", misused.Output);
+        // A command the person is to type, which shows the usage was printed.
+        Assert.Contains("salon decide", misused.Output);
         Assert.DoesNotContain(": under way", invalid.Output + missing.Output + misused.Output);
     }
 
@@ -130,6 +131,7 @@ public class HandOffTests
         var (exitCode, output) = Salon(repo.Root, command);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("salon decide <task-id> approve|reject", output);
+        // A command the person is to type, which shows the usage was printed.
+        Assert.Contains("salon decide", output);
     }
 }

@@ -340,6 +340,7 @@ public class ToolQueueTests
 
         Assert.Null(answered.ExitCode);
         Assert.Contains("test has not started: it waits for the machine's memory and processors, 2 of 3 in line,", answered.Text);
+        // The computed time it was held, in the answer the agent reads.
         Assert.Contains("held for 1 minute", answered.Text);
         Assert.Equal(0, ran.ExitCode);
         Assert.Single(queue.Requests);

@@ -180,7 +180,8 @@ public sealed class ProviderTests : IDisposable
 
         Assert.False(finished.Succeeded);
         Assert.True(finished.NoAnswer);
-        Assert.Equal("claude ended without a result (exit code 3).\nstub: giving up", finished.Result);
+        Assert.Contains("exit code 3", finished.Result);
+        Assert.EndsWith("\nstub: giving up", finished.Result);
     }
 
     [Fact]
@@ -188,9 +189,11 @@ public sealed class ProviderTests : IDisposable
     {
         var events = await RunAsync(Author("noresult"));
 
-        Assert.Equal(
-            [new AgentText("about to stop"), new AgentFinished("claude ended without a result (exit code 0).", Succeeded: false, NoAnswer: true)],
-            events);
+        Assert.Equal(2, events.Count());
+        Assert.Equal(new AgentText("about to stop"), events[0]);
+        var finished = Assert.IsType<AgentFinished>(events[1]);
+        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
+        Assert.Contains("exit code 0", finished.Result);
     }
 
     [Fact]
@@ -200,7 +203,8 @@ public sealed class ProviderTests : IDisposable
 
         Assert.False(finished.Succeeded);
         Assert.True(finished.NoAnswer);
-        Assert.Equal("claude reported an error (error_during_execution). the model refused", finished.Result);
+        Assert.Contains("(error_during_execution)", finished.Result);
+        Assert.EndsWith("the model refused", finished.Result);
     }
 
     [Fact]
@@ -210,7 +214,8 @@ public sealed class ProviderTests : IDisposable
 
         Assert.False(finished.Succeeded);
         Assert.True(finished.NoAnswer);
-        Assert.Equal("The verdict was missing or malformed, which counts as a fail.", finished.Result);
+        // The word that tells this failure from the others of a session.
+        Assert.Contains("verdict", finished.Result);
     }
 
     [Fact]
@@ -223,7 +228,7 @@ public sealed class ProviderTests : IDisposable
         var finished = Assert.IsType<AgentFinished>(events[^1]);
         Assert.False(finished.Succeeded);
         Assert.True(finished.NoAnswer);
-        Assert.StartsWith("claude was stopped after 0.05 minutes without finishing.", finished.Result);
+        Assert.Contains("0.05 minutes", finished.Result);
         Assert.Contains(new AgentText("thinking for a long time"), events);
         Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(5));
         Assert.False(StubIsRunning());

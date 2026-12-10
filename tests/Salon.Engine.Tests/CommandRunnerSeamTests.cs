@@ -276,6 +276,7 @@ public class CommandRunnerSeamTests
         var check = repo.Events(result.TaskId).OfType<CheckResult>().First();
         Assert.Equal(-1, check.ExitCode);
         Assert.Contains("partial", check.Output);
+        // CheckOutput and Friction read this line back out of a check's output.
         Assert.Contains("[The check was stopped after 2 minutes.]", check.Output);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Equal(TimeSpan.FromMinutes(2), table.Requests[0].Timeout);

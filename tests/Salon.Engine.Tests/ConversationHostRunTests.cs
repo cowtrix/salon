@@ -307,6 +307,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.False(turn.First);
         Assert.Equal(Talk.Session, turn.SessionId);
         Assert.StartsWith("[Salon]\n  ", turn.Message);
+        // Each stands for one of salon's two notes being there: the standing text changed, and the last turn was lost.
         Assert.Contains("has changed", turn.Message);
         Assert.Contains("failed or did not finish", turn.Message);
         Assert.EndsWith("\n\n[The user]\n  unanswered\n", turn.Message);

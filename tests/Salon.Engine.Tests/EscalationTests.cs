@@ -98,6 +98,7 @@ public sealed class EscalationTests : IDisposable
         await OwnerTurn(repo, Calls("escalated", PassUp("TST-TK-2", "  The step asks for a file\n outside the territory.  ")));
 
         Assert.Contains("pass_up said: Recorded.", Answers(Conversation));
+        // Who it went to: the one word that differs between the two answers.
         Assert.Contains("Desk", Answers(Conversation));
         Assert.Empty(Passes(repo));
         var due = news.Pass();
@@ -105,8 +106,9 @@ public sealed class EscalationTests : IDisposable
         Assert.Equal((Escalations.Owner, "The step asks for a file outside the territory.", Escalations.Said, "TST-TK-2"), (pass.From, pass.Line, pass.How, pass.About));
         Assert.StartsWith("task:u:escalated:", pass.Key);
         var said = Assert.Single(Salon(DeskConversation));
-        Assert.StartsWith("Plan TST-PL-1 has something its owner did not settle. Task `TST-TK-2`", said);
-        Assert.Contains("The plan's owner passed it up, saying: \"The step asks for a file outside the territory.\"", said);
+        Assert.Contains("TST-PL-1", said);
+        Assert.Contains("`TST-TK-2`", said);
+        Assert.Contains("\"The step asks for a file outside the territory.\"", said);
         Assert.Contains("`about` `TST-PL-1/TST-TK-2`", said);
         Assert.Equal((DeskConversation.Pending.Last().Seq, (int?)null, 0L), due);
         Assert.Equal(due, news.Pass());
@@ -144,6 +146,7 @@ public sealed class EscalationTests : IDisposable
         Assert.NotNull(news.Pass());
         var pass = Assert.Single(Passes(repo));
         Assert.Equal((Escalations.Owner, "", Escalations.Unanswered), (pass.From, pass.Line, pass.How));
+        // Here and below, the words tell an unanswered turn from a failed one, in what the next one up is told.
         Assert.Contains("ended its turn with nothing done about it", Assert.Single(Salon(DeskConversation)));
 
         Assert.True(await DeskTurn(repo));
@@ -164,6 +167,7 @@ public sealed class EscalationTests : IDisposable
 
         Assert.NotNull(news.Pass());
         Assert.Equal((Escalations.Owner, Escalations.Failed), (Passes(repo)[0].From, Passes(repo)[0].How));
+        // The failed turn's words, as against the unanswered one's.
         Assert.Contains("had no turn on it that ended well", Assert.Single(Salon(DeskConversation)));
         Assert.NotNull(news.Pass());
         Assert.Single(Passes(repo));

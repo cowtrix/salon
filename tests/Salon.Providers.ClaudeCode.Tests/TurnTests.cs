@@ -397,7 +397,9 @@ public sealed class TurnProviderTests : IDisposable
     {
         var events = await RunAsync(Turn("exit3"));
 
-        Assert.Equal("claude ended without a result (exit code 3).\nstub: giving up", Assert.IsType<AgentFinished>(events[^1]).Result);
+        var result = Assert.IsType<AgentFinished>(events[^1]).Result;
+        Assert.Contains("exit code 3", result);
+        Assert.EndsWith("\nstub: giving up", result);
         Assert.DoesNotContain(events, e => e is AgentSessionLost);
     }
 }

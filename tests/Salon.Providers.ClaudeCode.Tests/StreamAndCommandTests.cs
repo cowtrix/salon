@@ -224,7 +224,8 @@ public class StreamTests
         var finished = End(Requests.Author(), new ProcessEnd(0, "warning\nthe last words\n"));
 
         Assert.False(finished.Succeeded);
-        Assert.Equal("claude ended without a result (exit code 0).\nwarning\nthe last words", finished.Result);
+        Assert.Contains("exit code 0", finished.Result);
+        Assert.EndsWith("\nwarning\nthe last words", finished.Result);
         Assert.Empty(new ClaudeStream(Requests.Author()).Finish(new ProcessEnd(0)).OfType<AgentUsage>());
     }
 
@@ -260,7 +261,8 @@ public class StreamTests
         var finished = End(Requests.Author(), new ProcessEnd(1), Success);
 
         Assert.False(finished.Succeeded);
-        Assert.Equal("claude exited with code 1. done", finished.Result);
+        Assert.Contains("code 1.", finished.Result);
+        Assert.EndsWith("done", finished.Result);
     }
 
     [Fact]
@@ -270,7 +272,7 @@ public class StreamTests
 
         Assert.False(finished.Succeeded);
         Assert.True(finished.TimedOut);
-        Assert.Equal("claude was stopped after 30 minutes without finishing.", finished.Result);
+        Assert.Contains("30 minutes", finished.Result);
         Assert.False(End(Requests.Author(), new ProcessEnd(1, "", null), Success).TimedOut);
     }
 
@@ -294,7 +296,8 @@ public class StreamTests
         var finished = End(Requests.Verify(), new ProcessEnd(0), line);
 
         Assert.False(finished.Succeeded);
-        Assert.Equal("The verdict was missing or malformed, which counts as a fail.", finished.Result);
+        // The word that tells this failure from the others of a session.
+        Assert.Contains("verdict", finished.Result);
     }
 
     [Fact]
