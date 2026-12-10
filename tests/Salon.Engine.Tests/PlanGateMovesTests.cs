@@ -377,7 +377,7 @@ public sealed class PlanGateMovesTests : IDisposable
         PlanLandings.Reject(Source(repo), One, "Not this way.", TimeProvider.System);
 
         Assert.Single(news.Due());
-        Assert.Contains("The user rejected the landing at gate b: \"Not this way.\"", SaidBySalon[^1]);
+        Assert.Contains("The user rejected the landing at gate TST-PL-1b: \"Not this way.\"", SaidBySalon[^1]);
         Assert.Contains($"what it held is tagged `{Tag}`", SaidBySalon[^1]);
         Assert.DoesNotContain(Escalations.Tool, SaidBySalon[^1]);
 

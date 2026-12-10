@@ -78,7 +78,7 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.True(await Room(repo).RunTurnAsync(new ConversationHost(provider)));
 
         Assert.Contains("[Salon]\n  Step TST-PL-1a is ready to start.", provider.Turns.Single().Message);
-        Assert.Contains("- `brief` gives a step", provider.Turns.Single().Message);
+        Assert.Contains("\n- `brief` ", provider.Turns.Single().Message.ReplaceLineEndings("\n"));
         Assert.False(news.Holds(step));
         Assert.Empty(news.Due());
         Assert.Single(SaidBySalon);

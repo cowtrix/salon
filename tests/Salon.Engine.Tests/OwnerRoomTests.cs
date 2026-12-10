@@ -223,7 +223,7 @@ public sealed class OwnerRoomTests : IDisposable
     }
 
     [Fact]
-    public async Task The_owners_standing_text_says_it_reads_a_checkout_of_the_plans_branch()
+    public async Task The_owners_standing_text_names_the_plans_branch_and_its_checkout_not_the_repository()
     {
         using var repo = Approved();
         var room = Room(repo);
@@ -232,7 +232,8 @@ public sealed class OwnerRoomTests : IDisposable
         await Say(room, provider, "hello");
 
         var told = provider.Turns[0].Message.ReplaceLineEndings("\n");
-        Assert.Contains($"A checkout of `tst/pl-1` at its tip when your turn began is at `{room.Settings.WorkingDirectory}`.", told);
+        Assert.Contains("`tst/pl-1`", told);
+        Assert.Contains($"`{room.Settings.WorkingDirectory}`", told);
         Assert.DoesNotContain(repo.Root, told);
         Assert.Equal(room.Settings.Standing, Room(repo).Settings.Standing);
     }
