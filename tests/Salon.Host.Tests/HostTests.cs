@@ -183,7 +183,7 @@ public sealed class HostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_pages_name_the_repositorys_folder_and_claim_no_single_repository()
+    public async Task The_pages_name_the_repositorys_folder()
     {
         var tasks = await Page("/list");
         var task = await Page($"{Tasks}/at-gate");
