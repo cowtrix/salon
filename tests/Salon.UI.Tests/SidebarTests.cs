@@ -40,6 +40,8 @@ public class SidebarTests : BunitContext
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
         Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("data-tip")));
         Assert.All(Links(side), l => Assert.NotNull(l.QuerySelector(".repo-icon")));
+        // A screen reader names the landmark by its aria-label.
+        Assert.NotEmpty(side.Find("aside.side").GetAttribute("aria-label") ?? "");
     }
 
     [Fact]

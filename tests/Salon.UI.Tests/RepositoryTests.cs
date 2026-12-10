@@ -424,6 +424,7 @@ public class RepositoryPageTests : BunitContext
     {
         _feed.Repositories = [];
         var page = Open();
+        Assert.Equal(Other, page.Find("p code").TextContent);
         Assert.Empty(page.FindAll(".row"));
         Assert.Equal(1, _feed.Listeners);
 

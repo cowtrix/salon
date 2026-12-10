@@ -46,6 +46,8 @@ public class MachineBlockTests : BunitContext
         Assert.Equal(["Memory", "Processors"], block.FindAll(".machine-label").Select(l => l.TextContent));
         Assert.Equal(["salon width: 0%", "salon width: 0%"], Bars(block));
         Assert.Empty(block.FindAll("ul, ol, [role=alert], .machine-waiting, .other"));
+        // A screen reader names the landmark by its aria-label.
+        Assert.NotEmpty(block.Find("section.machine").GetAttribute("aria-label") ?? "");
     }
 
     [Fact]

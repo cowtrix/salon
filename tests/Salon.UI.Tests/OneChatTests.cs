@@ -299,17 +299,18 @@ public class OneChatBarTests : BunitContext
     [Fact]
     public void The_stylesheet_shows_the_panel_only_while_open_or_pinned_and_never_by_focus_within()
     {
-        var css = Sources.Wwwroot("salon.css");
+        var css = Regex.Replace(Sources.Wwwroot("salon.css"), @"/\*.*?\*/", "", RegexOptions.Singleline);
 
         var base_ = Regex.Match(css, @"(?m)^\.bar-panel \{([^}]*)\}");
         Assert.True(base_.Success);
         Assert.Contains("display: none;", base_.Groups[1].Value);
 
-        var shown = Regex.Matches(css, @"(?m)^([^{}\n]*\.bar-panel[^{}\n]*)\{([^}]*display:\s*flex[^}]*)\}").Where(m => m.Groups[1].Value.Contains("data-open", StringComparison.Ordinal)).ToList();
-        var rule = Assert.Single(shown);
-        var selectors = rule.Groups[1].Value.Split(',').Select(s => s.Trim()).ToList();
-        Assert.Equal([".bar-wrap[data-open] .bar-panel", ".bar-wrap.pinned .bar-panel"], selectors);
-        Assert.DoesNotContain("hover", css[css.IndexOf(".bar-wrap[data-open]", StringComparison.Ordinal)..].Split('\n')[0]);
+        // Every rule, in a media query or not, that gives the panel itself a display other than none.
+        var shown = Regex.Matches(css, @"([^{}]+)\{([^{}]*)\}")
+            .Where(m => Regex.IsMatch(m.Groups[2].Value, @"(?<![\w-])display:(?!\s*none)"))
+            .SelectMany(m => m.Groups[1].Value.Split(',').Select(s => s.Trim()))
+            .Where(s => Regex.IsMatch(s, @"\.bar-panel(?![\w-])[^\s>+~]*$"));
+        Assert.Equal([".bar-wrap[data-open] .bar-panel", ".bar-wrap.pinned .bar-panel"], shown);
     }
 
     // A3
