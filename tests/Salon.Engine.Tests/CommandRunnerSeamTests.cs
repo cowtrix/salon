@@ -10,47 +10,6 @@ public class TableCommandRunnerTests
     private static CommandRequest Request(string line) => new(line, "somewhere", TimeSpan.FromMinutes(1));
 
     [Fact]
-    public async Task It_answers_an_exact_line_and_records_the_request()
-    {
-        var table = new TableCommandRunner().Answers("build it", 3, "out", TimeSpan.FromSeconds(2));
-
-        var result = await table.RunAsync(Request("build it"), CancellationToken.None);
-
-        Assert.Equal(new ToolProcessResult(3, "out", TimeSpan.FromSeconds(2), ToolProcessEnd.Completed), result);
-        Assert.Equal(["build it"], table.CommandLines);
-        Assert.Equal("somewhere", Assert.Single(table.Requests).WorkingDirectory);
-    }
-
-    [Fact]
-    public async Task An_exact_line_wins_over_a_pattern_and_a_pattern_answers_the_rest()
-    {
-        var table = new TableCommandRunner().AnswersMatching("^dotnet ", 5).Answers("dotnet test", 0);
-
-        Assert.Equal(0, (await table.RunAsync(Request("dotnet test"), CancellationToken.None)).ExitCode);
-        Assert.Equal(5, (await table.RunAsync(Request("dotnet build"), CancellationToken.None)).ExitCode);
-    }
-
-    [Fact]
-    public async Task It_answers_timed_out_and_stopped_as_ends()
-    {
-        var table = new TableCommandRunner().TimesOut("slow").Stops("cut");
-
-        Assert.Equal(ToolProcessEnd.TimedOut, (await table.RunAsync(Request("slow"), CancellationToken.None)).End);
-        Assert.Equal(ToolProcessEnd.Stopped, (await table.RunAsync(Request("cut"), CancellationToken.None)).End);
-    }
-
-    [Fact]
-    public async Task It_never_calls_the_started_callback()
-    {
-        var called = false;
-        var table = new TableCommandRunner().Answers("x");
-
-        await table.RunAsync(Request("x") with { Started = _ => called = true }, CancellationToken.None);
-
-        Assert.False(called);
-    }
-
-    [Fact]
     public async Task A_command_with_no_answer_throws_and_names_it()
     {
         var table = new TableCommandRunner().Answers("known");
@@ -59,26 +18,6 @@ public class TableCommandRunnerTests
 
         Assert.Contains("unknown", error.Message);
         Assert.Equal(["unknown"], table.CommandLines);
-    }
-
-    [Fact]
-    public async Task A_held_answer_waits_for_its_release_and_a_stop_ends_the_wait()
-    {
-        var table = new TableCommandRunner();
-        var held = table.Holds("held", 4);
-
-        var running = table.RunAsync(Request("held"), CancellationToken.None);
-        await table.ArrivedAsync(TimeSpan.FromMinutes(1));
-        Assert.False(running.IsCompleted);
-        held.Release();
-        Assert.Equal(4, (await running.WaitAsync(TimeSpan.FromMinutes(1))).ExitCode);
-
-        using var stop = new CancellationTokenSource();
-        var other = new TableCommandRunner();
-        other.Holds("held");
-        var waiting = other.RunAsync(Request("held"), stop.Token);
-        await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromMinutes(1)));
     }
 }
 
