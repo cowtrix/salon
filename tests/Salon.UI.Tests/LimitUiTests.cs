@@ -77,17 +77,6 @@ public class LimitUiTests : BunitContext
     }
 
     [Fact]
-    public void A_task_stopped_at_the_limit_with_no_commands_says_to_resume_allow_or_abandon()
-    {
-        var task = LimitSamples.AtLimit();
-
-        var cut = Open(task);
-
-        Assert.Empty(cut.FindAll("button"));
-        Assert.Equal([$"salon resume {task.TaskId}", "salon allow <tokens>", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
-    }
-
-    [Fact]
     public void A_task_over_its_own_budget_still_offers_the_budget_input_and_the_budget_commands()
     {
         Services.AddSingleton<ITaskCommands>(_commands);
@@ -95,17 +84,6 @@ public class LimitUiTests : BunitContext
 
         Assert.Single(withCommands.FindAll("input[type=number]"));
         Assert.Equal(["Add budget and resume", "Decline"], withCommands.FindAll("button").Select(b => b.TextContent));
-    }
-
-    [Fact]
-    public void A_task_over_its_own_budget_with_no_commands_says_to_raise_the_budget()
-    {
-        var task = Samples.OverBudget();
-
-        var cut = Open(task);
-
-        Assert.Equal([$"salon budget {task.TaskId} <tokens to add>", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
-        Assert.DoesNotContain("salon allow", cut.Markup);
     }
 
     [Fact]
@@ -123,23 +101,16 @@ public class LimitUiTests : BunitContext
     }
 
     [Fact]
-    public void The_sidebar_links_to_spending()
+    public void The_spending_link_is_marked_active_only_at_its_address()
     {
-        var link = Render<Sidebar>().FindAll(".side-nav > a.side-link").Single(a => a.QuerySelector(".name")!.TextContent == "Usage");
+        var side = Render<Sidebar>();
+        AngleSharp.Dom.IElement Link() => side.Find($".side-nav > a.side-link[href='{Usage.Address}']");
+        Assert.DoesNotContain("active", Link().ClassList);
 
-        Assert.Equal("usage", link.GetAttribute("href"));
-        Assert.DoesNotContain("active", link.ClassList);
-    }
-
-    [Fact]
-    public void The_spending_link_is_marked_active_at_its_address()
-    {
         Services.GetRequiredService<NavigationManager>().NavigateTo(Usage.Address);
 
-        var link = Render<Sidebar>().FindAll(".side-nav > a.side-link").Single(a => a.QuerySelector(".name")!.TextContent == "Usage");
-
-        Assert.Contains("active", link.ClassList);
-        Assert.Equal("page", link.GetAttribute("aria-current"));
+        side.WaitForAssertion(() => Assert.Contains("active", Link().ClassList));
+        Assert.Equal("page", Link().GetAttribute("aria-current"));
     }
 }
 

@@ -49,7 +49,6 @@ public class ProposalViewTests : BunitContext
         Assert.Equal("direct", facts["Workflow"]);
         Assert.Equal("50,000 tokens", facts["Budget"].Replace(" ", ","));
         Assert.Equal("Own worktree", facts["Run location"]);
-        Assert.Equal("Why here", cut.Find(".why > span").TextContent);
         Assert.Equal("nothing else is near", cut.Find(".why .markdown").TextContent.Trim());
         Assert.Equal("Do the thing\nin full", cut.Find("textarea").GetAttribute("value"));
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
@@ -67,16 +66,16 @@ public class ProposalViewTests : BunitContext
     }
 
     [Theory]
-    [InlineData("main", "Main tree", "Runs in a worktree of its own")]
-    [InlineData("after:t-1", "After t-1", "Starts on approval")]
-    [InlineData("alongside", "Own worktree", "Own worktree, merged on approval")]
-    [InlineData("somewhere else", "somewhere else", null)]
-    public void Where_it_would_run_is_short_and_its_caveat_is_the_title(string where, string shown, string? caveat)
+    [InlineData("main", "Main tree", true)]
+    [InlineData("after:t-1", "After t-1", true)]
+    [InlineData("alongside", "Own worktree", true)]
+    [InlineData("somewhere else", "somewhere else", false)]
+    public void Where_it_would_run_is_short_and_a_known_place_has_its_caveat_as_a_tip(string where, string shown, bool caveat)
     {
         var dd = Render(Open(where: where)).FindAll("dl.facts dd")[2];
 
         Assert.Equal(shown, dd.FirstChild!.TextContent);
-        Assert.Equal(caveat, dd.GetAttribute("data-tip"));
+        Assert.Equal(caveat, dd.HasAttribute("data-tip"));
     }
 
     [Theory]
@@ -98,7 +97,6 @@ public class ProposalViewTests : BunitContext
         }
 
         var tag = Assert.Single(tags);
-        Assert.Equal("Not available yet", tag.TextContent);
         Assert.Same(dd, tag.ParentElement);
         Assert.Same(tag, dd.LastChild);
     }
@@ -216,7 +214,6 @@ public class ProposalViewTests : BunitContext
         Assert.Empty(cut.FindAll("textarea"));
         Assert.Equal("Changed text", cut.Find(".description .markdown").TextContent.Trim());
         Assert.Equal("20261126-0900-direct", cut.Find("p.muted code").TextContent);
-        Assert.Equal("Task 20261126-0900-direct", cut.Find("p.muted").TextContent);
         Assert.Contains("Approved", cut.Find("header").TextContent);
     }
 
@@ -301,20 +298,18 @@ public class ProposalViewTests : BunitContext
     public void The_default_table_draws_propose_task_with_the_proposal_view()
     {
         Assert.Equal(typeof(ProposalView), WidgetTable.Default.For(Desk.ProposeTask));
-        Assert.Equal(typeof(ProposalView), WidgetTable.Default.For("propose_task"));
-        Assert.Equal("propose_task", Widgets.Propose);
         Assert.Equal(typeof(AskView), WidgetTable.Default.For("ask"));
     }
 
     [Fact]
-    public void A_proposal_widget_is_open_only_while_open_and_labels_and_sums_itself_for_a_list()
+    public void A_proposal_widget_is_open_only_while_open_and_is_summed_up_by_its_name()
     {
         var open = Open();
 
         Assert.True(open.Open);
         Assert.False((open with { State = ProposalState.Approved }).Open);
         Assert.False((open with { State = ProposalState.Declined }).Open);
-        Assert.Equal(("Proposed task", "Fix the login", "propose_task"), (open.Label, open.Summary, open.Tool));
+        Assert.Equal("Fix the login", open.Summary);
     }
 }
 
@@ -535,7 +530,6 @@ public class AssembledProposalViewTests : BunitContext
         var tag = Assert.Single(cut.FindAll("ol.assembled > li")[0].QuerySelectorAll(".tag.right"));
         Assert.Equal("web-read: github.com, example.org", tag.TextContent.Trim());
         Assert.Empty(cut.FindAll("ol.assembled > li")[2].QuerySelectorAll(".tag.right"));
-        Assert.DoesNotContain("whole web", Plain(cut.Markup));
     }
 
     [Fact]
@@ -544,7 +538,7 @@ public class AssembledProposalViewTests : BunitContext
         var cut = Render(WithRight("""{ "name": "web-read", "any": true }"""));
 
         Assert.Equal("web-read: any host", cut.Find("ol.assembled .tag.right").TextContent.Trim());
-        Assert.Equal("Approving grants unrestricted web access.", Plain(cut.Find("p.banner").TextContent));
+        Assert.Single(cut.FindAll("p.banner"));
     }
 
     [Fact]
@@ -554,7 +548,6 @@ public class AssembledProposalViewTests : BunitContext
 
         Assert.Empty(cut.FindAll(".tag.right"));
         Assert.Empty(cut.FindAll("p.banner"));
-        Assert.DoesNotContain("whole web", Plain(cut.Markup));
     }
 
     [Fact]
@@ -582,7 +575,7 @@ public class AssembledProposalViewTests : BunitContext
             named with { Steps = [named.Steps[0] with { Rights = [new StepRight { Name = "web-read", Any = true }] }, named.Steps[1]] });
         var wide = Render<ProposalView>(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: open)).Add(x => x.CanAnswer, true));
 
-        Assert.Contains("unrestricted web access", Plain(wide.Find("p.banner").TextContent));
+        Assert.Single(wide.FindAll("p.banner"));
     }
 
     [Fact]

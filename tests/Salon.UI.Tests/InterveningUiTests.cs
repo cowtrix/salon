@@ -280,39 +280,28 @@ public class InterveneWithoutCommandsTests : BunitContext
     private IRenderedComponent<InterveneCommands> Open(TaskView task) =>
         Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
-    [Fact]
-    public void An_escalated_task_says_what_to_type()
+    // The person types these at the salon command line, which reads them word for word.
+    [Theory]
+    [InlineData("escalated", "salon retry {task} --note \"<what to do differently>\"", "salon abandon {task}")]
+    [InlineData("over its budget", "salon budget {task} <tokens to add>", "salon abandon {task}")]
+    [InlineData("stalled", "salon resume {task}", "salon abandon {task}")]
+    [InlineData("at the limit", "salon resume {task}", "salon allow <tokens>", "salon abandon {task}")]
+    public void A_task_that_stopped_says_what_to_type_where_nothing_can_be_pressed(string state, params string[] commands)
     {
-        var task = Samples.Escalated();
+        var task = state switch
+        {
+            "escalated" => Samples.Escalated(),
+            "over its budget" => Samples.OverBudget(),
+            "stalled" => Samples.Running(),
+            _ => LimitSamples.AtLimit(),
+        };
 
         var cut = Open(task);
 
         Assert.Empty(cut.FindAll("button"));
         Assert.Empty(cut.FindAll("input"));
-        Assert.Contains($"In a terminal in {FakeFeed.DemoPath}:", cut.Markup);
-        Assert.Equal([$"salon retry {task.TaskId} --note \"<what to do differently>\"", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
-    }
-
-    [Fact]
-    public void A_task_over_budget_says_what_to_type()
-    {
-        var task = Samples.OverBudget();
-
-        var cut = Open(task);
-
-        Assert.Empty(cut.FindAll("button"));
-        Assert.Equal([$"salon budget {task.TaskId} <tokens to add>", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
-    }
-
-    [Fact]
-    public void A_stalled_task_says_to_resume_it()
-    {
-        var task = Samples.Running();
-
-        var cut = Open(task);
-
-        Assert.Empty(cut.FindAll("button"));
-        Assert.Equal([$"salon resume {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Contains(FakeFeed.DemoPath, cut.Markup);
+        Assert.Equal(commands.Select(c => c.Replace("{task}", task.TaskId)), cut.FindAll("code").Select(c => c.TextContent));
     }
 }
 
@@ -453,6 +442,7 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var page = Open(task);
 
+        // WorldColumn.razor compares a task's label with these words.
         Assert.Equal("Waiting on you", Format.Label(task));
         Assert.Contains("Waiting on you", page.Find("h1").ParentElement!.TextContent);
         var banner = page.Find(".banner.awaiting");

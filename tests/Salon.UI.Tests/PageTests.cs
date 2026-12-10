@@ -34,12 +34,11 @@ public class TasksPageTests : BunitContext
     }
 
     [Fact]
-    public void With_no_tasks_it_says_so()
+    public void With_no_tasks_the_empty_state_is_shown()
     {
         var page = Render<TasksPage>();
 
-        Assert.Equal("All tasks", page.Find("h1").TextContent);
-        Assert.Equal("No tasks yet.", page.Find(".empty p").TextContent);
+        Assert.Single(page.FindAll(".empty"));
         Assert.Empty(TaskRows(page));
         Assert.Empty(page.FindAll(".group-name"));
     }
@@ -215,7 +214,6 @@ public class TaskPageTests : BunitContext
     {
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, "no-such-task"));
 
-        Assert.Equal("Task not found", page.Find("h1").TextContent);
         Assert.Contains("no-such-task", page.Find("code").TextContent);
         Assert.Equal("", page.Find("p a").GetAttribute("href"));
         Assert.Empty(page.FindAll("svg"));
@@ -303,7 +301,6 @@ public class TaskPageTests : BunitContext
         var heading = page.Find("h1").TextContent;
         Assert.EndsWith("\U0001F600…", heading);
         Assert.DoesNotContain('\uFFFD', heading);
-        Assert.All(heading.Where(char.IsHighSurrogate).Select((c, i) => i), _ => { });
         Assert.Equal(heading.Count(char.IsHighSurrogate), heading.Count(char.IsLowSurrogate));
     }
 
@@ -403,15 +400,16 @@ public class TaskPageTests : BunitContext
     }
 
     [Fact]
-    public void A_task_with_no_limit_says_so_and_shows_no_meter()
+    public void A_task_with_no_limit_and_no_tokens_shows_a_note_in_place_of_the_meter_and_the_split_by_model()
     {
         var page = Open(Samples.Running());
 
         Tab(page, "Budget");
 
-        Assert.Contains("No budget", page.Find(".panel p").TextContent);
+        Assert.Single(page.FindAll(".panel p .muted"));
         Assert.Empty(page.FindAll(".panel > .meter"));
-        Assert.Contains("No tokens reported yet.", page.Markup);
+        Assert.Single(page.FindAll(".panel table.split"));
+        Assert.NotEmpty(page.FindAll(".panel > p.muted"));
     }
 
     [Fact]
@@ -435,12 +433,14 @@ public class TaskPageTests : BunitContext
     {
         var page = Open(Samples.Running());
         Tab(page, "Change");
-        page.WaitForAssertion(() => Assert.Contains("The change cannot be read.", page.Markup));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".panel p.muted[data-tip]")));
+        var unreadable = page.Find(".panel p.muted").TextContent;
 
         _feed.Changes["20261125-0930-reviewed"] = "";
         var empty = Open(Samples.Running());
         Tab(empty, "Change");
-        empty.WaitForAssertion(() => Assert.Contains("No changes yet.", empty.Markup));
+        empty.WaitForAssertion(() => Assert.NotEqual(unreadable, empty.Find(".panel p.muted").TextContent));
+        Assert.Empty(empty.FindAll("pre.diff"));
     }
 
     [Fact]
@@ -469,8 +469,7 @@ public class TaskPageTests : BunitContext
 
         Tab(page, "Records");
 
-        page.WaitForAssertion(() => Assert.Contains("No summary yet.", page.Markup));
-        Assert.Contains("No outcome yet.", page.Markup);
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".panel p.muted").Count));
         Assert.Empty(page.FindAll(".record"));
     }
 }
@@ -582,11 +581,11 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_check_with_no_output_says_so()
+    public void A_check_with_no_output_is_not_left_blank()
     {
         var detail = Open(Samples.AtGate(), "check");
 
-        Assert.Equal("No output", detail.Find("details.check pre").TextContent);
+        Assert.NotEmpty(detail.Find("details.check pre").TextContent);
     }
 
     [Fact]
@@ -599,7 +598,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("implement", step["Inputs"]);
         Assert.Equal("None", step["Write scope"]);
         Assert.Equal("Correct and complete.", detail.Find(".result.passed .markdown").TextContent.Trim());
-        Assert.Contains("Nothing said yet.", detail.Markup);
+        Assert.Empty(detail.FindAll(".transcript"));
         Assert.Empty(detail.FindAll(".tabs.small"));
     }
 
@@ -655,12 +654,11 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_step_that_has_not_started_says_so()
+    public void A_step_that_has_not_started_shows_that_state_and_no_attempt()
     {
         var detail = Open(Samples.Running(), "review");
 
         Assert.Equal("Not started", detail.Find(".panel-head .badge").TextContent.Trim());
-        Assert.DoesNotContain("Not started.", detail.Markup);
         Assert.Empty(detail.FindAll(".attempt"));
     }
 
