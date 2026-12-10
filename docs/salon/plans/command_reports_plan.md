@@ -198,6 +198,6 @@ the human's. Neither is done.
       `BuildFailed` and `TestBrokenOff`; `Each_new_mock_scene_check_parses_to_the_report_it_says`
       in `CommandReportUiTests.cs`. `CLAUDE.md`'s list of scenes does not name it yet (D1).
 - [ ] **D1** The manual (`docs/salon/manual/`) and `design.md` describe it; salon's own `salon.json` names its
-      readers.
+      readers. Taken up by SAL-PL-25.
 - [ ] **E1** (the human) A task on salon with a failing check shows its failures on the
       page.

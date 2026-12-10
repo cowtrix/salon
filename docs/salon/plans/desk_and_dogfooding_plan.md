@@ -803,7 +803,7 @@ Open, for the user:
 
 - [ ] C1. (human) One real change to salon is asked of the Desk, started by it, watched and
   steered on the page, and merged, with the friction written down.
-- [ ] C2. `CLAUDE.md`'s "Process" says which work goes through salon from then on.
+- [ ] C2. `CLAUDE.md`'s "Process" says which work goes through salon from then on. Taken up by SAL-PL-25.
 
 ## Decisions by the author
 
