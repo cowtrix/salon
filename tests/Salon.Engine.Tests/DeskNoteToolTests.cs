@@ -144,6 +144,7 @@ public class DeskNoteToolTests
 
         Assert.Contains(Desk.Note, Desk.Tools);
         Assert.Contains(Desk.Note, desk.Tools.Names);
+        // The Desk's agent calls the tool by this name.
         Assert.Equal("note", Desk.Note);
     }
 

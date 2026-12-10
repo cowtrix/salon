@@ -248,7 +248,6 @@ public class CatalogueMarkTests : IDisposable
         Assert.Equal(2, await minting.WaitAsync(TimeSpan.FromMinutes(1)));
     }
 
-
     [Fact]
     public async Task A_linked_worktree_and_the_main_checkout_share_the_mark_and_the_lock()
     {

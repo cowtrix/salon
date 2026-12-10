@@ -89,7 +89,7 @@ public class ServeCommandTests
     [Fact]
     public void A_made_up_world_is_served_beside_the_machines_server_and_never_on_its_port()
     {
-        Assert.Equal(5141, Program.MockPort);
+        // A person looking at a made-up world relies on the machine's own server keeping its port.
         Assert.NotEqual(HostApp.DefaultPort, Program.MockPort);
         Assert.Equal(("swarm", 5141), Program.MockArguments(["serve", "--mock", "swarm"]));
         Assert.Equal(("swarm", 6000), Program.MockArguments(["serve", "--mock", "swarm", "--port", "6000"]));

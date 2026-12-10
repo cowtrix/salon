@@ -418,7 +418,7 @@ public class WorldViewTests
         WorldView.Of(Listed, tasks, [new RepositoryPlan("demo", plan)]);
 
     [Fact]
-public void A_plan_is_a_node_under_the_desk_with_a_node_for_each_step_in_its_state()
+    public void A_plan_is_a_node_under_the_desk_with_a_node_for_each_step_in_its_state()
     {
         var world = WithPlan(APlan(steps:
         [

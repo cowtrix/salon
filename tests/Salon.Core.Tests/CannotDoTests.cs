@@ -32,6 +32,7 @@ public class CannotDoTests
     [Fact]
     public void The_tool_is_named_cannot_do()
     {
+        // Agents call the tool by this name.
         Assert.Equal("cannot_do", CannotDo.Tool);
     }
 
@@ -44,7 +45,6 @@ public class CannotDoTests
     [Fact]
     public void A_reason_of_the_longest_length_is_taken_and_one_character_more_is_not()
     {
-        Assert.Equal(2000, CannotDo.LongestReason);
         Assert.Null(CannotDo.Refusal(new string('x', 2000)));
         Assert.Contains("2000", CannotDo.Refusal(new string('x', 2001)));
     }
