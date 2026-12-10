@@ -136,7 +136,7 @@ public class QueuedStepDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_task_with_no_queue_events_renders_as_it_did()
+    public void A_call_that_never_queued_says_nothing_of_waiting()
     {
         var call = new ToolCallView { Tool = "test", State = ToolCallFinished.Completed, ExitCode = 0, DurationMs = 3000 };
         var cut = Render(Agent(call));

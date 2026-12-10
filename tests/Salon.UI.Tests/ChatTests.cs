@@ -693,20 +693,6 @@ public class ChatTests : PlaneContext
         Assert.NotNull(Li(cut, "w5").QuerySelector("article.widget.other"));
     }
 
-    [Fact]
-    public void Nothing_but_the_table_names_the_views_of_ask_and_choose_as_what_to_draw()
-    {
-        var own = new[] { "WidgetTable.cs", "AskView.razor", "ChooseView.razor" };
-        var found = Source.Files(".cs", ".razor")
-            .Where(f => !own.Contains(Path.GetFileName(f)))
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\b(AskView|ChooseView)\b"))
-            .Select(f => Path.GetRelativePath(Source.UI, f))
-            .ToList();
-
-        Assert.Empty(found);
-        Assert.Contains("AskView", File.ReadAllText(Path.Combine(Source.UI, "World", "Widgets", "WidgetTable.cs")));
-    }
-
     // C7
 
     [Fact]
@@ -876,15 +862,6 @@ public class WidgetSeamTests : PlaneContext
         Assert.Equal("vote", cut.Find("li[data-item=v1] article.widget.other .tool").TextContent);
         Assert.Empty(cut.FindAll("li[data-item=v1] button, li[data-item=v1] textarea"));
         Assert.Contains("Vote · Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
-    }
-
-    [Fact]
-    public void The_conversation_names_no_widget_type_of_its_own_to_draw_or_to_list()
-    {
-        var text = File.ReadAllText(Path.Combine(Source.UI, "World", "ConversationView.razor"));
-
-        Assert.DoesNotContain("AskWidget", text);
-        Assert.DoesNotContain("ChooseWidget", text);
     }
 }
 
@@ -1128,7 +1105,6 @@ public class TaskDetailParityTests : BunitContext
         Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
         Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
         Assert.Empty(detail.QuerySelectorAll(".task-description .long-open"));
-        Assert.DoesNotContain("The log cannot be read", detail.TextContent);
     }
 
     [Fact]

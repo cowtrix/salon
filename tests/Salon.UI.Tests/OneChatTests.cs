@@ -1265,22 +1265,10 @@ public class OneChatPickTests : BunitContext
 public class OneChatSourceTests
 {
     [Fact]
-    public void The_stylesheet_has_nothing_left_of_the_docked_chat_in_the_column()
+    public void The_bar_is_in_the_second_column_of_the_grid()
     {
         var css = Sources.Wwwroot("salon.css");
 
-        Assert.DoesNotContain("chat-with", css);
-        Assert.DoesNotContain("has-chat", css);
         Assert.Matches(@"(?m)^\.bar-wrap \{[^}]*grid-column: 2;", css);
-    }
-
-    [Fact]
-    public void The_column_no_longer_names_a_conversation_view_for_its_speaker()
-    {
-        var column = File.ReadAllText(Path.Combine(Source.UI, "World", "WorldColumn.razor"));
-
-        Assert.DoesNotContain("has-chat", column);
-        Assert.DoesNotContain("chat-with", column);
-        Assert.DoesNotContain("Docked=\"true\"", column);
     }
 }

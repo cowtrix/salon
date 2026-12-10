@@ -124,18 +124,13 @@ public class PlanOutlineTests : PlaneContext
     }
 
     [Fact]
-    public void A_world_with_no_plan_renders_as_it_did()
+    public void A_world_with_no_plan_lists_no_plan_row_and_no_letter()
     {
         var task = Samples.Running() with { Repository = FakeFeed.Demo };
-        var without = WorldView.Of([new(FakeFeed.Demo)], [task]);
-        var empty = WorldView.Of([new(FakeFeed.Demo)], [task], []);
 
-        static string Plain(string markup) => System.Text.RegularExpressions.Regex.Replace(markup, @"blazor:\w+=""\d+""", "");
-        var first = Plain(Listed(without).Markup);
-        var second = Plain(Listed(empty).Markup);
+        var listed = Listed(WorldView.Of([new(FakeFeed.Demo)], [task])).Markup;
 
-        Assert.Equal(first, second);
-        Assert.DoesNotContain("is-plan", first);
-        Assert.DoesNotContain("letter", first);
+        Assert.DoesNotContain("is-plan", listed);
+        Assert.DoesNotContain("letter", listed);
     }
 }

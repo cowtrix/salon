@@ -100,7 +100,7 @@ public class CommandReportUiTests : BunitContext
     }
 
     [Fact]
-    public void A_check_with_no_report_renders_as_it_did()
+    public void A_check_with_no_report_shows_its_output_whole()
     {
         var withoutConfig = Open(CheckTask("test", OneFailed, null), "check").Find("details.check");
         var unknown = Open(CheckTask("test", "something else entirely", Config), "check").Find("details.check");

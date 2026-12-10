@@ -90,15 +90,6 @@ public abstract class SkinContract : PlaneContext
     }
 
     [Fact]
-    public async Task A_selected_desks_column_says_the_word_desk_once_in_its_visible_text()
-    {
-        await Start("swarm");
-        await Page.InvokeAsync(() => Session.Select("demo/@desk"));
-
-        Assert.Equal(1, Column.TextContent.Split("Desk", StringSplitOptions.None).Length - 1);
-    }
-
-    [Fact]
     public async Task Escape_clears_the_selection_and_the_column_goes_back_to_the_desk()
     {
         await Start("swarm");

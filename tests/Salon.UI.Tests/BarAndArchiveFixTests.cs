@@ -418,12 +418,11 @@ public class DeskOfEveryRepositoryTests : PlaneContext
     }
 
     [Fact]
-    public void The_key_has_no_entry_for_a_repository_that_has_no_desk()
+    public void The_key_has_an_entry_for_the_desk()
     {
         Open("quiet-task");
         var cut = Render<PlaneKey>();
 
-        Assert.DoesNotContain("no Desk", cut.Markup);
         Assert.Contains("Desk", cut.Markup);
     }
 

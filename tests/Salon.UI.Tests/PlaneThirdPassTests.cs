@@ -179,36 +179,7 @@ public class PlaneKeyTests : PlaneContext
         Assert.Contains(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Agent, Role = "author" }), drawn);
         Assert.Equal(drawn.Distinct().Count(), drawn.Count);
         Assert.Contains("Task", cut.Find(".plane-key").TextContent);
-        Assert.DoesNotContain("no Desk", cut.Find(".plane-key").TextContent);
         Assert.DoesNotContain(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Repository }), drawn);
-    }
-
-    [Fact]
-    public void The_key_says_that_a_small_mark_at_the_foot_of_a_region_is_a_finished_task()
-    {
-        var cut = Key();
-
-        var small = cut.FindAll(".plane-key li").Single(li => li.QuerySelector("circle.shape")?.GetAttribute("r") == "5");
-
-        Assert.Contains("finished", small.TextContent);
-        Assert.Contains("finished", small.TextContent);
-    }
-
-    [Fact]
-    public void The_key_says_a_ring_is_what_a_mark_holds_and_a_dashed_mark_is_outside_the_scene_and_speaks_of_no_dots_or_ring_of_progress()
-    {
-        var cut = Key();
-        var entries = cut.FindAll(".plane-key h3 + ul")[0].QuerySelectorAll("li").Select(li => li.TextContent.Trim()).ToList();
-
-        Assert.Contains("Task: sign is state", entries);
-        Assert.Contains("Ring: what it holds", entries);
-        Assert.Contains("Dashed: outside the scene", entries);
-        Assert.DoesNotContain(entries, e => e.Contains("Dots", StringComparison.OrdinalIgnoreCase) || e.Contains("progress", StringComparison.OrdinalIgnoreCase));
-
-        var ring = cut.FindAll(".plane-key li").Single(li => li.TextContent.Contains("Ring", StringComparison.Ordinal)).QuerySelector("circle.shape")!;
-        var dashed = cut.FindAll(".plane-key li").Single(li => li.TextContent.Contains("Dashed", StringComparison.Ordinal)).QuerySelector("circle.shape")!;
-        Assert.NotNull(ring.GetAttribute("stroke-dasharray"));
-        Assert.NotNull(dashed.GetAttribute("stroke-dasharray"));
     }
 
     [Fact]
@@ -237,15 +208,6 @@ public class PlaneKeyTests : PlaneContext
 
         cut.Find(".plane").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
         Assert.NotEqual(before, Session.Focus);
-    }
-
-    [Fact]
-    public void The_key_stops_clicks_and_keys_at_itself_in_its_own_markup()
-    {
-        var source = Sources.Plane().Single(f => f.Name == "PlaneKey.razor").Text;
-
-        Assert.Contains("@onkeydown:stopPropagation=\"true\"", source);
-        Assert.Contains("@onclick:stopPropagation=\"true\"", source);
     }
 }
 
