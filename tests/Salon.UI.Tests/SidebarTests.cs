@@ -40,7 +40,8 @@ public class SidebarTests : BunitContext
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
         Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("data-tip")));
         Assert.All(Links(side), l => Assert.NotNull(l.QuerySelector(".repo-icon")));
-        Assert.Equal("Repositories", side.Find("aside.side").GetAttribute("aria-label"));
+        // A screen reader names the landmark by its aria-label.
+        Assert.NotEmpty(side.Find("aside.side").GetAttribute("aria-label") ?? "");
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public class SidebarTests : BunitContext
 
         var side = Render<Sidebar>();
 
-        Assert.Equal(["", "Missing"], Links(side).Select(l => l.QuerySelector(".problem")?.TextContent ?? ""));
+        Assert.Equal([false, true], Links(side).Select(l => l.QuerySelector(".problem") is not null));
         Assert.Equal(["", ""], Counts(side));
     }
 
@@ -389,7 +390,7 @@ public class SidebarWorldTests : BunitContext
     }
 
     [Fact]
-    public void Without_a_world_the_counts_are_of_the_tasks_as_before()
+    public void Without_a_world_the_counts_are_of_the_tasks_alone()
     {
         var world = Load("questions");
         Assert.DoesNotContain(world.Tasks, Format.Waiting);

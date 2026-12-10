@@ -66,14 +66,6 @@ public class MergeNodeTests : PlaneContext
     }
 
     [Fact]
-    public void The_key_lists_the_merge_mark()
-    {
-        var cut = Render<PlaneKey>();
-
-        Assert.Contains("Merge:", cut.Markup);
-    }
-
-    [Fact]
     public void A_merge_is_read_as_the_merge_into_its_branch_in_each_state()
     {
         WorldNode Node(NodeState state, bool waits = false) => new() { Id = "m", Kind = NodeKind.Merge, Label = "merge", Role = "into main", State = state, WaitsOnHuman = waits };

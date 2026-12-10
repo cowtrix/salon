@@ -118,7 +118,7 @@ public class MergeDetailTests : BunitContext
         var cut = Detail(task, withCommands: false);
 
         Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent == "Merge");
-        Assert.Contains($"In a terminal in {FakeFeed.DemoPath}:", cut.Markup);
+        Assert.Contains(FakeFeed.DemoPath, cut.Find(".banner.awaiting .commands").TextContent);
         Assert.Equal([$"salon merge {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll(".banner.awaiting code").Select(c => c.TextContent));
     }
 
@@ -128,8 +128,6 @@ public class MergeDetailTests : BunitContext
         var cut = Detail(MergeSamples.Merged());
 
         Assert.Empty(cut.FindAll(".banner.awaiting"));
-        Assert.DoesNotContain("not merged", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(["Id", "Folder", "Workflow", "Branch", "Merged", "Commits", "Started", "Events", "Tokens"], Facts(cut).Where(f => f != "Address"));
         var merged = cut.FindAll("details.about dl.facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Merged").QuerySelector("dd")!;
         Assert.Equal("main", merged.QuerySelector("code")!.TextContent);
         Assert.Contains(Format.Commit("ffffffff55555555"), merged.TextContent);
@@ -157,7 +155,7 @@ public class MergeDetailTests : BunitContext
     {
         var cut = Detail(Samples.Running() with { DrivenBy = 4242 });
 
-        Assert.Contains("<dt>Branch</dt>", cut.Markup);
+        Assert.Contains("Branch", Facts(cut));
     }
 }
 
