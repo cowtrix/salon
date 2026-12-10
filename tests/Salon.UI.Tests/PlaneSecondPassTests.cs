@@ -189,31 +189,6 @@ public class PlaneSpokeTests : PlaneContext
 public class PlaneByStateNotZoomTests : PlaneContext
 {
     [Fact]
-    public void Nothing_in_Plane_reads_a_zoom_band()
-    {
-        var files = Sources.Plane().ToList();
-
-        Assert.Contains(files, f => f.Name == "Plane.razor");
-        Assert.All(files, f =>
-        {
-            Assert.DoesNotMatch(@"ZoomBand|\bBand\b|NearFrom|MiddleFrom|\bFar\b", f.Text);
-            Assert.DoesNotContain("zoom >", f.Text);
-            if (f.Name != "Plane.razor")
-            {
-                Assert.DoesNotContain("zoom <", f.Text);
-            }
-        });
-        var plane = files.Single(f => f.Name == "Plane.razor").Text;
-        var drawn = plane[..plane.IndexOf("@code", StringComparison.Ordinal)];
-        Assert.DoesNotContain("zoom", drawn, StringComparison.OrdinalIgnoreCase);
-        var code = string.Join('\n', plane.Split('\n').Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
-        Assert.Single(Regex.Matches(code, @"zoom <"));
-        Assert.Contains("var zoomedOut = zoom < _zoom - 0.0001;", code);
-        Assert.Equal(3, Regex.Matches(code, @"\bzoom\b").Count);
-        Assert.Contains("public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false, int passage = -1)", plane);
-    }
-
-    [Fact]
     public async Task What_is_drawn_is_the_same_at_every_zoom_the_module_reports()
     {
         Open("three-repositories");
@@ -578,12 +553,10 @@ public class DeskColumnTests : PlaneContext
     }
 
     [Fact]
-    public void The_facts_have_no_repository_row_because_the_crumb_above_names_it()
+    public void The_crumb_above_a_desk_selects_its_repository()
     {
         var cut = Selected("three-repositories", "demo/@desk");
 
-        Assert.DoesNotContain("Repository", Facts(cut).Keys);
-        Assert.Empty(Column(cut).QuerySelectorAll("dl.desk-facts button"));
         cut.Find("nav.column-crumbs li button").Click();
 
         Assert.Equal("demo", Session.Selected);

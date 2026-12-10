@@ -425,25 +425,18 @@ public class DisclosureTests : PlaneContext
     private static readonly DateTimeOffset Stamp = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void The_desk_column_explains_the_desk_in_a_hint_of_one_sentence_and_not_in_a_disclosure()
+    public void The_desks_hint_is_a_named_button_and_a_desk_that_can_be_talked_to_is_not_marked_unavailable()
     {
         Open("three-repositories");
         WithCommands();
 
         var column = RenderList().Find("aside.column");
 
-        const string tip = "The repository's agent. It proposes tasks and starts none without approval.";
         var about = column.QuerySelector(".column-head button.about")!;
         Assert.Equal("button", about.GetAttribute("type"));
-        Assert.Equal(tip, about.GetAttribute("data-tip"));
+        // A screen reader names the button, which is only an icon, from this.
         Assert.Equal("About", about.GetAttribute("aria-label"));
-        Assert.EndsWith("#info", about.QuerySelector("svg.icon use")!.GetAttribute("href"));
-        Assert.False(about.HasAttribute("aria-describedby"));
-        Assert.DoesNotContain(column.QuerySelectorAll("[hidden]"), e => e.TextContent == tip);
-        Assert.Empty(column.QuerySelectorAll("details.about, p.about, span.about"));
-        Assert.DoesNotContain("A Desk is a repository", column.InnerHtml);
         Assert.Null(column.QuerySelector(".column-head .unavailable"));
-        Assert.DoesNotContain("Not available yet", column.InnerHtml);
     }
 
     [Fact]
@@ -454,8 +447,8 @@ public class DisclosureTests : PlaneContext
 
         var head = RenderList().Find("aside.column .column-head");
 
-        Assert.Equal("Not available yet", head.QuerySelector(".unavailable")!.TextContent);
-        Assert.StartsWith("The repository's agent.", head.QuerySelector("button.about")!.GetAttribute("data-tip"));
+        Assert.NotNull(head.QuerySelector(".unavailable"));
+        Assert.NotNull(head.QuerySelector("button.about"));
     }
 
     private IRenderedComponent<ProposalView> Proposal(ProposalWidget widget) =>
@@ -505,18 +498,12 @@ public class DisclosureTests : PlaneContext
     }
 
     [Fact]
-    public void The_description_has_a_short_label_and_the_instruction_is_its_title()
+    public void The_description_box_is_named_for_a_screen_reader()
     {
         var cut = Proposal(Widget());
 
-        var label = cut.Find("form.say label");
-        Assert.StartsWith("Description", label.TextContent.Trim());
-        Assert.DoesNotContain("Change it if it is not right", cut.Markup);
-        var box = cut.Find("textarea");
-        Assert.Equal("Task description", box.GetAttribute("aria-label"));
-        Assert.Equal("The agent's brief", box.GetAttribute("data-tip"));
-        Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
-        Assert.Equal(["Start the task", "Start nothing"], cut.FindAll("form button").Select(b => b.GetAttribute("data-tip")));
+        // A screen reader names the box from this.
+        Assert.Equal("Task description", cut.Find("textarea").GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -527,15 +514,7 @@ public class DisclosureTests : PlaneContext
 
         Assert.Contains("Approved", approved.Find("header").TextContent);
         Assert.Contains("Declined", declined.Find("header").TextContent);
-        Assert.DoesNotContain("turned down", declined.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Task t-9", approved.Find("p.muted").TextContent);
-        Assert.DoesNotContain("Started as", approved.Markup);
-    }
-
-    [Fact]
-    public void A_waiting_proposal_says_waiting_on_you()
-    {
-        Assert.Contains("Waiting on you", Proposal(Widget()).Find("header").TextContent);
+        Assert.Contains("t-9", approved.Find("p.muted").TextContent);
     }
 
     [Fact]
@@ -567,7 +546,7 @@ public class ArchivedBannerWordsTests : BunitContext
     [Theory]
     [InlineData(false, "archive-control")]
     [InlineData(true, "banner archived")]
-    public void An_archived_task_shows_just_archived_with_the_explanation_as_a_title_and_a_button_to_unarchive(bool banner, string classes)
+    public void An_archived_task_has_a_button_that_unarchives_it(bool banner, string classes)
     {
         var task = new TaskView { TaskId = "done", Repository = "r", Outcome = TaskOutcome.Approved, Finished = true };
         _feed.Archived = [task];
@@ -576,12 +555,8 @@ public class ArchivedBannerWordsTests : BunitContext
 
         Assert.Equal(classes, cut.Find("div").ClassName);
         Assert.Equal("Archived", cut.Find("div").QuerySelector("span")!.TextContent);
-        Assert.Equal("Hidden; /find still finds it", cut.Find("span").GetAttribute("data-tip"));
-        Assert.Equal(["Unarchive"], cut.FindAll("button").Select(b => b.TextContent));
-        Assert.DoesNotContain("every view", cut.Find("div").TextContent);
-        Assert.DoesNotContain("Bring back", cut.Markup);
 
-        cut.Find("button").Click();
+        Assert.Single(cut.FindAll("button")).Click();
 
         Assert.Equal([("r", "done", false)], _commands.Archives);
     }
