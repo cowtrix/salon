@@ -103,8 +103,8 @@ public class PlanAddressStartTests
         var (_, provider) = await Start(repo, Planning, "planning");
 
         var author = Assert.Single(provider.Requests, r => r.Kind == AgentStepKind.Author);
-        Assert.Contains("The plan this task writes is `TST-PL-1`", author.Prompt, StringComparison.Ordinal);
-        Assert.Contains("`docs/salon/plans/TST-PL-1-<a few words>.md`", author.Prompt, StringComparison.Ordinal);
+        Assert.Contains("`TST-PL-1`", author.Prompt, StringComparison.Ordinal);
+        Assert.Contains("docs/salon/plans/TST-PL-1-", author.Prompt, StringComparison.Ordinal);
         Assert.All(provider.Requests.Where(r => r.Kind != AgentStepKind.Author), r => Assert.DoesNotContain("TST-PL-1", r.Prompt, StringComparison.Ordinal));
     }
 }

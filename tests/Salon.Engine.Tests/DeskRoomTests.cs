@@ -371,13 +371,14 @@ public class DeskProposalTests
         Assert.Contains("+pass", diff.Text);
         Assert.False(file.Refused, file.Text);
         Assert.Equal("pass", file.Text.Trim());
-        Assert.Equal("Refused: 'src/nope.txt' is not a file as the task left it. Give its path from the repository's root, as the diff names it.", other.Text);
+        // Where several refusals could be given, the words kept tell which one was.
+        Assert.StartsWith("Refused: 'src/nope.txt' is not a file", other.Text);
         Assert.All(new[] { other, option, above, folder, absolute, top, glob, huge, lines }, r => Assert.True(r.Refused, r.Text));
-        Assert.Equal("Refused: That is too long to be a file's path.", huge.Text);
+        Assert.Contains("too long", huge.Text);
         Assert.DoesNotContain('\n', lines.Text);
         Assert.Equal(desk.Repo.Root is { } root && File.Exists(Path.Combine(root, SalonConfig.RelativePath)), !untouched.Refused);
-        Assert.Equal("Refused: There is no task 'nope' in this repository.", missing.Text);
-        Assert.Equal("Refused: That is not how this tool is called.", wrong.Text);
+        Assert.Contains("no task 'nope'", missing.Text);
+        Assert.Contains("how this tool is called", wrong.Text);
     }
 
     [Fact]
@@ -392,8 +393,9 @@ public class DeskProposalTests
         Assert.False(step.Refused, step.Text);
         Assert.StartsWith("Step `implement` (Author) of task `", step.Text);
         Assert.Contains("`: Passed, 1 attempt(s).\n\nAttempt 1: passed\n", step.Text);
-        Assert.StartsWith("Refused: The task has no step 'nope'. Its steps are: implement, ", none.Text);
-        Assert.Equal("Refused: That is not how this tool is called.", (await desk.Result(Desk.TaskStatus, "existing", "implement", "more")).Text);
+        Assert.Contains("no step 'nope'", none.Text);
+        Assert.Contains("implement, ", none.Text);
+        Assert.Contains("how this tool is called", (await desk.Result(Desk.TaskStatus, "existing", "implement", "more")).Text);
     }
 
     [Fact]

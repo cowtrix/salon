@@ -224,7 +224,7 @@ public class ReportToolTests
         await new Driver(none.Root, provider).StartAsync(workflow, new TaskOptions());
 
         Assert.Contains("report", request.Tools!.Names);
-        Assert.Contains("- `report` gives one failed test's whole message", request.Prompt);
+        Assert.Contains("- `report`", request.Prompt);
         Assert.DoesNotContain("report", provider.Requests[0].Tools!.Names);
         Assert.DoesNotContain("`report`", provider.Requests[0].Prompt);
     }

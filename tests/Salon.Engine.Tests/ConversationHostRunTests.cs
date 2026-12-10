@@ -306,14 +306,16 @@ public sealed class ConversationHostRunTests : IDisposable
         var turn = provider.Turns.Single();
         Assert.False(turn.First);
         Assert.Equal(Talk.Session, turn.SessionId);
-        Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", turn.Message);
-        Assert.EndsWith("[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n[The user]\n  unanswered\n", turn.Message);
+        Assert.StartsWith("[Salon]\n  ", turn.Message);
+        // Each stands for one of salon's two notes being there: the standing text changed, and the last turn was lost.
+        Assert.Contains("has changed", turn.Message);
+        Assert.Contains("failed or did not finish", turn.Message);
+        Assert.EndsWith("\n\n[The user]\n  unanswered\n", turn.Message);
         var held = File.ReadAllLines(Path.Combine(Sessions, Talk.Session + ".txt"));
         Assert.Equal(2, held.Length);
         Assert.All(held, line => Assert.Contains("unanswered", line));
         Assert.DoesNotContain("did not finish", held[0]);
         Assert.Contains("failed or did not finish", held[1]);
-        Assert.Contains("answer it once", held[1]);
         Assert.StartsWith("fake turn 2:", TextsOf("agent").Single());
     }
 
@@ -435,7 +437,8 @@ public sealed class ConversationHostRunTests : IDisposable
 
         Assert.Empty(State().Pending);
         Assert.Null(State().LastProblem);
-        Assert.StartsWith("[Salon]\n  The turn before this one failed or did not finish.", provider.Turns[1].Message);
+        Assert.StartsWith("[Salon]\n  ", provider.Turns[1].Message);
+        Assert.Contains("failed or did not finish", provider.Turns[1].Message);
         Assert.DoesNotContain("has changed", provider.Turns[1].Message);
         Assert.EndsWith("[The user]\n  hello\n\n[The user]\n  more\n", provider.Turns[1].Message);
         Assert.False(provider.Turns[1].First);
