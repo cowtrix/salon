@@ -21,7 +21,8 @@ public static class NodeTips
         var rows = new List<TipRow>(Tip.MostRows);
         if (node.Kind != NodeKind.Repository && !WorldSession.Idle(node))
         {
-            rows.Add(new TipRow("State", WorldSession.StateName(node)));
+            var state = WorldSession.StateName(node);
+            rows.Add(new TipRow("State", node.WaitsInside ? $"{state}, {WorldSession.WaitingInside}" : state));
         }
 
         if (tasks > 0)
