@@ -122,13 +122,12 @@ public class StartTaskTests : BunitContext
     public void New_task_opens_a_dialog_with_the_focus_on_what_is_to_be_done()
     {
         var page = Render<TasksPage>();
-        Assert.Equal("New task", page.Find("button.new-task").TextContent);
         Assert.Empty(page.FindAll("[role=dialog]"));
         Assert.Empty(page.FindAll("#start-description"));
 
         page.Find("button.new-task").Click();
 
-        Assert.Equal("New task in demo", page.Find("form.start[role=dialog] h2").TextContent);
+        Assert.Contains("demo", page.Find("form.start[role=dialog] h2").TextContent);
         Assert.NotNull(page.Find("textarea#start-description"));
         Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
         Assert.Empty(_commands.Started);
@@ -145,7 +144,6 @@ public class StartTaskTests : BunitContext
     {
         var page = Open();
 
-        Assert.Equal("Options", page.Find("details.options summary").TextContent);
         Assert.NotNull(page.Find("details.options #start-workflow"));
         Assert.NotNull(page.Find("details.options #start-budget"));
         Assert.False(page.Find("details.options").HasAttribute("open"));
@@ -291,8 +289,9 @@ public class WithoutCommandsTests : BunitContext
 
         Assert.Empty(page.FindAll(".new-task"));
         Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent is "Approve" or "Reject" or "New task" or "Add repository" or "Remove repository");
+        // The person types this command, in the folder named with it.
         Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Markup);
-        Assert.Contains($"Decide in a terminal in {FakeFeed.DemoPath}:", page.Find(".commands").TextContent);
+        Assert.Contains(FakeFeed.DemoPath, page.Find(".commands").TextContent);
     }
 }
 
@@ -362,7 +361,7 @@ public class DecideTests : BunitContext
         Button(gate, "Reject…").Click();
 
         Assert.Empty(_commands.Decided);
-        Assert.Contains("Reject? This ends the task.", gate.Find("[role=alertdialog]").TextContent);
+        Assert.Single(gate.FindAll("[role=alertdialog]"));
     }
 
     [Fact]

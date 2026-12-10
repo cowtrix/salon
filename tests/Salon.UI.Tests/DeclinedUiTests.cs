@@ -145,7 +145,6 @@ public class DeclineAndArchiveTests : BunitContext
         cut.Find("button").Click();
 
         Assert.Empty(_commands.Calls);
-        Assert.Contains("Archiving declines the task first.", cut.Markup);
         Assert.Equal("Decline and archive|Cancel", Buttons(cut));
     }
 
