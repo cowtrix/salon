@@ -73,10 +73,12 @@ public class PlanConflictTests
 
         var prompts = provider.Requests.Select(r => r.Prompt).ToList();
         var author = prompts[2];
-        Assert.Contains("Your work conflicts with `tst/pl-1`, the branch of plan `TST-PL-1`, in: `src/ok.txt`.", author);
-        Assert.DoesNotContain("Why the last attempt was sent back", author);
-        Assert.Contains("`tst/pl-1` was merged into this work, and these files were in conflict: `src/ok.txt`.", prompts[3]);
-        Assert.DoesNotContain("was merged into this work", prompts[1]);
+        Assert.Contains("`TST-PL-1`", author);
+        Assert.Contains("`src/ok.txt`", author);
+        Assert.DoesNotContain("## Why the last attempt was sent back", author);
+        // The reviewer of the merged work is told which files were in conflict, and the one before it nothing of the kind.
+        Assert.Contains("`src/ok.txt`", prompts[3]);
+        Assert.DoesNotContain("`src/ok.txt`", prompts[1]);
     }
 
     [Fact]

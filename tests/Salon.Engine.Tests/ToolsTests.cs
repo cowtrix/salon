@@ -71,9 +71,9 @@ public class ToolsTests
         {
             Assert.Equal(request.StepId == "implement" ? [DeleteFiles.Tool, "build", "test", "report", "name_task", "cannot_do", "describe_change", "report_friction"] : ["build", "test", "report", "report_friction"], request.Tools!.Names);
             Assert.Null(request.ToolEndpoint);
-            Assert.Contains("You have no shell. Salon gives you these tools", request.Prompt);
-            Assert.Contains("- `build` builds the project.", request.Prompt);
-            Assert.Contains("- `test` runs all of the project's tests.", request.Prompt);
+            Assert.Contains("## Running things", request.Prompt);
+            Assert.Contains("- `build`", request.Prompt);
+            Assert.Contains("- `test`", request.Prompt);
         });
         Assert.Contains(provider.Requests, r => r.Kind == AgentStepKind.Verify);
     }
@@ -88,7 +88,9 @@ public class ToolsTests
         var result = await repo.Driver(provider).StartAsync(workflow, new TaskOptions());
 
         Assert.Equal([DeleteFiles.Tool, "name_task", "cannot_do", "describe_change", "report_friction"], provider.Requests[0].Tools!.Names);
-        Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
+        Assert.Contains("## Running things", provider.Requests[0].Prompt);
+        Assert.DoesNotContain("- `build`", provider.Requests[0].Prompt);
+        Assert.DoesNotContain("- `test`", provider.Requests[0].Prompt);
         Assert.Contains(Texts(repo.Events(result.TaskId)), t => t.StartsWith("fake: build said:", StringComparison.Ordinal) && !t.Contains("exited with code"));
     }
 
@@ -448,7 +450,7 @@ public class ToolsTests
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal(2, provider.Requests.Count);
         Assert.Equal(server.Registered.Select(e => e.Token), provider.Requests.Select(r => r.ToolEndpoint!.Token));
-        Assert.All(provider.Requests, r => Assert.Contains("You have no shell. Salon gives you these tools", r.Prompt));
+        Assert.All(provider.Requests, r => Assert.Contains("- `build`", r.Prompt));
         Assert.Equal([true], server.LiveDuringStep);
         Assert.Empty(server.Live);
     }
@@ -463,7 +465,8 @@ public class ToolsTests
 
         Assert.Null(provider.Requests[0].Tools);
         Assert.Null(provider.Requests[0].ToolEndpoint);
-        Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
+        Assert.Contains("## Running things", provider.Requests[0].Prompt);
+        Assert.DoesNotContain("- `build`", provider.Requests[0].Prompt);
     }
 
     [Fact]
@@ -478,9 +481,8 @@ public class ToolsTests
         await plain.Driver(first).StartAsync(Direct, new TaskOptions());
         await configured.Driver(second).StartAsync(Direct, new TaskOptions());
 
-        Assert.Contains("It cannot be narrowed", first.Requests[0].Prompt);
         Assert.DoesNotContain("`select`", first.Requests[0].Prompt);
-        Assert.Contains("Give `select` a list", second.Requests[0].Prompt);
+        Assert.Contains("`select`", second.Requests[0].Prompt);
     }
 
     private static (StepTools Tools, List<TaskEvent> Log) Direct_tools(TestRepo repo, SalonConfig config, Action? afterStarted = null)

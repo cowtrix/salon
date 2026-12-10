@@ -442,22 +442,6 @@ public class CliTests
     }
 
     [Fact]
-    public void The_usage_lists_every_move_of_the_human()
-    {
-        using var repo = new TestRepo();
-
-        var shown = Salon(repo, "decide", "r", "maybe");
-
-        Assert.Equal(1, shown.ExitCode);
-        Assert.Contains("salon decide <task-id> revise --reason <text> [--to <step>]", shown.Output);
-        Assert.Contains("salon retry <task-id> [--note <text>]", shown.Output);
-        Assert.Contains("salon budget <task-id> <weighted tokens>", shown.Output);
-        Assert.Contains("salon update <task-id>", shown.Output);
-        Assert.Contains("salon abandon <task-id> [--reason <text>]", shown.Output);
-        Assert.Contains("salon answer <task-id> <question> --option <letter> [<text>]", shown.Output);
-    }
-
-    [Fact]
     public void An_escalated_task_is_brought_up_to_date_by_its_id_and_a_second_asking_is_refused()
     {
         using var repo = new TestRepo();

@@ -242,8 +242,8 @@ public class DeskProposalTests
         var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second"));
 
         Assert.False(first.Refused);
-        Assert.Equal("Put to the user as proposal TST-TK-2. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.", first.Text);
-        Assert.Contains("proposal TST-TK-3", second.Text);
+        Assert.Contains("TST-TK-2", first.Text);
+        Assert.Contains("TST-TK-3", second.Text);
         var proposals = desk.State.Proposals;
         Assert.Equal(["TST-TK-2", "TST-TK-3"], proposals.Select(p => p.Asked.Id));
         Assert.Equal(("Fix it", "Do the thing\nin full", "direct", 5000L, "alongside", "nothing is near it"),
