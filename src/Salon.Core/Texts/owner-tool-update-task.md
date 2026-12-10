@@ -1,0 +1,1 @@
+- `{{tool}}` brings a task of your plan that waits escalated up to date with the plan's branch, so that it has what was merged since it began. It does not run the task: salon tells you how it went, and the task still waits.

@@ -1,0 +1,1 @@
+- `{{tool}}` passes something salon has told you of, and that you cannot settle, to the repository's Desk, and from there to the user. Give `about` what salon named it by and `line` one line saying why you could not settle it, at most {{lineLimit}} characters. What you have asked salon to do about is not passed up.
