@@ -3,7 +3,7 @@
 The second plan salon runs for itself. It follows `SAL-PL-1`, which put an approved plan
 on the page read-only. This one gives the plan's owner sight of its branch, puts the
 user's moves on the plan's node, lets the owner be talked to there, and shows what has
-gone up where it began. It is G2, G3 and E6 of `plan_execution_plan.md`, and two things
+gone up where it began. It is G2, G3 and E6 of `done/plan_execution_plan.md`, and two things
 the first trial showed.
 
 "When salon completes, see if you can move it on to the next tasks" (the human,

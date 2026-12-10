@@ -308,7 +308,7 @@ fails is a fault (A), not the author's.
 10. **A call the agent gave up on took the blame for the agent's own edits.** Seen 2026-11-28
     on SAL-TK-18, a `docs` task: the author called `test` on four classes, was told after 300
     seconds that the call gave nothing, and went on to make ten edits to
-    `resource_queue_plan.md`, inside its scope. The call ran on until the step ended (363
+    `done/resource_queue_plan.md`, inside its scope. The call ran on until the step ended (363
     seconds, `stopped`). A call's files are whatever differs between its start and its end
     (`StepTools.ChangedBy`), so the plan file was recorded as the call's, the step failed with
     "files left behind by tool calls", and, `write` having no loop, the task escalated with
@@ -321,7 +321,7 @@ fails is a fault (A), not the author's.
     2026-11-28, and G2.
 13. **Three `dotnet test` runs begun within a minute of each other all hung to their cut**
     (SAL-TK-16, 17 and 18, 2026-11-28, 05:39 to 05:50 UTC); runs after them took 5 to 100
-    seconds. Not looked into. `resource_queue_plan.md` is the mend if it is contention.
+    seconds. Not looked into. `done/resource_queue_plan.md` is the mend if it is contention.
 14. **A task whose work was whole escalated on three different tests in three checks.** Seen
     2026-11-28 on SAL-TK-17 (`reviewed`, loop limit 2); its branch `sal/tk-17` is at
     `858bdff` and was never reviewed.
@@ -349,7 +349,7 @@ fails is a fault (A), not the author's.
     approved, or kept like `salon/rejected/...` tags. The author leans to keeping them
     until the task is archived.
 17. **J's window.** Two minutes is Orchestrator.inc's figure for its reviewers. Under the
-    resource queue (`resource_queue_plan.md`), a step waiting for its turn on the machine
+    resource queue (`done/resource_queue_plan.md`), a step waiting for its turn on the machine
     has not started and must not count against the window.
 18. **The tests that fail unfairly since the tiers are UI tests of the first tier.** Six of 32
     checks on 2026-11-29. They are named in `desk_and_dogfooding_plan.md`, section F, point 9,

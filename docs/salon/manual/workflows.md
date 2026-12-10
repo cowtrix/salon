@@ -24,4 +24,4 @@ worktree on a free port, has headless Edge or Chrome take a picture of each path
 both. The pictures are files in the step's scratch directory, which the agent reads to see.
 `{home}` is an empty folder made for the call, `settle` the seconds a page is given before
 its picture, `browser` the browser's executable where salon is not to look for one, and
-`claims` what a call claims of the machine. `plans/look_plan.md` has the rest.
+`claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.

@@ -80,7 +80,7 @@ Territory: src/**, tests/**
 
 - **`styles_plan.md` S1 is not taken up as a step: `look` has met it.** S1 asks that named mock
   scenes be rendered to images, with a browser already on the machine, in light and dark. `look`
-  does that with `view`, `dark` and the installed browser (`look_plan.md`, steps 1 to 6). The
+  does that with `view`, `dark` and the installed browser (`done/look_plan.md`, steps 1 to 6). The
   box in `styles_plan.md` is outside this plan's territory and is left to the person. The
   checks E of that document, pictures for a reviewer and at the gate, are not taken up.
 - **No new package and no new project.** The tests are in `tests/Salon.Engine.Tests`, which

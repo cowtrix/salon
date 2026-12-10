@@ -493,7 +493,7 @@ Not new. Listed so that the cost is beside the plan that answers it.
    have no usage event. A limit counts what is reported.
 8. **Three things that are built are not in use here, for one reason.**
    `docs/salon/salon.json` names no report reader (`command_reports_plan.md` D1), no
-   `claims` (`resource_queue_plan.md` E2) and no `limit` (`done/budget_plan.md` E1). Each is a
+   `claims` (`done/resource_queue_plan.md` E2) and no `limit` (`done/budget_plan.md` E1). Each is a
    step of its own plan. That all three wait on one file only the user may write is said in
    none of them. Meanwhile a summary says "`test` exited 1" and names no test, and nothing
    keeps two builds apart.
@@ -555,7 +555,7 @@ bears on every review loop.
   log says that it is not known. A test stops a step of the made-up provider part way and
   finds one or the other.
 - [ ] R8. (human) `docs/salon/salon.json` is given a report reader, `claims` and a `limit`,
-  in one sitting. This is D1 of `command_reports_plan.md`, E2 of `resource_queue_plan.md`
+  in one sitting. This is D1 of `command_reports_plan.md`, E2 of `done/resource_queue_plan.md`
   and E1 of `done/budget_plan.md`; each is ticked there.
 - [ ] R9. Each test named in point 9 no longer fails under load, or is marked `process`.
   Why each one waits, and on what, is found first and written here.
