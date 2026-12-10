@@ -83,15 +83,22 @@ internal static class CheckReruns
     }
 
     /// <summary>
-    /// The files the plan's branch changed since it last landed, or since it started, up to a commit, with what taking
-    /// the repository's branch in brought. Null where that cannot be told.
+    /// The files the plan's branch, at a commit, changed against the branch it lands in; what it took in from there
+    /// is not counted. Null where that cannot be told, as where the two would not merge cleanly.
     /// </summary>
     public static IReadOnlyList<string>? Changed(IRepository repository, PlanState state, string commit)
     {
         try
         {
-            var since = state.Landed.LastOrDefault(landed => landed.Commit != commit && repository.IsAncestor(landed.Commit, commit))?.Commit ?? state.Base;
-            return since is null ? null : repository.PathsChanged(since, commit);
+            if (state.Into is null)
+            {
+                return null;
+            }
+
+            var into = repository.ResolveBranch(state.Into);
+            // Against the merge of the two, what the other branch changed since it was last taken in does not differ.
+            var merged = repository.MergeCommits(commit, into, CommitLines.Message(CommitKind.TakeIn, state.Into));
+            return merged is null ? null : repository.PathsChanged(into, merged);
         }
         catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
         {
