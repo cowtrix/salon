@@ -243,9 +243,10 @@ public static class PlanCheck
             }
         }
 
+        var waiting = PlanEscalations.Waiting(new TaskArchive(repository.MainRootFolder, sourceControl), state);
         foreach (var task in state.Tasks.Where(task => state.Declined is null && task is { Dropped: false, Discarded: false, Merged: null }))
         {
-            output.WriteLine($"Under way: {(task.Address.Length > 0 ? task.Address : task.TaskId)}, for {(task.Steps.Count == 0 ? "a mend of the branch" : $"{(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}")}.");
+            output.WriteLine($"{Standing(waiting.FirstOrDefault(view => view.TaskId == task.TaskId))}: {(task.Address.Length > 0 ? task.Address : task.TaskId)}, for {(task.Steps.Count == 0 ? "a mend of the branch" : $"{(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}")}.");
         }
 
         foreach (var after in state.Stranded.GroupBy(s => s.After))
@@ -310,7 +311,7 @@ public static class PlanCheck
             output.WriteLine($"  salon plan budget {plan} <weighted tokens to add>");
         }
 
-        foreach (var waits in PlanEscalations.Current(new TaskArchive(repository.MainRootFolder, sourceControl), state, spent))
+        foreach (var waits in Owner.Escalations(state, waiting, spent))
         {
             var passes = state.Passes.Where(pass => pass.Key == waits.Key).ToList();
             if (passes.Count == 0)
@@ -392,6 +393,17 @@ public static class PlanCheck
 
         return Program.Ok;
     }
+
+    /// <summary>How a task of a plan that is not over stands. One whose log cannot be read is taken to be under way.</summary>
+    private static string Standing(TaskView? task) => task is { GivenUp: false }
+        ? task.Outcome switch
+        {
+            TaskOutcome.Escalated => "Escalated",
+            TaskOutcome.BudgetExceeded => "Over budget",
+            TaskOutcome.ProviderLimit => "Provider limit",
+            _ => "Under way",
+        }
+        : "Under way";
 
     private static void WriteCarried(TextWriter output, CarriedRun? carried)
     {
