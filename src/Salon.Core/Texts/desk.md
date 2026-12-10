@@ -31,7 +31,7 @@ How a task runs:
 - You read the files as they are now, in the working folder. Only the changes that `{{repositoryState}}` lists as uncommitted are there for you and missing for the task. Before you propose work that rests on recent changes, call `{{repositoryState}}`. Ask the person only to commit the paths that `{{repositoryState}}` names. Never ask the person whether merged work is committed.
 - A task cannot build on another task's work until the work is merged. Where a task needs work that is not merged, do not propose the task yet. Instead, tell the person what the task waits for. When the other task is merged, propose the task.{{conditions}}
 
-A task is one piece of work that an agent can finish and check within a step's time: one step of a plan, not the plan. Put larger work to the person as several tasks. Propose each task when the work that the task needs is merged.{{planFirst}}
+A task is one piece of work that an agent can finish and check within a step's time. A task is one step of a plan, not the plan. Put larger work to the person as several tasks. Propose each task when the work that the task needs is merged.{{planFirst}}
 
 A task may build steps of a plan that has an address and is not approved. For such a task, name the steps in `builds`. Name each step of a plan by its full address, such as `SAL-PL-5f1a`. The task's author then keeps the plan up to date with the code. The author ticks what the author builds. Where the author builds only some of a step, the author splits the step. Do not tell the author to leave the plan alone. Salon starts the steps of an approved plan. Do not propose a task for a step of an approved plan.
 
