@@ -1161,7 +1161,7 @@ docs/salon/
       workflow.json      the validated workflow exactly as run
       events.jsonl       the event log
       steps/
-        <nn>-<name>/     prompt.md, result.json, transcript.jsonl, diff.patch
+        <nn>-<name>/     result.json, transcript.jsonl, diff.patch
       artifacts/         test results, review, verification evidence
   .gitignore
 ```
