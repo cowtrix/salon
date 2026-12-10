@@ -1,8 +1,8 @@
 # Language style of salon
 
 Part 1 is what the page says. Part 2 is what the documents say. Part 3 is what salon tells its
-agents. Parts 1 and 2 are different styles, and part 2 must not reach the page. Rules marked **(holds)**
-described the page when this was written; the rest are what the page is to be brought to.
+agents. Parts 1 and 2 are different styles, and part 2 must not reach the page. Rules marked
+**(holds)** described the page when this was written; the rest are what the page is to be brought to.
 The person, 2026-11-28, of the rules and the terms: "the L3 language pass all looks good."
 Drawn from an inventory of about 565 strings in `src/Salon.UI` and the labels `Salon.Core`
 gives it.
@@ -195,7 +195,7 @@ Terms table of part 1 also applies.
 | Task (SAL-CN-2) | One piece of work, run through the steps of a workflow | |
 | Step (SAL-CN-8, for a plan's step) | One part of a workflow or of a plan | |
 | Gate (SAL-CN-10) | A step where work waits until the person decides | |
-| Hold | What a gate does to work that waits for the person | contain, be true, check against |
+| Hold | What a gate does to work that waits for the person | |
 | Landing (SAL-CN-10) | The work that a gate carries to the repository's branch when the person approves the gate | |
 | Plan's branch (SAL-CN-9) | The branch where the tasks of an approved plan are merged | |
 | Territory | The paths that the tasks of a plan may write | |
