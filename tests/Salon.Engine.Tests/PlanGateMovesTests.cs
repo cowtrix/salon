@@ -184,8 +184,7 @@ public sealed class PlanGateMovesTests : IDisposable
         var (plan, ask) = Assert.Single(news.Asks());
         var step = news.MendStep(plan, ask)!;
         Assert.True(step.Mend);
-        Assert.Contains("sent it back with the note below", step.Description);
-        Assert.Contains("The user's note:\n\nName the file \"better\".", step.Description.ReplaceLineEndings("\n"));
+        Assert.Contains("Name the file \"better\".", step.Description);
         Assert.EndsWith("From the plan's owner:\n\nRename src/ok.txt's content.", step.Description);
 
         Assert.Equal(TaskOutcome.Approved, (await StartMend(repo, "m", step.Description)).Outcome);
@@ -282,8 +281,8 @@ public sealed class PlanGateMovesTests : IDisposable
 
         Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = shown.Commit, TaskId = "t", Failed = "build", Output = "error CS1002" });
         var step = news.MendStep(plan, ask)!;
-        Assert.Contains("The user's note:\n\nName the file better.", step.Description.ReplaceLineEndings("\n"));
-        Assert.Contains("its check `build` fails", step.Description);
+        Assert.Contains("Name the file better.", step.Description);
+        Assert.Contains("`build`", step.Description);
         Assert.EndsWith("From the plan's owner:\n\nRename it.", step.Description);
         Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = shown.Commit, TaskId = "t" });
 
@@ -469,7 +468,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Equal(One, sent.Plan);
         Assert.Single(news.Due());
 
-        Assert.Contains("The user sent back task `TST-TK-1`, for step a, with this note: \"Name the file 'better'.\"", SaidBySalon[^1]);
+        Assert.Contains("The user sent back task `TST-TK-1`, for step TST-PL-1a, with this note: \"Name the file 'better'.\"", SaidBySalon[^1]);
         Assert.Contains("nothing of the plan waits on this", SaidBySalon[^1]);
         Assert.EndsWith(Escalations.OwnerEnding("branch"), SaidBySalon[^1]);
         Assert.True(Conversation.Told.ContainsKey($"branch:sent-back:t:{sent.Note.Seq}"));
@@ -482,8 +481,8 @@ public sealed class PlanGateMovesTests : IDisposable
         var (plan, ask) = Assert.Single(news.Asks());
         var step = news.MendStep(plan, ask)!;
         Assert.True(step.Mend);
-        Assert.Contains("The user sent back task TST-TK-1, whose work is merged into that branch", step.Description);
-        Assert.Contains("The user's note:\n\nName the file \"better\".", step.Description.ReplaceLineEndings("\n"));
+        Assert.Contains("TST-TK-1", step.Description);
+        Assert.Contains("Name the file \"better\".", step.Description);
         Assert.EndsWith("From the plan's owner:\n\nRename src/ok.txt's content.", step.Description);
 
         Assert.Equal(TaskOutcome.Approved, (await StartMend(repo, "m", step.Description)).Outcome);

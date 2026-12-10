@@ -379,7 +379,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     {
         ["plan"] = plan.ToString(),
         ["branch"] = state.Branch ?? "",
-        ["gate"] = revising.Gate,
+        ["gate"] = new StepAddress(plan, revising.Gate).ToString(),
         ["note"] = revising.Note,
     });
 

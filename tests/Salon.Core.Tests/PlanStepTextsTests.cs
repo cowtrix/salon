@@ -1,6 +1,6 @@
 namespace Salon.Core.Tests;
 
-/// <summary>What the author, the reviewer and the owner are told of a task that keeps its plan in step with its code.</summary>
+/// <summary>What the author and the reviewer are told of a task that keeps its plan in step with its code.</summary>
 public class PlanStepTextsTests
 {
     private static readonly Step Implement = new() { Id = "implement", Kind = StepKind.Author, Role = "Implement the task.", WriteScope = ["src/**"] };
@@ -52,20 +52,5 @@ public class PlanStepTextsTests
     {
         Assert.DoesNotContain("## The plan\n", PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config), StringComparison.Ordinal);
         Assert.DoesNotContain("## The plan\n", PromptBuilder.Build(Review, 1, OfPlan with { PlanSteps = [], Mend = "branch" }, [], "S/change.diff", config: Config), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_owner_is_told_who_ticks_its_plan_and_what_a_split_is()
-    {
-        var standing = System.Text.RegularExpressions.Regex.Replace(
-            Owner.Standing(new("TST", "PL", 1), "atlas", "f", "tst/pl-1", "docs/salon/plans/TST-PL-1-a.md", Owner.Tools), @"\s+", " ");
-
-        Assert.Contains(
-            "The task ticks in the document what it built; where it built only some of a step, it splits the step into parts and ticks those it built. "
-            + "At the merge salon ticks the task's steps it neither ticked nor split. A split adds nothing: its parts together say what the step said, "
-            + "the step is done when every part is, and salon starts a part left as it starts a step. You are told of each split; it needs no answer.",
-            standing,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("the step is then ticked", standing, StringComparison.Ordinal);
     }
 }

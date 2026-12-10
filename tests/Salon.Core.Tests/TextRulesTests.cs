@@ -5,13 +5,6 @@ namespace Salon.Core.Tests;
 /// <summary>The rules of part 3 of <c>docs/salon/styles/language.md</c> that a program can check.</summary>
 public partial class TextRulesTests
 {
-    private static readonly string[] NotYetRewritten =
-    [
-        "mend-check", "mend-conflict", "mend-landing", "mend-sent-back",
-        "owner", "owner-no-tools", "owner-tool-add-budget", "owner-tool-brief", "owner-tool-mend", "owner-tool-other", "owner-tool-pass-up",
-        "owner-tool-propose-change", "owner-tool-retry-task", "owner-tool-update-task", "owner-tools",
-    ];
-
     private const string TooLong = "a sentence has at most 25 words";
     private const string Semicolon = "no semicolon";
     private const string TheUser = "say \"the person\", never \"the user\"";
@@ -22,7 +15,7 @@ public partial class TextRulesTests
     [Fact]
     public void Salons_templates_keep_the_rules_for_agents_texts()
     {
-        var broken = Texts.Names.Except(NotYetRewritten, StringComparer.Ordinal)
+        var broken = Texts.Names
             .SelectMany(name => Broken(Texts.Template(name)).Select(b => $"{name}.md: {b.Rule}: {b.Sentence}"))
             .ToList();
 

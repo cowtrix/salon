@@ -185,6 +185,7 @@ public static class Owner
     private static List<(string Key, string Text, string? About)> All(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent)
     {
         var events = new List<(string, string, string?)>();
+        string Step(string letter) => $"{state.Plan}{letter}";
         if (spent is { Out: true })
         {
             events.Add((BudgetKey(spent.Budget), $"The plan has used {spent.Used} weighted tokens of its budget of {spent.Budget}: {spent.Tasks} by its tasks and {spent.Owner} by your turns. "
@@ -196,7 +197,7 @@ public static class Owner
             var name = $"Task `{(task.Address.Length > 0 ? task.Address : task.TaskId)}`";
             var steps = task.Mend is not null ? "which mends the merge of the repository's branch"
                 : task.Steps.Count == 0 ? "for no step"
-                : $"for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}";
+                : $"for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps.Select(Step))}";
             if (task.Merged is not null)
             {
                 events.Add(($"merged:{task.TaskId}", $"{name}, {steps}, passed its review and was merged into the plan's branch."
@@ -236,20 +237,20 @@ public static class Owner
 
         if (state.Revising is { } revising)
         {
-            events.Add(($"branch:revise:{revising.Gate}:{revising.Commit}", $"The user was shown the landing at gate {revising.Gate} and sent it back with this note: \"{OneLine(revising.Note).Replace('"', '\'')}\". "
+            events.Add(($"branch:revise:{revising.Gate}:{revising.Commit}", $"The user was shown the landing at gate {Step(revising.Gate)} and sent it back with this note: \"{OneLine(revising.Note).Replace('"', '\'')}\". "
                 + $"The work is kept, and the gate is shown again once a mend of the plan's branch is merged. Call `{Mend}` with what the mend's task is to be told to change, within the steps as approved. A note that needs other steps is the user's to approve as a change to the plan.", Core.Escalations.Branch));
         }
 
         foreach (var note in state.SentBack)
         {
             var task = state.Tasks.LastOrDefault(task => task.TaskId == note.TaskId);
-            events.Add(($"branch:sent-back:{note.TaskId}:{note.Seq}", $"The user sent back task `{(task is { Address.Length: > 0 } ? task.Address : note.TaskId)}`{(task is { Steps.Count: > 0 } ? $", for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}" : "")}, with this note: \"{OneLine(note.Note).Replace('"', '\'')}\". "
+            events.Add(($"branch:sent-back:{note.TaskId}:{note.Seq}", $"The user sent back task `{(task is { Address.Length: > 0 } ? task.Address : note.TaskId)}`{(task is { Steps.Count: > 0 } ? $", for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps.Select(Step))}" : "")}, with this note: \"{OneLine(note.Note).Replace('"', '\'')}\". "
                 + $"Its work is merged into the plan's branch and stays there, and nothing of the plan waits on this. Call `{Mend}` with what the mend's task is to be told to change, within the steps as approved. A note that needs other steps is the user's to approve as a change to the plan.", Core.Escalations.Branch));
         }
 
         if (state.Rejected is { } rejected)
         {
-            events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user rejected the landing at gate {rejected.Gate}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
+            events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user rejected the landing at gate {Step(rejected.Gate)}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
                 + $"The stretch is discarded: the plan's branch is set back to the repository's branch, where its steps are unticked, and what it held is tagged `{rejected.Tag}`. "
                 + $"Nothing of the plan starts until the user approves a change to it, or declines it. Make one proposal with `{ProposeChange}`: changed step lines, or no lines at all to propose the same steps again.", null));
         }
@@ -267,7 +268,7 @@ public static class Owner
 
         foreach (var landed in state.Landed)
         {
-            events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {landed.Gate}, and it is merged into the repository's branch.", null));
+            events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {Step(landed.Gate)}, and it is merged into the repository's branch.", null));
         }
 
         foreach (var decided in state.Decided)
@@ -279,7 +280,7 @@ public static class Owner
 
         foreach (var stranded in state.Stranded)
         {
-            events.Add(($"stranded:{stranded.Letter}:{stranded.After}", $"Step {stranded.Letter} comes after {stranded.After}, which was declined before it landed that. The step can no longer be met as written.", $"{state.Plan}{stranded.Letter}"));
+            events.Add(($"stranded:{stranded.Letter}:{stranded.After}", $"Step {Step(stranded.Letter)} comes after {stranded.After}, which was declined before it landed that. The step can no longer be met as written.", Step(stranded.Letter)));
         }
 
         return events;
@@ -382,7 +383,7 @@ public static class Owner
             var left = 0;
             foreach (var task in tasks)
             {
-                var steps = task.Steps.Count == 0 ? "no step" : $"{(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}";
+                var steps = task.Steps.Count == 0 ? "no step" : $"{(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps.Select(letter => new StepAddress(plan, letter)))}";
                 sb.Append($"\n- {task.Task} (task id `{task.Id}`), for {steps}: {task.Standing}.{(string.IsNullOrWhiteSpace(task.Summary) ? " It has no summary that could be read." : "")}\n");
                 if (string.IsNullOrWhiteSpace(task.Summary))
                 {
