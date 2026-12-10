@@ -41,7 +41,18 @@ public class PageTimingTests(ITestOutputHelper output)
             var bytes = Build(repo, locks);
             var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance);
 
-            var first = Time(() => Assert.True(feed.Refresh()));
+            var calls = 1;
+            bool Held() => feed.Tasks.Count >= Tasks && feed.Plans.Count > 0;
+            var first = Time(() =>
+            {
+                Assert.True(feed.Refresh());
+                // One refresh waits only SeekPatience for the look, which a loaded machine can outlast. Once the
+                // tasks are held the look has ended, so nothing changes behind the quiet reads below.
+                if (!Held())
+                {
+                    HeldTask.WaitFor(() => { calls++; feed.Refresh(); return Held(); }, "the feed to read the tasks and the plan");
+                }
+            });
             var firstPhases = feed.LastTimes;
 
             Assert.Equal(Tasks, feed.Tasks.Count);
@@ -80,7 +91,8 @@ public class PageTimingTests(ITestOutputHelper output)
             output.WriteLine($"FolderTaskFeed.Refresh, later read with nothing changed: {quiet}");
             output.WriteLine($"FolderTaskFeed.Refresh, later read after one line in the log of a task of no plan: {alone}");
             output.WriteLine($"FolderTaskFeed.Refresh, later read after one line in the log of a task of the plan: {ofPlan}");
-            output.WriteLine($"Phases of the first read: {Phases(firstPhases)}");
+            var ofWhich = calls == 1 ? "" : $" (of call {calls} alone, the one that found the tasks; the time of the first read above covers all {calls})";
+            output.WriteLine($"Phases of the first read{ofWhich}: {Phases(firstPhases)}");
             output.WriteLine($"Phases of the last quiet read: {Phases(quietPhases)}");
             output.WriteLine($"Phases of the last read after a line in a task of no plan: {Phases(alonePhases)}");
             output.WriteLine($"Phases of the last read after a line in a task of the plan: {Phases(ofPlanPhases)}");
