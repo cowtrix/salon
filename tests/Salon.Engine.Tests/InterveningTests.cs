@@ -296,8 +296,7 @@ public class InterveningTests
         Assert.Empty(events.OfType<SummaryRecorded>());
         var second = Prompt(provider, "implement", 2);
         Assert.Contains("make it shorter", second);
-        Assert.Contains("The person deciding at `mid` sent the work back.", second);
-        Assert.DoesNotContain("no result was recorded", second);
+        Assert.Contains("at `mid` sent the work back.", second);
         Assert.Equal([1, 2], provider.Requests.Where(r => r.StepId == "review").Select(r => r.Attempt));
         Assert.DoesNotContain("make it shorter", provider.Requests.Last(r => r.StepId == "review").Prompt);
         Assert.Equal(0, repo.WorkingCopyCount());

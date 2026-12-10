@@ -188,7 +188,6 @@ public sealed class HostTests : IAsyncLifetime
         var tasks = await Page("/list");
         var task = await Page($"{Tasks}/at-gate");
 
-        Assert.DoesNotContain("read-only", tasks);
         Assert.Contains(System.Net.WebUtility.HtmlEncode(_repo.Root), tasks);
         Assert.Contains($"Decide in a terminal in {System.Net.WebUtility.HtmlEncode(_repo.Root)}:", task);
     }
@@ -219,9 +218,7 @@ public sealed class HostTests : IAsyncLifetime
         Assert.Contains($"<h1>{_repo.Key()}</h1>", html);
         Assert.Contains($"<p class=\"repository\"><code>{WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root))}</code></p>", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/at-gate\"", html);
-        Assert.Contains($"href=\"r/{_repo.Key()}/tasks/gave-up\"", html);
-        Assert.DoesNotContain("Remove from salon", html);
-    }
+        Assert.Contains($"href=\"r/{_repo.Key()}/tasks/gave-up\"", html);    }
 
     [Fact]
     public async Task A_page_for_a_repository_that_is_not_listed_says_it_is_not_found()

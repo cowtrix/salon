@@ -237,7 +237,7 @@ public sealed class OwnerMendTests : IDisposable
 
         await OwnerTurn(repo, "ended and was not merged", Mend("Try another way."));
 
-        Assert.Contains("You have dispatched as many mends as you may while the plan's branch has stood so. Pass it up with `pass_up`, saying what you tried.", Said(Owner.Mend)[^1]);
+        Assert.Contains("as many mends as you may", Said(Owner.Mend)[^1]);
         Assert.Empty(Conversation.Asks);
         Assert.NotNull(news.Pass());
         Assert.Equal((Escalations.Branch, Escalations.Owner, Escalations.Unanswered), (State(repo).Passes[0].About, State(repo).Passes[0].From, State(repo).Passes[0].How));

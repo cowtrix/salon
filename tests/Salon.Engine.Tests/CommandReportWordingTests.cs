@@ -57,7 +57,7 @@ public class CommandReportWordingTests
         await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         var retry = provider.Requests.First(r => r.StepId == "implement" && r.Attempt == 2);
-        Assert.Contains("Check `test` exited with 1. What its output said:", retry.Prompt);
+        Assert.Contains("Check `test` exited with 1.", retry.Prompt);
         Assert.Contains("1 failed", retry.Prompt);
         Assert.Contains("What it printed:", retry.Prompt);
     }

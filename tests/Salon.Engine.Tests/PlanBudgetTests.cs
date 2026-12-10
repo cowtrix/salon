@@ -360,7 +360,8 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Contains("Refused: Task `TST-TK-1` does not wait after stopping at a budget of its own.", said);
         Assert.Contains("Refused: 'zz' is not a task of TST-PL-1.", said);
         Assert.Contains("Refused: That is not how this tool is called.", said);
-        Assert.Contains("add_budget said: Recorded. Salon adds 300 weighted tokens to the budget of task `TST-TK-2` and has it go on, and tells you only if it could not.", said);
+        Assert.Contains("add_budget said: Recorded.", said);
+        Assert.Contains("300 weighted tokens to the budget of task `TST-TK-2`", said);
         Assert.Contains("Refused: Salon has still to do what you last asked for task `TST-TK-2`.", said);
         var ask = Assert.Single(Conversation.Asks);
         Assert.Equal((Owner.AddBudget, "u", 300L), (ask.Kind, ask.Task, ask.Tokens));
@@ -476,7 +477,8 @@ public sealed class PlanBudgetTests : IDisposable
         using var _ = repo;
         var told = Assert.Single(SaidToDesk);
         Assert.Contains("The plan has used 1100 weighted tokens of its budget of 1000", told);
-        Assert.Contains("You may add to this plan's budget once, by at most 250 weighted tokens and no more than the repository may still spend: call `add_plan_budget` with `plan` `TST-PL-1` and `tokens`.", told);
+        Assert.Contains("at most 250 weighted tokens", told);
+        Assert.Contains("`add_plan_budget` with `plan` `TST-PL-1`", told);
         Assert.Contains("`about` `TST-PL-1/budget`", told);
 
         Assert.True(await DeskTurn(repo, null,

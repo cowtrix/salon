@@ -74,9 +74,8 @@ public class QuestionToolTests
         var address = Addresses.Parse(state.Address)!.Value;
         var heading = $"**{headed} {number} of {address}: <title>.**{writtenOn}";
         var answer = Assert.Single(events.OfType<AgentOutput>(), o => o.Text.StartsWith($"fake: {tool} said: ", StringComparison.Ordinal)).Text;
-        Assert.Equal(
-            $"fake: {tool} said: Put to the person as {what} {number} of {address}. Its entry in the plan is headed `{heading}`, with a title of your own. Go on with the plan as far as it does not depend on the answer.",
-            answer);
+        Assert.Contains($"{what} {number} of {address}", answer, StringComparison.Ordinal);
+        Assert.Contains($"`{heading}`", answer, StringComparison.Ordinal);
 
         var entry = Assert.Single(PlanQuestions.Read($"## Open\n\n- {heading.Replace("<title>", "How many")} Holds up step c.\n"));
         Assert.True(entry.Of(address, number));

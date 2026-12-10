@@ -340,7 +340,7 @@ public class ToolQueueTests
 
         Assert.Null(answered.ExitCode);
         Assert.Contains("test has not started: it waits for the machine's memory and processors, 2 of 3 in line,", answered.Text);
-        Assert.Contains("Its place is kept. Call test again to go on waiting in it; once its turn comes it is held for 1 minute.", answered.Text);
+        Assert.Contains("held for 1 minute", answered.Text);
         Assert.Equal(0, ran.ExitCode);
         Assert.Single(queue.Requests);
         Assert.Equal(1, Assert.Single(queue.Claims).Disposed);

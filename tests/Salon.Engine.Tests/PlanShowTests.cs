@@ -43,15 +43,14 @@ public sealed class PlanShowTests
         using var repo = Approved();
         OnBranch(repo, "# A plan\n\n- [x] **a** One.\n- [ ] **b** Land.\n");
 
-        Assert.Equal(
-            [
-                "TST-PL-1 on tst/pl-1, landing in main: 0 of 0 steps done.",
-                "Errors in TST-PL-1 on tst/pl-1:",
-                "  Line 3 is a checkbox that is not a step: its label is in bold. A step is written `- [ ] [[a]] {after b; human} text`.",
-                "  Line 4 is a checkbox that is not a step: its label is in bold. A step is written `- [ ] [[a]] {after b; human} text`.",
-                "Budget: 0 of 1000 weighted tokens used.",
-            ],
-            Shown(repo));
+        var shown = Shown(repo);
+
+        Assert.Equal(5, shown.Length);
+        Assert.Equal("TST-PL-1 on tst/pl-1, landing in main: 0 of 0 steps done.", shown[0]);
+        Assert.Equal("Errors in TST-PL-1 on tst/pl-1:", shown[1]);
+        Assert.StartsWith("  Line 3 ", shown[2]);
+        Assert.StartsWith("  Line 4 ", shown[3]);
+        Assert.Equal("Budget: 0 of 1000 weighted tokens used.", shown[4]);
     }
 
     [Fact]

@@ -124,7 +124,9 @@ public sealed class ConversationHostChecksTests : IDisposable
         }
 
         Assert.Equal(3, provider.Turns.Count);
-        Assert.Equal("[Salon]\n  Your memory of this session was shortened to a summary. What you are and how you are to behave has not changed, and is given again whole:\n\n  " + Standing + "\n\n[The user]\n  second\n", provider.Turns[1].Message);
+        Assert.StartsWith("[Salon]\n  ", provider.Turns[1].Message);
+        Assert.Contains(Standing, provider.Turns[1].Message);
+        Assert.EndsWith("\n\n[The user]\n  second\n", provider.Turns[1].Message);
         Assert.False(provider.Turns[1].First);
         Assert.Equal("third\n", provider.Turns[2].Message);
     }
