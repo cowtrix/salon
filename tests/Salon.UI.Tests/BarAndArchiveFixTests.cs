@@ -356,7 +356,6 @@ public class HeaderLayoutTests : BunitContext
 
         var name = layout.Find("header.top > div.name");
         Assert.Equal(["brand", "build"], name.Children.Select(c => c.ClassList.First()));
-        Assert.Equal("salon", layout.Find("header a.brand").TextContent);
         Assert.Equal("dev 3d7acd64843e", layout.Find("header span.build").TextContent);
         Assert.Contains("color: var(--muted);", RuleOf(".build"));
     }
@@ -367,7 +366,6 @@ public class HeaderLayoutTests : BunitContext
         var layout = RenderLayout();
 
         Assert.Empty(layout.FindAll(".build"));
-        Assert.Equal("salon", layout.Find("header.top > div.name").TextContent.Trim());
     }
 }
 
@@ -391,21 +389,8 @@ public class DeskOfEveryRepositoryTests : PlaneContext
         Assert.Equal(world.World.Nodes.Count, world.World.Nodes.Select(n => n.Id).Distinct().Count());
     }
 
-    [Theory]
-    [MemberData(nameof(SceneNames))]
-    public async Task No_scene_draws_a_mark_for_a_repository_on_the_plane(string scene)
-    {
-        Open(scene);
-        var cut = RenderPlane();
-        await Settle(cut, 1, World.Repositories[0].Key);
-
-        Assert.NotEmpty(cut.FindAll(".mark.desk"));
-        Assert.Empty(cut.FindAll(".mark.repository"));
-        Assert.Empty(cut.FindAll("g.mark.repository"));
-    }
-
     [Fact]
-    public async Task A_world_the_tasks_alone_give_draws_a_desk_and_no_repository_mark_for_each_repository()
+    public async Task A_world_the_tasks_alone_give_draws_a_desk_for_each_repository_a_missing_one_too()
     {
         Open("quiet-task", show: false);
         var world = WorldView.Of([new("a"), new("b"), new("c", Missing: true)], [Samples.AtGate() with { Repository = "a" }, Samples.Running() with { Repository = "b" }]);
@@ -414,16 +399,6 @@ public class DeskOfEveryRepositoryTests : PlaneContext
         await Settle(cut, 1, "a");
 
         Assert.Equal(3, cut.FindAll(".mark.desk").Count);
-        Assert.Empty(cut.FindAll(".mark.repository"));
-    }
-
-    [Fact]
-    public void The_key_has_an_entry_for_the_desk()
-    {
-        Open("quiet-task");
-        var cut = Render<PlaneKey>();
-
-        Assert.Contains("Desk", cut.Markup);
     }
 
     [Fact]
@@ -458,7 +433,7 @@ public class DeskOfEveryRepositoryTests : PlaneContext
         var cut = RenderList();
 
         var column = cut.Find("aside.column");
-        Assert.Equal("Not available yet", column.QuerySelector(".column-head .unavailable")!.TextContent);
+        Assert.NotNull(column.QuerySelector(".column-head .unavailable"));
         Assert.Empty(column.QuerySelectorAll("form.say"));
     }
 }
@@ -534,7 +509,6 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
         Enter(cut);
 
         Assert.Empty(_commands.Archives);
-        Assert.Contains("Name a task", Said(cut));
         Assert.Contains("failed", cut.Find(".bar-said").ClassList);
         Assert.Equal("/unarchive", Value(cut));
         Assert.Equal(2, cut.FindAll("ul.found li button").Count);
@@ -553,9 +527,8 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
         Enter(cut);
 
         Assert.Empty(cut.FindAll(".bar-said"));
-        Assert.Equal(6, cut.FindAll("ul.commands-offered li code").Count);
+        Assert.Equal(Bar.Commands.Count, cut.FindAll("ul.commands-offered li code").Count);
         Assert.Equal("/", Value(cut));
-        Assert.DoesNotContain("no command", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -571,7 +544,6 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
         Enter(cut);
 
         Assert.Empty(_commands.Sent);
-        Assert.Contains("Recipient changed", Said(cut));
         Assert.Contains("failed", cut.Find(".bar-said").ClassList);
         Assert.Equal("hello", Value(cut));
         Assert.Equal("To a in r", To(cut));

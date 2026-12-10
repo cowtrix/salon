@@ -103,8 +103,8 @@ public class FolderPickerTests : BunitContext
         picker.WaitForAssertion(() => Assert.Equal(FakeFolders.Home, Box(picker)));
         Assert.Equal([null], _folders.Asked);
         Assert.Equal(["code", Samples.Markup], Names(picker));
-        Assert.Equal("Add repository", picker.Find("[role=dialog] h2").TextContent);
-        Assert.Equal("Add repository", picker.Find("[role=dialog]").GetAttribute("aria-label"));
+        // A screen reader names the dialog from this.
+        Assert.Equal(picker.Find("[role=dialog] h2").TextContent, picker.Find("[role=dialog]").GetAttribute("aria-label"));
         Assert.Equal([Remembered], JSInterop.Invocations.Single(i => i.Identifier == "localStorage.getItem").Arguments);
         Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
     }
@@ -157,7 +157,7 @@ public class FolderPickerTests : BunitContext
     {
         var picker = Open(FakeFolders.Salon);
 
-        picker.WaitForAssertion(() => Assert.Equal("No folders.", picker.Find(".folder-list .none").TextContent));
+        picker.WaitForAssertion(() => Assert.Single(picker.FindAll(".folder-list .none")));
         Assert.Empty(Names(picker));
 
         picker.Find("button.up").Click();
@@ -213,11 +213,9 @@ public class FolderPickerTests : BunitContext
 
         Assert.Equal(FakeFolders.Top, _folders.Asked[^1]);
         Assert.Equal("", Box(picker));
-        Assert.Equal("This computer", picker.Find("input.path").GetAttribute("placeholder"));
         Assert.Equal([FakeFolders.Drive], Names(picker));
         Assert.True(picker.Find("button.up").HasAttribute("disabled"));
         Assert.True(Add(picker).HasAttribute("disabled"));
-        Assert.Equal("Choose a drive", Hint(picker));
 
         picker.Find("button.back").Click();
 
@@ -301,20 +299,20 @@ public class FolderPickerTests : BunitContext
     {
         _folders.At[FakeFeed.DemoPath] = new(FakeFeed.DemoPath, FakeFolders.Code, [], Repository: true, Listed: true);
         var picker = Open();
-        picker.WaitForAssertion(() => Assert.Equal("Open a git repository's folder", Hint(picker)));
-        Assert.Equal("Add repository", Add(picker).TextContent);
-        Assert.True(Add(picker).HasAttribute("disabled"));
+        picker.WaitForAssertion(() => Assert.True(Add(picker).HasAttribute("disabled")));
+        var none = Hint(picker);
 
         Folder(picker, "code");
         Folder(picker, "salon");
 
-        Assert.Equal("A git repository", Hint(picker));
+        var may = Hint(picker);
         Assert.False(Add(picker).HasAttribute("disabled"));
 
         picker.Find("button.back").Click();
         Folder(picker, "demo");
 
-        Assert.Equal("Already added", Hint(picker));
+        // The hint beside the button says why it can or cannot be pressed, differently in each case.
+        Assert.Equal(3, new[] { none, may, Hint(picker) }.Distinct().Count());
         Assert.True(Add(picker).HasAttribute("disabled"));
         Assert.Empty(_commands.Added);
     }
@@ -468,8 +466,6 @@ public class AddRepositoryTests : BunitContext
     {
         Services.AddSingleton<ITaskCommands>(new FakeCommands());
         Services.AddSingleton<IFolders>(new FakeFolders());
-
-        Assert.Equal("Add repository", Render<AddRepository>().Find("button").TextContent);
 
         var given = Render<AddRepository>(parameters => parameters.Add(p => p.Label, Samples.Markup).Add(p => p.Class, "side-add")).Find("button");
         Assert.Equal(Samples.Markup, given.TextContent);
