@@ -66,8 +66,13 @@ A running `salon serve` from the source tree holds the build output open: stop i
 
 ## Process
 
-Salon is built with the process it implements (design.md section 14). Until the engine can run
-its own work, that process is followed by hand:
+Salon is built with the process it implements (design.md section 14). For the tasks it runs,
+salon does that process itself: it plans, runs the checks and reviews its workflows name,
+commits and merges, and keeps a plan's progress. A task is merged when the person approves it.
+A plan's task is merged into the plan's branch once it passes, and the person decides at the
+plan's gates what reaches the repository's branch.
+
+Work done outside salon follows the process by hand:
 
 - **Plan first.** Open a plan in `docs/salon/plans/` before anything multi-file, multi-concept
   or multi-session. Steps are checkboxes that map to verifiable code state. Keep the plan
@@ -79,7 +84,7 @@ its own work, that process is followed by hand:
   result that was not observed.
 - **Write a task summary** for each unit of work at `docs/salon/tasks/<yyyymmdd-hhmm>-<slug>/summary.md`,
   including a Friction section on where the process helped or got in the way.
-- **The human commits and merges.** Do not commit unless asked.
+- **The person commits and merges.** An agent does not commit unless asked.
 - **Commit messages** follow "Commits" in `AGENTS.md`: `[<address> <kind>] what changed`,
   short and plain, with no agent credit or co-author lines.
 - When every required step of a plan is verified, move it to `plans/done/`.
