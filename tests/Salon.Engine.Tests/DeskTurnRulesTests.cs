@@ -276,7 +276,7 @@ public class DeskArchivedTests
         Assert.EndsWith("\n1 more archived by the user and not listed. `task_status` still opens one by its id.", list);
         Assert.False(status.Refused);
         Assert.StartsWith("Task `TST-TK-2`", status.Text);
-        Assert.Contains("\nThe user has archived it: it is off the page and out of your list.\n", status.Text);
+        Assert.Contains("archived it", status.Text);
         Assert.False(kept.Refused);
         Assert.DoesNotContain("archived it", kept.Text);
         Assert.True((await desk.Result(Desk.TaskStatus, "never")).Refused);

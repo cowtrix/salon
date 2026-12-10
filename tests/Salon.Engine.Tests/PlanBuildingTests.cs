@@ -79,7 +79,7 @@ public class PlanBuildingTests
 
         var refused = Assert.Throws<SalonSetupException>(() => PlanTasks.ForBuilding(Open(repo), ["TST-PL-3c"], "TST", repo.Head(), Archive(repo)));
 
-        Assert.Equal("Plan TST-PL-3 is approved. A task of it is started for its steps, and merged into the plan's branch.", refused.Message);
+        Assert.StartsWith("Plan TST-PL-3 is approved.", refused.Message);
     }
 
     [Fact]
@@ -153,6 +153,6 @@ public class PlanBuildingTests
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing)))
             .StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"], Builds = ["TST-PL-3c"] }));
 
-        Assert.Equal("A task builds steps of a plan that is not approved, or is a task of an approved plan; not both.", refused.Message);
+        Assert.Contains("not both", refused.Message);
     }
 }

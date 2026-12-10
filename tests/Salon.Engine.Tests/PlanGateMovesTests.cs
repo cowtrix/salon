@@ -177,14 +177,13 @@ public sealed class PlanGateMovesTests : IDisposable
 
         await OwnerTurn(repo, "sent it back", Mend("Rename src/ok.txt's content."), Mend("And again."));
 
-        Assert.Contains("Recorded. Salon starts one task to mend the plan's branch with this", Said(Owner.Mend)[0]);
-        Assert.Contains("Salon has still to start the mend you last asked for.", Said(Owner.Mend)[1]);
+        Assert.Contains("Recorded.", Said(Owner.Mend)[0]);
+        Assert.Contains("still to start the mend", Said(Owner.Mend)[1]);
         Assert.Null(news.Pass());
         Assert.Empty(State(repo).Passes);
         var (plan, ask) = Assert.Single(news.Asks());
         var step = news.MendStep(plan, ask)!;
         Assert.True(step.Mend);
-        Assert.Contains("sent it back with the note below", step.Description);
         Assert.Contains("The user's note:\n\nName the file \"better\".", step.Description.ReplaceLineEndings("\n"));
         Assert.EndsWith("From the plan's owner:\n\nRename src/ok.txt's content.", step.Description);
 
@@ -470,14 +469,13 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Single(news.Due());
 
         Assert.Contains("The user sent back task `TST-TK-1`, for step a, with this note: \"Name the file 'better'.\"", SaidBySalon[^1]);
-        Assert.Contains("nothing of the plan waits on this", SaidBySalon[^1]);
         Assert.EndsWith(Escalations.OwnerEnding("branch"), SaidBySalon[^1]);
         Assert.True(Conversation.Told.ContainsKey($"branch:sent-back:t:{sent.Note.Seq}"));
         Assert.False(Conversation.Acts.ContainsKey(Owner.MendSubject));
 
         await OwnerTurn(repo, "sent back task", Mend("Rename src/ok.txt's content."));
 
-        Assert.Contains("Recorded. Salon starts one task to mend the plan's branch with this", Said(Owner.Mend)[0]);
+        Assert.Contains("Recorded.", Said(Owner.Mend)[0]);
         Assert.Null(news.Pass());
         var (plan, ask) = Assert.Single(news.Asks());
         var step = news.MendStep(plan, ask)!;

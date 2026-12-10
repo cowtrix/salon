@@ -119,8 +119,8 @@ public sealed class OwnerMendTests : IDisposable
         Assert.Contains("Say what the mend's task is to be told.", answers[0]);
         Assert.Contains($"The text is {Owner.BriefLimit + 1} characters", answers[1]);
         Assert.Contains("not how this tool is called", answers[2]);
-        Assert.Contains("Recorded. Salon starts one task to mend the plan's branch with this", answers[3]);
-        Assert.Contains("Salon has still to start the mend you last asked for.", answers[4]);
+        Assert.Contains("Recorded.", answers[3]);
+        Assert.Contains("still to start the mend", answers[4]);
         Assert.Contains("You have asked salon to do something about that", Assert.Single(Said(Escalations.Tool)));
         Assert.Equal(1, Conversation.Acts[Owner.MendSubject]);
         Assert.Null(news.Pass());

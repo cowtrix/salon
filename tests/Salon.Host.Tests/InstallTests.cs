@@ -394,6 +394,7 @@ public class InstallTests(InstalledSalon salon)
 
         Assert.Equal(4, exitCode);
         Assert.Contains("Task 'r' was started by salon ffffffffffff, which is not installed", output);
+        // The person types it to get that version.
         Assert.Contains("salon install ffffffffffff", output);
         Assert.Equal(before, repo.Events("r").Count);
     }
@@ -422,6 +423,7 @@ public class InstallTests(InstalledSalon salon)
             var (exitCode, output) = InstalledIn(repo, "decide", "r", "maybe");
 
             Assert.Equal(1, exitCode);
+            // A command the person is to type, which shows the usage was printed.
             Assert.Contains("salon decide <task-id> approve|reject", output);
         }
         finally

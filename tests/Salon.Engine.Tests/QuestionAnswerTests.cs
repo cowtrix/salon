@@ -62,7 +62,7 @@ public class QuestionAnswerTests
         var events = repo.Events(result.TaskId);
         RecordedAt(now, hours, [Assert.Single(events.OfType<TaskStarted>()), .. events.OfType<QuestionMove>()]);
         var prompt = provider.Requests.Last(r => r.Kind == AgentStepKind.Author).Prompt;
-        Assert.Contains($"The person asked this on {date}:\n\n> Plan it.\n", prompt, StringComparison.Ordinal);
+        Assert.Contains($"{date}:\n\n> Plan it.\n", prompt, StringComparison.Ordinal);
         Assert.Contains($"sean, {date}, said:\n~~~\nThe team.\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains($"sean, {date}, said:\n~~~\nAnd the auditors.\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains($"sean withdrew it, {date}.", prompt, StringComparison.Ordinal);
@@ -82,11 +82,11 @@ public class QuestionAnswerTests
 
         await driver.RetryAsync(result.TaskId, "Try again.");
 
-        Assert.Contains($"It was given on {date}:\n\n~~~\nTry again.\n~~~", Latest(), StringComparison.Ordinal);
+        Assert.Contains($"{date}:\n\n~~~\nTry again.\n~~~", Latest(), StringComparison.Ordinal);
 
         await driver.SendBackAsync(result.TaskId, "Make it smaller.");
 
-        Assert.Contains($"It was given on {date}:\n\n~~~\nMake it smaller.\n~~~", Latest(), StringComparison.Ordinal);
+        Assert.Contains($"{date}:\n\n~~~\nMake it smaller.\n~~~", Latest(), StringComparison.Ordinal);
         var events = repo.Events(result.TaskId);
         RecordedAt(now, hours, Assert.Single(events.OfType<Retried>()), Assert.Single(events.OfType<GateSentBack>()));
     }

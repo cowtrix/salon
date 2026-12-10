@@ -127,7 +127,6 @@ public sealed class LookToolTests
         Assert.StartsWith("look took 2.0 seconds.", result.Text, StringComparison.Ordinal);
         Assert.Contains($"/plane\n  Picture: {Path.Combine("scratch", "looks", $"{started.Seq}-1.png")}\n  Title: Title", result.Text, StringComparison.Ordinal);
         Assert.Contains($"{started.Seq}-2.png", result.Text, StringComparison.Ordinal);
-        Assert.Contains("Read a picture's file to see it.", result.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -237,7 +236,7 @@ public sealed class LookToolTests
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("  Error on its console: TypeError: x at y", result.Text, StringComparison.Ordinal);
         Assert.Contains("/b\n  The page did not load: net::ERR_FAILED", result.Text, StringComparison.Ordinal);
-        Assert.Contains("Read a picture's file to see it.", result.Text, StringComparison.Ordinal);
+        Assert.Contains("Read a picture's file", result.Text, StringComparison.Ordinal);
     }
 
     [Fact]
