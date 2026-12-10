@@ -251,6 +251,7 @@ public class TaskPageTests : BunitContext
         Assert.Equal(
             ["implement, Passed, 3 attempts", "check, Passed, 2 attempts", "review, Passed, 1 attempt", "approve, Waiting on you, 1 attempt"],
             nodes.Select(n => n.GetAttribute("aria-label")));
+        // The stylesheet colours a node by its state's class and marks a loop that was used by its own.
         Assert.Equal(["passed", "passed", "passed", "awaiting"], nodes.Select(n => n.ClassList.First(c => c is not ("node" or "selected"))));
         Assert.Equal(["back 1 of 2", "back 0 of 3"], page.FindAll("svg g.loop text").Select(t => t.ChildNodes.Last().TextContent.Trim()));
         Assert.Equal([true, false], page.FindAll("svg g.loop").Select(l => l.ClassList.Contains("used")));
@@ -421,6 +422,7 @@ public class TaskPageTests : BunitContext
         Tab(page, "Change");
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("pre.diff")));
+        // The stylesheet colours each line of a diff by its class.
         Assert.Equal(["file start", "file", "file", "hunk", "del", "add", "", ""], page.FindAll("pre.diff span").Select(s => s.ClassName ?? ""));
         Assert.Equal($"+new {Samples.Markup}", page.Find("pre.diff .add").TextContent);
         Assert.Empty(page.FindAll("pre.diff script, pre.diff b"));
@@ -644,6 +646,7 @@ public class StepDetailTests : BunitContext
     {
         var detail = Open(Samples.GateOpenedTwice(), "approve");
         Assert.Equal(["Attempt 1 Replaced", "Attempt 2 Waiting on you"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
+        // The stylesheet colours a tab's state by the button's class.
         Assert.Equal(["waiting", "awaiting"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
         Assert.Equal("Attempt 2 Waiting on you", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
         Assert.NotEmpty(detail.FindAll(".result.awaiting"));

@@ -350,6 +350,17 @@ public abstract class PlaneContext : BunitContext
 
     protected static string Kind(AngleSharp.Dom.IElement mark) => mark.ClassList.ElementAt(1);
 
+    /// <summary>How far from its middle a mark of radius <paramref name="r"/> is drawn, rings and all.</summary>
+    protected static double OuterEdge(AngleSharp.Dom.IElement mark, double r)
+    {
+        double Of(AngleSharp.Dom.IElement circle, string name) => double.Parse(circle.GetAttribute(name)!, System.Globalization.CultureInfo.InvariantCulture);
+        return mark.QuerySelectorAll(":scope > circle.held").Select(c => Of(c, "r") + (Of(c, "stroke-width") / 2))
+            // The stylesheet draws the progress arc 5 wide.
+            .Concat(mark.QuerySelectorAll(":scope > circle.progress").Select(c => Of(c, "r") + 2.5))
+            .Append(r)
+            .Max();
+    }
+
     protected static string At(Mark place) => $"translate({PlaneIcons.N(place.X)}px, {PlaneIcons.N(place.Y)}px)";
 
     /// <summary>A task of the scene that stands at its gate.</summary>

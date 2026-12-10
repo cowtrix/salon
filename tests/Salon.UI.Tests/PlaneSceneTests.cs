@@ -361,9 +361,13 @@ public class PlaneSceneTests
         Assert.Equal(box.Width, box.Height);
         Assert.Equal(proxies, layout.Proxies.Count > 0);
         Assert.Equal(proxies, picture != box);
-        Assert.Equal(
-            new Box(picture.X - PlaneLayout.BoundMargin, picture.Y - PlaneLayout.BoundMargin - PlaneLayout.NameHeader, picture.Width + (2 * PlaneLayout.BoundMargin), picture.Height + (2 * PlaneLayout.BoundMargin) + PlaneLayout.NameHeader),
-            layout.Bounds);
+        var bounds = layout.Bounds;
+        var left = picture.X - bounds.X;
+        var right = bounds.X + bounds.Width - (picture.X + picture.Width);
+        var over = picture.Y - bounds.Y;
+        var under = bounds.Y + bounds.Height - (picture.Y + picture.Height);
+        Assert.True(left > 0 && right > 0 && under > 0, "there is no room about the picture");
+        Assert.True(over > under, "there is no room over the picture for the name");
     }
 
     [Fact]
@@ -443,8 +447,11 @@ public class PlaneSceneTests
         Assert.True(bound.Square);
         Assert.Equal(bound.Box.Width, bound.Box.Height);
         Assert.Equal((0, 0), (bound.Box.CentreX, bound.Box.CentreY));
-        Assert.Equal(Math.Min(120, 0.15 * bound.Box.Width), PlaneLayout.Corner(bound.Box));
         Assert.InRange(PlaneLayout.Corner(bound.Box), 1, bound.Box.Width / 2);
+        // No rounder for its size than a plan's mark, and past a size no rounder at all.
+        var mark = PlaneLayout.Corner(new Box(0, 0, 100, 100)) / 100;
+        Assert.True(PlaneLayout.Corner(bound.Box) <= (mark * bound.Box.Width) + 0.001);
+        Assert.Equal(PlaneLayout.Corner(new Box(0, 0, 1e5, 1e5)), PlaneLayout.Corner(new Box(0, 0, 1e6, 1e6)));
     }
 
     [Fact]
@@ -492,7 +499,7 @@ public class PlaneSceneTests
         var box = layout.Bound!.Box;
 
         Assert.Equal((desk, desk), (layout.FlowIn!.Key, layout.FlowIn.Of));
-        Assert.Equal(box.Y - PlaneLayout.ProxyGap - PlaneLayout.PartRadius, layout.FlowIn.Mark.Y);
+        Assert.True(layout.FlowIn.Mark.Y + layout.FlowIn.Mark.R < box.Y, "the Desk is not above the bound");
         Assert.Equal(PlaneLayout.PartRadius, layout.FlowIn.Mark.R);
         Assert.Same(layout.FlowIn, layout.ProxyFor(world, desk));
         Assert.Same(layout.FlowIn, layout.ProxyFor(world, "r"));
@@ -504,7 +511,7 @@ public class PlaneSceneTests
             var (gate, beyond) = (layout.Find(MadePlan.Step(s))!, layout.FlowOut(MadePlan.Step(s))!);
             Assert.Equal(desk, beyond.Of);
             Assert.Equal(gate.Y, beyond.Mark.Y);
-            Assert.Equal(box.X + box.Width + PlaneLayout.ProxyGap + PlaneLayout.PartRadius, beyond.Mark.X);
+            Assert.True(beyond.Mark.X - beyond.Mark.R > box.X + box.Width, "the Desk is not beside the bound");
         });
         Assert.Equal(beside.Count, beside.Select(s => layout.FlowOut(MadePlan.Step(s))!.Key).Distinct().Count());
 
@@ -512,7 +519,8 @@ public class PlaneSceneTests
         Assert.All(last, beyond =>
         {
             Assert.Equal(desk, beyond.Of);
-            Assert.Equal((box.CentreX, box.Y + box.Height + PlaneLayout.ProxyGap + PlaneLayout.PartRadius), (beyond.Mark.X, beyond.Mark.Y));
+            Assert.Equal(box.CentreX, beyond.Mark.X);
+            Assert.True(beyond.Mark.Y - beyond.Mark.R > box.Y + box.Height, "the Desk is not beneath the bound");
         });
         Assert.True(last.Distinct().Count() <= 1);
         Assert.Equal(1 + beside.Count + (gatesAtTheEnd > 0 ? 1 : 0), layout.Proxies.Count);

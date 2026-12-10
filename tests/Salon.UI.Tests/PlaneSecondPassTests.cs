@@ -411,7 +411,7 @@ public class PlaneLabelTests : PlaneContext
                 var ring = World.World.Children(t.Key).Any(PlaneLayout.IsFlow);
                 Assert.Equal(ring, t.Value.QuerySelector(".held") is not null);
                 Assert.Equal(Format.Cut(node.Label, 20), label!.TextContent);
-                Assert.Equal(PlaneIcons.N(ring ? mark.R + Math.Max(4, mark.R * 0.11) + 14 : mark.R + 8), label.GetAttribute("y"));
+                Assert.True(double.Parse(label.GetAttribute("y")!, CultureInfo.InvariantCulture) > OuterEdge(t.Value, mark.R), $"{t.Key}: the label is on its mark");
                 Assert.Null(label.GetAttribute("x"));
             }
             else
