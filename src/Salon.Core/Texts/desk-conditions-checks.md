@@ -1,0 +1,1 @@
+- The checks are {{checks}}. One still running after {{minutes}} minutes is stopped and fails.

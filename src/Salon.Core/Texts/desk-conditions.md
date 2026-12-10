@@ -1,0 +1,1 @@
+- A step has {{stepMinutes}} minutes, and one call of a tool within it {{toolMinutes}}. An author stopped at its time keeps what it wrote and is run once more to go on from it; one stopped twice escalates.{{checks}}
