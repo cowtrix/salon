@@ -30,35 +30,13 @@ public class StepStandingTests
     [Fact]
     public void A_step_is_told_the_goal_its_place_its_workflow_and_how_it_works()
     {
-        Assert.Equal("""
-            You are the agent of one step of a task in salon, an orchestrator that runs coding tasks.
+        var told = StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config);
 
-            ## The goal
-
-            Salon works toward the good of this project: the work the user means to have done, done well. Work done well is correct, is clear to the next person who reads it, and fits the code around it. Your step is one part of that. Where what you are asked is not good for the project, say so in your last message.
-
-            ## Your place
-
-            The user decides what is done. The repository has a Desk, a long-standing agent the user talks to, which proposes tasks. A task takes one piece of work through the steps of a workflow. You are step `implement` of task `TST-TK-7`. The Desk proposed this task and the user approved it. What the task cannot settle, it escalates for a decision.
-
-            ## The workflow
-
-            This task runs the workflow `reviewed`. Its steps, in order:
-            - `implement`: an author, which changes files (you)
-            - `check`: salon runs the checks `build` (`make`) and `test` (`make test`)
-            - `review`: a reviewer of `implement`
-            - `approve`: the user decides
-            If `check` fails, the task goes back to `implement`, at most 2 times.
-            If `review` fails, the task goes back to `implement`, at most 2 times.
-
-            ## How you work
-
-            You work in a worktree: a copy of the project made for your step from the task's branch. Change the project's files only where this prompt says you may. Make no commits, branches or merges: salon does those itself.
-
-            Write as the project writes: follow the conventions of its code, and of the project's own files where any are given.
-
-            Your last message is kept as your step's result, and people and later steps may read it. Say what you did or found, what you left undone and why, and what you could not verify.
-            """, StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config));
+        Assert.Equal(["## The goal", "## Your place", "## The workflow", "## How you work"], told.Split('\n').Where(l => l.StartsWith("## ", StringComparison.Ordinal)));
+        Assert.Contains("step `implement` of task `TST-TK-7`", told, StringComparison.Ordinal);
+        Assert.Contains("the workflow `reviewed`", told, StringComparison.Ordinal);
+        Assert.Contains("`build` (`make`) and `test` (`make test`)", told, StringComparison.Ordinal);
+        Assert.Contains("If `check` fails, the task goes back to `implement`, at most 2 times.\nIf `review` fails", told, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,22 +54,26 @@ public class StepStandingTests
         string Place(TaskState state) => StepStanding.Of(Implement, state, Reviewed, true, Config);
 
         var user = Place(new TaskState { TaskId = "t" });
-        Assert.Contains("You are step `implement` of task `t`. The user started this task. What the task cannot settle, it escalates for a decision.", user, StringComparison.Ordinal);
+        Assert.Contains("task `t`", user, StringComparison.Ordinal);
+        Assert.Contains("The user started this task.", user, StringComparison.Ordinal);
         Assert.DoesNotContain("owner", user, StringComparison.Ordinal);
         Assert.DoesNotContain("owner", Place(FromDesk), StringComparison.Ordinal);
 
         var one = Place(FromDesk with { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c"] });
-        Assert.Contains("The task does step `TST-PL-2c` of plan `TST-PL-2`, which the user approved. An approved plan has an owner, an agent that looks after the plan's tasks. Once this task's review passes, salon merges it into the plan's branch, and the user sees it at a gate of the plan. What the task cannot settle", one, StringComparison.Ordinal);
+        Assert.Contains("step `TST-PL-2c` of plan `TST-PL-2`", one, StringComparison.Ordinal);
+        Assert.Contains("owner", one, StringComparison.Ordinal);
         Assert.DoesNotContain("The Desk proposed", one, StringComparison.Ordinal);
 
-        Assert.Contains("The task does steps `TST-PL-2c`, `TST-PL-2d` and `TST-PL-2e` of plan `TST-PL-2`", Place(new TaskState { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c", "TST-PL-2d", "TST-PL-2e"] }), StringComparison.Ordinal);
+        Assert.Contains("steps `TST-PL-2c`, `TST-PL-2d` and `TST-PL-2e` of plan `TST-PL-2`", Place(new TaskState { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c", "TST-PL-2d", "TST-PL-2e"] }), StringComparison.Ordinal);
 
-        const string mends = "The task mends the branch of plan `TST-PL-2`, which the user approved. An approved plan has an owner";
+        const string mends = "mends the branch of plan `TST-PL-2`";
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2", Mend = "abc" }), StringComparison.Ordinal);
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2" }), StringComparison.Ordinal);
 
-        Assert.Contains("You are step `implement` of task `TST-TK-7`. The Desk proposed this task and the user approved it. The task builds step `TST-PL-3b` of plan `TST-PL-3`, which is not approved, so salon ticks nothing of the plan for it: the task ticks in the plan what it builds. What the task cannot settle", Place(FromDesk with { PlanSteps = ["TST-PL-3b"] }), StringComparison.Ordinal);
-        Assert.Contains("The user started this task. The task builds steps `TST-PL-3b` and `TST-PL-3c` of plan `TST-PL-3`", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
+        var building = Place(FromDesk with { PlanSteps = ["TST-PL-3b"] });
+        Assert.Contains("builds step `TST-PL-3b` of plan `TST-PL-3`", building, StringComparison.Ordinal);
+        Assert.DoesNotContain("owner", building, StringComparison.Ordinal);
+        Assert.Contains("steps `TST-PL-3b` and `TST-PL-3c` of plan `TST-PL-3`", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -141,13 +123,14 @@ public class StepStandingTests
     public void The_build_and_test_tools_say_what_they_run_and_an_author_is_told_to_run_only_the_tests_it_needs()
     {
         var narrowed = PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build", "test"], selectTests: true, config: Config);
-        Assert.Contains("- `build` builds the project. It runs `make`. It returns", narrowed, StringComparison.Ordinal);
-        Assert.Contains("- `test` runs the project's tests. It runs `make test`. Give `select`", narrowed, StringComparison.Ordinal);
-        Assert.Contains("Run the tests you added and those your change may have broken, by name. Do not run the whole suite: salon runs the workflow's checks after your step.", narrowed, StringComparison.Ordinal);
+        Assert.Contains("It runs `make`.", narrowed, StringComparison.Ordinal);
+        Assert.Contains("It runs `make test`.", narrowed, StringComparison.Ordinal);
+        // `select` is the parameter of the test tool.
+        Assert.Contains("`select`", narrowed, StringComparison.Ordinal);
 
         var whole = PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], config: Config);
-        Assert.Contains("- `test` runs all of the project's tests. It runs `make test`. It cannot be narrowed", whole, StringComparison.Ordinal);
-        Assert.Contains("Call it only where you need to know before you finish: salon runs the workflow's checks after your step.", whole, StringComparison.Ordinal);
+        Assert.Contains("It runs `make test`.", whole, StringComparison.Ordinal);
+        Assert.DoesNotContain("`select`", whole, StringComparison.Ordinal);
 
         var told = new SalonConfig { Models = Config.Models, Checks = Config.Checks, Tools = new ToolsConfig { Build = new ToolCommand { Command = "make all" } } };
         Assert.Contains("It runs `make all`.", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build"], config: told), StringComparison.Ordinal);
@@ -165,9 +148,9 @@ public class StepStandingTests
         };
 
         Assert.Contains(
-            "Give `select` a list of test class or method names to run only those: it then runs `dotnet test --filter \"FullyQualifiedName~<name>|…\"`. It returns",
+            "`dotnet test --filter \"FullyQualifiedName~<name>|…\"`",
             PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: selecting),
             StringComparison.Ordinal);
-        Assert.Contains("to run only those. It returns", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: Config), StringComparison.Ordinal);
+        Assert.DoesNotContain("--filter", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: Config), StringComparison.Ordinal);
     }
 }

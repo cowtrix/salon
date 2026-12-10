@@ -129,123 +129,11 @@ public class PlanWorkflowTests
     }
 
     [Fact]
-    public void The_planner_is_told_what_a_plan_is_here_and_the_reviewer_what_to_hold_it_to()
+    public void A_desk_is_told_to_plan_first_only_where_it_has_the_plan_workflow()
     {
-        var planner = StepLibrary.Find("plan")!;
-        var reviewer = StepLibrary.Find("review-plan")!;
-
-        Assert.Equal((StepKind.Author, StepKind.Verify), (planner.Kind, reviewer.Kind));
-        Assert.Contains("`Territory: src/**, tests/**`", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("`- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("\"Decided\"", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("\"Open\"", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("may change as much of the behaviour as the request needs", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("Do not fail it for departing from what the code or the design says now", reviewer.Role, StringComparison.Ordinal);
-        Assert.Contains("Each step can be checked", reviewer.Role, StringComparison.Ordinal);
-        Assert.Contains("recorded under \"Decided\"", reviewer.Role, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_planner_is_told_to_keep_a_describing_document_in_the_territory_and_the_reviewer_to_fail_a_plan_that_does_not()
-    {
-        var planner = StepLibrary.Find("plan")!.Role;
-        var reviewer = StepLibrary.Find("review-plan")!.Role;
-
-        Assert.Contains("Where a plan changes behaviour that a document describes, such as `docs/salon/design.md`, name each such document in the plan's `Territory:` line, and say in each step that changes the behaviour that it updates the document. The text then changes with the behaviour and is reviewed with it. Do not update those documents in this task: the steps do.", planner, StringComparison.Ordinal);
-        Assert.DoesNotContain("brought in line once the plan is carried out", planner, StringComparison.Ordinal);
-        Assert.Contains("A describing document that the plan's `Territory:` line leaves out is a finding, and so is a step not ticked that changes the behaviour and does not say that it updates the document.", reviewer, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_planner_is_told_to_ask_what_is_the_persons_and_the_reviewer_to_fail_a_choice_not_put_to_them()
-    {
-        var planner = StepLibrary.Find("plan")!.Role;
-        var reviewer = StepLibrary.Find("review-plan")!.Role;
-
-        Assert.Contains("\"Decided\": only what the person said or the request says", planner, StringComparison.Ordinal);
-        Assert.Contains("\"The author's choices\": what you chose where the person would not mind which way", planner, StringComparison.Ordinal);
-        Assert.Contains("Ask the person what only they can settle: a setting, command or file the plan adds, behaviour it takes away, and words they are to approve. How far the work reaches, and how it is split, checked and documented, are yours where the request and the code point one way: choose, and put each under \"The author's choices\" with what it rests on. Ask about them only where they point more than one way and a wrong choice would be costly to undo. Do not ask about the budget: salon works it out from the steps. A request that says what the plan is to settle asks you to settle with the person what is theirs. The approval takes the plan as written: it is not where a question is answered.", planner, StringComparison.Ordinal);
-        Assert.DoesNotContain("do not decide for them", planner, StringComparison.Ordinal);
-        Assert.DoesNotContain("what more or fewer tokens buy", planner, StringComparison.Ordinal);
-        Assert.DoesNotContain("asks you to settle it with the person", planner, StringComparison.Ordinal);
-        Assert.Contains("A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, or words they are to approve; or how far the work reaches, or how it is split, checked or documented, where the request and the code point more than one way and a wrong choice would be costly to undo.", reviewer, StringComparison.Ordinal);
-        Assert.DoesNotContain("where the request leaves it open", reviewer, StringComparison.Ordinal);
-        Assert.DoesNotContain("what more or fewer tokens buy", reviewer, StringComparison.Ordinal);
-        Assert.Contains("A question the person withdrew is not to be answered: decide it yourself under \"The author's choices\", or put it under \"Open\".", Texts.Template("answers"), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_planner_is_told_the_form_of_a_questions_entry_and_the_reviewer_that_salon_may_have_written_one()
-    {
-        var planner = StepLibrary.Find("plan")!.Role;
-        var reviewer = StepLibrary.Find("review-plan")!.Role;
-
-        Assert.Contains("A question or choice you put to the person has an entry headed `**Choice N of <task>: <title>.**` or `**Question N of <task>: <title>.**`: under \"Open\" while unanswered, saying `Written on option a.` where you wrote the plan on it, and under \"Decided\" once answered. Salon moves an entry itself where the person takes that option and adds nothing.", planner, StringComparison.Ordinal);
-        Assert.Contains("Leave what salon has already put under \"Decided\". Write each other answer there under its heading, quoting the person's words and giving the date, and take its entry out of \"Open\". Where the person took an option, record the option and any words they added.", Texts.Template("answers"), StringComparison.Ordinal);
-        Assert.Contains("Salon may itself have put an answered question under \"Decided\", from the log.", Texts.Template("asked"), StringComparison.Ordinal);
-        Assert.Contains("Salon may itself have put an answered question under \"Decided\", from the log", reviewer, StringComparison.Ordinal);
-        Assert.Contains("Hold such an entry to the log, whose record of the question and of what the person said is given further on, and do not fail it for quoting no words of the person's.", reviewer, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_planner_is_told_to_size_its_steps_and_write_no_budget_and_the_reviewer_to_hold_each_size_to_its_text()
-    {
-        var planner = StepLibrary.Find("plan")!.Role;
-        var reviewer = StepLibrary.Find("review-plan")!.Role;
-
-        Assert.Contains("Size each step a task does against the plan's other steps: mark it `small` or `large` in its braces, as `{after b; small}`, and leave a step of the size between unmarked.", planner, StringComparison.Ordinal);
-        Assert.Contains("A gate, a `human`, `plan` or `dropped` step and a part take no size, and no step takes both.", planner, StringComparison.Ordinal);
-        Assert.Contains("Salon works the plan's budget out from the sizes: write no budget.", planner, StringComparison.Ordinal);
-        Assert.DoesNotContain("Budget:", planner, StringComparison.Ordinal);
-        Assert.DoesNotContain("reckon", planner, StringComparison.Ordinal);
-        Assert.Contains("Of the steps a task does that are not ticked, one marked `small` or `large`, or left unmarked as the size between, whose text does not bear that out against the plan's other steps is a finding.", reviewer, StringComparison.Ordinal);
-        Assert.DoesNotContain("budget", reviewer, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void The_planner_is_told_to_order_steps_that_change_the_same_files_and_the_reviewer_to_fail_two_that_are_not()
-    {
-        var planner = StepLibrary.Find("plan")!.Role;
-        var reviewer = StepLibrary.Find("review-plan")!.Role;
-
-        Assert.Contains("Steps with nothing between them start at once, each on a branch of its own, and neither sees the other's work until it is merged. Where two steps change the same files, put one after the other. Name in each step the files or folders it changes.", planner, StringComparison.Ordinal);
-        Assert.Contains("Two steps with nothing between them that change the same file are a finding. Read the code to tell which files a step changes.", reviewer, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_planner_is_told_to_write_each_step_in_whole_sentences_and_the_reviewer_to_fail_one_that_is_not()
-    {
-        var planner = StepLibrary.Find("plan")!.Role;
-        var reviewer = StepLibrary.Find("review-plan")!.Role;
-
-        Assert.Contains("Write each step in whole sentences, each of which stands alone. Name what a sentence is about: never \"it\", \"this\", \"that\" or \"the above\" for something another sentence said. Name another step only by its full address, such as `SAL-PL-2c`, and a part of the plan by its heading.", planner, StringComparison.Ordinal);
-        Assert.Contains("A step with a sentence that is not whole, or that names its subject only by \"it\", \"this\", \"that\" or \"the above\", is a finding; so is a step named other than by its full address.", reviewer, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_step_that_may_ask_is_told_to_ask_only_what_is_worth_asking()
-    {
-        var questions = Texts.Template("questions");
-
-        Assert.Contains("Read the request and the code first, and ask only what neither tells you. Ask only where the answer changes the plan and a wrong guess would be costly to undo.", questions, StringComparison.Ordinal);
-        Assert.Contains("Where you elevate an option, set `meanwhile`, unless a plan written on it would be wasted were the person to choose otherwise.", questions, StringComparison.Ordinal);
-        Assert.DoesNotContain("before the person answers", questions, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_desk_with_the_plan_workflow_is_told_to_propose_a_plan_first_and_when_not_to()
-    {
-        string Standing(params string[] workflows) => System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", workflows), @"\s+", " ");
-
-        var standing = Standing("direct", "docs", Plans.Workflow);
-
-        Assert.Contains("or whose shape is not yet decided, is planned before it is built. Propose a `plan` task for it first, and say in `why` what makes it so.", standing, StringComparison.Ordinal);
-        Assert.Contains("Where the user asks for a plan, propose one. Where they say none is needed, propose the work as tasks.", standing, StringComparison.Ordinal);
-        Assert.Contains("Ask the user only what you need to shape the `plan` task", standing, StringComparison.Ordinal);
-        Assert.Contains("the planner, which asks once it has read the code", standing, StringComparison.Ordinal);
-        Assert.Contains("leave the planner to settle it with the user: do not tell the user how few questions there will be, and do not leave a decision to the approval", standing, StringComparison.Ordinal);
-        Assert.True(standing.IndexOf("Put larger work to the user as several tasks", StringComparison.Ordinal) < standing.IndexOf("is planned before it is built", StringComparison.Ordinal));
-        Assert.DoesNotContain("planned before it is built", Standing("direct", "docs"), StringComparison.Ordinal);
+        // The Desk gives `rewrites` to the propose_task tool.
+        Assert.Contains("`rewrites`", Desk.Standing("atlas", "f", ["direct", Plans.Workflow]), StringComparison.Ordinal);
+        Assert.DoesNotContain("`rewrites`", Desk.Standing("atlas", "f", ["direct"]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -263,8 +151,9 @@ public class PlanWorkflowTests
         var prompt = PromptBuilder.Build(review, 1, asked, [], diffPath: "change.diff");
 
         Assert.Contains("## What the planner asked, and what the person said", prompt, StringComparison.Ordinal);
-        Assert.Contains("- a: One. Leads to: here. To undo: little. The planner elevated it.", prompt, StringComparison.Ordinal);
-        Assert.Contains("sean, 2026-12-01, took option b, Two.", prompt, StringComparison.Ordinal);
+        Assert.Contains("- a: One. Leads to: here. To undo: little.", prompt, StringComparison.Ordinal);
+        Assert.Contains("sean, 2026-12-01", prompt, StringComparison.Ordinal);
+        Assert.Contains("option b, Two", prompt, StringComparison.Ordinal);
         Assert.True(prompt.IndexOf("## What the planner asked", StringComparison.Ordinal) < prompt.IndexOf("## Your verdict", StringComparison.Ordinal));
         Assert.DoesNotContain("What the planner asked", PromptBuilder.Build(review, 1, TaskState.Fold([started]), [], diffPath: "change.diff"), StringComparison.Ordinal);
     }

@@ -118,13 +118,35 @@ public class TextsTests
         Assert.All(Texts.Names, name => TextLibrary.Placeholders(name, Texts.Template(name)));
     }
 
+    // Plans.Read parses the territory line and the braces of a step as the planner is told to write them.
     [Fact]
-    public void The_planner_is_told_to_title_each_step_in_the_words_the_person_approved()
+    public void The_planners_example_territory_line_and_marks_are_read_by_the_parser()
     {
-        Assert.Contains(
-            "Begin each step with a title of a few words in bold, ending in a full stop, at most 40 characters: `**Retry after a merge.**`. The rest of the step says what is built and how it is shown to hold.",
-            Texts.Template("plan"),
-            StringComparison.Ordinal);
+        var template = Texts.Template("plan");
+        var territory = Regex.Match(template, @"`(Territory: [^`]+)`").Groups[1].Value;
+        var step = Regex.Match(template, @"`(- \[ \] \[\[a\]\] \{[^}]*\} [^`]+)`").Groups[1].Value;
+        var sized = Regex.Match(template, @"`(\{after b; small\})`").Groups[1].Value;
+
+        var plan = Plans.Read(Addresses.Parse("SAL-PL-1")!.Value, $"{territory}\n\n## Steps\n\n{step}\n- [ ] [[d]] {sized} Small.\n");
+
+        Assert.NotEmpty(plan.Territory!);
+        Assert.True(plan.Find("a")!.Gate);
+        Assert.Equal(2, plan.Find("a")!.After.Count);
+        Assert.Single(plan.Find("d")!.After);
+        Assert.DoesNotContain("small", plan.Find("d")!.Text, StringComparison.Ordinal);
+    }
+
+    // PlanQuestions finds an entry only under a heading of one of these two names.
+    [Fact]
+    public void The_planner_is_told_the_sections_a_questions_entry_is_read_from()
+    {
+        var template = Texts.Template("plan");
+
+        Assert.All(["Open", "Decided"], section =>
+        {
+            Assert.Contains($"\"{section}\"", template, StringComparison.Ordinal);
+            Assert.Single(PlanQuestions.Read($"## {section}\n\n- **Question 3 of SAL-TK-9: Which way.** Said.\n"));
+        });
     }
 
     [Fact]

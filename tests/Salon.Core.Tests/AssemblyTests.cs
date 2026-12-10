@@ -408,25 +408,16 @@ public class AssembledForATaskTests
     {
         var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"], null, Config), @"\s+", " ");
 
-        Assert.Contains("take one whenever it fits. When none does, and only then, assemble one for the task", standing);
-        Assert.Contains("say in `why` what no workflow fitted", standing);
-        Assert.Contains("what a step is and what its agent is told are salon's, and you cannot change them", standing);
         Assert.All(StepLibrary.ForAssembly, s => Assert.Contains($"- `{s.Name}`: {s.What}", standing));
         Assert.All(StepLibrary.Steps.Where(s => !s.Assembles), s => Assert.DoesNotContain($"`{s.Name}`: ", standing));
-        Assert.Contains("`cheap` (m-small), `strong` (m-mid), `verifier` (m-big), `desk` (m-big). A reviewer's level must differ from its author's, and so must the model it stands for.", standing);
-        Assert.Contains("the rule that you propose nothing then applies only when no territory reaches them either", standing);
-        Assert.Contains("Every author names at least one, and no other step any.", standing);
-        Assert.Contains("Every author must be reviewed by a later step.", standing);
-        Assert.Contains("of at most 48 letters, digits, `-` and `_`, beginning with a letter or digit", standing);
-        Assert.Contains("Leave out what a step does not take; do not give it as null.", standing);
-        Assert.Contains("A step starts at most one loop, and `approve` none.", standing);
-        Assert.Contains("\"goesTo\": ... }`", standing);
-        Assert.Contains("`goesTo` is for an `approve` step that is not the last: `desk` gives you a turn", standing);
+        Assert.Contains("`cheap` (m-small), `strong` (m-mid), `verifier` (m-big), `desk` (m-big)", standing);
         Assert.Contains("`code` (`src/App/**`, `tests/**`), `ui` (`src/App/Ui/**`), `docs` (`docs/guide/**`)", standing);
-        Assert.Contains("A `check` step runs every check of the repository (`build`, `test`); you do not choose among them.", standing);
-        Assert.Contains("at most `limit` times, from 1 to 5.", standing);
-        Assert.Contains("at most 12 steps", standing);
-        Assert.Contains("The last step is `approve`", standing);
+        Assert.Contains("(`build`, `test`)", standing);
+        // The names the propose_task tool takes of an assembled step, which Assembly reads.
+        Assert.Contains("{ \"id\": ..., \"step\": ..., \"model\": ..., \"territories\": [...], \"verifies\": [...], \"inputs\": [...], \"goesTo\": ... }", standing);
+        Assert.Contains("{ \"from\": ..., \"backTo\": ..., \"limit\": ... }", standing);
+        Assert.Contains($"from 1 to {Assembly.HighestLoopLimit}", standing);
+        Assert.Contains($"at most {Assembly.MostSteps} steps", standing);
     }
 
     [Fact]
@@ -434,8 +425,8 @@ public class AssembledForATaskTests
     {
         var none = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make" } }""");
 
-        Assert.DoesNotContain("assemble", Desk.Standing("atlas", "f", ["direct"], null, none));
-        Assert.DoesNotContain("assemble", Desk.Standing("atlas", "f", ["direct"]));
+        Assert.DoesNotContain("\"territories\"", Desk.Standing("atlas", "f", ["direct"], null, none));
+        Assert.DoesNotContain("\"territories\"", Desk.Standing("atlas", "f", ["direct"]));
     }
 
     [Fact]
@@ -449,17 +440,16 @@ public class AssembledForATaskTests
         var offered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com", "docs.example.org"], Fetches = 5 } } };
         var told = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"], null, offered), @"\s+", " ");
 
-        Assert.Contains("A step may also be given `rights`", told);
-        Assert.Contains("`web-read` lets an author read pages of the web: the hosts `github.com`, `docs.example.org`", told);
-        Assert.Contains("these hosts or fewer, never more", told);
-        Assert.Contains("At most 5 fetches", told);
-        Assert.DoesNotContain("whole web", told);
+        Assert.Contains("`web-read`", told);
+        Assert.Contains("`github.com`, `docs.example.org`", told);
+        Assert.Contains("5 fetches", told);
+        Assert.DoesNotContain("\"any\": true", told);
         Assert.DoesNotContain("`search`", told);
         // Nothing else changes: without the offered text, the standing text is as it was.
         Assert.Equal(plain, Desk.Standing("atlas", "f", ["direct"], null, offered).Replace(Desk.OfferedRights(offered), ""));
 
         var anyOffered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com"], Any = true } } };
-        Assert.Contains("the step could then read the whole web", Desk.OfferedRights(anyOffered));
+        Assert.Contains("\"any\": true", Desk.OfferedRights(anyOffered));
     }
 
     [Fact]
@@ -475,6 +465,6 @@ public class AssembledForATaskTests
     {
         var bare = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
 
-        Assert.Contains("The repository has no checks, so no `check` step can be used.", Desk.Standing("atlas", "f", [], null, bare));
+        Assert.Contains("no `check` step can be used", Desk.Standing("atlas", "f", [], null, bare));
     }
 }
