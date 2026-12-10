@@ -94,6 +94,37 @@ public class CheckRerunTests
         }
     }
 
+    [Theory]
+    [InlineData("docs/salon/catalogue.json", true)]
+    [InlineData("src/Salon.Engine/Catalogue.cs", false)]
+    public async Task A_changed_file_the_check_ignores_does_not_keep_its_namesake_from_running_again(string changed, bool again)
+    {
+        var config = Named with { CheckIgnores = new Dictionary<string, IReadOnlyList<string>> { ["test"] = ["docs/salon/catalogue.json"] } };
+        var table = new TableCommandRunner().Answers(Whole, 1, Failure("A.CatalogueTests.One")).AnswersMatching("^run only ", 0, OnePassed);
+
+        var outcome = await Run(table, config, changed);
+
+        Assert.Equal(again, outcome.PassedUnchanged);
+    }
+
+    [Fact]
+    public async Task What_a_plans_branch_took_in_does_not_keep_a_test_from_running_again()
+    {
+        using var repo = await Merged(new SimulatedChecks());
+        MoveMain(repo, "src/Salon.Engine/Catalogue.cs");
+        Runner(repo, new SimulatedChecks()).TakeIn(Log(repo));
+        // Not taken in, so no change of the plan's branch either.
+        MoveMain(repo, "src/Later.cs");
+
+        var changed = CheckReruns.Changed(Opened(repo), Log(repo).State(), Opened(repo).ResolveBranch("tst/pl-1"))!;
+
+        Assert.Contains("src/ok.txt", changed);
+        Assert.DoesNotContain("src/Salon.Engine/Catalogue.cs", changed);
+        Assert.DoesNotContain("src/Later.cs", changed);
+        var table = new TableCommandRunner().Answers(Whole, 1, Failure("A.CatalogueTests.One")).AnswersMatching("^run only ", 0, OnePassed);
+        Assert.True((await Run(table, Named, [.. changed])).PassedUnchanged);
+    }
+
     [Fact]
     public async Task A_rerun_that_faults_ends_it()
     {
