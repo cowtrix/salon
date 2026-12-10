@@ -320,10 +320,12 @@ public class HeaderLayoutTests : BunitContext
     }
 
     [Fact]
-    public void The_bar_comes_after_the_name_in_the_header()
+    public void The_bar_comes_after_the_name_and_stays_in_the_middle_of_the_header()
     {
-        // The order a person reads and tabs through; the stylesheet puts .bar-wrap in the header's middle column.
+        // The order a person reads and tabs through.
         Assert.NotNull(RenderLayout().Find("header.top > .name ~ .bar-wrap"));
+        // Without its column the bar moves when something beside it is left out.
+        Assert.Matches(@"(?m)^\.bar-wrap \{[^}]*grid-column: 2;", Sources.Wwwroot("salon.css"));
     }
 
     [Fact]

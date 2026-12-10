@@ -208,6 +208,16 @@ public class ChatTests : PlaneContext
         Assert.Equal("w5", Shown()[0]);
     }
 
+    // chat.js takes the newest, first in the list, to be at scroll position zero.
+    [Fact]
+    public void The_stylesheet_does_not_turn_the_list_around()
+    {
+        var rules = Regex.Matches(Sources.Wwwroot("salon.css"), @"\.said(-scroll)?(?![\w-])[^{}]*\{(?<body>[^}]*)\}");
+
+        Assert.NotEmpty(rules);
+        Assert.All(rules, rule => Assert.DoesNotContain("-reverse", rule.Groups["body"].Value));
+    }
+
     // B3
 
     // chat.js sends on Enter only in a box marked data-enter-sends.

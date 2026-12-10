@@ -211,6 +211,28 @@ public class PlaneByStateNotZoomTests : PlaneContext
     }
 }
 
+/// <summary>What only the stylesheet does with the plane's markup, which no rendered component shows.</summary>
+public class PlaneStyleTests
+{
+    private static readonly string Css = Sources.Wwwroot("salon.css");
+
+    // plane.js sets `far` on the plane when zoomed far out (PlaneViewTests); only these rules read it.
+    [Fact]
+    public void Zoomed_far_out_labels_are_hidden_and_the_centres_keep_theirs()
+    {
+        Assert.Matches(@"\.plane\.far \.mark \.label \{[^}]*display: none", Css);
+        Assert.All(new[] { "desk", "repository", "owner" }, centre =>
+            Assert.Matches($@"\.plane\.far \.mark\.{centre} \.label[^{{}}]*\{{[^}}]*display: block", Css));
+    }
+
+    [Fact]
+    public void A_press_on_a_line_or_a_ring_goes_through_to_what_is_behind()
+    {
+        Assert.Matches(@"(?m)^\.spoke \{[^}]*pointer-events: none", Css);
+        Assert.Matches(@"(?m)^\.mark \.held \{[^}]*pointer-events: none", Css);
+    }
+}
+
 public class PlaneFitTests : PlaneContext
 {
     private IRenderedComponent<SkinPlane> Live(string scene)
