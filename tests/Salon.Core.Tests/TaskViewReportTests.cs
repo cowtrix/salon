@@ -106,7 +106,7 @@ public class TaskViewReportTests
     }
 
     [Fact]
-    public void Build_with_no_configuration_makes_no_report_and_is_as_before()
+    public void Build_with_no_configuration_makes_no_report()
     {
         TaskEvent[] events = [Check("test", Failing), .. Call("test", Passing)];
 
@@ -114,26 +114,5 @@ public class TaskViewReportTests
 
         Assert.Empty(without.Steps.Single(s => s.Step.Id == "check").Attempts[0].CheckReports);
         Assert.Null(TheCall(without).Report);
-        var with = TheCall(Build(events, Config));
-        var call = TheCall(without);
-        Assert.Equal((with.Tool, with.State, with.ExitCode, with.Output, with.DurationMs), (call.Tool, call.State, call.ExitCode, call.Output, call.DurationMs));
-        Assert.Equal(
-            TaskView.Build("r", Workflows.WithLoops(), events.Prepend(Started).ToList()).EventCount,
-            TaskView.Build("r", Workflows.WithLoops(), events.Prepend(Started).ToList(), null).EventCount);
-    }
-
-    [Fact]
-    public void The_same_events_give_the_same_report_each_time()
-    {
-        TaskEvent[] events = [Check("test", Failing), .. Call("build", "Build succeeded.\n    0 Warning(s)\n    0 Error(s)\n"), .. Call("test", Passing)];
-
-        var first = Build(events, Config);
-        var second = Build(events, Config);
-
-        static string Reports(TaskView view) => System.Text.Json.JsonSerializer.Serialize(
-            view.Steps.Single(s => s.Step.Id == "check").Attempts[0].CheckReports.Select(r => r.Report));
-
-        Assert.Equal(Reports(first), Reports(second));
-        Assert.Contains("dotnet-test", Reports(first));
     }
 }

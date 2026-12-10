@@ -102,6 +102,32 @@ public sealed class HeldFeedTests : IDisposable
         Assert.Equal(1, told());
     }
 
+    // The feed tells one reading of a configuration from the next by SalonJson.Serialize, so a setting it did not
+    // write would change with no word to the page.
+    [Theory]
+    [InlineData("""{ "models": { "cheap": { "id": "a", "weight": 2 } } }""", """{ "models": { "cheap": { "id": "a", "weight": 3 } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "reads": "dotnet-test" } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t", "claims": { "cpus": 2 } } } }""", """{ "checks": { "test": { "run": "t", "claims": { "cpus": 4 } } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "ignores": ["docs/**"] } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } }, "landing": ["test"] }""", """{ "checks": { "test": { "run": "t", "landing": true } }, "landing": ["test"] }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "alone": true } } }""")]
+    [InlineData("{}", """{ "rights": { "web-read": { "hosts": ["example.org"] } } }""")]
+    [InlineData("{}", """{ "scopes": { "code": { "paths": ["src/**"] } } }""")]
+    public void A_change_to_any_one_setting_of_a_configuration_raises_a_change(string before, string after)
+    {
+        Write(SalonConfig.RelativePath, before);
+        var usage = new UsageFeed(_tasks, null, _time, _data);
+        usage.Refresh();
+        Assert.NotNull(usage.Config("one"));
+
+        Write(SalonConfig.RelativePath, after);
+
+        // A refused file is a change too, so each side must have been read.
+        Assert.True(usage.Refresh());
+        Assert.NotNull(usage.Config("one"));
+        Assert.False(usage.Refresh());
+    }
+
     [Fact]
     public void An_allowance_ends_with_its_period_with_no_file_changed()
     {

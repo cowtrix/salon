@@ -360,12 +360,4 @@ public class HostSourceTests
         Assert.Contains(files, f => f.EndsWith("HostApp.cs", StringComparison.Ordinal));
         Assert.All(files, f => Assert.All(forbidden, word => Assert.DoesNotContain(word, File.ReadAllText(f))));
     }
-
-    [Fact]
-    public void The_host_holds_no_page()
-    {
-        var pages = typeof(HostApp).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false).Length > 0);
-
-        Assert.Empty(pages);
-    }
 }

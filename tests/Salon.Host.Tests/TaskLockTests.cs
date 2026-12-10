@@ -110,6 +110,7 @@ public class TaskLockNameTests
     [Fact]
     public void A_task_is_held_by_files_named_for_a_task()
     {
+        // Another build of salon takes and reads these files in the same task folder.
         Assert.Equal("task.lock", TaskLock.LockFile);
         Assert.Equal("task.owner", TaskLock.OwnerFile);
     }

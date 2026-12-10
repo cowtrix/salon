@@ -67,6 +67,7 @@ public class DescribeChangeTests
         Assert.Contains("2001 characters", Judged(new string('a', DescribeChange.Longest + 1)));
     }
 
+    // The two limits are written apart, and a description over the body's would be lost from its commit.
     [Fact]
     public void The_most_words_are_the_most_a_commits_body_may_have() => Assert.Equal(CommitMessage.BodyWordLimit, DescribeChange.MostWords);
 

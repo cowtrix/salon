@@ -74,7 +74,7 @@ public class DriverSourceControlSeamTests
     private static readonly Workflow Direct = Templates.Load("direct");
 
     [Fact]
-    public async Task A_task_reaches_source_control_only_through_the_contract_and_ends_as_it_did_before()
+    public async Task A_task_reaches_source_control_through_the_contract_from_start_to_approval()
     {
         using var repo = new TestRepo();
         var recording = new RecordingSourceControl();

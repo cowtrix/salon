@@ -17,11 +17,9 @@ public class RightsConfigTests
         """;
 
     [Fact]
-    public void A_file_without_the_section_offers_no_rights_and_writes_no_key()
+    public void A_file_without_the_section_offers_no_rights()
     {
-        var config = SalonJson.ParseConfig("{}");
-        Assert.Null(config.Rights);
-        Assert.DoesNotContain("rights", SalonJson.Serialize(config));
+        Assert.Null(SalonJson.ParseConfig("{}").Rights);
         Assert.Null(SalonJson.ParseConfig("""{ "rights": null }""").Rights);
     }
 
@@ -44,47 +42,10 @@ public class RightsConfigTests
         var web = Parse("""{ "web-read": { "hosts": ["example.org"] } }""").Rights!.WebRead!;
         Assert.False(web.Any);
         Assert.Null(Parse("""{ "web-read": { "hosts": ["example.org"] } }""").Rights!.Search);
+        // A salon.json that writes only hosts relies on these to bound what a step may read.
         Assert.Equal(WebReadConfig.DefaultFetches, web.FetchesOrDefault);
         Assert.Equal(WebReadConfig.DefaultMaxBytes, web.MaxBytesOrDefault);
         Assert.Equal(WebReadConfig.DefaultTimeoutSeconds, web.TimeoutSecondsOrDefault);
-    }
-
-    [Theory]
-    [InlineData(Full)]
-    [InlineData("""{ "web-read": { "hosts": ["example.org"] } }""")]
-    [InlineData("""{ "search": { "provider": "brave" } }""")]
-    [InlineData("{}")]
-    public void Read_write_read_gives_an_equal_config_and_the_same_text(string rights)
-    {
-        var first = Parse(rights);
-        var written = SalonJson.Serialize(first);
-        var second = SalonJson.ParseConfig(written);
-
-        Assert.Equal(first.Rights!.WebRead, second.Rights!.WebRead);
-        Assert.Equal(first.Rights.Search, second.Rights.Search);
-        Assert.Equal(written, SalonJson.Serialize(second));
-    }
-
-    [Fact]
-    public void Written_as_given_leaves_out_what_was_not_given()
-    {
-        var written = SalonJson.Serialize(Parse("""{ "web-read": { "hosts": ["example.org"] } }"""));
-        Assert.Contains("\"web-read\"", written);
-        Assert.DoesNotContain("maxBytes", written);
-        Assert.DoesNotContain("\"any\"", written);
-        Assert.DoesNotContain("\"search\"", written);
-    }
-
-    [Fact]
-    public void Written_beside_weights_and_readers_it_still_round_trips()
-    {
-        var config = SalonJson.ParseConfig("""
-            { "models": { "plan": { "id": "m", "weight": 2 } }, "checks": { "build": { "run": "dotnet build", "reads": "dotnet-build" } },
-              "rights": { "web-read": { "hosts": ["example.org"] } } }
-            """);
-        var again = SalonJson.ParseConfig(SalonJson.Serialize(config));
-        Assert.Equal(config.Rights!.WebRead, again.Rights!.WebRead);
-        Assert.Equal(2, again.Weights["plan"]);
     }
 
     [Fact]

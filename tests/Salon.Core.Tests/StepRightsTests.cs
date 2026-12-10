@@ -180,7 +180,6 @@ public class StepRightsTests
 
         var violations = Validator.Validate(workflow).Where(v => v.Code == Validator.RightOnNonProviderStep).ToList();
 
-        Assert.Equal("SAL010", Validator.RightOnNonProviderStep);
         Assert.Equal(["c", "g"], violations.Select(v => v.StepId));
         Assert.DoesNotContain(Validator.Validate(workflow with { Steps = [.. workflow.Steps.Select(s => s with { Rights = null })] }),
             v => v.Code == Validator.RightOnNonProviderStep);

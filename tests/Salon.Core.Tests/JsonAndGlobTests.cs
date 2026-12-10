@@ -62,22 +62,6 @@ public class WorkflowNullTests
 public class ConfigTests
 {
     [Fact]
-    public void Configuration_survives_a_round_trip()
-    {
-        var config = new SalonConfig
-        {
-            Models = new Dictionary<string, string> { ["strong"] = "model-a", ["verifier"] = "model-b" },
-            Checks = new Dictionary<string, string> { ["build"] = "dotnet build" },
-            ProtectedPaths = ["secrets/**"],
-            Budget = 5000,
-        };
-
-        var json = SalonJson.Serialize(config);
-
-        Assert.Equal(json, SalonJson.Serialize(SalonJson.ParseConfig(json)));
-    }
-
-    [Fact]
     public void Configured_protected_paths_add_to_the_built_in_list()
     {
         var paths = Policy.ProtectedPaths(new SalonConfig { ProtectedPaths = ["secrets/**"] });

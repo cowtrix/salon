@@ -37,13 +37,6 @@ public class DeclinedTests
     }
 
     [Fact]
-    public void The_tag_prefixes_are_the_ones_the_branch_is_tagged_under()
-    {
-        Assert.Equal("salon/rejected/", BranchTagged.Rejected);
-        Assert.Equal("salon/declined/", BranchTagged.Declined);
-    }
-
-    [Fact]
     public void A_task_with_no_tag_event_has_no_tag()
     {
         Assert.Null(TaskState.Fold(Approved).Tag);

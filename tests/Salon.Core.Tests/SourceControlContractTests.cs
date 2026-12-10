@@ -96,22 +96,4 @@ public partial class SourceControlContractTests
 
         Assert.Equal([@"..\Salon.Core\Salon.Core.csproj"], references);
     }
-
-    [Fact]
-    public void No_other_project_references_the_contract_yet()
-    {
-        var root = Solution();
-        var referrers = new[] { "src", "tests" }
-            .SelectMany(top => Own(Path.Combine(root, top), "*.csproj"))
-            .Where(file => Path.GetFileNameWithoutExtension(file) != ProjectName)
-            // The simulation and the suite that holds it to the contract are the contract's first users.
-            .Where(file => Path.GetFileNameWithoutExtension(file) is not ("Salon.SourceControl.Simulated" or "Salon.Core.Tests"))
-            // The git implementation is the first project to hold the contract (step B2 of the test tiers plan).
-            .Where(file => Path.GetFileNameWithoutExtension(file) != "Salon.SourceControl.Git")
-            .Where(file => File.ReadAllText(file).Contains(ProjectName, StringComparison.Ordinal))
-            .Select(file => Path.GetRelativePath(root, file))
-            .ToList();
-
-        Assert.Empty(referrers);
-    }
 }

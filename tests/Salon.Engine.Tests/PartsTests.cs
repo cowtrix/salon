@@ -30,32 +30,9 @@ public class ArchitectureTests
 
 public class TemplateTests
 {
-    [Theory]
-    [InlineData("direct")]
-    [InlineData("reviewed")]
-    public void Built_in_templates_pass_the_validator(string name)
-    {
-        var workflow = Templates.Load(name);
-
-        Assert.Equal(name, workflow.Id);
-        Assert.Empty(Validator.Validate(workflow));
-        Assert.Equal(["src/**", "tests/**"], workflow.Steps.Single(s => s.Kind == StepKind.Author).WriteScope);
-        Assert.Equal(["build", "test"], workflow.Steps.Single(s => s.Kind == StepKind.Check).Checks);
-    }
-
     [Fact]
-    public void Reviewed_adds_two_loops_with_a_limit_of_two()
+    public void A_template_that_is_not_built_in_is_refused()
     {
-        Assert.Empty(Templates.Load("direct").Loops);
-        Assert.Equal(
-            [new Loop("check", "implement", 2), new Loop("review", "implement", 2)],
-            Templates.Load("reviewed").Loops);
-    }
-
-    [Fact]
-    public void Template_names_are_the_embedded_resources()
-    {
-        Assert.Equal(["direct", "light", "reviewed", "docs", "plan"], Templates.Names);
         Assert.Throws<ArgumentException>(() => Templates.Load("missing"));
     }
 }

@@ -33,9 +33,9 @@ public class DispatchedByTests
     {
         var started = new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", DispatchedBy = Desk.Dispatcher, Seq = 1, At = At };
 
+        // Logs already written carry this word for the desk.
         Assert.Equal("desk", TaskState.Fold([started]).DispatchedBy);
         Assert.Equal("desk", TaskView.Build("r", Workflows.WithLoops(), [started]).DispatchedBy);
-        Assert.Equal("desk", Desk.Dispatcher);
     }
 }
 
@@ -129,6 +129,7 @@ public class DeskStandingTests
     [Fact]
     public void The_desk_has_exactly_its_tools_and_none_starts_a_task_by_itself()
     {
+        // The Desk's agent calls these by name, and one more here is one more thing it may do.
         Assert.Equal(["list_tasks", "task_status", "task_changes", "list_friction", "propose_task", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget"], Desk.Tools);
         Assert.DoesNotContain(Desk.Tools, t => t.Contains("start", StringComparison.Ordinal));
     }

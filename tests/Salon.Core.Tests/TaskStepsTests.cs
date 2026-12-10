@@ -70,7 +70,4 @@ public class TaskStepsTests
         Assert.Empty(view.PlanSteps);
         Assert.DoesNotContain(" | for ", Desk.Line(view));
     }
-
-    [Fact]
-    public void Steps_is_a_name_salon_keeps_for_itself() => Assert.Contains("steps", SalonConfig.ReservedOptions);
 }

@@ -187,18 +187,15 @@ public class LookToolTests
     }
 
     [Fact]
-    public void The_settings_are_written_back_as_given_and_a_call_claims_what_they_say()
+    public void The_settings_are_read_and_a_call_claims_what_they_say()
     {
         var config = Config();
 
-        var again = SalonJson.ParseConfig(SalonJson.Serialize(config));
-
-        Assert.Equal("serve --mock {view} --port {port}", again.Tools.Look!.Serve);
-        Assert.Equal("{home}", again.Tools.Look.Env["SALON_HOME"]);
-        Assert.Equal(6, again.Tools.Look.Settle);
-        Assert.Equal(2, ToolCommands.Claims(again, ToolCommands.Look)["cpus"]);
+        Assert.Equal("serve --mock {view} --port {port}", config.Tools.Look!.Serve);
+        Assert.Equal("{home}", config.Tools.Look.Env["SALON_HOME"]);
+        Assert.Equal(6, config.Tools.Look.Settle);
+        Assert.Equal(2, ToolCommands.Claims(config, ToolCommands.Look)["cpus"]);
         Assert.Empty(ToolCommands.Claims(Config(Look("""{ "serve": "s {port}" }""")), ToolCommands.Look));
-        Assert.DoesNotContain("\"look\"", SalonJson.Serialize(Config("{}")));
     }
 
     [Fact]

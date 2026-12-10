@@ -815,6 +815,7 @@ public class CliTests
 
     /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     [Fact]
+    [Trait("Tier", "live")]
     public void A_real_agent_uses_the_test_tool_to_see_a_failure_and_then_a_pass()
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SALON_LIVE")))
@@ -852,6 +853,7 @@ public class CliTests
 
     /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     [Fact]
+    [Trait("Tier", "live")]
     public void A_real_agent_takes_a_reviewed_task_from_a_failing_check_to_the_gate()
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SALON_LIVE")))

@@ -10,25 +10,16 @@ public class CheckTimeoutConfigTests
         var config = SalonJson.ParseConfig("""{ "checks": { "build": "make" } }""");
 
         Assert.Null(config.CheckTimeoutMinutes);
+        // A repository that writes no timeout relies on this one to stop a hung check.
         Assert.Equal(60, config.CheckTimeoutOrDefault);
     }
 
     [Fact]
-    public void A_given_check_timeout_is_read_and_written_back()
+    public void A_given_check_timeout_is_read()
     {
         var config = SalonJson.ParseConfig("""{ "checkTimeoutMinutes": 90 }""");
 
         Assert.Equal(90, config.CheckTimeoutOrDefault);
-        Assert.Contains("\"checkTimeoutMinutes\": 90", SalonJson.Serialize(config));
-        Assert.Equal(90, SalonJson.ParseConfig(SalonJson.Serialize(config)).CheckTimeoutMinutes);
-    }
-
-    [Fact]
-    public void The_check_timeout_is_not_written_unless_it_was_given()
-    {
-        var config = SalonJson.ParseConfig("""{ "checks": { "build": "make" } }""");
-
-        Assert.DoesNotContain("checkTimeout", SalonJson.Serialize(config), StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

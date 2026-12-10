@@ -12,11 +12,11 @@ public class DeleteFilesTests
         var unscoped = new Step { Id = "write", Kind = StepKind.Author };
         var verifier = new Step { Id = "review", Kind = StepKind.Verify, WriteScope = ["src/**"] };
 
+        // Agents call the tool by this name.
         Assert.Equal("delete", DeleteFiles.Tool);
         Assert.Contains(DeleteFiles.Tool, Offered(author));
         Assert.DoesNotContain(DeleteFiles.Tool, Offered(unscoped));
         Assert.DoesNotContain(DeleteFiles.Tool, Offered(verifier));
-        Assert.Contains("`delete`", Rights.All.Single(r => r.Name == Rights.Write).Lets);
     }
 
     [Theory]

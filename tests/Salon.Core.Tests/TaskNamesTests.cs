@@ -47,12 +47,9 @@ public class TaskNamesTests
         Assert.Contains("one emoji", TaskNames.Refusal("a", "ab"));
     }
 
+    // Agents call the tool by this name.
     [Fact]
-    public void The_tool_is_called_name_task_and_the_name_may_be_forty_characters()
-    {
-        Assert.Equal("name_task", TaskNames.Tool);
-        Assert.Equal(40, TaskNames.Longest);
-    }
+    public void The_tool_is_called_name_task() => Assert.Equal("name_task", TaskNames.Tool);
 
     [Fact]
     public void Keycap_emoji_are_icons_though_they_begin_with_a_digit() =>

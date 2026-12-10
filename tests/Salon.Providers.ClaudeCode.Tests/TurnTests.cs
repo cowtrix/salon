@@ -267,6 +267,7 @@ public sealed class TurnProviderTests : IDisposable
     {
         var provider = new ClaudeCodeProvider();
 
+        // Salon holds a conversation only with a provider that is one of these and says it can resume.
         Assert.IsAssignableFrom<IConversationProvider>(provider);
         Assert.True(provider.Capabilities.HasFlag(ProviderCapabilities.Resume));
     }
