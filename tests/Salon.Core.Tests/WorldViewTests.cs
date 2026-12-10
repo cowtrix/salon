@@ -687,6 +687,70 @@ public class WorldViewTests
         Assert.Equal([(StepId("a"), StepId("a", 2), LinkState.Waiting)], Before(world));
     }
 
+    private static TaskView StoppedTask(TaskOutcome outcome, string id = "r") =>
+        In("demo", "mid-step") with { TaskId = id, Plan = PlanAddress.ToString(), Outcome = outcome };
+
+    private static List<string> Inside(WorldView world) => [.. world.Nodes.Where(n => n.WaitsInside).Select(n => n.Id)];
+
+    [Theory]
+    [InlineData(TaskOutcome.Escalated)]
+    [InlineData(TaskOutcome.BudgetExceeded)]
+    [InlineData(TaskOutcome.ProviderLimit)]
+    public void A_stopped_task_marks_its_plan_and_every_step_that_covers_it_which_do_not_wait_on_you_themselves(TaskOutcome outcome)
+    {
+        var steps = new[] { PStep("a", PlanStepState.Running, "r"), PStep("b", PlanStepState.Running, "r"), PStep("c", PlanStepState.Waiting) };
+
+        var world = WithPlan(APlan(steps: steps), StoppedTask(outcome));
+
+        Assert.Equal([WorldView.PlanNodeId("demo", PlanAddress), StepId("a"), StepId("b")], Inside(world));
+        Assert.Equal(["demo/r"], world.Nodes.Where(n => n.WaitsOnHuman && n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep).Select(n => n.Id));
+    }
+
+    [Theory]
+    [InlineData(TaskOutcome.Escalated)]
+    [InlineData(TaskOutcome.BudgetExceeded)]
+    [InlineData(TaskOutcome.ProviderLimit)]
+    public void A_task_the_person_ended_where_it_stopped_marks_nothing(TaskOutcome outcome)
+    {
+        var plan = APlan(steps: [PStep("a", PlanStepState.Running, "r")]);
+
+        Assert.Empty(Inside(WithPlan(plan, StoppedTask(outcome) with { GivenUpBy = "sam" })));
+        Assert.Empty(Inside(WithPlan(plan, StoppedTask(outcome) with { Finished = true })));
+    }
+
+    [Theory]
+    [InlineData("at the gate")]
+    [InlineData("mid-step")]
+    public void A_task_that_has_not_stopped_marks_nothing(string log)
+    {
+        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Running, "r")]), In("demo", log) with { Plan = PlanAddress.ToString() });
+
+        Assert.Empty(Inside(world));
+    }
+
+    [Fact]
+    public void A_split_step_and_the_part_a_stopped_task_covers_are_marked_and_its_other_parts_are_not()
+    {
+        var parts = new[] { PStep("a.1", PlanStepState.Running, "r"), PStep("a.2", PlanStepState.Running, "s") };
+
+        var world = WithPlan(
+            APlan(steps: [PStep("a", PlanStepState.Running, "r", "s") with { Parts = parts }]),
+            In("demo", "mid-step") with { Plan = PlanAddress.ToString() },
+            StoppedTask(TaskOutcome.Escalated, "s"));
+
+        var a = world.Find(StepId("a"))!;
+        Assert.True(a.WaitsInside);
+        Assert.Equal([false, true], a.Parts.Select(part => part.WaitsInside));
+    }
+
+    [Fact]
+    public void A_stopped_task_that_covers_no_step_marks_its_plan_alone()
+    {
+        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Waiting)]), StoppedTask(TaskOutcome.Escalated));
+
+        Assert.Equal([WorldView.PlanNodeId("demo", PlanAddress)], Inside(world));
+    }
+
     [Fact]
     public void A_split_step_carries_its_parts_which_are_no_nodes_and_what_is_of_a_part_is_on_its_step()
     {

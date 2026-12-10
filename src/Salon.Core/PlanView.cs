@@ -49,6 +49,12 @@ public sealed record PlanStepView
     /// <summary>The tasks of the plan that cover the step or one of its parts, not dropped, in the order started.</summary>
     public IReadOnlyList<string> TaskIds { get; init; } = [];
 
+    /// <summary>
+    /// For a part, as <see cref="WorldView"/> gives it: a task that covers it has stopped and waits on the person.
+    /// <see cref="PlanView.Of"/> reads no task, so leaves it false.
+    /// </summary>
+    public bool WaitsInside { get; init; }
+
     /// <summary>The letters of the steps and parts of its own plan it is written after.</summary>
     public IReadOnlyList<string> After { get; init; } = [];
 

@@ -83,6 +83,12 @@ public sealed record WorldNode
 
     public bool WaitsOnHuman { get; init; }
 
+    /// <summary>
+    /// On a plan or a step of one: a task of it, or one that covers it, has stopped and waits on the person.
+    /// It is not counted beside the task's own <see cref="WaitsOnHuman"/>.
+    /// </summary>
+    public bool WaitsInside { get; init; }
+
     /// <summary>For a task: the human ended it where it had stopped or while it ran.</summary>
     public bool GivenUp { get; init; }
 
@@ -243,6 +249,15 @@ public sealed class WorldView
             });
         }
 
+        var ofListed = tasks.Where(t => listed.Contains(t.Repository)).ToList();
+        var stopped = ofListed.Where(Stopped).ToList();
+        var stoppedIds = stopped.Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
+        // The plans' nodes that a stopped task names, which is all that marks a plan for one that covers no step.
+        var stoppedPlans = stopped
+            .Where(t => t.Plan is not null)
+            .Select(t => $"{t.Repository}/@plan/{t.Plan}")
+            .ToHashSet(StringComparer.Ordinal);
+
         // A task of a plan sits beneath the first step, in document order, that covers it.
         var beneath = new Dictionary<string, string>(StringComparer.Ordinal);
         var seenPlans = new HashSet<string>(StringComparer.Ordinal);
@@ -259,6 +274,7 @@ public sealed class WorldView
             }
 
             var ended = plan.Finished || plan.Declined;
+            bool Holds(PlanStepView step) => step.TaskIds.Any(taskId => stoppedIds.Contains(TaskNodeId(repository, taskId)));
             nodes.Add(new WorldNode
             {
                 Id = planId,
@@ -268,6 +284,7 @@ public sealed class WorldView
                 State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 WaitsOnHuman = plan.Unapproved,
+                WaitsInside = stoppedPlans.Contains(planId) || plan.Steps.Any(Holds),
                 Live = !ended,
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
@@ -290,7 +307,8 @@ public sealed class WorldView
                     Text = step.Text,
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
-                    Parts = step.Parts,
+                    Parts = [.. step.Parts.Select(part => part with { WaitsInside = Holds(part) })],
+                    WaitsInside = Holds(step),
                     State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
                     WaitsOnHuman = step.State == PlanStepState.AtGate || YourTurn(step),
                     Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
@@ -331,7 +349,7 @@ public sealed class WorldView
         var there = nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
         links.AddRange(elsewhere.Where(wait => there.Contains(wait.Before)).Select(wait => new WorldLink(wait.Before, wait.Step, LinkKind.ComesBefore, wait.State)));
 
-        foreach (var task in tasks.Where(t => listed.Contains(t.Repository)))
+        foreach (var task in ofListed)
         {
             Add(task, nodes, links, beneath.GetValueOrDefault(TaskNodeId(task.Repository, task.TaskId)));
         }
@@ -433,13 +451,15 @@ public sealed class WorldView
         }
     }
 
+    // A task that escalated or stopped for budget or at the provider's limit is shown as waiting on the human, who may
+    // always move it, though the server resumes one whose limit has a known reset. One that was ended there does not wait.
+    private static bool Stopped(TaskView task) =>
+        task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp;
+
     private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links, string? parent = null)
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
-        // A task that escalated or stopped for budget or at the provider's limit is shown as waiting on the human, who may
-        // always move it, though the server resumes one whose limit has a known reset. One that was ended there does not wait.
-        var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers
-            || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
+        var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || Stopped(task);
 
         // A log that could not be read at all leaves a view with no events, which is not a task under way.
         var unread = task.Problem is not null && task.EventCount == 0;
