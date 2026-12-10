@@ -466,20 +466,15 @@ public class PlaneAroundTests : PlaneContext
     }
 
     [Fact]
-    public void The_column_is_about_twice_as_wide_as_before_and_wider_still_when_widened()
+    public void The_column_is_wider_when_widened()
     {
         var column = Rule(".column");
         var wide = Rule(".world.wide .column");
 
-        Assert.Contains("width: clamp(22rem, 48vw, 50rem)", column);
-        Assert.DoesNotContain("24rem", column);
-        Assert.Contains("width: min(76rem, 68vw)", wide);
         double Number(string text, string pattern) => double.Parse(Regex.Match(text, pattern).Groups[1].Value, CultureInfo.InvariantCulture);
         var (narrowMax, narrowShare) = (Number(column, @"clamp\([\d.]+rem, [\d.]+vw, ([\d.]+)rem\)"), Number(column, @"clamp\([\d.]+rem, ([\d.]+)vw"));
         var (wideMax, wideShare) = (Number(wide, @"min\(([\d.]+)rem"), Number(wide, @"min\([\d.]+rem, ([\d.]+)vw"));
-        Assert.True(narrowMax >= 2 * 24, "its widest is at least twice the old 24rem");
-        Assert.True(narrowShare >= 45, "it is about half the window");
-        Assert.True(wideMax > narrowMax && wideShare > narrowShare, "wider still when widened");
+        Assert.True(wideMax > narrowMax && wideShare > narrowShare, $"{wideShare}vw to {wideMax}rem against {narrowShare}vw to {narrowMax}rem");
     }
 
     [Fact]

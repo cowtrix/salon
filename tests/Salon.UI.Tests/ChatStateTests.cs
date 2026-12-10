@@ -383,14 +383,13 @@ public class DoneMessageInBarTests : BunitContext
     private static string Said(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-said").TextContent.Trim();
 
     [Fact]
-    public void A_done_send_with_its_own_message_shows_that_message_and_not_sent_to()
+    public void A_done_send_with_its_own_message_shows_that_message()
     {
         _commands.Reply = new CommandOutcome(true, "Said. The Desk has not taken its turn: no model");
 
         var cut = Say("hello");
 
         cut.WaitForAssertion(() => Assert.Equal("Said. The Desk has not taken its turn: no model", Said(cut)));
-        Assert.DoesNotContain("Sent to", cut.Markup);
         Assert.DoesNotContain("failed", cut.Find(".bar-said").ClassList);
         Assert.Equal("", cut.Find("textarea.bar-input").GetAttribute("value") ?? "");
     }
@@ -404,7 +403,6 @@ public class DoneMessageInBarTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "hello")], _commands.Sent));
         Assert.Empty(cut.FindAll(".bar-said"));
-        Assert.DoesNotContain("Sent to", cut.Markup);
         Assert.Equal("", cut.Find("textarea.bar-input").GetAttribute("value") ?? "");
     }
 

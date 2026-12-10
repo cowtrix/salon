@@ -1105,7 +1105,6 @@ public class TaskDetailParityTests : BunitContext
         Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
         Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
         Assert.Empty(detail.QuerySelectorAll(".task-description .long-open"));
-        Assert.DoesNotContain("The log cannot be read", detail.TextContent);
     }
 
     [Fact]

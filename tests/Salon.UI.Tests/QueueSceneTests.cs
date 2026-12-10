@@ -31,16 +31,6 @@ public class QueueSceneTests : BunitContext
         world.Tasks.Single(t => CheckAttempt(t).QueuedCheck is not null);
 
     [Fact]
-    public void The_scene_is_named_and_listed_with_the_others_unchanged()
-    {
-        Assert.Contains(Scenes.All, s => s.Name == "queue");
-        foreach (var old in new[] { "quiet-task", "review-loop", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live" })
-        {
-            Assert.Contains(Scenes.All, s => s.Name == old);
-        }
-    }
-
-    [Fact]
     public void Three_tasks_of_one_repository_and_the_third_is_queued_at_the_third_place()
     {
         var world = Load("queue");

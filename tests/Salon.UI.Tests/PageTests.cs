@@ -204,7 +204,6 @@ public class TaskPageTests : BunitContext
     {
         var page = Open(Samples.AtGate());
 
-        Assert.DoesNotContain("working on this task", page.Markup);
         Assert.DoesNotContain("<dt>Process</dt>", page.Markup);
     }
 

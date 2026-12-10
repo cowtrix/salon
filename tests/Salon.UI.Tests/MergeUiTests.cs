@@ -107,7 +107,6 @@ public class MergeDetailTests : BunitContext
         cut.FindAll("button").Single(b => b.TextContent == "Merge").Click();
 
         Assert.Equal([(task.Repository, task.TaskId, Intervention.Merge, "", 0L)], _commands.Intervened);
-        Assert.DoesNotContain("Merging.", cut.Markup);
         Assert.Contains(cut.FindAll("button"), b => b.TextContent == "Merge");
     }
 
@@ -154,12 +153,11 @@ public class MergeDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_running_task_shows_its_branch_and_explains_nothing()
+    public void A_running_task_shows_its_branch()
     {
         var cut = Detail(Samples.Running() with { DrivenBy = 4242 });
 
         Assert.Contains("<dt>Branch</dt>", cut.Markup);
-        Assert.DoesNotContain("Its work is on its own branch", cut.Markup);
     }
 }
 

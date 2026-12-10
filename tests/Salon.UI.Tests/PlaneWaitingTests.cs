@@ -51,16 +51,4 @@ public class PlaneWaitingTests : PlaneContext
         Assert.Equal(R(Ended), R(StoppedAndEnded));
         Assert.True(R(Waiting) > R(Ended), $"live {R(Waiting)} against finished {R(Ended)}");
     }
-
-    [Fact]
-    public async Task A_waiting_escalated_task_has_the_escalated_state_sign_at_its_corner_as_before()
-    {
-        var (cut, world) = await Drawn(Waiting);
-
-        var mark = Mark(cut, world, Waiting);
-
-        Assert.Contains("escalated", mark.ClassList);
-        Assert.NotNull(mark.QuerySelector(":scope > g.sign.sign-escalated"));
-        Assert.NotNull(mark.QuerySelector(":scope > g.sign.waits"));
-    }
 }

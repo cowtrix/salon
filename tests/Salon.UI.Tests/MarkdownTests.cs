@@ -869,9 +869,12 @@ public class MarkdownTests : BunitContext
     {
         var text = string.Concat(Enumerable.Repeat(unit, 200_000 / unit.Length + 1))[..199_000];
 
+        var watch = Stopwatch.StartNew();
         var cut = Draw(text);
+        watch.Stop();
 
         Assert.Equal(text, cut.Find("p.plain").TextContent);
+        Assert.True(watch.Elapsed < Hang, $"'{unit}' over the limit took {watch.Elapsed}");
     }
 
     /// <summary>A bound on a hang, not on speed: many times what a busy machine takes.</summary>
