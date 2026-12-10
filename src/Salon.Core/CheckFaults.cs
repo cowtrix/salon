@@ -75,7 +75,8 @@ public static partial class CheckFaults
     /// <summary>
     /// The failed tests of a run that may be run again alone, a theory named without its arguments. Null where they may
     /// not be: the run broke off, not every failure it counted is named, more than <see cref="MostTestsRunAgain"/>
-    /// failed, or a failed test's class is named after a changed file, or cannot be told from its name.
+    /// failed, or a failed test's class is named after a changed file, or cannot be told from its name. A file the
+    /// check ignores names no test.
     /// </summary>
     /// <param name="changed">The files changed up to the commit checked.</param>
     public static IReadOnlyList<string>? TestsToRunAgain(SalonConfig config, string check, string output, IReadOnlyList<string> changed)
@@ -98,7 +99,8 @@ public static partial class CheckFaults
             return null;
         }
 
-        var stems = changed.Select(Stem).Where(stem => stem.Length > 0).ToList();
+        var ignored = config.CheckIgnores.GetValueOrDefault(check) ?? [];
+        var stems = changed.Where(path => !Globs.MatchesAny(ignored, path)).Select(Stem).Where(stem => stem.Length > 0).ToList();
         List<string> names = [];
         foreach (var failed in report.FailedTests)
         {
