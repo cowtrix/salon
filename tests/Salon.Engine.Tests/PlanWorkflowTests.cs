@@ -43,7 +43,7 @@ public class PlanWorkflowTests
         Assert.StartsWith("You are the agent of one step of a task in salon", review, StringComparison.Ordinal);
         Assert.Contains("- `check`: salon runs the check `plans`, salon's own check of the plans\n", review, StringComparison.Ordinal);
         Assert.Contains("If `review` fails, the task goes back to `plan`, at most 2 times.\n\n## How you work\n\nYou work in a worktree", review, StringComparison.Ordinal);
-        Assert.Contains("\n\nReview the plan the task asked for.", review, StringComparison.Ordinal);
+        Assert.Contains("\n\n" + Texts.Template("review-plan"), review, StringComparison.Ordinal);
     }
 
     [Fact]

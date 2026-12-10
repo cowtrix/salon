@@ -30,44 +30,28 @@ public class StepStandingTests
     [Fact]
     public void A_step_is_told_the_goal_its_place_its_workflow_and_how_it_works()
     {
-        Assert.Equal("""
-            You are the agent of one step of a task in salon, an orchestrator that runs coding tasks.
+        var told = StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config);
 
-            ## The goal
-
-            Salon works toward the good of this project: the work the user means to have done, done well. Work done well is correct, is clear to the next person who reads it, and fits the code around it. Your step is one part of that. Where what you are asked is not good for the project, say so in your last message.
-
-            ## Your place
-
-            The user decides what is done. The repository has a Desk, a long-standing agent the user talks to, which proposes tasks. A task takes one piece of work through the steps of a workflow. You are step `implement` of task `TST-TK-7`. The Desk proposed this task and the user approved it. What the task cannot settle, it escalates for a decision.
-
-            ## The workflow
-
-            This task runs the workflow `reviewed`. Its steps, in order:
+        Assert.Contains("`implement`", told, StringComparison.Ordinal);
+        Assert.Contains("`TST-TK-7`", told, StringComparison.Ordinal);
+        Assert.Contains(Texts.Template("step-place-desk"), told, StringComparison.Ordinal);
+        Assert.Contains("""
             - `implement`: an author, which changes files (you)
             - `check`: salon runs the checks `build` (`make`) and `test` (`make test`)
             - `review`: a reviewer of `implement`
             - `approve`: the user decides
             If `check` fails, the task goes back to `implement`, at most 2 times.
             If `review` fails, the task goes back to `implement`, at most 2 times.
-
-            ## How you work
-
-            You work in a worktree: a copy of the project made for your step from the task's branch. Change the project's files only where this prompt says you may. Make no commits, branches or merges: salon does those itself.
-
-            Write as the project writes: follow the conventions of its code, and of the project's own files where any are given.
-
-            Your last message is kept as your step's result, and people and later steps may read it. Say what you did or found, what you left undone and why, and what you could not verify.
-            """, StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config));
+            """, told, StringComparison.Ordinal);
     }
 
     [Fact]
     public void A_step_is_told_it_works_in_a_worktree_only_where_it_does()
     {
-        var without = StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: false, Config);
+        var worktree = Texts.Template("step-worktree");
 
-        Assert.DoesNotContain("worktree", without, StringComparison.Ordinal);
-        Assert.Contains("## How you work\n\nChange the project's files only where", without, StringComparison.Ordinal);
+        Assert.Contains(worktree, StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config), StringComparison.Ordinal);
+        Assert.DoesNotContain(worktree, StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: false, Config), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -75,23 +59,31 @@ public class StepStandingTests
     {
         string Place(TaskState state) => StepStanding.Of(Implement, state, Reviewed, true, Config);
 
-        var user = Place(new TaskState { TaskId = "t" });
-        Assert.Contains("You are step `implement` of task `t`. The user started this task. What the task cannot settle, it escalates for a decision.", user, StringComparison.Ordinal);
-        Assert.DoesNotContain("owner", user, StringComparison.Ordinal);
+        string Filled(string template, string plan, string? steps = null) => Texts.Fill(template, steps is null
+            ? new Dictionary<string, string> { ["plan"] = plan }
+            : new Dictionary<string, string> { ["plan"] = plan, ["steps"] = steps });
+
+        var desk = Texts.Template("step-place-desk");
+        var user = Texts.Template("step-place-user");
+
+        var started = Place(new TaskState { TaskId = "t" });
+        Assert.Contains(user, started, StringComparison.Ordinal);
+        Assert.DoesNotContain("owner", started, StringComparison.Ordinal);
         Assert.DoesNotContain("owner", Place(FromDesk), StringComparison.Ordinal);
 
         var one = Place(FromDesk with { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c"] });
-        Assert.Contains("The task does step `TST-PL-2c` of plan `TST-PL-2`, which the user approved. An approved plan has an owner, an agent that looks after the plan's tasks. Once this task's review passes, salon merges it into the plan's branch, and the user sees it at a gate of the plan. What the task cannot settle", one, StringComparison.Ordinal);
-        Assert.DoesNotContain("The Desk proposed", one, StringComparison.Ordinal);
+        Assert.Contains(Filled("step-place-plan", "TST-PL-2", "step `TST-PL-2c`"), one, StringComparison.Ordinal);
+        Assert.DoesNotContain(desk, one, StringComparison.Ordinal);
 
-        Assert.Contains("The task does steps `TST-PL-2c`, `TST-PL-2d` and `TST-PL-2e` of plan `TST-PL-2`", Place(new TaskState { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c", "TST-PL-2d", "TST-PL-2e"] }), StringComparison.Ordinal);
+        var three = Place(new TaskState { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c", "TST-PL-2d", "TST-PL-2e"] });
+        Assert.Contains(Filled("step-place-plan", "TST-PL-2", "steps `TST-PL-2c`, `TST-PL-2d` and `TST-PL-2e`"), three, StringComparison.Ordinal);
 
-        const string mends = "The task mends the branch of plan `TST-PL-2`, which the user approved. An approved plan has an owner";
+        var mends = Filled("step-place-mend", "TST-PL-2");
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2", Mend = "abc" }), StringComparison.Ordinal);
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2" }), StringComparison.Ordinal);
 
-        Assert.Contains("You are step `implement` of task `TST-TK-7`. The Desk proposed this task and the user approved it. The task builds step `TST-PL-3b` of plan `TST-PL-3`, which is not approved, so salon ticks nothing of the plan for it: the task ticks in the plan what it builds. What the task cannot settle", Place(FromDesk with { PlanSteps = ["TST-PL-3b"] }), StringComparison.Ordinal);
-        Assert.Contains("The user started this task. The task builds steps `TST-PL-3b` and `TST-PL-3c` of plan `TST-PL-3`", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
+        Assert.Contains($"{desk} {Filled("step-place-builds", "TST-PL-3", "step `TST-PL-3b`")}", Place(FromDesk with { PlanSteps = ["TST-PL-3b"] }), StringComparison.Ordinal);
+        Assert.Contains($"{user} {Filled("step-place-builds", "TST-PL-3", "steps `TST-PL-3b` and `TST-PL-3c`")}", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
     }
 
     [Fact]
