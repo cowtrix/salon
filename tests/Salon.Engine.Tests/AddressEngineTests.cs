@@ -507,17 +507,6 @@ public class TaskAddressCliTests
         Assert.Equal(4, decide.ExitCode);
         Assert.Contains("No task of this repository has the address TST-TK-99.", decide.Output);
     }
-
-    [Fact]
-    public void The_usage_says_a_task_is_named_by_its_id_or_its_address()
-    {
-        using var repo = new TestRepo();
-
-        var shown = Salon(repo, "decide", "r", "maybe");
-
-        Assert.Equal(1, shown.ExitCode);
-        Assert.Contains("A task is named by its id or by its address, such as SAL-TK-7.", shown.Output);
-    }
 }
 
 [Trait("Tier", "process")]

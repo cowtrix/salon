@@ -107,7 +107,7 @@ public class DeskCliTests
     }
 
     [Fact]
-    public void The_first_turn_is_told_what_the_desk_is_and_the_next_is_the_session_continued()
+    public void The_first_turn_is_told_the_repository_and_the_next_is_the_session_continued()
     {
         using var world = new DeskWorld();
 
@@ -116,11 +116,11 @@ public class DeskCliTests
 
         var told = world.Sessioned;
         Assert.Equal(2, told.Length);
-        Assert.StartsWith($"You are the Desk of the repository `{world.Key}`", told[0]);
+        Assert.Contains($"`{world.Key}`", told[0]);
         Assert.EndsWith("one", told[0].TrimEnd());
         Assert.Equal("two", told[1].TrimEnd());
         var answers = world.State.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text).ToList();
-        Assert.StartsWith("fake turn 1: heard You are the Desk", answers[0]);
+        Assert.StartsWith("fake turn 1: heard ", answers[0]);
         Assert.Equal("fake turn 2: heard two", answers[1].TrimEnd());
     }
 

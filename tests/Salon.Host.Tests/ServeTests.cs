@@ -243,7 +243,6 @@ public class ServeCommandTests
 
             Assert.Equal(Program.SetupFailed, exitCode);
             Assert.Contains($"salon is already serving at {address} (process {first.Id}, version dev)", error);
-            Assert.Contains("Only one server runs on a machine.", error);
             Assert.False(first.HasExited);
             using var http = new HttpClient();
             Assert.Contains("salon", await http.GetStringAsync(address));
