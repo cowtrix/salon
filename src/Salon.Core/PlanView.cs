@@ -21,6 +21,9 @@ public enum PlanStepState
     AtGate,
 
     Dropped,
+
+    /// <summary>Salon would start it were no gate reached.</summary>
+    Held,
 }
 
 /// <summary>A step of a plan as the page shows it.</summary>
@@ -53,6 +56,9 @@ public sealed record PlanStepView
     public IReadOnlyList<StepAddress> AfterElsewhere { get; init; } = [];
 
     public PlanStepState State { get; init; }
+
+    /// <summary>The letter of the reached gate that holds the step or part, or one of its parts; null where none does.</summary>
+    public string? HeldBy { get; init; }
 
     /// <summary>The task that ticked it, where its tick names one.</summary>
     public Address? By { get; init; }
@@ -230,6 +236,8 @@ public sealed record PlanView
             ? PlanSchedule.Ready(state, document, met).Select(s => s.Letter).ToHashSet()
             : [];
         var stranded = state.Stranded.Select(s => s.Letter).ToHashSet();
+        var reached = PlanSchedule.Held(state, document, met);
+        var held = reached?.Steps.Select(s => s.Letter).Where(letter => !stranded.Contains(letter)).ToHashSet() ?? [];
 
         PlanStepView View(PlanStep step, IReadOnlyList<PlanStepView> parts) => new()
         {
@@ -248,7 +256,8 @@ public sealed record PlanView
                 .Select(t => t.TaskId)],
             After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
             AfterElsewhere = [.. step.After.Where(a => a.Thing != document.Address && a.Letter is not null).Select(a => a.Step!.Value)],
-            State = parts.Count > 0 ? StateOfSplit(step, state, parts) : StateOf(step, state, ready, stranded),
+            State = parts.Count > 0 ? StateOfSplit(step, state, parts) : StateOf(step, state, ready, held, stranded),
+            HeldBy = held.Contains(step.Letter) || parts.Any(p => p.HeldBy is not null) ? reached!.Value.Gate.Letter : null,
             By = step.By,
             Parts = parts,
         };
@@ -319,7 +328,7 @@ public sealed record PlanView
             : null;
     }
 
-    private static PlanStepState StateOf(PlanStep step, PlanState state, HashSet<string> ready, HashSet<string> stranded)
+    private static PlanStepState StateOf(PlanStep step, PlanState state, HashSet<string> ready, HashSet<string> held, HashSet<string> stranded)
     {
         if (step.Dropped)
         {
@@ -342,14 +351,17 @@ public sealed record PlanView
             return PlanStepState.Running;
         }
 
-        return ready.Contains(step.Letter) && !stranded.Contains(step.Letter) ? PlanStepState.Ready : PlanStepState.Waiting;
+        return ready.Contains(step.Letter) && !stranded.Contains(step.Letter) ? PlanStepState.Ready
+            : held.Contains(step.Letter) ? PlanStepState.Held
+            : PlanStepState.Waiting;
     }
 
-    /// <summary>A split step stands where its parts do: running while its own task or a part's runs, else ready where a part is.</summary>
+    /// <summary>A split step stands where its parts do: running while its own task or a part's runs, else ready where a part is, else held where one is.</summary>
     private static PlanStepState StateOfSplit(PlanStep step, PlanState state, IReadOnlyList<PlanStepView> parts) =>
         step.Ticked ? PlanStepState.Done
         : state.TaskOf(step.Letter) is { Merged: null } || parts.Any(p => p.State == PlanStepState.Running) ? PlanStepState.Running
         : parts.Any(p => p.State == PlanStepState.Ready) ? PlanStepState.Ready
+        : parts.Any(p => p.State == PlanStepState.Held) ? PlanStepState.Held
         : PlanStepState.Waiting;
 
     /// <summary>The text of a plan document's first <c>#</c> heading; empty where it has none. Fenced lines are skipped.</summary>

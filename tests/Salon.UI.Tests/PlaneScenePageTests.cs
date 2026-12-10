@@ -135,7 +135,7 @@ public class PlaneScenePageTests : PlaneContext
         }
         else if (within.Kind == NodeKind.Plan)
         {
-            var after = world.Links.Where(l => l.Kind == LinkKind.ComesBefore && world.Find(l.From)!.Parent == within.Id).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+            var after = world.Links.Where(l => l.Kind is LinkKind.ComesBefore or LinkKind.Holds && world.Find(l.From)!.Parent == within.Id).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
             var steps = world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
             Assert.Equal(steps.Where(s => !after.Contains(s.Id)).Select(s => s.Id), ins.Select(l => l.GetAttribute("data-of")));
             Assert.Equal(steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id), backs.Select(l => l.GetAttribute("data-of")));

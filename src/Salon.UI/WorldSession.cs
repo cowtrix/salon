@@ -420,6 +420,7 @@ public sealed class WorldSession
             LinkKind.SendsBack => "sends work back to",
             LinkKind.TalksTo => "talks to",
             LinkKind.ComesBefore => "comes before",
+            LinkKind.Holds => "holds",
             _ => "spawned",
         };
         var count = link is { Kind: LinkKind.SendsBack, Limit: { } limit } ? $", {link.Count} of {limit}" : "";
@@ -437,6 +438,7 @@ public sealed class WorldSession
         LinkKind.SendsBack => "Sends back",
         LinkKind.TalksTo => "Talks to",
         LinkKind.ComesBefore => "Comes before",
+        LinkKind.Holds => "Holds",
         _ => "Spawned",
     };
 
@@ -452,6 +454,7 @@ public sealed class WorldSession
     public static string StepStateName(PlanStepState state) => state switch
     {
         PlanStepState.AtGate => "at a gate",
+        PlanStepState.Held => "held by a gate",
         _ => state.ToString().ToLowerInvariant(),
     };
 

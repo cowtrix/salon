@@ -33,6 +33,9 @@ public enum LinkKind
     TalksTo,
     Spawned,
     ComesBefore,
+
+    /// <summary>From a reached gate to a step it holds.</summary>
+    Holds,
 }
 
 public enum LinkState
@@ -175,7 +178,7 @@ public sealed class WorldView
 
         _byParent = Nodes.ToLookup(n => n.Parent);
         _notDoneBefore = new Lazy<ILookup<string, WorldNode>>(() => Links
-            .Where(l => l.Kind is LinkKind.ComesBefore or LinkKind.HandsOverTo)
+            .Where(l => l.Kind is LinkKind.ComesBefore or LinkKind.Holds or LinkKind.HandsOverTo)
             .Select(l => (l.To, From: Find(l.From)))
             .Where(l => l.From is { State: not NodeState.Passed })
             .ToLookup(l => l.To, l => l.From!, StringComparer.Ordinal));
@@ -303,6 +306,11 @@ public sealed class WorldView
                 foreach (var before in step.After.Select(StepOf).Distinct().Where(letter => letter != step.Letter && plan.Steps.Any(s => s.Letter == letter)))
                 {
                     links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, before), stepId, LinkKind.ComesBefore, WaitOf(step.State)));
+                }
+
+                if (step is { State: PlanStepState.Held, HeldBy: { } gate })
+                {
+                    links.Add(new WorldLink(PlanStepNodeId(repository, plan.Address, gate), stepId, LinkKind.Holds, LinkState.Waiting));
                 }
 
                 elsewhere.AddRange(step.AfterElsewhere

@@ -168,6 +168,7 @@ public static class Scenes
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
+        (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
     ];
 
     private static readonly string[] Wanted =
@@ -858,6 +859,21 @@ public static class Scenes
             Step("b", "**The landing.** The resuming lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
         world.Escalate("branch:task:867d7771a2b3", Escalations.Branch, LongTexts.Escalation);
         world.Play(export);
+    }
+
+    /// <summary>A running plan at its first gate: c comes after the done a and d after nothing, and the gate holds both.</summary>
+    private static void HeldByGate(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**First landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] },
+            Step("c", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Held) with { After = ["a"], HeldBy = "b" },
+            Step("d", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Held) with { HeldBy = "b" },
+            Step("e", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Waiting) with { After = ["c"] },
+            Step("f", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["d", "e"] });
+        // A task of no plan, under way, so that the scene moves.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
     }
 
     /// <summary>A task begun that many minutes before the scene, and approved twenty minutes later.</summary>
