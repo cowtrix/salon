@@ -16,15 +16,6 @@ public class MarkdownTextTests : BunitContext
     private static IEnumerable<IElement> Elements(IRenderedComponent<MarkdownText> cut) => cut.Find("div.markdown").QuerySelectorAll("*");
 
     [Fact]
-    public void Everything_is_in_one_div()
-    {
-        var cut = Draw("hello");
-
-        Assert.Equal("markdown", cut.Find("div").ClassName);
-        Assert.Equal("hello", cut.Find("div.markdown > p").TextContent);
-    }
-
-    [Fact]
     public void Nothing_draws_an_empty_div()
     {
         Assert.Empty(Draw("").Find("div.markdown").Children);

@@ -106,22 +106,30 @@ public class PlaneRegionCircleTests
 
 public class PlaneRegionDrawingTests : PlaneContext
 {
+    private static (double X, double Y, double R) Circle(AngleSharp.Dom.IElement region)
+    {
+        double Of(string name) => double.Parse(region.QuerySelector("circle.region-box")!.GetAttribute(name)!, System.Globalization.CultureInfo.InvariantCulture);
+        return (Of("cx"), Of("cy"), Of("r"));
+    }
+
     [Fact]
-    public void A_region_is_drawn_as_a_circle_about_the_centre_of_its_box()
+    public void Each_repositorys_marks_stand_inside_its_own_circle_and_no_circle_overlaps_another()
     {
         Open("three-repositories");
         var cut = RenderPlane();
 
-        var circles = cut.FindAll("circle.region-box");
+        var circles = cut.Instance.Layout.Regions.ToDictionary(r => r.Repository, r => Circle(cut.Find($"[id='region:{r.Repository}']")));
+        static double Apart(double x, double y, double toX, double toY) => Math.Sqrt(Math.Pow(x - toX, 2) + Math.Pow(y - toY, 2));
 
-        Assert.Equal(cut.Instance.Layout.Regions.Count, circles.Count);
-        foreach (var region in cut.Instance.Layout.Regions)
+        Assert.Equal(3, circles.Count);
+        Assert.All(Marks(cut).Keys, id =>
         {
-            var circle = cut.Find($"[id='region:{region.Repository}'] circle.region-box");
-            Assert.Equal(PlaneIcons.N(region.Box.CentreX), circle.GetAttribute("cx"));
-            Assert.Equal(PlaneIcons.N(region.Box.CentreY), circle.GetAttribute("cy"));
-            Assert.Equal(PlaneIcons.N(region.Box.Width / 2), circle.GetAttribute("r"));
-        }
+            var mark = cut.Instance.Layout.Find(id)!;
+            var circle = circles[World.World.Find(id)!.Repository!];
+            Assert.True(Apart(mark.X, mark.Y, circle.X, circle.Y) + mark.R <= circle.R, $"{id} is outside its repository's circle");
+        });
+        Assert.All(circles, a => Assert.All(circles.Where(b => b.Key != a.Key), b =>
+            Assert.True(Apart(a.Value.X, a.Value.Y, b.Value.X, b.Value.Y) >= a.Value.R + b.Value.R, $"{a.Key} and {b.Key} overlap")));
     }
 
     [Fact]
@@ -134,7 +142,12 @@ public class PlaneRegionDrawingTests : PlaneContext
         {
             var name = cut.Find($"[id='region:{region.Repository}'] .region-name");
             Assert.Contains(region.Repository, name.TextContent);
-            Assert.Contains(" " + PlaneIcons.N(region.Box.CentreY) + " A", cut.Find($"[id='region:{region.Repository}'] path.region-arc").GetAttribute("d"));
+            // From the circle's left to its right, turning clockwise, so over the top.
+            var circle = Circle(cut.Find($"[id='region:{region.Repository}']"));
+            var arc = System.Text.RegularExpressions.Regex.Matches(cut.Find($"[id='region:{region.Repository}'] path.region-arc").GetAttribute("d")!, @"-?\d+(\.\d+)?")
+                .Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            Assert.True(arc[0] < circle.X - circle.R && arc[7] > circle.X + circle.R, "the name's arc does not span the circle");
+            Assert.Equal((circle.Y, circle.Y, 1d), (arc[1], arc[8], arc[6]));
             Assert.NotNull(name.QuerySelector("textPath"));
         }
     }

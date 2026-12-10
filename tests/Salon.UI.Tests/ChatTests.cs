@@ -208,14 +208,14 @@ public class ChatTests : PlaneContext
         Assert.Equal("w5", Shown()[0]);
     }
 
+    // chat.js takes the newest, first in the list, to be at scroll position zero.
     [Fact]
-    public void The_stylesheet_lays_the_list_from_its_start_and_gives_the_docked_list_its_own_scroll()
+    public void The_stylesheet_does_not_turn_the_list_around()
     {
-        var css = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "salon.css"));
-        var part = css[css.IndexOf("/* The conversation: newest at the top", StringComparison.Ordinal)..];
+        var rules = Regex.Matches(Sources.Wwwroot("salon.css"), @"\.said(-scroll)?(?![\w-])[^{}]*\{(?<body>[^}]*)\}");
 
-        Assert.Matches(new Regex(@"\.conversation \.said-scroll \{[^}]*flex-direction: column;"), part);
-        Assert.Matches(new Regex(@"\.conversation\.docked \.said-scroll \{[^}]*overflow-y: auto"), part);
+        Assert.NotEmpty(rules);
+        Assert.All(rules, rule => Assert.DoesNotContain("-reverse", rule.Groups["body"].Value));
     }
 
     // B3

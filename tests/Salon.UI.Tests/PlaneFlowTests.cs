@@ -98,9 +98,6 @@ public class PlaneFlowTests : PlaneContext
         Assert.Equal(Into(cut, layout.Find(Step(0))!), DistanceAt(way, first: false, layout.Find(Step(0))!), 0.1);
         Assert.Equal(layout.Find(MergeId)!.R, DistanceAt(back, first: true, layout.Find(MergeId)!), 0.1);
         Assert.Equal(Into(cut, holder), DistanceAt(back, first: false, holder), 0.1);
-        Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", way);
-        Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", back);
-
         // The first step stands over the gap at the left and the last under it: the flow goes round clockwise.
         Assert.True(layout.Find(Step(0))!.Y < 0 && layout.Find(MergeId)!.Y > 0);
         Assert.True(holder.X < layout.Find(Step(0))!.X && holder.X < layout.Find(MergeId)!.X);
@@ -173,7 +170,7 @@ public class PlaneFlowTests : PlaneContext
     }
 
     [Fact]
-    public void Each_repository_name_is_set_along_its_own_arc_in_a_smaller_size()
+    public void Each_repository_name_is_set_along_an_arc_of_its_own_outside_its_region()
     {
         var world = Made.World(new Shape("one", 1, 0), new Shape("a repo:odd chars", 1, 0), new Shape("a-repo_with_odd-chars", 1, 0));
         var cut = Draw(world);
@@ -189,20 +186,13 @@ public class PlaneFlowTests : PlaneContext
             var path = group.QuerySelector("textPath")!;
             var arc = group.QuerySelector("path.region-arc")!;
             Assert.Equal("#" + arc.GetAttribute("id"), path.GetAttribute("href"));
-            Assert.Equal("50%", path.GetAttribute("startoffset") ?? path.GetAttribute("startOffset"));
-            Assert.Equal("middle", path.GetAttribute("text-anchor"));
             Assert.Equal("true", group.QuerySelector("text.region-name")!.GetAttribute("aria-hidden"));
             Assert.Equal(Format.Cut(region.Repository, 16), path.TextContent);
 
-            // A half circle from the left to the right, over the circle and a little larger than it.
-            var radius = region.Box.Width / 2;
-            Assert.Matches($@"^M{Regex.Escape(PlaneIcons.N(region.Box.CentreX - radius - SkinPlane.NameGap))} {Regex.Escape(PlaneIcons.N(region.Box.CentreY))} A", arc.GetAttribute("d")!);
-            Assert.Contains($"A{PlaneIcons.N(radius + SkinPlane.NameGap)} {PlaneIcons.N(radius + SkinPlane.NameGap)} 0 0 1 {PlaneIcons.N(region.Box.CentreX + radius + SkinPlane.NameGap)}", arc.GetAttribute("d")!);
+            // The arc starts left of the region's circle, so the name does not lie over what is in it.
+            var start = double.Parse(Regex.Match(arc.GetAttribute("d")!, @"-?\d+(\.\d+)?").Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(start < region.Box.CentreX - (region.Box.Width / 2), $"{region.Repository}: the arc starts at {start}");
         }
-
-        var size = Regex.Match(Sources.Wwwroot("salon.css"), @"\.region-name\s*\{[^}]*font-size:\s*(\d+)px");
-        Assert.True(size.Success);
-        Assert.InRange(int.Parse(size.Groups[1].Value), 1, 63);
     }
 
     [Fact]

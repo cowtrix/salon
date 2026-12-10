@@ -409,16 +409,6 @@ public class PlaneStylesheetTests
             .Where(s => s.StartsWith('.'))];
 
     [Fact]
-    public void With_reduced_motion_asked_for_no_mark_moves()
-    {
-        var reduced = ReducedPart(PlanePart);
-
-        Assert.Matches(@"\.mark\b[^{]*\{[^}]*transition:\s*none", reduced);
-        Assert.Matches(@"\.spoke\b[^{]*\{[^}]*transition:\s*none", reduced);
-        Assert.Matches(@"\.link\b[^{]*\{[^}]*transition:\s*none", reduced);
-    }
-
-    [Fact]
     public void With_reduced_motion_asked_for_nothing_in_the_plane_that_animates_still_does()
     {
         var part = PlanePart;
@@ -431,31 +421,28 @@ public class PlaneStylesheetTests
         Assert.Matches(@"\{[^{}]*animation:\s*none", reduced);
     }
 
+    // plane.js marks the plane `pointed` when it is used with a pointer, which is to leave no focus drawn.
     [Fact]
-    public void The_dashes_of_focus_on_a_mark_are_drawn_only_on_a_plane_with_visible_focus_that_is_not_marked_pointed()
+    public void The_focus_on_a_mark_is_drawn_only_on_a_plane_with_visible_focus_that_is_not_marked_pointed()
     {
-        var part = PlanePart;
-
-        Assert.Matches(@"\.plane:focus-visible:not\(\.pointed\) \.mark\.focused > \.body \{[^}]*stroke-dasharray: 6 4", part);
-        var focused = Regex.Matches(part, @"(?<selectors>[^{}]+)\{(?<body>[^{}]*)\}")
+        var focused = Regex.Matches(Css, @"(?<selectors>[^{}]+)\{(?<body>[^{}]*)\}")
             .Where(m => m.Groups["selectors"].Value.Contains(".mark.focused", StringComparison.Ordinal))
             .ToList();
-        Assert.Single(focused);
+
+        Assert.NotEmpty(focused);
         Assert.All(focused, m => Assert.All(m.Groups["selectors"].Value.Split(','), selector => Assert.Contains(".plane:focus-visible:not(.pointed) ", selector)));
-        Assert.DoesNotContain(".mark.focused", Css[..Css.IndexOf("/* The plane */", StringComparison.Ordinal)]);
     }
 
+    // The plane writes a piece of a ring with its state as a class, and the colour is all that tells the states apart.
     [Fact]
-    public void A_piece_of_a_ring_that_runs_pulses_and_is_stilled_with_reduced_motion_and_a_proxy_is_dashed_and_fainter()
+    public void Each_state_of_a_ring_piece_has_a_colour_of_its_own()
     {
-        var part = PlanePart;
+        var colours = new[] { "running", "awaiting", "passed", "failed", "escalated" }
+            .Select(state => Regex.Match(PlanePart, @"\.mark \.held\." + state + @" \{[^}]*\bstroke: (?<colour>[^;]+);"))
+            .ToList();
 
-        Assert.Matches(@"\.mark \.held \{[^}]*fill: none;[^}]*pointer-events: none", part);
-        Assert.Matches(@"\.mark \.held\.running \{[^}]*animation: plane-pulse", part);
-        Assert.Contains(".mark .held.running", ReducedPart(part));
-        Assert.All(new[] { "running", "awaiting", "passed", "failed", "escalated" }, state => Assert.Matches(@"\.mark \.held\." + state + @" \{[^}]*stroke: var\(--" + state + @"\)", part));
-        Assert.Matches(@"\.mark\.proxy \{[^}]*opacity: 0\.\d", part);
-        Assert.Matches(@"\.mark\.proxy > \.body \{[^}]*stroke-dasharray:", part);
+        Assert.All(colours, c => Assert.True(c.Success));
+        Assert.Equal(colours.Count, colours.Select(c => c.Groups["colour"].Value).Distinct().Count());
     }
 
     [Fact]

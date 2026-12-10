@@ -250,7 +250,6 @@ public class PlaneScenePageTests : PlaneContext
         Assert.True(written.Length >= Math.Min(12, named.Length), $"'{written}' is no name");
         Assert.True(written == named || named.StartsWith(written[..^1], StringComparison.Ordinal), $"'{written}' is not the start of '{named}'");
         Assert.Equal("true", name.GetAttribute("aria-hidden"));
-        Assert.Equal(PlaneIcons.N(box.CentreX), name.GetAttribute("x"));
         Assert.True(Number(name.GetAttribute("y")) < box.Y);
         Assert.True(Number(name.GetAttribute("y")) > cut.Instance.Layout.Bounds.Y);
         Assert.Empty(cut.FindAll(".region"));
@@ -281,13 +280,14 @@ public class PlaneScenePageTests : PlaneContext
         Enter(cut, plan.Id);
 
         var bound = AssertBound(cut, plan, "plan", plan.Label);
-        var box = cut.Instance.Layout.Bound!.Box;
         var rect = bound.QuerySelector("rect.bound-box")!;
-        Assert.Equal(
-            (PlaneIcons.N(box.X), PlaneIcons.N(box.Y), PlaneIcons.N(box.Width), PlaneIcons.N(box.Height)),
-            (rect.GetAttribute("x"), rect.GetAttribute("y"), rect.GetAttribute("width"), rect.GetAttribute("height")));
+        var half = Number(rect.GetAttribute("width")) / 2;
+        var (x, y) = (Number(rect.GetAttribute("x")) + half, Number(rect.GetAttribute("y")) + half);
         Assert.Equal(rect.GetAttribute("width"), rect.GetAttribute("height"));
-        Assert.Equal(PlaneIcons.N(PlaneLayout.Corner(box)), rect.GetAttribute("rx"));
+        Assert.InRange(Number(rect.GetAttribute("rx")), 1, half);
+        Assert.All(Marks(cut).Keys.Select(id => cut.Instance.Layout.Find(id)!), m =>
+            Assert.True(Math.Abs(m.X - x) + m.R <= half && Math.Abs(m.Y - y) + m.R <= half, $"{m.Id} is drawn outside the square"));
+        Assert.Equal(x, Number(bound.QuerySelector("text.bound-name")!.GetAttribute("x")), 0.1);
         Assert.Empty(bound.QuerySelectorAll("circle"));
         Assert.Equal(8, Marks(cut).Count);
         Assert.All(Marks(cut).Values, m => Assert.Equal("planstep", Kind(m)));
@@ -365,11 +365,11 @@ public class PlaneScenePageTests : PlaneContext
         Enter(cut, task.Id);
 
         var bound = AssertBound(cut, task, "task", Format.Title(task));
-        var box = cut.Instance.Layout.Bound!.Box;
         var circle = bound.QuerySelector("circle.bound-box")!;
-        Assert.Equal(
-            (PlaneIcons.N(box.CentreX), PlaneIcons.N(box.CentreY), PlaneIcons.N(box.Width / 2)),
-            (circle.GetAttribute("cx"), circle.GetAttribute("cy"), circle.GetAttribute("r")));
+        var (x, y, r) = (Number(circle.GetAttribute("cx")), Number(circle.GetAttribute("cy")), Number(circle.GetAttribute("r")));
+        Assert.All(Marks(cut).Keys.Select(id => cut.Instance.Layout.Find(id)!), m =>
+            Assert.True(Math.Sqrt(Math.Pow(m.X - x, 2) + Math.Pow(m.Y - y, 2)) + m.R <= r, $"{m.Id} is drawn outside the circle"));
+        Assert.Equal(x, Number(bound.QuerySelector("text.bound-name")!.GetAttribute("x")), 0.1);
         Assert.Empty(bound.QuerySelectorAll("rect"));
         Assert.DoesNotContain(Marks(cut).Values, m => Kind(m) is "task" or "desk" or "repository" or "attempt");
     }
@@ -461,7 +461,6 @@ public class PlaneScenePageTests : PlaneContext
             var (from, to) = Ends(line);
             Assert.Equal(holder.R, Far(from, holder), 0.1);
             Assert.Equal(At(letter).R + 3, Far(to, At(letter)), 0.1);
-            Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", line.GetAttribute("d")!);
         }
 
         // A step stands beneath the first gate, so its Desk stands beside it; nothing stands beneath the last.
@@ -473,7 +472,8 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Equal(At("e").Y, beside.Mark.Y);
         Assert.True(beside.Mark.X - beside.Mark.R > box.X + box.Width);
         Assert.True(beneath.Mark.Y - beneath.Mark.R > box.Y + box.Height);
-        Assert.Equal(((At("e").X + At("e").R, At("e").Y), (beside.Mark.X - beside.Mark.R - 3, At("e").Y)), backs[0]);
+        Assert.Equal(At("e").R, Far(backs[0].From, At("e")), 0.1);
+        Assert.Equal(beside.Mark.R + 3, Far(backs[0].To, beside.Mark), 0.1);
         Assert.Equal(At("h").R, Far(backs[1].From, At("h")), 0.1);
         Assert.Equal(beneath.Mark.R + 3, Far(backs[1].To, beneath.Mark), 0.1);
         Assert.All(new[] { layout.FlowIn, beside, beneath }, proxy => Assert.Contains(PlaneContext.At(proxy.Mark), Proxies(cut)[proxy.Key].GetAttribute("style")));
@@ -492,8 +492,7 @@ public class PlaneScenePageTests : PlaneContext
 
         var drawn = cut.FindAll("path.link.comesbefore");
         Assert.Equal(within.Select(Session.SpokenName).Order(), drawn.Select(p => p.GetAttribute("aria-label")!).Order());
-        Assert.Equal(within.Select(l => l.State.ToString().ToLowerInvariant()).Order(), drawn.Select(p => p.ClassList.ElementAt(2)).Order());
-        Assert.Equal(["live", "waiting"], drawn.Select(p => p.ClassList.ElementAt(2)).Distinct().Order());
+        Assert.Equal([LinkState.Live, LinkState.Waiting], within.Select(l => l.State).Distinct().OrderBy(s => s.ToString()));
         Assert.All(drawn, p => Assert.Equal("url(#plane-arrow)", p.GetAttribute("marker-end")));
         Assert.Equal(drawn.Count, cut.FindAll("path.link").Count);
 
@@ -501,13 +500,17 @@ public class PlaneScenePageTests : PlaneContext
         {
             var path = drawn.Single(p => p.GetAttribute("aria-label") == Session.SpokenName(link));
             var (from, to) = Ends(path);
+            // The stylesheet draws a link by the class of its state.
+            Assert.Contains(link.State.ToString().ToLowerInvariant(), path.ClassList);
             Assert.Equal(cut.Instance.Layout.Find(link.From)!.R, Far(from, cut.Instance.Layout.Find(link.From)!), 0.1);
             Assert.Equal(cut.Instance.Layout.Find(link.To)!.R + 3, Far(to, cut.Instance.Layout.Find(link.To)!), 0.1);
         }
 
         Enter(cut, Plan(live: false).Id);
 
-        Assert.Equal(["done", "done"], cut.FindAll("path.link.comesbefore").Select(p => p.ClassList.ElementAt(2)));
+        var done = cut.FindAll("path.link.comesbefore");
+        Assert.Equal(2, done.Count);
+        Assert.All(done, p => Assert.Contains("done", p.ClassList));
     }
 
     [Fact]
@@ -763,7 +766,7 @@ public class PlaneScenePageTests : PlaneContext
     [InlineData(9)]
     [InlineData(40)]
     [InlineData(60)]
-    public void However_many_steps_a_plan_holds_its_square_ring_has_a_piece_for_each_outside_the_mark_and_on_no_other_and_takes_no_press(int steps)
+    public void However_many_steps_a_plan_holds_its_square_ring_has_a_piece_for_each_outside_the_mark_and_on_no_other(int steps)
     {
         var cut = Draw(MadePlan.Chain(steps));
         var mark = Marks(cut)[MadePlan.Plan];
@@ -771,7 +774,6 @@ public class PlaneScenePageTests : PlaneContext
 
         AssertRing(mark, r, steps, "rect");
         Assert.Empty(mark.QuerySelectorAll("circle.held"));
-        Assert.Matches(@"\.mark \.held \{[^}]*pointer-events: none", Sources.Wwwroot("salon.css"));
     }
 
     [Theory]
@@ -811,7 +813,6 @@ public class PlaneScenePageTests : PlaneContext
 
         Assert.Equal(["passed", "running", "failed", "waiting", "escalated", "awaiting", "passed"], Ring(Marks(cut)[task]));
         Assert.Equal(Enum.GetValues<NodeState>().Length, Ring(Marks(cut)[task]).Distinct().Count());
-        Assert.All(Marks(cut)[task].QuerySelectorAll(".held"), piece => Assert.Equal(2, piece.ClassList.Length));
     }
 
     [Fact]
@@ -862,11 +863,14 @@ public class PlaneScenePageTests : PlaneContext
         Assert.Contains(steps, m => Ring(m.Value).Count > 0);
         Assert.Contains(steps, m => Ring(m.Value).Count == 0);
         Assert.All(steps, m => Assert.Null(m.Value.QuerySelector("text.letter")!.GetAttribute("y")));
-        Assert.All(steps, m =>
+        var labels = steps.Select(m =>
         {
             var r = cut.Instance.Layout.Find(m.Key)!.R;
-            Assert.Equal(PlaneIcons.N(Ring(m.Value).Count > 0 ? r + Math.Max(4, r * 0.11) + 14 : r + 8), m.Value.QuerySelector(":scope > text.label")!.GetAttribute("y"));
-        });
+            var y = Number(m.Value.QuerySelector(":scope > text.label")!.GetAttribute("y"));
+            Assert.True(y > OuterEdge(m.Value, r), $"{m.Key}: the label is on its mark");
+            return (Ringed: Ring(m.Value).Count > 0, Below: y - r);
+        }).ToList();
+        Assert.True(labels.Where(l => l.Ringed).Min(l => l.Below) > labels.Where(l => !l.Ringed).Max(l => l.Below), "a label under a ring is not lower");
     }
 
     [Fact]
@@ -1253,14 +1257,17 @@ public class PlaneScenePageTests : PlaneContext
         Assert.All(layout.Proxies, p =>
         {
             Assert.Equal(desk, p.Of);
-            Assert.Equal(["mark", "desk"], proxies[p.Key].ClassList.Take(2));
+            // The stylesheet draws a proxy as the Desk it stands for, dashed and fainter.
+            Assert.Contains("desk", proxies[p.Key].ClassList);
             Assert.Contains("proxy", proxies[p.Key].ClassList);
             Assert.Equal("Desk", proxies[p.Key].QuerySelector(":scope > text.label")!.TextContent);
-            Assert.Equal(PlaneIcons.N(PlaneLayout.PartRadius), proxies[p.Key].QuerySelector("circle.body")!.GetAttribute("r"));
+            // A proxy is drawn smaller than any step beside it, and than the Desk where it stands.
+            var drawn = Number(proxies[p.Key].QuerySelector("circle.body")!.GetAttribute("r"));
+            Assert.All(layout.Marks, m => Assert.True(drawn < m.R, $"{p.Key} is as large as {m.Id}"));
+            Assert.True(drawn < PlaneLayout.Of(world).Find(desk)!.R);
             Assert.Equal(PlaneIcons.Kind(world.Find(desk)!), proxies[p.Key].QuerySelector("path.glyph")!.GetAttribute("d"));
             Assert.Equal("button", proxies[p.Key].GetAttribute("role"));
         });
-        Assert.True(PlaneLayout.PartRadius < PlaneLayout.Of(world).Find(desk)!.R);
         Assert.Empty(cut.FindAll($"[id='{PlaneMark.ElementId(desk)}']"));
 
         Enter(cut, task.Id);

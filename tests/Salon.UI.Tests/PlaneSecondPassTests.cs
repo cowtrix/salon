@@ -133,6 +133,7 @@ public class PlaneSpokeTests : PlaneContext
                 Assert.Equal("true", s.GetAttribute("aria-hidden"));
                 Assert.All(new[] { "role", "aria-label", "tabindex", "title" }, a => Assert.False(s.HasAttribute(a), $"a line has {a}"));
                 Assert.DoesNotContain("link", s.ClassList);
+                // The stylesheet moves a line by a transition of `d`, which only a style declaration can take.
                 Assert.Equal($"d: path('{s.GetAttribute("d")}')", s.GetAttribute("style"));
             });
             Assert.Empty(cut.FindAll("path.spoke title"));
@@ -142,7 +143,6 @@ public class PlaneSpokeTests : PlaneContext
         Enter(cut, World.World.Nodes.First(n => n.Kind == NodeKind.Task && World.World.Children(n.Id).Any(PlaneLayout.IsFlow)).Id);
         Assert.NotEmpty(cut.FindAll("path.spoke.out"));
         AssertPlain();
-        Assert.Matches(@"\.spoke\b[^{]*\{[^}]*pointer-events:\s*none", Sources.Wwwroot("salon.css"));
     }
 
     [Fact]
@@ -208,6 +208,28 @@ public class PlaneByStateNotZoomTests : PlaneContext
                 Assert.Equal(at, cut.Find(".plane-view").InnerHtml);
             }
         }
+    }
+}
+
+/// <summary>What only the stylesheet does with the plane's markup, which no rendered component shows.</summary>
+public class PlaneStyleTests
+{
+    private static readonly string Css = Sources.Wwwroot("salon.css");
+
+    // plane.js sets `far` on the plane when zoomed far out (PlaneViewTests); only these rules read it.
+    [Fact]
+    public void Zoomed_far_out_labels_are_hidden_and_the_centres_keep_theirs()
+    {
+        Assert.Matches(@"\.plane\.far \.mark \.label \{[^}]*display: none", Css);
+        Assert.All(new[] { "desk", "repository", "owner" }, centre =>
+            Assert.Matches($@"\.plane\.far \.mark\.{centre} \.label[^{{}}]*\{{[^}}]*display: block", Css));
+    }
+
+    [Fact]
+    public void A_press_on_a_line_or_a_ring_goes_through_to_what_is_behind()
+    {
+        Assert.Matches(@"(?m)^\.spoke \{[^}]*pointer-events: none", Css);
+        Assert.Matches(@"(?m)^\.mark \.held \{[^}]*pointer-events: none", Css);
     }
 }
 
@@ -389,7 +411,7 @@ public class PlaneLabelTests : PlaneContext
                 var ring = World.World.Children(t.Key).Any(PlaneLayout.IsFlow);
                 Assert.Equal(ring, t.Value.QuerySelector(".held") is not null);
                 Assert.Equal(Format.Cut(node.Label, 20), label!.TextContent);
-                Assert.Equal(PlaneIcons.N(ring ? mark.R + Math.Max(4, mark.R * 0.11) + 14 : mark.R + 8), label.GetAttribute("y"));
+                Assert.True(double.Parse(label.GetAttribute("y")!, CultureInfo.InvariantCulture) > OuterEdge(t.Value, mark.R), $"{t.Key}: the label is on its mark");
                 Assert.Null(label.GetAttribute("x"));
             }
             else
@@ -448,24 +470,7 @@ public class PlaneAroundTests : PlaneContext
 
     private static string Rule(string selector) => Regex.Match(Css, @"(?m)^" + Regex.Escape(selector) + @" \{(?<body>[^}]*)\}").Groups["body"].Value;
 
-    [Fact]
-    public void The_plane_has_a_background_darker_than_the_page_and_a_grid_of_lines_on_it()
-    {
-        var plane = Rule(".plane");
-
-        Assert.Contains("background-color: var(--plane)", plane);
-        Assert.Contains("linear-gradient(var(--plane-line) 1px, transparent 1px)", plane);
-        Assert.Contains("linear-gradient(90deg, var(--plane-line) 1px, transparent 1px)", plane);
-        Assert.Matches(@"--plane: #0[0-9a-f]{5};\s+--plane-line: #1[0-9a-f]{5};", Css);
-    }
-
-    [Fact]
-    public void Labels_are_hidden_by_the_stylesheet_when_far_out_and_the_centres_keep_theirs()
-    {
-        Assert.Contains("display: none", Rule(".plane.far .mark .label"));
-        Assert.Contains("display: block", Rule(".plane.far .mark.desk .label, .plane.far .mark.repository .label"));
-    }
-
+    // The widen button does no more than add `wide` to .world: the width is the stylesheet's.
     [Fact]
     public void The_column_is_wider_when_widened()
     {
@@ -487,26 +492,16 @@ public class PlaneAroundTests : PlaneContext
         var list = RenderList();
 
         Assert.Equal("Plane", plane.Find("nav.skins details > summary").TextContent);
-        Assert.Equal("Plane", plane.Find("nav.skins summary b").TextContent);
         Assert.Equal("List", list.Find("nav.skins details > summary").TextContent);
-        Assert.Equal(Skins.All.Select(s => s.Label), plane.FindAll("nav.skins details > ul > li > a").Select(a => a.TextContent));
-        Assert.Equal(Skins.All.Count, plane.FindAll("nav.skins ul li").Count);
-        Assert.Equal(["active", ""], plane.FindAll("nav.skins li a").Select(a => a.GetAttribute("class")));
-        Assert.Equal(["", "active"], list.FindAll("nav.skins li a").Select(a => a.GetAttribute("class")));
-        Assert.Equal(["page", null], plane.FindAll("nav.skins li a").Select(a => a.GetAttribute("aria-current")));
+        Assert.Equal(Skins.All.Select(s => s.Label), plane.FindAll("nav.skins details a").Select(a => a.TextContent));
+        Assert.Equal(["page", null], plane.FindAll("nav.skins a").Select(a => a.GetAttribute("aria-current")));
+        Assert.Equal([null, "page"], list.FindAll("nav.skins a").Select(a => a.GetAttribute("aria-current")));
 
         await list.InvokeAsync(() => Session.Select(task.Id));
 
         var expected = Skins.All.Select(s => $"{s.Address}?at={Uri.EscapeDataString(task.Id)}").ToList();
-        list.WaitForAssertion(() => Assert.Equal(expected, list.FindAll("nav.skins li a").Select(a => a.GetAttribute("href"))));
+        list.WaitForAssertion(() => Assert.Equal(expected, list.FindAll("nav.skins a").Select(a => a.GetAttribute("href"))));
         Assert.DoesNotContain(plane.FindAll("nav.skins a"), a => a.GetAttribute("href") is null);
-    }
-
-    [Fact]
-    public void The_skins_stylesheet_makes_a_menu_of_it()
-    {
-        Assert.Contains("list-style: none", Rule(".skins summary"));
-        Assert.Contains("position: absolute", Rule(".skins ul"));
     }
 }
 

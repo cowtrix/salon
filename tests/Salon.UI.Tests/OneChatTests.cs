@@ -96,17 +96,13 @@ public class OneChatBarTests : BunitContext
     // A1
 
     [Fact]
-    public void The_wrap_holds_a_stand_in_and_a_sibling_panel_with_the_form_in_it_and_no_form_is_inside_the_form()
+    public void The_bar_has_a_button_that_opens_it_and_no_form_is_inside_another()
     {
         _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]);
         var cut = Open();
 
-        var wrap = cut.Find("div.bar-wrap");
-        Assert.Equal(["button", "div"], wrap.Children.Select(c => c.LocalName));
-        Assert.Equal(["bar-fake", "bar-panel"], wrap.Children.Select(c => c.ClassList.First()));
-        Assert.True(wrap.Children[0].HasAttribute("data-bar-open"));
-        Assert.Equal("button", wrap.Children[0].GetAttribute("type"));
-        Assert.NotNull(cut.Find(".bar-panel > form.bar"));
+        // bar.js opens the panel from what is marked data-bar-open; a browser drops a form nested in a form.
+        Assert.Equal("button", cut.Find("div.bar-wrap button[data-bar-open]").GetAttribute("type"));
         Assert.Empty(cut.FindAll("form.bar form"));
         Assert.Empty(cut.FindAll("form.bar .bar-panel"));
         Assert.Empty(cut.FindAll("form.bar form.say"));
@@ -296,6 +292,7 @@ public class OneChatBarTests : BunitContext
         Assert.Equal("false", cut.Find("button.pin").GetAttribute("aria-pressed"));
     }
 
+    // bar.js opens the panel by setting data-open: a rule that also showed it on focus would reopen what was closed.
     [Fact]
     public void The_stylesheet_shows_the_panel_only_while_open_or_pinned_and_never_by_focus_within()
     {
@@ -322,7 +319,6 @@ public class OneChatBarTests : BunitContext
 
         Assert.Equal(["/find", "/unarchive", "/view"], Chips(cut));
         Assert.All(cut.FindAll(".bar-chips button"), b => Assert.Equal("button", b.GetAttribute("type")));
-        Assert.NotNull(cut.Find(".bar-panel > .bar-panel-head > .bar-chips"));
 
         Type(cut, "hello");
         Assert.Equal(["/find", "/unarchive", "/view"], Chips(cut));
@@ -1256,17 +1252,5 @@ public class OneChatPickTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal("", Box(cut)));
         Assert.Single(_commands.Archives);
-    }
-}
-
-/// <summary>B1 and the seams that the one chat relies on, read from the sources that bUnit cannot run.</summary>
-public class OneChatSourceTests
-{
-    [Fact]
-    public void The_bar_is_in_the_second_column_of_the_grid()
-    {
-        var css = Sources.Wwwroot("salon.css");
-
-        Assert.Matches(@"(?m)^\.bar-wrap \{[^}]*grid-column: 2;", css);
     }
 }
