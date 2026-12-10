@@ -9,15 +9,15 @@ public static class StepLibrary
 {
     public static IReadOnlyList<LibraryStep> Steps { get; } =
     [
-        new("implement", StepKind.Author, "Implement the task.",
+        new("implement", StepKind.Author, "Implement the task. Test only what a user could meet broken; write no test that only repeats the code.",
             "An author that changes code."),
-        new("implement-contained", StepKind.Author, "Implement the task. This workflow is for changes with no effect beyond the task itself. End with a short account of what you changed and why nothing else is affected.",
+        new("implement-contained", StepKind.Author, "Implement the task. This workflow is for changes with no effect beyond the task itself. End with a short account of what you changed and why nothing else is affected. Test only what a user could meet broken; write no test that only repeats the code.",
             "An author for a change with no effect beyond the task itself; it ends with an account that `confirm` reads."),
         new("write", StepKind.Author, "Write or change the documentation the task asks for. Read the code and the other documents first, and say nothing they do not bear out. Change no code.",
             "An author that changes documentation and no code."),
         new("check", StepKind.Check, "",
             "Salon runs the repository's checks itself. No agent."),
-        new("review", StepKind.Verify, "Review the change against the task. Succeed only if it is correct and complete.",
+        new("review", StepKind.Verify, "Review the change against the task. Succeed only if it is correct and complete. A new test that would pass whatever the change did, or that only repeats the code, is a finding, as the project's own rule on tests, where it has one, says.",
             "A reviewer of a change to code."),
         new("review-docs", StepKind.Verify, "Review the change against the task, and against the code and the other documents. Succeed only if it is correct, complete and agrees with them.",
             "A reviewer of a change to documentation."),

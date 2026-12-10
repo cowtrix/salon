@@ -453,7 +453,7 @@ public class PlanSchedulerTests
         {
             var asked = System.Diagnostics.Stopwatch.StartNew();
             Assert.Equal(["TST-PL-1"], Next(scheduler));
-            Assert.True(asked.Elapsed < TimeSpan.FromSeconds(5), "The plan's lock was waited for.");
+            Assert.True(asked.Elapsed < PlanLog.LockWait - TimeSpan.FromSeconds(5), "The plan's lock was waited for.");
         }
 
         Assert.Equal(["TST-PL-1"], Next(Scheduler(repo)));

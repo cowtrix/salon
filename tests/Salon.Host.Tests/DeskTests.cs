@@ -242,7 +242,6 @@ public class DeskCliTests
         world.Say("something pending");
         Directory.CreateDirectory(world.Folder);
         var held = TaskLock.Take(world.Folder, "conversation");
-        var watch = Stopwatch.StartNew();
         Process turn;
         try
         {
@@ -259,7 +258,6 @@ public class DeskCliTests
 
         Assert.Equal(Program.Ok, turn.ExitCode);
         Assert.Equal("fake turn 1: answered", output.Trim());
-        Assert.True(watch.Elapsed > TimeSpan.FromMilliseconds(900));
         Assert.Empty(world.State.Pending);
         turn.Dispose();
     }

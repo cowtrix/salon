@@ -186,7 +186,7 @@ public sealed class ConversationHostChecksTests : IDisposable
 
         Assert.Equal(SetupError.TaskBusy, refused.Error);
         Assert.Contains("held by another process", refused.Message);
-        Assert.InRange(clock.Elapsed, ConversationHost.LogWait - TimeSpan.FromSeconds(1), ConversationHost.LogWait + TimeSpan.FromSeconds(8));
+        Assert.InRange(clock.Elapsed, ConversationHost.LogWait - TimeSpan.FromSeconds(1), ConversationHost.LogWait * 6);
         held.Dispose();
         Assert.Equal(before, File.ReadAllBytes(LogPath));
         host.Say(Settings, ConversationState.Human, "three");

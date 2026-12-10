@@ -11,21 +11,32 @@ namespace Salon.Engine.Tests.Scripts;
 /// The built <c>salon.dll</c> serving a made-up world, <c>serve --mock</c>, with a data folder of its own. It is ended,
 /// with everything it started, when the tests that share it are done.
 /// </summary>
-public sealed class MockPageServer : IAsyncLifetime
+public class MockPageServer : IAsyncLifetime
 {
-    internal const string Scene = "loops";
-
     private static readonly TimeSpan AnswerWait = TimeSpan.FromMinutes(1);
 
     private readonly string _home = Directory.CreateTempSubdirectory("salon-mock-page-").FullName;
     private readonly StringBuilder _printed = new();
+    private readonly string _scene;
     private Process? _process;
+
+    public MockPageServer()
+        : this("loops")
+    {
+    }
+
+    /// <summary>For a server of a scene other than the usual one.</summary>
+    protected MockPageServer(string scene)
+    {
+        _scene = scene;
+        World = Scenes.Load(scene)!.World;
+    }
 
     /// <summary>The address of the page, with no path.</summary>
     internal string Origin { get; private set; } = "";
 
     /// <summary>The scene as it begins, which is what the server was given too: what is on the page is named from it.</summary>
-    internal WorldView World { get; } = Scenes.Load(Scene)!.World;
+    internal WorldView World { get; }
 
     public async Task InitializeAsync()
     {
@@ -71,7 +82,7 @@ public sealed class MockPageServer : IAsyncLifetime
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var argument in new[] { salon, "serve", "--mock", Scene, "--port", $"{port}" })
+        foreach (var argument in new[] { salon, "serve", "--mock", _scene, "--port", $"{port}" })
         {
             info.ArgumentList.Add(argument);
         }

@@ -516,4 +516,19 @@ public class SkinSeamTests
 
         Assert.Empty(found);
     }
+
+    [Fact]
+    public void Only_the_plane_page_outside_the_plane_names_its_namespace()
+    {
+        var files = Outside().Where(f => f.File.EndsWith(".cs", StringComparison.Ordinal) || f.File.EndsWith(".razor", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains(files, f => f.File == Path.Combine("Pages", "PlanePage.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal));
+        Assert.Contains(files, f => f.File == Path.Combine("World", "WorldFrame.razor"));
+        var found = files
+            .Where(f => f.File != Path.Combine("Pages", "PlanePage.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal))
+            .Select(f => f.File)
+            .ToList();
+
+        Assert.Empty(found);
+    }
 }

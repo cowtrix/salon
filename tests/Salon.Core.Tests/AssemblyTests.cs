@@ -43,7 +43,6 @@ public class AssemblyTests
         Assert.Equal((string[])["build", "test"], workflow.Steps[1].Checks);
         Assert.Empty(workflow.Steps[2].WriteScope);
         Assert.Null(workflow.Steps[2].Territories);
-        Assert.Equal("Review the change against the task. Succeed only if it is correct and complete.", workflow.Steps[2].Role);
         Assert.Empty(Validator.Validate(workflow, Policy.ProtectedPaths(Config)));
         Assert.Empty(Preflight.Check(workflow, Config));
     }
