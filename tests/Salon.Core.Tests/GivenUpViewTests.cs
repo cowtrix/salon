@@ -109,6 +109,7 @@ public class GivenUpViewTests
     {
         var view = Escalated(Given);
 
+        // A conversation's log records which standing the Desk was told of in these words, and salon matches them.
         Assert.Equal("declined by the user after escalating", Desk.StandingOf(view));
         Assert.Contains("declined by the user after escalating", Desk.Report(view));
     }

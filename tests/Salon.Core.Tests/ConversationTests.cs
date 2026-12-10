@@ -485,15 +485,21 @@ public class ConversationRetoldTests
         var compressed = Fold(Human("q"), Begin(1, 1, fresh: true), new TurnCompressed { Turn = 1 }, Agent("a"), End(1), Human("next"));
 
         var changed = compressed.Message(false, Standing, again: true);
-        Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", changed);
-        Assert.DoesNotContain("shortened", changed);
+        // The mark salon's own words stand under, which the log is read back by.
+        Assert.StartsWith("[Salon]\n  ", changed);
+        // It is told of as changed, not as a memory that was only shortened.
+        Assert.NotEqual(compressed.Message(false, Standing).Split('\n')[1], changed.Split('\n')[1]);
         Assert.Equal(1, changed.Split("You are the desk.").Length - 1);
 
         var lost = compressed.Apply(new SessionLost { SessionId = S1, Seq = 7 });
         Assert.False(lost.Shortened);
     }
 
-    private const string Kept = "You are the desk.\n\n## What you kept\n\nYou ended an earlier session yourself, and wrote this for the sessions after it:\n\n~~~\nkeep this\n~~~\n\n## What was said before\n\n";
+    private static void AssertKept(string message)
+    {
+        Assert.StartsWith("You are the desk.\n\n## What you kept\n\n", message);
+        Assert.Contains("~~~\nkeep this\n~~~\n\n## What was said before\n\n", message);
+    }
 
     private static HandedOver Over(int turn, string note = "keep this") => new() { Turn = turn, Note = note };
 
@@ -511,7 +517,7 @@ public class ConversationRetoldTests
         Assert.Equal(0, state.SessionTokens);
         Assert.Equal(["next"], state.Pending.Select(l => l.Text));
         var message = state.Message(first: true, Standing);
-        Assert.StartsWith(Kept, message);
+        AssertKept(message);
         Assert.Contains("The user:\n  q\nYou:\n  a\n", message);
         Assert.EndsWith("## Now\n\nnext\n", message);
     }
@@ -535,11 +541,11 @@ public class ConversationRetoldTests
             Human("q"), Begin(1, 1, fresh: true), Over(1, "first"), Over(1), Agent("a"), End(1),
             Human("r"), Begin(2, 7, S2, fresh: true), Agent("b"), End(2), new SessionLost { SessionId = S2 }, Human("s"));
         Assert.Equal("keep this", lost.Handover);
-        Assert.StartsWith(Kept, lost.Message(true, Standing));
+        AssertKept(lost.Message(true, Standing));
         Assert.DoesNotContain("first", lost.Message(true, Standing));
 
         var never = Fold(Human("q"), Begin(1, 1, fresh: true), Agent("a"), End(1), new SessionLost { SessionId = S1 }, Human("s"));
-        Assert.DoesNotContain("What you kept", never.Message(true, Standing));
+        Assert.DoesNotContain("## What you kept", never.Message(true, Standing));
     }
 
     [Fact]

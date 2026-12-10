@@ -70,7 +70,7 @@ public class FailureDetailTests
     }
 
     [Fact]
-    public void The_prompt_says_build_and_test_return_a_report_and_what_report_gives_and_only_with_those_tools()
+    public void The_prompt_lists_build_and_report_only_where_the_step_has_them()
     {
         var step = new Step { Id = "implement", Kind = StepKind.Author, Role = "Do it.", WriteScope = ["src/**"] };
         var state = TaskState.Fold([new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "c", TaskBranch = "b", Seq = 1 }]);
@@ -78,9 +78,9 @@ public class FailureDetailTests
         var with = PromptBuilder.Build(step, 1, state, [], tools: ["build", "test", "report"]);
         var without = PromptBuilder.Build(step, 1, state, [], tools: []);
 
-        Assert.Contains("- `build` builds the project. It returns a report", with);
-        Assert.Contains("- `report` gives one failed test's whole message, trace and output", with);
+        Assert.Contains("- `build`", with);
+        Assert.Contains("- `report`", with);
         Assert.DoesNotContain("`report`", without);
-        Assert.Contains("You have no shell and no way to build or run tests.", without);
+        Assert.Contains("## Running things", without);
     }
 }

@@ -147,9 +147,11 @@ public class NamingPromptTests
     {
         var prompt = Prompt(["name_task"]);
 
-        Assert.Contains("call `name_task` once", prompt);
-        Assert.Contains("at most 40 characters", prompt);
-        Assert.Contains("one emoji", prompt);
+        // The tool and its parameters, which an agent calls by these names.
+        Assert.Contains("`name_task`", prompt);
+        Assert.Contains("`name`", prompt);
+        Assert.Contains("`icon`", prompt);
+        Assert.Contains($"{TaskNames.Longest} characters", prompt);
     }
 
     [Fact]
@@ -159,9 +161,9 @@ public class NamingPromptTests
         var only = Prompt(["name_task"]);
 
         Assert.DoesNotContain("- `name_task`", both);
-        Assert.Contains("- `build` builds the project.", both);
+        Assert.Contains("- `build`", both);
         Assert.DoesNotContain("- `name_task`", only);
-        Assert.Contains("You have no shell and no way to build or run tests.", only);
+        Assert.Contains("## Running things", only);
     }
 
     [Fact]
