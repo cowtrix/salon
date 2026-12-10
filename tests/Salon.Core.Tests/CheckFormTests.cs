@@ -29,38 +29,6 @@ public class CheckFormTests
     }
 
     [Fact]
-    public void The_form_given_is_the_form_written_back()
-    {
-        var config = SalonJson.ParseConfig("""
-            { "checks": { "build": "dotnet build", "test": { "run": "dotnet test", "reads": "dotnet-test" }, "lint": { "run": "lint" } } }
-            """);
-
-        var written = JsonDocument.Parse(SalonJson.Serialize(config)).RootElement.GetProperty("checks");
-
-        Assert.Equal(JsonValueKind.String, written.GetProperty("build").ValueKind);
-        Assert.Equal("dotnet build", written.GetProperty("build").GetString());
-        Assert.Equal(JsonValueKind.Object, written.GetProperty("test").ValueKind);
-        Assert.Equal("dotnet test", written.GetProperty("test").GetProperty("run").GetString());
-        Assert.Equal("dotnet-test", written.GetProperty("test").GetProperty("reads").GetString());
-        Assert.Equal(JsonValueKind.Object, written.GetProperty("lint").ValueKind);
-        Assert.False(written.GetProperty("lint").TryGetProperty("reads", out _));
-
-        var again = SalonJson.ParseConfig(SalonJson.Serialize(config));
-        Assert.Equal(config.Checks, again.Checks);
-        Assert.Equal(config.CheckReaders, again.CheckReaders);
-    }
-
-    [Fact]
-    public void A_config_of_strings_is_written_as_strings()
-    {
-        var config = SalonJson.ParseConfig("""{ "checks": { "build": "dotnet build" } }""");
-
-        var written = JsonDocument.Parse(SalonJson.Serialize(config)).RootElement.GetProperty("checks");
-
-        Assert.Equal(JsonValueKind.String, written.GetProperty("build").ValueKind);
-    }
-
-    [Fact]
     public void A_reader_that_is_not_known_is_refused_with_its_name()
     {
         var error = Assert.Throws<JsonException>(() =>

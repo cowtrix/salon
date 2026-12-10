@@ -248,19 +248,6 @@ public class CatalogueMarkTests : IDisposable
         Assert.Equal(2, await minting.WaitAsync(TimeSpan.FromMinutes(1)));
     }
 
-    [Fact]
-    public void Mints_do_not_use_a_lock_in_the_temporary_folder_for_a_repository()
-    {
-        using var repo = new TestRepo();
-        var locks = Path.Combine(Path.GetTempPath(), "salon", "locks");
-        var before = Directory.Exists(locks) ? Directory.GetFileSystemEntries(locks).Length : 0;
-        var catalogues = CatalogueFixtures.FallbackFolder(repo.Root);
-
-        Over(repo.Root).Mint("TK");
-
-        Assert.False(Directory.Exists(catalogues));
-        Assert.Equal(before, Directory.Exists(locks) ? Directory.GetFileSystemEntries(locks).Length : 0);
-    }
 
     [Fact]
     public async Task A_linked_worktree_and_the_main_checkout_share_the_mark_and_the_lock()

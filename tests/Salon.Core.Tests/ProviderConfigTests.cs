@@ -18,6 +18,7 @@ public class ProviderConfigTests
     {
         var config = SalonJson.ParseConfig("""{ "models": { "cheap": "a" }, "checks": { "build": "b" } }""");
 
+        // A salon.json that names no provider relies on this one running its tasks.
         Assert.Equal("claude-code", config.Provider);
         Assert.Empty(config.ProviderOptions);
     }

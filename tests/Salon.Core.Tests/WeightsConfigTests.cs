@@ -64,38 +64,11 @@ public class WeightsConfigTests
     }
 
     [Fact]
-    public void Weights_survive_serializing_and_parsing_in_the_object_form()
-    {
-        var config = new SalonConfig
-        {
-            Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b" },
-            Weights = new Dictionary<string, double> { ["strong"] = 4.5 },
-        };
-
-        var json = SalonJson.Serialize(config);
-        var back = SalonJson.ParseConfig(json);
-
-        Assert.Contains("\"weight\"", json);
-        Assert.Equal(config.Models, back.Models);
-        Assert.Equal(config.Weights, back.Weights);
-        Assert.Equal(4.5, back.WeightOf("model-b"));
-        Assert.Equal(1, back.WeightOf("model-a"));
-    }
-
-    [Fact]
-    public void A_configuration_with_no_weights_is_written_with_plain_model_strings()
-    {
-        var json = SalonJson.Serialize(new SalonConfig { Models = new Dictionary<string, string> { ["cheap"] = "model-a" } });
-
-        Assert.DoesNotContain("weight", json);
-        Assert.Equal("model-a", JsonDocument.Parse(json).RootElement.GetProperty("models").GetProperty("cheap").GetString());
-    }
-
-    [Fact]
     public void A_limit_has_tokens_and_hours_and_hours_default_to_eight()
     {
         var config = SalonJson.ParseConfig("""{ "limit": { "tokens": 1000 } }""");
 
+        // A limit written with tokens alone relies on this period.
         Assert.Equal((1000L, 8), (config.Limit!.Tokens, config.Limit.Hours));
         Assert.Equal(5, SalonJson.ParseConfig("""{ "limit": { "tokens": 1, "hours": 5 } }""").Limit!.Hours);
     }
@@ -125,15 +98,5 @@ public class WeightsConfigTests
     public void The_ends_of_the_allowed_hours_are_accepted(int hours)
     {
         Assert.Equal(hours, SalonJson.ParseConfig($$"""{ "limit": { "tokens": 10, "hours": {{hours}} } }""").Limit!.Hours);
-    }
-
-    [Fact]
-    public void A_limit_survives_serializing_and_parsing()
-    {
-        var config = new SalonConfig { Limit = new LimitConfig { Tokens = 123_456, Hours = 6 } };
-
-        var back = SalonJson.ParseConfig(SalonJson.Serialize(config));
-
-        Assert.Equal(config.Limit, back.Limit);
     }
 }

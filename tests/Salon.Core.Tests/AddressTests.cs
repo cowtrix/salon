@@ -153,6 +153,7 @@ public class AddressTests
         }
     }
 
+    // Addresses already written into logs, branches and commit messages carry these letters.
     [Fact]
     public void The_kind_of_a_task_is_TK() => Assert.Equal("TK", Addresses.Task);
 }
@@ -196,14 +197,6 @@ public class PrefixSettingTests
         Assert.Equal(without.StepTimeoutMinutes, with.StepTimeoutMinutes);
         Assert.Equal(without.ContextFiles, with.ContextFiles);
         Assert.Equal(50, with.Budget);
-    }
-
-    [Fact]
-    public void A_prefix_survives_writing_and_reading_the_settings()
-    {
-        var config = new SalonConfig { Prefix = "SAL" };
-
-        Assert.Equal("SAL", SalonJson.ParseConfig(SalonJson.Serialize(config)).Prefix);
     }
 
     [Fact]

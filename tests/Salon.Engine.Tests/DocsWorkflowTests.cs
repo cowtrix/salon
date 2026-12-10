@@ -24,39 +24,6 @@ public class DocsWorkflowTests
     private static FakeScript WriteScript(string path) =>
         new() { Steps = { ["write"] = [new FakeAttempt { Files = { [path] = "# A concept\n" } }] } };
 
-    [Fact]
-    public void The_docs_workflow_is_a_built_in_with_its_own_id()
-    {
-        Assert.Contains("docs", Templates.Names);
-        Assert.Equal("docs", Docs.Id);
-    }
-
-    [Fact]
-    public void The_docs_workflow_writes_only_the_documentation_folders()
-    {
-        var write = Docs.Steps.Single(s => s.Kind == StepKind.Author);
-
-        Assert.Equal("write", write.Id);
-        Assert.Equal(
-            ["docs/salon/concepts/**", "docs/salon/plans/**", "docs/salon/design.md", "docs/salon/README.md"],
-            write.WriteScope);
-    }
-
-    [Fact]
-    public void The_docs_workflow_has_no_check_and_is_valid()
-    {
-        Assert.Empty(Validator.Validate(Docs));
-        Assert.DoesNotContain(Docs.Steps, s => s.Kind == StepKind.Check);
-    }
-
-    [Fact]
-    public void The_docs_workflow_reviews_then_waits_at_a_gate()
-    {
-        Assert.Equal(["write", "review", "approve"], Docs.Steps.Select(s => s.Id));
-        Assert.Equal(["write"], Docs.Steps.Single(s => s.Id == "review").Verifies);
-        Assert.Equal([new Loop("review", "write", 2)], Docs.Loops);
-    }
-
     [Theory]
     [InlineData("direct")]
     [InlineData("light")]

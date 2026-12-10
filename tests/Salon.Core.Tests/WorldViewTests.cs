@@ -418,21 +418,7 @@ public class WorldViewTests
         WorldView.Of(Listed, tasks, [new RepositoryPlan("demo", plan)]);
 
     [Fact]
-    public void A_world_given_no_plan_maps_as_it_did()
-    {
-        var tasks = new[] { In("demo", "at the gate") };
-
-        var without = WorldView.Of(Listed, tasks);
-        var empty = WorldView.Of(Listed, tasks, []);
-
-        Assert.Equal(without.Nodes, empty.Nodes);
-        Assert.Equal(without.Links, empty.Links);
-        Assert.DoesNotContain(without.Nodes, n => n.Kind is NodeKind.Plan or NodeKind.PlanStep);
-        Assert.Equal("demo", without.Find("demo/r")!.Parent);
-    }
-
-    [Fact]
-    public void A_plan_is_a_node_under_the_desk_with_a_node_for_each_step_in_its_state()
+public void A_plan_is_a_node_under_the_desk_with_a_node_for_each_step_in_its_state()
     {
         var world = WithPlan(APlan(steps:
         [

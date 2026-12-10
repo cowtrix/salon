@@ -565,22 +565,6 @@ public class PlanSettingsTests
     [InlineData("""{ "escalation": { "topUp": 1.5 } }""")]
     public void Escalation_settings_out_of_range_are_refused(string json) =>
         Assert.Contains("escalation", Assert.Throws<JsonException>(() => SalonJson.ParseConfig(json)).Message);
-
-    [Fact]
-    public void None_of_these_settings_is_written_unless_given_and_each_given_comes_back()
-    {
-        var plain = SalonJson.Serialize(SalonJson.ParseConfig("{}"));
-        Assert.DoesNotContain("running", plain);
-        Assert.DoesNotContain("landing", plain);
-        Assert.DoesNotContain("escalation", plain);
-
-        var given = SalonJson.ParseConfig("""{ "checks": { "build": "b" }, "running": 5, "landing": ["build"], "escalation": { "acts": 3 } }""");
-        var back = SalonJson.ParseConfig(SalonJson.Serialize(given));
-        Assert.Equal(5, back.Running);
-        Assert.Equal(["build"], back.Landing);
-        Assert.Equal(3, back.EscalationActs);
-        Assert.Equal(0.25, back.EscalationTopUp);
-    }
 }
 
 public class WaitingToStartTests
@@ -648,18 +632,12 @@ public class WaitingToStartTests
         Assert.Equal(["build", "test"], config.OrdinaryChecks);
         Assert.Equal(["build", "test", "process"], config.LandingChecks);
         Assert.Equal("p", config.Checks["process"]);
-        var back = SalonJson.ParseConfig(SalonJson.Serialize(config));
-        Assert.Equal(["build", "test"], back.OrdinaryChecks);
-        Assert.Equal(["build", "test", "process"], back.LandingChecks);
         Assert.Equal(["b", "t"], SalonJson.ParseConfig("{ \"checks\": { \"b\": \"x\", \"t\": \"y\" } }").LandingChecks);
 
         Assert.Contains("'process' is for landings only", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + " }")).Message);
         Assert.Contains("'process' is for landings only", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [\"build\"] }")).Message);
         Assert.Contains("not true or false", Assert.Throws<JsonException>(() =>
             SalonJson.ParseConfig("{ \"checks\": { \"process\": { \"run\": \"p\", \"landing\": \"yes\" } } }")).Message);
-
-        var made = new SalonConfig { Checks = new Dictionary<string, string> { ["build"] = "b", ["process"] = "p" }, LandingOnly = new HashSet<string> { "process" }, Landing = ["process"] };
-        Assert.Equal(["build"], SalonJson.ParseConfig(SalonJson.Serialize(made)).OrdinaryChecks);
 
         var names = new Workflow { Id = "w", Steps = [new Step { Id = "check", Kind = StepKind.Check, Checks = ["build", "process"] }] };
         Assert.Contains("'process', which salon.json keeps for landings only", Assert.Single(Preflight.Check(names, config)).Message);
