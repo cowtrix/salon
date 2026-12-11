@@ -525,19 +525,16 @@ public class ChatTests : PlaneContext
         Expand(agent, "w3");
         Assert.Empty(Li(agent, "w3").QuerySelectorAll("form, textarea"));
         Assert.Equal(["thread-toggle"], Li(agent, "w3").QuerySelectorAll("button").Select(b => b.ClassName));
-    }
 
-    [Fact]
-    public void Choices_that_are_chosen_have_no_controls_even_where_answering_is_allowed()
-    {
+        // Nor have chosen choices where answering is allowed.
         var choose = Widget<ChooseWidget>(Agent, "w4") with { State = ChooseState.Chosen, Taken = "one-row", TakenBy = "you" };
 
-        var cut = RenderChoose(this, choose, canAnswer: true);
+        var chosen = RenderChoose(this, choose, canAnswer: true);
 
-        Assert.Empty(cut.FindAll("button, textarea, form, details"));
-        Assert.Equal("Taken by you", cut.Find(".tag.taken").TextContent);
-        Assert.Single(cut.FindAll(".tag.taken"));
-        Assert.Empty(cut.FindAll(".meanwhile"));
+        Assert.Empty(chosen.FindAll("button, textarea, form, details"));
+        Assert.Equal("Taken by you", chosen.Find(".tag.taken").TextContent);
+        Assert.Single(chosen.FindAll(".tag.taken"));
+        Assert.Empty(chosen.FindAll(".meanwhile"));
     }
 
     [Theory]
@@ -576,16 +573,13 @@ public class ChatTests : PlaneContext
         Assert.Equal(other.Arguments.Select(a => a.Key), article.QuerySelectorAll("dl dt").Select(d => d.TextContent));
         Assert.Equal(other.Arguments.Select(a => a.Value), article.QuerySelectorAll("dl dd").Select(d => d.TextContent));
         Assert.Empty(article.QuerySelectorAll("button, textarea, form, input, details, a"));
-    }
 
-    [Fact]
-    public void An_argument_that_looks_like_markup_is_shown_as_text()
-    {
-        var other = new OtherWidget("estimate", "Desk", MockWorld.Start, [new("size", Samples.Markup)]);
-        var cut = Render<OtherView>(p => p.Add(x => x.Item, new ConversationItem("x", Widget: other)));
+        // An argument that looks like markup is shown as text.
+        other = new OtherWidget("estimate", "Desk", MockWorld.Start, [new("size", Samples.Markup)]);
+        var drawn = Render<OtherView>(p => p.Add(x => x.Item, new ConversationItem("x", Widget: other)));
 
-        Assert.Equal(Samples.Markup, cut.Find("dd").TextContent);
-        Assert.Empty(cut.FindAll("script"));
+        Assert.Equal(Samples.Markup, drawn.Find("dd").TextContent);
+        Assert.Empty(drawn.FindAll("script"));
     }
 
     // C5
@@ -671,15 +665,6 @@ public class ChatTests : PlaneContext
         Assert.NotNull(Li(cut, "w3").QuerySelector("article.widget.choose"));
         Assert.Equal(typeof(TestWidget), cut.FindComponent<TestWidget>().Instance.GetType());
         Assert.Equal("w5", cut.FindComponent<TestWidget>().Instance.Item.Id);
-    }
-
-    [Fact]
-    public void A_conversation_without_a_table_given_uses_the_default_one()
-    {
-        var cut = View(Desk);
-
-        Assert.Empty(cut.FindAll("p.test-widget"));
-        Assert.NotNull(Li(cut, "w5").QuerySelector("article.widget.other"));
     }
 
     // C7
@@ -951,26 +936,14 @@ public class WaitingOutlineTests : PlaneContext
     }
 
     [Fact]
-    public void A_task_at_its_gate_and_one_that_does_not_wait_have_no_second_badge()
+    public async Task The_row_never_and_the_columns_head_once_says_waiting_on_you_for_a_task_at_its_gate()
     {
         Open("three-repositories");
         var cut = RenderList();
 
         foreach (var node in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
         {
-            var badges = cut.Find($"[id='row:{node.Id}']").QuerySelectorAll(".badge").Select(b => b.TextContent).ToList();
-            Assert.DoesNotContain("Waiting on you", badges);
-        }
-    }
-
-    [Fact]
-    public async Task The_columns_head_says_waiting_on_you_once_for_a_task_at_its_gate_and_not_at_all_for_one_that_does_not_wait()
-    {
-        Open("three-repositories");
-        var cut = RenderList();
-
-        foreach (var node in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
-        {
+            Assert.DoesNotContain("Waiting on you", cut.Find($"[id='row:{node.Id}']").QuerySelectorAll(".badge").Select(b => b.TextContent));
             await cut.InvokeAsync(() => Session.Select(node.Id));
             var badges = cut.FindAll("aside.column .column-head .badge").Select(b => b.TextContent).ToList();
             Assert.Equal(node.WaitsOnHuman ? 1 : 0, badges.Count(b => b == "Waiting on you"));

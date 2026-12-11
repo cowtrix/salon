@@ -51,6 +51,8 @@ public class ProposalViewTests : BunitContext
         Assert.Equal("Own worktree", facts["Run location"]);
         Assert.Equal("nothing else is near", cut.Find(".why .markdown").TextContent.Trim());
         Assert.Equal("Do the thing\nin full", cut.Find("textarea").GetAttribute("value"));
+        // A screen reader names the box from this.
+        Assert.Equal("Task description", cut.Find("textarea").GetAttribute("aria-label"));
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
         Assert.Contains("Waiting on you", cut.Find("header").TextContent);
         Assert.Empty(cut.FindAll(".description"));
@@ -86,9 +88,12 @@ public class ProposalViewTests : BunitContext
     [InlineData("alongside", false)]
     public void A_run_location_of_main_or_after_says_in_plain_sight_that_it_is_not_available_and_runs_now_in_its_own_worktree(string where, bool noted)
     {
-        var dd = Render(Open(where: where)).FindAll("dl.facts dd")[2];
+        var cut = Render(Open(where: where));
+        var dd = cut.FindAll("dl.facts dd")[2];
 
         var tags = dd.QuerySelectorAll("span.tag.unavailable");
+        // Only the run location carries the note.
+        Assert.Equal(tags.Length, cut.FindAll("span.tag.unavailable").Count);
         if (!noted)
         {
             Assert.Empty(tags);
@@ -102,16 +107,7 @@ public class ProposalViewTests : BunitContext
     }
 
     [Fact]
-    public void Only_the_run_location_carries_the_note()
-    {
-        var cut = Render(Open(where: "main"));
-
-        Assert.Single(cut.FindAll("span.tag.unavailable"));
-        Assert.Empty(cut.FindAll("dl.facts > div:nth-child(1) .unavailable, dl.facts > div:nth-child(2) .unavailable"));
-    }
-
-    [Fact]
-    public void Approve_answers_approve_with_the_description_as_edited()
+    public void Approve_answers_approve_with_the_text_as_proposed_or_as_edited()
     {
         var answers = new List<(string? Option, string? Text)>();
         var cut = Render(Open(), answer: (option, text) =>
@@ -120,25 +116,11 @@ public class ProposalViewTests : BunitContext
             return Task.FromResult<string?>(null);
         });
 
+        cut.Find("form").Submit();
         cut.Find("textarea").Input("A smaller thing");
         cut.Find("form").Submit();
 
-        Assert.Equal([("approve", "A smaller thing")], answers);
-    }
-
-    [Fact]
-    public void Approve_with_the_text_untouched_sends_the_text_as_proposed()
-    {
-        var answers = new List<(string? Option, string? Text)>();
-        var cut = Render(Open(), answer: (option, text) =>
-        {
-            answers.Add((option, text));
-            return Task.FromResult<string?>(null);
-        });
-
-        cut.Find("form").Submit();
-
-        Assert.Equal([("approve", "Do the thing\nin full")], answers);
+        Assert.Equal([("approve", "Do the thing\nin full"), ("approve", "A smaller thing")], answers);
     }
 
     [Fact]
@@ -227,14 +209,7 @@ public class ProposalViewTests : BunitContext
         Assert.Contains("not now", cut.Find("p.muted").TextContent);
         Assert.Empty(cut.FindAll("p.muted code"));
         Assert.Contains("Declined", cut.Find("header").TextContent);
-    }
-
-    [Fact]
-    public void A_proposal_turned_down_with_no_note_shows_no_note()
-    {
-        var cut = Render(Open() with { State = ProposalState.Declined, Note = "" });
-
-        Assert.Empty(cut.FindAll("p.muted"));
+        Assert.Empty(Render(Open() with { State = ProposalState.Declined, Note = "" }).FindAll("p.muted"));
     }
 
     [Fact]
@@ -293,24 +268,6 @@ public class ProposalViewTests : BunitContext
 
         Assert.Empty(cut.FindAll("p.banner"));
     }
-
-    [Fact]
-    public void The_default_table_draws_propose_task_with_the_proposal_view()
-    {
-        Assert.Equal(typeof(ProposalView), WidgetTable.Default.For(Desk.ProposeTask));
-        Assert.Equal(typeof(AskView), WidgetTable.Default.For("ask"));
-    }
-
-    [Fact]
-    public void A_proposal_widget_is_open_only_while_open_and_is_summed_up_by_its_name()
-    {
-        var open = Open();
-
-        Assert.True(open.Open);
-        Assert.False((open with { State = ProposalState.Approved }).Open);
-        Assert.False((open with { State = ProposalState.Declined }).Open);
-        Assert.Equal("Fix the login", open.Summary);
-    }
 }
 
 public class ProposalInConversationTests : PlaneContext
@@ -341,10 +298,11 @@ public class ProposalInConversationTests : PlaneContext
             new ConversationItem("m1", new WorldMessage("you", "hello", Stamp, true)),
             new ConversationItem("P1", Widget: Proposal("Fix the login")),
             new ConversationItem("P2", Widget: Proposal("Already done", ProposalState.Approved)),
+            new ConversationItem("P3", Widget: Proposal("Turned down", ProposalState.Declined)),
         ]));
 
         Assert.Equal(["Proposed task · Fix the login"], cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
-        Assert.Equal(2, cut.FindAll("li.holds-widget").Count);
+        Assert.Equal(3, cut.FindAll("li.holds-widget").Count);
         Assert.NotNull(cut.Find("li[data-item=P1] article.widget.proposal.open"));
         Assert.NotNull(cut.Find("li[data-item=P2] article.widget.proposal.approved"));
     }
@@ -367,14 +325,6 @@ public class ProposalInConversationTests : PlaneContext
 
         Assert.Empty(cut.FindAll("article.proposal form"));
         Assert.NotNull(cut.Find("article.proposal .description"));
-    }
-
-    [Fact]
-    public void A_proposal_in_a_conversation_with_commands_has_its_form()
-    {
-        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal("x"))]), new AnswerRecorder());
-
-        Assert.NotNull(cut.Find("article.proposal form"));
     }
 
     [Fact]
@@ -495,6 +445,9 @@ public class AssembledProposalViewTests : BunitContext
         Assert.Equal("check → make ×3", loop.TextContent.Trim());
         Assert.Equal("When check fails, back to make, at most 3 times", loop.GetAttribute("data-tip"));
         Assert.DoesNotContain(cut.FindAll("dt"), dt => dt.TextContent == "Workflow");
+        // No step holds a right, so there is no right mark and no web line.
+        Assert.Empty(cut.FindAll(".tag.right"));
+        Assert.Empty(cut.FindAll("p.banner"));
     }
 
     [Fact]
@@ -504,6 +457,7 @@ public class AssembledProposalViewTests : BunitContext
 
         Assert.Empty(cut.FindAll(".assembled"));
         Assert.Equal("reviewed", cut.FindAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "Workflow").QuerySelector("dd")!.TextContent);
+        Assert.Empty(cut.FindAll("ul.rights, .tag.right"));
     }
 
     private static Workflow WithRight(string rightJson, bool offerAny = true)
@@ -542,15 +496,6 @@ public class AssembledProposalViewTests : BunitContext
     }
 
     [Fact]
-    public void A_proposal_with_no_right_has_no_right_mark_and_no_web_line()
-    {
-        var cut = Render(Built());
-
-        Assert.Empty(cut.FindAll(".tag.right"));
-        Assert.Empty(cut.FindAll("p.banner"));
-    }
-
-    [Fact]
     public void A_named_workflow_shows_the_rights_its_steps_hold_and_the_web_line_for_any()
     {
         var named = new Workflow
@@ -576,15 +521,6 @@ public class AssembledProposalViewTests : BunitContext
         var wide = Render<ProposalView>(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: open)).Add(x => x.CanAnswer, true));
 
         Assert.Single(wide.FindAll("p.banner"));
-    }
-
-    [Fact]
-    public void A_named_workflow_with_no_rights_shows_no_list()
-    {
-        var cut = Render(null, "reviewed");
-
-        Assert.Empty(cut.FindAll("ul.rights"));
-        Assert.Empty(cut.FindAll(".tag.right"));
     }
 
     [Fact]

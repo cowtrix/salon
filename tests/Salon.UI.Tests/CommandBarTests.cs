@@ -63,19 +63,6 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
     }
 
     [Fact]
-    public void Enter_on_a_stroke_alone_lists_the_commands_and_does_not_say_there_is_no_command()
-    {
-        var cut = Render<CommandBar>();
-        Type(cut, "/");
-
-        Enter(cut);
-
-        Assert.Empty(cut.FindAll(".bar-said"));
-        Assert.Equal(Bar.Commands.Count, cut.FindAll("ul.commands-offered li code").Count);
-        Assert.Equal("/", Value(cut));
-    }
-
-    [Fact]
     public void A_message_is_not_sent_when_who_it_goes_to_has_changed_since_the_bar_last_named_them()
     {
         var cut = Render<CommandBar>();
@@ -95,17 +82,6 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
         Enter(cut);
 
         cut.WaitForAssertion(() => Assert.Equal([("r/t1/a", "hello")], _commands.Sent));
-    }
-
-    [Fact]
-    public void A_message_is_sent_when_nothing_changed_since_the_bar_named_the_listener()
-    {
-        var cut = Render<CommandBar>();
-        Type(cut, "hello");
-
-        Enter(cut);
-
-        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "hello")], _commands.Sent));
     }
 }
 
@@ -253,6 +229,20 @@ public class CommandBarTests : BunitContext
     }
 
     [Fact]
+    public void A_message_that_is_taken_with_something_to_say_shows_it_not_as_failed_and_empties_the_bar()
+    {
+        _commands.Reply = new CommandOutcome(true, "Said. The Desk has not taken its turn: no model");
+        var cut = Bar();
+
+        Type(cut, "hello");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("Said. The Desk has not taken its turn: no model", Said(cut)));
+        Assert.DoesNotContain("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("", Value(cut));
+    }
+
+    [Fact]
     public void With_nothing_selected_a_message_goes_to_the_desk_of_the_current_repository()
     {
         var cut = Bar();
@@ -337,6 +327,12 @@ public class CommandBarTests : BunitContext
 
         Type(cut, "/");
         Assert.Equal(Salon.UI.Bar.Commands.Select(c => c.Usage), Offered(cut));
+
+        // Enter on the stroke alone is not an unknown command.
+        Enter(cut);
+        Assert.Empty(cut.FindAll(".bar-said"));
+        Assert.Equal(Salon.UI.Bar.Commands.Select(c => c.Usage), Offered(cut));
+        Assert.Equal("/", Value(cut));
 
         Type(cut, "/u");
         Assert.Equal(Salon.UI.Bar.Matching("/u").Select(c => c.Usage), Offered(cut));
@@ -551,12 +547,7 @@ public class CommandBarTests : BunitContext
 
         Assert.Equal("http://localhost/plane?at=r%2Ft1%2Fa", Navigation.Uri);
         Assert.Equal("", Value(cut));
-    }
 
-    [Fact]
-    public void Picking_on_the_list_skin_goes_to_the_list_with_the_node_selected()
-    {
-        var cut = Bar();
         Navigation.NavigateTo("/list");
         Type(cut, "/find t2");
 

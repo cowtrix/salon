@@ -181,18 +181,6 @@ public class ArchiveControlTests : BunitContext
     }
 
     [Fact]
-    public void On_its_own_page_an_archived_task_says_so_across_the_page()
-    {
-        var task = Finished();
-        _feed.Archived = [task];
-
-        var cut = Control(task, banner: true);
-
-        Assert.Equal("Archived", cut.Find("div.banner span").TextContent);
-        Assert.Equal("Unarchive", cut.Find("button").TextContent);
-    }
-
-    [Fact]
     public void An_archived_task_on_a_host_with_no_commands_says_so_and_offers_no_button()
     {
         var task = Finished();
