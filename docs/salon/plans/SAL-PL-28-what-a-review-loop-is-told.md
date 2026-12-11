@@ -37,6 +37,22 @@ Read in the code on 2026-12-12. Nothing was built or run.
   please do".
 - The person, 2026-12-02: "We should also consider that a reviewer might benefit from
   being able to see the previous review iterations message back to the Implementer".
+- **Choice 74 of SAL-TK-332: which earlier reviews a reviewer sees.** Option a (cowtrix,
+  2026-12-12): "Every earlier review of that step, oldest first". Added: "Answered by Claude
+  in the person's absence; the person asked on 2026-12-12 to carry on without them. Every
+  earlier review: 500 tokens is cheap against a lost finding."
+- **Choice 75 of SAL-TK-332: how an earlier finding is weighed.** Option a (cowtrix,
+  2026-12-12): "Yes: judge the work as it is now; an earlier finding is something to check,
+  not a verdict". Added: "Answered by Claude in the person's absence. Judge the work as it is
+  now; an earlier finding is a thing to check."
+- **Choice 76 of SAL-TK-332: how much a later review reads.** Option a (cowtrix,
+  2026-12-12): "Findings and changes first, then the whole once before it passes". Added:
+  "Answered by Claude in the person's absence. Nothing passes unread: the person's reviews
+  are the last line before a gate."
+- **Choice 77 of SAL-TK-332: one rule for every Verify step.** Option a (cowtrix,
+  2026-12-12): "One rule for every Verify step". Added: "Answered by Claude in the person's
+  absence. One rule is simpler to hold and to test; a docs review reads the whole anyway by
+  choice 76."
 
 ## The author's choices
 
@@ -92,26 +108,11 @@ Not in this plan: R3 (taken up by SAL-PL-15), R4, and step 14 of
 
 ## Open
 
-**Choice 74 of SAL-TK-332: which earlier reviews a reviewer sees.** Written on option a.
-(a) Every earlier review of that step, oldest first. (b) The last only. Holds up
-SAL-PL-28c.
-
-**Choice 75 of SAL-TK-332: how an earlier finding is weighed.** Written on option a.
-(a) The reviewer is told to judge the work as it is now, and not to hold to a finding
-where the work has moved on. (b) It is told nothing of how to weigh them. Holds up the
-wording of SAL-PL-28c.
-
-**Choice 76 of SAL-TK-332: how much a later review reads.** Written on option a. (a) The
-earlier findings and the changes first, then the whole change once before it passes. (b)
-Only the changes and the earlier findings. Holds up the wording of SAL-PL-28d.
-
-**Choice 77 of SAL-TK-332: one rule for every Verify step.** Written on option a. (a)
-Every Verify step is given the same and told the same. (b) Only a `docs` review is given
-the changes since the last review. Holds up SAL-PL-28d.
+Nothing.
 
 ## Steps
 
-- [ ] [[a]] {small} **A reviewer is given the author's account.** In
+- [ ] [[a]] {small} **A reviewer gets the author's account.** In
   `src/Salon.Core/PromptBuilder.cs`, every Verify step is given the result of each step it
   verifies that has one, beside the results of its `inputs`, and no result twice. Tests in
   `tests/Salon.Core.Tests/PromptTests.cs` find the author's last result in the reviewer's
