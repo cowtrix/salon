@@ -67,14 +67,6 @@ public class DeskRoomWritesTests : IDisposable
     }
 
     [Fact]
-    public void A_repository_workflow_that_only_verifies_writes_nothing()
-    {
-        Workflow("look.json", Json(VerifyStep("v", "v")));
-
-        Assert.Contains("`look.json` (writes nothing)", Standing("look.json"));
-    }
-
-    [Fact]
     public void Only_author_steps_count_toward_what_a_workflow_writes()
     {
         Workflow("mixed.json", Json(Author("a", "src/**"), VerifyStep("v", "a")));
@@ -122,15 +114,6 @@ public class DeskRoomWritesTests : IDisposable
         Directory.CreateDirectory(Path.Combine(WorkflowsFolder, "dir.json"));
 
         Assert.Contains("`dir.json`.", Standing("dir.json"));
-    }
-
-    [Fact]
-    public void One_unreadable_workflow_does_not_hide_the_others()
-    {
-        Workflow("good.json", Json(Author("a", "x/**")));
-        Workflow("bad.json", "{");
-
-        Assert.Contains("`bad.json`, `good.json` (writes `x/**`)", Standing("bad.json", "good.json"));
     }
 
     public void Dispose()

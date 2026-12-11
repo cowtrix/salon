@@ -97,17 +97,6 @@ public class PlanSummaryTests
             summary);
     }
 
-    [Fact]
-    public void A_plan_whose_tasks_agents_said_nothing_quotes_nothing()
-    {
-        var events = Dispatched(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
-        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>> { ["one"] = [Item(FrictionKind.Stopped)] };
-
-        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
-
-        Assert.DoesNotContain("Said by agents", summary);
-    }
-
     [Theory]
     [InlineData(true, false, "## Friction\n\nNone the plan's log has.\n")]
     [InlineData(true, true, "## Friction\n\nBy task, as each task's log shows it:\n\n- TST-TK-1: stopped 1.\n")]

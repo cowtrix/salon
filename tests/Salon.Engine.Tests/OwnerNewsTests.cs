@@ -480,16 +480,10 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Empty(Conversation.Asks);
         Assert.Equal("Task `TST-TK-2` was not retried, as you asked: salon could not be started.", SaidBySalon[^1]);
         Assert.Equal(1, commands.Turns);
-    }
 
-    [Fact]
-    public async Task The_owner_is_told_only_the_beginning_of_a_long_reason()
-    {
-        var (repo, news) = await OneEscalated();
-        using var _ = repo;
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u")))));
-        var commands = new Commands(repo, null) { Retry = new CommandOutcome(false, new string('x', Owner.SettledLimit + 50)) };
-
+        // Only the beginning of a long reason is told.
+        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.RetryTask, Task = "u", Note = "" });
+        commands.Retry = new CommandOutcome(false, new string('x', Owner.SettledLimit + 50));
         await Runner(repo, commands).RunOnceAsync();
 
         Assert.EndsWith($": {new string('x', Owner.SettledLimit)}…", SaidBySalon[^1]);

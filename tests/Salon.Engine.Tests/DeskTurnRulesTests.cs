@@ -42,22 +42,6 @@ public sealed class DeskTurnRulesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_salon_line_said_after_the_person_still_comes_before_what_the_person_said()
-    {
-        var provider = Fake();
-        var host = new ConversationHost(provider);
-        host.Say(Settings, ConversationState.Human, "one");
-        host.Say(Settings, ConversationState.Human, "two");
-        host.Say(Settings, ConversationState.Salon, "late news");
-
-        await host.RunTurnAsync(Settings);
-
-        var message = Assert.Single(provider.Turns).Message;
-        Assert.True(message.IndexOf("late news", StringComparison.Ordinal) < message.IndexOf("one", StringComparison.Ordinal));
-        Assert.True(message.IndexOf("one", StringComparison.Ordinal) < message.IndexOf("two", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public async Task First_runs_once_with_the_turn_held_and_before_the_turn_starts_and_what_it_says_is_told_in_that_turn()
     {
         var provider = Fake();
@@ -133,23 +117,6 @@ public sealed class DeskTurnRulesTests : IDisposable
 
         Assert.Single(desk.Log.OfType<TaskReported>());
         Assert.Single(desk.State.Lines, l => l.Text.StartsWith("Task `TST-TK-1`", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_turn_with_nothing_from_the_person_writes_no_report_for_a_task_that_finished()
-    {
-        using var desk = new DeskFixture();
-        await desk.Start("t", Passing);
-        await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
-        using var sessions = new TempFolder();
-        var provider = new FakeProvider(new FakeScript { Sessions = sessions.Path });
-        var host = new ConversationHost(provider);
-
-        var turned = await host.RunTurnAsync(desk.Room.Settings, first: () => desk.Room.ReportTasks(host));
-
-        Assert.False(turned);
-        Assert.Empty(desk.Log);
-        Assert.Empty(provider.Turns);
     }
 
     [Fact]

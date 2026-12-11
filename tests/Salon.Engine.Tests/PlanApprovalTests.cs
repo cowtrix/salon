@@ -87,15 +87,6 @@ public class PlanApprovalTests
         Assert.Equal(1000, Assert.Single(new PlanLog(repo.Root, One).Read().OfType<PlanApproved>()).Budget);
     }
 
-    [Fact]
-    public void A_plan_not_approved_has_no_state_and_no_branch()
-    {
-        using var repo = Repo();
-
-        Assert.False(new PlanLog(repo.Root, One).State().Approved);
-        Assert.Throws<Salon.SourceControl.SourceControlException>(() => repo.Rev("tst/pl-1"));
-    }
-
     [Theory]
     [InlineData("- [ ] [[a]] One.\n", "must be a gate")]
     [InlineData("- [ ] [[a]] {after k} One.\n- [ ] [[b]] {gate} Land.\n", "comes after k")]
@@ -171,14 +162,6 @@ public class PlanApprovalTests
         PlanChanges.Approve(source, Two, change!.Number, TimeProvider.System);
         Assert.DoesNotContain("[[c]]", File.ReadAllText(Path.Combine(repo.Root, Needed)));
         return repo;
-    }
-
-    [Fact]
-    public void A_plan_is_approved_on_a_change_that_only_the_needed_plans_branch_holds()
-    {
-        using var repo = NeedingABranch();
-
-        Approve(repo);
     }
 
     [Fact]

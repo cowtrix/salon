@@ -229,6 +229,9 @@ public class PlanLandingTests
         Assert.Empty(Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(One));
         var shown = Log(repo).State().Landing!;
+        // With no landing named, the checks before a gate are those a task runs.
+        Assert.Equal(["echo ok"], asked.CommandLines);
+        Assert.Equal(["build", "test"], DefaultConfig.LandingChecks);
         var ran = asked.CommandLines.Count;
 
         repo.Write("notes.txt", "moved\n");
@@ -260,21 +263,6 @@ public class PlanLandingTests
         Assert.Equal("test", state.Escalation?.Check);
         Assert.Empty(Next(scheduler));
         Assert.Empty(scheduler.Owed(Noon));
-    }
-
-    [Fact]
-    public async Task With_no_landing_named_the_checks_before_a_gate_are_those_a_task_runs()
-    {
-        using var repo = Approved();
-        var (scheduler, asked) = Scheduler(repo);
-        await Start(repo, "t", "TST-PL-1a");
-        Assert.Empty(Next(scheduler));
-
-        Assert.Null(await scheduler.CheckAsync(One));
-
-        Assert.Equal(["echo ok"], asked.CommandLines);
-        Assert.NotNull(Log(repo).State().Landing);
-        Assert.Equal(["build", "test"], DefaultConfig.LandingChecks);
     }
 
     private static Salon.SourceControl.IRepository Source(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));

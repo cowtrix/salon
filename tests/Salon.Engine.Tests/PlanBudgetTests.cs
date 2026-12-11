@@ -173,17 +173,6 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     [Fact]
-    public void A_plans_budget_cannot_be_added_to_past_what_a_number_holds()
-    {
-        using var repo = Approved();
-
-        var refused = Assert.Throws<SalonSetupException>(() => PlanCheck.Budget(repo.Root, "TST-PL-1", long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture), new StringWriter(), repo.Source));
-
-        Assert.Contains("cannot be added", refused.Message);
-        Assert.Equal(1000, new PlanLog(repo.Root, One).State().Budget);
-    }
-
-    [Fact]
     public async Task The_repositorys_branch_is_not_taken_in_for_a_plan_that_has_used_its_budget()
     {
         using var repo = Approved();
@@ -211,6 +200,8 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.StartsWith("A plan's budget is added to by its address", Budget(repo, "0", Program.Invalid));
         Assert.StartsWith("A plan's budget is added to by its address", Budget(repo, "-5", Program.Invalid));
         Assert.StartsWith("A plan's budget is added to by its address", Budget(repo, "many", Program.Invalid));
+        var past = Assert.Throws<SalonSetupException>(() => Budget(repo, long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Contains("cannot be added", past.Message);
         Assert.Equal(1000, new PlanLog(repo.Root, One).State().Budget);
 
         var none = Assert.Throws<SalonSetupException>(() => PlanCheck.Budget(repo.Root, "TST-PL-2", "5", new StringWriter(), repo.Source));

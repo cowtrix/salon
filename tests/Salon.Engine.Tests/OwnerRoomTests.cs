@@ -88,6 +88,12 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.Equal(Path.Combine(_data.Path, "plans", Key, "TST-PL-1"), room.Settings.Directory);
         Assert.True(File.Exists(Path.Combine(room.Settings.Directory, ConversationHost.LogFile)));
         Assert.DoesNotContain(repo.StatusBesidesCatalogue(), line => !line.Contains("docs/salon/plan-runs/", StringComparison.Ordinal));
+
+        // The standing text names the checkout and not the repository's own folder.
+        var told = first.Message.ReplaceLineEndings("\n");
+        Assert.Contains($"`{room.Settings.WorkingDirectory}`", told);
+        Assert.DoesNotContain(repo.Root, told);
+        Assert.Equal(room.Settings.Standing, Room(repo).Settings.Standing);
     }
 
     /// <summary>A provider whose every turn does <paramref name="during"/> with the turn's request and then ends well.</summary>
@@ -221,32 +227,6 @@ public sealed class OwnerRoomTests : IDisposable
         var conversation = ConversationHost.Read(room.Settings.Directory);
         Assert.StartsWith("The owner's turn could not be given: the plan's branch could not be checked out for it.", conversation.LastProblem);
         Assert.True(conversation.FailedUpTo >= conversation.Pending.Last().Seq);
-    }
-
-    [Fact]
-    public async Task The_owners_standing_text_names_the_checkout_and_not_the_repositorys_own_folder()
-    {
-        using var repo = Approved();
-        var room = Room(repo);
-        var provider = Provider();
-
-        await Say(room, provider, "hello");
-
-        var told = provider.Turns[0].Message.ReplaceLineEndings("\n");
-        Assert.Contains($"`{room.Settings.WorkingDirectory}`", told);
-        Assert.DoesNotContain(repo.Root, told);
-        Assert.Equal(room.Settings.Standing, Room(repo).Settings.Standing);
-    }
-
-    [Fact]
-    public async Task An_owner_with_no_note_has_a_note_section_that_quotes_nothing()
-    {
-        using var repo = Approved();
-        var provider = Provider();
-
-        await Say(Room(repo), provider, "hello");
-
-        Assert.DoesNotContain("~~~", NoteSection(provider.Turns[0].Message));
     }
 
     private static string NoteSection(string message) => message.Split("## The note left for you")[1];

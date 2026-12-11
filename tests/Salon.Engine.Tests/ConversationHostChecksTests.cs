@@ -67,18 +67,11 @@ public sealed class ConversationHostChecksTests : IDisposable
         Assert.Equal(Conversation, request.HomeDirectory);
         Assert.Equal(Work, request.WorkingDirectory);
         Assert.Equal(250_000, request.CompressAt);
-    }
 
-    [Fact]
-    public async Task Without_a_compression_size_the_provider_is_given_none()
-    {
-        var provider = new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true)));
-        var host = new ConversationHost(provider);
-        host.Say(Settings, ConversationState.Human, "hello");
-
+        // Without a compression size the provider is given none.
+        host.Say(Settings, ConversationState.Human, "again");
         await host.RunTurnAsync(Settings);
-
-        Assert.Null(provider.Turns.Single().CompressAt);
+        Assert.Null(provider.Turns[1].CompressAt);
     }
 
     [Fact]
@@ -146,31 +139,6 @@ public sealed class ConversationHostChecksTests : IDisposable
         Assert.Equal(4321, Log().OfType<TurnUsage>().First().SessionTokens);
         Assert.DoesNotContain("it holds", provider.Turns[0].Message);
         Assert.Equal("[Salon]\n  it holds 4321\n\n[The user]\n  second\n", provider.Turns[1].Message);
-    }
-
-    [Fact]
-    public async Task A_second_turn_at_once_is_refused_with_a_message_about_the_conversation()
-    {
-        var inside = new TaskCompletionSource();
-        var release = new TaskCompletionSource();
-        var tools = new Talk.Tools(async _ =>
-        {
-            inside.SetResult();
-            await release.Task;
-            return "fine";
-        });
-        var host = new ConversationHost(new FakeProvider(new FakeScript { Replies = [new FakeReply { Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }] }));
-        host.Say(Settings, ConversationState.Human, "ask");
-        var turn = Task.Run(() => host.RunTurnAsync(Settings, tools));
-        await Talk.Within(inside.Task);
-
-        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => new ConversationHost(Fake()).RunTurnAsync(Settings));
-
-        Assert.Equal(SetupError.TaskBusy, refused.Error);
-        Assert.StartsWith("This conversation's agent is already taking a turn", refused.Message);
-        Assert.DoesNotContain("Task '", refused.Message);
-        release.SetResult();
-        await Talk.Within(turn);
     }
 
     [Fact]

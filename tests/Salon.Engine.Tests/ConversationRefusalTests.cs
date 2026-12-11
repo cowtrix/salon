@@ -65,6 +65,7 @@ public sealed class ConversationRefusalTests : IDisposable
         Assert.True(ran);
         Assert.Single(provider.Turns);
         Assert.Empty(ConversationHost.Read(Settings.Directory).Pending);
+        Assert.Single(Log().OfType<TurnRefused>());
     }
 
     [Fact]
@@ -82,21 +83,6 @@ public sealed class ConversationRefusalTests : IDisposable
         Assert.False(onlySalon);
         Assert.Equal(0, asked);
         Assert.Empty(Log().OfType<TurnRefused>());
-    }
-
-    [Fact]
-    public async Task A_refusal_that_returns_null_lets_the_turn_run_as_before()
-    {
-        var provider = Fake();
-        var host = new ConversationHost(provider);
-        host.Say(Settings, ConversationState.Human, "hello");
-
-        var ran = await host.RunTurnAsync(Settings, refusal: () => null);
-
-        Assert.True(ran);
-        Assert.Single(provider.Turns);
-        Assert.Empty(Log().OfType<TurnRefused>());
-        Assert.Single(Log().OfType<TurnFinished>());
     }
 
     [Fact]

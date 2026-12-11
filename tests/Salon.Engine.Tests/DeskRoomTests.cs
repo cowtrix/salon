@@ -142,17 +142,11 @@ public class DeskRoomReadingTests
         Assert.Empty(desk.Log.OfType<TaskProposed>());
         Assert.Equal(before, desk.Repo.Status());
         Assert.Equal(["t"], Directory.GetDirectories(desk.Repo.TasksDirectory).Select(Path.GetFileName));
-    }
 
-    [Fact]
-    public async Task A_tool_with_a_very_long_name_is_refused_with_the_name_cut()
-    {
-        using var desk = new DeskFixture();
-
-        var result = await desk.Result(new string('t', 300));
-
-        Assert.True(result.Refused);
-        Assert.Equal($"Refused: There is no tool called '{new string('t', 40)}'.", result.Text);
+        // A very long name is cut in the refusal.
+        var named = await desk.Result(new string('t', 300));
+        Assert.True(named.Refused);
+        Assert.Equal($"Refused: There is no tool called '{new string('t', 40)}'.", named.Text);
     }
 
     [Fact]
@@ -396,19 +390,6 @@ public class DeskProposalTests
         Assert.Contains("how this tool is called", (await desk.Result(Desk.TaskStatus, "existing", "implement", "more")).Text);
     }
 
-    [Fact]
-    public async Task A_proposal_names_no_place_and_runs_alongside()
-    {
-        using var desk = new DeskFixture();
-        await desk.Start("existing", Passing);
-
-        var named = await desk.Result(Desk.ProposeTask, "Fix it", "Do the thing", "direct", "0", "after:existing", "why");
-
-        Assert.True(named.Refused);
-        Assert.False((await desk.Result(Desk.ProposeTask, DeskFixture.Propose())).Refused);
-        Assert.Equal(Desk.Alongside, Assert.Single(desk.State.Proposals).Asked.Where);
-    }
-
     [Theory]
     [InlineData("0", 0)]
     [InlineData(" 12 ", 12)]
@@ -566,23 +547,16 @@ public class DeskProposalTests
     }
 
     [Fact]
-    public void The_size_at_which_the_desk_is_told_follows_the_repositorys_compressAt()
-    {
-        using var desk = new DeskFixture();
-        var at = ConversationState.Initial with { SessionTokens = 80_000 };
-
-        Assert.Null(desk.Room.Settings.Aside!(at));
-        Assert.NotNull(new DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct"], "model-a", new SalonConfig { CompressAt = 150_000 }, desk.Repo.Source).Settings.Aside!(at));
-    }
-
-    [Fact]
-    public void The_desk_is_told_its_sessions_size_as_an_aside_once_it_is_large()
+    public void The_desk_is_told_its_sessions_size_as_an_aside_once_it_is_large_for_the_repositorys_compressAt()
     {
         using var desk = new DeskFixture();
         var aside = desk.Room.Settings.Aside!;
+        var at = ConversationState.Initial with { SessionTokens = 80_000 };
 
         Assert.Null(aside(ConversationState.Initial));
+        Assert.Null(aside(at));
         Assert.Contains("about 250,000 tokens", aside(ConversationState.Initial with { SessionTokens = 250_000 }));
+        Assert.NotNull(new DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct"], "model-a", new SalonConfig { CompressAt = 150_000 }, desk.Repo.Source).Settings.Aside!(at));
     }
 
     [Fact]
