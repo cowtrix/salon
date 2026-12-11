@@ -15,45 +15,63 @@ namespace Salon.Host.Tests;
 /// <summary>The real server on a free port, asked for pages over HTTP. Prerendering puts the content in the response.</summary>
 // On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
-public sealed class HostTests : IAsyncLifetime
+public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests.Served>
 {
-    private readonly TestRepo _repo = new();
-    private readonly HttpClient _http = new();
-    private WebApplication _app = null!;
-    private TaskResult _gate = null!;
-
-    private static Workflow Reviewed => Templates.Load("reviewed");
-
-    private Uri Address => new(_app.Urls.Single());
-
-    private string Tasks => $"/r/{_repo.Key()}/tasks";
-
-    public async Task InitializeAsync()
+    /// <summary>
+    /// A repository with one task at its gate and one that gave up, and the server over it. The class's tests
+    /// share one, so none of them may write to the repository, its tasks or anything the server holds.
+    /// </summary>
+    public sealed class Served : IAsyncLifetime
     {
-        var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/page.html"] = "<b>bold</b>\n" }, InputTokens = 1200, OutputTokens = 34, Result = "Wrote <i>it</i>." };
-        _gate = await _repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Reviewed, new TaskOptions { TaskId = "at-gate", Description = "Add a page <script>alert(1)</script>" });
-        await _repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Reviewed, new TaskOptions { TaskId = "gave-up", Description = "Never passes" });
+        private WebApplication _app = null!;
 
-        _app = HostApp.Build(_repo.Root, port: 0);
-        await _app.StartAsync();
-        var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
-        _http.BaseAddress = Address;
+        internal TestRepo Repo { get; } = new();
+
+        public HttpClient Http { get; } = new();
+
+        public TaskResult Gate { get; private set; } = null!;
+
+        public Uri Address => new(_app.Urls.Single());
+
+        public string Tasks => $"/r/{Repo.Key()}/tasks";
+
+        public async Task InitializeAsync()
+        {
+            var reviewed = Templates.Load("reviewed");
+            var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/page.html"] = "<b>bold</b>\n" }, InputTokens = 1200, OutputTokens = 34, Result = "Wrote <i>it</i>." };
+            Gate = await Repo.Driver(new FakeProvider(Script(attempt))).StartAsync(reviewed, new TaskOptions { TaskId = "at-gate", Description = "Add a page <script>alert(1)</script>" });
+            await Repo.Driver(new FakeProvider(Script(Failing))).StartAsync(reviewed, new TaskOptions { TaskId = "gave-up", Description = "Never passes" });
+
+            _app = HostApp.Build(Repo.Root, port: 0);
+            await _app.StartAsync();
+            var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
+            HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
+            Http.BaseAddress = Address;
+        }
+
+        public async Task DisposeAsync()
+        {
+            Http.Dispose();
+            await _app.DisposeAsync();
+            Repo.Dispose();
+        }
+
+        public async Task<string> Page(string path)
+        {
+            using var response = await Http.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await response.Content.ReadAsStringAsync();
+        }
     }
 
-    public async Task DisposeAsync()
-    {
-        _http.Dispose();
-        await _app.DisposeAsync();
-        _repo.Dispose();
-    }
+    private readonly TestRepo _repo = served.Repo;
+    private readonly HttpClient _http = served.Http;
 
-    private async Task<string> Page(string path)
-    {
-        using var response = await _http.GetAsync(path);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await response.Content.ReadAsStringAsync();
-    }
+    private Uri Address => served.Address;
+
+    private string Tasks => served.Tasks;
+
+    private Task<string> Page(string path) => served.Page(path);
 
     [Fact]
     public async Task The_tasks_page_lists_the_repositorys_tasks()
@@ -132,7 +150,7 @@ public sealed class HostTests : IAsyncLifetime
         Assert.Contains("model-c", html);
         Assert.Contains("back 0 of 2", html);
         Assert.Contains("id=\"step-heading\">approve</h2>", html);
-        Assert.Contains(_gate.TaskBranch, html);
+        Assert.Contains(served.Gate.TaskBranch, html);
     }
 
     [Fact]
@@ -320,22 +338,35 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task Serving_pages_changes_nothing_in_the_repository()
     {
-        string[] Fingerprint() =>
-        [
-            string.Join('\n', _repo.Status()),
-            _repo.Git("for-each-ref", "--format=%(refname) %(objectname)"),
-            _repo.Git("worktree", "list", "--porcelain"),
-            string.Join('\n', Directory.EnumerateFiles(_repo.TasksDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length} {File.GetLastWriteTimeUtc(f).Ticks}")),
-        ];
-        var before = Fingerprint();
-
-        foreach (var path in new[] { "/", $"{Tasks}/at-gate", $"{Tasks}/at-gate?tab=change", $"{Tasks}/at-gate?tab=records", $"{Tasks}/at-gate?tab=budget", $"{Tasks}/gave-up?tab=records", $"{Tasks}/gave-up?tab=change" })
+        // A server of its own: one that other tests have asked already would hide what a first serving writes.
+        var fresh = new Served();
+        await fresh.InitializeAsync();
+        try
         {
-            await Page(path);
-        }
+            var repo = fresh.Repo;
+            var tasks = fresh.Tasks;
 
-        await Task.Delay(FolderTaskFeed.Interval * 3);
-        Assert.Equal(before, Fingerprint());
+            string[] Fingerprint() =>
+            [
+                string.Join('\n', repo.Status()),
+                repo.Git("for-each-ref", "--format=%(refname) %(objectname)"),
+                repo.Git("worktree", "list", "--porcelain"),
+                string.Join('\n', Directory.EnumerateFiles(repo.TasksDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length} {File.GetLastWriteTimeUtc(f).Ticks}")),
+            ];
+            var before = Fingerprint();
+
+            foreach (var path in new[] { "/", $"{tasks}/at-gate", $"{tasks}/at-gate?tab=change", $"{tasks}/at-gate?tab=records", $"{tasks}/at-gate?tab=budget", $"{tasks}/gave-up?tab=records", $"{tasks}/gave-up?tab=change" })
+            {
+                await fresh.Page(path);
+            }
+
+            await Task.Delay(FolderTaskFeed.Interval * 3);
+            Assert.Equal(before, Fingerprint());
+        }
+        finally
+        {
+            await fresh.DisposeAsync();
+        }
     }
 }
 
