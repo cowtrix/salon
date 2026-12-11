@@ -86,6 +86,7 @@
             <section class="step-above" aria-label="Step">
                 <h3>@over.Letter @StepTitles.Of(over.Text ?? "")</h3>
                 <StatusBadge Kind="@Format.Css(over.State)" Text="@WorldSession.StateName(over)" />
+                @InsideBadge(over.WaitsInside)
                 @Escalated(over)
                 @StepSaid(over)
             </section>
@@ -133,6 +134,7 @@
                     <StatusBadge Kind="awaiting" Text="waiting on you" />
                 }
 
+                @InsideBadge(node.WaitsInside)
             }
 
             @if (node.Address is { } address)
@@ -196,6 +198,7 @@
                                 {
                                     <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
                                 }
+                                @InsideBadge(one.WaitsInside)
                             </li>
                         }
                     </ul>
@@ -261,6 +264,7 @@
                         <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))">
                             <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @StepTitles.Of(one.Text ?? "")</button>
                             <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                            @InsideBadge(one.WaitsInside)
                         </li>
                     }
                 </ul>
@@ -341,6 +345,14 @@
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 
+    private static RenderFragment InsideBadge(bool waits) => __builder =>
+    {
+        @if (waits)
+        {
+            <StatusBadge Kind="awaiting" Text="@WorldSession.WaitingInside" />
+        }
+    };
+
     private RenderFragment Escalated(WorldNode node) => __builder =>
     {
         @if (node.Escalations.Count > 0)
@@ -396,6 +408,7 @@
                     <li @key="part.Letter" @attributes='Tip.On(part.By is { } by ? $"Ticked by {by}" : null)'>
                         <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
                         <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
+                        @InsideBadge(part.WaitsInside)
                     </li>
                 }
             </ul>

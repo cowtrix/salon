@@ -387,6 +387,11 @@ public sealed class WorldSession
             name += ", waiting on you";
         }
 
+        if (node.WaitsInside)
+        {
+            name += $", {WaitingInside}";
+        }
+
         if (node.Stalled)
         {
             name += ", stalled";
@@ -428,6 +433,9 @@ public sealed class WorldSession
 
         string End(string id) => World.Find(id)?.Label ?? id;
     }
+
+    /// <summary>What is said beside the state of a plan or a step where <see cref="WorldNode.WaitsInside"/> is set.</summary>
+    public const string WaitingInside = "waiting inside";
 
     public static string KindName(NodeKind kind) => kind == NodeKind.PlanStep ? "Step" : kind.ToString();
 

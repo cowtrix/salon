@@ -16,6 +16,66 @@ public class MockTests
         Assert.Empty(ForbiddenApiScanner.Scan(typeof(MockWorld).Assembly.Location));
     }
 
+<<<<<<< 051ad6bbc45edf493c11793fe6ec4ebd9e4d4e09
+=======
+    [Fact]
+    public void The_named_scenes_are_the_ones_the_plan_lists()
+    {
+        Assert.Equal(
+            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "plan-waits-on-you", "merge-held", "kept-reply", "answer-not-in-plan", "friction", "rights", "provider-limit", "waiting-check", "plan-tree", "long-text", "held-by-gate", "waiting-inside"],
+            Scenes.All.Select(s => s.Name));
+        Assert.Null(Scenes.Load("no-such-scene"));
+    }
+
+    [Fact]
+    public void The_workflow_of_the_loops_scene_passes_the_validator_and_every_one_of_its_loops_has_sent_work_back()
+    {
+        var workflow = MockWorkflows.Loops;
+        var world = Load("loops");
+
+        Assert.Empty(Validator.Validate(workflow));
+        Assert.Equal(8, workflow.Steps.Count);
+
+        // Each loop as the places of the step it goes back to and the step it starts at.
+        int Place(string id) => workflow.Steps.Select(s => s.Id).ToList().IndexOf(id);
+        var loops = workflow.Loops.Select(l => (To: Place(l.BackTo), From: Place(l.From))).ToList();
+        Assert.Equal(5, loops.Count);
+        Assert.Contains(loops, a => loops.Any(b => a.To > b.To && a.From < b.From));
+        Assert.Contains(loops, a => loops.Any(b => a.To < b.To && b.To < a.From && a.From < b.From));
+        Assert.Equal(StepKind.HumanGate, workflow.Steps[^1].Kind);
+        Assert.Contains((0, workflow.Steps.Count - 2), loops);
+
+        var task = world.World.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
+        Assert.Equal(
+            workflow.Loops.Select(l => ($"{task}/{l.From}", $"{task}/{l.BackTo}")).Order(),
+            world.World.Links.Where(l => l.Kind == LinkKind.SendsBack).Select(l => (l.From, l.To)).Order());
+        Assert.Equal(4, world.World.Links.Count(l => l.Kind == LinkKind.Reviews));
+    }
+
+    [Theory]
+    [MemberData(nameof(SceneNames))]
+    public void No_scene_has_a_padded_address_in_its_text_at_the_start_or_after_it_has_run(string name)
+    {
+        var world = Load(name);
+        var pattern = new System.Text.RegularExpressions.Regex("[A-Z0-9]{3}-[A-Z]{2}-0[0-9]");
+
+        Assert.DoesNotMatch(pattern, Picture(world));
+        world.Advance(Clock);
+        world.Advance(Clock.AddHours(6));
+        Assert.DoesNotMatch(pattern, Picture(world));
+    }
+
+    [Theory]
+    [MemberData(nameof(SceneNames))]
+    public void A_scene_is_the_same_on_every_load(string name)
+    {
+        var first = Picture(Load(name));
+
+        Assert.NotEmpty(Load(name).World.Nodes);
+        Assert.Equal(first, Picture(Load(name)));
+    }
+
+>>>>>>> 48f0b3cbe9c6ad4dfd1429ef3eb4ffd7e220bcdc
     [Theory]
     [MemberData(nameof(SceneNames))]
     public void A_scenes_tasks_are_folded_from_events_and_mapped_as_real_ones_are(string name)
@@ -37,7 +97,9 @@ public class MockTests
             Assert.True(shown.WaitsOnHuman || !node.WaitsOnHuman);
             Assert.Equal(node.Marks, shown.Marks);
             Assert.Equal(node.Escalations, shown.Escalations);
-            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks, Escalations = shown.Escalations }, shown);
+            // A step with a marked part has a list of parts of its own at each mapping.
+            Assert.Equal(node.Parts, shown.Parts);
+            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks, Escalations = shown.Escalations, Parts = shown.Parts }, shown);
         });
         Assert.All(mapped.Links, link => Assert.Contains(link, world.World.Links));
     }
