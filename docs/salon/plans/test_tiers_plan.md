@@ -13,8 +13,11 @@ Read again 2026-11-30 by a reader who did not write the code, against the code a
 running nothing. B1, B4, C1, C2 and C3 are built and ticked. B2 and B3 are built in part and not
 ticked: `Git.cs` is still in `Salon.Engine`, beside `Salon.SourceControl.Git` and not moved into
 it, and the CLI and the host do not give git, the engine falls back to it. B5 is not ticked: the
-invariant scan exists in part. D1 to D5 are not begun: a pilot of them is a separate, later task.
-A4 and A5 are as they were.
+invariant scan exists in part. D1 to D5 were not begun then. A4 and A5 are as they were.
+
+Since then, `SAL-PL-21-tests-that-earn-their-place.md` has done the work of D1, D2, D3 and D5, the
+last two as rewritten under D. D4 is not begun. No D step is ticked: this plan ticks a step only
+once a reader who did not build it has checked it.
 
 ## Why
 
@@ -157,6 +160,9 @@ dotnet test                                                   all that is not ga
   the test (`new Driver`, `new ClaudeCodeProvider`, `HostApp.Build` and others), and any helper
   type or member of the class that reaches one of those. It reads text, so a process reached only through
   the engine by some other door is not seen; B5's invariant closes that.
+- A class or test marked `process` that uses `TestRepo` says why in a comment directly above the
+  mark. `TestTierTests` fails one that has no comment there; it does not read what the comment says.
+  The tests under `tests/Salon.Core.Tests/SourceControl` are excepted.
 - The process tier is given a ceiling of threads in each assembly's `xunit.runner.json`, set
   by measuring, so its process starts do not wait on one another.
 - "Web" is not a tier of its own: the UI tests are bUnit in memory, 2,821 in 8 seconds, and
@@ -383,43 +389,34 @@ merge is the Desk's. See `done/desk_notes_plan.md`.)
 
 ### D. The tests move
 
-Read 2026-11-29, by searching `tests/Salon.Engine.Tests` for `SimulatedTestRepo`, `TestRepo` and
-`Trait("Tier", "process")`; nothing run. **On the simulation now**, each file with
-`using static Salon.Engine.Tests.SimulatedTestRepo` and `new SimulatedTestRepo(...)`, and no `TestRepo`:
-
-- `InterveningTests.cs`, `DeclineAndTagTests.cs` and `RecordsTests.cs`: whole files, no `Tier` mark.
-- `PromptAndScratchTests.cs`: all but four tests, which stay in `process`: the diff file keeping
-  bytes that are not text ("the simulation holds text"; real git), a context path that is a
-  directory or a link (a symlink committed by object id, git's own), a directory link left in a
-  worktree not taking its target (real junctions in a real git worktree), and deleting a scratch
-  directory with read-only entries and a link (makes junctions with `cmd`). Each uses `TestRepo` or
-  a process, and each says why in a comment above its mark.
-- `ReadingTests.cs`: `EventReadingTests` and `TaskArchiveTests` on the simulation, except two
-  `TaskArchiveTests` tests that make a real junction with `cmd` (`Nothing_is_read_through_a_link`,
-  `No_task_is_listed_when_the_tasks_folder_itself_is_a_link`), which keep `process` and `TestRepo`.
-  (There is no `TaskArchiveTests.cs`; the class is in `ReadingTests.cs`.)
-
-Also on the simulation, read again later: `MergeBackTests` (no real git left), and `HardeningTests`,
-`MergeSafetyTests` and `ReviewFixTests`, each with its real-git tests split into a class of its own
-marked `process` (`HardeningGitTests`, `MergeSafetyGitTests`, `ReviewFixGitTests`; the mark is on
-the class, not the method). `CatalogueMarkTests` is still whole as `TestRepo` and `process` (line 61).
-Many other engine files still use `new TestRepo(`, among them `SummaryAndCliTests`, `ToolsTests`,
-`CannotDoTests`, `ToolQueueTests`, `LimitDrivingTests`. The host project was not read.
-
-No D step is ticked: D1 is "a file at a time, the largest first" and files remain (so it is
-unticked although the files above moved); D2 is the host;
-D3 lists what stays "with the reason for each class", and this list is only of the files above;
-D4 and D5 are not begun (`TestRepo` is still used in the files that stay).
+D1, D2, D3 and D5 are built, by `SAL-PL-21-tests-that-earn-their-place.md`, and D4 is not begun.
+Engine and host tests that needed git only as a fixture run on `SimulatedTestRepo` in the first
+tier. A `process` test still on real git uses `TestRepo`, with its reason in a comment beside it.
+No D step is ticked: no reader who did not build them has checked them.
 
 - [ ] D1. Engine tests that drive `Driver` move to the simulated `TestRepo` and lose their
   `Tier`, a file at a time, the largest first. A test that was asserting git's own
   behaviour is moved to the contract suite or beside the git implementation, or removed
   where the contract suite already says it.
+  SAL-PL-21k moved the engine tests that needed git only as a fixture, those that drive `Driver`
+  among them; where one ran a real command only to have an answer, a table or the simulated checks
+  answer it. On real git stayed the end-to-end set (`EndToEndOnGitTests`), the git adapter's tests
+  and the comparison of the simulation with git, tests of git's own behaviour and settings (such
+  as `HardeningGitTests`), of bytes that are not text and of links in a real worktree, tests that
+  start `salon`, tests that need a real command or timeout, `CatalogueMarkTests` and
+  `RepositoryListTests`.
 - [ ] D2. Host tests that drive in the test's own process move the same way.
-- [ ] D3. What stays in `process` is listed here with the reason for each class.
+  SAL-PL-21m moved the host tests that needed git only as a fixture, such as feed tests. On real
+  git stayed tests of the built server and of the machine commands, neither of which can be given
+  another source control; tests that start `salon`; tests that ask what git itself does; and the
+  page's timing test, whose times are read beside earlier ones taken on git.
+- [ ] D3. The reason a class or test stays on real git in `process` is not listed here: it is the
+  comment above its `process` mark, which `TestTierTests` requires (see "Tiers").
 - [ ] D4. The process tier's ceiling of threads is set by measuring.
-- [ ] D5. The scanning test of A3 no longer lets `TestRepo` through by name: the real-git
-  one is used only by the contract suite and the end-to-end tests.
+- [ ] D5. The scanning test of A3 requires that comment of a `process` class or test that uses
+  `TestRepo`, and does not refuse `TestRepo`: tests that need what the simulation does not have, or
+  a program that is given only git, stay on real git beside the contract suite and the end-to-end
+  tests.
 
 ### E. What a task checks
 
