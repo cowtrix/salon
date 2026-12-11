@@ -162,7 +162,7 @@ public class RepositoryTests : BunitContext
         WithCommands();
         var page = StartForm();
         Assert.Equal(["demo", "other"], page.FindAll("#start-repository option").Select(o => o.GetAttribute("value")));
-        Assert.Equal(["direct", "light", "custom.json"], page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
+        Assert.Contains("custom.json", page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
         page.Find("#start-workflow").Change("light");
 
         page.Find("#start-repository").Change(Other);

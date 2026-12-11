@@ -40,6 +40,7 @@ public sealed class RepositoryListSimulatedTests : IDisposable
         var thrown = Assert.Throws<RepositoryListException>(() => new RepositoryList(_world.Data, _world.Source).Add(_world.Outside()));
 
         Assert.Contains("is not inside a git repository", thrown.Message);
+        Assert.Empty(new RepositoryList(_world.Data, _world.Source).Read());
     }
 
     [Fact]

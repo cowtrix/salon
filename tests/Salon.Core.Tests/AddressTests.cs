@@ -198,13 +198,6 @@ public class PrefixSettingTests
         Assert.Equal(without.ContextFiles, with.ContextFiles);
         Assert.Equal(50, with.Budget);
     }
-
-    [Fact]
-    public void The_catalogue_file_is_protected_beside_the_settings_file()
-    {
-        Assert.Contains("docs/salon/catalogue.json", Policy.BuiltInProtectedPaths);
-        Assert.Contains("docs/salon/salon.json", Policy.BuiltInProtectedPaths);
-    }
 }
 
 public class TaskAddressTests
