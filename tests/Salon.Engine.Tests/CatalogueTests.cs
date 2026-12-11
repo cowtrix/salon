@@ -8,8 +8,6 @@ namespace Salon.Engine.Tests;
 /// The allocator over one folder. There is no command that mints, so parallel <see cref="Catalogue"/> instances
 /// over one folder stand for several processes: they share nothing but the folder and the lock file.
 /// </summary>
-// Its two tests on a repository read the .git directory and git's status, and a plain folder is asked of git.
-[Trait("Tier", "process")]
 public class CatalogueTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", "cat-" + Guid.NewGuid().ToString("N")[..12]);
@@ -36,12 +34,9 @@ public class CatalogueTests : IDisposable
 
     private string FilePath => Path.Combine(_root, "docs", "salon", "catalogue.json");
 
-    private Catalogue Make(string prefix = "SAL") => new(_root, prefix);
+    private Catalogue Make(string prefix = "SAL") => new(_root, prefix, new NoRepository());
 
-    // The folder is no repository. A catalogue asking git that starts a process under the lock on every mint, and
-    // many mints queued behind one another then outlast the lock's wait on a loaded machine.
-    private Catalogue MakeToQueue() => new(_root, "SAL", new NoRepository());
-
+    // What source control answers for the plain folder these tests draw from.
     private sealed class NoRepository : Salon.SourceControl.ISourceControl
     {
         public Salon.SourceControl.IRepository Open(string folder, Salon.SourceControl.Signature author) =>
@@ -247,7 +242,7 @@ public class CatalogueTests : IDisposable
         {
             for (var i = 0; i < 10; i++)
             {
-                minted.Add(MakeToQueue().Mint(kinds[(worker + i) % kinds.Length]));
+                minted.Add(Make().Mint(kinds[(worker + i) % kinds.Length]));
             }
         }, TaskCreationOptions.LongRunning));
         await Task.WhenAll(workers);
@@ -267,7 +262,7 @@ public class CatalogueTests : IDisposable
     [Fact]
     public async Task Mints_at_once_with_one_instance_and_with_a_number_in_use_still_never_repeat()
     {
-        var shared = MakeToQueue();
+        var shared = Make();
         var minted = new System.Collections.Concurrent.ConcurrentBag<long>();
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(() =>
@@ -349,7 +344,7 @@ public class CatalogueTests : IDisposable
         Put("""{ "prefix": "OTH", "next": { "TK": 4 } }""");
         Assert.Throws<CatalogueException>(() => Make().Mint("TK"));
 
-        Assert.Equal(4, new Catalogue(_root, "OTH").Mint("TK").Number);
+        Assert.Equal(4, Make("OTH").Mint("TK").Number);
     }
 
     [Theory]
@@ -361,7 +356,7 @@ public class CatalogueTests : IDisposable
     [InlineData(null)]
     public void A_bad_prefix_is_refused_and_nothing_is_written(string? prefix)
     {
-        Assert.Throws<CatalogueException>(() => new Catalogue(_root, prefix!).Mint("TK"));
+        Assert.Throws<CatalogueException>(() => Make(prefix!).Mint("TK"));
 
         Assert.False(File.Exists(FilePath));
         Assert.False(Directory.Exists(Path.GetDirectoryName(FilePath)));
@@ -465,10 +460,10 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void Nothing_is_written_outside_the_catalogue_file_and_the_mark_and_lock_are_in_the_git_directory()
+    public void Nothing_is_written_outside_the_catalogue_file_and_the_mark_and_lock_are_in_the_shared_folder()
     {
-        using var repo = new TestRepo();
-        var catalogue = new Catalogue(repo.Root, "SAL");
+        using var repo = new SimulatedTestRepo();
+        var catalogue = new Catalogue(repo.Root, "SAL", repo.Source);
 
         for (var i = 0; i < 5; i++)
         {
@@ -476,27 +471,28 @@ public class CatalogueTests : IDisposable
         }
 
         Assert.Empty(repo.Status());
-        Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(Path.Combine(repo.Root, ".git", "salon")).Select(Path.GetFileName).Order());
+        var shared = repo.Source.Open(repo.Root, new("test", "test@localhost")).SharedFolder;
+        Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(shared).Select(Path.GetFileName).Where(n => n!.StartsWith("catalogue", StringComparison.Ordinal)).Order());
         var salon = Path.Combine(repo.Root, "docs", "salon");
         Assert.Equal(["catalogue.json", "salon.json"], Directory.EnumerateFileSystemEntries(salon).Select(Path.GetFileName).Order());
-        Assert.Equal(new[] { "docs", "README.md", "src", ".git" }.Order(), Directory.EnumerateFileSystemEntries(repo.Root).Select(Path.GetFileName).Order());
+        Assert.Equal(new[] { "docs", "README.md", "src" }.Order(), Directory.EnumerateFileSystemEntries(repo.Root).Select(Path.GetFileName).Order());
     }
 
     [Fact]
     public void The_catalogue_in_a_clean_repository_is_committed_and_leaves_it_clean()
     {
-        using var repo = new TestRepo();
-        new Catalogue(repo.Root, "SAL").Mint("TK");
+        using var repo = new SimulatedTestRepo();
+        new Catalogue(repo.Root, "SAL", repo.Source).Mint("TK");
 
         Assert.Empty(repo.Status());
-        Assert.Contains("\"TK\": 2", repo.Show("HEAD", "docs/salon/catalogue.json"));
+        Assert.Contains("\"TK\": 2", repo.Show("main", "docs/salon/catalogue.json"));
     }
 
     [Fact]
     public void A_path_written_with_a_trailing_separator_draws_from_the_same_counter()
     {
         var plain = Make();
-        var slashed = new Catalogue(_root + Path.DirectorySeparatorChar, "SAL");
+        var slashed = new Catalogue(_root + Path.DirectorySeparatorChar, "SAL", new NoRepository());
 
         Assert.Equal(1, plain.Mint("TK").Number);
         Assert.Equal(2, slashed.Mint("TK").Number);
