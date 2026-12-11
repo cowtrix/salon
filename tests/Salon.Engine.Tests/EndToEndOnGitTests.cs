@@ -54,6 +54,14 @@ public class EndToEndOnGitTests
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Workflow Reviewed = Templates.Load("reviewed");
 
+    private static TestRepo RepoWithIgnoreRules()
+    {
+        var repo = new TestRepo();
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "salon.gitignore"), Path.Combine(repo.Root, "docs", "salon", ".gitignore"));
+        repo.Commit("ignore run state");
+        return repo;
+    }
+
     private static async Task<(Driver Driver, TaskResult Task)> AtGate(TestRepo repo)
     {
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
@@ -162,7 +170,7 @@ public class EndToEndOnGitTests
     [Fact]
     public async Task Approving_fast_forwards_the_checked_out_branch_to_the_task_branch()
     {
-        using var repo = new TestRepo();
+        using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
@@ -182,7 +190,7 @@ public class EndToEndOnGitTests
     [Fact]
     public async Task A_checked_out_branch_that_moved_on_gets_a_merge_commit_with_both_changes()
     {
-        using var repo = new TestRepo();
+        using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
         CommitFile(repo, "README.md", "readme, changed on main\n", "change the readme");
         var before = repo.Head();
@@ -202,7 +210,7 @@ public class EndToEndOnGitTests
     [Fact]
     public async Task A_conflicting_commit_on_the_checked_out_branch_holds_the_merge_and_changes_nothing()
     {
-        using var repo = new TestRepo();
+        using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
         CommitFile(repo, "src/ok.txt", "something else\n", "write ok.txt on main");
         var head = repo.Head();
@@ -229,7 +237,7 @@ public class EndToEndOnGitTests
     [Fact]
     public async Task Merging_again_after_the_cause_is_seen_to_merges_and_records_it()
     {
-        using var repo = new TestRepo();
+        using var repo = RepoWithIgnoreRules();
         CommitFile(repo, "src/ok.txt", "old\n", "add ok.txt");
         var (driver, task) = await AtGate(repo);
         repo.Write("src/ok.txt", "my work in progress\n");
