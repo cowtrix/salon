@@ -105,6 +105,7 @@ public sealed class CommitCommandTests : IDisposable
     [InlineData("docs|--for|TST-TK-1a|-m|Say how", "`TST-TK-1a` is not an address")]
     [InlineData("docs|--for|TST-QQ-1|-m|Say how", "`TST-QQ-1` is neither a task's, a plan's nor a step's address")]
     [InlineData("docs|--for|TST-TK-2|-m|Say how", "`TST-TK-2` has not been given")]
+    [InlineData("docs|--for|TST-PL-3|-m|Say how", "`TST-PL-3` has not been given")]
     [InlineData("docs|--for|TST-PL-3a|-m|Say how", "`TST-PL-3` has not been given")]
     [InlineData("docs|--for|ABC-TK-1|-m|Say how", "`ABC-TK-1` has not been given")]
     [InlineData("docs|--for|TST-PL-1c|-m|Say how", "`TST-PL-1c` is not a step")]
