@@ -45,15 +45,18 @@ unless a repository sets it. This repository sets it to `AGENTS.md`.
 
 ```
 dotnet build                 warnings are errors
-dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live"    the first tier: starts no process, about 15 seconds
-dotnet test --filter "Tier!=slow&Tier!=live"    with the tests that start git, salon or a server: 8 to 20 minutes
+dotnet test --filter "Tier!=process&Tier!=slow&Tier!=live&Tier!=flaky"    the first tier: starts no process, about 15 seconds
+dotnet test -m:1 --filter "Tier=process"    the tests that start git, salon or a server: 8 to 20 minutes
 ```
 
 A test is in the first tier unless it carries `[Trait("Tier", …)]`: `process` when it starts
 a process or waits seconds on a real clock, `slow` when it publishes a build, `live` when it
-spends money. `TestTierTests` fails for an unmarked test that reaches a process;
+spends money, `flaky` when it failed only because the machine was busy and waits to be fixed.
+`TestTierTests` fails for an unmarked test that reaches a process;
 `docs/salon/plans/test_tiers_plan.md` has the rest. Run the tests of what you changed; the
-process tier only where you changed what starts git, salon or a server.
+process tier only where you changed what starts git, salon or a server. No check of a task or a
+plan's landing runs the process tier: it is run by hand before an install. A process test that
+fails only because the machine is busy is marked `flaky`, not fixed on the way to a gate.
 
 The `process` tier needs Edge or Chrome on the machine. The page's scripts
 (`src/Salon.UI/wwwroot/*.js`) are tested by running them in that browser, headless:
@@ -79,6 +82,10 @@ a fake or a made-up scene is no test, unless the same test runs against the real
 works. A test starts git, salon or a server only where that is what it tests, and one above the git
 adapter that starts git says why; the rest use the simulated repository. A test fails only where
 the code is wrong, on a busy machine too.
+
+A process test is added only where what the step changed starts git, salon or a server, and
+it says why the simulated repository will not do. A reviewer asks for that reason. A test of
+behaviour behind such a door tests it from the first tier.
 
 A change that removes behaviour removes its tests. Fewer tests is no fault in a review.
 
