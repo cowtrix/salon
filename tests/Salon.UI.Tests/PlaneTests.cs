@@ -13,6 +13,125 @@ using SkinPlane = Salon.UI.Plane.Plane;
 
 namespace Salon.UI.Tests;
 
+public class PlaneByStateNotZoomTests : PlaneContext
+{
+    [Fact]
+    public async Task What_is_drawn_is_the_same_at_every_zoom_the_module_reports()
+    {
+        Open("three-repositories");
+        var cut = RenderPlane();
+
+        foreach (var selected in new[] { null, FirstOf(World.World, NodeKind.Task, n => n.Live).Id })
+        {
+            Enter(cut, selected);
+            await Settle(cut, 1, 0, 0);
+            var at = cut.Find(".plane-view").InnerHtml;
+            Assert.Contains("mark", at);
+
+            foreach (var zoom in new[] { 0.05, 0.29, 0.31, 0.7, 2 })
+            {
+                await Settle(cut, zoom, 0, 0);
+
+                Assert.Equal(at, cut.Find(".plane-view").InnerHtml);
+            }
+        }
+    }
+}
+
+public class PlaneRegionDrawingTests : PlaneContext
+{
+    private static (double X, double Y, double R) Circle(AngleSharp.Dom.IElement region)
+    {
+        double Of(string name) => double.Parse(region.QuerySelector("circle.region-box")!.GetAttribute(name)!, System.Globalization.CultureInfo.InvariantCulture);
+        return (Of("cx"), Of("cy"), Of("r"));
+    }
+
+    [Fact]
+    public void Each_repositorys_marks_stand_inside_its_own_circle_and_no_circle_overlaps_another()
+    {
+        Open("three-repositories");
+        var cut = RenderPlane();
+
+        var circles = cut.Instance.Layout.Regions.ToDictionary(r => r.Repository, r => Circle(cut.Find($"[id='region:{r.Repository}']")));
+        static double Apart(double x, double y, double toX, double toY) => Math.Sqrt(Math.Pow(x - toX, 2) + Math.Pow(y - toY, 2));
+
+        Assert.Equal(3, circles.Count);
+        Assert.All(Marks(cut).Keys, id =>
+        {
+            var mark = cut.Instance.Layout.Find(id)!;
+            var circle = circles[World.World.Find(id)!.Repository!];
+            Assert.True(Apart(mark.X, mark.Y, circle.X, circle.Y) + mark.R <= circle.R, $"{id} is outside its repository's circle");
+        });
+        Assert.All(circles, a => Assert.All(circles.Where(b => b.Key != a.Key), b =>
+            Assert.True(Apart(a.Value.X, a.Value.Y, b.Value.X, b.Value.Y) >= a.Value.R + b.Value.R, $"{a.Key} and {b.Key} overlap")));
+    }
+
+    [Fact]
+    public void A_repository_name_is_written_along_an_arc_over_the_top_of_its_circle()
+    {
+        Open("three-repositories");
+        var cut = RenderPlane();
+
+        foreach (var region in cut.Instance.Layout.Regions)
+        {
+            var name = cut.Find($"[id='region:{region.Repository}'] .region-name");
+            Assert.Contains(region.Repository, name.TextContent);
+            // From the circle's left to its right, turning clockwise, so over the top.
+            var circle = Circle(cut.Find($"[id='region:{region.Repository}']"));
+            var arc = System.Text.RegularExpressions.Regex.Matches(cut.Find($"[id='region:{region.Repository}'] path.region-arc").GetAttribute("d")!, @"-?\d+(\.\d+)?")
+                .Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            Assert.True(arc[0] < circle.X - circle.R && arc[7] > circle.X + circle.R, "the name's arc does not span the circle");
+            Assert.Equal((circle.Y, circle.Y, 1d), (arc[1], arc[8], arc[6]));
+            Assert.NotNull(name.QuerySelector("textPath"));
+        }
+    }
+
+    [Fact]
+    public async Task A_repository_name_longer_than_sixteen_characters_is_cut_in_the_name_under_the_region()
+    {
+        const string name = "a-repository-with-a-very-long-name";
+        Open("quiet-task", show: false);
+        var world = Made.World(new Shape(name, 2, 0), new Shape("short", 1, 0));
+        Session.Show(world);
+        var cut = Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
+        await Settle(cut, 1, name);
+
+        var names = cut.FindAll("text.region-name").Select(t => t.TextContent).ToList();
+
+        Assert.Contains("short", names);
+        var cutName = Assert.Single(names, n => n != "short");
+        Assert.Equal(Format.Cut(name, 16), cutName);
+        Assert.True(cutName.Length <= 16);
+        Assert.StartsWith("a-repository-wi", cutName, StringComparison.Ordinal);
+        Assert.Contains(name, cut.Find($"g.region[data-repository='{name}']").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public async Task A_world_the_tasks_alone_give_draws_a_desk_for_each_repository_a_missing_one_too()
+    {
+        Open("quiet-task", show: false);
+        var world = WorldView.Of([new("a"), new("b"), new("c", Missing: true)], [Samples.AtGate() with { Repository = "a" }, Samples.Running() with { Repository = "b" }]);
+        Session.Show(world);
+        var cut = Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
+        await Settle(cut, 1, "a");
+
+        Assert.Equal(3, cut.FindAll(".mark.desk").Count);
+    }
+
+    [Fact]
+    public async Task The_region_of_a_missing_repository_carries_the_missing_class_and_a_listed_one_does_not()
+    {
+        Open("quiet-task", show: false);
+        var missing = WorldView.Of([new("demo"), new("gone", Missing: true)], []);
+        Session.Show(missing);
+        var cut = Render<SkinPlane>(p => p.Add(x => x.World, missing).Add(x => x.Session, Session));
+        await Settle(cut, 1, "demo");
+
+        Assert.Contains("missing", cut.Find("g.region[data-repository='gone'] circle.region-box").ClassList);
+        Assert.DoesNotContain("missing", cut.Find("g.region[data-repository='demo'] circle.region-box").ClassList);
+    }
+}
+
 /// <summary>The script runtime of a page: it records what the plane's module is asked and can hold the import back.</summary>
 public sealed class FakeScript : IJSRuntime
 {

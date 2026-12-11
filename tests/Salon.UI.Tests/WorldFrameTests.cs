@@ -10,6 +10,27 @@ using Salon.UI.World;
 
 namespace Salon.UI.Tests;
 
+public class WorldFrameWidthTests
+{
+    private static readonly string Css = Sources.Wwwroot("salon.css");
+
+    private static string Rule(string selector) =>
+        System.Text.RegularExpressions.Regex.Match(Css, @"(?m)^" + System.Text.RegularExpressions.Regex.Escape(selector) + @" \{(?<body>[^}]*)\}").Groups["body"].Value;
+
+    // The widen button does no more than add `wide` to .world: the width is the stylesheet's.
+    [Fact]
+    public void The_column_is_wider_when_widened()
+    {
+        var column = Rule(".column");
+        var wide = Rule(".world.wide .column");
+
+        double Number(string text, string pattern) => double.Parse(System.Text.RegularExpressions.Regex.Match(text, pattern).Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var (narrowMax, narrowShare) = (Number(column, @"clamp\([\d.]+rem, [\d.]+vw, ([\d.]+)rem\)"), Number(column, @"clamp\([\d.]+rem, ([\d.]+)vw"));
+        var (wideMax, wideShare) = (Number(wide, @"min\(([\d.]+)rem"), Number(wide, @"min\([\d.]+rem, ([\d.]+)vw"));
+        Assert.True(wideMax > narrowMax && wideShare > narrowShare, $"{wideShare}vw to {wideMax}rem against {narrowShare}vw to {narrowMax}rem");
+    }
+}
+
 public class WorldFrameTests : PlaneContext
 {
     private BunitNavigationManager Navigation => (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
@@ -43,6 +64,8 @@ public class WorldFrameTests : PlaneContext
         var list = RenderList();
 
         Assert.Equal(Skins.All.Select(s => s.Label), plane.FindAll("nav.skins a").Select(a => a.TextContent));
+        Assert.Equal("Plane", plane.Find("nav.skins details > summary").TextContent);
+        Assert.Equal("List", list.Find("nav.skins details > summary").TextContent);
         Assert.Equal([true, false], plane.FindAll("nav.skins a").Select(a => a.ClassList.Contains("active")));
         Assert.Equal(["page", null], plane.FindAll("nav.skins a").Select(a => a.GetAttribute("aria-current")));
         Assert.Equal([false, true], list.FindAll("nav.skins a").Select(a => a.ClassList.Contains("active")));

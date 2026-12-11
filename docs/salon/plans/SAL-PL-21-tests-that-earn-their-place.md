@@ -271,8 +271,13 @@ Nothing.
 
 - [ ] [[r]] {after v, q; large} **Merge duplicate tests.** Across `tests/` but `Salon.Eval.Tests`, a test whose fault a broader test would catch is removed, tests of one behaviour over one setup are merged, a fact asserted in several files (such as `Desk.StandingOf`'s strings) is asserted once, and files named for a round of work (`PlaneSecondPassTests`, `PlaneThirdPassTests`, `BarAndArchiveFixTests`, `NamedTaskAndDeskFixTests`) give what is new in them to the file of the thing tested. `MarkdownTextTests` is merged into `MarkdownTests`. The contract suite is merged by member with every promise still asserted. Markup assertions left in `HostTests.cs` are judged as in SAL-PL-21q. The step reports as "How a deletion is checked" says.
   - [x] [[r.1]] {by SAL-TK-317} `MarkdownTextTests` is merged into `MarkdownTests`, and the markup assertions left in `HostTests.cs` are judged as in SAL-PL-21q.
+<<<<<<< f342c8fd39d9f0457ad73d44d161109927051fc5
   - [ ] [[r.2]] `PlaneSecondPassTests`, `PlaneThirdPassTests`, `BarAndArchiveFixTests` and `NamedTaskAndDeskFixTests` give what is new in them to the file of the thing tested.
   - [x] [[r.3]] {by SAL-TK-319} The contract suite is merged by member with every promise still asserted.
+=======
+  - [x] [[r.2]] {by SAL-TK-318} `PlaneSecondPassTests`, `PlaneThirdPassTests`, `BarAndArchiveFixTests` and `NamedTaskAndDeskFixTests` give what is new in them to the file of the thing tested.
+  - [ ] [[r.3]] The contract suite is merged by member with every promise still asserted.
+>>>>>>> f71d37965ecd570d3a3f1a20c1172dda021071c4
   - [x] [[r.4]] {by SAL-TK-317} `Desk.StandingOf`'s strings are asserted once.
   - [ ] [[r.6]] Every other fact asserted in several files is asserted once.
   - [ ] [[r.5]] Across `tests/` but `Salon.Eval.Tests`, a test whose fault a broader test would catch is removed and tests of one behaviour over one setup are merged; the step reports as "How a deletion is checked" says.
