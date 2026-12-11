@@ -77,6 +77,8 @@ public class MachineFeedTests
         var feed = Feed(list, open: Opened(one, two, none));
 
         Assert.True(feed.Refresh());
+        // A reading that gave up on no look has opened all three.
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.LastTimes.Wait < FolderTaskFeed.SeekPatience / 2; }, "every repository to be opened");
 
         Assert.Equal([new("second", two.Root), new("empty", none.Root), new("first", one.Root)], feed.Repositories);
         Assert.Equal([("second", "b-run"), ("first", "a-run")], feed.Tasks.Select(r => (r.Repository, r.TaskId)));
@@ -129,11 +131,13 @@ public class MachineFeedTests
         feed.Changed += () => told++;
 
         var added = list.Add(two, "two");
-        Assert.True(feed.Refresh());
+        // A look that outlasts a reading's patience brings the tasks as a second change.
+        var changes = 0;
+        HeldTask.WaitFor(() => { changes += feed.Refresh() ? 1 : 0; return feed.Find("two", "b-run") is not null; }, "the added repository to be read");
 
         Assert.Equal(["one", "two"], feed.Repositories.Select(r => r.Key));
-        Assert.NotNull(feed.Find("two", "b-run"));
-        Assert.Equal(1, told);
+        Assert.True(changes > 0);
+        Assert.Equal(changes, told);
 
         list.Items.Remove(added);
         Assert.True(feed.Refresh());
@@ -141,7 +145,7 @@ public class MachineFeedTests
         Assert.Equal(["one"], feed.Repositories.Select(r => r.Key));
         Assert.Null(feed.Find("two", "b-run"));
         Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
-        Assert.Equal(2, told);
+        Assert.Equal(changes + 1, told);
     }
 
     [Fact]
@@ -226,7 +230,7 @@ public class MachineFeedTests
 
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.False(feed.Refresh());
-        Assert.Equal(2, looks);
+        HeldTask.WaitFor(() => Volatile.Read(ref looks) == 2, "the second look");
 
         back = true;
         clock.Advance(FolderTaskFeed.MissingInterval);

@@ -29,7 +29,7 @@ public class FeedSimulatedTests
         Approved(repo);
         var feed = Feed(repo, repo.Source);
 
-        feed.Refresh();
+        feed.Open();
 
         var plan = Assert.Single(feed.Plans).Plan;
         Assert.Equal(Plan, plan.Address);
@@ -46,8 +46,9 @@ public class FeedSimulatedTests
         using var repo = new SimulatedTestRepo();
         Approved(repo);
         var calls = new Dictionary<string, int>();
-        var feed = Feed(repo, CountingSource.Over(repo.Source, calls));
-        feed.Refresh();
+        // The clock stands, so that a slow machine does not make the answers old enough to be asked for again.
+        var feed = SimulatedFeeds.Feed(repo, CountingSource.Over(repo.Source, calls), new SteppedTime());
+        feed.Open();
         Assert.True(calls.GetValueOrDefault(nameof(IRepository.ResolveBranch)) > 0);
         calls.Clear();
 

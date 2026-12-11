@@ -42,7 +42,7 @@ public class PlanLogReadTests
         SimulatedFeeds.Approved(repo);
         tasks(repo);
         var feed = SimulatedFeeds.Feed(repo, repo.Source);
-        feed.Refresh();
+        feed.Open();
         return (feed, repo);
     }
 
