@@ -38,8 +38,12 @@ internal sealed partial class SimulatedTestRepo : IDisposable
 
     private readonly SimulatedSourceControl _source;
     private readonly IRepository _repository;
+    private readonly bool _ownsSource;
 
-    public SimulatedTestRepo(SalonConfig? config = null)
+    /// <param name="beside">
+    /// A repository whose simulation this one is made in, so that one source control opens both. It must outlive this one.
+    /// </param>
+    public SimulatedTestRepo(SalonConfig? config = null, SimulatedTestRepo? beside = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "salon-tests-sim", Guid.NewGuid().ToString("N")[..12]);
         var files = new Dictionary<string, string>
@@ -48,7 +52,13 @@ internal sealed partial class SimulatedTestRepo : IDisposable
             ["src/existing.txt"] = "existing\n",
             [SalonConfig.RelativePath] = SalonJson.Serialize(config ?? DefaultConfig),
         };
-        _source = SimulatedSourceControl.Create(Root, files, Author);
+        _ownsSource = beside is null;
+        _source = beside?._source ?? SimulatedSourceControl.Create(Root, files, Author);
+        if (beside is not null)
+        {
+            _source.AddRepository(Root, files, Author);
+        }
+
         _repository = _source.Open(Root, Author);
     }
 
@@ -156,7 +166,11 @@ internal sealed partial class SimulatedTestRepo : IDisposable
 
     public void Dispose()
     {
-        _source.Dispose();
+        if (_ownsSource)
+        {
+            _source.Dispose();
+        }
+
         try
         {
             foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))

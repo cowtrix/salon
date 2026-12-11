@@ -81,23 +81,6 @@ public sealed class PlanOwnerHostTests : IDisposable
     }
 
     [Fact]
-    public void An_owners_conversation_carries_its_last_turns_context_and_when_the_turn_under_way_began()
-    {
-        var none = Feed().Conversation(Node)!;
-        Assert.Equal((null, null), (none.ContextTokens, none.TurnSince));
-
-        Directory.CreateDirectory(Folder);
-        var store = new EventStore(Path.Combine(Folder, ConversationHost.LogFile));
-        var began = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
-        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, Seq = 1, At = began });
-        store.Append(new TurnUsage { Turn = 1, InputTokens = 90, SessionTokens = 40, Seq = 2, At = began });
-
-        var open = Feed().Conversation(Node)!;
-
-        Assert.Equal(((long?)40, (DateTimeOffset?)began), (open.ContextTokens, open.TurnSince));
-    }
-
-    [Fact]
     public async Task What_is_said_is_kept_when_no_turn_is_given_and_the_answer_says_so()
     {
         var commands = new MachineCommands(_world.List, null, "dotnet", [Path.Combine(_world.Home, "no-such.dll")], null, _world.Home);
@@ -139,6 +122,66 @@ public sealed class PlanOwnerHostTests : IDisposable
         Assert.False(feed.World.Find(Node)!.MayBeTalkedTo);
         Assert.Null(feed.Conversation(Node));
     }
+}
+
+/// <summary>What the page is shown of a plan's owner, over a repository of the simulation.</summary>
+public sealed class PlanOwnerFeedTests : IDisposable
+{
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private const string Key = "repo";
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+
+    private readonly SimulatedTestRepo _repo = new();
+    private readonly string _home = Directory.CreateTempSubdirectory("salon-owner-").FullName;
+
+    public PlanOwnerFeedTests()
+    {
+        _repo.Write(Document, Text);
+        _repo.Commit("A plan");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+    }
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        Directory.Delete(_home, recursive: true);
+    }
+
+    private static string Node => WorldView.PlanNodeId(Key, One);
+
+    private string Folder => OwnerRoom.Folder(_home, Key, One);
+
+    private DeskFeed Feed()
+    {
+        var tasks = _repo.Source.FeedOf(new FixedRepositories(new ListedRepository(Key, _repo.Root)), dataFolder: _home);
+        Until.True(
+            () =>
+            {
+                tasks.Refresh();
+                return tasks.Plans.Any(p => p.Repository == Key);
+            },
+            "the plan to be read");
+        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance);
+    }
+
+    [Fact]
+    public void An_owners_conversation_carries_its_last_turns_context_and_when_the_turn_under_way_began()
+    {
+        var none = Feed().Conversation(Node)!;
+        Assert.Equal((null, null), (none.ContextTokens, none.TurnSince));
+
+        Directory.CreateDirectory(Folder);
+        var store = new EventStore(Path.Combine(Folder, ConversationHost.LogFile));
+        var began = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, Seq = 1, At = began });
+        store.Append(new TurnUsage { Turn = 1, InputTokens = 90, SessionTokens = 40, Seq = 2, At = began });
+
+        var open = Feed().Conversation(Node)!;
+
+        Assert.Equal(((long?)40, (DateTimeOffset?)began), (open.ContextTokens, open.TurnSince));
+    }
 
     [Fact]
     public void The_note_left_for_the_owner_is_read_again_and_one_that_cannot_be_read_says_why()
@@ -147,7 +190,7 @@ public sealed class PlanOwnerHostTests : IDisposable
         Assert.Null(feed.OwnerNote(Node));
         var told = 0;
         feed.Changed += () => told++;
-        var note = new PlanNoteFile(PlanNoteFile.Folder(_world.Home, _world.Key), One);
+        var note = new PlanNoteFile(PlanNoteFile.Folder(_home, Key), One);
 
         note.Write("Mind the scheduler.");
 

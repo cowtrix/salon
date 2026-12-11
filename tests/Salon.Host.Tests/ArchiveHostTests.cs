@@ -101,9 +101,48 @@ public abstract class ArchiveHostContext : IDisposable
     }
 }
 
-[Trait("Tier", "process")]
-public sealed class FolderTaskFeedArchiveTests : ArchiveHostContext
+public sealed class FolderTaskFeedArchiveTests : IDisposable
 {
+    private readonly List<SimulatedTestRepo> _repos = [];
+
+    private string Home { get; } = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
+
+    private ArchivedTasks Archive => new(Home);
+
+    private ChangingList List { get; } = new();
+
+    private SimulatedTestRepo Repo(string key = "one")
+    {
+        var repo = new SimulatedTestRepo(beside: _repos.FirstOrDefault());
+        _repos.Add(repo);
+        List.Add(repo, key);
+        return repo;
+    }
+
+    private static async Task Run(SimulatedTestRepo repo, string taskId, string description = "") =>
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId, Description = description });
+
+    private FolderTaskFeed Feed(bool archive = true) => _repos[0].Source.FeedOf(List, archive ? Archive : null);
+
+    private string PathOf(string key) => List.Items.Single(i => i.Key == key).Path;
+
+    private static void LookFor(FolderTaskFeed feed, int tasks) =>
+        Until.True(() => { feed.Refresh(); return feed.Tasks.Count + feed.Archived.Count >= tasks; }, "the feed to find the tasks");
+
+    public void Dispose()
+    {
+        foreach (var repo in Enumerable.Reverse(_repos))
+        {
+            repo.Dispose();
+        }
+
+        if (Directory.Exists(Home))
+        {
+            Directory.Delete(Home, true);
+        }
+    }
+
     [Fact]
     public async Task An_archived_task_is_not_among_the_tasks_but_is_among_the_archived_and_is_still_found()
     {

@@ -148,4 +148,7 @@ internal static class SimulatedTestRepoPilotDrivers
         driver.Commands = checks ?? new SimulatedChecks();
         return driver;
     }
+
+    /// <summary>Has a plan's checks answered by <see cref="SimulatedChecks"/>.</summary>
+    public static void AnswerChecks(this PlanScheduler scheduler) => scheduler.Commands = new SimulatedChecks();
 }

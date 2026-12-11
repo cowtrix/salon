@@ -5,17 +5,16 @@ using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 
-[Trait("Tier", "process")]
 public sealed class FrictionHostTests : IDisposable
 {
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
     private readonly FolderTaskFeed _tasks;
     private readonly string _key;
     private int _opened;
 
     public FrictionHostTests()
     {
-        _tasks = new FolderTaskFeed(FixedRepositories.Of(_repo.Root), NullLogger<FolderTaskFeed>.Instance);
+        _tasks = _repo.Source.FeedOf(FixedRepositories.Of(_repo.Root, _repo.Source));
         _tasks.Refresh();
         _key = _tasks.Repositories.Single().Key;
     }
@@ -27,10 +26,10 @@ public sealed class FrictionHostTests : IDisposable
     }
 
     private FrictionFeed Feed(Func<Exception?> failure) =>
-        new(_tasks, new UsageFeed(_tasks, null, TimeProvider.System), NullLogger<FrictionFeed>.Instance, path =>
+        new(_tasks, new UsageFeed(_tasks, null, TimeProvider.System), NullLogger<FrictionFeed>.Instance, _ =>
         {
             _opened++;
-            return failure() is { } e ? throw e : new TaskArchive(path);
+            return failure() is { } e ? throw e : _repo.Archive();
         });
 
     [Fact]

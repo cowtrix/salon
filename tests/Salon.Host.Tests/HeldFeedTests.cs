@@ -183,14 +183,13 @@ public sealed class HeldFeedTests : IDisposable
 
 }
 
-[Trait("Tier", "process")]
-public sealed class HeldFeedRepositoryTests
+public sealed class HeldWorkflowFeedTests
 {
     [Fact]
     public void A_workflow_added_to_the_folder_is_offered_only_after_a_reading_which_raises_a_change()
     {
-        using var repo = new TestRepo();
-        var list = FixedRepositories.Of(repo.Root);
+        using var repo = new SimulatedTestRepo();
+        var list = FixedRepositories.Of(repo.Root, repo.Source);
         var key = list.Read().Single().Key;
         var tasks = new ListFeed();
         tasks.List(new RepositoryView(key, repo.Root));
@@ -208,7 +207,12 @@ public sealed class HeldFeedRepositoryTests
         Assert.False(feed.Refresh());
         Assert.Equal(1, told);
     }
+}
 
+// Real git: the server is built, which can be given no other source control.
+[Trait("Tier", "process")]
+public sealed class HeldFeedRepositoryTests
+{
     [Fact]
     public async Task What_the_page_allows_is_read_again_without_waiting_for_the_timer()
     {
