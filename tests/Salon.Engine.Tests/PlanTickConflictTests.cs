@@ -6,8 +6,8 @@ using static Salon.Engine.Tests.SimulatedTestRepo;
 namespace Salon.Engine.Tests;
 
 /// <summary>
-/// How a task of a plan stops when other tasks tick steps in the plan's document. The simulation merges by whole file,
-/// so a tick of any step conflicts with the task's own, as one on a neighbouring line does under git.
+/// What salon does for a task of a plan when other tasks tick steps in the plan's document. The simulation merges by
+/// whole file, so a tick of any step conflicts with the task's own, as one on a neighbouring line does under git.
 /// </summary>
 public class PlanTickConflictTests
 {
@@ -17,7 +17,7 @@ public class PlanTickConflictTests
     private const string Text = "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] Three.\n- [ ] [[d]] Four.\n- [ ] [[e]] {after b, c, d; gate} Land.\n";
 
     private static readonly string TickedB = Text.Replace("- [ ] [[b]] Two.", "- [x] [[b]] {by TST-TK-8} Two.");
-    private static readonly string TickedBAndD = TickedB.Replace("- [ ] [[d]] Four.", "- [x] [[d]] {by TST-TK-9} Four.");
+    private static readonly string TickedC = Text.Replace("- [ ] [[c]] Three.", "- [x] [[c]] {by TST-TK-9} Three.");
 
     /// <summary>An attempt that does the work of step c and ticks it, so the task's branch changes the plan's document.</summary>
     private static FakeAttempt BuildsC => new()
@@ -37,9 +37,9 @@ public class PlanTickConflictTests
     }
 
     /// <summary>The plan's branch gains a commit, as another task's merge would give it.</summary>
-    private static string Meanwhile(SimulatedTestRepo repo, string path, string text)
+    private static string Meanwhile(SimulatedTestRepo repo, params (string Path, string Text)[] files)
     {
-        var commit = repo.MakeCommit(repo.Rev("tst/pl-1"), new Dictionary<string, string?> { [path] = text }, "Meanwhile");
+        var commit = repo.MakeCommit(repo.Rev("tst/pl-1"), files.ToDictionary(f => f.Path, f => (string?)f.Text), "Meanwhile");
         repo.MoveBranch("tst/pl-1", commit);
         return commit;
     }
@@ -47,29 +47,45 @@ public class PlanTickConflictTests
     private static Task<TaskResult> Start(Driver driver) =>
         driver.StartAsync(Reviewed, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1c"] });
 
-    private static TaskState State(SimulatedTestRepo repo) => TaskState.Fold(repo.Events("t"));
+    /// <summary>A driver for which the plan's branch gains a commit after the task has ended and before it is merged.</summary>
+    private static Driver MovingBeforeTheMerge(SimulatedTestRepo repo, Action move)
+    {
+        var moved = false;
+
+        // No DriverPoint lies between the last look for a conflict and the merge into the plan's branch. The clock is
+        // read there, to stamp what is logged after TaskFinished.
+        var clock = new ReadClock(() =>
+        {
+            if (!moved && repo.Events("t").OfType<TaskFinished>().Any())
+            {
+                moved = true;
+                move();
+            }
+        });
+        var driver = repo.Driver(new FakeProvider(Script(BuildsC)), clock);
+        driver.Commands = new SimulatedChecks();
+        return driver;
+    }
+
+    private static int Implemented(SimulatedTestRepo repo) => repo.Events("t").OfType<StepStarted>().Count(s => s.StepId == "implement");
 
     [Fact]
-    public async Task A_task_that_resolved_a_conflict_in_src_and_then_one_tick_escalates_at_the_next_tick_and_again_when_retried()
+    public async Task A_tick_is_merged_by_salon_after_a_task_has_resolved_two_conflicts_of_its_own()
     {
         using var repo = Approved();
-        var driver = repo.DriverWithChecks(new FakeProvider(Script(BuildsC, Writes("src/ok.txt", "pass, both ways"), new FakeAttempt())));
-        var ticks = new List<string>();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(BuildsC, Writes("src/ok.txt", "pass, both ways"), Writes("src/ok.txt", "pass, all ways"))));
+        string? tick = null;
         driver.Probe = (point, id, attempt) =>
         {
             if (point == DriverPoint.AfterProvider && id == "implement")
             {
-                switch (attempt)
+                if (attempt < 3)
                 {
-                    case 1:
-                        Meanwhile(repo, "src/ok.txt", "pass, their way\n");
-                        break;
-                    case 2:
-                        ticks.Add(Meanwhile(repo, Document, TickedB));
-                        break;
-                    case 3:
-                        ticks.Add(Meanwhile(repo, Document, TickedBAndD));
-                        break;
+                    Meanwhile(repo, ("src/ok.txt", $"pass, their way {attempt}\n"));
+                }
+                else
+                {
+                    tick = Meanwhile(repo, (Document, TickedB));
                 }
             }
 
@@ -78,69 +94,116 @@ public class PlanTickConflictTests
 
         var result = await Start(driver);
 
-        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-        var begun = repo.Events("t").OfType<ConflictBegun>().ToList();
-        Assert.Equal(2, begun.Count);
-        Assert.Equal(["src/ok.txt"], begun[0].Files);
-
-        // The second try goes on the document alone, which salon writes itself and the author leaves as it is.
-        Assert.Equal([Document], begun[1].Files);
-        Assert.Empty(begun[1].Marked);
-        var third = repo.Events("t").OfType<StepFinished>().Single(s => s.StepId == "implement" && s.Attempt == 3);
-        Assert.True(third.Succeeded);
-        Assert.Null(third.Commit);
-
-        // The task's branch holds the plan's branch as far as the first tick, and not the second.
-        Assert.Equal(ticks[0], State(repo).BaseCommit);
-        var document = repo.Show(repo.Branch("t"), Document);
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Equal(2, repo.Events("t").OfType<ConflictBegun>().Count());
+        Assert.Equal(3, Implemented(repo));
+        Assert.Equal(tick, Assert.Single(repo.Events("t").OfType<BroughtUpToDate>()).Base);
+        var document = repo.Show("tst/pl-1", Document);
         Assert.Contains("- [x] [[b]] {by TST-TK-8} Two.", document);
         Assert.Contains("- [x] [[c]]", document);
-        Assert.Contains("- [ ] [[d]] Four.", document);
         Assert.DoesNotContain("<<<<<<<", document);
-
-        var escalated = repo.Events("t").OfType<Escalated>().Single();
-        Assert.True(escalated.OfFinish);
-        Assert.StartsWith(
-            $"Its work conflicts with tst/pl-1 in {Document}. It has set out to resolve its own conflict twice already, and does not a third time.",
-            escalated.Reason);
-
-        var again = await repo.DriverWithChecks(new FakeProvider(Script(new FakeAttempt()))).RetryAsync("t", "Look again.");
-
-        Assert.Equal(TaskOutcome.Escalated, again.Outcome);
-        Assert.Equal(4, repo.Events("t").OfType<StepStarted>().Count(s => s.StepId == "implement"));
-        Assert.Null(repo.Events("t").OfType<StepFinished>().Last(s => s.StepId == "implement").Commit);
-        Assert.Equal(2, repo.Events("t").OfType<ConflictBegun>().Count());
-        Assert.Equal(escalated.Reason, repo.Events("t").OfType<Escalated>().Last().Reason);
     }
 
     [Fact]
-    public async Task A_tick_that_lands_between_a_tasks_last_step_and_its_merge_holds_the_merge_and_runs_no_step_again()
+    public async Task A_tick_that_lands_between_a_tasks_last_step_and_its_merge_is_merged_by_salon_and_runs_no_step_again()
     {
         using var repo = Approved();
         string? tick = null;
 
-        // No DriverPoint lies between the last look for a conflict and the merge into the plan's branch. The clock is
-        // read there, to stamp what is logged after TaskFinished.
-        var clock = new ReadClock(() =>
+        var result = await Start(MovingBeforeTheMerge(repo, () => tick = Meanwhile(repo, (Document, TickedB))));
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Empty(repo.Events("t").OfType<MergeHeld>());
+        Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
+        Assert.Equal(1, Implemented(repo));
+        Assert.Equal(tick, Assert.Single(repo.Events("t").OfType<BroughtUpToDate>()).Base);
+        var document = repo.Show("tst/pl-1", Document);
+        Assert.Contains("- [x] [[b]] {by TST-TK-8} Two.", document);
+        Assert.Contains("- [x] [[c]]", document);
+    }
+
+    [Fact]
+    public async Task A_task_that_split_its_step_has_a_tick_merged_by_salon_with_its_parts_kept()
+    {
+        using var repo = Approved();
+        var split = BuildsC with
         {
-            if (tick is null && repo.Events("t").OfType<TaskFinished>().Any())
+            ToolCalls = [new() { Tool = PlanStepTool.Tool, Select = [PlanStepTool.Split, "c", """[{ "text": "Half.", "built": true }, { "text": "The rest." }]"""] }],
+        };
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(split)));
+        driver.Probe = (point, id, _) =>
+        {
+            if (point == DriverPoint.AfterProvider && id == "implement")
             {
-                tick = Meanwhile(repo, Document, TickedB);
+                Meanwhile(repo, (Document, TickedB));
             }
-        });
-        var driver = repo.Driver(new FakeProvider(Script(BuildsC)), clock);
-        driver.Commands = new SimulatedChecks();
+
+            return false;
+        };
 
         var result = await Start(driver);
 
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.True(result.Merge!.Done);
+        Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
+        Assert.Equal(1, Implemented(repo));
+        var document = repo.Show("tst/pl-1", Document);
+        Assert.Contains("- [x] [[b]] {by TST-TK-8} Two.", document);
+        Assert.Contains("- [x] [[c.1]] {by TST-TK-1} Half.", document);
+        Assert.Contains("- [ ] [[c.2]] The rest.", document);
+    }
+
+    /// <summary>Salon cannot write a document where both sides ticked the same step, and it writes no other file.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_merge_salon_cannot_make_by_itself_is_held(bool inSourceToo)
+    {
+        using var repo = Approved();
+        string? theirs = null;
+        var driver = MovingBeforeTheMerge(repo, () => theirs = inSourceToo
+            ? Meanwhile(repo, (Document, TickedB), ("src/ok.txt", "pass, their way\n"))
+            : Meanwhile(repo, (Document, TickedC)));
+
+        var result = await Start(driver);
+
         Assert.False(result.Merge!.Done);
         var held = Assert.Single(repo.Events("t").OfType<MergeHeld>());
-        Assert.Equal(("tst/pl-1", $"Conflicts with tst/pl-1 in {Document}."), (held.Into, held.Reason));
-        Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
-        Assert.Empty(repo.Events("t").OfType<Escalated>());
-        Assert.Single(repo.Events("t").OfType<StepStarted>(), s => s.StepId == "implement");
-        Assert.Equal(tick, repo.Rev("tst/pl-1"));
+        Assert.Equal(("tst/pl-1", $"Conflicts with tst/pl-1 in {(inSourceToo ? $"{Document}, src/ok.txt" : Document)}."), (held.Into, held.Reason));
+        Assert.Empty(repo.Events("t").OfType<BroughtUpToDate>());
+        Assert.Equal(theirs, repo.Rev("tst/pl-1"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_driver_that_dies_after_salon_merged_a_tick_and_before_saying_so_leaves_a_task_that_is_merged(bool ended)
+    {
+        using var repo = Approved();
+        var driver = ended
+            ? MovingBeforeTheMerge(repo, () => Meanwhile(repo, (Document, TickedB)))
+            : repo.DriverWithChecks(new FakeProvider(Script(BuildsC)));
+        driver.Probe = (point, id, _) =>
+        {
+            if (!ended && point == DriverPoint.AfterProvider && id == "implement")
+            {
+                Meanwhile(repo, (Document, TickedB));
+            }
+
+            return point == DriverPoint.AfterConflictBranch;
+        };
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => Start(driver));
+        Assert.Empty(repo.Events("t").OfType<BroughtUpToDate>());
+
+        var again = repo.DriverWithChecks(new FakeProvider(Script(new FakeAttempt())));
+        var result = ended ? await again.MergeAsync("t") : await again.ResumeAsync("t");
+
+        Assert.True(result.Merge!.Done);
+        Assert.Single(repo.Events("t").OfType<BroughtUpToDate>());
+        Assert.Equal(1, Implemented(repo));
+        Assert.Contains("- [x] [[b]] {by TST-TK-8} Two.", repo.Show("tst/pl-1", Document));
     }
 
     private sealed class ReadClock(Action read) : TimeProvider

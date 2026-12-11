@@ -1566,7 +1566,8 @@ public sealed class Driver
         /// <summary>
         /// Where the work of a task of a plan, about to end approved, conflicts with the plan's branch: merges that
         /// branch into the task's with the marks left and has an author run again, or escalates the task saying why
-        /// it cannot. False where there is no such conflict, and the task may end.
+        /// it cannot. A conflict in the plan's document alone salon merges by itself, where it can write the
+        /// document. False where there is no conflict, and the task may end.
         /// </summary>
         private bool TakeInConflict()
         {
@@ -1601,6 +1602,11 @@ public sealed class Driver
                 var tip = Repo.ResolveBranch(State.TaskBranch!);
                 if (tip != head)
                 {
+                    if (TakeUpTickMerge(tip, branch, document))
+                    {
+                        return true;
+                    }
+
                     // Cut off between moving the branch and saying so. A branch moved by anyone else is the merge's to refuse.
                     if (ConflictMergeAt(tip, head, branch) is not { } begun || Repo.Conflicts(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
                     {
@@ -1620,6 +1626,12 @@ public sealed class Driver
                 if (conflicts.Count == 0)
                 {
                     return false;
+                }
+
+                // Ahead of the limit and the author, neither of which this needs.
+                if (MergeTicks(branch, document, head, at, conflicts))
+                {
+                    return true;
                 }
 
                 bool Unresolved(string why) => Escalates(
@@ -1653,17 +1665,11 @@ public sealed class Driver
                     rewritten = text;
                 }
 
-                if (Repo.MergeMarked(head, at, ConflictMessage(branch)) is not { } merged)
+                if (MergeIn(branch, head, at, document, rewritten) is not { } merged)
                 {
                     return Unresolved("git could not say how to merge them with the marks left.");
                 }
 
-                if (rewritten is not null)
-                {
-                    merged = Written(merged, document!, rewritten, ConflictMessage(branch));
-                }
-
-                Advance(Repo, State.TaskBranch!, merged, head);
                 if (driver.Probe?.Invoke(DriverPoint.AfterConflictBranch, author.Id, State.ConflictsBegun + 1) == true)
                 {
                     throw new DriverInterruptedException();
@@ -1676,6 +1682,65 @@ public sealed class Driver
             {
                 return Escalates($"git could not say whether its work conflicts with {branch}, or merge it: {e.Message}");
             }
+        }
+
+        /// <summary>
+        /// Merges <paramref name="at"/>, where <paramref name="branch"/> is, into the task's branch with the marks
+        /// left, writes the plan's document as <paramref name="rewritten"/> where that is given, and moves the task's
+        /// branch to it. Null, with nothing moved, where git could not say how to merge.
+        /// </summary>
+        private string? MergeIn(string branch, string head, string at, string? document, string? rewritten)
+        {
+            if (Repo.MergeMarked(head, at, ConflictMessage(branch)) is not { } merged)
+            {
+                return null;
+            }
+
+            if (rewritten is not null)
+            {
+                merged = Written(merged, document!, rewritten, ConflictMessage(branch));
+            }
+
+            Advance(Repo, State.TaskBranch!, merged, head);
+            return merged;
+        }
+
+        /// <summary>
+        /// Where the plan's document is all that conflicts and salon can write it with what both sides ticked and
+        /// split, makes the merge and records it: no step has anything to do in it. False, with nothing done, otherwise.
+        /// </summary>
+        private bool MergeTicks(string branch, string? document, string head, string at, IReadOnlyList<string> conflicts)
+        {
+            if (document is null || conflicts is not [var only] || only != document
+                || DocumentAgain(document, head, at).Text is not { } text
+                || MergeIn(branch, head, at, document, text) is not { } merged)
+            {
+                return false;
+            }
+
+            if (driver.Probe?.Invoke(DriverPoint.AfterConflictBranch, State.CurrentStep ?? "", State.CurrentAttempt) == true)
+            {
+                throw new DriverInterruptedException();
+            }
+
+            Append(new BroughtUpToDate { With = branch, Base = at, Head = merged });
+            return true;
+        }
+
+        /// <summary>
+        /// Records the merge <see cref="MergeTicks"/> left on the task's branch at <paramref name="tip"/>, where a run
+        /// was cut off before saying so. False where the tip is not such a merge.
+        /// </summary>
+        private bool TakeUpTickMerge(string tip, string branch, string? document)
+        {
+            if (tip == State.Head || ConflictMergeAt(tip, State.Head!, branch) is not { } at
+                || Repo.Conflicts(State.Head!, at) is not [var only] || only != document)
+            {
+                return false;
+            }
+
+            Append(new BroughtUpToDate { With = branch, Base = at, Head = tip });
+            return true;
         }
 
         /// <summary>
@@ -1812,6 +1877,7 @@ public sealed class Driver
         /// <summary>
         /// Merges the task's work into its plan's branch, ticks its steps in the plan's document there, and moves
         /// the branch once to hold both, as no other write to the plan can come between. Nothing is checked out.
+        /// A conflict in that document alone is first merged into the task's branch (<see cref="MergeTicks"/>).
         /// </summary>
         private void MergeIntoPlan(PlanLog log)
         {
@@ -1857,11 +1923,17 @@ public sealed class Driver
 
                     var tip = Repo.ResolveBranch(State.TaskBranch!);
                     var at = Repo.ResolveBranch(branch);
+                    TakeUpTickMerge(tip, branch, document);
                     var head = State.Head!;
 
                     // In the branch already when a merge was cut off before it was recorded.
                     var within = Repo.IsAncestor(tip, at);
                     var conflicts = within ? [] : Repo.Conflicts(at, tip);
+                    if (tip == head && conflicts is not null && Repo.CheckedOutBranch() != branch && MergeTicks(branch, document, head, at, conflicts))
+                    {
+                        (tip, head, conflicts) = (State.Head!, State.Head!, []);
+                    }
+
                     if (tip != head)
                     {
                         held = $"Branch {State.TaskBranch} was moved after the task ended: it is at {tip[..Math.Min(12, tip.Length)]}, and what was reviewed is {head[..Math.Min(12, head.Length)]}.";
