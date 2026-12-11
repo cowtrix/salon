@@ -8,7 +8,7 @@ namespace Salon.Core.Tests;
 /// </summary>
 public partial class TestTierTests
 {
-    private static readonly string[] Tiers = ["process", "slow", "live"];
+    private static readonly string[] Tiers = ["process", "slow", "live", "flaky"];
 
     /// <summary>
     /// Text that starts a process or opens a socket where it stands: the framework's own, and the doors into
