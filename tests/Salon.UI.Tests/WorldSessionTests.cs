@@ -2,6 +2,155 @@ using Salon.Core;
 
 namespace Salon.UI.Tests;
 
+public class SelectionFallsToWhatSurvivesTests
+{
+    private static WorldView Without(WorldView world, Func<string, bool> gone, bool keepLinks = true) =>
+        new(world.Nodes.Where(n => !gone(n.Id)), keepLinks ? world.Links.Where(l => !gone(l.From) && !gone(l.To)) : []);
+
+    private static WorldSession Selecting(string id)
+    {
+        var session = BarWorld.Session();
+        session.Select(id);
+        return session;
+    }
+
+    [Fact]
+    public void A_task_that_goes_leaves_its_repository_selected()
+    {
+        var session = Selecting("r/t2");
+
+        session.Show(Without(session.World, id => id.StartsWith("r/t2", StringComparison.Ordinal)));
+
+        Assert.Equal("r", session.Selected);
+    }
+
+    [Fact]
+    public void An_attempt_that_goes_with_its_agent_still_there_leaves_the_agent_selected()
+    {
+        var session = Selecting("r/t1/b/1");
+
+        session.Show(Without(session.World, id => id == "r/t1/b/1"));
+
+        Assert.Equal("r/t1/b", session.Selected);
+    }
+
+    [Fact]
+    public void An_agent_that_goes_with_its_task_still_there_leaves_the_task_selected()
+    {
+        var session = Selecting("r/t1/b/1");
+
+        session.Show(Without(session.World, id => id.StartsWith("r/t1/b", StringComparison.Ordinal)));
+
+        Assert.Equal("r/t1", session.Selected);
+    }
+
+    [Fact]
+    public void A_link_that_goes_leaves_the_node_it_started_from_selected()
+    {
+        var link = new WorldLink("r/t1/c", "r/t1/b", LinkKind.HandsOverTo, LinkState.Done);
+        var session = Selecting(link.Id);
+        Assert.Equal(link.Id, session.Selected);
+
+        session.Show(Without(session.World, _ => false, keepLinks: false));
+
+        Assert.Equal("r/t1/c", session.Selected);
+    }
+
+    [Fact]
+    public void A_link_that_goes_with_the_node_it_started_from_leaves_what_that_node_sat_inside()
+    {
+        var link = new WorldLink("r/t1/c", "r/t1/b", LinkKind.HandsOverTo, LinkState.Done);
+        var session = Selecting(link.Id);
+
+        session.Show(Without(session.World, id => id == "r/t1/c"));
+
+        Assert.Equal("r/t1", session.Selected);
+    }
+
+    [Theory]
+    [InlineData("q/t/x")]
+    [InlineData("q/t")]
+    [InlineData("q")]
+    public void A_whole_repository_that_goes_leaves_nothing_selected(string selected)
+    {
+        var session = Selecting(selected);
+
+        session.Show(Without(session.World, id => id == "q" || id.StartsWith("q/", StringComparison.Ordinal)));
+
+        Assert.Null(session.Selected);
+    }
+
+    [Fact]
+    public void What_is_still_there_stays_selected()
+    {
+        var session = Selecting("r/t1/b");
+
+        session.Show(Without(session.World, id => id == "r/t2"));
+
+        Assert.Equal("r/t1/b", session.Selected);
+    }
+}
+
+public class SurvivingSelectionTests
+{
+    private static WorldNode Node(string id, string? parent, NodeKind kind = NodeKind.Task) =>
+        new() { Id = id, Kind = kind, Label = id, Parent = parent, Repository = "r" };
+
+    [Fact]
+    public async Task A_world_whose_parents_form_a_cycle_does_not_hold_the_walk_to_a_survivor_for_ever()
+    {
+        var session = new WorldSession();
+        session.Show(new WorldView([Node("r", null, NodeKind.Repository), Node("a", "b"), Node("b", "a")], []));
+        session.Select("a");
+
+        var walk = Task.Run(() => session.Show(new WorldView([Node("r", null, NodeKind.Repository)], [])));
+
+        Assert.Same(walk, await Task.WhenAny(walk, Task.Delay(TimeSpan.FromSeconds(10))));
+        Assert.Null(session.Selected);
+        Assert.Null(session.Focus);
+    }
+
+    [Fact]
+    public void A_selection_and_a_focus_that_have_gone_fall_to_the_nearest_ancestor_that_is_left()
+    {
+        var session = new WorldSession();
+        session.Show(new WorldView([Node("r", null, NodeKind.Repository), Node("t", "r"), Node("s", "t")], []));
+        session.Select("s");
+
+        session.Show(new WorldView([Node("r", null, NodeKind.Repository)], []));
+
+        Assert.Equal(("r", "r"), (session.Selected, session.Focus));
+    }
+}
+
+public class DeskSubjectTests
+{
+    [Fact]
+    public void With_nothing_selected_the_subject_is_the_desk_of_a_repository_with_no_tasks_and_no_one_is_listening()
+    {
+        var session = new WorldSession();
+        session.Show(WorldView.Of([new("a"), new("b")], []));
+
+        Assert.Equal(WorldView.DeskNodeId("a"), session.Subject!.Id);
+        Assert.Equal(NodeKind.Desk, session.Subject.Kind);
+        Assert.Null(session.Listener);
+
+        session.LookAt("b");
+        Assert.Equal(WorldView.DeskNodeId("b"), session.Subject!.Id);
+        Assert.Null(session.Listener);
+    }
+
+    [Fact]
+    public void The_desk_of_a_missing_repository_is_still_its_subject()
+    {
+        var session = new WorldSession();
+        session.Show(WorldView.Of([new("gone", Missing: true)], []));
+
+        Assert.Equal(WorldView.DeskNodeId("gone"), session.Subject!.Id);
+        Assert.Null(session.Listener);
+    }
+}
+
 public class WorldSessionTests
 {
     private static WorldNode Node(string id, NodeKind kind, string? parent = null, string repository = "demo") =>

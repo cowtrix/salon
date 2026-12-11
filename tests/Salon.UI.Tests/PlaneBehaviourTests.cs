@@ -51,6 +51,8 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
         Assert.IsType<Microsoft.JSInterop.DotNetObjectReference<SkinPlane>>(start[1]);
         Assert.Equal(layout.Bounds, Option(start, "bounds"));
         Assert.Equal(2d, Option(start, "maxZoom"));
+        // plane.js sizes the grid behind the marks from it.
+        Assert.Equal(100d, Option(start, "grid"));
         Assert.Equal("salon.plane.view", Option(start, "key"));
         Assert.Null(Option(start, "show"));
         Assert.Equal(layout.RegionOf("demo")!.Box, Option(start, "first"));

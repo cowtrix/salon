@@ -2,6 +2,47 @@ using Salon.Core;
 
 namespace Salon.UI.Tests;
 
+public class BarFindRoomTests
+{
+    private static WorldNode Node(int i) => BarWorld.Node($"r/t{i}", NodeKind.Task, "r", label: $"hit {i}");
+
+    private static WorldView World(int count) => new(Enumerable.Range(0, count).Select(Node), []);
+
+    private static TaskView Old(int i) => new() { TaskId = $"old-{i}", Description = $"hit old {i}", Repository = "r" };
+
+    [Fact]
+    public void A_word_that_most_nodes_hold_still_leaves_room_for_archived_tasks_that_match()
+    {
+        TaskView[] archived = [.. Enumerable.Range(0, 6).Select(Old)];
+
+        var found = Bar.Find(World(30), archived, "hit");
+
+        Assert.True(found.Count <= 12);
+        Assert.True(found.Count(f => f.Archived) >= 3);
+        Assert.Contains(found, f => f.NodeId is not null);
+    }
+
+    [Fact]
+    public void One_archived_match_is_kept_among_a_full_list_of_nodes()
+    {
+        var found = Bar.Find(World(30), [Old(1)], "hit");
+
+        Assert.Equal(12, found.Count);
+        Assert.Single(found, f => f.Archived);
+    }
+
+    [Fact]
+    public void A_small_limit_is_still_kept_and_nodes_stay_before_archived_tasks()
+    {
+        var found = Bar.Find(World(30), [.. Enumerable.Range(0, 6).Select(Old)], "hit", 4);
+
+        Assert.True(found.Count <= 4);
+        Assert.True(found.Count(f => f.Archived) >= 1);
+        var firstArchived = found.ToList().FindIndex(f => f.Archived);
+        Assert.All(found.Skip(firstArchived), f => Assert.True(f.Archived));
+    }
+}
+
 internal static class BarWorld
 {
     public static WorldNode Node(string id, NodeKind kind, string? parent, string? repository = null, bool talk = false, string? label = null, string? address = null) =>

@@ -6,6 +6,27 @@ using Salon.UI.Pages;
 
 namespace Salon.UI.Tests;
 
+public class ArchivingFallsToTheRepositoryTests : PlaneContext
+{
+    [Fact]
+    public async Task Archiving_the_selected_task_of_another_repository_in_the_column_selects_that_repository()
+    {
+        Open("three-repositories");
+        WithCommands();
+        var cut = RenderList();
+        var task = World.Tasks.First(t => t.Repository != World.Repositories[0].Key && ITaskCommands.MayArchive(t));
+        var id = WorldView.TaskNodeId(task.Repository, task.TaskId);
+        await cut.InvokeAsync(() => Session.Select(id));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("aside.column").QuerySelector(".archive-control button")));
+
+        cut.Find("aside.column .archive-control button").Click();
+
+        cut.WaitForAssertion(() => Assert.Null(World.World.Find(id)));
+        Assert.Equal(task.Repository, Session.Selected);
+        Assert.Equal(task.Repository, Session.Focus);
+    }
+}
+
 public class MayArchiveTests
 {
     private static TaskView Task(TaskOutcome outcome, bool finished = false, int? drivenBy = null) =>

@@ -7,6 +7,102 @@ namespace Salon.UI.Tests;
 /// <summary>One repository of a made-up world: its live and finished tasks, and what each task holds.</summary>
 internal sealed record Shape(string Key, int Live, int Finished, int Parts = 3, int Attempts = 0, int Boards = 0, bool Desk = true);
 
+public class PlaneRegionCircleTests
+{
+    private const double Rounding = 0.05;
+
+    public static TheoryData<string> SceneNames() => [.. Scenes.All.Select(s => s.Name)];
+
+    public static TheoryData<int, int, int, string> Shapes()
+    {
+        var data = new TheoryData<int, int, int, string>();
+        foreach (var live in new[] { 0, 1, 7, 30, 50 })
+        {
+            foreach (var finished in new[] { 0, 4, 25 })
+            {
+                foreach (var parts in new[] { 0, 3 })
+                {
+                    foreach (var scenes in new[] { "none", "first", "all" })
+                    {
+                        data.Add(live, finished, parts, scenes);
+                    }
+                }
+            }
+        }
+
+        return data;
+    }
+
+    private static List<Mark> Drawn(WorldView world, PlaneLayout layout, Region region)
+    {
+        var marks = layout.Marks.Where(m => Made.RepositoryOf(m.Id) == region.Repository).ToList();
+        if (world.Find(WorldView.DeskNodeId(region.Repository)) is not null)
+        {
+            marks.RemoveAll(m => m.Id == region.Repository);
+        }
+
+        if (region.Earlier is { } earlier)
+        {
+            marks.Add(earlier);
+        }
+
+        return marks;
+    }
+
+    private static void AssertCircle(WorldView world, PlaneLayout layout, string what)
+    {
+        foreach (var region in layout.Regions)
+        {
+            var (cx, cy, radius) = (region.Box.CentreX, region.Box.CentreY, region.Box.Width / 2);
+            var marks = Drawn(world, layout, region);
+            Assert.NotEmpty(marks);
+            Assert.All(marks, m => Assert.True(
+                Math.Sqrt(Math.Pow(m.X - cx, 2) + Math.Pow(m.Y - cy, 2)) + m.R <= radius + Rounding,
+                $"{what}: {m.Id} leaves the circle of {region.Repository}"));
+
+            // The name is set along an arc outside the circle, so no mark inside the circle can lie under it.
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SceneNames))]
+    public void Every_mark_of_a_mock_scene_lies_in_the_circle_of_its_repository_at_the_top_and_in_its_bound_in_a_scene(string scene)
+    {
+        var world = Scenes.Load(scene)!.World;
+
+        AssertCircle(world, PlaneLayout.Of(world), $"{scene}, the top");
+        Assert.All(InScene.Holders(world), id => InScene.AssertSound(world, id, $"{scene}, {id}"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void Every_mark_of_a_made_up_repository_lies_in_its_circle_and_every_mark_of_a_scene_in_its_bound(int live, int finished, int parts, string scenes)
+    {
+        var world = Made.World(new Shape("r", live, finished, parts, Attempts: parts > 0 ? 2 : 0), new Shape("s", 3, 2, parts), new Shape("t", 1, 0, parts, Desk: false), new Shape("a-repository-with-a-long-name", 2, 1, parts));
+        var holders = InScene.Holders(world);
+        var into = scenes switch
+        {
+            "first" => holders.Where(id => id == Made.TaskId("r", live > 0 ? "L00" : "F00")).ToList(),
+            "all" => holders,
+            _ => [],
+        };
+
+        AssertCircle(world, PlaneLayout.Of(world), $"{live}/{finished}/{parts}");
+        Assert.Equal(parts == 0 ? 0 : live + finished + 5 + 1 + 3, holders.Count);
+        Assert.Equal(scenes == "none" || parts == 0 ? 0 : scenes == "all" ? holders.Count : live + finished > 0 ? 1 : 0, into.Count);
+        Assert.All(into, id => InScene.AssertSound(world, id, $"{live}/{finished}/{parts}, {id}"));
+    }
+
+    [Fact]
+    public void A_repository_with_a_single_task_of_many_parts_fits_its_circle_and_the_tasks_scene_its_bound()
+    {
+        var world = Made.World(new Shape("r", 1, 0, Parts: 12, Attempts: 6));
+
+        AssertCircle(world, PlaneLayout.Of(world), "twelve parts, the top");
+        Assert.Equal(12, InScene.AssertSound(world, Made.TaskId("r", "L00")).Marks.Count);
+    }
+}
+
 internal static class Made
 {
     public static readonly DateTimeOffset Clock = new(2031, 3, 4, 5, 6, 7, TimeSpan.Zero);

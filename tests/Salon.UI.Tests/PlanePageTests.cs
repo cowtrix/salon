@@ -382,9 +382,67 @@ public class TaskWorldFeedTests
     }
 }
 
+public class PlaneSelectionByPressTests : PlaneContext
+{
+    private IRenderedComponent<PlanePage> Page()
+    {
+        var page = RenderPage();
+        page.WaitForState(() => page.FindAll(".mark").Count > 0);
+        return page;
+    }
+
+    [Fact]
+    public void A_press_on_the_empty_plane_has_no_handler_and_a_mark_still_selects()
+    {
+        Open("three-repositories");
+        var page = Page();
+        var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task && n.Live);
+        Marks(page)[task.Id].Click();
+        Assert.Equal(task.Id, Session.Selected);
+
+        Assert.Throws<MissingEventHandlerException>(() => page.Find(".plane").Click());
+        Assert.Throws<MissingEventHandlerException>(() => page.Find("svg.plane-svg").Click());
+
+        Assert.Equal(task.Id, Session.Selected);
+    }
+
+    [Fact]
+    public void Escape_in_the_plane_and_the_close_control_in_the_column_clear_the_selection()
+    {
+        Open("three-repositories");
+        WithCommands();
+        var page = Page();
+        var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task && n.Live);
+
+        Marks(page)[task.Id].Click();
+        page.Find(".plane").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        Assert.Null(Session.Selected);
+
+        Marks(page)[task.Id].Click();
+        page.Find("aside.column button.close").Click();
+        Assert.Null(Session.Selected);
+    }
+}
+
 public class PlaneStylesheetTests
 {
     private static readonly string Css = Read();
+
+    // plane.js sets `far` on the plane when zoomed far out (PlaneViewTests); only these rules read it.
+    [Fact]
+    public void Zoomed_far_out_labels_are_hidden_and_the_centres_keep_theirs()
+    {
+        Assert.Matches(@"\.plane\.far \.mark \.label \{[^}]*display: none", Css);
+        Assert.All(new[] { "desk", "repository", "owner" }, centre =>
+            Assert.Matches($@"\.plane\.far \.mark\.{centre} \.label[^{{}}]*\{{[^}}]*display: block", Css));
+    }
+
+    [Fact]
+    public void A_press_on_a_line_or_a_ring_goes_through_to_what_is_behind()
+    {
+        Assert.Matches(@"(?m)^\.spoke \{[^}]*pointer-events: none", Css);
+        Assert.Matches(@"(?m)^\.mark \.held \{[^}]*pointer-events: none", Css);
+    }
 
     private static readonly Regex Reduced = new(@"@media \(prefers-reduced-motion: reduce\) \{(?<body>.*?)\n\}", RegexOptions.Singleline);
 

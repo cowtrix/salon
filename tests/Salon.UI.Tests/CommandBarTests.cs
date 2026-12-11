@@ -7,6 +7,108 @@ using Salon.UI.Layout;
 
 namespace Salon.UI.Tests;
 
+public class BarSaysWhoTheMessageIsForTests : BunitContext
+{
+    private readonly ArchiveFeed _feed = new();
+    private readonly RecordingCommands _commands = new();
+    private readonly WorldSession _session = new();
+
+    public BarSaysWhoTheMessageIsForTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _feed.Archived =
+        [
+            new TaskView { TaskId = "old-1", Description = "an old thing", Repository = "r" },
+            new TaskView { TaskId = "old-2", Description = "another old thing", Repository = "r" },
+        ];
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton(_session);
+        Services.AddSingleton<ITaskCommands>(_commands);
+        _session.Show(BarWorld.Of());
+    }
+
+    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("textarea.bar-input").Input(text);
+
+    private static void Enter(IRenderedComponent<CommandBar> cut) => cut.Find("form.bar").Submit();
+
+    private static string To(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-to").TextContent.Trim();
+
+    private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("textarea.bar-input").GetAttribute("value") ?? "";
+
+    private void StopListening(IRenderedComponent<CommandBar> cut)
+    {
+        var field = typeof(WorldSession).GetField("Changed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var handler in ((Action?)field.GetValue(_session))!.GetInvocationList().Where(d => ReferenceEquals(d.Target, cut.Instance)))
+        {
+            _session.Changed -= (Action)handler;
+        }
+    }
+
+    [Fact]
+    public void Enter_on_unarchive_with_no_words_brings_nothing_back_says_so_and_still_offers_the_list()
+    {
+        var cut = Render<CommandBar>();
+        Type(cut, "/unarchive");
+
+        Enter(cut);
+
+        Assert.Empty(_commands.Archives);
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("/unarchive", Value(cut));
+        Assert.Equal(2, cut.FindAll("ul.found li button").Count);
+
+        cut.FindAll("ul.found li button")[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([("r", "old-1", false)], _commands.Archives));
+    }
+
+    [Fact]
+    public void Enter_on_a_stroke_alone_lists_the_commands_and_does_not_say_there_is_no_command()
+    {
+        var cut = Render<CommandBar>();
+        Type(cut, "/");
+
+        Enter(cut);
+
+        Assert.Empty(cut.FindAll(".bar-said"));
+        Assert.Equal(Bar.Commands.Count, cut.FindAll("ul.commands-offered li code").Count);
+        Assert.Equal("/", Value(cut));
+    }
+
+    [Fact]
+    public void A_message_is_not_sent_when_who_it_goes_to_has_changed_since_the_bar_last_named_them()
+    {
+        var cut = Render<CommandBar>();
+        Type(cut, "hello");
+        Assert.Equal("To Desk in r", To(cut));
+        StopListening(cut);
+
+        _session.Select("r/t1/a");
+        Assert.Equal("To Desk in r", To(cut));
+        Enter(cut);
+
+        Assert.Empty(_commands.Sent);
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("hello", Value(cut));
+        Assert.Equal("To a in r", To(cut));
+
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal([("r/t1/a", "hello")], _commands.Sent));
+    }
+
+    [Fact]
+    public void A_message_is_sent_when_nothing_changed_since_the_bar_named_the_listener()
+    {
+        var cut = Render<CommandBar>();
+        Type(cut, "hello");
+
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "hello")], _commands.Sent));
+    }
+}
+
 /// <summary>A feed with archived tasks of its own, and a count of who listens.</summary>
 internal sealed class ArchiveFeed : ITaskFeed
 {
