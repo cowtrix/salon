@@ -10,7 +10,7 @@ public class StepFilesTests
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Workflow Reviewed = Templates.Load("reviewed");
 
-    private static StepFinished Finished(SimulatedTestRepo repo,string step) =>
+    private static StepFinished Finished(SimulatedTestRepo repo, string step) =>
         repo.Events("t").OfType<StepFinished>().First(f => f.StepId == step);
 
     [Fact]

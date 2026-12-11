@@ -1,8 +1,8 @@
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class StalledTaskTests
 {
+    [Trait("Tier", "process")]
     [Fact]
     public void A_directory_with_a_held_file_is_left_and_nothing_is_thrown()
     {
@@ -28,6 +28,7 @@ public class StalledTaskTests
         Assert.False(Directory.Exists(directory));
     }
 
+    [Trait("Tier", "process")]
     [Fact]
     public async Task A_file_let_go_of_while_waiting_is_deleted()
     {

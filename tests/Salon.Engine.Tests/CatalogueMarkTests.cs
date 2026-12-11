@@ -59,7 +59,7 @@ internal static class CatalogueFixtures
 
 // Goes back through git's checkout, reset and clean, clones and links worktrees, and asks git of a plain folder.
 [Trait("Tier", "process")]
-public partial class CatalogueMarkTests : IDisposable
+public class CatalogueMarkTests : IDisposable
 {
     private readonly List<string> _folders = [];
 
@@ -293,6 +293,69 @@ public partial class CatalogueMarkTests : IDisposable
 
         Assert.Equal(Enumerable.Range(7, 36).Select(n => (long)n), more.Order());
     }
+
+    [Fact]
+    public void A_fresh_clone_goes_on_from_the_committed_numbers()
+    {
+        using var repo = new TestRepo();
+        for (var i = 0; i < 3; i++)
+        {
+            Over(repo.Root, "TST").Mint("TK");
+        }
+
+        var clone = Folder("clone");
+        repo.Git("clone", "--quiet", repo.Root, clone);
+
+        Assert.False(File.Exists(CatalogueFixtures.MarkOf(clone)));
+        Assert.Equal(4, Over(clone, "TST").Mint("TK").Number);
+    }
+
+    [Fact]
+    public void Two_clones_that_mint_alone_give_the_same_number()
+    {
+        using var repo = new TestRepo();
+        Over(repo.Root, "TST").Mint("TK");
+        var one = Folder("clone-one");
+        var two = Folder("clone-two");
+        repo.Git("clone", "--quiet", repo.Root, one);
+        repo.Git("clone", "--quiet", repo.Root, two);
+
+        var first = Over(one, "TST").Mint("TK");
+        var second = Over(two, "TST").Mint("TK");
+
+        Assert.Equal(2, first.Number);
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void A_folder_that_is_no_repository_still_mints_and_gets_nothing_but_the_catalogue()
+    {
+        var root = Folder("plain");
+        Directory.CreateDirectory(root);
+        var inside = new ProcessStartInfo("git", "rev-parse --git-dir") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
+        using (var probe = Process.Start(inside)!)
+        {
+            probe.WaitForExit();
+            Assert.NotEqual(0, probe.ExitCode);
+        }
+
+        try
+        {
+            for (var i = 1; i <= 3; i++)
+            {
+                Assert.Equal(i, Over(root).Mint("TK").Number);
+            }
+
+            Assert.Equal(["docs/salon/catalogue.json"], Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')));
+            Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(CatalogueFixtures.FallbackFolder(root)).Select(Path.GetFileName).Order());
+            File.Delete(CatalogueFixtures.FileOf(root));
+            Assert.Equal(4, Over(root).Mint("TK").Number);
+        }
+        finally
+        {
+            CatalogueFixtures.Delete(CatalogueFixtures.FallbackFolder(root));
+        }
+    }
 }
 
 /// <summary>What the mark holds back and what it does not, which needs no git: on the simulation.</summary>
@@ -439,73 +502,5 @@ public sealed class CatalogueMarkReadingTests : IDisposable
         Assert.Contains("\"prefix\": \"OTH\"", e.Message);
         Assert.Contains("docs/salon/salon.json", e.Message);
         Assert.Contains("SAL", e.Message);
-    }
-}
-
-// Clones, and a plain folder that git is asked about.
-[Trait("Tier", "process")]
-public partial class CatalogueMarkTests
-{
-    [Fact]
-    public void A_fresh_clone_goes_on_from_the_committed_numbers()
-    {
-        using var repo = new TestRepo();
-        for (var i = 0; i < 3; i++)
-        {
-            Over(repo.Root, "TST").Mint("TK");
-        }
-
-        var clone = Folder("clone");
-        repo.Git("clone", "--quiet", repo.Root, clone);
-
-        Assert.False(File.Exists(CatalogueFixtures.MarkOf(clone)));
-        Assert.Equal(4, Over(clone, "TST").Mint("TK").Number);
-    }
-
-    [Fact]
-    public void Two_clones_that_mint_alone_give_the_same_number()
-    {
-        using var repo = new TestRepo();
-        Over(repo.Root, "TST").Mint("TK");
-        var one = Folder("clone-one");
-        var two = Folder("clone-two");
-        repo.Git("clone", "--quiet", repo.Root, one);
-        repo.Git("clone", "--quiet", repo.Root, two);
-
-        var first = Over(one, "TST").Mint("TK");
-        var second = Over(two, "TST").Mint("TK");
-
-        Assert.Equal(2, first.Number);
-        Assert.Equal(first, second);
-    }
-
-    [Fact]
-    public void A_folder_that_is_no_repository_still_mints_and_gets_nothing_but_the_catalogue()
-    {
-        var root = Folder("plain");
-        Directory.CreateDirectory(root);
-        var inside = new ProcessStartInfo("git", "rev-parse --git-dir") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
-        using (var probe = Process.Start(inside)!)
-        {
-            probe.WaitForExit();
-            Assert.NotEqual(0, probe.ExitCode);
-        }
-
-        try
-        {
-            for (var i = 1; i <= 3; i++)
-            {
-                Assert.Equal(i, Over(root).Mint("TK").Number);
-            }
-
-            Assert.Equal(["docs/salon/catalogue.json"], Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')));
-            Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(CatalogueFixtures.FallbackFolder(root)).Select(Path.GetFileName).Order());
-            File.Delete(CatalogueFixtures.FileOf(root));
-            Assert.Equal(4, Over(root).Mint("TK").Number);
-        }
-        finally
-        {
-            CatalogueFixtures.Delete(CatalogueFixtures.FallbackFolder(root));
-        }
     }
 }
