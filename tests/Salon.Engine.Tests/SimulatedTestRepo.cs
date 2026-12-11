@@ -92,10 +92,10 @@ internal sealed partial class SimulatedTestRepo : IDisposable
             ?? throw new InvalidOperationException($"{branch} has no file {path}")).Trim();
 
     /// <summary>
-    /// A stable id of the tree a branch holds: the SHA-1 of every path and content, in path order. Two branches holding
-    /// the same files give the same id whatever their history. Not git's tree id.
+    /// A stable id of the tree a branch or other revision holds: the SHA-1 of every path and content, in path order. Two
+    /// branches holding the same files give the same id whatever their history. Not git's tree id.
     /// </summary>
-    public string Tree(string branch) => TreeOfCommit(_repository.ResolveBranch(branch));
+    public string Tree(string rev) => TreeOfCommit(Resolve(rev));
 
     private string TreeOfCommit(string commit)
     {
