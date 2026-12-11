@@ -361,8 +361,13 @@ public class PlanScheduleTests
     {
         string[] territory = ["src/**", "tests/**"];
 
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.Contains("`src/**`, `tests/**`", Owner.ReadyText("TST-PL-1b", "Two.", territory));
         Assert.Contains("`src/**`, `tests/**`", Owner.ReadyText("TST-PL-1b.2", "The rest.", territory, "Two."));
+=======
+        Assert.Contains(told, Owner.ReadyText("TST-PL-1b", "Two.", territory));
+        Assert.Contains(told, Owner.ReadyText("TST-PL-1b.2", "The rest.", territory, "Two."));
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]

@@ -1,1 +1,1 @@
-The task does {{steps}} of plan `{{plan}}`, which the user approved. An approved plan has an owner, an agent that looks after the plan's tasks. Once this task's review passes, salon merges it into the plan's branch, and the user sees it at a gate of the plan.
+The task does {{steps}} of plan `{{plan}}`. The person approved the plan. An approved plan has an owner, which is an agent that looks after the plan's tasks. When the review of this task passes, salon merges the task into the plan's branch. The person sees the work of the task at a gate of the plan.

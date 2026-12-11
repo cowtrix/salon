@@ -78,9 +78,14 @@ public sealed class OwnerNewsTests : IDisposable
         var provider = Provider();
         Assert.True(await Room(repo).RunTurnAsync(new ConversationHost(provider)));
 
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         // Told as salon's, under its mark.
         Assert.Contains("[Salon]\n  Step TST-PL-1a ", provider.Turns.Single().Message);
         Assert.Contains("- `brief`", provider.Turns.Single().Message);
+=======
+        Assert.Contains("[Salon]\n  Step TST-PL-1a is ready to start.", provider.Turns.Single().Message);
+        Assert.Contains("\n- `brief` ", provider.Turns.Single().Message.ReplaceLineEndings("\n"));
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
         Assert.False(news.Holds(step));
         Assert.Empty(news.Due());
         Assert.Single(SaidBySalon);
@@ -236,6 +241,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         var state = PlanState.Initial with
         {
+            Plan = "TST-PL-1",
             TaskEscalation = new BranchEscalation("1111111111111111", "t", "build", "no"),
             TookInEscalation = new BranchEscalation("2222", "", "test", "no"),
             LandingEscalation = new BranchEscalation("3333", "", "process", "no"),
@@ -253,8 +259,8 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Contains("after it took the repository's branch in", events[1].Text);
         Assert.Contains("The landing's check `process` failed", events[2].Text);
         Assert.Contains("conflicts with the plan's branch in: src/a.cs, src/b.cs", events[3].Text);
-        Assert.Contains("approved the landing at gate c", events[4].Text);
-        Assert.Contains("Step d comes after TST-PL-2", events[5].Text);
+        Assert.Contains("approved the landing at gate TST-PL-1c", events[4].Text);
+        Assert.Contains("Step TST-PL-1d comes after TST-PL-2", events[5].Text);
     }
 
     [Fact]
@@ -288,7 +294,7 @@ public sealed class OwnerNewsTests : IDisposable
 
         var said = SaidBySalon.Skip(2).ToArray();
         Assert.Equal(2, said.Length);
-        Assert.Contains(said, s => s.Contains("for step a, passed its review and was merged into the plan's branch.", StringComparison.Ordinal));
+        Assert.Contains(said, s => s.Contains("for step TST-PL-1a, passed its review and was merged into the plan's branch.", StringComparison.Ordinal));
         Assert.Contains(said, s => s.Contains("escalated", StringComparison.Ordinal) && s.Contains("TST-TK-2", StringComparison.Ordinal));
         Assert.Single(news.Due());
         Assert.Equal(4, SaidBySalon.Length);
@@ -297,7 +303,7 @@ public sealed class OwnerNewsTests : IDisposable
         var scheduler = Scheduler(repo);
         scheduler.Next(Noon);
         news.Due();
-        Assert.Contains("for step b, ended and was not merged.", SaidBySalon[4]);
+        Assert.Contains("for step TST-PL-1b, ended and was not merged.", SaidBySalon[4]);
         Assert.Equal(5, SaidBySalon.Length);
     }
 
@@ -394,7 +400,7 @@ public sealed class OwnerNewsTests : IDisposable
             repo.Events("s1").OfType<TaskStarted>().Single().Description);
         Assert.StartsWith("Two.\n\nThis is step TST-PL-1b", repo.Events("s2").OfType<TaskStarted>().Single().Description);
         Assert.Equal(2, commands.Turns);
-        Assert.Contains(SaidBySalon, s => s.Contains("for step a, passed its review and was merged", StringComparison.Ordinal));
+        Assert.Contains(SaidBySalon, s => s.Contains("for step TST-PL-1a, passed its review and was merged", StringComparison.Ordinal));
     }
 
     [Fact]

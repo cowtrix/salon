@@ -32,20 +32,34 @@ public class StepStandingTests
     {
         var told = StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config);
 
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.Equal(["## The goal", "## Your place", "## The workflow", "## How you work"], told.Split('\n').Where(l => l.StartsWith("## ", StringComparison.Ordinal)));
         Assert.Contains("step `implement` of task `TST-TK-7`", told, StringComparison.Ordinal);
         Assert.Contains("the workflow `reviewed`", told, StringComparison.Ordinal);
         Assert.Contains("`build` (`make`) and `test` (`make test`)", told, StringComparison.Ordinal);
         Assert.Contains("If `check` fails, the task goes back to `implement`, at most 2 times.\nIf `review` fails", told, StringComparison.Ordinal);
+=======
+        Assert.Contains("`implement`", told, StringComparison.Ordinal);
+        Assert.Contains("`TST-TK-7`", told, StringComparison.Ordinal);
+        Assert.Contains(Texts.Template("step-place-desk"), told, StringComparison.Ordinal);
+        Assert.Contains("""
+            - `implement`: an author, which changes files (you)
+            - `check`: salon runs the checks `build` (`make`) and `test` (`make test`)
+            - `review`: a reviewer of `implement`
+            - `approve`: the user decides
+            If `check` fails, the task goes back to `implement`, at most 2 times.
+            If `review` fails, the task goes back to `implement`, at most 2 times.
+            """, told, StringComparison.Ordinal);
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]
     public void A_step_is_told_it_works_in_a_worktree_only_where_it_does()
     {
-        var without = StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: false, Config);
+        var worktree = Texts.Template("step-worktree");
 
-        Assert.DoesNotContain("worktree", without, StringComparison.Ordinal);
-        Assert.Contains("## How you work\n\nChange the project's files only where", without, StringComparison.Ordinal);
+        Assert.Contains(worktree, StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config), StringComparison.Ordinal);
+        Assert.DoesNotContain(worktree, StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: false, Config), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -53,6 +67,7 @@ public class StepStandingTests
     {
         string Place(TaskState state) => StepStanding.Of(Implement, state, Reviewed, true, Config);
 
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         var user = Place(new TaskState { TaskId = "t" });
         Assert.Contains("task `t`", user, StringComparison.Ordinal);
         Assert.Contains("The user started this task.", user, StringComparison.Ordinal);
@@ -74,6 +89,33 @@ public class StepStandingTests
         Assert.Contains("builds step `TST-PL-3b` of plan `TST-PL-3`", building, StringComparison.Ordinal);
         Assert.DoesNotContain("owner", building, StringComparison.Ordinal);
         Assert.Contains("steps `TST-PL-3b` and `TST-PL-3c` of plan `TST-PL-3`", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
+=======
+        string Filled(string template, string plan, string? steps = null) => Texts.Fill(template, steps is null
+            ? new Dictionary<string, string> { ["plan"] = plan }
+            : new Dictionary<string, string> { ["plan"] = plan, ["steps"] = steps });
+
+        var desk = Texts.Template("step-place-desk");
+        var user = Texts.Template("step-place-user");
+
+        var started = Place(new TaskState { TaskId = "t" });
+        Assert.Contains(user, started, StringComparison.Ordinal);
+        Assert.DoesNotContain("owner", started, StringComparison.Ordinal);
+        Assert.DoesNotContain("owner", Place(FromDesk), StringComparison.Ordinal);
+
+        var one = Place(FromDesk with { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c"] });
+        Assert.Contains(Filled("step-place-plan", "TST-PL-2", "step `TST-PL-2c`"), one, StringComparison.Ordinal);
+        Assert.DoesNotContain(desk, one, StringComparison.Ordinal);
+
+        var three = Place(new TaskState { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c", "TST-PL-2d", "TST-PL-2e"] });
+        Assert.Contains(Filled("step-place-plan", "TST-PL-2", "steps `TST-PL-2c`, `TST-PL-2d` and `TST-PL-2e`"), three, StringComparison.Ordinal);
+
+        var mends = Filled("step-place-mend", "TST-PL-2");
+        Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2", Mend = "abc" }), StringComparison.Ordinal);
+        Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2" }), StringComparison.Ordinal);
+
+        Assert.Contains($"{desk} {Filled("step-place-builds", "TST-PL-3", "step `TST-PL-3b`")}", Place(FromDesk with { PlanSteps = ["TST-PL-3b"] }), StringComparison.Ordinal);
+        Assert.Contains($"{user} {Filled("step-place-builds", "TST-PL-3", "steps `TST-PL-3b` and `TST-PL-3c`")}", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]

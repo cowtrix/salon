@@ -128,7 +128,13 @@ public class StepRulesTests
     {
         var stopped = Alone with { FinishedAttempts = Alone.FinishedAttempts.SetItem("implement", 1), TimeOuts = Alone.TimeOuts.SetItem("implement", 1) };
 
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.NotEqual("", Section(PromptBuilder.Build(Implement, 2, stopped, [], config: Config), "Your last attempt"));
         Assert.Equal("", Section(PromptBuilder.Build(Implement, 2, Alone, [], config: Config), "Your last attempt"));
+=======
+        Assert.Contains("\n## Your last attempt\n\nYour last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n",
+            PromptBuilder.Build(Implement, 2, stopped, [], config: Config), StringComparison.Ordinal);
+        Assert.DoesNotContain("## Your last attempt", PromptBuilder.Build(Implement, 2, Alone, [], config: Config), StringComparison.Ordinal);
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 }

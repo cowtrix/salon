@@ -120,6 +120,7 @@ public class TextsTests
 
     // Plans.Read parses the territory line and the braces of a step as the planner is told to write them.
     [Fact]
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
     public void The_planners_example_territory_line_and_marks_are_read_by_the_parser()
     {
         var template = Texts.Template("plan");
@@ -150,6 +151,8 @@ public class TextsTests
     }
 
     [Fact]
+=======
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     public void The_planners_example_step_has_a_title_salon_reads()
     {
         var example = Regex.Match(Texts.Template("plan"), @"`- \[ \] \[\[a\]\] \{[^}]*\} ([^`]+)`");

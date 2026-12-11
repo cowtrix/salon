@@ -1,1 +1,1 @@
-The user started this task.
+The person started this task.

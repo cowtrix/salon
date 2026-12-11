@@ -1,3 +1,3 @@
 ## No more questions
 
-This step has asked in {{rounds}} rounds, as many as it may, and `{{ask}}` and `{{choose}}` are refused. Write the plan with what you have, and put what is still undecided under "Open", saying for each what would decide it.
+This step has asked in {{rounds}} rounds, which is the most that the step may use. Salon refuses `{{ask}}` and `{{choose}}`. Write the plan with what you have. Put what is still undecided under "Open". For each undecided matter, say what would decide the matter.

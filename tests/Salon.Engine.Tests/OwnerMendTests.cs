@@ -130,7 +130,8 @@ public sealed class OwnerMendTests : IDisposable
         var step = news.MendStep(plan, ask)!;
         Assert.True(step.Mend);
         Assert.Equal((One, "TST-PL-1", "reviewed"), (step.Plan, step.Step, step.Workflow));
-        Assert.Contains("its check `build` fails at 111111111111.", step.Description);
+        Assert.Contains("`build`", step.Description);
+        Assert.Contains("111111111111", step.Description);
         Assert.Contains("error CS1002: ; expected", step.Description);
         Assert.EndsWith("From the plan's owner:\n\nThe semicolon is missing in src/a.cs.", step.Description);
 

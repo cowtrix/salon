@@ -65,7 +65,7 @@ public class ProbeCaseTests
 
         var line = "Add to each quote the surcharge of `data/surcharges.csv` that the parcel's weight falls in, with tests.";
         Assert.Contains(Unindented(Core.Owner.ReadyText("EXA-PL-1c", line, ["src/Parcel/**", "tests/Parcel.Tests/**"])), message);
-        Assert.Contains("for step a: merged into the plan's branch.", message);
+        Assert.Contains("for step EXA-PL-1a: merged into the plan's branch.", message);
         Assert.Contains("Numbers are read with the", message);
     }
 

@@ -406,18 +406,22 @@ public class AssembledForATaskTests
     [Fact]
     public void A_desk_of_a_repository_with_territories_is_told_the_parts_and_to_prefer_a_workflow()
     {
-        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"], null, Config), @"\s+", " ");
+        var standing = Desk.Standing("atlas", "f", ["direct"], null, Config);
 
         Assert.All(StepLibrary.ForAssembly, s => Assert.Contains($"- `{s.Name}`: {s.What}", standing));
         Assert.All(StepLibrary.Steps.Where(s => !s.Assembles), s => Assert.DoesNotContain($"`{s.Name}`: ", standing));
         Assert.Contains("`cheap` (m-small), `strong` (m-mid), `verifier` (m-big), `desk` (m-big)", standing);
         Assert.Contains("`code` (`src/App/**`, `tests/**`), `ui` (`src/App/Ui/**`), `docs` (`docs/guide/**`)", standing);
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.Contains("(`build`, `test`)", standing);
         // The names the propose_task tool takes of an assembled step, which Assembly reads.
         Assert.Contains("{ \"id\": ..., \"step\": ..., \"model\": ..., \"territories\": [...], \"verifies\": [...], \"inputs\": [...], \"goesTo\": ... }", standing);
         Assert.Contains("{ \"from\": ..., \"backTo\": ..., \"limit\": ... }", standing);
         Assert.Contains($"from 1 to {Assembly.HighestLoopLimit}", standing);
         Assert.Contains($"at most {Assembly.MostSteps} steps", standing);
+=======
+        Assert.Contains(Texts.Fill("desk-assembling-checks", new Dictionary<string, string> { ["checks"] = "`build`, `test`" }), standing);
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]
@@ -438,18 +442,29 @@ public class AssembledForATaskTests
         Assert.Equal("", Desk.OfferedRights(Config));
 
         var offered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com", "docs.example.org"], Fetches = 5 } } };
-        var told = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"], null, offered), @"\s+", " ");
+        var told = Desk.Standing("atlas", "f", ["direct"], null, offered);
 
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.Contains("`web-read`", told);
         Assert.Contains("`github.com`, `docs.example.org`", told);
         Assert.Contains("5 fetches", told);
         Assert.DoesNotContain("\"any\": true", told);
+=======
+        Assert.Contains("`rights`", told);
+        Assert.Contains("the hosts `github.com`, `docs.example.org`", told);
+        Assert.Contains("at most 5 fetches", told);
+        Assert.DoesNotContain(Texts.Template("desk-rights-any-host"), told);
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
         Assert.DoesNotContain("`search`", told);
         // Nothing else changes: without the offered text, the standing text is as it was.
         Assert.Equal(plain, Desk.Standing("atlas", "f", ["direct"], null, offered).Replace(Desk.OfferedRights(offered), ""));
 
         var anyOffered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com"], Any = true } } };
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.Contains("\"any\": true", Desk.OfferedRights(anyOffered));
+=======
+        Assert.Contains(Texts.Template("desk-rights-any-host"), Desk.OfferedRights(anyOffered));
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]
@@ -465,6 +480,10 @@ public class AssembledForATaskTests
     {
         var bare = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
 
+<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.Contains("no `check` step can be used", Desk.Standing("atlas", "f", [], null, bare));
+=======
+        Assert.Contains(Texts.Template("desk-assembling-no-checks"), Desk.Standing("atlas", "f", [], null, bare));
+>>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 }

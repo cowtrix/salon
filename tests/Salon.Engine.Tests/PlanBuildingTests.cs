@@ -101,7 +101,7 @@ public class PlanBuildingTests
         Assert.Equal((0, "Step c is ticked, by TST-TK-1."), (finished.ExitCode, finished.Output));
         Assert.Equal(Text.Replace("- [ ] [[c]]", "- [x] [[c]] {by TST-TK-1}"), repo.Show("tst/tk-1", Document) + "\n");
         Assert.Empty(repo.Events("t").OfType<ScopeViolation>());
-        Assert.Contains("builds step `TST-PL-3c` of plan `TST-PL-3`, which is not approved", provider.Requests[0].Prompt);
+        Assert.Contains(Texts.Fill("step-place-builds", new Dictionary<string, string> { ["steps"] = "step `TST-PL-3c`", ["plan"] = "TST-PL-3" }).TrimEnd(), provider.Requests[0].Prompt);
     }
 
     [Fact]
