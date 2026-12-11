@@ -87,4 +87,5 @@ Work done outside salon follows the process by hand:
 - **The person commits and merges.** An agent does not commit unless asked.
 - **Commit messages** follow "Commits" in `AGENTS.md`: `[<address> <kind>] what changed`,
   short and plain, with no agent credit or co-author lines.
-- When every required step of a plan is verified, move it to `plans/done/`.
+- When every required step of a plan is verified, run `salon plan finish <address>`; a plan
+  with no address is moved to `plans/done/` by hand.
