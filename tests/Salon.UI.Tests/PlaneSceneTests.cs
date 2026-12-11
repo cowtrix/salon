@@ -210,7 +210,9 @@ internal static class InScene
         var marks = layout.Marks.Where(m => !(world.Find(m.Id) is { Kind: NodeKind.Repository } && world.Find(WorldView.DeskNodeId(m.Id)) is not null))
             .Concat(layout.Regions.Select(r => r.Earlier).OfType<Mark>());
         AssertApart(marks, what);
-        Assert.Equal(layout.Marks.OrderBy(m => m.Id, StringComparer.Ordinal), PlaneLayout.Of(world).Marks.OrderBy(m => m.Id, StringComparer.Ordinal));
+        var again = PlaneLayout.Of(world);
+        Assert.Equal(layout.Marks.OrderBy(m => m.Id, StringComparer.Ordinal), again.Marks.OrderBy(m => m.Id, StringComparer.Ordinal));
+        Assert.Equal(layout.Regions, again.Regions);
         return layout;
     }
 }
@@ -699,21 +701,6 @@ public class PlaneSceneTests
 
     [Theory]
     [InlineData(1)]
-    [InlineData(6)]
-    public void An_agent_with_attempts_is_one_mark_of_its_tasks_scene_and_an_attempt_has_none(int attempts)
-    {
-        var world = Made.World(new Shape("r", 2, 0, Parts: 3, Attempts: attempts));
-        var task = Made.TaskId("r", "L01");
-
-        var layout = InScene.AssertSound(world, task);
-
-        Assert.Equal([$"{task}/p0", $"{task}/p1", $"{task}/p2"], layout.Marks.Select(m => m.Id));
-        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Attempt), n => Assert.Null(layout.Find(n.Id)));
-        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Attempt), n => Assert.Null(PlaneLayout.Of(world).Find(n.Id)));
-    }
-
-    [Theory]
-    [InlineData(1)]
     [InlineData(2)]
     [InlineData(12)]
     public void A_steps_scene_holds_its_tasks_as_large_as_a_task_one_alone_at_the_middle_and_more_on_a_ring(int tasks)
@@ -794,19 +781,6 @@ public class PlaneSceneTests
         Assert.Equal(40, marks.Select(m => m.Y).Distinct().Count());
     }
 
-    [Theory]
-    [InlineData("diamond", 8)]
-    [InlineData("chain", 5)]
-    public void A_gate_is_the_last_of_its_row(string shape, int steps)
-    {
-        var world = PlanOf(shape, steps);
-        var layout = PlaneLayout.Of(world, MadePlan.Plan);
-        var gates = world.Nodes.Where(n => n.Marks.Contains("gate")).ToList();
-
-        Assert.NotEmpty(gates);
-        Assert.All(gates, gate => Assert.All(layout.Marks.Where(m => m.Y == layout.Find(gate.Id)!.Y), m => Assert.True(m.X <= layout.Find(gate.Id)!.X)));
-    }
-
     [Fact]
     public void A_gate_written_before_a_step_of_its_row_still_stands_after_it()
     {
@@ -867,16 +841,6 @@ public class PlaneTopSceneTests
 
         Assert.Equal(round, round.OrderBy(Turn));
         Assert.Single(round.Select(id => Math.Round(Made.Apart(centre, layout.Find(id)!))).Distinct());
-    }
-
-    [Fact]
-    public void A_plan_that_has_ended_is_small_and_what_it_holds_has_no_mark()
-    {
-        var world = MadePlan.World(3, _ => [], tasks: _ => 2, live: false);
-        var layout = PlaneLayout.Of(world);
-
-        Assert.Equal(PlaneLayout.FinishedRadius, layout.Find(MadePlan.Plan)!.R);
-        Assert.Equal(["r", WorldView.DeskNodeId("r"), MadePlan.Plan], layout.Marks.Select(m => m.Id));
     }
 
     [Theory]

@@ -65,13 +65,16 @@ public class PlaneStepOutTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_tasks_scene_is_left_for_the_top_when_the_view_is_zoomed_out_to_hold_its_bound_twice_over()
+    public async Task A_tasks_scene_is_left_for_the_top_when_the_view_is_zoomed_out_to_hold_its_bound_twice_over_and_not_before()
     {
         var cut = Draw();
         var bound = Into(cut, Task);
 
         await Rest(cut, bound, 1);
         Assert.Equal(Task, Session.Selected);
+
+        await Rest(cut, Times(bound, 1.9), 0.5);
+        Assert.Equal((Task, Task), (Session.Selected, Session.Scope));
 
         await Rest(cut, Times(bound, 2.5), 0.4);
 
@@ -90,49 +93,17 @@ public class PlaneStepOutTests : PlaneContext
 
         await Rest(cut, around, 1);
         Assert.Equal(Bare, Session.Selected);
+        await Rest(cut, Times(around, 1.9), 0.5);
+        Assert.Equal(Bare, Session.Selected);
+        var calls = Script.Calls.Count;
 
         await Rest(cut, Times(around, 2.5), 0.4);
+        cut.Render(p => p.Add(x => x.World, _world));
 
+        // The view stays where it is.
         Assert.Equal("bare", Session.Selected);
-    }
-
-    [Fact]
-    public async Task A_tasks_scene_whose_bound_is_seen_less_than_twice_over_is_not_left_when_zoomed_out()
-    {
-        var cut = Draw();
-        var bound = Into(cut, Task);
-        await Rest(cut, bound, 1);
-
-        await Rest(cut, Times(bound, 1.9), 0.5);
-
-        Assert.Equal(Task, Session.Selected);
-        Assert.Equal(Task, Session.Scope);
-    }
-
-    [Fact]
-    public async Task A_selected_task_that_holds_nothing_seen_less_than_twice_over_stays_selected_when_zoomed_out()
-    {
-        var cut = Draw();
-        var around = Around(cut, Bare);
-        await Rest(cut, around, 1);
-        Enter(cut, Bare);
-
-        await Rest(cut, Times(around, 1.9), 0.5);
-
-        Assert.Equal(Bare, Session.Selected);
-    }
-
-    [Fact]
-    public async Task With_a_part_selected_zooming_out_leaves_its_tasks_scene_for_the_top()
-    {
-        var cut = Draw();
-        var bound = Into(cut, Part);
-        Assert.NotNull(cut.Instance.Layout.Find(Part));
-        await Rest(cut, bound, 1);
-
-        await Rest(cut, Times(bound, 2.5), 0.4);
-
-        AssertLeft();
+        Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start" or "show");
+        Assert.Equal(0, Passage(cut).Number);
     }
 
     [Fact]
@@ -161,7 +132,7 @@ public class PlaneStepOutTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_selected_repository_zoomed_far_out_selects_nothing()
+    public async Task A_selected_repository_zoomed_far_out_selects_nothing_and_not_before()
     {
         var cut = Draw();
         var region = Region(cut);
@@ -169,24 +140,14 @@ public class PlaneStepOutTests : PlaneContext
         Enter(cut, Repo);
 
         await Rest(cut, region, 1);
+        Assert.Equal(Repo, Session.Selected);
+
+        await Rest(cut, Times(region, 1.5), 0.6);
         Assert.Equal(Repo, Session.Selected);
 
         await Rest(cut, Times(region, 2.5), 0.4);
 
         Assert.Null(Session.Selected);
-    }
-
-    [Fact]
-    public async Task A_repository_not_yet_zoomed_far_out_enough_stays_selected()
-    {
-        var cut = Draw();
-        var region = Region(cut);
-        await Rest(cut, region, 1);
-        Enter(cut, Repo);
-
-        await Rest(cut, Times(region, 1.5), 0.6);
-
-        Assert.Equal(Repo, Session.Selected);
     }
 
     [Fact]
@@ -327,23 +288,6 @@ public class PlaneStepOutTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(2, Passage(cut).Number));
         Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start" or "show");
         AssertSame(top, Passage(cut).To);
-    }
-
-    [Fact]
-    public async Task A_step_out_of_a_task_at_the_top_to_its_repository_is_followed_by_the_view_remaining_where_it_is()
-    {
-        var cut = Draw();
-        var around = Around(cut, Bare);
-        await Rest(cut, around, 1);
-        Enter(cut, Bare);
-        var calls = Script.Calls.Count;
-
-        await Rest(cut, Times(around, 2.5), 0.4);
-        cut.Render(p => p.Add(x => x.World, _world));
-
-        Assert.Equal("bare", Session.Selected);
-        Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start" or "show");
-        Assert.Equal(0, Passage(cut).Number);
     }
 
     [Fact]

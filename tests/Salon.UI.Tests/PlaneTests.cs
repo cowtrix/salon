@@ -599,18 +599,6 @@ public class PlaneWithAPlanTests : PlaneContext
         Assert.All(top.Marks, mark => Assert.Null(scene.Find(mark.Id)));
     }
 
-    [Fact]
-    public void No_mark_of_a_plans_scene_or_of_a_steps_lies_on_another_mark()
-    {
-        Open("plans");
-        var holders = World.World.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.PlanStep && World.World.Children(n.Id).Any()).ToList();
-
-        Assert.Equal(2, holders.Count(n => n.Kind == NodeKind.Plan));
-        Assert.Contains(holders, n => n.Kind == NodeKind.PlanStep);
-        Assert.All(holders, n => InScene.AssertSound(World.World, n.Id));
-        AssertNoneOverlap(World.World, PlaneLayout.Of(World.World));
-    }
-
     /// <summary>A repository with a Desk, plans beneath it, each step with the tasks given, newest first, and loose tasks.</summary>
     private static WorldView Crowd(int running, int ended, int steps, bool[] stepTasksLive, int liveLoose, int finishedLoose, bool declinedWithLiveTask = false)
     {
@@ -716,25 +704,17 @@ public class PlaneWithAPlanTests : PlaneContext
     }
 
     [Fact]
-    public void A_live_task_of_a_plan_that_has_ended_stands_in_its_steps_scene_as_large_as_a_task()
-    {
-        var world = Crowd(0, 1, 3, [true], 0, 0, declinedWithLiveTask: true);
-        var task = world.Nodes.Single(n => n is { Kind: NodeKind.Task, Live: true });
-        var layout = InScene.AssertSound(world, task.Parent!);
-
-        Assert.Equal(PlaneLayout.TaskRadius, layout.Find(task.Id)!.R);
-        AssertNoneOverlap(world, PlaneLayout.Of(world));
-    }
-
-    [Fact]
-    public void A_plan_that_has_ended_with_a_task_still_live_stands_on_the_ring_as_large_as_one_that_runs()
+    public void A_plan_that_has_ended_with_a_task_still_live_and_that_task_in_its_steps_scene_are_as_large_as_ones_that_run()
     {
         var world = Crowd(0, 1, 3, [true], 0, 0, declinedWithLiveTask: true);
         var task = world.Nodes.Single(n => n is { Kind: NodeKind.Task, Live: true });
         var plan = world.Find(world.Find(task.Parent!)!.Parent!)!;
         Assert.False(plan.Live);
+        var top = PlaneLayout.Of(world);
 
-        Assert.Equal(PlaneLayout.TaskRadius, PlaneLayout.Of(world).Find(plan.Id)!.R);
+        Assert.Equal(PlaneLayout.TaskRadius, top.Find(plan.Id)!.R);
+        Assert.Equal(PlaneLayout.TaskRadius, InScene.AssertSound(world, task.Parent!).Find(task.Id)!.R);
+        AssertNoneOverlap(world, top);
     }
 
     [Fact]

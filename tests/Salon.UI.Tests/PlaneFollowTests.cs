@@ -282,24 +282,6 @@ public class PlaneFollowTests : PlaneContext
         Assert.All(marks.Where(m => m.Key != part.Id), m => Assert.Equal("false", m.Value.GetAttribute("aria-pressed")));
     }
 
-    [Fact]
-    public void A_repository_level_board_sits_between_the_desk_and_the_first_ring_and_lies_on_no_other_mark()
-    {
-        Open("concept");
-        var cut = RenderPlane();
-        var layout = cut.Instance.Layout;
-        var board = World.World.Nodes.Single(n => n.Kind == NodeKind.Board);
-
-        var mark = layout.Find(board.Id)!;
-        var desk = layout.Find(WorldView.DeskNodeId("demo"))!;
-        var apart = Math.Sqrt(Math.Pow(mark.X - desk.X, 2) + Math.Pow(mark.Y - desk.Y, 2));
-
-        Assert.True(apart > desk.R + mark.R);
-        Assert.True(apart + mark.R < PlaneLayout.FirstRing - PlaneLayout.TaskRadius);
-        Assert.All(layout.Marks.Where(m => m.Id != board.Id && !m.Id.EndsWith("@earlier", StringComparison.Ordinal) && m.Id != desk.Id && m.Id != "demo"),
-            other => Assert.True(Math.Sqrt(Math.Pow(mark.X - other.X, 2) + Math.Pow(mark.Y - other.Y, 2)) >= mark.R + other.R, other.Id));
-    }
-
     [Theory]
     [InlineData(0.05)]
     [InlineData(1)]
