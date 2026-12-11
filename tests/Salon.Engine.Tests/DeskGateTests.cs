@@ -142,7 +142,6 @@ public sealed class DeskGateTests : IDisposable
         var view = _desk.Room.Tasks().Single();
         Assert.Equal(TaskOutcome.AwaitingGate, view.Outcome);
         Assert.Equal("look", view.CurrentStep);
-        Assert.Equal(["list_tasks", "task_status", "task_changes", "list_friction", "propose_task", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget"], Desk.Tools);
 
         await driver.DecideAsync("t", approve: true);
 

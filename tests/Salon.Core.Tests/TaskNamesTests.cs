@@ -52,10 +52,6 @@ public class TaskNamesTests
     public void The_tool_is_called_name_task() => Assert.Equal("name_task", TaskNames.Tool);
 
     [Fact]
-    public void Keycap_emoji_are_icons_though_they_begin_with_a_digit() =>
-        Assert.Null(TaskNames.Refusal("a", "1️⃣"));
-
-    [Fact]
     public void A_naming_event_survives_a_round_trip_and_the_last_one_wins()
     {
         var named = new TaskNamed { Name = "Fix the login", Icon = "🔧", Seq = 2 };

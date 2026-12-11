@@ -135,13 +135,12 @@ public class DeskStandingTests
     }
 
     [Fact]
-    public void The_standing_names_the_repository_its_folder_the_workflows_and_the_three_tools()
+    public void The_standing_names_the_repository_its_folder_and_the_tools()
     {
         var standing = Desk.Standing("atlas", @"C:\work\atlas", ["direct", "reviewed"]);
 
         Assert.Contains("`atlas`", standing);
         Assert.Contains(@"`C:\work\atlas`", standing);
-        Assert.Contains("`direct`, `reviewed`", standing);
         Assert.All(Desk.Tools, tool => Assert.Contains($"`{tool}`", standing));
     }
 

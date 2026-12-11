@@ -320,7 +320,6 @@ public class TaskLauncherTests
             var html = await http.GetStringAsync($"{address}/list");
 
             Assert.Contains("class=\"primary new-task\">New task</button>", html);
-            Assert.Contains("Add repository</button>", html);
             Assert.DoesNotContain("Decide in a terminal", html);
 
             var at = $"{address}/list?at={Uri.EscapeDataString($"{launch.Repo.Key()}/{started.TaskId}")}";

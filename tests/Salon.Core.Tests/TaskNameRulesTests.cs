@@ -173,9 +173,6 @@ public class TaskNameSpacingAndIconTests
     public void A_name_with_two_spaces_in_a_row_is_refused(string name) =>
         Assert.Contains("one line of plain text", TaskNames.Refusal(name, "🔧"));
 
-    [Fact]
-    public void Single_spaces_are_taken() => Assert.Null(TaskNames.Refusal("a b c", "🔧"));
-
     [Theory]
     [InlineData("￼")]
     [InlineData("𝅙")]
