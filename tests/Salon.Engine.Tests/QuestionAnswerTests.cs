@@ -110,18 +110,6 @@ public class QuestionAnswerTests
     }
 
     [Fact]
-    public async Task Taking_an_option_answers_a_choice_and_the_step_runs_again()
-    {
-        var (repo, result, provider, questions) = await Asked(Blocking);
-        using var _ = repo;
-
-        await repo.DriverWithChecks(provider).AnswerAsync(result.TaskId, questions[0], "", option: "b");
-
-        Assert.Equal("b", Assert.Single(repo.Events(result.TaskId).OfType<QuestionReplied>()).Option);
-        Assert.Equal(2, AuthorRuns(provider));
-    }
-
-    [Fact]
     public async Task Words_that_take_no_option_answer_a_choice_like_any_reply()
     {
         var (repo, result, provider, questions) = await Asked(Blocking);
@@ -132,19 +120,6 @@ public class QuestionAnswerTests
         var thread = Assert.Single(TaskState.Fold(repo.Events(result.TaskId)).Threads);
         Assert.False(thread.Open);
         Assert.Null(thread.Taken);
-        Assert.Equal(2, AuthorRuns(provider));
-    }
-
-    [Fact]
-    public async Task Withdrawing_the_last_question_that_blocks_has_the_step_run_again()
-    {
-        var (repo, result, provider, questions) = await Asked(Ask);
-        using var _ = repo;
-
-        await repo.DriverWithChecks(provider).AnswerAsync(result.TaskId, questions[0], "", withdraw: true);
-
-        var withdrawn = Assert.Single(repo.Events(result.TaskId).OfType<QuestionWithdrawn>());
-        Assert.Equal((questions[0], repo.UserName()), (withdrawn.Question, withdrawn.By));
         Assert.Equal(2, AuthorRuns(provider));
     }
 

@@ -30,11 +30,21 @@ public class QuestionToolTests
     }
 
     [Fact]
-    public async Task The_author_of_a_planning_task_puts_a_question_and_a_choice_and_each_is_recorded_with_its_number()
+    public async Task The_author_of_a_planning_task_is_told_how_to_ask_and_what_it_puts_is_recorded_with_its_number()
     {
         using var repo = new SimulatedTestRepo();
 
-        var (result, _) = await Start(repo, Planning);
+        var (result, provider) = await Start(repo, Planning);
+
+        // The tools are told of under a heading of their own, not listed among the running ones.
+        var author = Assert.Single(provider.Requests, r => r.Kind == AgentStepKind.Author);
+        Assert.Contains("## Asking the person", author.Prompt, StringComparison.Ordinal);
+        Assert.Contains("call `ask`", author.Prompt, StringComparison.Ordinal);
+        Assert.Contains("call `choose`", author.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{", author.Prompt, StringComparison.Ordinal);
+        Assert.Contains(Questions.Ask, author.Tools!.Names);
+        Assert.Contains(Questions.Choose, author.Tools.Names);
+        Assert.DoesNotContain("- `ask`", author.Prompt, StringComparison.Ordinal);
 
         var events = repo.Events(result.TaskId);
         var asked = Assert.Single(events.OfType<QuestionAsked>());
@@ -81,23 +91,6 @@ public class QuestionToolTests
         Assert.True(entry.Of(address, number));
         Assert.Equal("How many", entry.Title);
         Assert.Equal(writtenOn.Length > 0, entry.WrittenOn("b"));
-    }
-
-    [Fact]
-    public async Task The_planning_author_is_told_how_to_ask_and_the_tools_are_not_listed_among_the_running_ones()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var (_, provider) = await Start(repo, Planning);
-
-        var author = Assert.Single(provider.Requests, r => r.Kind == AgentStepKind.Author);
-        Assert.Contains("## Asking the person", author.Prompt, StringComparison.Ordinal);
-        Assert.Contains("call `ask`", author.Prompt, StringComparison.Ordinal);
-        Assert.Contains("call `choose`", author.Prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("{{", author.Prompt, StringComparison.Ordinal);
-        Assert.Contains(Questions.Ask, author.Tools!.Names);
-        Assert.Contains(Questions.Choose, author.Tools.Names);
-        Assert.DoesNotContain("- `ask`", author.Prompt, StringComparison.Ordinal);
     }
 
     [Fact]
