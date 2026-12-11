@@ -821,7 +821,8 @@ order, each part only where it applies:
    its last attempt that gave an account, and the person's answers;
 7. for a reviewer: where it and the author could write, the file that holds the change, what
    salon put back, a conflict, the plan being built, the check results, what was looked at, the
-   questions asked and the verdict wanted;
+   questions asked, every earlier review its step gave, oldest first and marked as passed or
+   failed, and the verdict wanted;
 8. the time the step has, and what to know of the tools it holds;
 9. the results of the steps it takes as input, and for a reviewer those of the steps it
    verifies, each result once.

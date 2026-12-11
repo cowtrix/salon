@@ -131,7 +131,7 @@ Nothing.
   the author itself and a last attempt stopped at its time.
   `docs/salon/manual/workflows.md` and `docs/salon/design.md` say what an author run again
   is given.
-- [ ] [[c]] {after b} **A reviewer is shown the earlier reviews.** On a Verify step's
+- [x] [[c]] {after b; by SAL-TK-338} **A reviewer is shown the earlier reviews.** On a Verify step's
   second or later review, `src/Salon.Core/PromptBuilder.cs` shows every earlier review the
   same step gave in the task, oldest first, each marked as passed or failed, from the
   attempts that `TaskState` keeps. Words in a template of `src/Salon.Core/Texts/` tell the

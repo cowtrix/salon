@@ -227,6 +227,8 @@ public static class PromptBuilder
                 sb.Append('\n').Append(Texts.Fill("asked", new Dictionary<string, string> { ["threads"] = Threads(state.Threads, "The planner") })).Append('\n');
             }
 
+            EarlierReviews(sb, step, state);
+
             sb.Append("\n## Your verdict\n\n");
             sb.Append("Give a verdict of `pass` or `fail`, and your findings as a list. Each finding says what is wrong and where.\n");
             sb.Append("A verdict of `fail` needs at least one finding.\n");
@@ -464,6 +466,22 @@ public static class PromptBuilder
         var shown = state.SentBackBy == step.Id && state.Results.GetValueOrDefault(step.Id) == last.Result;
         sb.Append(shown ? "It is the result above, under why the last attempt was sent back." : Fenced(last.Result)).Append("\n\n");
         sb.Append(Texts.Template("last-account")).Append('\n');
+    }
+
+    /// <summary>Every review a Verify step has given in the task. A question that blocks it is not one.</summary>
+    private static void EarlierReviews(StringBuilder sb, Step step, TaskState state)
+    {
+        var reviews = state.AttemptHistory.GetValueOrDefault(step.Id)?.FindAll(a => a.NoAccount is null && !a.Asking);
+        if (reviews is not { Count: > 0 })
+        {
+            return;
+        }
+
+        sb.Append("\n## Earlier reviews\n\n").Append(Texts.Template("earlier-reviews")).Append('\n');
+        foreach (var review in reviews)
+        {
+            sb.Append($"\nAttempt {review.Number}, {(review.Passed ? "passed" : "failed")}:\n\n").Append(Fenced(review.Result)).Append('\n');
+        }
     }
 
     private static void Failure(StringBuilder sb, CheckResult check, SalonConfig? config) =>

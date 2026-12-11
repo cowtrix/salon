@@ -415,6 +415,44 @@ public class PromptTests
     }
 
     [Fact]
+    public void A_reviewers_second_and_third_rounds_are_shown_every_earlier_review_oldest_first()
+    {
+        var first = Finished("review", false, "the name is wrong");
+        var second = Finished("review", true, "all is well") with { Attempt = 2 };
+
+        var secondRound = PromptBuilder.Build(Review, 2, State("Do it.", first), [], "d");
+        var thirdRound = PromptBuilder.Build(Review, 3, State("Do it.", first, second), [], "d");
+
+        Assert.Contains(Texts.Template("earlier-reviews"), secondRound, StringComparison.Ordinal);
+        Assert.Contains("\nAttempt 1, failed:\n\n~~~\nthe name is wrong\n~~~\n", secondRound, StringComparison.Ordinal);
+        Assert.Contains("\nAttempt 1, failed:\n\n~~~\nthe name is wrong\n~~~\n\nAttempt 2, passed:\n\n~~~\nall is well\n~~~\n", thirdRound, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("no answer")]
+    [InlineData("stopped at its time")]
+    [InlineData("cannot be done")]
+    [InlineData("scope violation")]
+    [InlineData("asking")]
+    public void An_attempt_that_gave_no_review_is_not_shown_to_the_reviewer(string ending)
+    {
+        var last = Finished("review", false, "not a review");
+        TaskEvent[] events = ending switch
+        {
+            "no answer" => [last with { NoAnswer = true }],
+            "stopped at its time" => [last with { StoppedAtTime = true }],
+            "cannot be done" => [last with { Blocked = true }],
+            "scope violation" => [new ScopeViolation { StepId = "review", Attempt = 1 }, last],
+            _ => [last with { Asking = true }],
+        };
+
+        var prompt = PromptBuilder.Build(Review, 2, State("Do it.", events), [], "d");
+
+        Assert.DoesNotContain("## Earlier reviews", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("not a review", prompt.Split("\n## Result of step")[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void State_keeps_every_finished_attempt_of_a_step_with_the_commit_it_began_at()
     {
         var state = State(
