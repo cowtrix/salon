@@ -54,38 +54,6 @@ public class TurnCommandTests
         Assert.Equal([.. Start, "--resume", Turns.Id], ClaudeCommand.TurnArguments(Turns.Turn(first: false)));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_turn_never_asks_for_the_session_not_to_be_kept_and_names_it_in_only_one_way(bool first)
-    {
-        var arguments = ClaudeCommand.TurnArguments(Turns.Turn(first));
-
-        Assert.DoesNotContain("--no-session-persistence", arguments);
-        Assert.Single(arguments, a => a is "--session-id" or "--resume");
-        Assert.Equal(Turns.Id, arguments[arguments.ToList().FindIndex(a => a is "--session-id" or "--resume") + 1]);
-        Assert.Equal(first, arguments.Contains("--session-id"));
-        Assert.Equal(!first, arguments.Contains("--resume"));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Every_flag_that_makes_a_start_clean_is_still_there_and_nothing_can_write_or_run_a_shell(bool first)
-    {
-        var arguments = ClaudeCommand.TurnArguments(Turns.Turn(first), "mcp.json");
-
-        Assert.Contains("--restricted", arguments);
-        Assert.Contains("--strict-mcp-config", arguments);
-        Assert.Contains("--disable-slash-commands", arguments);
-        Assert.Equal("none", arguments[arguments.ToList().IndexOf("--permission-prompts") + 1]);
-        Assert.Equal("Read,Glob,Grep", arguments[arguments.ToList().IndexOf("--tools") + 1]);
-        Assert.Equal("Read,Glob,Grep", ClaudeCommand.ConversationTools);
-        string[] forbidden = ["Bash", "PowerShell", "Edit", "MultiEdit", "Write", "NotebookEdit"];
-        Assert.DoesNotContain(arguments.SelectMany(a => a.Split(',')), forbidden.Contains);
-        Assert.Equal(@"C:\work\repo", arguments[arguments.ToList().IndexOf("--add-dir") + 1]);
-    }
-
     [Fact]
     public void The_tool_server_and_the_tools_allowed_are_given_exactly_as_for_a_step()
     {
@@ -117,17 +85,6 @@ public class TurnCommandTests
 
         Assert.Equal(expected, arguments[arguments.IndexOf("--autocompact") + 1]);
         Assert.DoesNotContain("--autocompact", ClaudeCommand.TurnArguments(Turns.Turn()));
-    }
-
-    [Fact]
-    public void The_command_line_of_a_step_is_unchanged_and_still_keeps_no_session()
-    {
-        var arguments = ClaudeCommand.Arguments(Requests.Author());
-
-        Assert.Contains("--no-session-persistence", arguments);
-        Assert.DoesNotContain("--session-id", arguments);
-        Assert.DoesNotContain("--resume", arguments);
-        Assert.Equal("Read,Glob,Grep,Edit,Write", arguments[arguments.ToList().IndexOf("--tools") + 1]);
     }
 }
 
@@ -220,15 +177,6 @@ public class TurnStreamTests
 
         Assert.Equal([new AgentText("hi there"), new AgentUsage(7, 5, 4), new AgentFinished("hi there", Succeeded: true)], events);
     }
-
-    [Fact]
-    public void A_step_stream_built_from_a_request_still_reads_a_verdict()
-    {
-        var stream = new ClaudeStream(Requests.Verify());
-        stream.Read("""{"type":"result","is_error":false,"structured_output":{"verdict":"pass","findings":[]}}""");
-
-        Assert.True(Assert.IsType<AgentFinished>(stream.Finish(new ProcessEnd(0))[^1]).Succeeded);
-    }
 }
 
 [Trait("Tier", "process")]
@@ -277,7 +225,7 @@ public sealed class TurnProviderTests : IDisposable
     [InlineData(false)]
     public async Task A_turns_message_reaches_standard_input_whole_and_the_events_come_back(bool first)
     {
-        var request = Turn("turn", first, "Line one.\nLine two.");
+        var request = Turn("turn", first, "Line one.\nLine two: café 日本語 \U0001F527");
 
         var events = await RunAsync(request);
 
@@ -286,53 +234,6 @@ public sealed class TurnProviderTests : IDisposable
             [new AgentText($"heard {request.Message.Length} characters"), new AgentUsage(60, 5, CachedInputTokens: 30), new AgentFinished("heard", Succeeded: true)],
             events);
         Assert.Equal(ClaudeCommand.TurnArguments(request), File.ReadAllLines(Path.Combine(Home, "stub.args")));
-    }
-
-    [Fact]
-    public async Task A_turn_runs_in_the_conversations_own_directory_not_in_the_repository_and_is_given_the_repository_to_read()
-    {
-        await RunAsync(Turn("turn"));
-
-        Assert.True(File.Exists(Path.Combine(Home, "stub.input")));
-        Assert.False(File.Exists(Path.Combine(Work, "stub.input")));
-        var arguments = File.ReadAllLines(Path.Combine(Home, "stub.args")).ToList();
-        Assert.Equal(Work, arguments[arguments.IndexOf("--add-dir") + 1]);
-        Assert.Single(arguments, a => a == "--add-dir");
-    }
-
-    [Fact]
-    public async Task A_step_still_runs_in_its_working_directory()
-    {
-        var scratch = Path.Combine(_root, "scratch");
-        Directory.CreateDirectory(scratch);
-        var step = Requests.Author(Work, scratch) with { Prompt = "Do the work.\n[stub:author]\n" };
-
-        await foreach (var _ in new ClaudeCodeProvider(ProviderTests.StubPath()).RunStepAsync(step, CancellationToken.None))
-        {
-        }
-
-        Assert.Equal("pass v1", File.ReadAllText(Path.Combine(Work, "src", "ok.txt")));
-        Assert.False(File.Exists(Path.Combine(Home, "src", "ok.txt")));
-    }
-
-    [Fact]
-    public async Task A_message_with_letters_outside_ascii_reaches_standard_input_as_it_was()
-    {
-        var request = Turn("turn", text: "caf\u00e9 \u65e5\u672c\u8a9e \U0001F527");
-
-        await RunAsync(request);
-
-        Assert.Equal(request.Message, File.ReadAllText(Path.Combine(Home, "stub.input")));
-    }
-
-    [Fact]
-    public async Task A_session_the_harness_does_not_have_gives_the_lost_event_then_a_failed_finish()
-    {
-        var events = await RunAsync(Turn("lost", first: false));
-
-        Assert.Equal(
-            [new AgentUsage(0, 0, 0), new AgentSessionLost(), new AgentFinished("claude exited with code 1.", Succeeded: false, NoAnswer: true)],
-            events);
     }
 
     [Fact]

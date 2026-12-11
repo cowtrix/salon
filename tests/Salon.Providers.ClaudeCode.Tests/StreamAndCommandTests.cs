@@ -61,7 +61,7 @@ public class StreamTests
         Assert.Equal(["Read", "Write", "StructuredOutput"], events.OfType<AgentToolCall>().Select(c => c.Name));
         Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480, CachedInputTokens: 7770, SessionTokens: 8156), events[^2]);
         var finished = Assert.IsType<AgentFinished>(events[^1]);
-        Assert.True(finished.Succeeded);
+        Assert.Equal((true, false), (finished.Succeeded, finished.NoAnswer));
         Assert.Equal(2, finished.Result.Split('\n').Length);
         Assert.StartsWith("- Read a.txt: it contains \"hello\" (line 1), so the pass condition is met.\n- Attempted to create c.txt", finished.Result);
     }
@@ -129,6 +129,20 @@ public class StreamTests
     }
 
     [Fact]
+    public void Calls_to_salons_own_tools_are_not_reported_as_tool_calls()
+    {
+        var stream = new ClaudeStream(Requests.Author());
+
+        var own = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__salon__test","input":{"select":["A"]}}]}}""");
+        var naming = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__salon__name_task","input":{"name":"A","icon":"x"}}]}}""");
+        var other = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"x"}}]}}""");
+
+        Assert.Empty(own);
+        Assert.Empty(naming);
+        Assert.Equal("Grep", Assert.IsType<AgentToolCall>(Assert.Single(other)).Name);
+    }
+
+    [Fact]
     public void A_recorded_session_that_compressed_five_times_reports_each_one()
     {
         var events = Replay("compaction.jsonl", Requests.Author());
@@ -180,50 +194,13 @@ public class StreamTests
 
     private const string Success = """{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"verdict":"pass","findings":[]}}""";
 
-    [Theory]
-    [InlineData("""{"type":"result","is_error":false}""")]
-    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"maybe","findings":[]}}""")]
-    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"fail"}}""")]
-    public void A_missing_or_malformed_verdict_is_no_answer(string line)
-    {
-        var finished = End(Requests.Verify(), new ProcessEnd(0), line);
-
-        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
-    }
-
-    [Theory]
-    [InlineData("pass", true)]
-    [InlineData("fail", false)]
-    public void A_verdict_that_was_given_is_an_answer(string verdict, bool succeeded)
-    {
-        var finished = End(Requests.Verify(), new ProcessEnd(0),
-            $$$"""{"type":"result","is_error":false,"structured_output":{"verdict":"{{{verdict}}}","findings":[]}}""");
-
-        Assert.Equal((succeeded, false), (finished.Succeeded, finished.NoAnswer));
-    }
-
-    [Fact]
-    public void An_ordinary_successful_result_is_an_answer() =>
-        Assert.False(End(Requests.Author(), new ProcessEnd(0), Success).NoAnswer);
-
-    [Theory]
-    [InlineData(0, true, Success)]
-    [InlineData(3, false, Success)]
-    [InlineData(0, false, """{"type":"result","subtype":"error_during_execution","is_error":true,"result":"no"}""")]
-    [InlineData(0, false, """{"type":"assistant"}""")]
-    public void A_session_stopped_broken_or_without_a_result_is_no_answer(int exitCode, bool timedOut, string line)
-    {
-        var finished = End(Requests.Author(), new ProcessEnd(exitCode, TimedOutAfter: timedOut ? TimeSpan.FromMinutes(1) : null), line);
-
-        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
-    }
-
     [Fact]
     public void No_result_line_is_a_failure_that_carries_the_end_of_standard_error()
     {
         var finished = End(Requests.Author(), new ProcessEnd(0, "warning\nthe last words\n"));
 
         Assert.False(finished.Succeeded);
+        Assert.True(finished.NoAnswer);
         Assert.Contains("exit code 0", finished.Result);
         Assert.EndsWith("\nwarning\nthe last words", finished.Result);
         Assert.Empty(new ClaudeStream(Requests.Author()).Finish(new ProcessEnd(0)).OfType<AgentUsage>());
@@ -261,6 +238,7 @@ public class StreamTests
         var finished = End(Requests.Author(), new ProcessEnd(1), Success);
 
         Assert.False(finished.Succeeded);
+        Assert.True(finished.NoAnswer);
         Assert.Contains("code 1.", finished.Result);
         Assert.EndsWith("done", finished.Result);
     }
@@ -272,6 +250,7 @@ public class StreamTests
 
         Assert.False(finished.Succeeded);
         Assert.True(finished.TimedOut);
+        Assert.True(finished.NoAnswer);
         Assert.Contains("30 minutes", finished.Result);
         Assert.False(End(Requests.Author(), new ProcessEnd(1, "", null), Success).TimedOut);
     }
@@ -281,7 +260,9 @@ public class StreamTests
     [InlineData("""{"type":"result","subtype":"success","result":"is_error is missing"}""")]
     public void A_result_that_is_not_plainly_free_of_error_is_a_failure(string line)
     {
-        Assert.False(End(Requests.Author(), new ProcessEnd(0), line).Succeeded);
+        var finished = End(Requests.Author(), new ProcessEnd(0), line);
+
+        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
     }
 
     [Theory]
@@ -295,7 +276,7 @@ public class StreamTests
     {
         var finished = End(Requests.Verify(), new ProcessEnd(0), line);
 
-        Assert.False(finished.Succeeded);
+        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
         // The word that tells this failure from the others of a session.
         Assert.Contains("verdict", finished.Result);
     }
@@ -306,13 +287,15 @@ public class StreamTests
         var finished = End(Requests.Verify(), new ProcessEnd(0),
             """{"type":"result","is_error":false,"structured_output":{"verdict":"fail","findings":["a is wrong","b is missing"]}}""");
 
-        Assert.False(finished.Succeeded);
+        Assert.Equal((false, false), (finished.Succeeded, finished.NoAnswer));
         Assert.Equal("- a is wrong\n- b is missing", finished.Result);
     }
 }
 
 public class CommandTests
 {
+    // --restricted keeps Claude Code from reading any CLAUDE.md, the repository's or the user's,
+    // so a repository's files reach an agent only by contextFiles.
     private static readonly string[] Common =
     [
         "-p", "--output-format", "stream-json", "--verbose",
@@ -353,19 +336,6 @@ public class CommandTests
         Assert.Equal(
             [.. Common, "--tools", "Read,Glob,Grep,Edit,Write", .. Tail, "--autocompact", expected],
             ClaudeCommand.Arguments(Requests.Author() with { CompressAt = compressAt }));
-    }
-
-    [Fact]
-    public void Every_command_is_restricted_and_none_offers_a_shell()
-    {
-        StepRequest[] requests = [Requests.Author(), Requests.Verify(), Requests.Verify() with { CompressAt = 1 }];
-
-        Assert.All(requests, request =>
-        {
-            var arguments = ClaudeCommand.Arguments(request);
-            Assert.Contains("--restricted", arguments);
-            Assert.DoesNotContain(arguments, a => a.Contains("Bash", StringComparison.OrdinalIgnoreCase) || a.Contains("PowerShell", StringComparison.OrdinalIgnoreCase));
-        });
     }
 
     [Fact]

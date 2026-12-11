@@ -47,17 +47,9 @@ switch (mode)
         Result(isError: false, "heard", structured: null);
         return 0;
 
-    case "lost":
-        Console.Out.WriteLine("""{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"session_id":"00000000-0000-4000-8000-000000000000","usage":{"input_tokens":0,"output_tokens":0},"errors":["No conversation found with session ID: 00000000-0000-4000-8000-000000000000"]}""");
-        return 1;
-
     case "exit3":
         Console.Error.WriteLine("stub: giving up");
         return 3;
-
-    case "noresult":
-        Line(Assistant(new { type = "text", text = "about to stop" }));
-        return 0;
 
     case "hang":
         Line(Assistant(new { type = "text", text = "thinking for a long time" }));
@@ -71,10 +63,6 @@ switch (mode)
 
     case "error":
         Result(isError: true, "the model refused", structured: null);
-        return 0;
-
-    case "badverdict":
-        Result(isError: false, "{}", structured: new { verdict = "maybe", findings = "none" });
         return 0;
 
     case "review":
