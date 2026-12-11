@@ -167,6 +167,12 @@ public sealed record TaskState
     /// <summary>Per step, the result text of its last finished attempt.</summary>
     public ImmutableDictionary<string, string> Results { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Per step, every finished attempt, in the order finished.</summary>
+    public ImmutableDictionary<string, ImmutableList<FinishedAttempt>> AttemptHistory { get; init; } = ImmutableDictionary<string, ImmutableList<FinishedAttempt>>.Empty;
+
+    /// <summary>Whether salon refused what the attempt under way wrote, so that its result will be salon's reason.</summary>
+    private bool Violating { get; init; }
+
     /// <summary>Every time files were put back, over all attempts, in the order made.</summary>
     public ImmutableList<FilesPutBack> PutBack { get; init; } = [];
 
@@ -305,7 +311,10 @@ public sealed record TaskState
                 Head = x.BaseCommit,
                 QueuedSince = null,
                 AttemptModels = AttemptModels.SetItem((x.StepId, x.Attempt), x.Model ?? ""),
+                // An attempt cut off after its violation was recorded is run again under the same number.
+                Violating = false,
             },
+            ScopeViolation => this with { Violating = true },
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
             ToolCallStarted { Tool: ToolCommands.Look } x => this with { Looks = Looks.Add(LookMade.Of(x)) },
@@ -326,6 +335,8 @@ public sealed record TaskState
                 FinishedAttempts = FinishedAttempts.SetItem(x.StepId, x.Attempt),
                 TimeOuts = x.TimedOut ? TimeOuts.SetItem(x.StepId, TimeOuts.GetValueOrDefault(x.StepId) + 1) : TimeOuts.Remove(x.StepId),
                 Results = Results.SetItem(x.StepId, x.Result),
+                AttemptHistory = AttemptHistory.SetItem(x.StepId, AttemptHistory.GetValueOrDefault(x.StepId, []).Add(Ended(x))),
+                Violating = false,
                 Notes = Notes.Remove(x.StepId),
                 PassedFrom = x.Succeeded && !x.Asking && Began.TryGetValue(x.StepId, out var began) ? PassedFrom.SetItem(x.StepId, began) : PassedFrom,
             },
@@ -421,9 +432,41 @@ public sealed record TaskState
         return this with { TokensByModel = TokensByModel.SetItem(model, TokensByModel.GetValueOrDefault(model) + used) };
     }
 
+    private FinishedAttempt Ended(StepFinished x)
+    {
+        // Where more than one holds, the first says whose words the result is.
+        NoAccount? none = x.Blocked ? NoAccount.CannotBeDone
+            : Violating ? NoAccount.ScopeViolation
+            : x.StoppedAtTime || x.TimedOut ? NoAccount.StoppedAtTime
+            : x.NoAnswer ? NoAccount.NoAnswer
+            : null;
+        return new FinishedAttempt(x.Attempt, x.Result, x.Succeeded, none, x.Asking, x.StepId == CurrentStep ? CurrentBaseCommit : null);
+    }
+
     private ImmutableDictionary<string, StepNote> Noted(string stepId, string note, DateTimeOffset at) =>
         note.Length == 0 ? Notes.Remove(stepId) : Notes.SetItem(stepId, new StepNote(note, at));
 }
+
+/// <summary>Why an attempt of a step gave no account of its own.</summary>
+public enum NoAccount
+{
+    /// <summary>Its agent gave no answer, or it was stopped by a person while it ran.</summary>
+    NoAnswer,
+    StoppedAtTime,
+
+    /// <summary>Its agent said the work cannot be done: the result is why.</summary>
+    CannotBeDone,
+
+    /// <summary>It wrote what it may not keep: the result is salon's reason and not the agent's words.</summary>
+    ScopeViolation,
+}
+
+/// <summary>One finished attempt of a step.</summary>
+/// <param name="Passed">False too for one that ended asking.</param>
+/// <param name="NoAccount">Null where the result is what the attempt's agent, or its checks, had to say.</param>
+/// <param name="Asking">It ended with a question that blocks it. Its work is committed.</param>
+/// <param name="BaseCommit">The task branch head when it began; null where the log holds no start of it.</param>
+public sealed record FinishedAttempt(int Number, string Result, bool Passed, NoAccount? NoAccount, bool Asking, string? BaseCommit);
 
 /// <summary>One carried-out call to <c>look</c>.</summary>
 /// <param name="Call">The sequence number of its <see cref="ToolCallStarted"/>.</param>

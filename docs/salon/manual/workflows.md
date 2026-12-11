@@ -116,3 +116,10 @@ where there is one.
 
 A reviewer is given the result of each step it verifies that has one, which is that step's own
 account of what it did. It need not list the step in `inputs`. A result is given once.
+
+An author run again, on its second attempt or later, is given its own result under "Your
+account last time", and is told that its last message takes the place of that one. The result
+is that of its last attempt that gave an account. An attempt gave none if it gave no answer,
+was stopped at its time, said the work cannot be done, or failed for writing outside where it
+may. An attempt that ended with a question gave one. Where the author sent itself back and the
+prompt holds that result already, it is not printed again.

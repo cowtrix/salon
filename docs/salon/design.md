@@ -817,7 +817,8 @@ order, each part only where it applies:
 4. the task's description, and for the author of a plan, the plan's address;
 5. the notes on why the step runs again, and those the task was retried with;
 6. for an author: where it may write, what salon put back, a conflict with the plan's branch,
-   why the last attempt was sent back or stopped, and the person's answers;
+   why the last attempt was sent back or stopped, on a second attempt or later the result of
+   its last attempt that gave an account, and the person's answers;
 7. for a reviewer: where it and the author could write, the file that holds the change, what
    salon put back, a conflict, the plan being built, the check results, what was looked at, the
    questions asked and the verdict wanted;

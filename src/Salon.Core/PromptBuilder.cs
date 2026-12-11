@@ -147,6 +147,11 @@ public static class PromptBuilder
                 sb.Append("Your last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n");
             }
 
+            if (attempt > 1)
+            {
+                LastAccount(sb, step, state);
+            }
+
             if (Questions.Earlier(state, step, attempt) is { Count: > 0 } asked)
             {
                 sb.Append('\n').Append(Texts.Fill("answers", new Dictionary<string, string> { ["threads"] = Threads(asked, "You") })).Append('\n');
@@ -443,6 +448,22 @@ public static class PromptBuilder
         {
             Failure(sb, check, config);
         }
+    }
+
+    /// <summary>What an author that runs again said the last time it gave an account.</summary>
+    private static void LastAccount(StringBuilder sb, Step step, TaskState state)
+    {
+        if (state.AttemptHistory.GetValueOrDefault(step.Id)?.FindLast(a => a.NoAccount is null) is not { } last)
+        {
+            return;
+        }
+
+        sb.Append("\n## Your account last time\n\n");
+
+        // A step that sent itself back has its last result in the prompt already.
+        var shown = state.SentBackBy == step.Id && state.Results.GetValueOrDefault(step.Id) == last.Result;
+        sb.Append(shown ? "It is the result above, under why the last attempt was sent back." : Fenced(last.Result)).Append("\n\n");
+        sb.Append(Texts.Template("last-account")).Append('\n');
     }
 
     private static void Failure(StringBuilder sb, CheckResult check, SalonConfig? config) =>

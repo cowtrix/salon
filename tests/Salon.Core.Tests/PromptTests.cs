@@ -162,6 +162,14 @@ public class PromptTests
             boom
             ~~~
 
+            ## Your account last time
+
+            ~~~
+            done
+            ~~~
+
+            Your last message takes the place of that one. Make it stand whole: say all that holds of the work now, not only what changed.
+
             """), prompt);
     }
 
@@ -323,7 +331,102 @@ public class PromptTests
             - the name is wrong in src/a.cs
             ~~~
 
+            ## Your account last time
+
+            ~~~
+            done
+            ~~~
+
+            Your last message takes the place of that one. Make it stand whole: say all that holds of the work now, not only what changed.
+
             """), prompt);
+    }
+
+    [Fact]
+    public void An_author_that_sent_itself_back_is_given_its_result_once_with_the_words()
+    {
+        var state = State(
+            "Do it.",
+            Finished("implement", false, "half of it is done"),
+            new Retried { StepId = "implement", From = "implement" });
+
+        var prompt = PromptBuilder.Build(Implement, 2, state, []);
+
+        Assert.Equal(2, prompt.Split("half of it is done").Length);
+        Assert.Contains("## Your account last time", prompt, StringComparison.Ordinal);
+        Assert.Contains(Texts.Template("last-account"), prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_author_stopped_at_its_time_is_given_the_account_of_the_attempt_before()
+    {
+        var state = State(
+            "Do it.",
+            Finished("implement", true, "the earlier account"),
+            Finished("implement", false, "stopped half way") with { Attempt = 2, StoppedAtTime = true },
+            new Retried { StepId = "implement", From = "implement" });
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        // Both are shown: what sent it back, and what it last gave an account of.
+        Assert.Contains("stopped half way", prompt, StringComparison.Ordinal);
+        Assert.Contains("## Your account last time\n\n~~~\nthe earlier account\n~~~\n", prompt, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, bool> Endings => new()
+    {
+        { "no answer", false },
+        { "stopped at its time", false },
+        { "stopped at its time, in an older log", false },
+        { "cannot be done", false },
+        { "scope violation", false },
+        { "asking", true },
+        { "failed", true },
+    };
+
+    [Theory]
+    [MemberData(nameof(Endings))]
+    public void The_account_is_of_the_last_attempt_whose_result_is_its_agents_answer(string ending, bool counts)
+    {
+        var last = Finished("implement", false, "the later result") with { Attempt = 2 };
+        TaskEvent[] events = ending switch
+        {
+            "no answer" => [last with { NoAnswer = true }],
+            "stopped at its time" => [last with { StoppedAtTime = true }],
+            "stopped at its time, in an older log" => [last with { TimedOut = true }],
+            "cannot be done" => [last with { Blocked = true }],
+            "scope violation" => [new ScopeViolation { StepId = "implement", Attempt = 2 }, last],
+            "asking" => [last with { Asking = true }],
+            _ => [last],
+        };
+        var state = State("Do it.", [Finished("implement", true, "the earlier result"), .. events]);
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        Assert.Contains($"## Your account last time\n\n~~~\nthe {(counts ? "later" : "earlier")} result\n~~~\n", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_first_attempt_is_given_no_account()
+    {
+        var state = State("Do it.", Finished("implement", true, "done"));
+
+        Assert.DoesNotContain("Your account last time", PromptBuilder.Build(Implement, 1, state, []), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void State_keeps_every_finished_attempt_of_a_step_with_the_commit_it_began_at()
+    {
+        var state = State(
+            "Do it.",
+            new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "one" },
+            Finished("review", false, "findings"),
+            new StepStarted { StepId = "review", Attempt = 2, BaseCommit = "two" },
+            Finished("review", true, "fine") with { Attempt = 2 });
+
+        Assert.Equal(
+            [new FinishedAttempt(1, "findings", false, null, false, "one"), new FinishedAttempt(2, "fine", true, null, false, "two")],
+            state.AttemptHistory["review"]);
     }
 
     [Fact]

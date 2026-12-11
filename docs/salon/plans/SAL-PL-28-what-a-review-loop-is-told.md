@@ -119,7 +119,7 @@ Nothing.
   prompt for the `reviewed`, `docs` and `plan` workflows and for an assembled workflow
   whose Verify step names no `inputs`. `docs/salon/manual/workflows.md` and "A step's
   prompt" in `docs/salon/design.md` say what a reviewer is given.
-- [ ] [[b]] {after a} **An author is given its last account.** `TaskState` in
+- [x] [[b]] {after a; by SAL-TK-336} **An author is given its last account.** `TaskState` in
   `src/Salon.Core/TaskState.cs` keeps, for each step, every finished attempt in order,
   with the attempt's result, whether the attempt passed, whether and why the attempt gave
   no answer, and the commit the attempt began at. On attempt 2 or later,
