@@ -42,7 +42,7 @@ public static class CurrentPlans
     public static CurrentPlansRead Read(string checkout, Func<IRepository> repository)
     {
         var plans = PlanFiles.Texts(checkout)
-            .Select(file => Of($"{Plans.Folder}/{file.Name}", Plans.AddressOf(file.Name)!.Value, file.Text, null))
+            .Select(file => Of(file.Path, Plans.AddressOf(System.IO.Path.GetFileName(file.Path))!.Value, file.Text, null))
             .ToList();
         var unread = new List<UnreadPlan>();
         var runs = Path.Combine(checkout, PlanRuns.Folder);
@@ -109,5 +109,5 @@ public static class CurrentPlans
     }
 
     private static CurrentPlan Of(string path, Address plan, string text, PlanState? state) =>
-        new(path, text, Plans.Read(plan, text) with { Approved = state is not null }, state);
+        new(path, text, Plans.Read(plan, text) with { Approved = state is not null, Finished = PlanFiles.IsFinished(path) }, state);
 }

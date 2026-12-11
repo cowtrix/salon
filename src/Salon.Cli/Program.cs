@@ -52,6 +52,7 @@ public static class Program
         salon eval reviews
         salon plan check
         salon plan address <file>
+        salon plan finish <address>...
         salon plan approve <address> [--budget <weighted tokens>]
         salon plan budget <address> <weighted tokens>
         salon plan show <address>
@@ -101,6 +102,7 @@ public static class Program
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
         plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
         SAL-PL-1-<name>.md; it refuses one plan check would refuse.
+        plan finish moves the documents of plans with no step left to docs/salon/plans/done/, and commits the move.
         plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
@@ -200,6 +202,7 @@ public static class Program
                 ["eval", .. var rest] => await EvalCommand.RunAsync(rest, EvalHere()),
                 ["plan", "check"] => PlanCheck.Run(new TaskArchive(Directory.GetCurrentDirectory()).Root, Console.Out),
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out),
+                ["plan", "finish", .. var plans] => PlanCheck.Finish(Directory.GetCurrentDirectory(), plans, Console.Out),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out),
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, spending: SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root)),
                 ["plan", "done", var step] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, "", Console.Out),
