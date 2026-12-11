@@ -113,3 +113,6 @@ reason for breaking off, is left out of what is told of a failed check.
 
 A reviewer is also told of each check that passed: its exit code, and one line of its report
 where there is one.
+
+A reviewer is given the result of each step it verifies that has one, which is that step's own
+account of what it did. It need not list the step in `inputs`. A result is given once.

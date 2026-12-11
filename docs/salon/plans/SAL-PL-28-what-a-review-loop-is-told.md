@@ -112,7 +112,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {small} **A reviewer gets the author's account.** In
+- [x] [[a]] {by SAL-TK-334; small} **A reviewer gets the author's account.** In
   `src/Salon.Core/PromptBuilder.cs`, every Verify step is given the result of each step it
   verifies that has one, beside the results of its `inputs`, and no result twice. Tests in
   `tests/Salon.Core.Tests/PromptTests.cs` find the author's last result in the reviewer's

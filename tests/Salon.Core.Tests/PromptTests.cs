@@ -331,7 +331,6 @@ public class PromptTests
     {
         var state = State(
             "Do it.",
-            Finished("implement", true, "implemented it"),
             Checked("build", 0),
             Checked("test", 0),
             Finished("check", true, "checks passed"));
@@ -368,15 +367,75 @@ public class PromptTests
     }
 
     [Fact]
-    public void Another_steps_result_is_shown_only_to_a_step_that_lists_it_as_an_input()
+    public void A_step_that_reviews_nothing_is_shown_another_steps_result_only_as_an_input()
+    {
+        var state = State("Do it.", Finished("design", true, "designed it"));
+
+        var without = PromptBuilder.Build(Implement, 1, state, []);
+        var with = PromptBuilder.Build(Implement with { Inputs = ["design"] }, 1, state, []);
+
+        Assert.DoesNotContain("designed it", without);
+        Assert.EndsWith("\n## Result of step `design`\n\n~~~\ndesigned it\n~~~\n", with);
+    }
+
+    [Theory]
+    [InlineData("reviewed")]
+    [InlineData("docs")]
+    [InlineData("plan")]
+    [InlineData(null)]
+    public void A_reviewer_is_given_the_last_result_of_the_step_it_verifies_without_listing_it_as_an_input(string? builtIn)
+    {
+        var workflow = builtIn is null ? Assembled() : BuiltIn(builtIn);
+        var review = workflow.Steps.Single(s => s.Kind == StepKind.Verify);
+        var author = Assert.Single(review.Verifies);
+        var state = State(
+            "Do it.",
+            Finished(author, true, "the first account"),
+            Finished(author, true, "the last account") with { Attempt = 2 });
+
+        var prompt = PromptBuilder.Build(review, 2, state, [], "d");
+
+        Assert.Empty(review.Inputs);
+        Assert.EndsWith($"\n## Result of step `{author}`\n\n~~~\nthe last account\n~~~\n", prompt);
+        Assert.DoesNotContain("the first account", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_result_a_reviewer_both_verifies_and_takes_as_input_is_shown_once()
     {
         var state = State("Do it.", Finished("implement", true, "implemented it"));
 
-        var without = PromptBuilder.Build(Review, 1, state, [], "d");
-        var with = PromptBuilder.Build(Review with { Inputs = ["implement"] }, 1, state, [], "d");
+        var prompt = PromptBuilder.Build(Review with { Inputs = ["implement"] }, 1, state, [], "d");
 
-        Assert.DoesNotContain("implemented it", without);
-        Assert.EndsWith("\n## Result of step `implement`\n\n~~~\nimplemented it\n~~~\n", with);
+        Assert.Equal(2, prompt.Split("implemented it").Length);
+    }
+
+    private static Workflow Assembled()
+    {
+        var built = Assembly.Build(
+            """
+            { "id": "w", "steps": [
+              { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+              { "id": "check", "step": "check" },
+              { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+              { "id": "approve", "step": "approve" } ] }
+            """,
+            SalonJson.ParseConfig("""{ "models": { "strong": "m", "verifier": "n" }, "checks": { "build": "make" }, "scopes": { "code": { "paths": ["src/**"] } } }"""));
+
+        Assert.Empty(built.Problems);
+        return built.Workflow!;
+    }
+
+    /// <summary>Read from the engine's folder, as this project does not reference the engine.</summary>
+    private static Workflow BuiltIn(string name)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return SalonJson.ParseWorkflow(File.ReadAllText(Path.Combine(directory.FullName, "src", "Salon.Engine", "Templates", $"{name}.json")));
     }
 
     [Fact]

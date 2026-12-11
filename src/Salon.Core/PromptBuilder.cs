@@ -309,9 +309,11 @@ public static class PromptBuilder
             Tools(sb, [.. tools.Where(tool => tool is not (TaskNames.Tool or DeleteFiles.Tool or CannotDo.Tool or DescribeChange.Tool or PlanNotes.Tool or PlanStepTool.Tool or Questions.Ask or Questions.Choose or ReportFriction.Tool))], selectTests, config?.Tools.Look?.Serve.Contains(ToolCommands.ViewPlaceholder, StringComparison.Ordinal) == true, config);
         }
 
-        foreach (var input in step.Inputs.Where(state.Results.ContainsKey))
+        // A reviewer is given what each step it verifies said, whether or not its workflow lists that step as an input.
+        var given = step.Kind == StepKind.Verify ? step.Inputs.Union(step.Verifies) : step.Inputs;
+        foreach (var id in given.Where(state.Results.ContainsKey))
         {
-            sb.Append($"\n## Result of step `{input}`\n\n{Fenced(state.Results[input])}\n");
+            sb.Append($"\n## Result of step `{id}`\n\n{Fenced(state.Results[id])}\n");
         }
 
         return sb.ToString();

@@ -822,7 +822,8 @@ order, each part only where it applies:
    salon put back, a conflict, the plan being built, the check results, what was looked at, the
    questions asked and the verdict wanted;
 8. the time the step has, and what to know of the tools it holds;
-9. the results of the steps it takes as input.
+9. the results of the steps it takes as input, and for a reviewer those of the steps it
+   verifies, each result once.
 
 **A repository's files** reach a step's prompt only by `contextFiles` in `salon.json`. It is
 empty unless a repository sets it, and this repository sets it to `AGENTS.md`, so a step is not
