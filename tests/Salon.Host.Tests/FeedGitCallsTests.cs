@@ -48,7 +48,7 @@ public class FeedGitCallsTests
         var calls = new Dictionary<string, int>();
         var time = new SteppedTime();
         var feed = Feed(repo, CountingSource.Over(repo.Source, calls), time);
-        feed.Refresh();
+        feed.Open();
         Assert.True(Asked(calls) > 0);
         calls.Clear();
 
@@ -68,7 +68,7 @@ public class FeedGitCallsTests
         Approved(repo);
         var time = new SteppedTime();
         var feed = Feed(repo, repo.Source, time);
-        feed.Refresh();
+        feed.Open();
         AdvancePlanBranch(repo);
 
         feed.Refresh();
@@ -86,7 +86,7 @@ public class FeedGitCallsTests
         Approved(repo);
         var time = new SteppedTime();
         var feed = Feed(repo, repo.Source, time);
-        feed.Refresh();
+        feed.Open();
         AdvancePlanBranch(repo);
 
         File.AppendAllText(new PlanLog(repo.Root, Plan).File, "\n");
@@ -104,7 +104,7 @@ public class FeedGitCallsTests
         repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n");
         var time = new SteppedTime();
         var feed = Feed(repo, repo.Source, time);
-        feed.Refresh();
+        feed.Open();
         Assert.Contains(UncommittedRefusal, Refusals(feed, second));
 
         repo.Commit("A second plan");

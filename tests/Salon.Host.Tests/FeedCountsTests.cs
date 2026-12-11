@@ -19,7 +19,7 @@ public class FeedCountsTests
         var calls = new Dictionary<string, int>();
         var time = new SteppedTime();
         var feed = SimulatedFeeds.Feed(repo, CountingSource.Over(repo.Source, calls), time);
-        feed.Refresh();
+        feed.Open();
         Assert.True(Asked(calls) > 0);
         calls.Clear();
 
@@ -40,7 +40,7 @@ public class FeedCountsTests
     {
         using var repo = LargeWorld.OnSimulated();
         var feed = SimulatedFeeds.Feed(repo, repo.Source, new SteppedTime());
-        feed.Refresh();
+        feed.Open();
         Assert.False(feed.Refresh());
         var before = feed.Reads.PlanTaskLogs;
 
@@ -57,7 +57,7 @@ public class FeedCountsTests
         using var repo = LargeWorld.OnSimulated();
         var feed = SimulatedFeeds.Feed(repo, repo.Source, new SteppedTime());
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.Equal(LargeWorld.Tasks, feed.Tasks.Count);
         Assert.Equal(LargeWorld.Tasks, feed.Reads.LogOpens);

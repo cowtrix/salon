@@ -54,6 +54,14 @@ public class MachineFeedTests
     private static FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
         new(list, NullLogger<FolderTaskFeed>.Instance, clock, open);
 
+    // Opening a repository starts git, which on a loaded machine can outlast what one reading waits. A test that counts
+    // what the readings find opens them beforehand.
+    private static Func<string, TaskArchive?> Opened(params TestRepo[] repos)
+    {
+        var archives = repos.ToDictionary(r => r.Root, r => new TaskArchive(r.Root));
+        return path => archives[path];
+    }
+
     [Fact]
     public async Task Tasks_of_every_listed_repository_are_shown_each_under_its_key_in_the_order_of_the_list()
     {
@@ -66,9 +74,11 @@ public class MachineFeedTests
         list.Add(two, "second");
         list.Add(none, "empty");
         list.Add(one, "first");
-        var feed = Feed(list);
+        var feed = Feed(list, open: Opened(one, two, none));
 
         Assert.True(feed.Refresh());
+        // A reading that gave up on no look has opened all three.
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.LastTimes.Wait < FolderTaskFeed.SeekPatience / 2; }, "every repository to be opened");
 
         Assert.Equal([new("second", two.Root), new("empty", none.Root), new("first", one.Root)], feed.Repositories);
         Assert.Equal([("second", "b-run"), ("first", "a-run")], feed.Tasks.Select(r => (r.Repository, r.TaskId)));
@@ -90,9 +100,9 @@ public class MachineFeedTests
         list.Add(one, "one");
         list.Add(two, "two");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 2);
 
-        Assert.Equal("Task in one", feed.Find("one", "same")!.Description);
+        Assert.Equal("Task in one",feed.Find("one", "same")!.Description);
         Assert.Equal("Task in two", feed.Find("two", "same")!.Description);
         Assert.Equal(TaskOutcome.Approved, feed.Find("one", "same")!.Outcome);
         Assert.Equal(TaskOutcome.AwaitingGate, feed.Find("two", "same")!.Outcome);
@@ -115,17 +125,19 @@ public class MachineFeedTests
         await RunIn(two, "b-run");
         var list = new ChangingList();
         list.Add(one, "one");
-        var feed = Feed(list);
-        feed.Refresh();
+        var feed = Feed(list, open: Opened(one, two));
+        ArchiveHostContext.LookFor(feed, 1);
         var told = 0;
         feed.Changed += () => told++;
 
         var added = list.Add(two, "two");
-        Assert.True(feed.Refresh());
+        // A look that outlasts a reading's patience brings the tasks as a second change.
+        var changes = 0;
+        HeldTask.WaitFor(() => { changes += feed.Refresh() ? 1 : 0; return feed.Find("two", "b-run") is not null; }, "the added repository to be read");
 
         Assert.Equal(["one", "two"], feed.Repositories.Select(r => r.Key));
-        Assert.NotNull(feed.Find("two", "b-run"));
-        Assert.Equal(1, told);
+        Assert.True(changes > 0);
+        Assert.Equal(changes, told);
 
         list.Items.Remove(added);
         Assert.True(feed.Refresh());
@@ -133,7 +145,7 @@ public class MachineFeedTests
         Assert.Equal(["one"], feed.Repositories.Select(r => r.Key));
         Assert.Null(feed.Find("two", "b-run"));
         Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
-        Assert.Equal(2, told);
+        Assert.Equal(changes + 1, told);
     }
 
     [Fact]
@@ -146,11 +158,11 @@ public class MachineFeedTests
         var list = new ChangingList();
         list.Add(one, "key");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 1);
 
         list.Items.Clear();
         list.Add(two, "key");
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 1);
 
         Assert.Equal(two.Root, feed.Repositories.Single().Path);
         Assert.Equal(["b-run"], feed.Tasks.Select(r => r.TaskId));
@@ -200,7 +212,9 @@ public class MachineFeedTests
             return back ? new TaskArchive(path) : null;
         });
 
-        feed.Refresh();
+        HeldTask.WaitFor(
+            () => { feed.Refresh(); return feed.Tasks.Count == 1 && feed.Repositories[1].Missing; },
+            "the one to be read and the other found missing");
 
         Assert.Equal([new("here", here.Root), new("gone", away.Root, Missing: true)], feed.Repositories);
         Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
@@ -216,12 +230,14 @@ public class MachineFeedTests
 
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.False(feed.Refresh());
-        Assert.Equal(2, looks);
+        HeldTask.WaitFor(() => Volatile.Read(ref looks) == 2, "the second look");
 
         back = true;
         clock.Advance(FolderTaskFeed.MissingInterval);
-        Assert.True(feed.Refresh());
+        var changed = false;
+        HeldTask.WaitFor(() => { changed |= feed.Refresh(); return feed.Find("gone", "c-run") is not null; }, "the one that came back to be read");
 
+        Assert.True(changed);
         Assert.Equal(3, looks);
         Assert.False(feed.Repositories[1].Missing);
         Assert.NotNull(feed.Find("gone", "c-run"));
@@ -240,7 +256,7 @@ public class MachineFeedTests
         list.Add(stays, "stays");
         list.Add(goes, "goes");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 2);
         Assert.Equal(2, feed.Tasks.Count);
 
         goes.Dispose();
@@ -264,7 +280,7 @@ public class MachineFeedTests
             list.Add(repo, "apart");
             var feed = Feed(list);
 
-            feed.Refresh();
+            ArchiveHostContext.LookFor(feed, 1);
             feed.Refresh();
 
             Assert.False(feed.Repositories.Single().Missing);
@@ -376,7 +392,7 @@ public class MachineFeedTests
         var list = new ChangingList();
         list.Add(one, "one");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 1);
         Assert.Null(feed.Problem);
 
         list.Unreadable = "The list is not valid.";

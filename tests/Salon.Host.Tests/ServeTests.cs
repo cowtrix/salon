@@ -188,7 +188,10 @@ public class ServeCommandTests
             var (address, before) = await TestHome.ListeningAsync(server);
             using var http = new HttpClient();
 
-            var html = await http.GetStringAsync($"{address}/list");
+            var html = "";
+            HeldTask.WaitFor(
+                () => (html = http.GetStringAsync($"{address}/list").Result).Contains("/tasks/in-one") && html.Contains("/tasks/in-two"),
+                "the tasks of both repositories to show");
 
             Assert.Equal(["repositories 2"], before);
             Assert.Contains($"href=\"r/{one.Key()}/tasks/in-one\"", html);

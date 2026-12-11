@@ -322,7 +322,10 @@ public class TaskLauncherTests
             Assert.Contains("Add repository</button>", html);
             Assert.DoesNotContain("Decide in a terminal", html);
 
-            var selected = await http.GetStringAsync($"{address}/list?at={Uri.EscapeDataString($"{launch.Repo.Key()}/{started.TaskId}")}");
+            var at = $"{address}/list?at={Uri.EscapeDataString($"{launch.Repo.Key()}/{started.TaskId}")}";
+            var selected = "";
+            // The server's feed may still be opening the repository when it first answers.
+            HeldTask.WaitFor(() => (selected = http.GetStringAsync(at).Result).Contains(">Approve</button>"), "the task to show");
 
             Assert.Contains(">Approve</button>", selected);
             Assert.DoesNotContain("Decide in a terminal", selected);

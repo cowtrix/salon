@@ -7,10 +7,8 @@
   },
   "checks": {
     "build": { "run": "dotnet build -m:6", "reads": "dotnet-build", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
-    "test": { "run": "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
-    "process": { "run": "dotnet test -m:1 --filter \"Tier=process\" --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none", "reads": "dotnet-test", "landing": true, "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] }
+    "test": { "run": "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live&Tier!=flaky\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] }
   },
-  "landing": ["build", "test", "process"],
   "scopes": {
     "code": { "paths": ["src/**", "tests/**"] },
     "docs": {

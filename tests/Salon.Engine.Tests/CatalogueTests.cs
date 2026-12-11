@@ -37,6 +37,16 @@ public class CatalogueTests : IDisposable
 
     private Catalogue Make(string prefix = "SAL") => new(_root, prefix);
 
+    // The folder is no repository. A catalogue asking git that starts a process under the lock on every mint, and
+    // many mints queued behind one another then outlast the lock's wait on a loaded machine.
+    private Catalogue MakeToQueue() => new(_root, "SAL", new NoRepository());
+
+    private sealed class NoRepository : Salon.SourceControl.ISourceControl
+    {
+        public Salon.SourceControl.IRepository Open(string folder, Salon.SourceControl.Signature author) =>
+            throw new Salon.SourceControl.SourceControlException($"'{folder}' is not inside a git repository.");
+    }
+
     private void Put(string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
@@ -236,7 +246,7 @@ public class CatalogueTests : IDisposable
         {
             for (var i = 0; i < 10; i++)
             {
-                minted.Add(Make().Mint(kinds[(worker + i) % kinds.Length]));
+                minted.Add(MakeToQueue().Mint(kinds[(worker + i) % kinds.Length]));
             }
         }, TaskCreationOptions.LongRunning));
         await Task.WhenAll(workers);
@@ -256,7 +266,7 @@ public class CatalogueTests : IDisposable
     [Fact]
     public async Task Mints_at_once_with_one_instance_and_with_a_number_in_use_still_never_repeat()
     {
-        var shared = Make();
+        var shared = MakeToQueue();
         var minted = new System.Collections.Concurrent.ConcurrentBag<long>();
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(() =>

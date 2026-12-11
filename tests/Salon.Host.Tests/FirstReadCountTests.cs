@@ -15,7 +15,7 @@ public class FirstReadCountTests
         using var repo = LargeWorldOn();
         var feed = SimulatedFeeds.Feed(repo, repo.Source);
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.Equal(LargeWorld.Tasks, feed.Tasks.Count);
         Assert.Single(feed.Plans);
@@ -28,9 +28,10 @@ public class FirstReadCountTests
     {
         using var repo = LargeWorldOn();
         var calls = new Dictionary<string, int>();
-        var feed = SimulatedFeeds.Feed(repo, CountingSource.Over(repo.Source, calls));
+        // The clock stands, so that the readings it takes to open the repository ask git no second time.
+        var feed = SimulatedFeeds.Feed(repo, CountingSource.Over(repo.Source, calls), new SteppedTime());
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.Single(feed.Plans);
         // The plan's branch and the branch it lands into are each resolved once.
