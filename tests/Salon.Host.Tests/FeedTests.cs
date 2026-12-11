@@ -16,7 +16,9 @@ internal static class OneRepository
 
     /// <summary>
     /// Reads until a repository has been opened and its tasks and plans are held. One refresh waits only SeekPatience
-    /// for the look, which a loaded machine can outlast. Returns whether any of the readings found a change.
+    /// for the look, which a loaded machine can outlast. Stops at the first reading of the opened repository, so that
+    /// the feed's counts of what it read are those of one reading. Returns whether any of the readings found a change.
+    /// For a feed that nothing else is reading at the same time.
     /// </summary>
     public static bool Open(this FolderTaskFeed feed)
     {
@@ -24,11 +26,9 @@ internal static class OneRepository
         HeldTask.WaitFor(
             () =>
             {
-                // Only an opened repository's icon is timed. Asked before the reading, so that one made on another
-                // thread has been kept by the time this one is done.
-                var opened = feed.LastTimes.Icon > TimeSpan.Zero;
                 changed |= feed.Refresh();
-                return opened;
+                // Only an opened repository's icon is timed.
+                return feed.LastTimes.Icon > TimeSpan.Zero;
             },
             "the repository to be opened");
         return changed;

@@ -35,7 +35,8 @@ public sealed class HostTests : IAsyncLifetime
 
         _app = HostApp.Build(_repo.Root, port: 0);
         await _app.StartAsync();
-        _app.Services.GetRequiredService<FolderTaskFeed>().Open();
+        var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
         _http.BaseAddress = Address;
     }
 
