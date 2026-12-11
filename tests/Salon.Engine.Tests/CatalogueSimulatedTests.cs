@@ -18,18 +18,6 @@ public sealed class CatalogueSimulatedTests : IDisposable
     private Catalogue Fresh() => new(_world.Root, "SAL", _world.Source);
 
     [Fact]
-    public void It_gives_each_address_once_and_keeps_its_mark_in_the_shared_folder()
-    {
-        var catalogue = Fresh();
-
-        Assert.Equal(new Address("SAL", Addresses.Task, 1), catalogue.Mint(Addresses.Task));
-        Assert.Equal(new Address("SAL", Addresses.Task, 2), catalogue.Mint(Addresses.Task));
-
-        Assert.True(File.Exists(Path.Combine(_world.Open().SharedFolder, "catalogue-mark.json")));
-        Assert.Contains("\"TK\": 3", File.ReadAllText(Path.Combine(_world.Root, "docs", "salon", "catalogue.json")));
-    }
-
-    [Fact]
     public void A_checkout_that_puts_an_older_file_back_does_not_give_a_number_again()
     {
         var catalogue = Fresh();

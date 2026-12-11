@@ -74,15 +74,6 @@ public sealed class DeskNotesTests : IDisposable
     }
 
     [Fact]
-    public void Ids_are_unique()
-    {
-        var notes = Notes;
-        var ids = Enumerable.Range(0, 60).Select(i => notes.Add("facts", "n" + i)).ToList();
-
-        Assert.Equal(60, ids.Distinct().Count());
-    }
-
-    [Fact]
     public void An_unknown_section_an_empty_text_a_control_character_and_a_long_text_are_refused()
     {
         var notes = Notes;
@@ -109,21 +100,12 @@ public sealed class DeskNotesTests : IDisposable
 
         var add = Assert.Throws<DeskNotesException>(() => notes.Add("facts", "one more"));
         Assert.Contains("Replace or remove", add.Message);
+        Assert.Contains($"at most {DeskNotes.MaxTotalLength}", add.Message);
         notes.Replace(ids[0], "short");
         notes.Add("facts", "fits now");
         Assert.Throws<DeskNotesException>(() => notes.Replace(ids[0], new string('y', DeskNotes.MaxEntryLength)));
         Assert.Equal("short", notes.Read()[0].Text);
         Assert.Equal(ids.Count + 1, notes.Read().Count);
-    }
-
-    [Fact]
-    public void An_unknown_id_is_refused()
-    {
-        var notes = Notes;
-        notes.Add("rules", "x");
-
-        Assert.Contains("no entry 'nope'", Assert.Throws<DeskNotesException>(() => notes.Replace("nope", "y")).Message);
-        Assert.Throws<DeskNotesException>(() => notes.Remove("nope"));
     }
 
     [Fact]

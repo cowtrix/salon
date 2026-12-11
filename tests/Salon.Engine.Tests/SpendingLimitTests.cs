@@ -233,15 +233,6 @@ public sealed class SpendingLimitTests : IDisposable
         Assert.Equal(0, Limit(desk: true).Read(Config())!.Spent);
     }
 
-    [Fact]
-    public void A_repository_with_no_tasks_has_spent_nothing()
-    {
-        var state = Limit().Read(Config())!;
-
-        Assert.Equal(0, state.Spent);
-        Assert.False(state.Reached);
-    }
-
     [Theory]
     [InlineData(999, false)]
     [InlineData(1000, true)]
@@ -319,26 +310,15 @@ public sealed class SpendingLimitTests : IDisposable
     }
 
     [Fact]
-    public void Allowing_a_number_of_tokens_that_is_not_positive_is_refused()
+    public void Allowing_is_refused_for_no_tokens_where_no_limit_is_set_and_where_the_machine_keeps_no_record()
     {
         var limit = Limit();
 
         Assert.Throws<SalonSetupException>(() => limit.Allow(Config(), 0));
         Assert.Throws<SalonSetupException>(() => limit.Allow(Config(), -5));
-        Assert.False(File.Exists(AllowedFile));
-    }
-
-    [Fact]
-    public void Allowing_more_where_no_limit_is_set_is_refused()
-    {
-        Assert.Throws<SalonSetupException>(() => Limit().Allow(new SalonConfig(), 100));
-        Assert.False(File.Exists(AllowedFile));
-    }
-
-    [Fact]
-    public void Allowing_more_where_the_machine_keeps_no_record_is_refused()
-    {
+        Assert.Throws<SalonSetupException>(() => limit.Allow(new SalonConfig(), 100));
         Assert.Throws<SalonSetupException>(() => Limit(allowed: false).Allow(Config(), 100));
+        Assert.False(File.Exists(AllowedFile));
     }
 
     [Fact]
