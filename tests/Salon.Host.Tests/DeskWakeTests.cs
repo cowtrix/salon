@@ -3,16 +3,15 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Host.Tests;
 
 /// <summary>The server has a Desk take a turn when a task it dispatched escalates, once, and never while a turn is open.</summary>
-[Trait("Tier", "process")]
 public class DeskWakeTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "wake-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
     private readonly ChangingList _list = new();
     private readonly List<string> _woken = [];
 
@@ -28,16 +27,16 @@ public class DeskWakeTests : IDisposable
     private async Task<DeskFeed> Feed(string taskId, string dispatchedBy)
     {
         _list.Add(_repo, "one");
-        await _repo.Driver(new FakeProvider(Script(Passing with { Throw = "boom" })))
+        await _repo.DriverWithChecks(new FakeProvider(Script(Passing with { Throw = "boom" })))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId, DispatchedBy = dispatchedBy });
-        var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
+        var tasks = _repo.Source.FeedOf(_list);
         // One refresh waits only SeekPatience for the look, which a loaded machine can outlast, and nothing here
         // reads the tasks again: a task not read now would never wake the Desk.
-        HeldTask.WaitFor(() => { tasks.Refresh(); return tasks.Find("one", taskId) is not null; }, "the task to be read");
+        Until.True(() => { tasks.Refresh(); return tasks.Find("one", taskId) is not null; }, "the task to be read");
         return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, key => { lock (_woken) { _woken.Add(key); } return Task.CompletedTask; });
     }
 
-    private void WaitForWake(int count) => HeldTask.WaitFor(() => { lock (_woken) { return _woken.Count >= count; } }, "the Desk to be woken");
+    private void WaitForWake(int count) => Until.True(() => { lock (_woken) { return _woken.Count >= count; } }, "the Desk to be woken");
 
     [Fact]
     public async Task An_escalated_task_the_desk_dispatched_wakes_it_once_however_often_the_feed_reads()

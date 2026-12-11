@@ -874,11 +874,10 @@ public class DeskWholeRunTests
     }
 }
 
-[Trait("Tier", "process")]
 public class DeskFeedTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "feed-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly List<TestRepo> _repos = [];
+    private readonly List<SimulatedTestRepo> _repos = [];
     private readonly ChangingList _list = new();
 
     public void Dispose()
@@ -896,11 +895,12 @@ public class DeskFeedTests : IDisposable
 
     private (FolderTaskFeed Tasks, DeskFeed Desks, string Key) Feed(string key = "one")
     {
-        var repo = new TestRepo();
+        var repo = new SimulatedTestRepo();
         _repos.Add(repo);
         _list.Add(repo, key);
-        var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
-        tasks.Refresh();
+        var tasks = repo.Source.FeedOf(_list);
+        // The repository must have been opened before a test reads: until then its look is one more change.
+        Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
         return (tasks, new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance), key);
     }
 
@@ -1096,6 +1096,8 @@ public class DeskFeedTests : IDisposable
         Assert.False(desks.Conversation(id)!.Unanswered);
     }
 
+    // In the process tier because the grace runs out on the real clock while it waits.
+    [Trait("Tier", "process")]
     [Fact]
     public void Refresh_reports_the_going_stale_once_and_the_answer_that_ends_it()
     {
@@ -1314,23 +1316,34 @@ public class DeskFeedTests : IDisposable
     [Fact]
     public void Without_a_desks_folder_the_world_is_as_before_and_no_desk_may_be_talked_to()
     {
-        var repo = new TestRepo();
-        _repos.Add(repo);
-        _list.Add(repo, "one");
-        var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
-        tasks.Refresh();
+        var (tasks, _, key) = Feed();
         var plain = new TaskWorldFeed(tasks);
 
-        Assert.False(plain.World.Find(WorldView.DeskNodeId("one"))!.MayBeTalkedTo);
-        Assert.Null(plain.Conversation(WorldView.DeskNodeId("one")));
+        Assert.False(plain.World.Find(WorldView.DeskNodeId(key))!.MayBeTalkedTo);
+        Assert.Null(plain.Conversation(WorldView.DeskNodeId(key)));
+    }
+}
+
+// On git because the built host takes no source control: it opens the repository with git.
+[Trait("Tier", "process")]
+public sealed class DeskHostBuildTests : IDisposable
+{
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "built-" + Guid.NewGuid().ToString("N")[..12]);
+    private readonly TestRepo _repo = new();
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        if (Directory.Exists(_data))
+        {
+            Directory.Delete(_data, recursive: true);
+        }
     }
 
     [Fact]
     public async Task The_built_host_without_desks_does_not_let_a_desk_be_talked_to_and_with_them_does()
     {
-        var repo = new TestRepo();
-        _repos.Add(repo);
-        var list = FixedRepositories.Of(repo.Root);
+        var list = FixedRepositories.Of(_repo.Root);
         await using var without = HostApp.Build(list, 0);
         await using var with = HostApp.Build(list, 0, desks: _data);
 

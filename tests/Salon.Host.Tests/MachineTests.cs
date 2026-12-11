@@ -17,11 +17,15 @@ internal sealed class ChangingList : IRepositorySource
     public string? Unreadable { get; set; }
 
     public IReadOnlyList<ListedRepository> Read() => Unreadable is { } why ? throw new RepositoryListException(why) : [.. Items];
+}
 
-    public ListedRepository Add(TestRepo repo, string? key = null)
+/// <summary>Apart from <see cref="ChangingList"/>, so that a first-tier test may use the list.</summary>
+internal static class ChangingListRepositories
+{
+    public static ListedRepository Add(this ChangingList list, TestRepo repo, string? key = null)
     {
         var listed = new ListedRepository(key ?? repo.Key(), repo.Root);
-        Items.Add(listed);
+        list.Items.Add(listed);
         return listed;
     }
 }
