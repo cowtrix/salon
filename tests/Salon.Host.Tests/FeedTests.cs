@@ -14,6 +14,26 @@ internal static class OneRepository
 {
     public static string Key(this TestRepo repo) => RepositoryList.KeyFor(Path.GetFileName(repo.Root), []);
 
+    /// <summary>
+    /// Reads until a repository has been opened and its tasks and plans are held. One refresh waits only SeekPatience
+    /// for the look, which a loaded machine can outlast. Returns whether any of the readings found a change.
+    /// </summary>
+    public static bool Open(this FolderTaskFeed feed)
+    {
+        var changed = false;
+        HeldTask.WaitFor(
+            () =>
+            {
+                // Only an opened repository's icon is timed. Asked before the reading, so that one made on another
+                // thread has been kept by the time this one is done.
+                var opened = feed.LastTimes.Icon > TimeSpan.Zero;
+                changed |= feed.Refresh();
+                return opened;
+            },
+            "the repository to be opened");
+        return changed;
+    }
+
     public static string Only(this ITaskFeed feed) => feed.Repositories.Single().Key;
 
     public static TaskView? Find(this FolderTaskFeed feed, string taskId) => feed.Find(feed.Only(), taskId);
@@ -48,7 +68,7 @@ public class FolderTaskFeedTests
         await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var config = ConfigLoader.Load(repo.Root);
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
         Assert.Equal(100, feed.Find("r")!.WeightedTokens);
         Assert.False(feed.Refresh());
 
@@ -66,7 +86,7 @@ public class FolderTaskFeedTests
         await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var config = ConfigLoader.Load(repo.Root);
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
 
         repo.Write(SalonConfig.RelativePath, "{ not json");
 
@@ -95,7 +115,7 @@ public class FolderTaskFeedTests
         var feed = Feed(repo);
 
         Assert.Empty(feed.Tasks);
-        Assert.True(feed.Refresh());
+        Assert.True(feed.Open());
 
         Assert.Equal([new RepositoryView(repo.Key(), Path.GetFullPath(repo.Root))], feed.Repositories);
         Assert.Equal(["a-newest", "m-middle", "z-oldest"], feed.Tasks.Select(r => r.TaskId));
@@ -114,7 +134,7 @@ public class FolderTaskFeedTests
         pictured.Write("docs/salon/icon.png", "png");
         var feed = new FolderTaskFeed(new FixedRepositories([new("plain", plain.Root), new("pictured", pictured.Root)]), NullLogger<FolderTaskFeed>.Instance);
 
-        feed.Refresh();
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Repositories[1].Icon is not null; }, "the icon to be read");
 
         Assert.Null(feed.Repositories[0].Icon);
         Assert.Equal($"data:image/png;base64,{Convert.ToBase64String("png"u8)}", feed.Repositories[1].Icon);
@@ -125,7 +145,7 @@ public class FolderTaskFeedTests
     {
         using var repo = new TestRepo();
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
         Assert.Null(feed.Repositories.Single().Icon);
         Assert.False(feed.Refresh());
 
@@ -148,8 +168,9 @@ public class FolderTaskFeedTests
     {
         using var repo = new TestRepo();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        var task = await driver.StartAsync(Direct, new TaskOptions());
         var feed = Feed(repo);
+        feed.Open();
+        var task = await driver.StartAsync(Direct, new TaskOptions());
         var raised = 0;
         feed.Changed += () => raised++;
 
@@ -178,7 +199,7 @@ public class FolderTaskFeedTests
     {
         using var repo = new TestRepo();
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
         Assert.False(feed.Refresh());
 
         await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "later" });
@@ -201,7 +222,7 @@ public class FolderTaskFeedTests
         File.AppendAllText(LogPath(repo, "damaged"), "{ this is not an event\n{\"type\":\"taskFinished\",\"outcome\":\"Approved\",\"seq\":99}\n");
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         var damaged = feed.Find("damaged")!;
         Assert.NotNull(damaged.Problem);
@@ -226,7 +247,7 @@ public class FolderTaskFeedTests
         File.AppendAllText(LogPath(repo, "bad"), line + "\n");
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
         await driver.DecideAsync("good", approve: true);
         feed.Refresh();
 
@@ -247,7 +268,7 @@ public class FolderTaskFeedTests
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "twice", "workflow.json"), SalonJson.Serialize(twice));
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.Equal(["twice", "good"], feed.Tasks.Select(r => r.TaskId));
         Assert.Null(feed.Find("twice")!.Problem);
@@ -262,7 +283,7 @@ public class FolderTaskFeedTests
         using var repo = new TestRepo();
         await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "again" });
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
         Assert.Equal("direct", feed.Find("again")!.WorkflowId);
 
         var oldBranch = repo.Branch("again");
@@ -282,8 +303,9 @@ public class FolderTaskFeedTests
     public async Task A_listener_that_fails_does_not_keep_the_change_from_the_others()
     {
         using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
         var feed = Feed(repo);
+        feed.Open();
+        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
         var heard = 0;
         feed.Changed += () => throw new InvalidOperationException("a broken page");
         feed.Changed += () => heard++;
@@ -302,7 +324,7 @@ public class FolderTaskFeedTests
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "odd", "workflow.json"), "{ nope");
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.NotNull(feed.Find("odd")!.Problem);
         Assert.Empty(feed.Find("odd")!.Steps);
@@ -314,7 +336,7 @@ public class FolderTaskFeedTests
         using var repo = new TestRepo();
         await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "task" });
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
         var lines = File.ReadAllLines(LogPath(repo, "task"));
 
         File.WriteAllText(LogPath(repo, "task"), string.Join('\n', lines.Take(2)) + "\n");
@@ -329,6 +351,7 @@ public class FolderTaskFeedTests
     {
         using var repo = new TestRepo();
         var feed = Feed(repo);
+        feed.Open();
         using var stop = new CancellationTokenSource();
         var polls = 0;
         var reader = Task.Run(() =>
@@ -336,7 +359,7 @@ public class FolderTaskFeedTests
             while (!stop.IsCancellationRequested)
             {
                 feed.Refresh();
-                polls++;
+                Interlocked.Increment(ref polls);
             }
         });
 
@@ -352,13 +375,13 @@ public class FolderTaskFeedTests
         var task = await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "watched" });
         var decided = await driver.DecideAsync("watched", approve: true);
 
+        HeldTask.WaitFor(() => Volatile.Read(ref polls) > 1, "the reader to read more than once");
         stop.Cancel();
         await reader;
         feed.Refresh();
 
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         Assert.Equal(TaskOutcome.Approved, decided.Outcome);
-        Assert.True(polls > 1);
         Assert.Null(feed.Find("watched")!.Problem);
         Assert.Equal(Json(Rebuilt(repo, "watched", Reviewed)), Json(feed.Find("watched")!));
         Assert.Equal(2, feed.Find("watched")!.FindStep("implement")!.Attempts.Count);
@@ -371,7 +394,7 @@ public class FolderTaskFeedTests
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions());
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
 
         var change = await feed.ChangeAsync(task.TaskId);
         Assert.Contains("+pass", change);
@@ -404,7 +427,7 @@ public class FolderTaskFeedTests
         PlanApprovals.Approve(repo.Root, null, plan, 1000, ["src/**"], TimeProvider.System);
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         var read = Assert.Single(feed.Plans);
         Assert.Equal(repo.Key(), read.Repository);
@@ -425,7 +448,7 @@ public class FolderTaskFeedTests
         repo.Commit("A plan and a past task");
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         var shown = Assert.Single(feed.Plans).Plan.WorkedOut!;
         Assert.Equal(700, shown.Total);
@@ -442,6 +465,7 @@ public class FolderTaskFeedTests
         repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
         repo.Commit("A plan and a past task");
         var feed = Feed(repo);
+        feed.Open();
         PlanView Shown()
         {
             feed.Refresh();
@@ -470,7 +494,7 @@ public class FolderTaskFeedTests
         repo.Commit("Plans");
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.Equal(["TST-PL-1", "TST-PL-2"], feed.Plans.Select(p => p.Plan.Address.ToString()));
         var first = feed.Plans[0].Plan;
@@ -505,7 +529,7 @@ public class FolderTaskFeedTests
         var feed = Feed(repo);
         IReadOnlyList<string> Beside() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.SideBySide;
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.Equal(["a: TST-PL-1a, TST-PL-1b"], Beside());
         Assert.False(feed.Refresh());
@@ -537,7 +561,7 @@ public class FolderTaskFeedTests
         var feed = Feed(repo);
         IReadOnlyList<string> Refusals() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.Refusals;
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.NotEmpty(Refusals());
 
@@ -566,7 +590,7 @@ public class FolderTaskFeedTests
         repo.Git("branch", "-D", "tst/pl-1");
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         Assert.Empty(feed.Plans);
     }
@@ -582,7 +606,7 @@ public class FolderTaskFeedTests
         PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         var feed = Feed(repo);
 
-        feed.Refresh();
+        feed.Open();
 
         var first = feed.Plans.Single(p => p.Plan.Address == new Address("TST", "PL", 1)).Plan;
         Assert.Equal(PlanStepState.Ready, first.Steps.Single(s => s.Letter == "a").State);
@@ -600,7 +624,7 @@ public class FolderTaskFeedTests
         var logger = new Capture();
         var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), logger);
 
-        feed.Refresh();
+        feed.Open();
         feed.Refresh();
         feed.Refresh();
 
@@ -625,10 +649,10 @@ public class FolderTaskFeedTests
         var logger = new Capture();
         var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), logger);
 
-        feed.Refresh();
+        feed.Open();
         feed.Refresh();
 
-        Assert.Equal(["b"], Assert.Single(feed.Plans).Plan.Steps.Select(s => s.Letter));
+        Assert.Equal(["b"],Assert.Single(feed.Plans).Plan.Steps.Select(s => s.Letter));
         var warning = Assert.Single(logger.Warnings);
         Assert.Contains("TST-PL-1 on tst/pl-1", warning);
         Assert.Contains("errors: 1.", warning);
@@ -646,7 +670,7 @@ public class FolderTaskFeedTests
         var log = new PlanLog(repo.Root, plan);
         log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
         var feed = Feed(repo);
-        feed.Refresh();
+        feed.Open();
         Assert.Empty(Assert.Single(feed.Plans).Plan.Escalations);
 
         // Neither the plan's log nor its branch moves: only the task's own log is written.
@@ -686,7 +710,7 @@ public class FolderTaskFeedTests
         var config = ConfigLoader.Load(repo.Root);
         var feed = Feed(repo);
         PlanView Shown() => Assert.Single(feed.Plans).Plan;
-        feed.Refresh();
+        feed.Open();
         var used = Shown().Spent!.Used;
         Assert.True(used > 0);
         Assert.Single(Shown().Escalations, e => e.About == Escalations.Budget);
@@ -725,7 +749,7 @@ public class FolderTaskFeedTests
             var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance, dataFolder: data);
             PlanSpent Counted() => SpendingLimit.ForPlans(repo.Root, data, repo.Key()).Plan(plan, log.State());
             PlanSpent Shown() => Assert.Single(feed.Plans).Plan.Spent!;
-            feed.Refresh();
+            feed.Open();
             Assert.Equal(new PlanSpent(0, 0, 1_000), Shown());
 
             // Only the task's own log is written.
@@ -792,14 +816,20 @@ public class FolderTaskFeedTests
         using var repo = new TestRepo();
         var feed = Feed(repo);
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        feed.Changed += () => changed.TrySetResult();
+        // The list and the repository's opening are changes too, which may be raised before the task is written.
+        feed.Changed += () =>
+        {
+            if (feed.Find("seen") is not null)
+            {
+                changed.TrySetResult();
+            }
+        };
         await feed.StartAsync(CancellationToken.None);
         try
         {
             await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "seen" });
 
-            await changed.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            Assert.NotNull(feed.Find("seen"));
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(60));
         }
         finally
         {

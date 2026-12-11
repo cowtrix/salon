@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -22,6 +23,7 @@ public sealed class UsageHostTests : IAsyncLifetime
         await _repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "spent" });
         _app = HostApp.Build(FixedRepositories.Of(_repo.Root), port: 0, desks: _data);
         await _app.StartAsync();
+        _app.Services.GetRequiredService<FolderTaskFeed>().Open();
         _http.BaseAddress = new Uri(_app.Urls.Single());
     }
 

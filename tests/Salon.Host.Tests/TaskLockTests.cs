@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -124,6 +125,7 @@ public class TaskLockTests
         using var held = new HeldTask();
         await using var app = HostApp.Build(held.Repo.Root, port: 0);
         await app.StartAsync();
+        app.Services.GetRequiredService<FolderTaskFeed>().Open();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
         var driven = await http.GetStringAsync($"r/{held.Repo.Key()}/tasks/{HeldTask.Id}");

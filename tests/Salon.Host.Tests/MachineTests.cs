@@ -54,6 +54,14 @@ public class MachineFeedTests
     private static FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
         new(list, NullLogger<FolderTaskFeed>.Instance, clock, open);
 
+    // Opening a repository starts git, which on a loaded machine can outlast what one reading waits. A test that counts
+    // what the readings find opens them beforehand.
+    private static Func<string, TaskArchive?> Opened(params TestRepo[] repos)
+    {
+        var archives = repos.ToDictionary(r => r.Root, r => new TaskArchive(r.Root));
+        return path => archives[path];
+    }
+
     [Fact]
     public async Task Tasks_of_every_listed_repository_are_shown_each_under_its_key_in_the_order_of_the_list()
     {
@@ -66,7 +74,7 @@ public class MachineFeedTests
         list.Add(two, "second");
         list.Add(none, "empty");
         list.Add(one, "first");
-        var feed = Feed(list);
+        var feed = Feed(list, open: Opened(one, two, none));
 
         Assert.True(feed.Refresh());
 
@@ -90,9 +98,9 @@ public class MachineFeedTests
         list.Add(one, "one");
         list.Add(two, "two");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 2);
 
-        Assert.Equal("Task in one", feed.Find("one", "same")!.Description);
+        Assert.Equal("Task in one",feed.Find("one", "same")!.Description);
         Assert.Equal("Task in two", feed.Find("two", "same")!.Description);
         Assert.Equal(TaskOutcome.Approved, feed.Find("one", "same")!.Outcome);
         Assert.Equal(TaskOutcome.AwaitingGate, feed.Find("two", "same")!.Outcome);
@@ -115,8 +123,8 @@ public class MachineFeedTests
         await RunIn(two, "b-run");
         var list = new ChangingList();
         list.Add(one, "one");
-        var feed = Feed(list);
-        feed.Refresh();
+        var feed = Feed(list, open: Opened(one, two));
+        ArchiveHostContext.LookFor(feed, 1);
         var told = 0;
         feed.Changed += () => told++;
 
@@ -146,11 +154,11 @@ public class MachineFeedTests
         var list = new ChangingList();
         list.Add(one, "key");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 1);
 
         list.Items.Clear();
         list.Add(two, "key");
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 1);
 
         Assert.Equal(two.Root, feed.Repositories.Single().Path);
         Assert.Equal(["b-run"], feed.Tasks.Select(r => r.TaskId));
@@ -200,7 +208,9 @@ public class MachineFeedTests
             return back ? new TaskArchive(path) : null;
         });
 
-        feed.Refresh();
+        HeldTask.WaitFor(
+            () => { feed.Refresh(); return feed.Tasks.Count == 1 && feed.Repositories[1].Missing; },
+            "the one to be read and the other found missing");
 
         Assert.Equal([new("here", here.Root), new("gone", away.Root, Missing: true)], feed.Repositories);
         Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
@@ -220,8 +230,10 @@ public class MachineFeedTests
 
         back = true;
         clock.Advance(FolderTaskFeed.MissingInterval);
-        Assert.True(feed.Refresh());
+        var changed = false;
+        HeldTask.WaitFor(() => { changed |= feed.Refresh(); return feed.Find("gone", "c-run") is not null; }, "the one that came back to be read");
 
+        Assert.True(changed);
         Assert.Equal(3, looks);
         Assert.False(feed.Repositories[1].Missing);
         Assert.NotNull(feed.Find("gone", "c-run"));
@@ -240,7 +252,7 @@ public class MachineFeedTests
         list.Add(stays, "stays");
         list.Add(goes, "goes");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 2);
         Assert.Equal(2, feed.Tasks.Count);
 
         goes.Dispose();
@@ -264,7 +276,7 @@ public class MachineFeedTests
             list.Add(repo, "apart");
             var feed = Feed(list);
 
-            feed.Refresh();
+            ArchiveHostContext.LookFor(feed, 1);
             feed.Refresh();
 
             Assert.False(feed.Repositories.Single().Missing);
@@ -376,7 +388,7 @@ public class MachineFeedTests
         var list = new ChangingList();
         list.Add(one, "one");
         var feed = Feed(list);
-        feed.Refresh();
+        ArchiveHostContext.LookFor(feed, 1);
         Assert.Null(feed.Problem);
 
         list.Unreadable = "The list is not valid.";

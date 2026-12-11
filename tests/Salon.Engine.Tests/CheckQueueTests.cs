@@ -10,6 +10,9 @@ namespace Salon.Engine.Tests;
 public class CheckQueueTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
+
+    // Long enough for a whole task and its git commands on a loaded machine: it only ends a test that would hang.
+    private static readonly TimeSpan Hung = TimeSpan.FromMinutes(5);
     private static readonly string Slow = OperatingSystem.IsWindows() ? "ping -n 61 127.0.0.1 > nul" : "sleep 60";
     private static readonly Dictionary<string, int> Small = new() { [ResourceNames.Memory] = 100, [ResourceNames.Processors] = 1 };
 
@@ -217,11 +220,11 @@ public class CheckQueueTests
         driver.Resources = queue;
 
         var running = driver.StartAsync(Direct, new TaskOptions(), stop.Token);
-        await queue.Granted.WaitAsync(TimeSpan.FromSeconds(60));
+        await queue.Granted.WaitAsync(Hung);
         await Task.Delay(500);
         await stop.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(60)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(Hung));
         var events = repo.Events(TaskIdOf(repo));
         Assert.Empty(events.OfType<CheckResult>());
         Assert.DoesNotContain(events.OfType<StepFinished>(), f => f.StepId == "check");
@@ -253,7 +256,7 @@ public class CheckQueueTests
 
         await stop.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(60)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(Hung));
         Assert.Empty(queue.Claims);
         Assert.Empty(repo.Events(TaskIdOf(repo)).OfType<CheckResult>());
     }
@@ -265,13 +268,14 @@ public class CheckQueueTests
         var queue = new FakeQueue { Hold = true };
 
         var running = Run(repo, queue);
+        Assert.True(await queue.Waiting.WaitAsync(Hung));
         await Task.Delay(2500);
 
         Assert.False(running.IsCompleted);
         Assert.Empty(queue.Claims);
 
         queue.Free.Release(10);
-        var (_, events) = await running.WaitAsync(TimeSpan.FromSeconds(60));
+        var (_, events) = await running.WaitAsync(Hung);
         Assert.Equal(0, events.OfType<CheckResult>().First().ExitCode);
     }
 
@@ -343,10 +347,10 @@ public class CheckQueueTests
         var queue = new FakeQueue { Hold = true };
 
         var running = Run(repo, queue);
-        await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(60));
+        await queue.Waiting.WaitAsync(Hung);
         await Task.Delay(300);
         queue.Free.Release(10);
-        var (_, events) = await running.WaitAsync(TimeSpan.FromSeconds(60));
+        var (_, events) = await running.WaitAsync(Hung);
 
         var queued = Assert.Single(events.OfType<ResourceQueued>());
         Assert.Equal(("check", "build", null), (queued.StepId, queued.Check, queued.Call));
@@ -380,10 +384,10 @@ public class CheckQueueTests
         driver.Resources = queue;
 
         var running = driver.StartAsync(Direct, new TaskOptions(), stop.Token);
-        await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(60));
+        await queue.Waiting.WaitAsync(Hung);
         await stop.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(60)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(Hung));
         var events = repo.Events(TaskIdOf(repo));
         Assert.Single(events.OfType<ResourceQueued>());
         Assert.Empty(events.OfType<ResourceGranted>());
