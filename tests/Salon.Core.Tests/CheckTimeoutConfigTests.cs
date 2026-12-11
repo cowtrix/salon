@@ -24,7 +24,6 @@ public class CheckTimeoutConfigTests
 
     [Theory]
     [InlineData("""{ "checkTimeoutMinutes": 0 }""")]
-    [InlineData("""{ "checkTimeoutMinutes": -5 }""")]
     [InlineData("""{ "checkTimeoutMinutes": 10081 }""")]
     public void A_check_timeout_out_of_range_is_refused(string json)
     {

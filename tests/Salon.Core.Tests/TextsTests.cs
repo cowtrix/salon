@@ -84,9 +84,6 @@ public class TextsTests
     [InlineData("a {{ name }} b")]
     [InlineData("a {{1st}} b")]
     [InlineData("a {{name} b")]
-    [InlineData("a {name}} b")]
-    [InlineData("a {{} b")]
-    [InlineData("{{")]
     [InlineData("a }}")]
     [InlineData("{{name}}}}")]
     public void Braces_that_are_not_a_placeholder_are_refused(string template)

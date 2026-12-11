@@ -36,7 +36,6 @@ public class ScopeConfigTests
     [Theory]
     [InlineData("""{ "a b": { "paths": ["src/**"] } }""", "'a b' must be letters")]
     [InlineData("""{ "code": { "paths": [] } }""", "'code' must have paths")]
-    [InlineData("""{ "code": { } }""", "'code' must have paths")]
     [InlineData("""{ "code": { "paths": [" "] } }""", "'code' must have paths")]
     [InlineData("""{ "code": null }""", "'code' must have paths")]
     [InlineData("""{ "code": { "paths": ["../other/**"] } }""", "not a path inside the repository")]

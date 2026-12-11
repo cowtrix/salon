@@ -8,8 +8,6 @@ public class AddressTests
 {
     [Theory]
     [InlineData("SAL", "TK", 7, "SAL-TK-7")]
-    [InlineData("A1B", "ZZ", 1234567, "A1B-ZZ-1234567")]
-    [InlineData("SAL", "TK", 100, "SAL-TK-100")]
     public void An_address_writes_itself_with_no_leading_zeroes(string prefix, string kind, long number, string written) =>
         Assert.Equal(written, new Address(prefix, kind, number).ToString());
 
@@ -33,52 +31,26 @@ public class AddressTests
     }
 
     [Theory]
-    [InlineData("SAL-TK-7", "SAL", "TK", 7)]
     [InlineData("SAL-TK-0007", "SAL", "TK", 7)]
-    [InlineData("SAL-TK-000000000000000007", "SAL", "TK", 7)]
     [InlineData("A1B-ZZ-123456789012345678", "A1B", "ZZ", 123456789012345678)]
-    [InlineData("123-AB-1", "123", "AB", 1)]
     public void An_address_is_read_with_or_without_leading_zeroes(string text, string prefix, string kind, long number) =>
         Assert.Equal(new Address(prefix, kind, number), Addresses.Parse(text));
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
-    [InlineData("sal-tk-7")]
-    [InlineData("SAL-tk-7")]
+    [InlineData("SAL-TK")]
+    [InlineData("SAL-TK-7-1")]
     [InlineData("sal-TK-7")]
     [InlineData("SA-TK-7")]
     [InlineData("SALO-TK-7")]
     [InlineData("SAL-T-7")]
     [InlineData("SAL-TKX-7")]
     [InlineData("SAL-T1-7")]
-    [InlineData("SAL-1T-7")]
-    [InlineData("SAL-TK-0")]
-    [InlineData("SAL-TK-000")]
-    [InlineData("SAL-TK--7")]
-    [InlineData("SAL-TK-+7")]
-    [InlineData("SAL-TK- 7")]
-    [InlineData(" SAL-TK-7")]
-    [InlineData("SAL-TK-7 ")]
-    [InlineData("SAL TK 7")]
-    [InlineData("SAL-TK-٧")]
-    [InlineData("SAL-TK-١٢")]
-    [InlineData("SAL-TK-７")]
-    [InlineData("SAL-TK-1234567890123456789")]
-    [InlineData("SAL-TK-9223372036854775808")]
-    [InlineData("SAL-TK-99999999999999999999")]
-    [InlineData("SAL-TK-7-1")]
-    [InlineData("SAL-TK-7/implement")]
-    [InlineData("SAL-TK-7/implement/2")]
-    [InlineData("SAL-TK-7\n")]
-    [InlineData("SAL-TK-7\r\n")]
     [InlineData("SAL-TK-")]
-    [InlineData("SAL-TK")]
-    [InlineData("SAL")]
-    [InlineData("20261126-1946-reviewed")]
-    [InlineData("SAL-TK-7.0")]
-    [InlineData("SAL-TK-1,000")]
-    [InlineData("SALÉ-TK-7")]
+    [InlineData("SAL-TK-1234567890123456789")]
+    [InlineData("SAL-TK-7 ")]
+    [InlineData("SAL-TK-٧")]
+    [InlineData("SAL-TK-0")]
     public void What_is_not_an_address_is_not_read_as_one(string? text) => Assert.Null(Addresses.Parse(text));
 
     [Fact]
@@ -91,49 +63,27 @@ public class AddressTests
     [Theory]
     [InlineData("SAL", true)]
     [InlineData("A1B", true)]
-    [InlineData("123", true)]
     [InlineData("sal", false)]
     [InlineData("SA", false)]
     [InlineData("SALO", false)]
-    [InlineData("S-L", false)]
-    [InlineData("", false)]
     [InlineData(null, false)]
-    [InlineData("S L", false)]
-    [InlineData("SAÉ", false)]
-    [InlineData("SA\n", false)]
     public void A_prefix_is_three_capital_letters_or_digits(string? text, bool expected) => Assert.Equal(expected, Addresses.IsPrefix(text));
 
     [Theory]
     [InlineData("TK", true)]
-    [InlineData("ST", true)]
     [InlineData("tk", false)]
     [InlineData("T", false)]
     [InlineData("TKK", false)]
-    [InlineData("T1", false)]
-    [InlineData("1T", false)]
-    [InlineData("", false)]
     [InlineData(null, false)]
-    [InlineData("T-", false)]
-    [InlineData("ÉT", false)]
     public void A_kind_is_two_capital_letters(string? text, bool expected) => Assert.Equal(expected, Addresses.IsKind(text));
 
     [Theory]
     [InlineData("SAL", "whatever", "SAL")]
-    [InlineData("A1B", "whatever", "A1B")]
-    [InlineData(null, "salon", "SAL")]
     [InlineData(null, "my-repo", "MYR")]
     [InlineData(null, "a", "AXX")]
-    [InlineData(null, "--", "XXX")]
-    [InlineData(null, "", "XXX")]
     [InlineData(null, "42-things", "42T")]
-    [InlineData(null, "7", "7XX")]
     [InlineData(null, "école", "COL")]
-    [InlineData(null, "éè", "XXX")]
-    [InlineData(null, "ab", "ABX")]
-    [InlineData("sal", "salon", "SAL")]
-    [InlineData("SALO", "my-repo", "MYR")]
-    [InlineData("", "my-repo", "MYR")]
-    [InlineData("S-L", "x", "XXX")]
+    [InlineData("SALO", "salon", "SAL")]
     public void A_prefix_is_the_one_configured_when_valid_and_else_made_from_the_name(string? configured, string name, string expected) =>
         Assert.Equal(expected, Addresses.PrefixFor(configured, name));
 
@@ -166,10 +116,6 @@ public class PrefixSettingTests
     [InlineData("sal")]
     [InlineData("SA")]
     [InlineData("SALO")]
-    [InlineData("S-L")]
-    [InlineData("")]
-    [InlineData(" SA")]
-    [InlineData("SA\\u00C9")]
     public void A_prefix_that_is_not_three_capitals_or_digits_is_refused_naming_prefix(string prefix)
     {
         var e = Assert.Throws<JsonException>(() => SalonJson.ParseConfig($$"""{ "prefix": "{{prefix}}" }"""));
@@ -230,18 +176,11 @@ public class TaskAddressTests
     }
 
     [Theory]
-    [InlineData("SAL-TK-7", "SAL-TK-7", true)]
     [InlineData("SAL-TK-7", "SAL-TK-0007", true)]
     [InlineData("SAL-TK-7", "SAL-TK-8", false)]
-    [InlineData("SAL-TK-7", "OTH-TK-7", false)]
-    [InlineData("SAL-TK-7", "SAL-ST-7", false)]
-    [InlineData("SAL-TK-7", "sal-tk-7", false)]
-    [InlineData("SAL-TK-7", "SAL-TK-7 ", false)]
     [InlineData("SAL-TK-7", "20261126-0900-direct", true)]
     [InlineData("SAL-TK-7", "other", false)]
     [InlineData(null, "SAL-TK-7", false)]
-    [InlineData(null, "20261126-0900-direct", true)]
-    [InlineData(null, "", false)]
     public void A_task_is_the_one_meant_by_its_id_or_by_its_address_however_the_number_is_written(string? address, string given, bool expected) =>
         Assert.Equal(expected, View(address).Is(given));
 

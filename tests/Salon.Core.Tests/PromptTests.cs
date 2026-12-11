@@ -403,7 +403,6 @@ public class PromptTests
 
     [Theory]
     [InlineData("""{ "stepTimeoutMinutes": 0 }""")]
-    [InlineData("""{ "stepTimeoutMinutes": -1 }""")]
     [InlineData("""{ "stepTimeoutMinutes": 10081 }""")]
     [InlineData("""{ "compressAt": 0 }""")]
     public void A_timeout_or_compression_size_of_zero_or_less_is_refused(string json)

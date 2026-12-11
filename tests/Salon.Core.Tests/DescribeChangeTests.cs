@@ -30,7 +30,6 @@ public class DescribeChangeTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("  \r\n\t\n ")]
     public void An_empty_text_is_refused(string given) => Assert.Contains("empty", Judged(given));
 

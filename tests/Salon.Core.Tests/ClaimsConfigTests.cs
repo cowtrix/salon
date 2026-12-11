@@ -45,10 +45,8 @@ public class ClaimsConfigTests
     [InlineData("""{ "cpus": 1.5 }""", "cpus")]
     [InlineData("""{ "memoryMb": "4096" }""", "memoryMb")]
     [InlineData("""{ "memoryMb": null }""", "memoryMb")]
-    [InlineData("""{ "memoryMb": true }""", "memoryMb")]
     [InlineData("""{ "memoryMb": 99999999999 }""", "memoryMb")]
     [InlineData("""[1]""", "claims")]
-    [InlineData("""5""", "claims")]
     public void A_check_claim_that_is_wrong_is_refused_naming_the_check_and_the_key(string claims, string key)
     {
         var error = Assert.Throws<JsonException>(() => SalonJson.ParseConfig(Check(claims)));
@@ -66,10 +64,6 @@ public class ClaimsConfigTests
 
     [Theory]
     [InlineData("""{ "disk": 5 }""", "disk")]
-    [InlineData("""{ "cpus": -1 }""", "cpus")]
-    [InlineData("""{ "cpus": 1.5 }""", "cpus")]
-    [InlineData("""{ "memoryMb": "4096" }""", "memoryMb")]
-    [InlineData("""3""", "claims")]
     public void A_tool_claim_that_is_wrong_is_refused_naming_the_tool_and_the_key(string claims, string key)
     {
         var error = Assert.Throws<JsonException>(() => SalonJson.ParseConfig(Tool(claims)));

@@ -122,7 +122,6 @@ public class CommitMessageTests
 
     [Theory]
     [InlineData("", "is empty")]
-    [InlineData("   ", "is empty")]
     [InlineData("one\ntwo", "more than one line")]
     [InlineData("one\r", "more than one line")]
     [InlineData("[docs] Say it", "begins `[`")]

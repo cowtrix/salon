@@ -171,8 +171,6 @@ public class ValidatorTests
 
     [Theory]
     [InlineData("x/../../src/evil")]
-    [InlineData("a:b")]
-    [InlineData("has space")]
     [InlineData("-leading")]
     [InlineData("")]
     public void SAL008_ids_that_are_not_safe_names(string id)

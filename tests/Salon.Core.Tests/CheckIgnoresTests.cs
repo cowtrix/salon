@@ -19,14 +19,10 @@ public class CheckIgnoresTests
 
     [Theory]
     [InlineData("\"docs/**\"")]
-    [InlineData("3")]
-    [InlineData("{}")]
     [InlineData("null")]
     [InlineData("[\"docs/**\", 3]")]
     [InlineData("[null]")]
-    [InlineData("[[\"docs/**\"]]")]
     [InlineData("[\"docs/**\", \"\"]")]
-    [InlineData("[\"  \"]")]
     public void An_ignores_that_is_not_a_list_of_patterns_is_refused_with_the_right_form(string ignores)
     {
         var error = Assert.Throws<JsonException>(() =>

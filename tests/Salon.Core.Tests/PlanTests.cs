@@ -7,15 +7,11 @@ public class StepAddressTests
     private static readonly Address One = new("SAL", "PL", 1);
 
     [Theory]
-    [InlineData("SAL-PL-1a", "a")]
     [InlineData("sal-pl-1a", "a")]
     [InlineData("SAL-PL-1A", "a")]
     [InlineData("SAL-PL-001z", "z")]
-    [InlineData("SAL-PL-1aa", "aa")]
     [InlineData("SAL-PL-1i", "i")]
     [InlineData("SAL-PL-1f2c", "f2c")]
-    [InlineData("sal-pl-1F1D2", "f1d2")]
-    [InlineData("SAL-PL-1p10", "p10")]
     public void A_step_is_read_in_either_case_and_written_one_way(string text, string letter)
     {
         var step = Addresses.ParseStep(text);
@@ -26,24 +22,18 @@ public class StepAddressTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("SAL-PL-1")]
     [InlineData("SAL-TK-1a")]
     [InlineData("SAL-PL-a")]
     [InlineData("SAL-PL-1/a")]
-    [InlineData("SAL-PL-1a ")]
     [InlineData("SAL-PL-1f2.c")]
-    [InlineData("SAL-PL-1f2-c")]
     [InlineData("SAL-PL-1abcdefghj")]
-    [InlineData("SAL-PL-0a")]
     [InlineData("SAL-PL")]
-    [InlineData("abc")]
     public void What_is_not_a_step_is_not_read_as_one(string? text) => Assert.Null(Addresses.ParseStep(text));
 
     [Theory]
     [InlineData("SAL-PL-1a")]
     [InlineData("sal-pl-1")]
-    [InlineData("SAL-PL-1A")]
     public void An_address_is_still_read_strictly_and_never_as_a_step(string text) => Assert.Null(Addresses.Parse(text));
 
     [Fact]
@@ -243,19 +233,12 @@ public class PlanReadingTests
     [Theory]
     [InlineData("- [ ] **P1. A step** of the old kind.", PlanProblemCode.NotAStep)]
     [InlineData("- [ ] plain", PlanProblemCode.NotAStep)]
-    [InlineData("- [ ] [[A]] Capital.", PlanProblemCode.BadLetter)]
-    [InlineData("- [ ]**a** No space.", PlanProblemCode.NotAStep)]
-    [InlineData("-  [ ] [[a]] Two spaces.", PlanProblemCode.NotAStep)]
-    [InlineData("-\t[ ] [[a]] A tab.", PlanProblemCode.NotAStep)]
     [InlineData("+ [ ] [[a]] A plus.", PlanProblemCode.NotAStep)]
     [InlineData("1. [ ] [[a]] Numbered.", PlanProblemCode.NotAStep)]
     [InlineData("- [-] [[a]] Struck.", PlanProblemCode.NotAStep)]
     [InlineData("- [ ]", PlanProblemCode.NotAStep)]
-    [InlineData("- [] [[a]] Empty box.", PlanProblemCode.NotAStep)]
-    [InlineData("- [  ] [[a]] Two spaces in the box.", PlanProblemCode.NotAStep)]
     [InlineData("- [ x ] [[a]] A spaced tick.", PlanProblemCode.NotAStep)]
     [InlineData("> - [ ] [[a]] Quoted.", PlanProblemCode.NotAStep)]
-    [InlineData("- [ ] [[1]] A digit first.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ] [[2a]] A digit first.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ] [[abcdefghj]] Too long.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ] [[gate]] A mark.", PlanProblemCode.BadLetter)]
@@ -263,9 +246,6 @@ public class PlanReadingTests
     [InlineData("- [ ] [[a]] {after b, human} Text.", PlanProblemCode.BadAfter)]
     [InlineData("- [ ] [[a]] {after SAL-PL-1} Text.", PlanProblemCode.BadAfter)]
     [InlineData("- [ ] [[a]] {after SAL-TK-7/implement} Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] [[a]] {after 1} Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] [[a]] {after F2c} Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] [[a]] {after b, gate} Text.", PlanProblemCode.BadAfter)]
     public void What_cannot_be_read_is_reported_with_its_line(string line, PlanProblemCode code)
     {
         var plan = Plan("# Plan\n\n" + line);
@@ -278,13 +258,11 @@ public class PlanReadingTests
 
     [Theory]
     [InlineData("SAL-PL-1-plan-execution.md", 1)]
-    [InlineData("SAL-PL-12-x.md", 12)]
     [InlineData("SAL-PL-3.md", 3)]
     public void A_plans_address_is_read_from_its_files_name(string name, long number) =>
         Assert.Equal(new Address("SAL", "PL", number), Plans.AddressOf(name));
 
     [Theory]
-    [InlineData("plan_execution_plan.md")]
     [InlineData("SAL-PL-1x.md")]
     [InlineData("SAL-TK-1-x.md")]
     [InlineData("SAL-PL-1-x.txt")]

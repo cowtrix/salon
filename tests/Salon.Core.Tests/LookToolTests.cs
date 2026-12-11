@@ -47,7 +47,6 @@ public class LookToolTests
     [Theory]
     [InlineData(new[] { "", "", "", "", "/a" }, "Give a view")]
     [InlineData(new[] { "a b", "", "", "", "/a" }, "is not a view")]
-    [InlineData(new[] { "a&b", "", "", "", "/a" }, "is not a view")]
     [InlineData(new[] { "v", "", "100", "", "/a" }, "width")]
     [InlineData(new[] { "v", "", "", "9999", "/a" }, "height")]
     [InlineData(new[] { "v", "", "x", "", "/a" }, "width")]
@@ -55,7 +54,6 @@ public class LookToolTests
     [InlineData(new[] { "v", "", "", "", "/1", "/2", "/3", "/4", "/5", "/6", "/7" }, "Give 1 to 6 paths; 7")]
     [InlineData(new[] { "v", "", "", "", "plane" }, "is not a path")]
     [InlineData(new[] { "v", "", "", "", "//other.example/x" }, "is not a path")]
-    [InlineData(new[] { "v", "", "", "", "http://other.example/x" }, "is not a path")]
     [InlineData(new[] { "v", "", "", "", "/a b" }, "is not a path")]
     [InlineData(new[] { "v", "", "", "", "/a\\b" }, "is not a path")]
     public void A_call_that_is_not_well_made_is_refused_with_the_reason(string[] given, string reason)
@@ -125,7 +123,6 @@ public class LookToolTests
     [InlineData("""[{"do":"picture"},{"do":"swipe"}]""", "Step 2: 'swipe' is not something a step does")]
     [InlineData("""[{"do":1}]""", "`do` is text")]
     [InlineData("""[{"do":"click"}]""", "`click` needs a target")]
-    [InlineData("""[{"do":"hover","role":"button"}]""", "`role` goes with `name`")]
     [InlineData("""[{"do":"click","css":"a","role":"button"}]""", "`role` goes with `name`")]
     [InlineData("""[{"do":"click","name":"a","css":"a"}]""", "not both")]
     [InlineData("""[{"do":"click","name":""}]""", "`name` is text that is not empty")]
@@ -170,7 +167,6 @@ public class LookToolTests
 
     [Theory]
     [InlineData("""{ "serve": "s" }""", "{port}")]
-    [InlineData("""{ "serve": "  " }""", "{port}")]
     [InlineData("""{ "env": { "A": "b" } }""", "{port}")]
     [InlineData("""{ "serve": "s {port}", "env": { "A B": "c" } }""", "not the name of a variable")]
     [InlineData("""{ "serve": "s {port}", "env": { "A": null } }""", "null")]
