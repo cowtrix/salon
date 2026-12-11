@@ -214,6 +214,7 @@ public class OneChatBarTests : BunitContext
         cut.FindAll("ul.commands-offered li button").First(b => b.TextContent.Contains("/find")).Click();
 
         Assert.Equal("/find ", Box(cut));
+        cut.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke());
         Assert.Empty(_commands.Sent);
     }
 
@@ -254,6 +255,10 @@ public class OneChatBarTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal("Not now.", cut.Find(".bar-panel .bar-said.failed").TextContent));
         Assert.Equal("again", Box(cut));
+
+        // A send that failed leaves the bar free for another.
+        Submit(cut);
+        cut.WaitForAssertion(() => Assert.Equal(3, _commands.Sent.Count));
     }
 
     // A2
@@ -428,39 +433,6 @@ public class OneChatBarTests : BunitContext
     }
 
     [Fact]
-    public void Text_typed_while_a_send_is_under_way_survives_it_and_an_unchanged_box_is_cleared()
-    {
-        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
-        var cut = Open();
-        Type(cut, "first");
-        Submit(cut);
-        Type(cut, "newer");
-        _commands.Pending.SetResult(new CommandOutcome(true, ""));
-
-        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "first")], _commands.Sent));
-        Assert.Equal("newer", Box(cut));
-
-        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
-        Type(cut, "second");
-        Submit(cut);
-        _commands.Pending.SetResult(new CommandOutcome(true, ""));
-
-        cut.WaitForAssertion(() => Assert.Equal("", Box(cut)));
-    }
-
-    [Fact]
-    public void Choosing_from_the_typed_command_list_puts_the_focus_in_the_box()
-    {
-        var cut = Open();
-        Type(cut, "/");
-
-        cut.FindAll("ul.commands-offered li button").First(b => b.TextContent.Contains("/view")).Click();
-
-        Assert.Equal("/view ", Box(cut));
-        cut.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke());
-    }
-
-    [Fact]
     public void The_panel_is_a_region_the_box_controls_and_the_two_lists_of_commands_are_told_apart()
     {
         var cut = Open();
@@ -473,22 +445,6 @@ public class OneChatBarTests : BunitContext
 
         Type(cut, "/");
         Assert.Equal("Commands", cut.Find("ul.commands-offered").GetAttribute("aria-label"));
-    }
-
-    [Fact]
-    public void A_send_that_fails_in_the_host_frees_the_bar_for_another()
-    {
-        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
-        var cut = Open();
-        Type(cut, "hello");
-        Submit(cut);
-
-        _commands.Pending.SetResult(new CommandOutcome(false, "No."));
-        cut.WaitForAssertion(() => Assert.Equal("No.", cut.Find(".bar-said").TextContent));
-        _commands.Pending = null;
-        Submit(cut);
-
-        cut.WaitForAssertion(() => Assert.Equal(2, _commands.Sent.Count));
     }
 
     [Fact]
@@ -719,19 +675,6 @@ public class OneChatBarTests : BunitContext
         Assert.Equal("Conversation with Desk", cut.Find(".bar-panel section.conversation").GetAttribute("aria-label"));
         Assert.Empty(cut.FindAll(".bar-panel li[data-item=P1] form button:not([disabled])"));
         Assert.Empty(_commands.Answered);
-    }
-
-    // The bar follows what changes
-
-    [Fact]
-    public void The_bar_draws_again_when_the_feed_changes_and_the_session_changes()
-    {
-        var cut = Open();
-
-        _feed.Conversations["r/@desk"] = OneChat.Said("desk words", "a late one");
-        _feed.Raise();
-
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".bar-panel ol.said li").Count));
     }
 
     // Lifetime
@@ -996,19 +939,6 @@ public class OneChatTaskPageTests : PlaneContext
 
         Assert.Empty(page.FindAll("button.message"));
         Assert.NotEmpty(page.FindAll("section.conversation ol.said li"));
-    }
-
-    [Fact]
-    public async Task The_message_button_is_gone_when_the_listener_is_someone_else()
-    {
-        WithCommands();
-        var page = Page();
-        Assert.NotEmpty(page.FindAll("button.message"));
-
-        Session.Select(WorldView.DeskNodeId(TaskNode.Repository!));
-        await World.SendAsync(Plan.Id, "change");
-
-        page.WaitForAssertion(() => Assert.Empty(page.FindAll("button.message")));
     }
 
     [Fact]

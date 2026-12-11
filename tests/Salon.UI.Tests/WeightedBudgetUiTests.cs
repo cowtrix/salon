@@ -40,6 +40,8 @@ public class WeightedBudgetUiTests : BunitContext
         Assert.Equal(["model-verifier", "45", ""], Cells(cut, 1, "model-verifier"));
         Assert.Equal(["width: 96.2%", "width: 3.8%", "width: 96.2%", "width: 3.8%"], cut.FindAll("td.share span").Select(s => s.GetAttribute("style")));
         Assert.Equal("width: 59.8%", cut.Find("section > .meter span").GetAttribute("style"));
+        // The tip that says the unit of the budget shown.
+        Assert.NotEmpty(cut.Find("section > p [data-tip]").GetAttribute("data-tip")!);
     }
 
     [Fact]
@@ -51,14 +53,6 @@ public class WeightedBudgetUiTests : BunitContext
         Assert.Empty(cut.FindAll(".meter"));
         Assert.Equal(["implement", "3", "500", "75", Format.NoValue, ""], Cells(cut, 0, "implement"));
         Assert.Equal(["model-strong", Format.NoValue, ""], Cells(cut, 1, "model-strong"));
-    }
-
-    [Fact]
-    public void A_budget_shown_has_the_tip_that_says_its_unit()
-    {
-        var cut = Panel(TwoModels(Weights));
-
-        Assert.NotEmpty(cut.Find("section > p [data-tip]").GetAttribute("data-tip")!);
     }
 
     [Fact]

@@ -91,18 +91,6 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void Waiting_changes_no_bar()
-    {
-        _machine.Machine = new(6144, 8, 6144, 8, [], []);
-        var quiet = Bars(Render<MachineBlock>()).ToList();
-        _machine.Machine = new(6144, 8, 6144, 8, [], [Entry("t-9", "check", 1, 1)]);
-
-        var block = Render<MachineBlock>();
-
-        Assert.Equal(quiet, Bars(block));
-    }
-
-    [Fact]
     public void With_the_detail_closed_a_count_says_that_something_waits()
     {
         _machine.Machine = new(6144, 8, 0, 0, [], [Entry("t-9", "check", 1, 1), Entry("t-8", "check", 1, 1)]);

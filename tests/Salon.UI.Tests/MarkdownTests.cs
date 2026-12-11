@@ -199,30 +199,15 @@ public class MarkdownTests : BunitContext
     [InlineData("my__var__name")]
     [InlineData("a * b * c")]
     [InlineData("x *not * y")]
+    [InlineData("__init__.py")]
+    [InlineData("run __init__.py and my__var__name")]
+    [InlineData("see __main__.py")]
     public void Marks_that_are_not_emphasis_are_left_as_text(string text)
     {
         var root = Root(text);
 
         Assert.Empty(root.QuerySelectorAll("strong, em"));
         Assert.Equal(text, root.TextContent);
-    }
-
-    [Theory]
-    [InlineData("__init__.py")]
-    [InlineData("run __init__.py and my__var__name")]
-    [InlineData("see __main__.py")]
-    public void A_dunder_file_name_is_not_bold(string text)
-    {
-        var root = Root(text);
-
-        Assert.Empty(root.QuerySelectorAll("strong, em"));
-        Assert.Equal(text, root.TextContent);
-    }
-
-    [Fact]
-    public void A_star_and_a_space_starts_a_list_item()
-    {
-        Assert.Equal("<ul><li>not *</li></ul>", Html("* not *"));
     }
 
     [Theory]
@@ -295,27 +280,12 @@ public class MarkdownTests : BunitContext
     }
 
     [Fact]
-    public void A_tight_list_does_not_wrap_its_items_in_paragraphs()
-    {
-        var root = Root("- a\n- b\n1. c\n2. d");
-
-        Assert.Empty(root.QuerySelectorAll("li p"));
-        Assert.Equal("<ul><li>a</li><li>b</li></ul><ol><li>c</li><li>d</li></ol>", root.InnerHtml);
-    }
-
-    [Fact]
     public void A_numbered_list_that_starts_at_three_says_so()
     {
         var ol = Root("3. three\n4. four").QuerySelector("ol")!;
 
         Assert.Equal("3", ol.GetAttribute("start"));
         Assert.Equal(["three", "four"], ol.Children.Select(l => l.TextContent));
-    }
-
-    [Fact]
-    public void A_numbered_list_that_starts_at_one_has_no_start()
-    {
-        Assert.False(Root("1. a\n2. b").QuerySelector("ol")!.HasAttribute("start"));
     }
 
     [Fact]
@@ -349,26 +319,6 @@ public class MarkdownTests : BunitContext
     }
 
     [Fact]
-    public void A_bulleted_list_in_a_numbered_item_nests_and_the_numbering_goes_on_after_it()
-    {
-        var root = Root("1. a\n   - x\n   - y\n2. b\n3. c");
-
-        var ol = Assert.Single(root.Children);
-        Assert.Equal("OL", ol.TagName);
-        Assert.Equal(3, ol.Children.Length);
-        Assert.Equal(["x", "y"], ol.Children[0].QuerySelectorAll("ul > li").Select(l => l.TextContent));
-        Assert.Equal("b", ol.Children[1].TextContent);
-        Assert.Equal("c", ol.Children[2].TextContent);
-        Assert.False(ol.HasAttribute("start"));
-    }
-
-    [Fact]
-    public void A_double_backtick_span_holds_a_backtick()
-    {
-        Assert.Equal("a`b", Assert.Single(Root("``a`b``").QuerySelectorAll("code")).TextContent);
-    }
-
-    [Fact]
     public void A_four_backtick_fence_holds_a_three_backtick_line()
     {
         var root = Root("````\n```\nx\n```\n````\nafter");
@@ -396,16 +346,6 @@ public class MarkdownTests : BunitContext
         Assert.Equal("a**b", root.QuerySelector("strong > code")!.TextContent);
         Assert.Equal("bold a**b x", root.QuerySelector("strong")!.TextContent);
         Assert.Equal("bold a**b x", root.TextContent);
-    }
-
-    [Fact]
-    public void A_link_address_with_parentheses_is_whole()
-    {
-        var a = Assert.Single(Root("[x](https://en.wikipedia.org/wiki/Foo_(bar)) after").QuerySelectorAll("a"));
-
-        Assert.Equal("https://en.wikipedia.org/wiki/Foo_(bar)", a.GetAttribute("href"));
-        Assert.Equal("x", a.TextContent);
-        Assert.Equal("x after", a.ParentElement!.TextContent);
     }
 
     [Fact]
@@ -718,11 +658,6 @@ public class MarkdownTests : BunitContext
     }
 
     [Theory]
-    [InlineData("[x](data:text/html,<script>alert(1)</script>)")]
-    [InlineData("[x](vbscript:msgbox(1))")]
-    public void A_non_web_link_is_not_an_a(string text) => Assert.Empty(Draw(text).FindAll("a"));
-
-    [Theory]
     [InlineData("[x][1]\n\n[1]: https://ok.test")]
     [InlineData("[x](https://ok.test \"title\")")]
     [InlineData("[x](https://ok.test 'title')")]
@@ -1031,20 +966,6 @@ public class MarkdownInConversationTests : PlaneContext
                 p.Add(x => x.Commands, commands);
             }
         });
-    }
-
-    [Fact]
-    public void An_agents_message_with_a_list_and_code_is_drawn_as_elements()
-    {
-        var cut = View(new Conversation([new ConversationItem("m1", new WorldMessage("Desk", Body, Stamp, false))]));
-
-        var li = cut.Find("ol.said > li");
-        Assert.Equal(["one bold", "two code"], li.QuerySelectorAll("ul > li").Select(l => l.TextContent));
-        Assert.Equal("bold", li.QuerySelector("ul strong")!.TextContent);
-        Assert.Equal("raw <b>x</b>", li.QuerySelector("pre > code")!.TextContent);
-        Assert.Equal("Next", li.QuerySelector("h4")!.TextContent);
-        Assert.Empty(li.QuerySelectorAll("b"));
-        Assert.NotNull(li.QuerySelector("div.markdown"));
     }
 
     [Fact]

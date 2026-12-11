@@ -125,6 +125,8 @@ public class WorldFrameTests : PlaneContext
         await frame.InvokeAsync(() => Session.Select(tasks[1]));
         frame.WaitForAssertion(() => Assert.Equal(tasks[1], At(Navigation.Uri)));
         frame.Render(Params(tasks[1]));
+        // Being given the address it already holds changes nothing.
+        Assert.Equal(tasks[1], Session.Selected);
 
         frame.Render(Params(tasks[0]));
 
@@ -239,28 +241,17 @@ public class WorldFrameTests : PlaneContext
     }
 
     [Fact]
-    public void The_page_listens_to_the_world_once_whichever_skin_it_is_and_stops_when_it_goes()
+    public async Task A_page_listens_to_the_world_once_whichever_skin_it_is_and_stops_when_it_goes()
     {
         CountingFeed? counting = null;
         Open("three-repositories", world => counting = new CountingFeed(world));
-
         var list = RenderList();
         Assert.Equal(1, counting!.Listeners);
         list.Render();
         World.Advance(MockWorld.Start);
         Assert.Equal(1, counting.Listeners);
-
-        list.Dispose();
-    }
-
-    [Fact]
-    public async Task A_page_that_is_gone_no_longer_listens_to_any_feed()
-    {
-        CountingFeed? counting = null;
-        Open("three-repositories", world => counting = new CountingFeed(world));
-        RenderList();
         RenderRepository("demo");
-        Assert.Equal(2, counting!.Listeners);
+        Assert.Equal(2, counting.Listeners);
 
         await DisposeComponentsAsync();
 
@@ -375,18 +366,6 @@ public class WorldFrameTests : PlaneContext
         Follows(null);
         Follows(tasks[0].Id);
         Assert.InRange(Navigation.History.Count - entries, 0, 3);
-    }
-
-    [Fact]
-    public void A_frame_given_the_address_it_already_holds_changes_nothing()
-    {
-        var frame = Frame(null);
-        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
-        Session.Select(task.Id);
-
-        frame.Render(p => p.Add(x => x.At, task.Id));
-
-        Assert.Equal(task.Id, Session.Selected);
     }
 
     [Fact]

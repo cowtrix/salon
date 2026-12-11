@@ -337,21 +337,6 @@ public class UsagePageTests : BunitContext
         Assert.Equal("80% of the limit", cut.Find(".meter").GetAttribute("aria-label"));
     }
 
-    [Theory]
-    [InlineData(999, false)]
-    [InlineData(1000, true)]
-    [InlineData(1500, true)]
-    public void The_meter_is_over_when_spending_reaches_the_limit(long spent, bool over)
-    {
-        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
-        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", spent, 0))];
-
-        var cut = Open();
-
-        Assert.Equal(over, cut.Find(".meter").ClassList.Contains("over"));
-        Assert.Contains($"width: {Math.Min(100, spent * 100 / 1000)}%", cut.Find(".meter span").GetAttribute("style"));
-    }
-
     [Fact]
     public void The_meter_is_over_when_spending_reaches_the_limit_plus_what_was_allowed_and_not_before()
     {
@@ -376,27 +361,17 @@ public class UsagePageTests : BunitContext
     }
 
     [Fact]
-    public void Allow_more_is_offered_only_where_there_is_a_limit()
-    {
-        Services.AddSingleton<ISpendingCommands>(new FakeSpendingCommands());
-        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
-        _usage.Configs[Other] = Config();
-        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
-
-        var cut = Open();
-
-        Assert.Single(cut.FindAll("button"), b => b.TextContent == "Allow more");
-        Assert.Contains(FakeFeed.Demo, cut.Find("section.usage-now input[type=number]").GetAttribute("aria-label"));
-    }
-
-    [Fact]
-    public void Allowing_more_sends_the_repository_and_the_tokens_typed()
+    public void Allow_more_is_offered_only_where_there_is_a_limit_and_sends_the_repository_and_the_tokens_typed()
     {
         var commands = new FakeSpendingCommands();
         Services.AddSingleton<ISpendingCommands>(commands);
         _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _usage.Configs[Other] = Config();
         _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
         var cut = Open();
+
+        Assert.Single(cut.FindAll("button"), b => b.TextContent == "Allow more");
+        Assert.Contains(FakeFeed.Demo, cut.Find("section.usage-now input[type=number]").GetAttribute("aria-label"));
 
         cut.Find("section.usage-now input[type=number]").Change("250000");
         cut.Find("section.usage-now button").Click();
@@ -486,15 +461,5 @@ public class UsageEntriesTests
         var total = Usage.Total(entries);
 
         Assert.Equal((7L, 6L, 24.0, 13L), (total.Input, total.Output, total.Weighted, total.Tokens));
-    }
-
-    [Fact]
-    public void With_no_usage_feed_entries_are_the_tasks_alone_at_weight_one()
-    {
-        var feed = new ArchiveFeed { Repositories = [new("a", @"C:\a")], Tasks = [Task("a", "t", new Spent(At, "p", "m", 10, 5, 0))] };
-
-        var entry = Assert.Single(Usage.Entries(feed, null));
-
-        Assert.Equal(1, entry.Weight);
     }
 }

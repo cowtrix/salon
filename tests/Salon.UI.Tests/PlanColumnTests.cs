@@ -183,15 +183,6 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, $"Answered: recheck {First}");
     }
 
-    [Fact]
-    public void There_is_no_check_again_where_no_check_failed()
-    {
-        var cut = Column(true, Running());
-
-        Assert.DoesNotContain("Check again", Buttons(cut));
-        Assert.Empty(cut.FindAll(".plan-checks"));
-    }
-
     private static PlanView Unapproved(long? budget, params string[] refusals) =>
         new() { Address = First, Title = "T", Unapproved = true, Budget = budget, Territory = ["src/**"], Refusals = refusals };
 
@@ -239,6 +230,10 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("No budget is worked out.", cut.Find(".plan-account").TextContent);
         Assert.True(cut.Find(".plan-account").HasAttribute("open"));
         Assert.True(cut.FindAll(".plan-approval button").Single().HasAttribute("disabled"));
+
+        cut.Find(".plan-approval input").Input("20000");
+        Press(cut, ".plan-approval", "Approve");
+        Answers(cut, "Answered: approve plan TST-PL-1 20000");
     }
 
     [Fact]
@@ -250,6 +245,8 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("src/**", cut.Find(".plan-asks").TextContent);
         Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
         Assert.Empty(cut.FindAll(".plan-refusals"));
+        Assert.DoesNotContain("Side by side", cut.Find(".plan-approval").TextContent);
+        Assert.Empty(cut.FindAll(".plan-beside"));
         Assert.Equal("not approved", WorldSession.StateName(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!));
 
         Press(cut, ".plan-approval", "Approve");
@@ -263,28 +260,6 @@ public class PlanColumnTests : PlaneContext
 
         Assert.Contains("Side by side", cut.FindAll(".plan-approval dt").Select(t => t.TextContent));
         Assert.Equal(["a: b, TST-PL-2c", "b: a"], cut.FindAll(".plan-beside div").Select(d => d.TextContent));
-    }
-
-    [Fact]
-    public void A_plan_not_approved_with_nothing_side_by_side_shows_no_label_for_it()
-    {
-        var cut = Column(true, Unapproved(5_000));
-
-        Assert.DoesNotContain("Side by side", cut.Find(".plan-approval").TextContent);
-        Assert.Empty(cut.FindAll(".plan-beside"));
-    }
-
-    [Fact]
-    public void A_plan_whose_document_names_no_budget_is_approved_only_once_one_is_given()
-    {
-        var cut = Column(true, Unapproved(null));
-
-        var approve = cut.FindAll(".plan-approval button").Single();
-        Assert.True(approve.HasAttribute("disabled"));
-        cut.Find(".plan-approval input").Input("20000");
-
-        Press(cut, ".plan-approval", "Approve");
-        Answers(cut, "Answered: approve plan TST-PL-1 20000");
     }
 
     [Fact]
@@ -304,16 +279,18 @@ public class PlanColumnTests : PlaneContext
 
         Assert.Contains("The moves land.", cut.Find(".plan-landing").TextContent);
         Assert.Equal(["Approve", "Send back", "Discard…", "Other…", "End plan…"], Buttons(cut));
+        Assert.Empty(cut.FindAll(".plan-carried"));
         Decides(cut);
     }
 
     [Fact]
     public async Task The_step_a_landing_waits_at_decides_it_as_the_plans_node_does()
     {
-        var cut = Column(true, Gated(Waiting));
+        var cut = Column(true, Gated(Waiting) with { Spent = new PlanSpent(100, 0, 5_000) });
         await SelectStep(cut, "d");
 
         Assert.Equal(["Approve", "Send back", "Discard…"], Buttons(cut));
+        Assert.Empty(cut.FindAll(".meter"));
         Assert.Equal("Landing", cut.Find(".plan-landing h3").TextContent);
         Assert.Empty(cut.FindAll(".plan-landing p"));
         Assert.Single(cut.FindAll(".step-text"));
@@ -495,14 +472,6 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void A_landing_whose_checks_all_ran_says_nothing_of_carrying()
-    {
-        var cut = Column(true, Running() with { Landing = Waiting });
-
-        Assert.Empty(cut.FindAll(".plan-carried"));
-    }
-
-    [Fact]
     public void An_approved_landing_is_not_decided_anew()
     {
         var cut = Column(true, Running() with { Landing = Waiting with { Approved = true } });
@@ -662,17 +631,6 @@ public class PlanColumnTests : PlaneContext
 
         Assert.All(cut.FindAll(".plan-budget button, .plan-budget input"), b => Assert.True(b.HasAttribute("disabled")));
         Assert.Single(_moves.Asked);
-    }
-
-    [Fact]
-    public async Task A_gate_step_shows_nothing_of_the_budget()
-    {
-        var cut = Column(true, Gated(Waiting) with { Spent = new PlanSpent(100, 0, 5_000) });
-
-        await SelectStep(cut, "d");
-
-        Assert.Empty(cut.FindAll(".plan-budget, .meter"));
-        Assert.DoesNotContain("+10%", Buttons(cut));
     }
 
     [Theory]

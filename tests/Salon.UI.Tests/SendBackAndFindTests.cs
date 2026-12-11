@@ -92,15 +92,8 @@ public class SendBackTests : BunitContext
         Assert.Empty(_commands.Intervened);
         Assert.NotEmpty(gate.Find(".banner.failed[role=alert]").TextContent);
         Assert.Equal(["Approve", "Send back", "Reject…"], gate.FindAll("button").Select(b => b.TextContent));
-    }
 
-    [Fact]
-    public void The_message_about_a_missing_reason_goes_once_a_move_is_made()
-    {
-        var gate = Open();
-        Button(gate, "Send back").Click();
-        Assert.NotEmpty(gate.FindAll(".banner.failed"));
-
+        // The message goes once a move is made.
         gate.Find("input").Change("now a reason");
         Button(gate, "Send back").Click();
 

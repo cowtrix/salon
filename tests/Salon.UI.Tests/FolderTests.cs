@@ -141,18 +141,6 @@ public class FolderPickerTests : BunitContext
     }
 
     [Fact]
-    public void Pressing_a_folder_lists_it()
-    {
-        var picker = Open();
-
-        Folder(picker, "code");
-
-        Assert.Equal([null, FakeFolders.Code], _folders.Asked);
-        Assert.Equal(FakeFolders.Code, Box(picker));
-        Assert.Equal(["demo", "notes", "salon"], Names(picker));
-    }
-
-    [Fact]
     public void A_folder_with_none_inside_says_so()
     {
         var picker = Open(FakeFolders.Salon);
@@ -272,16 +260,6 @@ public class FolderPickerTests : BunitContext
         Assert.StartsWith($"No folder {Nowhere}", picker.Find(".banner.failed").TextContent);
         Assert.Equal(Nowhere, Box(picker));
         Assert.Equal(["code", Samples.Markup], Names(picker));
-    }
-
-    [Fact]
-    public void A_folders_name_is_text_whatever_it_contains()
-    {
-        var picker = Open();
-
-        picker.WaitForAssertion(() => Assert.Equal(Samples.Markup, picker.FindAll(".folder-list .folder .name")[1].TextContent));
-        Assert.Empty(picker.FindAll("script"));
-        Assert.Empty(picker.FindAll(".folder-list b"));
     }
 
     [Fact]

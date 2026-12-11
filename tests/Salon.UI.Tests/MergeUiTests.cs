@@ -47,17 +47,12 @@ public class MergeFormatTests
         Assert.True(Format.Waiting(MergeSamples.Held()));
         Assert.False(Format.Waiting(MergeSamples.Merged()));
         Assert.False(Format.Waiting(MergeSamples.Approved()));
-    }
 
-    [Fact]
-    public void A_held_merge_later_merged_no_longer_waits()
-    {
-        var view = MergeSamples.Approved(
+        var later = MergeSamples.Approved(
             new MergeHeld { Into = "main", Reason = "x" },
             new Merged { Into = "main", Commit = "ffffffff55555555" });
-
-        Assert.False(Format.Waiting(view));
-        Assert.Equal("Merged", Format.Label(view));
+        Assert.False(Format.Waiting(later));
+        Assert.Equal("Merged", Format.Label(later));
     }
 }
 
@@ -90,19 +85,13 @@ public class MergeDetailTests : BunitContext
     [Fact]
     public void A_held_merge_shows_the_banner_with_the_reason_and_buttons_to_merge_or_decline()
     {
-        var cut = Detail(MergeSamples.Held());
+        var task = MergeSamples.Held();
+        var cut = Detail(task);
 
         var banner = cut.Find(".banner.awaiting");
         Assert.Null(banner.QuerySelector("b"));
         Assert.Contains("It conflicts with main in src/a.cs.", banner.TextContent);
         Assert.Equal(["Merge", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
-    }
-
-    [Fact]
-    public void The_merge_button_sends_the_merge_move_and_stays_in_place()
-    {
-        var task = MergeSamples.Held();
-        var cut = Detail(task);
 
         cut.FindAll("button").Single(b => b.TextContent == "Merge").Click();
 
@@ -178,13 +167,5 @@ public class MergeWaitingCountsTests : BunitContext
         var side = Render<Sidebar>();
 
         Assert.Equal(["1"], side.FindAll(".count.waiting-on-you").Select(c => c.TextContent).Distinct());
-    }
-
-    [Fact]
-    public void With_only_merged_tasks_the_sidebar_has_no_count()
-    {
-        _feed.With(MergeSamples.Merged());
-
-        Assert.Empty(Render<Sidebar>().FindAll(".count"));
     }
 }

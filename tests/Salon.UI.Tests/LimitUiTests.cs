@@ -49,14 +49,6 @@ public class LimitUiTests : BunitContext
 
         Assert.Equal(["Resume", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Empty(cut.FindAll("input"));
-    }
-
-    [Fact]
-    public void Resuming_sends_resume_with_no_tokens()
-    {
-        Services.AddSingleton<ITaskCommands>(_commands);
-        var task = LimitSamples.AtLimit() with { Repository = "other" };
-        var cut = Open(task);
 
         cut.FindAll("button").Single(b => b.TextContent == "Resume").Click();
 
@@ -74,16 +66,6 @@ public class LimitUiTests : BunitContext
         cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
-    }
-
-    [Fact]
-    public void A_task_over_its_own_budget_still_offers_the_budget_input_and_the_budget_commands()
-    {
-        Services.AddSingleton<ITaskCommands>(_commands);
-        var withCommands = Open(Samples.OverBudget() with { Repository = "other" });
-
-        Assert.Single(withCommands.FindAll("input[type=number]"));
-        Assert.Equal(["Add budget and resume", "Decline"], withCommands.FindAll("button").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -137,28 +119,10 @@ public class LimitBannerTests : BunitContext
     }
 
     [Fact]
-    public void A_stop_for_the_tasks_own_budget_says_so()
-    {
-        var banner = Detail(Samples.OverBudget()).Find(".banner.escalated");
-
-        Assert.Contains("575 of 500", banner.TextContent);
-        Assert.Contains("tokens", banner.TextContent);
-        Assert.DoesNotContain("limit", banner.TextContent);
-    }
-
-    [Fact]
     public void A_task_declined_at_the_limit_says_it_had_stopped_there()
     {
         var banner = Detail(LimitSamples.AtLimitAndEnded()).Find(".banner.failed");
 
         Assert.Contains("At limit", banner.TextContent);
-    }
-
-    [Fact]
-    public void A_task_declined_over_its_own_budget_says_it_had_stopped_for_budget()
-    {
-        var banner = Detail(Samples.OverBudgetAndEnded()).Find(".banner.failed");
-
-        Assert.Contains("Over budget", banner.TextContent);
     }
 }

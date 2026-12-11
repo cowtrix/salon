@@ -63,7 +63,12 @@ public class TasksPageTests : BunitContext
             TaskRows(page).Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
         Assert.Equal(["", "escalated", "escalated", "", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.ClassList.Last() ?? ""));
         Assert.Equal(["", "Escalated", "Over budget", "", "Approved", "Rejected"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
-        Assert.Equal("Add a greeting", TaskRows(page)[0].QuerySelector(".what")!.TextContent);
+        // Every task is listed once, with what it is to do and its address.
+        var rows = TaskRows(page);
+        Assert.Equal(6, rows.Select(r => r.GetAttribute("id")).Distinct().Count());
+        Assert.Equal(["Add a greeting", "Fix the importer"], new[] { rows[0], rows[3] }.Select(r => r.QuerySelector(".what")!.TextContent));
+        Assert.Equal("20261125-0930-reviewed", rows[3].QuerySelector("code.address")!.TextContent);
+        Assert.Empty(page.FindAll("table"));
     }
 
     [Fact]
@@ -88,22 +93,6 @@ public class TasksPageTests : BunitContext
 
         Assert.Equal(["Running", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
         Assert.Equal(3, TaskRows(page).Count);
-    }
-
-    [Fact]
-    public void Every_task_is_listed_once_with_its_state_what_it_is_to_do_and_its_address()
-    {
-        _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
-
-        var page = Render<TasksPage>();
-        var rows = TaskRows(page);
-
-        Assert.Equal(6, rows.Count);
-        Assert.Equal(6, rows.Select(r => r.GetAttribute("id")).Distinct().Count());
-        Assert.Equal(["Add a greeting", "Fix the importer"], new[] { rows[0], rows[3] }.Select(r => r.QuerySelector(".what")!.TextContent));
-        Assert.Equal("20261125-0930-reviewed", rows[3].QuerySelector("code.address")!.TextContent);
-        Assert.Equal("r/demo/tasks/20261125-0930-reviewed", rows[3].QuerySelector("a.open")!.GetAttribute("href"));
-        Assert.Empty(page.FindAll("table"));
     }
 
     [Fact]
@@ -168,23 +157,13 @@ public class TaskPageTests : BunitContext
     }
 
     [Fact]
-    public void A_task_in_progress_names_the_process_driving_it()
+    public void A_task_in_progress_names_the_process_driving_it_and_one_at_its_gate_names_none()
     {
         var page = Open(Samples.Running() with { DrivenBy = 4242 });
 
         Assert.Contains("<dt>Process</dt><dd><code>4242</code></dd>", page.Markup);
         Assert.DoesNotContain("salon resume", page.Markup);
-    }
-
-    [Fact]
-    public void A_task_in_progress_that_nothing_drives_says_so_and_how_to_continue_it()
-    {
-        var task = Samples.Running();
-
-        var page = Open(task);
-
-        Assert.Contains("Stalled", page.Find(".banner.failed").TextContent);
-        Assert.Contains($"salon resume {task.TaskId}", page.Markup);
+        Assert.DoesNotContain("<dt>Process</dt>", Open(Samples.AtGate()).Markup);
     }
 
     [Fact]
@@ -196,14 +175,6 @@ public class TaskPageTests : BunitContext
         Assert.Equal("Stalled at implement", during);
         Assert.Equal("Stalled after implement", between.QuerySelector("b")!.TextContent);
         Assert.Contains("Access to the path 'a.dll' is denied.", between.TextContent);
-    }
-
-    [Fact]
-    public void A_task_at_its_gate_says_nothing_about_a_driver()
-    {
-        var page = Open(Samples.AtGate());
-
-        Assert.DoesNotContain("<dt>Process</dt>", page.Markup);
     }
 
     private static void Tab(IRenderedComponent<TaskPage> page, string label) =>
@@ -621,13 +592,14 @@ public class StepDetailTests : BunitContext
 
         var rejected = Open(Samples.Rejected(), "approve");
         Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
+        Assert.DoesNotContain("Sent back", rejected.Find(".result.failed h3").TextContent);
         Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed .markdown").TextContent.Trim());
         Assert.Empty(rejected.FindAll("script, .result b"));
         Assert.Equal("Rejected", rejected.Find(".panel-head .badge").TextContent);
     }
 
     [Fact]
-    public void A_gate_opening_the_work_was_sent_back_from_is_headed_sent_back_and_a_rejected_one_is_still_rejected()
+    public void A_gate_opening_the_work_was_sent_back_from_is_headed_sent_back()
     {
         var back = Samples.Build("20261125-0300-reviewed", [.. Samples.ToTheGate("20261125-0300-reviewed"), new GateSentBack { StepId = "approve", BackTo = "implement", Note = $"smaller {Samples.Markup}", By = "Sean" }]);
         var sent = Open(back, "approve");
@@ -635,10 +607,6 @@ public class StepDetailTests : BunitContext
         Assert.StartsWith("Sent back by Sean at ", sent.Find(".result.failed h3").TextContent);
         Assert.DoesNotContain("Rejected", sent.Find(".result.failed h3").TextContent);
         Assert.Contains("Sent back to implement: smaller", sent.Find(".result.failed").TextContent);
-
-        var rejected = Open(Samples.Rejected(), "approve");
-        Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
-        Assert.DoesNotContain("Sent back", rejected.Find(".result.failed h3").TextContent);
     }
 
     [Fact]

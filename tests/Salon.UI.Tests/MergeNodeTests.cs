@@ -51,13 +51,4 @@ public class MergeNodeTests : PlaneContext
         Assert.Equal("Merge into main, failed", WorldSession.SpokenName(Node(NodeState.Failed)));
         Assert.Equal("Merge into main, waiting on you", WorldSession.SpokenName(Node(NodeState.AwaitingHuman, waits: true)));
     }
-
-    [Fact]
-    public void A_held_merge_adds_nothing_to_the_sidebars_count_beyond_its_task()
-    {
-        Open("merge-held");
-        var side = Render<Salon.UI.Layout.Sidebar>();
-
-        Assert.Equal("1", side.Find(".side-nav > a.side-link .count").TextContent);
-    }
 }

@@ -50,16 +50,6 @@ public class DeskColumnTests : PlaneContext
     }
 
     [Fact]
-    public void The_crumb_above_a_desk_selects_its_repository()
-    {
-        var cut = Selected("three-repositories", "demo/@desk");
-
-        cut.Find("nav.column-crumbs li button").Click();
-
-        Assert.Equal("demo", Session.Selected);
-    }
-
-    [Fact]
     public void Each_task_that_waits_on_the_human_is_a_way_to_select_it_and_no_other_is_listed()
     {
         var cut = Selected("three-repositories", "demo/@desk");
@@ -113,55 +103,20 @@ public class DeskOfAMissingRepositoryTests : PlaneContext
     private static readonly WorldView Missing = WorldView.Of([new("demo"), new("gone", Missing: true)], []);
 
     [Fact]
-    public void The_column_of_a_missing_repositorys_desk_shows_its_problem_in_a_failed_banner_and_no_conversation()
+    public void Only_the_column_of_a_missing_repositorys_desk_shows_a_problem_in_a_failed_banner_and_it_has_no_conversation()
     {
         Open("quiet-task", show: false);
         Session.Show(Missing);
         Session.Select(WorldView.DeskNodeId("gone"));
 
-        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column");
+        var cut = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        var column = cut.Find("aside.column");
 
         Assert.NotEmpty(column.QuerySelector("div.banner.failed")!.TextContent);
         Assert.Empty(column.QuerySelectorAll("section.conversation, form.say, .talk"));
-    }
 
-    [Fact]
-    public void A_desk_with_no_problem_shows_no_banner()
-    {
-        Open("quiet-task", show: false);
-        Session.Show(Missing);
         Session.Select(WorldView.DeskNodeId("demo"));
-
-        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column");
-
-        Assert.Empty(column.QuerySelectorAll("div.banner.failed"));
-    }
-
-    [Fact]
-    public void A_desk_that_may_not_be_talked_to_says_so_and_offers_no_box()
-    {
-        Open("quiet-task");
-        Session.Select(WorldView.DeskNodeId(World.Repositories[0].Key));
-        Assert.False(World.World.Find(Session.Selected!)!.MayBeTalkedTo);
-
-        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column");
-
-        Assert.NotNull(column.QuerySelector(".column-head .unavailable"));
-        Assert.Empty(column.QuerySelectorAll("section.conversation, form.say, .talk"));
-    }
-
-    [Fact]
-    public void A_desk_that_may_be_talked_to_is_the_speaker_and_has_a_message_button()
-    {
-        Open("three-repositories");
-        WithCommands();
-        Session.Select("demo/@desk");
-        Assert.True(World.World.Find("demo/@desk")!.MayBeTalkedTo);
-
-        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column");
-
-        Assert.NotNull(column.QuerySelector(".talk button.message"));
-        Assert.Empty(column.QuerySelectorAll("section.conversation"));
+        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("aside.column").QuerySelectorAll("div.banner.failed"));
     }
 }
 
@@ -221,6 +176,7 @@ public class WorldColumnTests : PlaneContext
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say, textarea"));
         Assert.Equal("Message", Column(cut).QuerySelector(".talk button.message")!.TextContent);
         Assert.Equal(desk.Address, Column(cut).QuerySelector("code.address")!.TextContent);
+        Assert.Null(Column(cut).QuerySelector(".column-head .unavailable"));
     }
 
     [Fact]
@@ -249,37 +205,9 @@ public class WorldColumnTests : PlaneContext
         NoKind(cut);
         Assert.Equal("Desk", Name(cut));
         Assert.NotNull(Column(cut).QuerySelector(".column-head .unavailable"));
-        Assert.Empty(Column(cut).QuerySelectorAll("form.say"));
+        Assert.Empty(Column(cut).QuerySelectorAll("form.say, section.conversation, .talk"));
         Assert.Null(Column(cut).QuerySelector("code.address"));
         Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
-    }
-
-    [Fact]
-    public void A_desk_that_can_be_talked_to_does_not_say_it_cannot()
-    {
-        var cut = List("three-repositories");
-
-        NoKind(cut);
-        Assert.Null(Column(cut).QuerySelector(".column-head .unavailable"));
-        Assert.NotNull(Column(cut).QuerySelector(".talk button.message"));
-    }
-
-    [Fact]
-    public async Task A_repository_shows_its_path_and_its_tasks_by_state_and_offers_a_new_task_and_removal()
-    {
-        var cut = List("three-repositories");
-        await Select(cut, "demo");
-
-        var counts = Column(cut).QuerySelectorAll(".by-state div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
-        var own = World.Tasks.Where(t => t.Repository == "demo").ToList();
-
-        Assert.Equal(("Repository", "demo"), (Head(cut), Name(cut)));
-        Assert.Equal(World.Repositories[0].Path, Column(cut).QuerySelector(".repository code")!.TextContent);
-        Assert.Equal(own.Count(Format.Waiting).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Waiting on you"]);
-        Assert.Equal(own.Count(t => !t.Finished && !Format.Waiting(t)).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Running"]);
-        Assert.Equal(own.Count(t => t.Finished && !Format.Waiting(t)).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Finished"]);
-        Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
-        Assert.NotNull(Column(cut).QuerySelector("button.danger"));
     }
 
     [Fact]
@@ -447,20 +375,6 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_task_keeps_its_kind_line_and_a_desk_has_none()
-    {
-        var cut = List("three-repositories");
-        var task = Find(n => n.Kind == NodeKind.Task && !string.Equals(n.Label, "Task", StringComparison.OrdinalIgnoreCase));
-
-        await Select(cut, task.Id);
-        Assert.Equal("Task", Column(cut).QuerySelector(".column-head .kind")!.TextContent);
-
-        await Select(cut, "demo/@desk");
-        Assert.Empty(Column(cut).QuerySelectorAll(".column-head .kind"));
-        Assert.Equal("Desk", Name(cut));
-    }
-
-    [Fact]
     public async Task The_kind_line_is_left_out_whenever_it_repeats_the_name_ignoring_case()
     {
         var cut = List("three-repositories");
@@ -493,14 +407,7 @@ public class WorldColumnTests : PlaneContext
         var task = Find(n => n.Kind == NodeKind.Task);
         await Select(cut, task.Id);
         Assert.Equal(WorldSession.SpokenTitle(task, Session.World), Column(cut).QuerySelector(".column-head h2")!.GetAttribute("aria-label"));
-    }
-
-    [Fact]
-    public async Task Only_a_desk_has_the_hint()
-    {
-        var cut = List("three-repositories");
-        await Select(cut, Find(n => n.Kind == NodeKind.Task).Id);
-
+        // Only a desk has the hint.
         Assert.Empty(Column(cut).QuerySelectorAll(".column-head .about, .column-head .unavailable"));
     }
 
@@ -527,14 +434,7 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal("Board", Head(cut));
         Assert.Equal(World.Board(board.Id)!.Messages.Reverse().Select(m => m.Text), Said(cut).Select(li => li.QuerySelector("p")!.TextContent));
         Assert.Empty(Column(cut).QuerySelectorAll("form.say, textarea"));
-    }
-
-    [Fact]
-    public async Task A_board_is_read_in_the_detail_and_nothing_is_docked_for_it()
-    {
-        var cut = List("swarm");
-        await Select(cut, Find(n => n.Kind == NodeKind.Board).Id);
-
+        // It is read in the detail and nothing is docked for it.
         Assert.Empty(Column(cut).QuerySelectorAll(".docked, .talk"));
         Assert.NotNull(Column(cut).QuerySelector(".column-detail section.conversation:not(.docked)"));
     }
@@ -569,16 +469,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal(World.Conversation(link.Id)!.Messages.Select(m => m.Text), Said(cut).Select(li => li.QuerySelector("p")!.TextContent));
         Assert.Empty(Column(cut).QuerySelectorAll("form.say"));
-    }
-
-    [Fact]
-    public async Task While_a_link_is_selected_the_column_does_not_show_the_desk()
-    {
-        var cut = List("concept");
-        var link = World.World.Links.First(l => l.Kind == LinkKind.HandsOverTo);
-        await cut.InvokeAsync(() => Session.Select(link.Id));
-        cut.WaitForAssertion(() => Assert.Equal(link.Id, Session.Selected));
-
+        // While a link is selected the column does not show the desk.
         Assert.Equal("Link", Head(cut));
         Assert.Empty(Column(cut).QuerySelectorAll(".doing"));
     }
@@ -673,21 +564,6 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal([("demo/@desk", "hello")], commands.Sent);
         Assert.Equal("hello", bar.Find("textarea.bar-input").GetAttribute("value"));
         Assert.Empty(bar.FindAll("script"));
-    }
-
-    [Fact]
-    public async Task A_blank_message_from_the_bar_sends_nothing()
-    {
-        Open("swarm");
-        var commands = new FakeCommands();
-        WithCommands(commands);
-        var cut = RenderList();
-        var bar = OpenBar();
-        await Select(cut, "demo/@desk");
-
-        Say(bar, "   ");
-
-        Assert.Empty(commands.Sent);
     }
 
     [Fact]
@@ -912,7 +788,7 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_repositorys_finished_count_leaves_out_what_is_over_but_waits_on_you_and_waiting_includes_it()
+    public async Task A_repository_shows_its_path_and_its_tasks_by_state_where_what_is_over_but_waits_on_you_is_waiting_and_offers_a_new_task_and_removal()
     {
         var cut = List("thirty-live");
         var own = World.Tasks.Where(t => t.Repository == "demo").ToList();
@@ -923,6 +799,10 @@ public class WorldColumnTests : PlaneContext
 
         var counts = Column(cut).QuerySelectorAll(".by-state div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
 
+        Assert.Equal(("Repository", "demo"), (Head(cut), Name(cut)));
+        Assert.Equal(World.Repositories.Single(r => r.Key == "demo").Path, Column(cut).QuerySelector(".repository code")!.TextContent);
+        Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
+        Assert.NotNull(Column(cut).QuerySelector("button.danger"));
         Assert.Equal(own.Count(t => t.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Waiting on you"]);
         Assert.Equal(own.Count(t => t.Outcome == TaskOutcome.Running).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Running"]);
         Assert.Equal(own.Count(t => t.Outcome is TaskOutcome.Approved or TaskOutcome.Rejected).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Finished"]);

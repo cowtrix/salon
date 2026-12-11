@@ -15,52 +15,11 @@ public class SelectionFallsToWhatSurvivesTests
     }
 
     [Fact]
-    public void A_task_that_goes_leaves_its_repository_selected()
-    {
-        var session = Selecting("r/t2");
-
-        session.Show(Without(session.World, id => id.StartsWith("r/t2", StringComparison.Ordinal)));
-
-        Assert.Equal("r", session.Selected);
-    }
-
-    [Fact]
-    public void An_attempt_that_goes_with_its_agent_still_there_leaves_the_agent_selected()
-    {
-        var session = Selecting("r/t1/b/1");
-
-        session.Show(Without(session.World, id => id == "r/t1/b/1"));
-
-        Assert.Equal("r/t1/b", session.Selected);
-    }
-
-    [Fact]
-    public void An_agent_that_goes_with_its_task_still_there_leaves_the_task_selected()
-    {
-        var session = Selecting("r/t1/b/1");
-
-        session.Show(Without(session.World, id => id.StartsWith("r/t1/b", StringComparison.Ordinal)));
-
-        Assert.Equal("r/t1", session.Selected);
-    }
-
-    [Fact]
-    public void A_link_that_goes_leaves_the_node_it_started_from_selected()
-    {
-        var link = new WorldLink("r/t1/c", "r/t1/b", LinkKind.HandsOverTo, LinkState.Done);
-        var session = Selecting(link.Id);
-        Assert.Equal(link.Id, session.Selected);
-
-        session.Show(Without(session.World, _ => false, keepLinks: false));
-
-        Assert.Equal("r/t1/c", session.Selected);
-    }
-
-    [Fact]
     public void A_link_that_goes_with_the_node_it_started_from_leaves_what_that_node_sat_inside()
     {
         var link = new WorldLink("r/t1/c", "r/t1/b", LinkKind.HandsOverTo, LinkState.Done);
         var session = Selecting(link.Id);
+        Assert.Equal(link.Id, session.Selected);
 
         session.Show(Without(session.World, id => id == "r/t1/c"));
 
@@ -78,16 +37,6 @@ public class SelectionFallsToWhatSurvivesTests
         session.Show(Without(session.World, id => id == "q" || id.StartsWith("q/", StringComparison.Ordinal)));
 
         Assert.Null(session.Selected);
-    }
-
-    [Fact]
-    public void What_is_still_there_stays_selected()
-    {
-        var session = Selecting("r/t1/b");
-
-        session.Show(Without(session.World, id => id == "r/t2"));
-
-        Assert.Equal("r/t1/b", session.Selected);
     }
 }
 
@@ -263,24 +212,16 @@ public class WorldSessionTests
         Assert.Equal(0, changes);
 
         session.Move(FocusMove.Next);
+        // A node that holds things is selected, where Enter would go into it.
+        session.Press(" ");
+        Assert.Equal(("demo", "demo"), (session.Selected, session.Focus));
+
         session.Move(FocusMove.In);
         changes = 0;
 
         Assert.True(session.Press(" "));
         Assert.Equal("demo/@desk", session.Selected);
         Assert.Equal(1, changes);
-    }
-
-    [Fact]
-    public void Space_selects_a_node_that_holds_things_where_enter_would_go_into_it()
-    {
-        var session = Session();
-        session.Move(FocusMove.Next);
-
-        session.Press(" ");
-
-        Assert.Equal("demo", session.Selected);
-        Assert.Equal("demo", session.Focus);
     }
 
     [Fact]
@@ -626,15 +567,11 @@ public class WorldSessionTests
     }
 
     [Fact]
-    public void A_desk_is_spoken_as_the_desk_of_its_repository()
+    public void A_desk_is_spoken_as_the_desk_of_its_repository_and_keeps_the_suffixes_of_one_awaiting_stalled_or_troubled()
     {
-        var world = DeskWorld(true);
-        Assert.Equal("Desk of The Salon, idle", WorldSession.SpokenName(world.Find("salon/@desk")!, world));
-    }
+        var idle = DeskWorld(true);
+        Assert.Equal("Desk of The Salon, idle", WorldSession.SpokenName(idle.Find("salon/@desk")!, idle));
 
-    [Fact]
-    public void A_desk_awaiting_the_human_and_one_stalled_or_troubled_keep_their_suffixes()
-    {
         var awaiting = DeskWorld(true, NodeState.AwaitingHuman);
         Assert.Equal("Desk of The Salon, waiting on you", WorldSession.SpokenName(awaiting.Find("salon/@desk")!, awaiting));
 

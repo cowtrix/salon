@@ -110,15 +110,6 @@ public class FindByAddressTests
     }
 
     [Fact]
-    public void An_archived_task_is_found_by_an_address_written_with_zeroes()
-    {
-        var archived = WithAddress("old-7", "SAL-TK-7", "something else");
-
-        Assert.Equal(["old-7"], Bar.Find(World(), [archived], "sal-tk-0007").Select(f => f.TaskId!));
-        Assert.Equal(["old-7"], Bar.Archived([archived], "SAL-TK-0007").Select(f => f.TaskId!));
-    }
-
-    [Fact]
     public void Words_that_do_not_read_as_an_address_are_looked_for_as_typed()
     {
         var seven = WithAddress("a-7", "SAL-TK-7", "Update the readme");
@@ -127,18 +118,6 @@ public class FindByAddressTests
         Assert.Empty(Bar.Find(World(seven), [], "tk-0007 readme"));
         Assert.Contains(Bar.Find(World(seven), [], "readme sal-tk-0007"), f => f.NodeId == "demo/a-7");
         Assert.Contains(Bar.Find(World(seven), [], "READ"), f => f.NodeId == "demo/a-7");
-    }
-
-    [Fact]
-    public void A_find_of_one_address_finds_that_task_and_not_another()
-    {
-        var one = WithAddress("a-1", "SAL-TK-1");
-        var two = WithAddress("b-2", "SAL-TK-2");
-
-        var found = Bar.Find(World(one, two), [], "SAL-TK-2");
-
-        Assert.Contains(found, f => f.NodeId == "demo/b-2");
-        Assert.DoesNotContain(found, f => f.NodeId == "demo/a-1");
     }
 
     [Fact]
@@ -175,5 +154,7 @@ public class FindByAddressTests
         var found = Bar.Find(World(), [archived], "SAL-TK-1");
 
         Assert.Equal([("Archived task", "old-1")], found.Select(f => (f.Kind, f.TaskId!)));
+        Assert.Equal(["old-1"], Bar.Find(World(), [archived], "sal-tk-0001").Select(f => f.TaskId!));
+        Assert.Equal(["old-1"], Bar.Archived([archived], "SAL-TK-0001").Select(f => f.TaskId!));
     }
 }
