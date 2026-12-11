@@ -1,12 +1,11 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>A task the Desk dispatched that waits at a gate that goes to the Desk gives the Desk a turn. The gate stays the user's to decide.</summary>
-[Trait("Tier", "process")]
 public sealed class DeskGateTests : IDisposable
 {
     private readonly DeskFixture _desk = new();
@@ -28,7 +27,7 @@ public sealed class DeskGateTests : IDisposable
         };
     }
 
-    private Driver Driver() => _desk.Repo.Driver(new FakeProvider(Script(Passing)));
+    private Driver Driver() => _desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing)));
 
     private async Task<Driver> Start(string id, string dispatchedBy = Desk.Dispatcher)
     {

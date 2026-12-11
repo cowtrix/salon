@@ -320,6 +320,7 @@ public class TaskAddressStartTests
     }
 }
 
+// Needs git: it starts `salon` as a process, which works on a real repository.
 [Trait("Tier", "process")]
 public class TaskAddressCliTests
 {
@@ -509,7 +510,6 @@ public class TaskAddressCliTests
     }
 }
 
-[Trait("Tier", "process")]
 public class DeskAddressTests
 {
     [Fact]
@@ -564,7 +564,7 @@ public class DeskAddressTests
     {
         using var desk = new DeskFixture();
         await desk.Start("first-task", Passing);
-        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("first-task", approve: true);
+        await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("first-task", approve: true);
 
         desk.Room.ReportTasks(desk.Host);
 
