@@ -13,6 +13,11 @@ public static class Clip
         text.Length <= limit ? text : $"[{text.Length - limit} earlier characters removed]\n{text[^limit..]}";
 }
 
+/// <summary>The file that holds the change from the commit a Verify step's last review began at to the one now reviewed.</summary>
+/// <param name="Empty">Nothing changed between the two.</param>
+/// <param name="MergedIn">The branch the task started from was merged into the work in between, so the file holds that too.</param>
+public sealed record ChangeSinceReview(string Path, bool Empty, bool MergedIn);
+
 /// <summary>Builds the prompt for one attempt of a step. Every provider receives this text unchanged.</summary>
 public static class PromptBuilder
 {
@@ -21,14 +26,16 @@ public static class PromptBuilder
     /// <summary>In bytes.</summary>
     public const int DiffLimit = 200_000;
     public const string DiffFileName = "change.diff";
+    public const string SinceFileName = "since-last-review.diff";
 
     /// <param name="diffPath">For a Verify step, the file that holds the change under review.</param>
+    /// <param name="since">For a Verify step run again, what changed since its last review. Null names no such file.</param>
     /// <param name="tools">The tools of salon's that the step can call, the one that names the task among them when this step is to name it. Null says nothing about tools.</param>
     /// <param name="selectTests">Whether the test tool can be narrowed to named tests in this project.</param>
     /// <param name="config">Names the reader of each check's output. Null gives no report of a check: of a failed one, the start and end of its output alone.</param>
     /// <param name="workflow">The workflow as the task runs it, whose standing text then begins the prompt. Null leaves it out.</param>
     /// <param name="inWorktree">Whether the step's folder is a copy salon made for it.</param>
-    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false)
+    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, ChangeSinceReview? since = null)
     {
         var sb = new StringBuilder();
         if (workflow is not null)
@@ -171,6 +178,18 @@ public static class PromptBuilder
             sb.Append("\n## The change\n\n");
             sb.Append($"The change under review is the diff from the start of the task to now. It is in the file `{diffPath}`.\n");
             sb.Append("The working directory holds the files as changed.\n");
+            if (since is not null)
+            {
+                sb.Append($"The change from the commit your step's last review began at to the commit now reviewed is in the file `{since.Path}`.\n");
+                if (since.Empty)
+                {
+                    sb.Append("Nothing changed in between, so that file is empty.\n");
+                }
+                else if (since.MergedIn)
+                {
+                    sb.Append("That file also holds what was merged in from the branch the task started from.\n");
+                }
+            }
 
             PutBack(sb, state.PutBack.Where(p => step.Verifies.Count == 0 || step.Verifies.Contains(p.StepId)),
                 "The author wrote these files outside where it may write, and salon put them back, so the change does not hold what was written there. Judge the change as it is. Where it rests on what was put back, say so in your findings.");
@@ -468,11 +487,11 @@ public static class PromptBuilder
         sb.Append(Texts.Template("last-account")).Append('\n');
     }
 
-    /// <summary>Every review a Verify step has given in the task. A question that blocks it is not one.</summary>
+    /// <summary>Every review a Verify step has given in the task, and how it is to go about the next.</summary>
     private static void EarlierReviews(StringBuilder sb, Step step, TaskState state)
     {
-        var reviews = state.AttemptHistory.GetValueOrDefault(step.Id)?.FindAll(a => a.NoAccount is null && !a.Asking);
-        if (reviews is not { Count: > 0 })
+        var reviews = state.ReviewsBy(step.Id);
+        if (reviews.Count == 0)
         {
             return;
         }
@@ -482,6 +501,8 @@ public static class PromptBuilder
         {
             sb.Append($"\nAttempt {review.Number}, {(review.Passed ? "passed" : "failed")}:\n\n").Append(Fenced(review.Result)).Append('\n');
         }
+
+        sb.Append('\n').Append(Texts.Template("later-review")).Append('\n');
     }
 
     private static void Failure(StringBuilder sb, CheckResult check, SalonConfig? config) =>

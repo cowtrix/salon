@@ -432,6 +432,10 @@ public sealed record TaskState
         return this with { TokensByModel = TokensByModel.SetItem(model, TokensByModel.GetValueOrDefault(model) + used) };
     }
 
+    /// <summary>The attempts in which a Verify step gave a review, oldest first. A question that blocks it is not one.</summary>
+    public IReadOnlyList<FinishedAttempt> ReviewsBy(string stepId) =>
+        AttemptHistory.GetValueOrDefault(stepId)?.FindAll(a => a.NoAccount is null && !a.Asking) ?? [];
+
     private FinishedAttempt Ended(StepFinished x)
     {
         // Where more than one holds, the first says whose words the result is.

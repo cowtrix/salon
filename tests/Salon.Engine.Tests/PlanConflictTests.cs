@@ -77,6 +77,7 @@ public class PlanConflictTests
         Assert.DoesNotContain("Why the last attempt was sent back", author);
         Assert.Contains("`tst/pl-1` was merged into this work, and these files were in conflict: `src/ok.txt`.", prompts[3]);
         Assert.DoesNotContain("was merged into this work", prompts[1]);
+        Assert.Contains("also holds what was merged in", prompts[3]);
     }
 
     [Theory]

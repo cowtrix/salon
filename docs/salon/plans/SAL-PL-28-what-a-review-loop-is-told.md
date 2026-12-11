@@ -140,7 +140,7 @@ Nothing.
   An attempt that gave no review is not shown. Tests build the prompt of a reviewer's
   second and third rounds from a `TaskState`. `docs/salon/manual/workflows.md` and
   `docs/salon/design.md` say what a reviewer is shown.
-- [ ] [[d]] {after c} **A reviewer is given what changed since.** On a Verify step's
+- [x] [[d]] {after c; by SAL-TK-340} **A reviewer is given what changed since.** On a Verify step's
   second or later review, `src/Salon.Engine/Driver.cs` writes beside `change.diff` a
   second file with the change from the commit the last review began at to the commit now
   reviewed, cut at the same limit as `change.diff`. `src/Salon.Core/PromptBuilder.cs`
