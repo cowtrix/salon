@@ -2,7 +2,10 @@ using System.Diagnostics;
 using System.Net;
 using AngleSharp.Dom;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
 using Salon.UI.Components;
+using Salon.UI.World;
 using Xunit;
 
 namespace Salon.UI.Tests;
@@ -510,6 +513,7 @@ public class MarkdownTests : BunitContext
         "\"><svg onload=alert(1)>",
         "</div></section><b>x</b>",
         "<div onclick=alert(1)>x</div>",
+        "&lt;b&gt;&amp;lt;",
     ];
 
     private static readonly string[] Templates =
@@ -681,6 +685,8 @@ public class MarkdownTests : BunitContext
         "[[x](javascript:alert(1))](https://ok.test)",
         "[**x**](javascript:alert(1))",
         "[x](https://ok.test\"onmouseover=\"x)",
+        "[x](https://a.test/' onmouseover='alert(1))",
+        "[x](https://a.test/?q=&lt;script&gt;)",
     ];
 
     [Theory]
@@ -730,14 +736,45 @@ public class MarkdownTests : BunitContext
     }
 
     [Fact]
-    public void A_link_with_a_script_in_its_address_keeps_it_as_an_attribute_value()
+    public void It_draws_again_when_the_text_changes_and_keeps_the_new_blocks_in_order()
     {
-        var cut = Draw("[x](https://a.test/\"><script>alert(1)</script>)");
+        var cut = Draw("- a\n- b\n\npara");
 
-        Assert.Empty(cut.FindAll("script"));
-        foreach (var a in cut.FindAll("a"))
+        cut.Render(p => p.Add(x => x.Text, "para\n\n# h\n- z"));
+
+        Assert.Equal(["P", "H4", "UL"], cut.Find("div.markdown").Children.Select(c => c.TagName));
+        Assert.Equal("z", cut.Find("li").TextContent);
+
+        cut.Render(p => p.Add(x => x.Text, "```\nonly\n```"));
+
+        Assert.Equal(["PRE"], cut.Find("div.markdown").Children.Select(c => c.TagName));
+    }
+
+    [Fact]
+    public void A_realistic_long_answer_draws_without_losing_a_line()
+    {
+        var text = string.Join("\n\n", Enumerable.Range(0, 200).Select(i => $"## Part {i}\n\nSome **bold** and `code` {i}.\n\n- one\n- two\n\n```\nraw {i}\n```"));
+
+        var cut = Draw(text);
+
+        Assert.Equal(200, cut.FindAll("h4").Count);
+        Assert.Equal(200, cut.FindAll("pre").Count);
+        Assert.Equal(400, cut.FindAll("li").Count);
+        Assert.Contains("raw 199", cut.Find("div.markdown").TextContent);
+    }
+
+    [Fact]
+    public void The_scan_for_markup_covers_the_markdown_files_and_finds_neither_marker_in_them()
+    {
+        var files = Source.Files(".cs", ".razor").Select(f => f.Replace('\\', '/')).ToList();
+
+        Assert.Contains(files, f => f.EndsWith("/Components/MarkdownText.cs", StringComparison.Ordinal));
+        foreach (var file in files.Where(f => f.Contains("Markdown", StringComparison.Ordinal)))
         {
-            Assert.Equal(["href", "target", "rel"], a.Attributes.Select(x => x.Name));
+            var text = File.ReadAllText(file);
+            Assert.DoesNotContain("MarkupString", text);
+            Assert.DoesNotContain("AddMarkupContent", text);
+            Assert.DoesNotContain("RenderFragment", text);
         }
     }
 
@@ -973,5 +1010,85 @@ public class MarkdownTests : BunitContext
         Assert.Single(root.Children[8].QuerySelectorAll("br"));
         Assert.DoesNotContain("|", root.TextContent);
         Assert.DoesNotContain("##", root.TextContent);
+    }
+}
+
+public class MarkdownInConversationTests : PlaneContext
+{
+    private static readonly DateTimeOffset Stamp = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
+
+    private const string Body = "Found:\n\n- one **bold**\n- two `code`\n\n```\nraw <b>x</b>\n```\n\n## Next";
+
+    private IRenderedComponent<ConversationView> View(Conversation conversation, ITaskCommands? commands = null, WorldNode? node = null)
+    {
+        Services.AddSingleton<IWorldFeed>(new OneConversationFeed(conversation));
+        node ??= new WorldNode { Id = "r/@desk", Kind = NodeKind.Desk, Label = "Desk", Repository = "r", MayBeTalkedTo = true };
+        return Render<ConversationView>(p =>
+        {
+            p.Add(x => x.Id, node.Id).Add(x => x.Node, node);
+            if (commands is not null)
+            {
+                p.Add(x => x.Commands, commands);
+            }
+        });
+    }
+
+    [Fact]
+    public void An_agents_message_with_a_list_and_code_is_drawn_as_elements()
+    {
+        var cut = View(new Conversation([new ConversationItem("m1", new WorldMessage("Desk", Body, Stamp, false))]));
+
+        var li = cut.Find("ol.said > li");
+        Assert.Equal(["one bold", "two code"], li.QuerySelectorAll("ul > li").Select(l => l.TextContent));
+        Assert.Equal("bold", li.QuerySelector("ul strong")!.TextContent);
+        Assert.Equal("raw <b>x</b>", li.QuerySelector("pre > code")!.TextContent);
+        Assert.Equal("Next", li.QuerySelector("h4")!.TextContent);
+        Assert.Empty(li.QuerySelectorAll("b"));
+        Assert.NotNull(li.QuerySelector("div.markdown"));
+    }
+
+    [Fact]
+    public void Messages_from_salon_and_agents_are_drawn_and_the_persons_are_the_literal_text()
+    {
+        var cut = View(new Conversation([
+            new ConversationItem("m1", new WorldMessage("you", Body, Stamp, true)),
+            new ConversationItem("m2", new WorldMessage("Desk", "- theirs", Stamp, false)),
+            new ConversationItem("m3", new WorldMessage("salon", "- note", Stamp, false)),
+        ]));
+
+        var items = cut.FindAll("ol.said > li");
+        Assert.Empty(items[2].QuerySelectorAll("ul, ol, pre, strong, code, h4, div.markdown"));
+        Assert.Equal(Body, items[2].QuerySelector("p")!.TextContent);
+        Assert.Equal("theirs", items[1].QuerySelector("ul > li")!.TextContent);
+        Assert.Equal("note", items[0].QuerySelector("ul > li")!.TextContent);
+    }
+
+    [Fact]
+    public void Markup_in_either_kind_of_message_is_text()
+    {
+        var cut = View(new Conversation([
+            new ConversationItem("m1", new WorldMessage("you", Samples.Markup, Stamp, true)),
+            new ConversationItem("m2", new WorldMessage("Desk", Samples.Markup, Stamp, false)),
+            new ConversationItem("m3", new WorldMessage("Desk", "# " + Samples.Markup + "\n- " + Samples.Markup + "\n[" + Samples.Markup + "](https://ok.test)", Stamp, false)),
+        ]));
+
+        Assert.Empty(cut.FindAll("script, b"));
+        Assert.Equal(Samples.Markup, cut.FindAll("ol.said > li")[2].QuerySelector("p")!.TextContent);
+        Assert.Equal(Samples.Markup, cut.FindAll("ol.said > li")[1].QuerySelector("pre > code")!.TextContent);
+    }
+
+    [Fact]
+    public void A_proposals_location_justification_is_drawn_as_markdown_once_opened()
+    {
+        var widget = new ProposalWidget("Desk", Stamp, "n", "d", "direct", 0, "main", "- near **x**\n- `y.cs`\n<script>alert(1)</script>", ProposalState.Open, null, "");
+        var cut = View(new Conversation([new ConversationItem("P1", Widget: widget)]));
+
+        cut.Find(".why .long-open").Click();
+
+        var dialog = cut.Find("[role=dialog]");
+        Assert.NotEmpty(dialog.QuerySelector("h2")!.TextContent);
+        Assert.Equal(["near x", "y.cs"], dialog.QuerySelectorAll("ul > li").Select(l => l.TextContent));
+        Assert.Equal("<script>alert(1)</script>", dialog.QuerySelector("pre > code")!.TextContent);
+        Assert.Empty(cut.FindAll("script"));
     }
 }

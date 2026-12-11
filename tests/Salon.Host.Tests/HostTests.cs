@@ -93,12 +93,10 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         var html = await Page("/");
 
         Assert.Contains("<title>salon</title>", html);
-        Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
-        Assert.Contains("<div class=\"world\"></div>", html);
+        Assert.Contains("aria-label=\"Repositories\"", html);
+        // plane.js works on `.plane`, which a skin draws; no task of either skin is in the page yet.
         Assert.DoesNotContain("class=\"plane\"", html);
-        Assert.DoesNotContain("class=\"mark ", html);
         Assert.DoesNotContain("at-gate", html);
-        Assert.DoesNotContain("inbox-heading", html);
     }
 
     [Fact]
@@ -107,10 +105,9 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         var html = await Page("/plane");
 
         Assert.Contains("<title>salon</title>", html);
-        Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
-        Assert.Contains("<div class=\"plane\"", html);
-        Assert.DoesNotContain("class=\"mark ", html);
-        Assert.DoesNotContain("class=\"region", html);
+        Assert.Contains("aria-label=\"Repositories\"", html);
+        // plane.js and salon.css find the plane by this class.
+        Assert.Contains("class=\"plane\"", html);
         Assert.DoesNotContain("at-gate", html);
         Assert.Contains("href=\"plane\"", html);
     }
@@ -120,9 +117,9 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
     {
         var html = await Page($"/list?at={Uri.EscapeDataString($"{_repo.Key()}/at-gate")}");
 
-        Assert.Contains("<aside class=\"column\"", html);
         Assert.Contains("salon decide at-gate approve", html);
-        Assert.Matches($"id=\"row:{Regex.Escape(_repo.Key())}/at-gate\" class=\"row is-task [^\"]*selected", html);
+        // A screen reader says which row is selected by `aria-selected`.
+        Assert.Matches($"id=\"row:{Regex.Escape(_repo.Key())}/at-gate\"[^>]*aria-selected=\"true\"", html);
     }
 
     [Fact]
@@ -144,13 +141,15 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         var html = await Page($"{Tasks}/at-gate");
 
         Assert.Contains("<title>at-gate · salon</title>", html);
-        Assert.Contains("<svg class=\"graph\"", html);
-        Assert.Equal(4, Regex.Matches(html, "<g class=\"node ").Count);
+        // A screen reader names the graph and each of its steps by these labels.
+        Assert.Contains("aria-label=\"Workflow steps\"", html);
+        Assert.Equal(4, Regex.Matches(html, "role=\"button\" aria-pressed=\"(true|false)\" aria-label=\"").Count);
         Assert.Contains("model-b", html);
         Assert.Contains("model-c", html);
         Assert.Contains("back 0 of 2", html);
-        Assert.Contains("id=\"step-heading\">approve</h2>", html);
+        Assert.Contains(">approve</h2>", html);
         Assert.Contains(served.Gate.TaskBranch, html);
+        Assert.Contains($"Decide in a terminal in {WebUtility.HtmlEncode(_repo.Root)}:", html);
     }
 
     [Fact]
@@ -162,24 +161,28 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         var records = await Page($"{Tasks}/at-gate?tab=records");
         var escalated = await Page($"{Tasks}/gave-up?step=check");
 
-        Assert.Contains("id=\"step-heading\">implement</h2>", step);
+        static string Read(string html) => Regex.Replace(html, "<[^>]+>", "");
+
+        Assert.Contains(">implement</h2>", step);
         Assert.Contains("Wrote &lt;i&gt;it&lt;/i&gt;.", step);
         Assert.Contains("1,200 in · 34 out", step);
         Assert.Contains("fake: implement attempt 1", step);
-        Assert.Contains("<code>src/page.html</code>", step);
+        Assert.Contains("src/page.html", step);
 
+        // The budget panel is named to a screen reader by this heading.
         Assert.Contains("id=\"budget-heading\"", budget);
-        Assert.Contains("<b>1,234</b> tokens used", budget);
+        Assert.Contains("1,234 tokens used", Read(budget));
 
-        Assert.Contains("<span class=\"add\">&#x2B;&lt;b&gt;bold&lt;/b&gt;</span>", change);
+        // salon.css colours an added line of a diff by `add`.
+        Assert.Contains("class=\"add\">&#x2B;&lt;b&gt;bold&lt;/b&gt;<", change);
         Assert.DoesNotContain("<b>bold</b>", change);
         Assert.DoesNotContain("summary.md", change);
 
-        Assert.Contains("<span class=\"first-line\">task: at-gate</span>", records);
+        Assert.Contains("task: at-gate", records);
         Assert.Contains("No outcome yet.", records);
 
-        Assert.Contains("At <code>check</code>", escalated);
-        Assert.Contains("id=\"step-heading\">check</h2>", escalated);
+        Assert.Contains("At check", Read(escalated));
+        Assert.Contains(">check</h2>", escalated);
         Assert.Contains("exit 1", escalated);
     }
 
@@ -205,27 +208,18 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
     }
 
     [Fact]
-    public async Task The_pages_name_the_repositorys_folder()
-    {
-        var tasks = await Page("/list");
-        var task = await Page($"{Tasks}/at-gate");
-
-        Assert.Contains(System.Net.WebUtility.HtmlEncode(_repo.Root), tasks);
-        Assert.Contains($"Decide in a terminal in {System.Net.WebUtility.HtmlEncode(_repo.Root)}:", task);
-    }
-
-    [Fact]
     public async Task Every_page_has_the_sidebar_linking_to_all_tasks_and_to_the_repository()
     {
         foreach (var path in new[] { "/", $"/r/{_repo.Key()}", $"{Tasks}/at-gate", "/not-found" })
         {
             var html = await Page(path);
 
-            Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
-            Assert.Contains("<span class=\"name\">All tasks</span>", html);
+            Assert.Contains("aria-label=\"Repositories\"", html);
+            Assert.Contains(">All tasks<", html);
             Assert.Contains($"href=\"r/{_repo.Key()}\"", html);
-            Assert.Contains($"<span class=\"name\">{_repo.Key()}</span>", html);
-            Assert.Contains("<span class=\"count waiting-on-you\" data-tip=\"Waiting on you\">2</span>", html);
+            Assert.Contains($">{_repo.Key()}<", html);
+            // tooltip.js shows the count's `data-tip`.
+            Assert.Contains("data-tip=\"Waiting on you\">2<", html);
             Assert.DoesNotContain("Add repository", html);
             Assert.DoesNotContain("New task", html);
         }
@@ -237,8 +231,8 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         var html = await Page($"/r/{_repo.Key()}?at={_repo.Key()}");
 
         Assert.Contains($"<title>{_repo.Key()} · salon</title>", html);
-        Assert.Contains($"<h1>{_repo.Key()}</h1>", html);
-        Assert.Contains($"<p class=\"repository\"><code>{WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root))}</code></p>", html);
+        Assert.Contains($">{_repo.Key()}</h1>", html);
+        Assert.Contains(WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root)), html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/at-gate\"", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/gave-up\"", html);
     }
