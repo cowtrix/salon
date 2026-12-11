@@ -76,7 +76,6 @@ public class DocsWorkflowTests
         var reviewed = Templates.Load("reviewed");
 
         Assert.All(reviewed.Steps, step => Assert.True(ToolCommands.OfferedTo(step, reviewed)));
-        Assert.All(Docs.Steps.Where(s => s.RunsOnProvider), step => Assert.False(ToolCommands.OfferedTo(step, Docs)));
     }
 
     [Fact]

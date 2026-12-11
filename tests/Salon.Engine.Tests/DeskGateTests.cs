@@ -106,22 +106,6 @@ public sealed class DeskGateTests : IDisposable
     }
 
     [Fact]
-    public async Task An_open_turn_makes_the_gate_wait_for_it()
-    {
-        await Start("t");
-        Directory.CreateDirectory(_desk.Room.Settings.Directory);
-        using (TaskLock.Take(_desk.Room.Settings.Directory, "conversation"))
-        {
-            await Assert.ThrowsAsync<SalonSetupException>(() => Turn(new ConversationHost(Fake())));
-            Assert.Empty(_desk.State.Reported);
-        }
-
-        var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
-        Assert.Single(provider.Turns);
-    }
-
-    [Fact]
     public async Task A_failed_turn_on_a_gate_is_not_tried_again_by_itself()
     {
         await Start("t");

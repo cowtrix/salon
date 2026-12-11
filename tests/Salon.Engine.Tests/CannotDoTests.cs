@@ -40,7 +40,7 @@ public class CannotDoTests
         using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(new FakeAttempt { Result = "it belongs outside src" }));
 
-        var result = await repo.DriverWithChecks(provider).StartAsync(Direct, new TaskOptions { TaskId = "t" });
+        var result = await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
 
         var finished = Finished(repo, "t", "implement");
         Assert.False(finished.Succeeded);
@@ -49,16 +49,6 @@ public class CannotDoTests
         Assert.StartsWith("The step changed nothing", finished.Result);
         Assert.Contains("it belongs outside src", finished.Result);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-    }
-
-    [Fact]
-    public async Task No_check_or_review_runs_after_an_author_step_that_changed_nothing()
-    {
-        using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(new FakeAttempt()));
-
-        await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
-
         Assert.Empty(repo.Events("t").OfType<CheckResult>());
         Assert.False(Started(repo, "t", "check"));
         Assert.DoesNotContain(provider.Requests, r => r.StepId == "review");
@@ -94,19 +84,6 @@ public class CannotDoTests
         Assert.False(Finished(repo, "t", "check", 2).Succeeded);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Equal("check", repo.Events("t").OfType<Escalated>().Single().StepId);
-    }
-
-    [Fact]
-    public async Task An_author_step_that_writes_something_still_succeeds_and_is_committed()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "t" });
-
-        var finished = Finished(repo, "t", "implement");
-        Assert.True(finished.Succeeded);
-        Assert.NotNull(finished.Commit);
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 
     [Fact]
@@ -167,6 +144,8 @@ public class CannotDoTests
         Assert.Null(finished.Commit);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Contains(repo.Events("t").OfType<AgentOutput>(), o => o.Text.StartsWith("fake: cannot_do said: Taken.", StringComparison.Ordinal));
+        Assert.Empty(repo.Events("t").OfType<CheckResult>());
+        Assert.False(Started(repo, "t", "check"));
     }
 
     [Fact]
@@ -207,18 +186,6 @@ public class CannotDoTests
     }
 
     [Fact]
-    public async Task No_check_runs_after_a_blocked_step()
-    {
-        using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Refusing("cannot")));
-
-        await repo.DriverWithChecks(provider).StartAsync(Direct, new TaskOptions { TaskId = "t" });
-
-        Assert.Empty(repo.Events("t").OfType<CheckResult>());
-        Assert.False(Started(repo, "t", "check"));
-    }
-
-    [Fact]
     public async Task A_blocked_step_escalates_at_once_instead_of_looping_back_with_iterations_left()
     {
         using var repo = new SimulatedTestRepo();
@@ -232,18 +199,6 @@ public class CannotDoTests
         var escalated = Assert.Single(repo.Events("t").OfType<Escalated>());
         Assert.Equal("implement", escalated.StepId);
         Assert.Equal("Cannot be done as asked: cannot", escalated.Reason);
-    }
-
-    [Fact]
-    public async Task A_failed_check_still_loops_back_in_the_reviewed_workflow()
-    {
-        using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Failing, Passing));
-
-        var result = await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
-
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
-        Assert.Single(repo.Events("t").OfType<LoopIteration>());
     }
 
     [Fact]

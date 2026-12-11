@@ -34,18 +34,6 @@ public class AssembledStartTests
     }
 
     [Fact]
-    public async Task An_assembled_task_starts_when_nothing_changed()
-    {
-        using var repo = new SimulatedTestRepo(WithTerritory());
-        var workflow = Assemble(WithTerritory());
-
-        Assert.True(workflow.Assembled);
-        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = "t" });
-
-        Assert.Single(repo.Events("t").OfType<TaskStarted>());
-    }
-
-    [Fact]
     public async Task A_territory_removed_after_the_proposal_refuses_the_start_and_leaves_nothing()
     {
         using var repo = new SimulatedTestRepo(WithTerritory());
@@ -67,25 +55,18 @@ public class AssembledStartTests
         var built = Assemble(WithTerritory());
         var altered = built with { Steps = [built.Steps[0] with { WriteScope = ["**"] }, .. built.Steps.Skip(1)] };
 
-        var e = await Assert.ThrowsAsync<SalonSetupException>(() =>
-            repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(altered, new TaskOptions { TaskId = "t" }));
+        async Task Refused(Workflow workflow)
+        {
+            var e = await Assert.ThrowsAsync<SalonSetupException>(() =>
+                repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = "t" }));
+            Assert.Contains("write scope", e.Message);
+            NothingLeft(repo, "t");
+        }
 
-        Assert.Contains("write scope", e.Message);
-        NothingLeft(repo, "t");
-    }
-
-    [Fact]
-    public async Task A_territory_whose_paths_changed_refuses_the_start()
-    {
-        using var repo = new SimulatedTestRepo(WithTerritory());
-        var workflow = Assemble(WithTerritory());
+        await Refused(altered);
+        // The territory's paths have changed since the workflow was assembled.
         repo.WriteConfig(DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } });
-
-        var e = await Assert.ThrowsAsync<SalonSetupException>(() =>
-            repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = "t" }));
-
-        Assert.Contains("write scope", e.Message);
-        NothingLeft(repo, "t");
+        await Refused(built);
     }
 
     [Fact]
@@ -127,7 +108,9 @@ public class AssembledStartTests
     {
         using var repo = new SimulatedTestRepo(WithTerritory());
         var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        await driver.StartAsync(Assemble(WithTerritory()), new TaskOptions { TaskId = "t" });
+        var workflow = Assemble(WithTerritory());
+        Assert.True(workflow.Assembled);
+        await driver.StartAsync(workflow, new TaskOptions { TaskId = "t" });
         repo.WriteConfig(DefaultConfig);
 
         var result = await driver.DecideAsync("t", approve: false);

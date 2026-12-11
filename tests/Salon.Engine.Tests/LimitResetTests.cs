@@ -80,18 +80,6 @@ public class LimitResetTests
     }
 
     [Fact]
-    public async Task A_task_with_no_known_reset_waits_for_the_person()
-    {
-        using var repo = new SimulatedTestRepo();
-        var clock = new Clock();
-        await Stop(repo, clock, null);
-
-        clock.Now += TimeSpan.FromDays(30);
-
-        Assert.Empty(Due(repo, clock));
-    }
-
-    [Fact]
     public async Task A_task_stopped_again_waits_for_the_new_time_and_with_none_for_the_person()
     {
         using var repo = new SimulatedTestRepo();

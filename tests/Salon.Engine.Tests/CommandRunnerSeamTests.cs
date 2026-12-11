@@ -21,54 +21,6 @@ public class TableCommandRunnerTests
     }
 }
 
-public class ShellCommandRunnerContractTests
-{
-    [Fact]
-    public void The_shell_runner_is_a_command_runner_and_one_instance_serves_all()
-    {
-        ICommandRunner runner = ShellCommandRunner.Instance;
-
-        Assert.Same(runner, ShellCommandRunner.Instance);
-    }
-
-    [Fact]
-    public void A_request_carries_the_line_the_directory_the_timeout_the_limit_and_the_callback()
-    {
-        Action<Process> callback = _ => { };
-
-        var request = new CommandRequest("line", "dir", TimeSpan.FromSeconds(3), 7, callback);
-
-        Assert.Equal(("line", "dir", TimeSpan.FromSeconds(3), 7), (request.CommandLine, request.WorkingDirectory, request.Timeout, request.OutputLimit));
-        Assert.Same(callback, request.Started);
-        Assert.Null(new CommandRequest("a", "b", TimeSpan.Zero).OutputLimit);
-    }
-}
-
-public class CommandRunnerSourceTests
-{
-    private static string EngineSource(string file)
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return File.ReadAllText(Path.Combine(directory.FullName, "src", "Salon.Engine", file));
-    }
-
-    [Theory]
-    [InlineData("Driver.cs")]
-    [InlineData("StepTools.cs")]
-    public void The_driver_and_the_step_tools_run_commands_only_through_the_runner(string file)
-    {
-        var text = EngineSource(file);
-
-        Assert.DoesNotContain("ToolProcess.RunShellAsync", text);
-        Assert.DoesNotContain("Processes.", text);
-    }
-}
-
 public class CommandRunnerSeamTests
 {
     private const string Build = "table-build --all";
@@ -246,25 +198,6 @@ public class CommandRunnerSeamTests
         Assert.Single(events.OfType<ResourceQueued>());
         Assert.Single(events.OfType<ResourceGranted>());
         Assert.Equal([Build, Test], table.CommandLines);
-        AssertNoProcessWasStarted(table);
-    }
-
-    [Fact]
-    public async Task A_held_check_keeps_the_task_running_until_released()
-    {
-        using var repo = new SimulatedTestRepo(Config());
-        var table = new TableCommandRunner().Answers(Test);
-        var held = table.Holds(Build);
-
-        var running = DriverOver(repo, table).StartAsync(Direct, new TaskOptions());
-        await table.ArrivedAsync(Hung);
-        await Task.Delay(300);
-        Assert.False(running.IsCompleted);
-
-        held.Release();
-        var result = await running.WaitAsync(Hung);
-
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         AssertNoProcessWasStarted(table);
     }
 

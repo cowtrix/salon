@@ -27,15 +27,20 @@ public class CommandReportWordingTests
         repo.DriverWithChecks(provider, new SimulatedChecks(new TableCommandRunner().Answers(FailingTestRun, 1, FailedRun)));
 
     [Fact]
-    public async Task A_failed_check_with_a_report_gives_the_step_a_result_that_says_what_failed()
+    public async Task A_failed_check_with_a_report_says_what_failed_in_the_steps_result_and_to_the_retry()
     {
         using var repo = new SimulatedTestRepo(Reading);
+        var provider = new FakeProvider(Script(Passing));
 
-        var task = await DriverOver(repo, new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        var task = await DriverOver(repo, provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         var result = repo.Events(task.TaskId).OfType<StepFinished>().First(f => f.StepId == "check").Result;
         Assert.Equal("check failed: test: 1 test failed", result);
         Assert.DoesNotContain('\n', result);
+        var retry = provider.Requests.First(r => r.StepId == "implement" && r.Attempt == 2);
+        Assert.Contains("Check `test` exited with 1.", retry.Prompt);
+        Assert.Contains("1 failed", retry.Prompt);
+        Assert.Contains("What it printed:", retry.Prompt);
     }
 
     [Fact]
@@ -46,20 +51,6 @@ public class CommandReportWordingTests
         var task = await DriverOver(repo, new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         Assert.Equal("check failed: test", repo.Events(task.TaskId).OfType<StepFinished>().First(f => f.StepId == "check").Result);
-    }
-
-    [Fact]
-    public async Task The_retry_is_given_the_report_and_what_was_printed()
-    {
-        using var repo = new SimulatedTestRepo(Reading);
-        var provider = new FakeProvider(Script(Passing));
-
-        await DriverOver(repo, provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
-
-        var retry = provider.Requests.First(r => r.StepId == "implement" && r.Attempt == 2);
-        Assert.Contains("Check `test` exited with 1.", retry.Prompt);
-        Assert.Contains("1 failed", retry.Prompt);
-        Assert.Contains("What it printed:", retry.Prompt);
     }
 
     [Fact]

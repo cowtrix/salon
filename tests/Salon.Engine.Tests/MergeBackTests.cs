@@ -98,23 +98,6 @@ public class MergeBackTests
     }
 
     [Fact]
-    public async Task A_rejected_task_is_not_merged_and_records_no_merge()
-    {
-        using var repo = RepoWithIgnoreRules();
-        var (driver, task) = await AtGate(repo);
-        var head = Head(repo);
-
-        var result = await driver.DecideAsync(task.TaskId, approve: false);
-
-        Assert.Equal(TaskOutcome.Rejected, result.Outcome);
-        Assert.Null(result.Merge);
-        Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
-        Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
-        Assert.Equal(head, repo.Rev("main"));
-        Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
-    }
-
-    [Fact]
     public async Task A_branch_the_person_merged_by_hand_is_recorded_as_merged_without_a_commit()
     {
         using var repo = RepoWithIgnoreRules();
@@ -136,15 +119,20 @@ public class MergeBackTests
     }
 
     [Fact]
-    public async Task A_task_that_is_not_approved_cannot_be_merged()
+    public async Task A_task_that_is_not_approved_or_is_rejected_is_not_merged_and_cannot_be()
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
+        var head = Head(repo);
 
         var atGate = await Assert.ThrowsAsync<SalonSetupException>(() => driver.MergeAsync(task.TaskId));
-        await driver.DecideAsync(task.TaskId, approve: false);
+        var result = await driver.DecideAsync(task.TaskId, approve: false);
         var rejected = await Assert.ThrowsAsync<SalonSetupException>(() => driver.MergeAsync(task.TaskId));
 
+        Assert.Equal(TaskOutcome.Rejected, result.Outcome);
+        Assert.Null(result.Merge);
+        Assert.Equal(head, repo.Rev("main"));
+        Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
         Assert.Equal(SetupError.NothingToActOn, atGate.Error);
         Assert.Equal(SetupError.NothingToActOn, rejected.Error);
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
@@ -152,7 +140,7 @@ public class MergeBackTests
     }
 
     [Fact]
-    public async Task Merging_a_merged_task_again_changes_nothing_and_reports_it_merged()
+    public async Task Merging_or_resuming_a_merged_task_again_changes_nothing_and_it_is_reported_merged()
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
@@ -161,22 +149,9 @@ public class MergeBackTests
         var events = repo.Events(task.TaskId).Count;
 
         var result = await driver.MergeAsync(task.TaskId);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.True(result.Merge!.Done);
-        Assert.Equal(head, Head(repo));
-        Assert.Equal(events, repo.Events(task.TaskId).Count);
-    }
-
-    [Fact]
-    public async Task Resuming_an_approved_task_neither_merges_nor_records_again()
-    {
-        using var repo = RepoWithIgnoreRules();
-        var (driver, task) = await AtGate(repo);
-        await driver.DecideAsync(task.TaskId, approve: true);
-        var head = Head(repo);
-        var events = repo.Events(task.TaskId).Count;
-
-        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.Equal(head, Head(repo));
         Assert.Equal(events, repo.Events(task.TaskId).Count);
