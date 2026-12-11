@@ -427,16 +427,6 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
         Assert.True(outcome.Done, outcome.Message);
         Assert.Equal([new ArchivedTask(repo.Root, "a-run")], Archive.Read());
         Assert.Equal(before, Everything(repo.Root));
-    }
-
-    [Fact]
-    public async Task Only_the_data_folder_is_written()
-    {
-        var repo = Repo();
-        await Run(repo, "a-run");
-
-        await Commands().ArchiveAsync("one", "a-run", true);
-
         Assert.Equal(["archived.json", "archived.lock"], Directory.GetFiles(Home).Select(Path.GetFileName).Order());
     }
 

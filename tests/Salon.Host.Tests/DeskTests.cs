@@ -495,20 +495,6 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
-    public async Task Without_a_data_folder_both_are_refused()
-    {
-        using var world = new DeskWorld();
-        var commands = new MachineCommands(world.List, null, "dotnet", [HeldTask.Cli]);
-
-        var sent = await commands.SendAsync(world.NodeId, "hello");
-        var answered = await commands.AnswerAsync(world.NodeId, "P1", "approve", null);
-
-        Assert.Equal((false, "That cannot be talked to."), (sent.Done, sent.Message));
-        Assert.Equal((false, "That cannot be answered here."), (answered.Done, answered.Message));
-        Assert.Empty(world.Log);
-    }
-
-    [Fact]
     public async Task What_is_said_is_kept_when_a_turn_cannot_be_taken_and_the_page_is_told()
     {
         using var world = new DeskWorld();
@@ -1056,17 +1042,6 @@ public class DeskFeedTests : IDisposable
         Assert.Equal((true, null), (open.Answering, open.Problem));
         Assert.Null(DeskNode(desks, key).Problem);
         Assert.Equal(NodeState.Running, DeskNode(desks, key).State);
-    }
-
-    [Fact]
-    public void A_conversation_with_no_failed_turn_carries_no_problem()
-    {
-        var (_, desks, key) = Feed();
-        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
-        desks.Refresh();
-
-        Assert.Null(DeskNode(desks, key).Problem);
-        Assert.Null(desks.Conversation(WorldView.DeskNodeId(key))!.Problem);
     }
 
     private sealed class Ago(TimeSpan by) : TimeProvider

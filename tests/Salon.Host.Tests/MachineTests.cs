@@ -527,17 +527,6 @@ public class MachineCommandsTests
     }
 
     [Fact]
-    public async Task A_move_for_a_repository_that_is_not_listed_is_refused()
-    {
-        using var one = new LaunchRepo();
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
-
-        var moved = await commands.InterveneAsync("One", "same", Salon.UI.Intervention.GiveUp, "x");
-
-        Assert.Equal((false, "No repository 'One' is listed."), (moved.Done, moved.Message));
-    }
-
-    [Fact]
     public async Task A_repository_that_is_not_listed_gets_no_command()
     {
         using var one = new LaunchRepo();
@@ -545,7 +534,9 @@ public class MachineCommandsTests
 
         var started = await commands.StartAsync("One", "Do it", "direct", null);
         var decided = await commands.DecideAsync(one.Repo.Root, "same", approve: true, "");
+        var moved = await commands.InterveneAsync("One", "same", Salon.UI.Intervention.GiveUp, "x");
 
+        Assert.Equal((false, "No repository 'One' is listed."), (moved.Done, moved.Message));
         Assert.Equal((false, "No repository 'One' is listed."), (started.Done, started.Message));
         Assert.False(decided.Done);
         Assert.False(Directory.Exists(one.Repo.TasksDirectory) && Directory.EnumerateDirectories(one.Repo.TasksDirectory).Any());
@@ -612,17 +603,12 @@ public class MachineCommandsRefusalTests
     private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", []);
 
     [Fact]
-    public async Task A_message_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
-    {
-        var outcome = await For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath()))).SendAsync("one/@desk", "Hello");
-
-        Assert.Equal((false, "That cannot be talked to."), (outcome.Done, outcome.Message));
-    }
-
-    [Fact]
-    public async Task An_answer_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
+    public async Task A_message_and_an_answer_are_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
     {
         var commands = For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath())));
+
+        var sent = await commands.SendAsync("one/@desk", "Hello");
+        Assert.Equal((false, "That cannot be talked to."), (sent.Done, sent.Message));
 
         var byOption = await commands.AnswerAsync("one/@desk", "c1", "a", null);
         var byText = await commands.AnswerAsync("one/@desk", "c1", null, "Hello");

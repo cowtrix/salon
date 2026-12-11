@@ -10,6 +10,15 @@ namespace Salon.Host.Tests;
 // What the host's first-tier tests over simulated repositories share. These types start no process, and must not name a
 // type that does: TestTierTests would then count every test that uses them as starting one.
 
+/// <summary>
+/// A task archive over a given source control, in a type of its own and first in this file: TestTierTests treats a
+/// whole type that holds <c>new TaskArchive(</c> as a process starter, and this one starts none.
+/// </summary>
+internal static class SimulatedArchives
+{
+    public static TaskArchive ArchiveAt(this ISourceControl source, string path) => new TaskArchive(path, source);
+}
+
 internal static class Until
 {
     public static void True(Func<bool> condition, string what)

@@ -197,28 +197,19 @@ public class ServeCommandTests
     }
 
     [Fact]
-    public void A_made_up_world_is_not_served_from_the_machines_own_data_folder()
+    public void A_build_of_the_source_tree_does_not_serve_the_machines_own_data_folder_with_a_made_up_world_or_without()
     {
         using var home = new TestHome();
         Directory.CreateDirectory(home.Path);
 
-        var (exitCode, output) = Commands.Run("dotnet", home.Path, [(TestHome.Variable, "")], HeldTask.Cli, "serve", "--mock", "quiet-task", "--port", "0");
+        foreach (var made in new string[][] { [], ["--mock", "quiet-task"] })
+        {
+            var (exitCode, output) = Commands.Run("dotnet", home.Path, [(TestHome.Variable, "")], [HeldTask.Cli, "serve", .. made, "--port", "0"]);
 
-        Assert.Equal(Program.SetupFailed, exitCode);
-        Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
-    }
-
-    [Fact]
-    public void A_build_of_the_source_tree_does_not_serve_the_machines_own_data_folder()
-    {
-        using var home = new TestHome();
-        Directory.CreateDirectory(home.Path);
-
-        var (exitCode, output) = Commands.Run("dotnet", home.Path, [(TestHome.Variable, "")], HeldTask.Cli, "serve", "--port", "0");
-
-        Assert.Equal(Program.SetupFailed, exitCode);
-        Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
-        Assert.Contains("SALON_HOME", output);
+            Assert.Equal(Program.SetupFailed, exitCode);
+            Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
+            Assert.Contains("SALON_HOME", output);
+        }
     }
 
     [Fact]

@@ -164,6 +164,8 @@ public class TaskLauncherTests
     [InlineData("../../../elsewhere.json")]
     [InlineData("docs/salon/workflows/mine.json")]
     [InlineData("--detached")]
+    // The name of an assembled workflow, with no workflow given.
+    [InlineData("assembled")]
     public async Task A_workflow_that_is_not_on_the_list_is_refused_and_starts_nothing(string workflow)
     {
         using var launch = new LaunchRepo();
@@ -202,17 +204,6 @@ public class TaskLauncherTests
         var given = System.Text.RegularExpressions.Regex.Match(launch.DriverOutput(outcome.TaskId!), @": task (?<path>.+?workflow.json) --provider").Groups["path"].Value.Trim();
         Assert.StartsWith("salon-start-", Path.GetFileName(Path.GetDirectoryName(given)!));
         Assert.False(Directory.Exists(Path.GetDirectoryName(given)!));
-    }
-
-    [Fact]
-    public async Task The_name_assembled_alone_starts_nothing()
-    {
-        using var launch = new LaunchRepo();
-
-        var outcome = await launch.Launcher.StartAsync("Do it", Assembly.Id, null);
-
-        Assert.False(outcome.Done);
-        Assert.Equal("'assembled' is not a workflow of this repository.", outcome.Message);
     }
 
     [Fact]
