@@ -274,13 +274,8 @@ Nothing.
   - [x] [[r.2]] {by SAL-TK-318} `PlaneSecondPassTests`, `PlaneThirdPassTests`, `BarAndArchiveFixTests` and `NamedTaskAndDeskFixTests` give what is new in them to the file of the thing tested.
   - [ ] [[r.3]] The contract suite is merged by member with every promise still asserted.
   - [x] [[r.4]] {by SAL-TK-317} `Desk.StandingOf`'s strings are asserted once.
-<<<<<<< 3878b554cfba5b575cc56ea8a2851a335c467d0a
-  - [ ] [[r.6]] Every other fact asserted in several files is asserted once.
+  - [x] [[r.6]] {by SAL-TK-320} Every other fact asserted in several files is asserted once.
   - [x] [[r.5]] {by SAL-TK-321} In `Salon.Providers.ClaudeCode.Tests` and `Salon.Tools.Mcp.Tests`, a test whose fault a broader test would catch is removed and tests of one behaviour over one setup are merged; the step reports as "How a deletion is checked" says.
   - [ ] [[r.7]] In `Salon.Core.Tests`, `Salon.Engine.Tests` (`Scripts` included), `Salon.Host.Tests` and `Salon.UI.Tests`, not yet swept, a test whose fault a broader test would catch is removed and tests of one behaviour over one setup are merged; the step reports as "How a deletion is checked" says.
-=======
-  - [x] [[r.6]] {by SAL-TK-320} Every other fact asserted in several files is asserted once.
-  - [ ] [[r.5]] Across `tests/` but `Salon.Eval.Tests`, a test whose fault a broader test would catch is removed and tests of one behaviour over one setup are merged; the step reports as "How a deletion is checked" says.
->>>>>>> 276bc9fab8a0085549e4104a0fcff72ec1f5ecd6
 - [ ] [[s]] {after r} **Thin theory rows.** In every theory under `tests/` but `Salon.Eval.Tests`, rows are kept that reach a branch or boundary of their own or are a different way in, and the rest go; generated rows are cut to the distinct cases. The tables that "What stays, though it looks like a pin" names are kept whole. The step's last message names each theory thinned, the rows before and after and the branch each kept row reaches, and reports counts as "How a deletion is checked" says.
 - [ ] [[t]] {after s, w; gate} **The cut lands.** The person runs all of `dotnet test` on the plan's branch, and sets the counts by tier, the times and the builds the `slow` tier makes against those before SAL-PL-21a, which the earlier steps' last messages give, and reads the rule in `AGENTS.md`.
