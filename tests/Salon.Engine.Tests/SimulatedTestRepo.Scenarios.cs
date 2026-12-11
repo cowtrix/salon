@@ -28,6 +28,9 @@ internal sealed partial class SimulatedTestRepo
     /// <summary>Moves a branch to a commit with no check of where it was.</summary>
     public void MoveBranch(string branch, string commit) => _source.MoveBranch(Root, branch, commit);
 
+    /// <summary>Deletes a branch, wherever it is at.</summary>
+    public void DeleteBranch(string branch) => _repository.DeleteBranch(branch, _repository.ResolveBranch(branch));
+
     /// <summary>Tags a commit as a person does, and returns the name used (see the contract: a name already taken gets a number).</summary>
     public string TagAt(string name, string commit) => _repository.Tag(name, commit);
 
