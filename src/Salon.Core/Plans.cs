@@ -103,6 +103,9 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// </summary>
     public bool Approved { get; init; }
 
+    /// <summary>Whether its document is in <c>done/</c>, where <see cref="Plans.Binding"/> holds nothing against it either.</summary>
+    public bool Finished { get; init; }
+
     public PlanStep? Find(string letter) => Steps.FirstOrDefault(s => s.Letter == letter);
 
     public IReadOnlyList<PlanStep> PartsOf(string letter) => [.. Steps.Where(s => s.Of == letter)];
@@ -648,10 +651,10 @@ public static partial class Plans
     }
 
     /// <summary>
-    /// What <see cref="Check"/> holds against a plan as it stands: nothing once it is approved, so that a rule added
-    /// since binds only new approvals and changes.
+    /// What <see cref="Check"/> holds against a plan as it stands: nothing once it is approved or finished, so that a
+    /// rule added since binds only new approvals and changes.
     /// </summary>
-    public static IReadOnlyList<PlanProblem> Binding(PlanDocument plan) => plan.Approved ? [] : Check(plan);
+    public static IReadOnlyList<PlanProblem> Binding(PlanDocument plan) => plan.Approved || plan.Finished ? [] : Check(plan);
 
     /// <summary>What <see cref="Check"/> says of a plan as changed that it did not say before, told apart by code and letter.</summary>
     public static IReadOnlyList<PlanProblem> Brought(PlanDocument was, PlanDocument now)

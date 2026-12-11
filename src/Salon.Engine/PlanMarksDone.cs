@@ -22,9 +22,7 @@ public static class PlanMarksDone
 
         try
         {
-            var tip = repository.ResolveBranch(into);
-            var moved = $"{Plans.Folder}/done/{path[(path.LastIndexOf('/') + 1)..]}";
-            return (repository.ReadFileAt(tip, path) ?? repository.ReadFileAt(tip, moved)) is { } text ? Plans.Read(plan, text) : null;
+            return PlanFiles.ReadAt(repository, repository.ResolveBranch(into), path) is { } text ? Plans.Read(plan, text) : null;
         }
         catch (SourceControlException)
         {

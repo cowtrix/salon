@@ -26,6 +26,15 @@ Approving the plan as committed is the grant, and the approval prints the territ
 approved change of territory is written into that line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
+## Finished
+
+A plan whose every step and part is ticked or `dropped` is finished. `salon plan finish
+<address>...` moves its document to `docs/salon/plans/done/`, with its name kept, in one
+commit on the repository's branch, and salon still reads it there. The command moves none
+of the plans named where one has no document in `docs/salon/plans/`, has a step left or
+changes not committed, or is approved and has a task under way, a change or a landing
+waiting, or work on its branch not yet landed.
+
 ## Declined and ended
 
 `salon plan decline SAL-PL-1` ends an approved plan. Its branch is kept and tagged where it
