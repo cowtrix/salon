@@ -391,7 +391,8 @@ merge is the Desk's. See `done/desk_notes_plan.md`.)
 
 D1, D2, D3 and D5 are built, by `SAL-PL-21-tests-that-earn-their-place.md`, and D4 is not begun.
 Engine and host tests that needed git only as a fixture run on `SimulatedTestRepo` in the first
-tier. A `process` test still on real git uses `TestRepo`, with its reason in a comment beside it.
+tier. A `process` class or test that still uses `TestRepo` says why in a comment above its mark
+(see "Tiers").
 No D step is ticked: no reader who did not build them has checked them.
 
 - [ ] D1. Engine tests that drive `Driver` move to the simulated `TestRepo` and lose their
@@ -410,7 +411,7 @@ No D step is ticked: no reader who did not build them has checked them.
   git stayed tests of the built server and of the machine commands, neither of which can be given
   another source control; tests that start `salon`; tests that ask what git itself does; and the
   page's timing test, whose times are read beside earlier ones taken on git.
-- [ ] D3. The reason a class or test stays on real git in `process` is not listed here: it is the
+- [ ] D3. The reason a class or test stays on `TestRepo` in `process` is not listed here: it is the
   comment above its `process` mark, which `TestTierTests` requires (see "Tiers").
 - [ ] D4. The process tier's ceiling of threads is set by measuring.
 - [ ] D5. The scanning test of A3 requires that comment of a `process` class or test that uses
