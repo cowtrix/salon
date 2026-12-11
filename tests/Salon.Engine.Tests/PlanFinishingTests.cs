@@ -59,6 +59,22 @@ public sealed class PlanFinishingTests : IDisposable
         Assert.Contains("TST-PL-7: no document in docs/salon/plans/ has this address.", said);
     }
 
+    [Theory]
+    [InlineData("it is finished already", Done + "TST-PL-1-first.md")]
+    [InlineData("both have its address", First, "docs/salon/plans/TST-PL-1-again.md")]
+    public void A_plan_without_just_one_document_to_move_is_refused(string says, params string[] documents)
+    {
+        foreach (var document in documents)
+        {
+            Committed(document, Finished);
+        }
+
+        var (code, said) = Finish("TST-PL-1");
+
+        Assert.Equal(Program.Invalid, code);
+        Assert.Contains(says, said);
+    }
+
     [Fact]
     public void A_step_left_open_refuses_every_plan_named()
     {
