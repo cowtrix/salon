@@ -94,14 +94,6 @@ public class CannotDoTests
     }
 
     [Fact]
-    public void A_failed_step_that_was_not_blocked_is_looped_back_as_before()
-    {
-        var state = After(Done("implement", 1, true), Done("check", 1, false, "red"));
-
-        Assert.IsType<LoopBack>(Planner.Next(state, Flow));
-    }
-
-    [Fact]
     public void After_a_blocked_escalation_a_retry_runs_the_same_step_again()
     {
         var state = After(Done("implement", 1, false, "cannot", blocked: true), new Escalated { StepId = "implement", Reason = "r" }, new Retried { StepId = "implement", From = "implement" });

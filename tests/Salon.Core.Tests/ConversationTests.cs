@@ -558,14 +558,6 @@ public class ConversationRetoldTests
     }
 
     [Fact]
-    public void A_failed_turn_is_the_same()
-    {
-        var state = Fold(Human("q"), Begin(1, 1, fresh: true), End(1, ok: false));
-
-        Assert.Equal(Warning + "[The user]\n  q\n", state.Message(first: false, Standing));
-    }
-
-    [Fact]
     public void Lines_said_after_the_cut_off_turn_began_are_marked_with_the_repeat_and_a_finished_turn_is_not_a_repeat()
     {
         var late = Fold(Human("q"), Begin(1, 1, fresh: true), End(1, ok: false), Human("later"));
@@ -573,15 +565,6 @@ public class ConversationRetoldTests
 
         var onlyNew = Fold(Human("q"), Begin(1, 1, fresh: true), Agent("a"), End(1), Human("later"));
         Assert.Equal("later\n", onlyNew.Message(false, Standing));
-    }
-
-    [Fact]
-    public void Lines_said_only_after_the_turn_began_are_not_a_repeat()
-    {
-        var state = Fold(Human("q"), Begin(1, 1, fresh: true), End(1), Human("after"));
-
-        Assert.DoesNotContain("did not finish", state.Message(false, Standing));
-        Assert.Equal("after\n", state.Message(false, Standing));
     }
 
     [Fact]
@@ -613,14 +596,7 @@ public class ConversationRetoldTests
 
         Assert.Equal(2, state.ToldUpTo);
         Assert.Equal(7, Fold(Human("a"), Begin(1, 1, fresh: true), End(1), Begin(2, 7)).ToldUpTo);
-    }
-
-    [Fact]
-    public void A_fresh_turn_replaces_what_was_told_even_when_it_is_less_than_before()
-    {
-        var state = Fold(Human("a"), Human("b"), Begin(1, 2, fresh: true), End(1, ok: false), Begin(2, 1, S2, fresh: true));
-
-        Assert.Equal(1, state.ToldUpTo);
+        Assert.Equal(1, Fold(Human("a"), Human("b"), Begin(1, 2, fresh: true), End(1, ok: false), Begin(2, 1, S2, fresh: true)).ToldUpTo);
     }
 
     [Fact]

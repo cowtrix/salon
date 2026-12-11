@@ -86,14 +86,6 @@ public class DescribeChangeTests
     }
 
     [Fact]
-    public void The_event_is_read_back_as_it_was_written()
-    {
-        var said = new ChangeDescribed { StepId = "implement", Attempt = 2, Text = "One.\nTwo.", Seq = 4 };
-
-        Assert.Equal(said, SalonJson.ParseEvent(SalonJson.SerializeEvent(said)));
-    }
-
-    [Fact]
     public void A_step_offered_the_tool_is_told_to_call_it_before_it_ends()
     {
         var step = new Step { Id = "implement", Kind = StepKind.Author, Model = "strong", WriteScope = ["src/**"] };

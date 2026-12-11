@@ -264,14 +264,9 @@ public class InterveningStateTests
 
         Assert.Equal(["review"], state.Notes.Keys);
         Assert.Equal("b", state.Notes["review"].Text);
-    }
 
-    [Fact]
-    public void A_step_that_fails_also_drops_its_note()
-    {
-        var state = After(new Retried { StepId = "implement", From = "check", Note = "a" }, Done("implement", 2, false));
-
-        Assert.Empty(state.Notes);
+        var failed = After(new Retried { StepId = "implement", From = "check", Note = "a" }, Done("implement", 2, false));
+        Assert.Empty(failed.Notes);
     }
 }
 
@@ -564,14 +559,9 @@ public class InterveningWorldTests
         var node = Node([.. AtGate[..12], new Escalated { StepId = "check", Reason = "r" }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.Escalated }]);
 
         Assert.Equal((NodeState.Failed, false, false), (node.State, node.Live, node.WaitsOnHuman));
-    }
 
-    [Fact]
-    public void A_task_that_was_given_up_after_a_budget_stop_does_not_wait_and_is_not_live()
-    {
-        var node = Node([.. AtGate[..13], new BudgetExceeded { Used = 120, Budget = 100 }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.BudgetExceeded }]);
-
-        Assert.Equal((false, false), (node.Live, node.WaitsOnHuman));
+        var overBudget = Node([.. AtGate[..13], new BudgetExceeded { Used = 120, Budget = 100 }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.BudgetExceeded }]);
+        Assert.Equal((false, false), (overBudget.Live, overBudget.WaitsOnHuman));
     }
 
     [Fact]

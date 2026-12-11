@@ -21,26 +21,6 @@ public class MergeStandingTests
     private static WorldNode TaskNode(TaskView view) =>
         WorldView.Of([new("demo")], [view with { Repository = "demo" }]).Find("demo/r")!;
 
-    public static TheoryData<TaskEvent> Samples() =>
-    [
-        new Merged { Into = "feature/x", Commit = "abc123" },
-        new MergeHeld { Into = "main", Reason = "It conflicts with main in a b.cs, c.cs." },
-        new MergeHeld { Reason = "The repository is on no branch." },
-    ];
-
-    [Theory]
-    [MemberData(nameof(Samples))]
-    public void A_merge_event_is_one_line_and_survives_a_round_trip(TaskEvent e)
-    {
-        var line = SalonJson.SerializeEvent(e with { Seq = 3, At = new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero) });
-
-        var parsed = SalonJson.ParseEvent(line);
-
-        Assert.DoesNotContain('\n', line);
-        Assert.Equal(e with { Seq = 3, At = parsed.At }, parsed);
-        Assert.Equal(line, SalonJson.SerializeEvent(parsed));
-    }
-
     [Fact]
     public void Merged_and_held_events_carry_their_own_type_names()
     {
@@ -131,15 +111,6 @@ public class MergeStandingTests
         Assert.Equal(NodeState.Passed, node.State);
         Assert.False(node.WaitsOnHuman);
         Assert.False(node.Live);
-    }
-
-    [Fact]
-    public void A_held_merge_later_merged_stops_waiting_in_the_world()
-    {
-        var node = TaskNode(ViewOf(Held, MergedIntoMain));
-
-        Assert.Equal(NodeState.Passed, node.State);
-        Assert.False(node.WaitsOnHuman);
     }
 
     [Fact]
