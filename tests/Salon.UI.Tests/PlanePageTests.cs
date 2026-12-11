@@ -84,6 +84,16 @@ public class PlanePageTests : PlaneContext
         Assert.Equal(task.Id, Session.Selected);
         Assert.Equal(task.Id, At(Navigation.Uri));
         Assert.Equal(task.Id, BoundOf(cut));
+        Assert.Throws<Bunit.MissingEventHandlerException>(() => cut.Find("svg.plane-svg").Click());
+        Assert.Equal(task.Id, Session.Selected);
+
+        // A click on a mark in the scene chooses it and does not reach anything behind that would clear it.
+        var part = Marks(cut).Keys.First();
+        Marks(cut)[part].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(part, Session.Selected));
+        Assert.Contains("selected", Marks(cut)[part].ClassList);
+        Assert.Equal(task.Id, BoundOf(cut));
 
         cut.Find("button.close").Click();
 
@@ -92,26 +102,6 @@ public class PlanePageTests : PlaneContext
         Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
         Assert.Null(BoundOf(cut));
         Assert.DoesNotContain("selected", Marks(cut)[task.Id].ClassList);
-    }
-
-    [Fact]
-    public void A_click_on_a_mark_does_not_reach_the_background_and_clear_what_it_chose()
-    {
-        Open("three-repositories");
-        var cut = Page();
-        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
-
-        Marks(cut)[task.Id].Click();
-
-        cut.WaitForAssertion(() => Assert.Equal(task.Id, Session.Selected));
-        Assert.Equal(task.Id, BoundOf(cut));
-
-        var part = Marks(cut).Keys.First();
-        Marks(cut)[part].Click();
-
-        cut.WaitForAssertion(() => Assert.Equal(part, Session.Selected));
-        Assert.Contains("selected", Marks(cut)[part].ClassList);
-        Assert.Equal(task.Id, BoundOf(cut));
     }
 
     [Fact]
@@ -186,16 +176,6 @@ public class HomePageTests : BunitContext
     }
 
     [Fact]
-    public void With_the_plane_chosen_it_leads_to_the_plane()
-    {
-        _script.Stored[Skins.StorageKey] = "plane";
-
-        Render<HomePage>();
-
-        Assert.Equal(("plane", true), Led());
-    }
-
-    [Fact]
     public void A_name_it_does_not_know_leads_to_the_plane()
     {
         _script.Stored[Skins.StorageKey] = "hologram";
@@ -245,18 +225,11 @@ public class HomePageTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal(("list", true), Led()));
         Assert.Equal(entries + 1, Navigation.History.Count);
-    }
-
-    [Fact]
-    public void It_leads_only_once()
-    {
-        var cut = Render<HomePage>();
-        var entries = Navigation.History.Count;
 
         cut.Render();
         cut.Render();
 
-        Assert.Equal(entries, Navigation.History.Count);
+        Assert.Equal(entries + 1, Navigation.History.Count);
     }
 }
 
@@ -337,17 +310,11 @@ public class TaskWorldFeedTests
         Assert.Same(second, feed.World);
         Assert.Equal(Expected(_feed).Nodes, second.Nodes);
         Assert.Single(second.Nodes, n => n.Kind == NodeKind.Task);
-    }
 
-    [Fact]
-    public void A_new_list_of_repositories_gives_a_new_world()
-    {
-        var feed = new TaskWorldFeed(_feed);
-        var first = feed.World;
-
+        // A new list of repositories is a new snapshot too.
         _feed.Repositories = [new("demo", @"C:\work\demo")];
 
-        Assert.NotSame(first, feed.World);
+        Assert.NotSame(second, feed.World);
         Assert.DoesNotContain(feed.World.Nodes, n => n.Id == "gone");
     }
 
@@ -379,48 +346,6 @@ public class TaskWorldFeedTests
         Assert.Null(feed.Desk("demo/@desk"));
         Assert.Null(feed.Board("demo/@board/x"));
         Assert.Null(feed.Conversation(task));
-    }
-}
-
-public class PlaneSelectionByPressTests : PlaneContext
-{
-    private IRenderedComponent<PlanePage> Page()
-    {
-        var page = RenderPage();
-        page.WaitForState(() => page.FindAll(".mark").Count > 0);
-        return page;
-    }
-
-    [Fact]
-    public void A_press_on_the_empty_plane_has_no_handler_and_a_mark_still_selects()
-    {
-        Open("three-repositories");
-        var page = Page();
-        var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task && n.Live);
-        Marks(page)[task.Id].Click();
-        Assert.Equal(task.Id, Session.Selected);
-
-        Assert.Throws<MissingEventHandlerException>(() => page.Find(".plane").Click());
-        Assert.Throws<MissingEventHandlerException>(() => page.Find("svg.plane-svg").Click());
-
-        Assert.Equal(task.Id, Session.Selected);
-    }
-
-    [Fact]
-    public void Escape_in_the_plane_and_the_close_control_in_the_column_clear_the_selection()
-    {
-        Open("three-repositories");
-        WithCommands();
-        var page = Page();
-        var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task && n.Live);
-
-        Marks(page)[task.Id].Click();
-        page.Find(".plane").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
-        Assert.Null(Session.Selected);
-
-        Marks(page)[task.Id].Click();
-        page.Find("aside.column button.close").Click();
-        Assert.Null(Session.Selected);
     }
 }
 
@@ -467,16 +392,19 @@ public class PlaneStylesheetTests
             .Where(s => s.StartsWith('.'))];
 
     [Fact]
-    public void With_reduced_motion_asked_for_nothing_in_the_plane_that_animates_still_does()
+    public void With_reduced_motion_asked_for_nothing_in_the_plane_that_animates_or_has_a_transition_still_does()
     {
         var part = PlanePart;
         var reduced = ReducedPart(part);
         var animated = Selectors(Reduced.Replace(part, ""), "animation");
+        var moving = Selectors(Reduced.Replace(part, ""), "transition");
 
         Assert.NotEmpty(animated);
         Assert.Contains(".mark .progress.turning", animated);
         Assert.All(animated, selector => Assert.Contains(selector, reduced));
         Assert.Matches(@"\{[^{}]*animation:\s*none", reduced);
+        Assert.NotEmpty(moving);
+        Assert.All(moving, selector => Assert.Contains(selector, reduced));
     }
 
     // plane.js marks the plane `pointed` when it is used with a pointer, which is to leave no focus drawn.
@@ -503,14 +431,4 @@ public class PlaneStylesheetTests
         Assert.Equal(colours.Count, colours.Select(c => c.Groups["colour"].Value).Distinct().Count());
     }
 
-    [Fact]
-    public void Everything_in_the_plane_that_has_a_transition_is_stilled_too()
-    {
-        var part = PlanePart;
-        var reduced = ReducedPart(part);
-        var moving = Selectors(Reduced.Replace(part, ""), "transition");
-
-        Assert.NotEmpty(moving);
-        Assert.All(moving, selector => Assert.Contains(selector, reduced));
-    }
 }

@@ -102,7 +102,7 @@ public class PlaneLaneTests : PlaneContext
     }
 
     [Fact]
-    public void The_steps_of_a_tasks_scene_are_its_flow_and_no_mark_at_the_top_is_one()
+    public void Only_a_tasks_scene_has_steps_and_lanes_and_only_its_send_backs_and_reviews_take_a_lane()
     {
         Open("loops");
         var world = World.World;
@@ -114,6 +114,8 @@ public class PlaneLaneTests : PlaneContext
         Assert.All(world.Children(task), n => Assert.Equal(PlaneLayout.IsFlow(n), layout.IsStep(n.Id)));
         Assert.All(layout.Proxies, p => Assert.False(layout.IsStep(p.Key)));
         Assert.All(world.Nodes, n => Assert.False(top.IsStep(n.Id)));
+        Assert.All(world.Links, l => Assert.Equal(PlaneLanes.InLanes(l.Kind), layout.RouteOf(l.Id) is not null));
+        Assert.All(world.Links, l => Assert.Null(top.RouteOf(l.Id)));
     }
 
     /// <summary>Tasks of other shapes: each part reviews the one some places back, and every few parts send work back.</summary>
@@ -144,17 +146,4 @@ public class PlaneLaneTests : PlaneContext
         AssertReadable(world, cut.Instance.Layout, drawn);
     }
 
-    [Fact]
-    public void A_link_that_is_not_a_send_back_or_a_review_and_a_scene_that_is_not_a_tasks_have_no_lane()
-    {
-        Open("loops");
-        var world = World.World;
-        var task = world.Nodes.Single(n => n.Kind == NodeKind.Task).Id;
-
-        var layout = PlaneLayout.Of(world, task);
-        var top = PlaneLayout.Of(world);
-
-        Assert.All(world.Links, l => Assert.Equal(PlaneLanes.InLanes(l.Kind), layout.RouteOf(l.Id) is not null));
-        Assert.All(world.Links, l => Assert.Null(top.RouteOf(l.Id)));
-    }
 }

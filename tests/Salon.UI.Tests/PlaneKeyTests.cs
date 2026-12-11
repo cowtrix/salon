@@ -10,7 +10,7 @@ public class PlaneKeyTests : PlaneContext
     private IRenderedComponent<PlaneKey> Key() => Render<PlaneKey>();
 
     [Fact]
-    public void The_key_names_every_state_with_its_own_sign_and_says_what_a_stalled_one_is()
+    public void The_key_is_closed_until_asked_for_and_names_every_state_by_its_sign_and_draws_the_glyph_of_every_kind_of_mark()
     {
         var cut = Key();
 
@@ -24,12 +24,9 @@ public class PlaneKeyTests : PlaneContext
 
         Assert.Equal(PlaneIcons.Stalled, cut.Find(".plane-key li.stalled path.sign-shape").GetAttribute("d"));
         Assert.Equal(Enum.GetValues<NodeState>().Length + 1, cut.FindAll(".plane-key h3 + ul")[1].QuerySelectorAll("li").Length);
-    }
+        Assert.False(cut.Find("details.plane-key").HasAttribute("open"));
 
-    [Fact]
-    public void The_key_draws_the_glyph_of_every_kind_of_mark_that_has_one_and_none_for_an_attempt_which_has_no_mark()
-    {
-        var cut = Key();
+        // It draws the glyph of every kind of mark that has one, and none for an attempt, which has no mark.
         var drawn = cut.FindAll(".plane-key path.glyph").Select(p => p.GetAttribute("d")!).ToList();
 
         foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Attempt)))
@@ -44,14 +41,6 @@ public class PlaneKeyTests : PlaneContext
         Assert.Equal(drawn.Distinct().Count(), drawn.Count);
         Assert.Contains("Task", cut.Find(".plane-key").TextContent);
         Assert.DoesNotContain(PlaneIcons.Kind(new WorldNode { Id = "", Kind = NodeKind.Repository }), drawn);
-    }
-
-    [Fact]
-    public void The_key_is_closed_until_asked_for()
-    {
-        var cut = Key();
-
-        Assert.False(cut.Find("details.plane-key").HasAttribute("open"));
     }
 
     [Fact]

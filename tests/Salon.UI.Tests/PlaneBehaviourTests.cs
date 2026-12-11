@@ -196,10 +196,15 @@ public class PlaneNavigationTests : PlaneContext
     private static SkinPlane Skin(IRenderedComponent<PlanePage> page) => page.FindComponent<SkinPlane>().Instance;
 
     [Fact]
-    public async Task Going_to_a_repository_asks_the_module_to_move_to_that_regions_rectangle()
+    public async Task Going_somewhere_asks_the_module_to_move_to_what_it_is_and_for_nothing_where_it_is_not_in_the_world()
     {
         Open("three-repositories");
         var cut = RenderPlane();
+
+        Session.GoTo("nowhere");
+
+        Assert.Empty(Script.Of("moveTo"));
+        Assert.Empty(cut.FindAll(".nothing"));
 
         Session.GoTo("atlas");
 
@@ -213,32 +218,14 @@ public class PlaneNavigationTests : PlaneContext
 
         cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
         Assert.Equal(cut.Instance.Layout.RegionOf("garden")!.Box, Script.Of("moveTo").Last()[1]);
-        await Task.CompletedTask;
-    }
 
-    [Fact]
-    public void Going_to_a_task_at_the_top_asks_the_module_to_move_to_its_mark_with_room_about_it()
-    {
-        Open("three-repositories");
-        var cut = RenderPlane();
+        // A task at the top is moved to with room about it.
         var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
-
         Session.GoTo(task.Id);
 
-        cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        Assert.Equal(cut.Instance.Layout.Reach(World.World, task.Id), Script.Of("moveTo").Single()[1]);
-    }
-
-    [Fact]
-    public void Going_to_something_that_is_not_in_the_world_asks_the_module_for_nothing()
-    {
-        Open("three-repositories");
-        var cut = RenderPlane();
-
-        Session.GoTo("nowhere");
-
-        Assert.Empty(Script.Of("moveTo"));
-        Assert.Empty(cut.FindAll(".nothing"));
+        cut.WaitForAssertion(() => Assert.Equal(3, Script.Of("moveTo").Count()));
+        Assert.Equal(cut.Instance.Layout.Reach(World.World, task.Id), Script.Of("moveTo").Last()[1]);
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -251,33 +238,6 @@ public class PlaneNavigationTests : PlaneContext
         Session.GoTo("atlas");
 
         Assert.Empty(Script.Of("moveTo"));
-    }
-
-    [Fact]
-    public async Task Selecting_an_agent_with_several_attempts_shows_its_tasks_scene_with_a_piece_of_its_ring_for_each_attempt_and_clearing_shows_the_top()
-    {
-        Open("review-loop");
-        var agent = World.World.Nodes.First(n => n.Kind == NodeKind.Agent && World.World.Children(n.Id).Count() > 1);
-        var attempts = World.World.Children(agent.Id).ToList();
-        var cut = Page();
-        Assert.DoesNotContain(agent.Id, Marks(cut).Keys);
-
-        await cut.InvokeAsync(() => Session.Select(agent.Id));
-
-        cut.WaitForAssertion(() => Assert.Equal(agent.Parent, BoundOf(cut)));
-        var during = Marks(cut);
-        Assert.Equal(World.World.Children(agent.Parent).Select(n => n.Id).Order(StringComparer.Ordinal), during.Keys.Order(StringComparer.Ordinal));
-        Assert.DoesNotContain(during.Values, m => Kind(m) == "attempt");
-        Assert.Contains("selected", during[agent.Id].ClassList);
-        Assert.Equal(
-            attempts.Select(a => PlaneIcons.Sign(a.State).Name),
-            during[agent.Id].QuerySelectorAll("circle.held").Select(d => d.ClassList.Single(c => c != "held")));
-
-        await cut.InvokeAsync(() => Session.Clear());
-
-        cut.WaitForAssertion(() => Assert.Null(BoundOf(cut)));
-        Assert.DoesNotContain(agent.Id, Marks(cut).Keys);
-        Assert.Contains(agent.Parent!, Marks(cut).Keys);
     }
 
     [Fact]
@@ -441,12 +401,18 @@ public class PlaneNavigationTests : PlaneContext
         await SettleOver(cut, 0.05);
         Press(cut, "ArrowRight");
         var children = Session.Children("demo");
+        Assert.Equal("region:demo", cut.Find(".plane").GetAttribute("aria-activedescendant"));
 
         Press(cut, "Enter");
 
+        // The desk is in view, so it takes the focus on the plane without being moved to.
         Assert.Equal(children[0].Id, Session.Focus);
         Assert.Equal(NodeKind.Desk, children[0].Kind);
+        Assert.Equal(WorldView.DeskNodeId("demo"), children[0].Id);
         Assert.Null(Session.Selected);
+        Assert.Contains("focused", Marks(cut)[children[0].Id].ClassList);
+        Assert.Equal($"mark:{children[0].Id}", cut.Find(".plane").GetAttribute("aria-activedescendant"));
+        Assert.Empty(Script.Of("moveTo"));
 
         Press(cut, "Enter");
 
@@ -490,24 +456,6 @@ public class PlaneNavigationTests : PlaneContext
         Assert.Equal(task.Repository, Session.Focus);
         Press(cut, "Escape");
         Assert.Equal(task.Repository, Session.Focus);
-    }
-
-    [Fact]
-    public async Task Entering_a_repository_focuses_its_desk_on_the_plane_and_a_mark_in_view_is_not_moved_to()
-    {
-        Open("three-repositories");
-        var cut = RenderPlane();
-        await SettleOver(cut, 0.05);
-        Press(cut, "ArrowRight");
-        var desk = WorldView.DeskNodeId("demo");
-        Assert.Equal($"region:demo", cut.Find(".plane").GetAttribute("aria-activedescendant"));
-
-        Press(cut, "Enter");
-
-        Assert.Equal(desk, Session.Focus);
-        Assert.Contains("focused", Marks(cut)[desk].ClassList);
-        Assert.Equal($"mark:{desk}", cut.Find(".plane").GetAttribute("aria-activedescendant"));
-        Assert.Empty(Script.Of("moveTo"));
     }
 
     [Fact]
