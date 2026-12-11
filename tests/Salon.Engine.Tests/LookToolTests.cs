@@ -185,28 +185,11 @@ public sealed class LookToolTests
         Assert.Equal(said, PageLooker.Said(2, new LookStep(action), refused));
     }
 
-    [Fact]
-    public async Task A_page_that_was_not_served_is_said_with_what_the_command_printed_and_the_call_has_failed()
-    {
-        using var repo = new SimulatedTestRepo();
-        var (tools, log, looker, _) = Make(repo, Config, Author);
-        await using var _ = tools;
-        looker.Gives = _ => new LookResult([], "The command that serves the page ended with code 1 before the page answered.", "no build output here", TimeSpan.FromSeconds(1), ToolProcessEnd.Completed);
-
-        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("No page was looked at: The command that serves the page ended with code 1", result.Text, StringComparison.Ordinal);
-        Assert.Contains("no build output here", result.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Read a picture's file", result.Text, StringComparison.Ordinal);
-        Assert.Equal(1, Assert.Single(log.OfType<ToolCallFinished>()).ExitCode);
-    }
-
     [Theory]
     [InlineData("serve --no-build {view} {port}", true, true)]
     [InlineData("serve --no-build {view} {port}", false, false)]
     [InlineData("serve {view} {port}", true, false)]
-    public async Task A_serving_command_that_ended_is_said_to_need_a_build_first_only_where_it_runs_without_one(string serve, bool ended, bool told)
+    public async Task A_page_not_served_fails_the_call_with_what_the_command_printed_and_a_build_is_asked_for_only_where_it_serves_without_one(string serve, bool ended, bool told)
     {
         using var repo = new SimulatedTestRepo();
         var config = Config with { Tools = new ToolsConfig { Look = new LookTool { Serve = serve } } };
@@ -216,8 +199,12 @@ public sealed class LookToolTests
 
         var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
 
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("No page was looked at: Not served.", result.Text, StringComparison.Ordinal);
         Assert.Contains("salon.exe was not found", result.Text, StringComparison.Ordinal);
-        Assert.Equal(told, result.Text.Contains("`build` must be called first in this worktree", StringComparison.Ordinal));
+        Assert.DoesNotContain("Read a picture's file", result.Text, StringComparison.Ordinal);
+        Assert.Equal(1, Assert.Single(log.OfType<ToolCallFinished>()).ExitCode);
+        Assert.Equal(told,result.Text.Contains("`build` must be called first in this worktree", StringComparison.Ordinal));
         Assert.Equal(told, Assert.Single(log.OfType<ToolCallFinished>()).Output.Contains("must be called first", StringComparison.Ordinal));
     }
 

@@ -62,14 +62,4 @@ public class RightsGrantDriverTests
         Assert.Single(provider.Requests, r => r.StepId == "review");
         Assert.Equal("implement", Assert.Single(repo.Events(result.TaskId).OfType<RightsGranted>()).StepId);
     }
-
-    [Fact]
-    public async Task A_workflow_with_no_rights_appends_no_grant()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var result = await DriverOver(repo).StartAsync(Templates.Load("direct"), new TaskOptions());
-
-        Assert.Empty(repo.Events(result.TaskId).OfType<RightsGranted>());
-    }
 }

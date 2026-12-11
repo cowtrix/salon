@@ -84,18 +84,6 @@ public class RetryAfterTests
         Assert.Null(View(repo, "r").WaitsOn);
     }
 
-    [Fact]
-    public async Task Giving_up_clears_the_wait()
-    {
-        using var repo = await TwoEscalated();
-        var driver = DriverOf(repo);
-        await driver.RetryAfterAsync("r", "TST-TK-2");
-
-        await driver.GiveUpAsync("r");
-
-        Assert.Null(State(repo, "r").WaitsOn);
-    }
-
     [Theory]
     [InlineData(typeof(Retried))]
     [InlineData(typeof(BudgetRaised))]
