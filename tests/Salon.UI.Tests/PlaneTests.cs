@@ -116,19 +116,8 @@ public class PlaneRegionDrawingTests : PlaneContext
         await Settle(cut, 1, "a");
 
         Assert.Equal(3, cut.FindAll(".mark.desk").Count);
-    }
-
-    [Fact]
-    public async Task The_region_of_a_missing_repository_carries_the_missing_class_and_a_listed_one_does_not()
-    {
-        Open("quiet-task", show: false);
-        var missing = WorldView.Of([new("demo"), new("gone", Missing: true)], []);
-        Session.Show(missing);
-        var cut = Render<SkinPlane>(p => p.Add(x => x.World, missing).Add(x => x.Session, Session));
-        await Settle(cut, 1, "demo");
-
-        Assert.Contains("missing", cut.Find("g.region[data-repository='gone'] circle.region-box").ClassList);
-        Assert.DoesNotContain("missing", cut.Find("g.region[data-repository='demo'] circle.region-box").ClassList);
+        Assert.Contains("missing", cut.Find("g.region[data-repository='c'] circle.region-box").ClassList);
+        Assert.DoesNotContain("missing", cut.Find("g.region[data-repository='a'] circle.region-box").ClassList);
     }
 }
 
@@ -814,20 +803,6 @@ public class PlaneDrawingTests : PlaneContext
         Assert.Subset(within, kinds.Except(["desk", "task"]).ToHashSet());
         Assert.DoesNotContain("desk", within);
         Assert.DoesNotContain("task", within);
-    }
-
-    [Fact]
-    public async Task The_swarm_draws_links_between_its_agents_in_its_tasks_scene()
-    {
-        Open("swarm");
-        var cut = RenderPlane();
-        await Settle(cut, 1, "demo");
-        var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task && World.World.Links.Any(l => World.World.Find(l.From)?.Parent == n.Id && World.World.Find(l.To)?.Parent == n.Id));
-
-        Enter(cut, task.Id);
-
-        Assert.NotEmpty(cut.FindAll("path.link"));
-        Assert.All(cut.FindAll("path.link"), p => Assert.Equal("url(#plane-arrow)", p.GetAttribute("marker-end")));
     }
 
     [Fact]

@@ -103,19 +103,6 @@ public class PlaneSpokeTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_line_to_the_earlier_mark_is_hidden_from_the_spoken_page_too()
-    {
-        var cut = await Drawn("sixty-finished");
-
-        var earlier = cut.FindAll("path.spoke").Where(x => x.GetAttribute("data-of") is null).ToList();
-
-        var line = Assert.Single(earlier);
-        Assert.Equal("true", line.GetAttribute("aria-hidden"));
-        Assert.All(new[] { "role", "aria-label", "tabindex", "title" }, a => Assert.False(line.HasAttribute(a)));
-        Assert.Equal($"d: path('{line.GetAttribute("d")}')", line.GetAttribute("style"));
-    }
-
-    [Fact]
     public async Task Pressing_on_a_line_changes_no_selection()
     {
         var cut = await Drawn("three-repositories");
@@ -129,15 +116,19 @@ public class PlaneSpokeTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_mark_for_the_tasks_behind_earlier_has_a_line_from_the_centre()
+    public async Task The_mark_for_the_tasks_behind_earlier_has_a_line_from_the_centre_that_is_hidden_from_the_spoken_page()
     {
         var cut = await Drawn("sixty-finished");
         var region = cut.Instance.Layout.Regions.Single();
         var centre = cut.Instance.Layout.Find("demo")!;
 
-        var small = cut.FindAll("path.spoke.small").Where(s => s.GetAttribute("data-of") is null).ToList();
+        var small = Assert.Single(cut.FindAll("path.spoke"), s => s.GetAttribute("data-of") is null);
 
-        var line = Spoke.Match(Assert.Single(small).GetAttribute("d")!);
+        Assert.Contains("small", small.ClassList);
+        Assert.Equal("true", small.GetAttribute("aria-hidden"));
+        Assert.All(new[] { "role", "aria-label", "tabindex", "title" }, a => Assert.False(small.HasAttribute(a)));
+        Assert.Equal($"d: path('{small.GetAttribute("d")}')", small.GetAttribute("style"));
+        var line = Spoke.Match(small.GetAttribute("d")!);
         Assert.Equal(centre.R, Math.Sqrt(Math.Pow(Number(line, "x1") - centre.X, 2) + Math.Pow(Number(line, "y1") - centre.Y, 2)), 0.1);
         Assert.Equal(region.Earlier!.R, Math.Sqrt(Math.Pow(Number(line, "x2") - region.Earlier.X, 2) + Math.Pow(Number(line, "y2") - region.Earlier.Y, 2)), 0.1);
     }

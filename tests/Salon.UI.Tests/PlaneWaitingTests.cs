@@ -36,13 +36,8 @@ public class PlaneWaitingTests : PlaneContext
         Assert.NotNull(Mark(cut, world, Stopped).QuerySelector(":scope > g.sign.waits"));
         Assert.Null(Mark(cut, world, Ended).QuerySelector(":scope > g.sign.waits"));
         Assert.Null(Mark(cut, world, StoppedAndEnded).QuerySelector(":scope > g.sign.waits"));
-    }
 
-    [Fact]
-    public async Task A_task_that_waits_is_drawn_as_a_live_task_and_one_that_was_given_up_as_a_finished_one_which_is_the_smaller()
-    {
-        var (cut, world) = await Drawn(Waiting, Ended, Stopped, StoppedAndEnded);
-
+        // One that waits is drawn as a live task, and one that was given up as a finished one, which is the smaller.
         double R(TaskView task) => double.Parse(Mark(cut, world, task).QuerySelector(":scope > circle.body")!.GetAttribute("r")!, System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.True(world.Find(WorldView.TaskNodeId(Waiting.Repository, Waiting.TaskId))!.Live);

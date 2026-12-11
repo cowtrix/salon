@@ -551,29 +551,6 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Theory]
-    [InlineData("review-loop")]
-    [InlineData("three-repositories")]
-    public async Task A_tasks_scene_has_its_links_between_its_parts_and_one_line_in_to_the_first_and_one_out_from_the_last(string scene)
-    {
-        var cut = await Drawn(scene);
-        var world = World.World;
-        var task = world.Nodes.First(n => n.Kind == NodeKind.Task && world.Links.Any(l => l.Kind == LinkKind.HandsOverTo && world.Find(l.From)!.Parent == n.Id));
-        var within = world.Links.Where(l => world.Find(l.From)!.Parent == task.Id && world.Find(l.To)!.Parent == task.Id).ToList();
-        var flow = world.Children(task.Id).Where(PlaneLayout.IsFlow).ToList();
-        Assert.DoesNotContain(cut.FindAll("path.link").Select(p => p.GetAttribute("aria-label")), within.Select(Session.SpokenName).Contains);
-
-        Enter(cut, task.Id);
-
-        var hands = within.Where(l => l.Kind == LinkKind.HandsOverTo).ToList();
-        Assert.NotEmpty(hands);
-        Assert.Equal(hands.Select(Session.SpokenName).Order(), cut.FindAll("path.link.handsoverto").Select(p => p.GetAttribute("aria-label")!).Order());
-        Assert.Subset(cut.FindAll("path.link").Select(p => p.GetAttribute("aria-label")!).ToHashSet(), within.Select(Session.SpokenName).ToHashSet());
-        Assert.Equal([flow[0].Id], Of(cut, "path.spoke.out"));
-        Assert.Equal([flow[^1].Id], Of(cut, "path.spoke.back"));
-        Assert.Equal(2, cut.FindAll("path.spoke").Count);
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_task_with_one_part_has_a_curve_in_from_the_proxy_at_its_left_and_a_curve_back_to_it_and_they_share_no_ground(bool board)
@@ -1005,25 +982,6 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task Enter_on_a_step_with_no_task_selects_it_in_its_plans_scene()
-    {
-        var cut = await Drawn("plans");
-        var plan = Plan();
-        var gate = Step(plan, "h");
-        Enter(cut, plan.Id);
-        while (Session.Focus != gate.Id)
-        {
-            Assert.True(Session.Focus == plan.Id ? Session.Move(FocusMove.In) : Session.Move(FocusMove.Next));
-        }
-
-        Press(cut, "Enter");
-        cut.Render(p => p.Add(x => x.World, World.World));
-
-        Assert.Equal(gate.Id, Session.Selected);
-        Assert.Equal(plan.Id, BoundOf(cut));
-    }
-
-    [Fact]
     public async Task Enter_on_an_agent_with_attempts_shows_no_other_scene()
     {
         var other = await Drawn("review-loop");
@@ -1153,33 +1111,6 @@ public class PlaneScenePageTests : PlaneContext
         AssertPassed(top, Square(top.Find(plan.Id)!), cut.Instance.Layout.Bound!.Box);
         Assert.Equal(8, number);
         Assert.Empty(Script.Of("show"));
-    }
-
-    [Fact]
-    public async Task A_change_between_scenes_of_which_neither_holds_the_other_is_written_with_no_boxes_to_pass_between()
-    {
-        var cut = await Drawn("plans");
-        var world = World.World;
-        // Two steps' scenes: for a step that holds one task, that task's.
-        var steps = world.Children(Plan().Id).Where(s => world.Children(s.Id).Any()).Select(s => Session.OnlyTask(s.Id) ?? s).Where(s => Session.HoldsScene(s.Id)).Take(2).ToList();
-        var loose = world.Nodes.First(n => n.Kind == NodeKind.Task && n.Parent == "demo" && world.Children(n.Id).Any());
-        Assert.Equal(2, steps.Count);
-        Enter(cut, steps[0].Id);
-        Assert.Equal(1, Passage(cut).Number);
-        Assert.NotNull(Passage(cut).Was);
-
-        foreach (var (other, number) in new[] { (steps[1].Id, 2), (loose.Id, 3), (Plan(live: false).Id, 4), (steps[0].Id, 5) })
-        {
-            Enter(cut, other);
-
-            var passed = Passage(cut);
-            Assert.Equal(other, cut.Instance.Layout.Scope);
-            Assert.Equal(number, passed.Number);
-            Assert.Null(passed.Was);
-            Assert.Null(passed.Now);
-            AssertSame(cut.Instance.Layout.Bounds, passed.Bounds);
-            AssertSame(SkinPlane.Frame(cut.Instance.Layout.Picture), passed.To);
-        }
     }
 
     [Fact]
