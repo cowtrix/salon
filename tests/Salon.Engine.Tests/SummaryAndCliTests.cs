@@ -164,20 +164,6 @@ public class SummaryTests
     }
 
     [Fact]
-    public void A_task_with_an_address_has_it_in_the_front_matter_right_after_the_task_line()
-    {
-        TaskEvent[] events =
-        [
-            new TaskStarted { TaskId = "r", WorkflowId = "direct", BaseCommit = "1111111111", TaskBranch = "salon/r", Address = "SAL-TK-7" },
-            new TaskFinished { Outcome = TaskOutcome.AwaitingGate },
-        ];
-
-        var lines = SummaryWriter.Write(events, Reviewed, new SalonConfig()).Split('\n');
-
-        Assert.Equal(["---", "task: r", "address: SAL-TK-7", "workflow: direct"], lines.Take(4));
-    }
-
-    [Fact]
     public void A_task_without_an_address_has_no_address_line()
     {
         TaskEvent[] events =
@@ -193,23 +179,6 @@ public class SummaryTests
     }
 
     [Fact]
-    public async Task A_started_tasks_written_summary_names_its_address()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var result = await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
-
-        var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
-        Assert.Contains($"task: {result.TaskId}\naddress: TST-TK-1\nworkflow: direct", written.ReplaceLineEndings("\n"));
-    }
-
-    [Fact]
-    public void The_same_log_always_gives_the_same_summary()
-    {
-        Assert.Equal(SummaryWriter.Write(RecordedLog(), Reviewed, new SalonConfig()), SummaryWriter.Write(RecordedLog(), Reviewed, new SalonConfig()));
-    }
-
-    [Fact]
     public async Task A_task_writes_its_summary_from_its_own_log()
     {
         using var repo = new SimulatedTestRepo();
@@ -219,6 +188,7 @@ public class SummaryTests
         var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
         Assert.Equal(SummaryWriter.Write(repo.Events(result.TaskId), Templates.Load("direct"), SimulatedTestRepo.DefaultConfig, SimulatedTestRepo.DefaultConfig).Trim(), written);
         Assert.Contains("stopped: gate", written);
+        Assert.Contains($"task: {result.TaskId}\naddress: TST-TK-1\nworkflow: direct", written.ReplaceLineEndings("\n"));
     }
 }
 

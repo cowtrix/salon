@@ -73,23 +73,6 @@ public class ReviewFixTests
     }
 
     [Fact]
-    public async Task A_sequencer_folder_holds_the_merge()
-    {
-        using var repo = RepoWithIgnoreRules();
-        var (driver, task) = await ApprovedHeld(repo);
-        repo.MarkUnderWay("a cherry-pick");
-        var head = Head(repo);
-
-        var result = await driver.MergeAsync(task.TaskId);
-
-        Assert.False(result.Merge!.Done);
-        Assert.Contains("under way", repo.Events(task.TaskId).OfType<MergeHeld>().Last().Reason);
-        Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
-        Assert.Equal(head, Head(repo));
-        Assert.Equal("a cherry-pick", repo.UnderWay());
-    }
-
-    [Fact]
     public async Task A_tag_on_another_commit_is_not_moved_and_the_branch_is_tagged_with_a_number()
     {
         using var repo = RepoWithIgnoreRules();

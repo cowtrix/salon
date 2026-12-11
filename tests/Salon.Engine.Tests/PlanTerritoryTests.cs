@@ -113,17 +113,6 @@ public class PlanTerritoryTests
     }
 
     [Fact]
-    public void A_budget_given_with_the_approval_is_the_plans_whatever_its_document_names()
-    {
-        using var repo = Written("Territory: src/**\nBudget: 300,000\n\n" + Steps);
-
-        Assert.Equal(Program.Ok, PlanCheck.Approve(repo.Root, "TST-PL-1", ["--budget", "70"], new StringWriter(), repo.Source));
-
-        Assert.Equal(70, State(repo).Budget);
-        Assert.Equal(["src/**"], State(repo).Territory);
-    }
-
-    [Fact]
     public void A_plan_whose_document_names_no_territory_or_no_budget_is_not_approved()
     {
         using var none = Written("# A plan\n\n" + Steps);

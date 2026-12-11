@@ -61,21 +61,10 @@ public sealed class LimitDrivingTests : IDisposable
         Assert.Equal((100L, 100L), (stop.Used, stop.Budget));
         Assert.Empty(events.OfType<TaskFinished>());
         Assert.Equal(["implement"], provider.Requests.Select(r => r.StepId));
-        Assert.DoesNotContain(events.OfType<StepStarted>(), s => s.StepId == "review");
+        // The check before the stopped step still runs.
+        Assert.Equal(["implement", "check"], events.OfType<StepStarted>().Select(s => s.StepId));
         Assert.Equal(TaskOutcome.BudgetExceeded, TaskState.Fold(events).Outcome);
         Assert.Equal(PeriodEnd, TaskState.Fold(events).LimitUntil);
-    }
-
-    [Fact]
-    public async Task The_check_before_the_stopped_step_still_runs()
-    {
-        using var repo = new SimulatedTestRepo(WithLimit(100));
-        var provider = new FakeProvider(Script(Spends(100)));
-
-        var result = await StoppedAtLimit(repo, DriverOn(repo, provider));
-
-        var started = repo.Events(result.TaskId).OfType<StepStarted>().Select(s => s.StepId);
-        Assert.Equal(["implement", "check"], started);
     }
 
     [Fact]
@@ -201,7 +190,7 @@ public sealed class LimitDrivingTests : IDisposable
     }
 
     [Fact]
-    public async Task A_task_stopped_for_its_own_budget_has_no_until_and_resume_does_not_raise_it()
+    public async Task A_task_stopped_for_its_own_budget_has_no_until_and_only_raising_it_goes_on_with_a_limit_set()
     {
         using var repo = new SimulatedTestRepo(WithLimit(1_000_000));
         var driver = DriverOn(repo, new FakeProvider(Script(Spends(100))));
@@ -212,15 +201,6 @@ public sealed class LimitDrivingTests : IDisposable
         Assert.Null(Assert.Single(repo.Events("r").OfType<BudgetExceeded>()).Until);
         Assert.Equal(TaskOutcome.BudgetExceeded, (await driver.ResumeAsync("r")).Outcome);
         Assert.Empty(repo.Events("r").OfType<BudgetRaised>());
-    }
-
-    [Fact]
-    public async Task A_task_stopped_for_its_own_budget_is_raised_as_before_with_a_limit_set()
-    {
-        using var repo = new SimulatedTestRepo(WithLimit(1_000_000));
-        var provider = new FakeProvider(Script(Spends(100)));
-        var driver = DriverOn(repo, provider);
-        await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 50 });
 
         var result = await driver.RaiseBudgetAsync("r", 51);
 

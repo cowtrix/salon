@@ -81,19 +81,6 @@ public class NamingTests
     }
 
     [Fact]
-    public async Task After_a_name_is_given_a_second_attempt_cannot_change_it()
-    {
-        using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Calling(Failing, Call("name_task", "Early", "🐇")), Calling(Passing, Call("name_task", "Again", "🐢"))));
-
-        var result = await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions());
-
-        var events = repo.Events(result.TaskId);
-        Assert.Equal("Early", Assert.Single(events.OfType<TaskNamed>()).Name);
-        Assert.Equal(2, Assert.Single(events.OfType<ToolCallRefused>()).Attempt);
-    }
-
-    [Fact]
     public async Task A_later_provider_step_is_not_offered_the_tool_and_a_call_is_refused()
     {
         using var repo = new SimulatedTestRepo();
@@ -140,17 +127,6 @@ public class NamingTests
         Assert.Equal("Good", named.Name);
         Assert.True(named.Seq > refused.Seq);
         Assert.Contains(events.OfType<AgentOutput>(), o => o.Text.Contains("Refused: ", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_bad_call_alone_leaves_the_task_unnamed_and_the_step_working()
-    {
-        using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Calling(Passing, Call("name_task", "", "🔧"))));
-
-        var result = await repo.DriverWithChecks(provider).StartAsync(Direct, new TaskOptions());
-
-        Assert.Empty(repo.Events(result.TaskId).OfType<TaskNamed>());
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 

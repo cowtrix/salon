@@ -99,25 +99,13 @@ public class TaskAddressStartTests
     }
 
     [Fact]
-    public async Task Two_tasks_started_at_the_same_moment_get_different_addresses()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var results = await Task.WhenAll(
-            Task.Run(() => Start(repo, "left")),
-            Task.Run(() => Start(repo, "right")));
-
-        var addresses = new[] { StartedAddress(repo, "left"), StartedAddress(repo, "right") };
-        Assert.Equal(["TST-TK-1", "TST-TK-2"], addresses.Order());
-        Assert.All(results, r => Assert.Equal(TaskOutcome.AwaitingGate, r.Outcome));
-    }
-
-    [Fact]
     public async Task Starts_from_separate_drivers_at_once_never_share_an_address()
     {
         using var repo = new SimulatedTestRepo();
 
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => Start(repo, $"t{i}"))));
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => Start(repo, $"t{i}"))));
+
+        Assert.All(results, r => Assert.Equal(TaskOutcome.AwaitingGate, r.Outcome));
 
         var addresses = Enumerable.Range(0, 4).Select(i => StartedAddress(repo, $"t{i}")).ToList();
         Assert.Equal(4, addresses.Distinct().Count());
@@ -196,8 +184,12 @@ public class TaskAddressStartTests
     {
         using var repo = new SimulatedTestRepo();
         await Start(repo, "t");
+        var events = repo.Events("t").Count;
+        var branch = repo.Rev(repo.Branch("t"));
 
         var e = await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "t"));
+        Assert.Equal(events, repo.Events("t").Count);
+        Assert.Equal(branch, repo.Rev(repo.Branch("t")));
         await Start(repo, "u");
 
         Assert.Equal(SetupError.TaskExists, e.Error);

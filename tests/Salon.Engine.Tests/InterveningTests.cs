@@ -303,32 +303,22 @@ public class InterveningTests
     }
 
     [Fact]
-    public async Task At_the_final_gate_a_send_back_has_the_summary_written_again_when_the_gate_opens_again()
+    public async Task A_task_sent_back_twice_and_then_approved_ends_with_its_outcome_and_one_summary_per_gate_opening()
     {
         using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass again")));
-        var driver = repo.DriverWithChecks(provider);
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass again"))));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var firstSummary = Assert.Single(repo.Events("r").OfType<SummaryRecorded>()).Commit;
         Assert.NotNull(firstSummary);
 
-        var result = await driver.SendBackAsync("r", "make it shorter");
+        Assert.Equal(TaskOutcome.AwaitingGate, (await driver.SendBackAsync("r", "one")).Outcome);
 
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        // The summary is written again when the gate opens again.
         var summaries = repo.Events("r").OfType<SummaryRecorded>().ToList();
         Assert.Equal(2, summaries.Count);
         Assert.NotEqual(firstSummary, summaries[1].Commit);
         Assert.Equal(repo.Rev(repo.Branch("r")), summaries[1].Commit);
         Assert.True(repo.BranchHas(repo.Branch("r"), Driver_Record("r")));
-    }
-
-    [Fact]
-    public async Task A_task_sent_back_twice_and_then_approved_ends_with_its_outcome_and_one_summary_per_gate_opening()
-    {
-        using var repo = new SimulatedTestRepo();
-        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
-        await driver.SendBackAsync("r", "one");
         await driver.SendBackAsync("r", "two");
 
         var result = await driver.DecideAsync("r", approve: true);

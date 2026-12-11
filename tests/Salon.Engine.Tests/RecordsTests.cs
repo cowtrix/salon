@@ -315,14 +315,4 @@ public class RecordsTests
 
         Assert.Contains(Validator.Validate(workflow), v => v.Code == Validator.ScopeOverlapsProtectedPath);
     }
-
-    [Fact]
-    public void Harness_settings_are_outside_every_scope()
-    {
-        var step = Direct.FindStep("implement")! with { WriteScope = ["**"] };
-
-        var outside = Driver.OutsideScope(step, Policy.ProtectedPaths(null), [".claude/settings.json", "src/a.txt"]);
-
-        Assert.Equal([".claude/settings.json"], outside);
-    }
 }

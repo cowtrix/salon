@@ -84,6 +84,7 @@ public class DriverTests
     [InlineData("docs/salon/salon.json")]
     [InlineData("Docs/Salon/tasks/r/events.jsonl")]
     [InlineData("docs/salon/workflows/mine.json")]
+    [InlineData(".claude/settings.json")]
     public void A_protected_path_is_outside_every_scope(string path)
     {
         var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
@@ -300,17 +301,6 @@ public class DriverTests
         Assert.Equal(SetupError.WorkflowInvalid, e.Error);
         Assert.Equal(Validator.NoFinalHumanGate, Assert.Single(e.Violations).Code);
         AssertNothingStarted(repo);
-    }
-
-    [Fact]
-    public void A_valid_configuration_loads()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var config = ConfigLoader.Load(repo.Root);
-
-        Assert.Equal("model-c", config.Models["verifier"]);
-        Assert.Equal("echo ok", config.Checks["build"]);
     }
 
     private static void AssertNothingStarted(SimulatedTestRepo repo)

@@ -11,7 +11,7 @@ public class PlanWorkflowTests
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
 
-    private const string Good = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] Do a thing.\n- [ ] [[b]] {after a; gate} It lands.\n";
+    private const string Good = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] {small} Do a thing.\n- [ ] [[b]] {after a; gate} It lands.\n";
 
     private const string NoGate = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] Do a thing.\n";
 
@@ -43,18 +43,6 @@ public class PlanWorkflowTests
         Assert.Contains("`plans`", review, StringComparison.Ordinal);
         Assert.Contains("## How you work\n\n", review, StringComparison.Ordinal);
         Assert.Contains(Plan.FindStep("review")!.Role, review, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_plan_with_sized_steps_and_no_budget_passes_and_reaches_the_gate()
-    {
-        using var repo = new SimulatedTestRepo();
-        var sized = Good.Replace("[[a]] Do", "[[a]] {small} Do", StringComparison.Ordinal);
-        var provider = new FakeProvider(new FakeScript { Steps = { ["plan"] = [Writes(sized)] } });
-
-        var result = await repo.DriverWithChecks(provider).StartAsync(Plan, new TaskOptions { TaskId = "t" });
-
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         // The two marks `Plans.Read` takes for a step's size.
         var planner = provider.Requests.Single(r => r.StepId == "plan").Prompt;
         Assert.Contains("`small`", planner, StringComparison.Ordinal);
