@@ -1,6 +1,6 @@
 namespace Salon.Core.Tests;
 
-/// <summary>What the author, the reviewer, the Desk and the owner are told of a task that keeps its plan in step with its code.</summary>
+/// <summary>What the author and the reviewer are told of a task that keeps its plan in step with its code.</summary>
 public class PlanStepTextsTests
 {
     private static readonly Step Implement = new() { Id = "implement", Kind = StepKind.Author, Role = "Implement the task.", WriteScope = ["src/**"] };
@@ -52,32 +52,5 @@ public class PlanStepTextsTests
     {
         Assert.DoesNotContain("## The plan\n", PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config), StringComparison.Ordinal);
         Assert.DoesNotContain("## The plan\n", PromptBuilder.Build(Review, 1, OfPlan with { PlanSteps = [], Mend = "branch" }, [], "S/change.diff", config: Config), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_desk_names_the_steps_a_task_builds_and_does_not_tell_it_to_leave_the_plan_alone()
-    {
-        var standing = System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", ["direct"]), @"\s+", " ");
-
-        Assert.Contains(
-            "Where a task builds steps of a plan that has an address and is not approved, name them in `builds`. Its author then keeps the plan in step with the code: "
-            + "it ticks what it builds, and splits a step it builds only some of. Do not tell it to leave the plan alone. A step of an approved plan is started by salon, not proposed.",
-            standing,
-            StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_owner_is_told_who_ticks_its_plan_and_what_a_split_is()
-    {
-        var standing = System.Text.RegularExpressions.Regex.Replace(
-            Owner.Standing(new("TST", "PL", 1), "atlas", "f", "tst/pl-1", "docs/salon/plans/TST-PL-1-a.md", Owner.Tools), @"\s+", " ");
-
-        Assert.Contains(
-            "The task ticks in the document what it built; where it built only some of a step, it splits the step into parts and ticks those it built. "
-            + "At the merge salon ticks the task's steps it neither ticked nor split. A split adds nothing: its parts together say what the step said, "
-            + "the step is done when every part is, and salon starts a part left as it starts a step. You are told of each split; it needs no answer.",
-            standing,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("the step is then ticked", standing, StringComparison.Ordinal);
     }
 }

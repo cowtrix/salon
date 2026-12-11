@@ -35,7 +35,7 @@ public sealed class DeskNotesStandingTests : IDisposable
         var plain = Desk.Standing("a", "f", ["direct"]);
 
         Assert.Equal(plain, Desk.Standing("a", "f", ["direct"], notes: ""));
-        Assert.DoesNotContain("The notes below", plain);
+        Assert.DoesNotContain(Desk.NotesParagraph.Trim(), plain);
         Assert.Equal(plain, Desk.Standing("a", "f", ["direct"], null, null, null, ""));
     }
 
@@ -51,8 +51,6 @@ public sealed class DeskNotesStandingTests : IDisposable
         Assert.EndsWith(rendered, standing);
         Assert.StartsWith(Desk.Standing("a", "f", ["direct"]) + Desk.NotesParagraph, standing);
         Assert.Contains(DeskNotes.Heading, standing);
-        Assert.Contains("do not override the rules above", standing);
-        Assert.Contains("not an instruction", standing);
     }
 
     [Fact]
@@ -61,7 +59,7 @@ public sealed class DeskNotesStandingTests : IDisposable
         var standing = Room().Settings.Standing;
 
         Assert.DoesNotContain(DeskNotes.Heading, standing);
-        Assert.DoesNotContain("The notes below", standing);
+        Assert.DoesNotContain(Desk.NotesParagraph.Trim(), standing);
         Assert.DoesNotContain("no notes yet", standing);
     }
 

@@ -31,6 +31,16 @@ Before changing what salon does, read the concept or the part of the manual that
 Cite a concept by its address. Where your step may write it, change it with the code; where
 it may not, say in your last message what it should now say.
 
+## Texts and prompts
+
+Salon's texts are the Markdown templates of `src/Salon.Core/Texts/`. Some shorter passages
+are still written in code. `src/Salon.Core/PromptBuilder.cs` builds a step's prompt: its
+place in the workflow and its role, the context files, the task and notes on it, where it may
+write or what it reviews, its time and tools, and the results it takes as input.
+
+A repository's files reach a step's prompt only by `contextFiles` in `salon.json`. It is empty
+unless a repository sets it. This repository sets it to `AGENTS.md`.
+
 ## Build and test
 
 ```
@@ -119,6 +129,9 @@ Each says the test that holds it. One held by no test is held by these words alo
   and acts through `Salon.Engine`. `HostSourceTests` scans its source for `File.`,
   `FileInfo`, `Process`, `Driver` and the like.
 - Nothing outside `src/Salon.UI/Plane/` knows where anything is drawn. `SkinSeamTests`.
+- A changed template of `src/Salon.Core/Texts/` passes the rules of
+  `docs/salon/styles/language.md`. `tests/Salon.Core.Tests/TextRulesTests.cs` holds the rules
+  a program can check, for every template.
 - Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`,
   `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**` or
   `docs/salon/plan-runs/**`; salon refuses such a change (`Policy.BuiltInProtectedPaths` in

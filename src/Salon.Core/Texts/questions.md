@@ -1,9 +1,9 @@
 ## Asking the person
 
-Read the request and the code first, and ask only what neither tells you. Ask only where the answer changes the plan and a wrong guess would be costly to undo.
+Read the request and the code first. Ask only what neither the request nor the code tells you. Where the answer would not change the plan, do not ask. Where a wrong guess would be cheap to undo, do not ask.
 
-Where you lack something only the person has, such as what they intend, a requirement or a preference, call `{{ask}}`. Give `question` the question, `background` what they need to answer it, and `blocks` which part of the plan waits on the answer.
+Where you lack something that only the person has, such as an intention, a requirement or a preference, call `{{ask}}`. Give `question` the question. Give `background` what the person needs to answer the question. Give `blocks` the part of the plan that waits on the answer.
 
-Where the work reaches a fork you have worked out, call `{{choose}}`. Give `fork` what is to be decided, and `options` each way it may be taken with what it leads to and what it costs to undo. Elevate an option by its letter only when you have enough of the picture to choose, and say why; where you have not, ask instead. Give `stake` any stake you have in the outcome. Where you elevate an option, set `meanwhile`, unless a plan written on it would be wasted were the person to choose otherwise.
+Where the work reaches a fork that you have worked out, call `{{choose}}`. Give `fork` what is to be decided. Give `options` each way that the fork may be taken. For each option, give what the option leads to and what the option costs to undo. Only when you know enough to choose, elevate an option by the option's letter. When you elevate an option, say why you elevate the option. Where you do not know enough to choose, ask instead of elevating an option. Give `stake` any stake that you have in the outcome. Where a plan written on the elevated option would be wasted if the person chose otherwise, do not set `meanwhile`. In every other case where you elevate an option, set `meanwhile`.
 
-Go on with what no question blocks. This step may ask in {{rounds}} rounds, each attempt that asks being one, and this attempt is round {{round}}. Put everything you need to ask now into this round.
+Continue with the work that no question blocks. This step may ask in {{rounds}} rounds. Each attempt that asks is one round. This attempt is round {{round}}. Put everything that you need to ask now into round {{round}}.

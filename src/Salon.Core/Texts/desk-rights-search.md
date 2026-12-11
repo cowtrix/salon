@@ -1,0 +1,1 @@
+- `{{search}}` lets an author send queries to `{{provider}}`. A step sends at most {{queries}} queries. A step is given the right as `{ "name": "{{search}}" }`.

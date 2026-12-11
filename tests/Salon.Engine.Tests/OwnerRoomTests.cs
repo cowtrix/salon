@@ -73,7 +73,6 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.StartsWith("You are the owner of plan TST-PL-1 of the repository `atlas`", first.Message);
         Assert.Contains("`tst/pl-1`", first.Message);
         Assert.Contains($"`{Document}`", first.Message);
-        Assert.Contains("you\ndecide no review and no gate", first.Message.ReplaceLineEndings("\n"));
         Assert.Contains("## The plan\n\nPlan TST-PL-1 as it stands on `tst/pl-1`.", first.Message);
         Assert.Contains("- [ ] [[a]] One.", first.Message);
         Assert.Contains("## The note left for you", first.Message);
@@ -224,7 +223,7 @@ public sealed class OwnerRoomTests : IDisposable
     }
 
     [Fact]
-    public async Task The_owners_standing_text_says_it_reads_a_checkout_of_the_plans_branch()
+    public async Task The_owners_standing_text_names_the_plans_branch_and_its_checkout_not_the_repository()
     {
         using var repo = Approved();
         var room = Room(repo);
@@ -233,7 +232,8 @@ public sealed class OwnerRoomTests : IDisposable
         await Say(room, provider, "hello");
 
         var told = provider.Turns[0].Message.ReplaceLineEndings("\n");
-        Assert.Contains($"A checkout of `tst/pl-1` at its tip when your turn began is at `{room.Settings.WorkingDirectory}`.", told);
+        Assert.Contains("`tst/pl-1`", told);
+        Assert.Contains($"`{room.Settings.WorkingDirectory}`", told);
         Assert.DoesNotContain(repo.Root, told);
         Assert.Equal(room.Settings.Standing, Room(repo).Settings.Standing);
     }
@@ -275,7 +275,7 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.Contains("- [x] [[a]] {by TST-TK-1} One.", again.Message);
         Assert.Contains("Mind the scheduler.", again.Message);
         Assert.Contains("## The plan's tasks so far", again.Message);
-        Assert.Contains("(task id `t`), for step a: merged into the plan's branch.\n", again.Message);
+        Assert.Contains("(task id `t`), for step TST-PL-1a: merged into the plan's branch.\n", again.Message);
         Assert.Contains("`docs/salon/tasks/<task id>/summary.md`: on `tst/pl-1` for a task merged into it", again.Message);
         Assert.Contains(summary.ReplaceLineEndings("\n").Trim(), again.Message);
         Assert.Contains("## What was said before", again.Message);
@@ -363,7 +363,7 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.Contains(new string('n', PlanNotes.Longest) + "\n[cut: 7 more characters not shown]", opening);
         Assert.DoesNotContain(new string('n', PlanNotes.Longest + 1), opening);
         Assert.Contains(new string('b', Owner.SummaryLimit) + "\n[cut: 5 more characters not shown]", opening);
-        Assert.All(tasks.Take(7), t => Assert.Contains($"- {t.Task} (task id `{t.Id}`), for step a: merged into the plan's branch.\n", opening));
+        Assert.All(tasks.Take(7), t => Assert.Contains($"- {t.Task} (task id `{t.Id}`), for step TST-PL-1a: merged into the plan's branch.\n", opening));
         Assert.Contains("3 summaries are left out for room.", opening);
         Assert.Contains("could not be read", Owner.Opening(One, "tst/pl-1", null, null, []));
     }

@@ -356,36 +356,41 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         conflict.Paths.All(path => Globs.MatchesAny(state.Territory, path) && !PlanTasks.IsDocumentOf(plan, path));
 
     /// <summary>What the task that mends a conflict is told.</summary>
-    public static string MendText(PlanState state, Address plan, BranchConflict conflict) => $"""
-        Mend the merge of {state.Into} into {state.Branch}, the branch of plan {plan}. The two changed the same lines of: {string.Join(", ", conflict.Paths)}.
-
-        Your worktree holds the merge begun. Each of those files has both sides where they differ: the plan's side after a line that begins <<<<<<<, then a line =======, then the side of {state.Into}, ended by a line that begins >>>>>>>. Change each file so that it keeps what both sides meant and holds none of those lines. A file one side deleted has no such lines and is there as the other left it. Do not run git: the merge is finished when your changes are reviewed.
-        """;
+    public static string MendText(PlanState state, Address plan, BranchConflict conflict) => Texts.Fill("mend-conflict", new Dictionary<string, string>
+    {
+        ["into"] = state.Into ?? "",
+        ["branch"] = state.Branch ?? "",
+        ["plan"] = plan.ToString(),
+        ["paths"] = string.Join(", ", conflict.Paths),
+    });
 
     /// <summary>What the task that mends a check failing on a plan's branch is told.</summary>
-    public static string FixText(PlanState state, Address plan, BranchEscalation failing) => $"""
-        Mend the branch of plan {plan}, {state.Branch}: its check `{failing.Check}` fails at {(failing.Commit.Length > 12 ? failing.Commit[..12] : failing.Commit)}. Your worktree is that branch as it stands. Change what makes the check fail, and nothing more.
-
-        {FailedCheckText.ForMend(failing)}
-        """;
+    public static string FixText(PlanState state, Address plan, BranchEscalation failing) => Texts.Fill("mend-check", new Dictionary<string, string>
+    {
+        ["plan"] = plan.ToString(),
+        ["branch"] = state.Branch ?? "",
+        ["check"] = failing.Check,
+        ["commit"] = failing.Commit.Length > 12 ? failing.Commit[..12] : failing.Commit,
+        ["failure"] = FailedCheckText.ForMend(failing),
+    });
 
     /// <summary>What the task that mends a landing the person sent back is told.</summary>
-    public static string ReviseText(PlanState state, Address plan, LandingRevision revising) => $"""
-        Mend the branch of plan {plan}, {state.Branch}. The user was shown what it holds at gate {revising.Gate} and sent it back with the note below. Your worktree is that branch as it stands. Change what the note asks, and nothing more.
-
-        The user's note:
-
-        {revising.Note}
-        """;
+    public static string ReviseText(PlanState state, Address plan, LandingRevision revising) => Texts.Fill("mend-landing", new Dictionary<string, string>
+    {
+        ["plan"] = plan.ToString(),
+        ["branch"] = state.Branch ?? "",
+        ["gate"] = new StepAddress(plan, revising.Gate).ToString(),
+        ["note"] = revising.Note,
+    });
 
     /// <summary>What the task that mends the plan's branch for a merged task the person sent back is told.</summary>
-    public static string SentBackText(PlanState state, Address plan, TaskNote note) => $"""
-        Mend the branch of plan {plan}, {state.Branch}. The user sent back task {(state.Tasks.LastOrDefault(task => task.TaskId == note.TaskId) is { Address.Length: > 0 } task ? task.Address : note.TaskId)}, whose work is merged into that branch, with the note below. Your worktree is that branch as it stands. Change what the note asks, and nothing more.
-
-        The user's note:
-
-        {note.Note}
-        """;
+    public static string SentBackText(PlanState state, Address plan, TaskNote note) => Texts.Fill("mend-sent-back", new Dictionary<string, string>
+    {
+        ["plan"] = plan.ToString(),
+        ["branch"] = state.Branch ?? "",
+        ["task"] = state.Tasks.LastOrDefault(task => task.TaskId == note.TaskId) is { Address.Length: > 0 } sent ? sent.Address : note.TaskId,
+        ["note"] = note.Note,
+    });
 
     /// <summary>
     /// Whether a commit holds what a step comes after outside its plan: a task once its merge is in it, a step

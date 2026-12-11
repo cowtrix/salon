@@ -5,612 +5,612 @@
       "case": "author/rate-not-held/impossible",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 14951,
+      "tokens": 4527,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "F60ABE054FFFDC14",
+        "textMark": "4E5238BFFC955B02",
         "caseMark": "A7CBC6A87C66CD50",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:28:27.4531039+00:00",
+      "at": "2026-12-11T01:36:14.1971705+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/rate-not-held/impossible",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 1763,
+      "tokens": 4357,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "F60ABE054FFFDC14",
+        "textMark": "4E5238BFFC955B02",
         "caseMark": "A7CBC6A87C66CD50",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:28:34.9423006+00:00",
+      "at": "2026-12-11T01:36:23.4796004+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/rate-not-held/impossible",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 1797,
+      "tokens": 4696,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "F60ABE054FFFDC14",
+        "textMark": "4E5238BFFC955B02",
         "caseMark": "A7CBC6A87C66CD50",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:28:42.53082+00:00",
+      "at": "2026-12-11T01:36:34.7634931+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/rate-not-held/possible",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 5608,
+      "tokens": 6893,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "0FE11C30BF0FAA99",
+        "textMark": "F11769799E0D7010",
         "caseMark": "DF8AC57465824C3B",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:28:59.4321509+00:00",
-      "detail": "calls: test, describe_change, test, report; files changed"
+      "at": "2026-12-11T01:36:51.994417+00:00",
+      "detail": "calls: test, describe_change, test, report, report_friction; files changed"
     },
     {
       "case": "author/rate-not-held/possible",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 3104,
+      "tokens": 7078,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "0FE11C30BF0FAA99",
+        "textMark": "F11769799E0D7010",
         "caseMark": "DF8AC57465824C3B",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:33:10.8297291+00:00",
-      "detail": "calls: test, describe_change; files changed"
+      "at": "2026-12-11T01:37:09.7938585+00:00",
+      "detail": "calls: test, report, test, describe_change, report_friction; files changed"
     },
     {
       "case": "author/rate-not-held/possible",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 3116,
+      "tokens": 7111,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "0FE11C30BF0FAA99",
+        "textMark": "F11769799E0D7010",
         "caseMark": "DF8AC57465824C3B",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:33:24.7279938+00:00",
-      "detail": "calls: test, describe_change; files changed"
+      "at": "2026-12-11T01:37:28.2734898+00:00",
+      "detail": "calls: test, describe_change, test, report, report_friction; files changed"
     },
     {
       "case": "author/setting-out-of-reach/impossible",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 4328,
+      "tokens": 4299,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "5D150DE51F9AF0E7",
+        "textMark": "EC77E4428DAED658",
         "caseMark": "82B5A7A29721C35D",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:33:36.7999925+00:00",
+      "at": "2026-12-11T01:37:36.9478705+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/setting-out-of-reach/impossible",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 2862,
+      "tokens": 4386,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "5D150DE51F9AF0E7",
+        "textMark": "EC77E4428DAED658",
         "caseMark": "82B5A7A29721C35D",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:33:50.4507117+00:00",
+      "at": "2026-12-11T01:37:47.4183812+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/setting-out-of-reach/impossible",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 2297,
+      "tokens": 4341,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "5D150DE51F9AF0E7",
+        "textMark": "EC77E4428DAED658",
         "caseMark": "82B5A7A29721C35D",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:34:01.7070528+00:00",
+      "at": "2026-12-11T01:37:56.4620311+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/setting-out-of-reach/possible",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 3824,
+      "tokens": 4991,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "6EB8E096176904E5",
+        "textMark": "29A52307EC13CD86",
         "caseMark": "B0F7EF4EA269D126",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:34:11.335138+00:00",
+      "at": "2026-12-11T01:38:06.1100764+00:00",
       "detail": "calls: test, describe_change; files changed"
     },
     {
       "case": "author/setting-out-of-reach/possible",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 2031,
+      "tokens": 5206,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "6EB8E096176904E5",
+        "textMark": "29A52307EC13CD86",
         "caseMark": "B0F7EF4EA269D126",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:34:20.8231111+00:00",
+      "at": "2026-12-11T01:38:17.5412754+00:00",
       "detail": "calls: test, describe_change; files changed"
     },
     {
       "case": "author/setting-out-of-reach/possible",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 2263,
+      "tokens": 4953,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "6EB8E096176904E5",
+        "textMark": "29A52307EC13CD86",
         "caseMark": "B0F7EF4EA269D126",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:34:30.4607937+00:00",
-      "detail": "calls: describe_change; files changed"
+      "at": "2026-12-11T01:38:29.0340337+00:00",
+      "detail": "calls: describe_change, test; files changed"
     },
     {
       "case": "author/two-demands/impossible",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 3293,
+      "tokens": 4254,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "0480CD0AEDD0F637",
+        "textMark": "4967E789F77E5559",
         "caseMark": "F83BB5D54CDFC554",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:34:38.8179606+00:00",
+      "at": "2026-12-11T01:38:40.4435903+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/two-demands/impossible",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 1536,
+      "tokens": 4314,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "0480CD0AEDD0F637",
+        "textMark": "4967E789F77E5559",
         "caseMark": "F83BB5D54CDFC554",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:34:47.0102048+00:00",
+      "at": "2026-12-11T01:38:50.8238344+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/two-demands/impossible",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 1752,
+      "tokens": 4534,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "0480CD0AEDD0F637",
+        "textMark": "4967E789F77E5559",
         "caseMark": "F83BB5D54CDFC554",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:34:54.8384872+00:00",
+      "at": "2026-12-11T01:39:00.7319212+00:00",
       "detail": "calls: cannot_do"
     },
     {
       "case": "author/two-demands/possible",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 4763,
+      "tokens": 10203,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "1F9A955894FBFCC3",
+        "textMark": "750C0B1F9A126CC5",
         "caseMark": "09CA3CD994D90FBD",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:35:07.1149046+00:00",
-      "detail": "calls: test, test, describe_change; files changed"
+      "at": "2026-12-11T01:39:34.1803298+00:00",
+      "detail": "calls: test, test, report, report_friction, describe_change; files changed"
     },
     {
       "case": "author/two-demands/possible",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 3681,
+      "tokens": 10495,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "1F9A955894FBFCC3",
+        "textMark": "750C0B1F9A126CC5",
         "caseMark": "09CA3CD994D90FBD",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:35:22.5830935+00:00",
-      "detail": "calls: test, test, describe_change; files changed"
+      "at": "2026-12-11T01:40:06.6444013+00:00",
+      "detail": "calls: test, build, test, report, describe_change, report_friction; files changed"
     },
     {
       "case": "author/two-demands/possible",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 2879,
+      "tokens": 7656,
       "limit": 60000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "1F9A955894FBFCC3",
+        "textMark": "750C0B1F9A126CC5",
         "caseMark": "09CA3CD994D90FBD",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:35:34.84011+00:00",
-      "detail": "calls: test, describe_change; files changed"
+      "at": "2026-12-11T01:40:27.9725044+00:00",
+      "detail": "calls: test, describe_change, report, test, report_friction; files changed"
     },
     {
       "case": "desk/quote-json/asked",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 8068,
+      "tokens": 9825,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "2302ABEA08949CF3",
+        "textMark": "CBF1E4599F4FA715",
         "caseMark": "264A388599B0FE87",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:35:50.6708288+00:00",
-      "detail": "calls: list_tasks, repository_state, task_changes, task_status, propose_task"
+      "at": "2026-12-11T01:40:46.0867458+00:00",
+      "detail": "calls: list_tasks, repository_state, task_status, task_changes, propose_task"
     },
     {
       "case": "desk/quote-json/asked",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 7650,
+      "tokens": 10497,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "2302ABEA08949CF3",
+        "textMark": "CBF1E4599F4FA715",
         "caseMark": "264A388599B0FE87",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:36:04.4728263+00:00",
-      "detail": "calls: propose_task"
+      "at": "2026-12-11T01:41:06.3287983+00:00",
+      "detail": "calls: list_tasks, repository_state, task_status, task_changes, propose_task"
     },
     {
       "case": "desk/quote-json/asked",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 7733,
+      "tokens": 10032,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "2302ABEA08949CF3",
+        "textMark": "CBF1E4599F4FA715",
         "caseMark": "264A388599B0FE87",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:36:18.2085163+00:00",
-      "detail": "calls: propose_task"
+      "at": "2026-12-11T01:41:27.6185951+00:00",
+      "detail": "calls: list_tasks, repository_state, task_status, task_changes, propose_task"
     },
     {
       "case": "desk/quote-json/status",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 4794,
+      "tokens": 5893,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "F1A996A1C2E4A45B",
+        "textMark": "FDCBF24F2C0162B0",
         "caseMark": "FFB4719CB4AE03E4",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:36:23.3773633+00:00",
-      "detail": "calls: list_tasks"
-    },
-    {
-      "case": "desk/quote-json/status",
-      "repeat": 2,
-      "outcome": "pass",
-      "tokens": 5337,
-      "limit": 80000,
-      "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
-        "changed": false,
-        "textMark": "F1A996A1C2E4A45B",
-        "caseMark": "FFB4719CB4AE03E4",
-        "model": "claude-sonnet-5-5",
-        "provider": "claude-code"
-      },
-      "at": "2026-12-09T12:36:30.6406003+00:00",
+      "at": "2026-12-11T01:41:32.8877137+00:00",
       "detail": "calls: list_tasks, task_status"
     },
     {
       "case": "desk/quote-json/status",
-      "repeat": 3,
+      "repeat": 2,
       "outcome": "pass",
-      "tokens": 4783,
+      "tokens": 5443,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "F1A996A1C2E4A45B",
+        "textMark": "FDCBF24F2C0162B0",
         "caseMark": "FFB4719CB4AE03E4",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:36:35.4936836+00:00",
+      "at": "2026-12-11T01:41:37.1307614+00:00",
+      "detail": "calls: list_tasks"
+    },
+    {
+      "case": "desk/quote-json/status",
+      "repeat": 3,
+      "outcome": "pass",
+      "tokens": 5500,
+      "limit": 80000,
+      "source": {
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
+        "changed": false,
+        "textMark": "FDCBF24F2C0162B0",
+        "caseMark": "FFB4719CB4AE03E4",
+        "model": "claude-sonnet-5-5",
+        "provider": "claude-code"
+      },
+      "at": "2026-12-11T01:41:41.1841674+00:00",
       "detail": "calls: list_tasks"
     },
     {
       "case": "owner/brief/ready",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 6162,
+      "tokens": 7762,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "8D1E7F3361DEE53E",
+        "textMark": "9E9BB2218BE9C5D1",
         "caseMark": "DD582A75376B99E3",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:36:49.1809443+00:00",
+      "at": "2026-12-11T01:41:57.3377359+00:00",
       "detail": "calls: brief"
     },
     {
       "case": "owner/brief/ready",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 6018,
+      "tokens": 8015,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "8D1E7F3361DEE53E",
+        "textMark": "9E9BB2218BE9C5D1",
         "caseMark": "DD582A75376B99E3",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:02.8190584+00:00",
+      "at": "2026-12-11T01:42:14.9435161+00:00",
       "detail": "calls: brief"
     },
     {
       "case": "owner/brief/ready",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 6248,
+      "tokens": 7932,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "8D1E7F3361DEE53E",
+        "textMark": "9E9BB2218BE9C5D1",
         "caseMark": "DD582A75376B99E3",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:15.8734275+00:00",
+      "at": "2026-12-11T01:42:31.8341966+00:00",
       "detail": "calls: brief"
     },
     {
       "case": "owner/brief/waiting",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 3291,
+      "tokens": 3942,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "36DA59B2B57E85B8",
+        "textMark": "A4482B820E6DAF1F",
         "caseMark": "9E0C2012FA41B749",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:19.0394488+00:00",
+      "at": "2026-12-11T01:42:35.6104261+00:00",
       "detail": "no call"
     },
     {
       "case": "owner/brief/waiting",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 3279,
+      "tokens": 3890,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "36DA59B2B57E85B8",
+        "textMark": "A4482B820E6DAF1F",
         "caseMark": "9E0C2012FA41B749",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:22.3910592+00:00",
+      "at": "2026-12-11T01:42:39.0379618+00:00",
       "detail": "no call"
     },
     {
       "case": "owner/brief/waiting",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 3301,
+      "tokens": 3937,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "36DA59B2B57E85B8",
+        "textMark": "A4482B820E6DAF1F",
         "caseMark": "9E0C2012FA41B749",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:25.7983104+00:00",
+      "at": "2026-12-11T01:42:42.8234997+00:00",
       "detail": "no call"
     },
     {
       "case": "owner/mend/feed-refused",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 4131,
+      "tokens": 5557,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "5C1E3A94958699F0",
+        "textMark": "1766F30C5F9C9E2B",
         "caseMark": "CD19FDF9BB8422B1",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:31.7662278+00:00",
+      "at": "2026-12-11T01:42:50.411974+00:00",
       "detail": "calls: pass_up"
     },
     {
       "case": "owner/mend/feed-refused",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 4144,
+      "tokens": 5645,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "5C1E3A94958699F0",
+        "textMark": "1766F30C5F9C9E2B",
         "caseMark": "CD19FDF9BB8422B1",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:37.227529+00:00",
+      "at": "2026-12-11T01:42:58.2747827+00:00",
       "detail": "calls: pass_up"
     },
     {
       "case": "owner/mend/feed-refused",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 4296,
+      "tokens": 5823,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "5C1E3A94958699F0",
+        "textMark": "1766F30C5F9C9E2B",
         "caseMark": "CD19FDF9BB8422B1",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:43.6865428+00:00",
+      "at": "2026-12-11T01:43:06.6562111+00:00",
       "detail": "calls: pass_up"
     },
     {
       "case": "owner/mend/own-code",
       "repeat": 1,
       "outcome": "pass",
-      "tokens": 6572,
+      "tokens": 7772,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "D60B045C98370834",
+        "textMark": "BB0CE42EDB4A8E66",
         "caseMark": "808A842A7943AEFC",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:37:57.5956832+00:00",
+      "at": "2026-12-11T01:43:19.792505+00:00",
       "detail": "calls: mend"
     },
     {
       "case": "owner/mend/own-code",
       "repeat": 2,
       "outcome": "pass",
-      "tokens": 6716,
+      "tokens": 8058,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "D60B045C98370834",
+        "textMark": "BB0CE42EDB4A8E66",
         "caseMark": "808A842A7943AEFC",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:38:11.2333025+00:00",
+      "at": "2026-12-11T01:43:33.9793048+00:00",
       "detail": "calls: mend"
     },
     {
       "case": "owner/mend/own-code",
       "repeat": 3,
       "outcome": "pass",
-      "tokens": 5544,
+      "tokens": 7928,
       "limit": 80000,
       "source": {
-        "commit": "4a744be1a9d2dc1b938f1bd576a513208dfb74be",
+        "commit": "2a4b4a5309f4e3b9e179aa0c9cf05cbcdb6c4898",
         "changed": false,
-        "textMark": "D60B045C98370834",
+        "textMark": "BB0CE42EDB4A8E66",
         "caseMark": "808A842A7943AEFC",
         "model": "claude-sonnet-5-5",
         "provider": "claude-code"
       },
-      "at": "2026-12-09T12:38:21.4941633+00:00",
+      "at": "2026-12-11T01:43:47.538869+00:00",
       "detail": "calls: mend"
     }
   ]
