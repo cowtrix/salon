@@ -94,7 +94,7 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
 
         Assert.Contains("<title>salon</title>", html);
         Assert.Contains("aria-label=\"Repositories\"", html);
-        // plane.js works on `.plane`, which a skin draws; no task of either skin is in the page yet.
+        // salon.css lays out a skin's plane by the `plane` class: the list draws none, and no task is in the page yet.
         Assert.DoesNotContain("class=\"plane\"", html);
         Assert.DoesNotContain("at-gate", html);
     }
@@ -106,7 +106,7 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
 
         Assert.Contains("<title>salon</title>", html);
         Assert.Contains("aria-label=\"Repositories\"", html);
-        // plane.js and salon.css find the plane by this class.
+        // salon.css lays out the plane by this class.
         Assert.Contains("class=\"plane\"", html);
         Assert.DoesNotContain("at-gate", html);
         Assert.Contains("href=\"plane\"", html);

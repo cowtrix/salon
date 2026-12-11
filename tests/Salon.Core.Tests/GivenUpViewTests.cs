@@ -105,14 +105,6 @@ public class GivenUpViewTests
     }
 
     [Fact]
-    public void The_desks_report_of_a_task_says_how_it_stands()
-    {
-        var view = Escalated(Given);
-
-        Assert.Contains(Desk.StandingOf(view)!, Desk.Report(view));
-    }
-
-    [Fact]
     public void A_given_up_task_is_a_failed_node_and_a_waiting_escalation_is_not()
     {
         var given = WorldView.Of([new("demo")], [TaskViewTests.ViewOf([.. EscalatedLog, .. Given]) with { Repository = "demo" }]);

@@ -273,6 +273,8 @@ Nothing.
   - [x] [[r.1]] {by SAL-TK-317} `MarkdownTextTests` is merged into `MarkdownTests`, and the markup assertions left in `HostTests.cs` are judged as in SAL-PL-21q.
   - [ ] [[r.2]] `PlaneSecondPassTests`, `PlaneThirdPassTests`, `BarAndArchiveFixTests` and `NamedTaskAndDeskFixTests` give what is new in them to the file of the thing tested.
   - [ ] [[r.3]] The contract suite is merged by member with every promise still asserted.
-  - [ ] [[r.4]] Across `tests/` but `Salon.Eval.Tests`, a test whose fault a broader test would catch is removed, tests of one behaviour over one setup are merged, and a fact asserted in several files (such as `Desk.StandingOf`'s strings) is asserted once; the step reports as "How a deletion is checked" says.
+  - [x] [[r.4]] {by SAL-TK-317} `Desk.StandingOf`'s strings are asserted once.
+  - [ ] [[r.6]] Every other fact asserted in several files is asserted once.
+  - [ ] [[r.5]] Across `tests/` but `Salon.Eval.Tests`, a test whose fault a broader test would catch is removed and tests of one behaviour over one setup are merged; the step reports as "How a deletion is checked" says.
 - [ ] [[s]] {after r} **Thin theory rows.** In every theory under `tests/` but `Salon.Eval.Tests`, rows are kept that reach a branch or boundary of their own or are a different way in, and the rest go; generated rows are cut to the distinct cases. The tables that "What stays, though it looks like a pin" names are kept whole. The step's last message names each theory thinned, the rows before and after and the branch each kept row reaches, and reports counts as "How a deletion is checked" says.
 - [ ] [[t]] {after s, w; gate} **The cut lands.** The person runs all of `dotnet test` on the plan's branch, and sets the counts by tier, the times and the builds the `slow` tier makes against those before SAL-PL-21a, which the earlier steps' last messages give, and reads the rule in `AGENTS.md`.
