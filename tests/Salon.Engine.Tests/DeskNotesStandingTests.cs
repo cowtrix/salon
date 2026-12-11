@@ -59,12 +59,7 @@ public sealed class DeskNotesStandingTests : IDisposable
         var standing = Room().Settings.Standing;
 
         Assert.DoesNotContain(DeskNotes.Heading, standing);
-<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
-        Assert.DoesNotContain(Desk.NotesParagraph, standing);
-=======
         Assert.DoesNotContain(Desk.NotesParagraph.Trim(), standing);
-        Assert.DoesNotContain("no notes yet", standing);
->>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]

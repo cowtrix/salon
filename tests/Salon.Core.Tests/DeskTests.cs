@@ -152,20 +152,11 @@ public class DeskStandingTests
 
         var standing = Desk.Standing("a", "f", [], null, config);
 
-<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
-        Assert.Contains("45 minutes", standing);
-        Assert.Matches(@"\b7\b", standing);
-        Assert.Contains("`build` (`make`), `test` (`make test`)", standing);
-        Assert.Contains("60 minutes", standing);
-        Assert.DoesNotContain("minutes", Desk.Standing("a", "f", []));
-        Assert.DoesNotContain("minutes is stopped", Desk.Standing("a", "f", [], null, SalonJson.ParseConfig("""{ "models": { "strong": "m" } }""")));
-=======
         var checks = Texts.Fill("desk-conditions-checks", new Dictionary<string, string> { ["checks"] = "`build` (`make`), `test` (`make test`)", ["minutes"] = "60" });
         Assert.Contains(Texts.Fill("desk-conditions", new Dictionary<string, string> { ["stepMinutes"] = "45", ["toolMinutes"] = "7", ["checks"] = "\n" + checks }), standing);
         Assert.DoesNotContain("minutes", Desk.Standing("a", "f", []));
         var unchecked_ = Desk.Standing("a", "f", [], null, SalonJson.ParseConfig("""{ "models": { "strong": "m" } }"""));
         Assert.DoesNotContain(Texts.Template("desk-conditions-checks").Split("{{")[0], unchecked_);
->>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]
@@ -197,11 +188,10 @@ public class DeskStandingTests
 
         Assert.Contains("\n- `direct`: `implement` by `strong`, `approve`.\n", standing);
         Assert.DoesNotContain("- `mystery`", standing);
-<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
-        Assert.Contains("`cheap` (m-small), `strong` (m-mid)", standing);
+        Assert.Contains(Texts.Fill("desk-levels", new Dictionary<string, string> { ["levels"] = "`cheap` (m-small), `strong` (m-mid)" }), standing);
         var assembling = SalonJson.ParseConfig("""{ "models": { "cheap": "m-small" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(Desk.Standing("a", "f", ["direct"], null, assembling, shapes), @"`cheap` \(m-small\)"));
-        Assert.DoesNotContain("`implement` by", Desk.Standing("a", "f", ["direct"], null, config));
+        Assert.DoesNotContain("\n- `direct`:", Desk.Standing("a", "f", ["direct"], null, config).ReplaceLineEndings("\n"));
     }
 
     // The Desk passes this command to the user, and src/Salon.Cli reads it as typed.
@@ -210,13 +200,6 @@ public class DeskStandingTests
         Assert.Contains("`salon retry <task> --after <address>`", Flat(Desk.Standing("a", "f", [])));
 
     private static string Flat(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
-=======
-        Assert.Contains(Texts.Fill("desk-levels", new Dictionary<string, string> { ["levels"] = "`cheap` (m-small), `strong` (m-mid)" }), standing);
-        var assembling = SalonJson.ParseConfig("""{ "models": { "cheap": "m-small" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(Desk.Standing("a", "f", ["direct"], null, assembling, shapes), @"`cheap` \(m-small\)"));
-        Assert.DoesNotContain("\n- `direct`:", Desk.Standing("a", "f", ["direct"], null, config).ReplaceLineEndings("\n"));
-    }
->>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
 }
 
 public class DeskReportTests
@@ -666,13 +649,10 @@ public class DeskStatusTests
     {
         var told = Desk.SizeTold(1_234_567, null);
 
-<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         Assert.Contains("1,234,567", told);
         Assert.Contains($"`{Desk.HandOver}`", told);
     }
 
-=======
->>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     [Fact]
     public void A_status_says_why_a_task_was_declined_why_it_is_not_merged_and_what_a_gate_was_told()
     {

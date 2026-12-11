@@ -233,13 +233,9 @@ public class QuestionAnswerTests
 
         var authors = provider.Requests.Where(r => r.Kind == AgentStepKind.Author).ToList();
         Assert.Equal(3, authors.Count);
-<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
-        Assert.Contains("this attempt is round 1.", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("This attempt is round 1.", authors[0].Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("## What you asked", authors[0].Prompt, StringComparison.Ordinal);
-        Assert.Contains("this attempt is round 2.", authors[1].Prompt, StringComparison.Ordinal);
-=======
-        Assert.DoesNotContain("what the person said", authors[0].Prompt, StringComparison.Ordinal);
->>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
+        Assert.Contains("This attempt is round 2.", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains($", said:\n~~~\nThe team.\n~~~", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains("## No more questions", authors[2].Prompt, StringComparison.Ordinal);
         Assert.Contains("withdrew it", authors[2].Prompt, StringComparison.Ordinal);

@@ -52,16 +52,10 @@ public class QuestionRoundTests
     [Fact]
     public void The_text_on_asking_says_which_round_this_is_and_how_many_there_are()
     {
-<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
-        Assert.Contains("2 rounds", Prompt(State(), 1), StringComparison.Ordinal);
-        Assert.Contains("round 1", Prompt(State(), 1), StringComparison.Ordinal);
-        Assert.Contains("round 2", Prompt(State(Asked(2, 1)), 2), StringComparison.Ordinal);
-=======
         string Told(string round) => Texts.Fill("questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = "2", ["round"] = round });
 
         Assert.Contains(Told("1"), Prompt(State(), 1), StringComparison.Ordinal);
         Assert.Contains(Told("2"), Prompt(State(Asked(2, 1)), 2), StringComparison.Ordinal);
->>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
     }
 
     [Fact]

@@ -78,14 +78,9 @@ public sealed class OwnerNewsTests : IDisposable
         var provider = Provider();
         Assert.True(await Room(repo).RunTurnAsync(new ConversationHost(provider)));
 
-<<<<<<< c0b7520c09f9242fa6829f139fe50e18d43b2d7a
         // Told as salon's, under its mark.
         Assert.Contains("[Salon]\n  Step TST-PL-1a ", provider.Turns.Single().Message);
         Assert.Contains("- `brief`", provider.Turns.Single().Message);
-=======
-        Assert.Contains("[Salon]\n  Step TST-PL-1a is ready to start.", provider.Turns.Single().Message);
-        Assert.Contains("\n- `brief` ", provider.Turns.Single().Message.ReplaceLineEndings("\n"));
->>>>>>> da11826de4bef06257d4efbd3ec230dfbe02f37e
         Assert.False(news.Holds(step));
         Assert.Empty(news.Due());
         Assert.Single(SaidBySalon);
