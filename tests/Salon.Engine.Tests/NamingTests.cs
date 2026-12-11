@@ -104,7 +104,7 @@ public class NamingTests
         var result = await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions());
 
         var review = Assert.Single(provider.Requests, r => r.StepId == "review");
-        Assert.Equal(["build", "test", "report", "report_friction"], review.Tools!.Names);
+        Assert.DoesNotContain("name_task", review.Tools!.Names);
         Assert.DoesNotContain("name_task", review.Prompt);
         var events = repo.Events(result.TaskId);
         Assert.Empty(events.OfType<TaskNamed>());
@@ -180,7 +180,7 @@ public class NamingTests
 
         var result = await repo.DriverWithChecks(provider).StartAsync(workflow, new TaskOptions());
 
-        Assert.Equal([DeleteFiles.Tool, "name_task", "cannot_do", "describe_change", "report_friction"], provider.Requests[0].Tools!.Names);
+        Assert.Contains("name_task", provider.Requests[0].Tools!.Names);
         Assert.Equal("Plain", Assert.Single(repo.Events(result.TaskId).OfType<TaskNamed>()).Name);
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }

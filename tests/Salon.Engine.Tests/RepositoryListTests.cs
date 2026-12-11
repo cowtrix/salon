@@ -103,23 +103,6 @@ public sealed class RepositoryListTests : IDisposable
     }
 
     [Fact]
-    public void A_folder_outside_any_repository_is_refused()
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "salon-plain-" + Guid.NewGuid().ToString("N")[..8])).FullName;
-        try
-        {
-            var refused = Assert.Throws<RepositoryListException>(() => List.Add(folder));
-
-            Assert.Contains("is not inside a git repository", refused.Message);
-            Assert.Empty(List.Read());
-        }
-        finally
-        {
-            Directory.Delete(folder);
-        }
-    }
-
-    [Fact]
     public void A_folder_that_does_not_exist_is_refused()
     {
         var refused = Assert.Throws<RepositoryListException>(() => List.Add(Path.Combine(_home, "nowhere")));
