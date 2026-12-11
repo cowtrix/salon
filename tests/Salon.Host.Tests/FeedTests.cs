@@ -51,10 +51,8 @@ public class FolderTaskFeedTests
 
     private static FixedRepositories Listed(SimulatedTestRepo repo) => new(new ListedRepository(repo.Key(), repo.Root));
 
-    private static FolderTaskFeed Feed(SimulatedTestRepo repo) => repo.Source.FeedOf(Listed(repo));
-
-    private static FolderTaskFeed Feed(SimulatedTestRepo repo, Microsoft.Extensions.Logging.ILogger<FolderTaskFeed> logger) =>
-        new(Listed(repo), logger, new NothingHeld(), repo.Source.ArchiveAt, sourceControl: repo.Source, isRepository: Directory.Exists);
+    private static FolderTaskFeed Feed(SimulatedTestRepo repo, Microsoft.Extensions.Logging.ILogger<FolderTaskFeed>? logger = null) =>
+        repo.Source.FeedOf(Listed(repo), logger: logger);
 
     private static string LogPath(SimulatedTestRepo repo, string taskId) => Path.Combine(repo.TasksDirectory, taskId, "events.jsonl");
 

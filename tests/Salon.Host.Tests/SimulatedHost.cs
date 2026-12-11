@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -35,8 +36,8 @@ internal static class SimulatedListing
     }
 
     /// <summary>A feed over the simulation, which alone knows the folders to be repositories.</summary>
-    public static FolderTaskFeed FeedOf(this ISourceControl source, IRepositorySource list, ArchivedTasks? archive = null, string? dataFolder = null) =>
-        new(list, NullLogger<FolderTaskFeed>.Instance, new NothingHeld(), source.ArchiveAt, archive, dataFolder, source, Directory.Exists);
+    public static FolderTaskFeed FeedOf(this ISourceControl source, IRepositorySource list, ArchivedTasks? archive = null, string? dataFolder = null, ILogger<FolderTaskFeed>? logger = null) =>
+        new(list, logger ?? NullLogger<FolderTaskFeed>.Instance, new NothingHeld(), source.ArchiveAt, archive, dataFolder, source, Directory.Exists);
 }
 
 /// <summary>
