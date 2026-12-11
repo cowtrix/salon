@@ -8,6 +8,7 @@ using Salon.UI;
 
 namespace Salon.Host.Tests;
 
+// On git: the commands and plan moves can be given no other source control, and an owner's turn is a started `salon`.
 [Trait("Tier", "process")]
 public sealed class PlanOwnerHostTests : IDisposable
 {

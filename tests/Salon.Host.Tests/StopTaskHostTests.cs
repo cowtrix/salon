@@ -8,6 +8,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+// On git: what is stopped or given up is a task driven by a process of its own, which is given git.
 [Trait("Tier", "process")]
 public class StopTaskHostTests
 {

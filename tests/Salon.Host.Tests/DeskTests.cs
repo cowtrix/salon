@@ -87,6 +87,7 @@ internal sealed class DeskWorld : IDisposable
     }
 }
 
+// On git: these start `salon desk`, which opens the listed repository with git.
 [Trait("Tier", "process")]
 public class DeskCliTests
 {
@@ -388,6 +389,7 @@ public class DeskCliTests
     }
 }
 
+// On git: the launcher starts `salon`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskLauncherTests
 {
@@ -435,6 +437,7 @@ public class DeskLauncherTests
     }
 }
 
+// On git: the commands can be given no other source control, and they start `salon` for turns and tasks.
 [Trait("Tier", "process")]
 public class DeskMachineCommandsTests
 {
@@ -808,6 +811,7 @@ public class DeskMachineCommandsTests
     }
 }
 
+// On git: a whole run through started `salon` processes, which are given git and no simulation.
 [Trait("Tier", "process")]
 public class DeskWholeRunTests
 {
@@ -1354,6 +1358,7 @@ public sealed class DeskHostBuildTests : IDisposable
     }
 }
 
+// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class DeskPageTests : IDisposable
 {

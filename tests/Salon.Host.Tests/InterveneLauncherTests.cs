@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+// On git: the launcher starts `salon`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class InterveneLauncherTests
 {

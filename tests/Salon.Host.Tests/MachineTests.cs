@@ -431,6 +431,7 @@ public class MachineFeedGitTests
     }
 }
 
+// On git: the commands can be given no other source control, and they start `salon` for what they carry out.
 [Trait("Tier", "process")]
 public class MachineCommandsTests
 {
@@ -445,25 +446,6 @@ public class MachineCommandsTests
     }
 
     private static TaskOutcome OutcomeOf(LaunchRepo launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.LiveEvents(taskId)).Outcome;
-
-    [Fact]
-    public async Task A_message_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
-    {
-        var outcome = await For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath()))).SendAsync("one/@desk", "Hello");
-
-        Assert.Equal((false, "That cannot be talked to."), (outcome.Done, outcome.Message));
-    }
-
-    [Fact]
-    public async Task An_answer_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
-    {
-        var commands = For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath())));
-
-        var byOption = await commands.AnswerAsync("one/@desk", "c1", "a", null);
-        var byText = await commands.AnswerAsync("one/@desk", "c1", null, "Hello");
-
-        Assert.Equal([(false, "That cannot be answered here."), (false, "That cannot be answered here.")], [(byOption.Done, byOption.Message), (byText.Done, byText.Message)]);
-    }
 
     [Fact]
     public async Task A_task_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
@@ -570,17 +552,6 @@ public class MachineCommandsTests
     }
 
     [Fact]
-    public async Task A_list_that_cannot_be_read_is_the_answer_to_a_command()
-    {
-        var commands = For(new ChangingList { Unreadable = "The list is not valid." });
-
-        var outcome = await commands.StartAsync("one", "Do it", "direct", null);
-
-        Assert.Equal((false, "The list is not valid."), (outcome.Done, outcome.Message));
-        Assert.Empty(commands.Workflows("one"));
-    }
-
-    [Fact]
     public async Task Repositories_are_added_by_whole_path_and_removed_by_key()
     {
         using var home = new TestHome();
@@ -601,21 +572,6 @@ public class MachineCommandsTests
         Assert.Empty(home.List.Read());
         var again = await commands.RemoveRepositoryAsync(repo.Key());
         Assert.Equal((false, $"No repository '{repo.Key()}' is listed."), (again.Done, again.Message));
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("src")]
-    [InlineData(".")]
-    public async Task A_path_that_is_not_whole_is_refused(string path)
-    {
-        using var home = new TestHome();
-        var commands = For(home.List, home.List);
-
-        var added = await commands.AddRepositoryAsync(path);
-
-        Assert.Equal((false, "Give the whole path of a folder in the repository."), (added.Done, added.Message));
-        Assert.Empty(home.List.Read());
     }
 
     [Fact]
@@ -647,5 +603,56 @@ public class MachineCommandsTests
         Assert.False(added.Done);
         Assert.False(removed.Done);
         Assert.Contains("cannot be changed", removed.Message);
+    }
+}
+
+/// <summary>Commands refused before anything would be run.</summary>
+public class MachineCommandsRefusalTests
+{
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", []);
+
+    [Fact]
+    public async Task A_message_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
+    {
+        var outcome = await For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath()))).SendAsync("one/@desk", "Hello");
+
+        Assert.Equal((false, "That cannot be talked to."), (outcome.Done, outcome.Message));
+    }
+
+    [Fact]
+    public async Task An_answer_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
+    {
+        var commands = For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath())));
+
+        var byOption = await commands.AnswerAsync("one/@desk", "c1", "a", null);
+        var byText = await commands.AnswerAsync("one/@desk", "c1", null, "Hello");
+
+        Assert.Equal([(false, "That cannot be answered here."), (false, "That cannot be answered here.")], [(byOption.Done, byOption.Message), (byText.Done, byText.Message)]);
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_read_is_the_answer_to_a_command()
+    {
+        var commands = For(new ChangingList { Unreadable = "The list is not valid." });
+
+        var outcome = await commands.StartAsync("one", "Do it", "direct", null);
+
+        Assert.Equal((false, "The list is not valid."), (outcome.Done, outcome.Message));
+        Assert.Empty(commands.Workflows("one"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("src")]
+    [InlineData(".")]
+    public async Task A_path_that_is_not_whole_is_refused(string path)
+    {
+        using var home = new DataFolder();
+        var commands = For(home.List, home.List);
+
+        var added = await commands.AddRepositoryAsync(path);
+
+        Assert.Equal((false, "Give the whole path of a folder in the repository."), (added.Done, added.Message));
+        Assert.Empty(home.List.Read());
     }
 }

@@ -304,6 +304,7 @@ public sealed class FolderTaskFeedArchiveTests : IDisposable
     }
 }
 
+// On git: the built server and the commands can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class FreshArchiveCommandTests : ArchiveHostContext
 {
@@ -406,6 +407,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     }
 }
 
+// On git: the commands can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class MachineArchiveCommandTests : ArchiveHostContext
 {

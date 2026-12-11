@@ -8,6 +8,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Host.Tests;
 
 /// <summary>The commands that drive a task hand over to a process of their own, unless they are told to wait.</summary>
+// On git: the commands under test are a started `salon`, which is given git and no simulation.
 [Trait("Tier", "process")]
 public class HandOffTests
 {

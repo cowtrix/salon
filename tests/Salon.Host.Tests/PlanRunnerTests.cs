@@ -8,6 +8,7 @@ using Salon.UI;
 
 namespace Salon.Host.Tests;
 
+// On git: the built server and the commands take no other source control, and the plan's tasks are driven by a started `salon`.
 [Trait("Tier", "process")]
 public class PlanRunnerTests
 {

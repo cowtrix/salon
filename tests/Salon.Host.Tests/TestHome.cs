@@ -6,17 +6,11 @@ using Salon.Engine.Tests;
 namespace Salon.Host.Tests;
 
 /// <summary>A data folder for one test, so that a server it starts has a lock and a list of its own.</summary>
-internal sealed class TestHome : IDisposable
+internal sealed class TestHome : DataFolder
 {
     public const string Variable = "SALON_HOME";
 
-    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
-
     public (string Name, string Value) Setting => (Variable, Path);
-
-    public RepositoryList List => new(Path);
-
-    public string OwnerFile => System.IO.Path.Combine(Path, "serve.owner");
 
     public TestHome Listing(params TestRepo[] repositories)
     {
@@ -85,6 +79,16 @@ internal sealed class TestHome : IDisposable
 
         await server.WaitForExitAsync();
     }
+}
+
+/// <summary>A data folder for one test that runs nothing against it.</summary>
+internal class DataFolder : IDisposable
+{
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
+
+    public RepositoryList List => new(Path);
+
+    public string OwnerFile => System.IO.Path.Combine(Path, "serve.owner");
 
     public void Dispose()
     {

@@ -117,6 +117,7 @@ public class TaskLockNameTests
     }
 }
 
+// On git: the lock is held between processes, and a started `salon` is given git and no simulation.
 [Trait("Tier", "process")]
 public class TaskLockTests
 {

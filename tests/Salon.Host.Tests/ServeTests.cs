@@ -14,6 +14,102 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+/// <summary>What `serve` can be asked without starting it.</summary>
+public class ServeWithNothingStartedTests
+{
+    [Fact]
+    public void A_made_up_world_is_served_beside_the_machines_server_and_never_on_its_port()
+    {
+        // A person looking at a made-up world relies on the machine's own server keeping its port.
+        Assert.NotEqual(HostApp.DefaultPort, Program.MockPort);
+        Assert.Equal(("swarm", 5141), Program.MockArguments(["serve", "--mock", "swarm"]));
+        Assert.Equal(("swarm", 6000), Program.MockArguments(["serve", "--mock", "swarm", "--port", "6000"]));
+        Assert.Null(Program.MockArguments(["serve", "--mock", "--port"]));
+        Assert.Null(Program.MockArguments(["serve", "--mock", "swarm", "--port", "70000"]));
+        Assert.Null(Program.MockArguments(["serve", "--mock"]));
+    }
+
+    [Fact]
+    public async Task Under_a_scene_the_host_has_only_what_it_was_handed()
+    {
+        var world = Salon.Mock.Scenes.Load("three-repositories")!;
+        await using var app = Program.MockApp(world, port: 0);
+
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskFeed>());
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IWorldFeed>());
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskCommands>());
+        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IFolders>());
+        Assert.Null(app.Services.GetService<FolderTaskFeed>());
+        Assert.Empty(app.Services.GetServices<IHostedService>().OfType<FolderTaskFeed>());
+    }
+
+    [Fact]
+    public void The_program_knows_the_made_up_world_and_the_host_does_not()
+    {
+        static string?[] References(System.Reflection.Assembly assembly) => [.. assembly.GetReferencedAssemblies().Select(a => a.Name)];
+
+        Assert.Contains("Salon.Mock", References(typeof(Program).Assembly));
+        Assert.DoesNotContain("Salon.Mock", References(typeof(HostApp).Assembly));
+        Assert.DoesNotContain("Salon.Mock", References(typeof(Salon.UI.ITaskFeed).Assembly));
+
+        var src = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(src!.FullName, "Salon.slnx")))
+        {
+            src = src.Parent;
+        }
+
+        string Project(string name) => File.ReadAllText(Path.Combine(src.FullName, "src", name, $"{name}.csproj"));
+        Assert.Contains("Salon.Mock", Project("Salon.Cli"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.Host"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.UI"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.Core"));
+        Assert.DoesNotContain("Salon.Mock", Project("Salon.Engine"));
+    }
+
+    [Fact]
+    public void Taking_the_lock_removes_the_address_a_killed_server_left()
+    {
+        using var home = new DataFolder();
+        Directory.CreateDirectory(home.Path);
+        File.WriteAllText(home.OwnerFile, """{"processId":1,"address":"http://127.0.0.1:1","version":"dev"}""");
+
+        using var held = ServerLock.Take(home.Path);
+
+        Assert.False(File.Exists(home.OwnerFile));
+        Assert.Contains("is starting", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
+    }
+
+    [Fact]
+    public void The_lock_of_a_server_that_ended_leaves_no_address_behind()
+    {
+        using var home = new DataFolder();
+        using (var held = ServerLock.Take(home.Path))
+        {
+            held.Announce("http://127.0.0.1:1", "dev");
+            Assert.True(File.Exists(home.OwnerFile));
+            Assert.Contains("already serving at http://127.0.0.1:1", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
+        }
+
+        Assert.False(File.Exists(home.OwnerFile));
+        ServerLock.Take(home.Path).Dispose();
+    }
+
+    [Fact]
+    public void The_machines_own_data_folder_is_known_however_it_is_spelled()
+    {
+        var machine = Salon.Install.SalonHome.Machine;
+
+        Assert.True(Salon.Install.SalonHome.IsMachineFolder(machine));
+        Assert.True(Salon.Install.SalonHome.IsMachineFolder(machine + Path.DirectorySeparatorChar));
+        Assert.True(Salon.Install.SalonHome.IsMachineFolder(Path.Combine(machine, "versions", "..")));
+        Assert.Equal(OperatingSystem.IsWindows(), Salon.Install.SalonHome.IsMachineFolder(machine.ToUpperInvariant()));
+        Assert.False(Salon.Install.SalonHome.IsMachineFolder(machine + "-other"));
+        Assert.False(Salon.Install.SalonHome.IsMachineFolder(Path.Combine(machine, "inside")));
+        Assert.False(Salon.Install.SalonHome.IsMachine);
+    }
+}
+
+// Each test here starts `salon`. On git where there is a repository, which the started program opens with git.
 [Trait("Tier", "process")]
 public class ServeCommandTests
 {
@@ -87,18 +183,6 @@ public class ServeCommandTests
     }
 
     [Fact]
-    public void A_made_up_world_is_served_beside_the_machines_server_and_never_on_its_port()
-    {
-        // A person looking at a made-up world relies on the machine's own server keeping its port.
-        Assert.NotEqual(HostApp.DefaultPort, Program.MockPort);
-        Assert.Equal(("swarm", 5141), Program.MockArguments(["serve", "--mock", "swarm"]));
-        Assert.Equal(("swarm", 6000), Program.MockArguments(["serve", "--mock", "swarm", "--port", "6000"]));
-        Assert.Null(Program.MockArguments(["serve", "--mock", "--port"]));
-        Assert.Null(Program.MockArguments(["serve", "--mock", "swarm", "--port", "70000"]));
-        Assert.Null(Program.MockArguments(["serve", "--mock"]));
-    }
-
-    [Fact]
     public void A_scene_that_is_not_one_is_named_with_the_scenes_there_are()
     {
         using var home = new TestHome();
@@ -122,43 +206,6 @@ public class ServeCommandTests
 
         Assert.Equal(Program.SetupFailed, exitCode);
         Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
-    }
-
-    [Fact]
-    public async Task Under_a_scene_the_host_has_only_what_it_was_handed()
-    {
-        var world = Salon.Mock.Scenes.Load("three-repositories")!;
-        await using var app = Program.MockApp(world, port: 0);
-
-        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskFeed>());
-        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IWorldFeed>());
-        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskCommands>());
-        Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IFolders>());
-        Assert.Null(app.Services.GetService<FolderTaskFeed>());
-        Assert.Empty(app.Services.GetServices<IHostedService>().OfType<FolderTaskFeed>());
-    }
-
-    [Fact]
-    public void The_program_knows_the_made_up_world_and_the_host_does_not()
-    {
-        static string?[] References(System.Reflection.Assembly assembly) => [.. assembly.GetReferencedAssemblies().Select(a => a.Name)];
-
-        Assert.Contains("Salon.Mock", References(typeof(Program).Assembly));
-        Assert.DoesNotContain("Salon.Mock", References(typeof(HostApp).Assembly));
-        Assert.DoesNotContain("Salon.Mock", References(typeof(Salon.UI.ITaskFeed).Assembly));
-
-        var src = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(src!.FullName, "Salon.slnx")))
-        {
-            src = src.Parent;
-        }
-
-        string Project(string name) => File.ReadAllText(Path.Combine(src.FullName, "src", name, $"{name}.csproj"));
-        Assert.Contains("Salon.Mock", Project("Salon.Cli"));
-        Assert.DoesNotContain("Salon.Mock", Project("Salon.Host"));
-        Assert.DoesNotContain("Salon.Mock", Project("Salon.UI"));
-        Assert.DoesNotContain("Salon.Mock", Project("Salon.Core"));
-        Assert.DoesNotContain("Salon.Mock", Project("Salon.Engine"));
     }
 
     [Fact]
@@ -304,34 +351,6 @@ public class ServeCommandTests
     }
 
     [Fact]
-    public void Taking_the_lock_removes_the_address_a_killed_server_left()
-    {
-        using var home = new TestHome();
-        Directory.CreateDirectory(home.Path);
-        File.WriteAllText(home.OwnerFile, """{"processId":1,"address":"http://127.0.0.1:1","version":"dev"}""");
-
-        using var held = ServerLock.Take(home.Path);
-
-        Assert.False(File.Exists(home.OwnerFile));
-        Assert.Contains("is starting", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
-    }
-
-    [Fact]
-    public void The_lock_of_a_server_that_ended_leaves_no_address_behind()
-    {
-        using var home = new TestHome();
-        using (var held = ServerLock.Take(home.Path))
-        {
-            held.Announce("http://127.0.0.1:1", "dev");
-            Assert.True(File.Exists(home.OwnerFile));
-            Assert.Contains("already serving at http://127.0.0.1:1", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
-        }
-
-        Assert.False(File.Exists(home.OwnerFile));
-        ServerLock.Take(home.Path).Dispose();
-    }
-
-    [Fact]
     public async Task Servers_under_different_data_folders_do_not_block_each_other()
     {
         using var one = new TestHome();
@@ -356,20 +375,6 @@ public class ServeCommandTests
         {
             await TestHome.StopAsync(first);
         }
-    }
-
-    [Fact]
-    public void The_machines_own_data_folder_is_known_however_it_is_spelled()
-    {
-        var machine = Salon.Install.SalonHome.Machine;
-
-        Assert.True(Salon.Install.SalonHome.IsMachineFolder(machine));
-        Assert.True(Salon.Install.SalonHome.IsMachineFolder(machine + Path.DirectorySeparatorChar));
-        Assert.True(Salon.Install.SalonHome.IsMachineFolder(Path.Combine(machine, "versions", "..")));
-        Assert.Equal(OperatingSystem.IsWindows(), Salon.Install.SalonHome.IsMachineFolder(machine.ToUpperInvariant()));
-        Assert.False(Salon.Install.SalonHome.IsMachineFolder(machine + "-other"));
-        Assert.False(Salon.Install.SalonHome.IsMachineFolder(Path.Combine(machine, "inside")));
-        Assert.False(Salon.Install.SalonHome.IsMachine);
     }
 
     [Fact]

@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+// On git: the turns are taken by a started `salon desk`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskFailedTurnTests
 {
@@ -59,6 +60,7 @@ public class DeskFailedTurnTests
     }
 }
 
+// On git: the turns are taken by a started `salon desk`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskReportsAtTurnTests
 {
@@ -108,6 +110,7 @@ public class DeskReportsAtTurnTests
     }
 }
 
+// On git: the answers go through the commands, which take no other source control and start `salon` for the tasks.
 [Trait("Tier", "process")]
 public class DeskAnswerRaceTests
 {
@@ -172,6 +175,7 @@ public class DeskAnswerRaceTests
     }
 }
 
+// On git: the commands can be given no other source control.
 [Trait("Tier", "process")]
 public class DeskCorruptConversationTests
 {
@@ -229,6 +233,7 @@ public class DeskCorruptConversationTests
     }
 }
 
+// On git: these start `salon desk`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskWithoutModelTests
 {

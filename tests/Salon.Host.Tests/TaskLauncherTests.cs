@@ -84,6 +84,7 @@ internal sealed class LaunchRepo : IDisposable
     }
 }
 
+// On git: the launcher starts `salon`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class TaskLauncherTests
 {

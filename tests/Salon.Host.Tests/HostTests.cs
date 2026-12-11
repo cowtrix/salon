@@ -13,6 +13,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Host.Tests;
 
 /// <summary>The real server on a free port, asked for pages over HTTP. Prerendering puts the content in the response.</summary>
+// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class HostTests : IAsyncLifetime
 {
