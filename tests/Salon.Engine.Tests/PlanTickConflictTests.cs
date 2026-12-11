@@ -26,11 +26,11 @@ public class PlanTickConflictTests
         ToolCalls = [new() { Tool = PlanStepTool.Tool, Select = [PlanStepTool.Tick, "c", ""] }],
     };
 
-    private static SimulatedTestRepo Approved()
+    private static SimulatedTestRepo Approved(string? text = null)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(Document, Text);
+        repo.Write(Document, text ?? Text);
         repo.Commit("A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         return repo;
@@ -153,6 +153,41 @@ public class PlanTickConflictTests
         Assert.Contains("- [x] [[b]] {by TST-TK-8} Two.", document);
         Assert.Contains("- [x] [[c.1]] {by TST-TK-1} Half.", document);
         Assert.Contains("- [ ] [[c.2]] The rest.", document);
+    }
+
+    [Fact]
+    public async Task Two_tasks_that_split_parts_of_one_step_from_one_commit_are_both_merged_with_a_number_each()
+    {
+        using var repo = Approved(Text.Replace("- [ ] [[c]] Three.\n", "- [ ] [[c]] Three.\n  - [ ] [[c.1]] Left.\n  - [ ] [[c.2]] Right.\n"));
+        Driver Splitting(string part, string name) => repo.DriverWithChecks(new FakeProvider(Script(new FakeAttempt
+        {
+            Files = { [$"src/{name}.txt"] = "work", ["src/ok.txt"] = "pass" },
+            ToolCalls = [new() { Tool = PlanStepTool.Tool, Select = [PlanStepTool.Split, part, $$"""[{ "text": "{{name}}, built.", "built": true }, { "text": "{{name}}, left." }]"""] }],
+        })));
+        TaskResult? other = null;
+        var first = Splitting("c.1", "ok");
+        first.Probe = (point, id, _) =>
+        {
+            // The other task starts, ends and is merged while this one's step is still under way.
+            if (point == DriverPoint.AfterProvider && id == "implement" && other is null)
+            {
+                other = Task.Run(() => Splitting("c.2", "other").StartAsync(Reviewed, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1c.2"] })).GetAwaiter().GetResult();
+            }
+
+            return false;
+        };
+
+        var result = await first.StartAsync(Reviewed, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1c.1"] });
+
+        Assert.True(other!.Merge!.Done);
+        Assert.True(result.Merge!.Done);
+        Assert.Empty(repo.Events("t").OfType<Escalated>());
+        var document = repo.Show("tst/pl-1", Document);
+        Assert.Contains("- [x] [[c.1]] {by TST-TK-1} ok, built.\n  - [ ] [[c.4]] ok, left.\n", document);
+        Assert.Contains("- [x] [[c.2]] {by TST-TK-2} other, built.\n  - [ ] [[c.3]] other, left.\n", document);
+        // The plan's owner is told of the parts by the numbers the plan's branch has.
+        var merged = new PlanLog(repo.Root, new Address("TST", "PL", 1)).State().Tasks.Single(t => t.TaskId == "t");
+        Assert.Contains("  - [ ] [[c.4]] ok, left.", merged.Parts);
     }
 
     /// <summary>Salon cannot write a document where both sides ticked the same step, and it writes no other file.</summary>

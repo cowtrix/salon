@@ -1654,7 +1654,7 @@ public sealed class Driver
                 }
 
                 string? rewritten = null;
-                if (document is not null && conflicts.Contains(document))
+                if (document is not null && (conflicts.Contains(document) || NumberedTwice(document, head, at)))
                 {
                     var (text, why) = DocumentAgain(document, head, at);
                     if (text is null)
@@ -1686,17 +1686,17 @@ public sealed class Driver
 
         /// <summary>
         /// Merges <paramref name="at"/>, where <paramref name="branch"/> is, into the task's branch with the marks
-        /// left, writes the plan's document as <paramref name="rewritten"/> where that is given, and moves the task's
-        /// branch to it. Null, with nothing moved, where git could not say how to merge.
+        /// left where there are any, writes the plan's document as <paramref name="rewritten"/> where that is given,
+        /// and moves the task's branch to it. Null, with nothing moved, where git could not say how to merge.
         /// </summary>
         private string? MergeIn(string branch, string head, string at, string? document, string? rewritten)
         {
-            if (Repo.MergeMarked(head, at, ConflictMessage(branch)) is not { } merged)
+            if ((Repo.MergeMarked(head, at, ConflictMessage(branch)) ?? Repo.MergeCommits(head, at, ConflictMessage(branch))) is not { } merged)
             {
                 return null;
             }
 
-            if (rewritten is not null)
+            if (rewritten is not null && rewritten != Repo.ReadFileAt(merged, document!))
             {
                 merged = Written(merged, document!, rewritten, ConflictMessage(branch));
             }
@@ -1706,12 +1706,13 @@ public sealed class Driver
         }
 
         /// <summary>
-        /// Where the plan's document is all that conflicts and salon can write it with what both sides ticked and
-        /// split, makes the merge and records it: no step has anything to do in it. False, with nothing done, otherwise.
+        /// Where the plan's document is all there is to merge by hand and salon can write it with what both sides
+        /// ticked and split, makes the merge and records it: no step has anything to do in it. False, with nothing
+        /// done, otherwise.
         /// </summary>
         private bool MergeTicks(string branch, string? document, string head, string at, IReadOnlyList<string> conflicts)
         {
-            if (document is null || conflicts is not [var only] || only != document
+            if (document is null || !DocumentAlone(document, head, at, conflicts)
                 || DocumentAgain(document, head, at).Text is not { } text
                 || MergeIn(branch, head, at, document, text) is not { } merged)
             {
@@ -1733,8 +1734,8 @@ public sealed class Driver
         /// </summary>
         private bool TakeUpTickMerge(string tip, string branch, string? document)
         {
-            if (tip == State.Head || ConflictMergeAt(tip, State.Head!, branch) is not { } at
-                || Repo.Conflicts(State.Head!, at) is not [var only] || only != document)
+            if (tip == State.Head || document is null || ConflictMergeAt(tip, State.Head!, branch) is not { } at
+                || Repo.Conflicts(State.Head!, at) is not { } conflicts || !DocumentAlone(document, State.Head!, at, conflicts))
             {
                 return false;
             }
@@ -1742,6 +1743,17 @@ public sealed class Driver
             Append(new BroughtUpToDate { With = branch, Base = at, Head = tip });
             return true;
         }
+
+        /// <summary>Whether the merge is salon's: the document alone conflicts, or none does and it would number a part twice.</summary>
+        private bool DocumentAlone(string document, string head, string at, IReadOnlyList<string> conflicts) =>
+            conflicts is [var only] ? only == document : conflicts.Count == 0 && NumberedTwice(document, head, at);
+
+        private bool NumberedTwice(string document, string head, string at) =>
+            Addresses.Parse(State.Plan) is { } plan
+            && Repo.ReadFileAt(State.BaseCommit!, document) is { } before
+            && Repo.ReadFileAt(head, document) is { } after
+            && Repo.ReadFileAt(at, document) is { } theirs
+            && TaskPlanChanges.NumberedTwice(plan, before, after, theirs);
 
         /// <summary>
         /// The retry of an escalated task. A finish that escalated found nothing wrong with the work, so with no note
@@ -1929,7 +1941,7 @@ public sealed class Driver
                     // In the branch already when a merge was cut off before it was recorded.
                     var within = Repo.IsAncestor(tip, at);
                     var conflicts = within ? [] : Repo.Conflicts(at, tip);
-                    if (tip == head && conflicts is not null && Repo.CheckedOutBranch() != branch && MergeTicks(branch, document, head, at, conflicts))
+                    if (tip == head && !within && conflicts is not null && Repo.CheckedOutBranch() != branch && MergeTicks(branch, document, head, at, conflicts))
                     {
                         (tip, head, conflicts) = (State.Head!, State.Head!, []);
                     }
@@ -1950,6 +1962,10 @@ public sealed class Driver
                     {
                         held = $"Conflicts with {branch} in {string.Join(", ", conflicts)}.";
                     }
+                    else if (!within && NumberedTwice(document, head, at))
+                    {
+                        held = $"Merged with {branch}, {document} would give one number to two parts, and salon cannot write it again: {DocumentAgain(document, head, at).Why}";
+                    }
                     else if ((within ? at : Repo.MergeCommits(at, tip, TaskMessage(CommitKind.Merge, $"into {branch}"))) is not { } merged)
                     {
                         held = $"The task's work could not be merged into {branch}.";
@@ -1969,7 +1985,8 @@ public sealed class Driver
                             Advance(Repo, branch, commit, at);
                         }
 
-                        // Read from the task's own work, so that a merge found made already says the same.
+                        // Read from the task's own work, so that a merge found made already says the same. Where salon
+                        // wrote the document again, the base and head are those of that merge, with its numbers.
                         var parts = Repo.ReadFileAt(head, document) is { } done ? TaskPlanChanges.Split(address, Repo.ReadFileAt(State.BaseCommit!, document), done) : [];
                         return new TaskMerged { TaskId = taskId, Commit = commit, Parts = parts.Count == 0 ? null : parts };
                     }
@@ -2151,7 +2168,7 @@ public sealed class Driver
                     {
                         Append(new BroughtUpToDate { With = with, Base = tip, Head = tip, By = by });
                     }
-                    else if (Repo.Describe(tip).Parents is [var first, var second] && first == head
+                    else if (MergeUnder(tip, UpToDateMessage(with)) is [var first, var second] && first == head
                         && Repo.IsAncestor(second, target) && !Repo.IsAncestor(second, head))
                     {
                         RecordMerge(with, tip, head, second, by);
@@ -2191,22 +2208,46 @@ public sealed class Driver
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"Conflicts with {with} in {string.Join(", ", conflicts)}." });
                 }
-                else if (Repo.MergeCommits(head, target, TaskMessage(CommitKind.UpToDate, $"with {with}")) is not { } merged)
+                else if (Repo.MergeCommits(head, target, UpToDateMessage(with)) is not { } merged)
                 {
                     Append(new UpToDateHeld { With = with, Reason = $"What {with} is at could not be merged into the task's work." });
                 }
                 else
                 {
+                    if (Plan?.State().Document is { } document && NumberedTwice(document, head, target))
+                    {
+                        var (text, why) = DocumentAgain(document, head, target);
+                        if (text is null)
+                        {
+                            Append(new UpToDateHeld { With = with, Reason = $"Merged with {with}, {document} would give one number to two parts, and salon cannot write it again: {why}" });
+                            return null;
+                        }
+
+                        if (text != Repo.ReadFileAt(merged, document))
+                        {
+                            merged = Written(merged, document, text, UpToDateMessage(with));
+                        }
+                    }
+
                     Advance(Repo, branch, merged, head);
                     Append(new BroughtUpToDate { With = with, Base = target, Head = merged, By = by });
                 }
             }
-            catch (Exception e) when (e is GitException or SourceControlException)
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {
                 Append(new UpToDateHeld { With = with, Reason = e.Message });
             }
 
             return null;
+        }
+
+        private CommitMessage UpToDateMessage(string with) => TaskMessage(CommitKind.UpToDate, $"with {with}");
+
+        /// <summary>The parents of the merge the branch is at, beneath the commit that writes the plan's document on it where there is one.</summary>
+        private IReadOnlyList<string> MergeUnder(string tip, CommitMessage message)
+        {
+            var parents = Repo.Describe(tip).Parents;
+            return parents is [var merge] && Repo.Carries(tip, message) ? Repo.Describe(merge).Parents : parents;
         }
 
         /// <summary>
