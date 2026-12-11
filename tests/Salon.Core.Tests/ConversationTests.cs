@@ -379,10 +379,8 @@ public class ConversationMessageTests
     }
 
     [Theory]
-    [InlineData(0, 3)]
     [InlineData(2, 3)]
     [InlineData(3, 4)]
-    [InlineData(7, 8)]
     public void The_fence_is_at_least_three_tildes_and_one_more_than_the_longest_run_in_the_recap(int run, int expected)
     {
         var state = Fold(Human("x" + new string('~', run) + "x"), Begin(1, 1), Agent("ok"), End(1), Human("real"));

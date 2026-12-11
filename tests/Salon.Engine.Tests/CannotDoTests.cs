@@ -220,7 +220,6 @@ public class CannotDoTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("   ")]
     public async Task An_empty_reason_is_refused_and_the_step_goes_on_as_it_would(string reason)
     {

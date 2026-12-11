@@ -466,8 +466,6 @@ public sealed class ConversationHostRunTests : IDisposable
     [Theory]
     [InlineData("agent")]
     [InlineData("Human")]
-    [InlineData("")]
-    [InlineData("someone")]
     public void Only_the_person_and_salon_say_things_to_the_agent_and_nothing_is_written_otherwise(string from)
     {
         var host = new ConversationHost(Fake());

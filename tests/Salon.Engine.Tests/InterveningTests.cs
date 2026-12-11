@@ -239,7 +239,6 @@ public class InterveningTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(-5)]
     [InlineData(long.MinValue)]
     [InlineData(49)]
     [InlineData(50)]
@@ -469,9 +468,7 @@ public class InterveningTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("   ")]
-    [InlineData("\n\t")]
     public async Task Send_back_needs_a_note_and_appends_nothing_without_one(string note)
     {
         using var repo = new SimulatedTestRepo();

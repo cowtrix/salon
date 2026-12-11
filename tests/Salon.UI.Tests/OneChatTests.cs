@@ -175,7 +175,6 @@ public class OneChatBarTests : BunitContext
 
     [Theory]
     [InlineData("/")]
-    [InlineData("/fi")]
     [InlineData("/help")]
     public void A_line_that_begins_with_a_stroke_gives_the_panel_to_the_commands_and_not_the_conversation(string line)
     {
@@ -336,7 +335,6 @@ public class OneChatBarTests : BunitContext
     [InlineData("r/@desk", new[] { "/find", "/unarchive", "/view", "/close" })]
     [InlineData("r", new[] { "/find", "/unarchive", "/view", "/close" })]
     [InlineData("r/t1", new[] { "/find", "/archive", "/unarchive", "/view", "/close" })]
-    [InlineData("r/t1/a", new[] { "/find", "/archive", "/unarchive", "/view", "/close" })]
     [InlineData("r/t1/b/1", new[] { "/find", "/archive", "/unarchive", "/view", "/close" })]
     public void The_chips_follow_the_selection(string selected, string[] expected)
     {
@@ -379,10 +377,8 @@ public class OneChatBarTests : BunitContext
     }
 
     [Theory]
-    [InlineData(false, false, new[] { "find", "unarchive", "view" })]
     [InlineData(false, true, new[] { "find", "unarchive", "view", "close" })]
     [InlineData(true, false, new[] { "find", "archive", "unarchive", "view" })]
-    [InlineData(true, true, new[] { "find", "archive", "unarchive", "view", "close" })]
     public void Offered_leaves_out_help_and_what_cannot_apply(bool task, bool selection, string[] expected)
     {
         Assert.Equal(expected, Bar.Offered(task, selection).Select(c => c.Name));

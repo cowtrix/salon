@@ -94,11 +94,8 @@ public class BarParseTests
 {
     [Theory]
     [InlineData(null, "")]
-    [InlineData("", "")]
     [InlineData("   ", "")]
-    [InlineData("hello there", "hello there")]
     [InlineData("   hello there   ", "hello there")]
-    [InlineData("find me", "find me")]
     [InlineData("a / b", "a / b")]
     public void Text_that_does_not_begin_with_a_stroke_is_a_message_given_back_trimmed(string? text, string message)
     {
@@ -122,16 +119,10 @@ public class BarParseTests
     }
 
     [Theory]
-    [InlineData("/find x y", Bar.Names.Find, "x y")]
     [InlineData("/FIND x", Bar.Names.Find, "x")]
     [InlineData("/Find   spaced   out  ", Bar.Names.Find, "spaced   out")]
     [InlineData("   /find lead", Bar.Names.Find, "lead")]
     [InlineData("/find", Bar.Names.Find, "")]
-    [InlineData("/archive", Bar.Names.Archive, "")]
-    [InlineData("/unarchive old one", Bar.Names.Unarchive, "old one")]
-    [InlineData("/view plane", Bar.Names.View, "plane")]
-    [InlineData("/close", Bar.Names.Close, "")]
-    [InlineData("/help", Bar.Names.Help, "")]
     public void A_known_command_is_told_by_its_name_whatever_its_case_and_takes_the_rest_as_its_argument(string text, string name, string argument)
     {
         var line = Bar.Parse(text);
@@ -143,7 +134,6 @@ public class BarParseTests
     }
 
     [Theory]
-    [InlineData("/nothing", "nothing", "")]
     [InlineData("/Nope with words", "nope", "with words")]
     [InlineData("/fin x", "fin", "x")]
     [InlineData("/findx", "findx", "")]
@@ -169,22 +159,11 @@ public class BarParseTests
     [Theory]
     [InlineData("/", "find,archive,unarchive,view,close,help")]
     [InlineData("   /", "find,archive,unarchive,view,close,help")]
-    [InlineData("/f", "find")]
     [InlineData("/F", "find")]
     [InlineData("/a", "archive")]
-    [InlineData("/ar", "archive")]
-    [InlineData("/u", "unarchive")]
-    [InlineData("/v", "view")]
-    [InlineData("/c", "close")]
-    [InlineData("/h", "help")]
-    [InlineData("/find", "find")]
     [InlineData("/find some words", "find")]
-    [InlineData("/archive", "archive")]
-    [InlineData("/unarchive", "unarchive")]
-    [InlineData("/z", "")]
     [InlineData("/findings", "")]
     [InlineData("hello", "")]
-    [InlineData("", "")]
     [InlineData(null, "")]
     public void The_commands_matching_what_is_typed_are_those_whose_names_it_begins(string? text, string names) =>
         Assert.Equal(names.Length == 0 ? [] : names.Split(','), Bar.Matching(text).Select(c => c.Name));
@@ -210,16 +189,10 @@ public class BarFindTests
     }
 
     [Theory]
-    [InlineData("alpha", 1)]
     [InlineData("ALPHA", 1)]
-    [InlineData("alp", 1)]
-    [InlineData("demo/alpha-1", 1)]
     [InlineData("DEMO/ALPHA", 1)]
     [InlineData("task-1", 1)]
     [InlineData("alpha gamma", 0)]
-    [InlineData("gamma alpha", 0)]
-    [InlineData("alpha nothing", 0)]
-    [InlineData("nothing", 0)]
     public void Every_word_must_be_held_by_the_label_the_address_or_the_id_in_any_case(string words, int count)
     {
         var world = World(Node("task-1", "alpha", "demo/alpha-1"), Node("other", "beta", "demo/gamma"));

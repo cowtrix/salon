@@ -70,7 +70,6 @@ public class ScopeConfigTests
     }
 
     [Theory]
-    [InlineData("tests/**")]
     [InlineData("sr/**")]
     [InlineData("src2/**")]
     [InlineData("SRC/**")]

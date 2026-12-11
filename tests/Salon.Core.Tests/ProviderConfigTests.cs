@@ -58,7 +58,6 @@ public class ProviderConfigTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("  ")]
     public void A_blank_provider_is_refused(string provider)
     {

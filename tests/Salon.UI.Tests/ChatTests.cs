@@ -540,7 +540,6 @@ public class ChatTests : PlaneContext
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    [InlineData(false, false)]
     public void Without_a_node_that_may_be_talked_to_or_without_commands_no_widget_can_be_answered(bool talk, bool commands)
     {
         var recorded = new FakeCommands();

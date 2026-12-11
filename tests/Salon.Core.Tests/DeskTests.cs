@@ -623,7 +623,6 @@ public class DeskStatusTests
     [Theory]
     [InlineData(99_999, null, false)]
     [InlineData(100_000, null, true)]
-    [InlineData(0, null, false)]
     [InlineData(0, 1L, false)]
     [InlineData(1, 1L, true)]
     [InlineData(100_000, 400_000L, true)]

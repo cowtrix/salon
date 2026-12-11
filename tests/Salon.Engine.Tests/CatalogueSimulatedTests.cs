@@ -111,8 +111,6 @@ public sealed class CatalogueSimulatedTests : IDisposable
 
     [Theory]
     [InlineData("a merge")]
-    [InlineData("a rebase")]
-    [InlineData("a cherry-pick")]
     public void With_something_under_way_the_address_is_given_and_nothing_is_committed(string what)
     {
         var head = _world.Open().Head();

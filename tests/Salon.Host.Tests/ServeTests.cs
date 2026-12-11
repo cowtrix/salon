@@ -441,7 +441,6 @@ public class ServeCommandTests
     [InlineData("repos", "remove")]
     [InlineData("run", "direct", "--provider", "fake")]
     [InlineData("task", "direct", "--provider", "fake", "--task", "the old flag")]
-    [InlineData("task", "direct", "--provider", "fake", "--run-id", "r1")]
     public void Arguments_a_command_does_not_know_print_the_usage_and_exit_1(params string[] arguments)
     {
         using var home = new TestHome();

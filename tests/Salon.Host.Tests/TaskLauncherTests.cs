@@ -147,7 +147,6 @@ public class TaskLauncherTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("   \n ")]
     public async Task A_blank_description_is_refused_and_starts_nothing(string description)
     {

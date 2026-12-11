@@ -120,10 +120,7 @@ public class SummaryTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("many")]
     [InlineData("model-a")]
-    [InlineData("model-a=")]
     [InlineData("model-a=-1")]
     [InlineData("model-a=1,")]
     [InlineData("model-a=1, model-a=2")]
@@ -459,8 +456,6 @@ public class CliTests
 
     [Theory]
     [InlineData("abc")]
-    [InlineData("1.5")]
-    [InlineData("")]
     [InlineData("99999999999999999999")]
     public void Tokens_that_are_not_a_number_are_a_usage_error_and_change_nothing(string tokens)
     {

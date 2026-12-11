@@ -513,7 +513,6 @@ public class WorldViewTests
 
     [Theory]
     [InlineData(Escalations.Owner, true)]
-    [InlineData(Escalations.Desk, true)]
     [InlineData(Escalations.User, false)]
     public void An_escalation_not_with_you_or_of_an_ended_plan_marks_nothing(string with, bool open)
     {

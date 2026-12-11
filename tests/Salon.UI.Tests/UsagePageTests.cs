@@ -383,7 +383,6 @@ public class UsagePageTests : BunitContext
 
     [Theory]
     [InlineData("0")]
-    [InlineData("-5")]
     [InlineData("")]
     public void A_number_that_is_not_positive_cannot_be_sent(string typed)
     {

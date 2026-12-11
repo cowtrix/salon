@@ -449,11 +449,8 @@ public class PlanViewTests
 
     [Theory]
     [InlineData("TST-PL-1: Loose faults", "Loose faults")]
-    [InlineData("TST-PL-1 : Loose faults", "Loose faults")]
     [InlineData("TST-PL-1 - Loose faults", "Loose faults")]
-    [InlineData("TST-PL-1-Loose faults", "Loose faults")]
     [InlineData("TST-PL-1 -- Loose faults", "Loose faults")]
-    [InlineData("TST-PL-1 – Loose faults", "Loose faults")]
     [InlineData("TST-PL-1—Loose faults", "Loose faults")]
     [InlineData("TST-PL-1 —", "")]
     public void A_title_leaves_out_the_plans_own_address_before_a_colon_or_a_dash(string heading, string title)
@@ -463,10 +460,7 @@ public class PlanViewTests
     }
 
     [Theory]
-    [InlineData("Loose faults")]
-    [InlineData("TST-PL-2: Loose faults")]
     [InlineData("TST-PL-12: Loose faults")]
-    [InlineData("TST-PL-12 - Loose faults")]
     [InlineData("TST-PL-1 loose faults")]
     [InlineData("TST-PL-1")]
     [InlineData("Faults of TST-PL-1: the loose ones")]

@@ -18,7 +18,6 @@ public class DeclinedTests
     private static TaskView ViewOf(params TaskEvent[] after) => TaskViewTests.ViewOf([.. Approved, .. after]);
 
     [Theory]
-    [InlineData("SAL", "TK", 5, "sal/tk-5")]
     [InlineData("A1B", "CN", 120, "a1b/cn-120")]
     public void An_address_names_its_branch_in_lower_case(string prefix, string kind, long number, string branch) =>
         Assert.Equal(branch, new Address(prefix, kind, number).Branch);

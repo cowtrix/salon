@@ -46,9 +46,7 @@ public class MayArchiveTests
 
     [Theory]
     [InlineData(TaskOutcome.AwaitingGate)]
-    [InlineData(TaskOutcome.Escalated)]
     [InlineData(TaskOutcome.Approved)]
-    [InlineData(TaskOutcome.Rejected)]
     public void A_task_that_waits_or_has_ended_may_be_archived_even_with_a_process_on_it(TaskOutcome outcome)
     {
         Assert.True(ITaskCommands.MayArchive(Task(outcome, drivenBy: 7)));

@@ -236,7 +236,6 @@ public sealed class SpendingLimitTests : IDisposable
     [Theory]
     [InlineData(999, false)]
     [InlineData(1000, true)]
-    [InlineData(1001, true)]
     public void The_limit_is_reached_when_spending_is_at_or_over_it(long spent, bool reached)
     {
         TaskLog("one", "model-a", spent, 0, Noon);

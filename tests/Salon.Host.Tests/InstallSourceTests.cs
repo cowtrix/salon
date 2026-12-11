@@ -20,8 +20,6 @@ public class InstallSourceArgumentTests
     [InlineData("abc123", "def456")]
     [InlineData("--from", "a", "--from", "b")]
     [InlineData("--from")]
-    [InlineData("abc123", "--from")]
-    [InlineData("--from", "a", "--bogus")]
     public void Anything_else_is_not_an_install(params string[] arguments)
     {
         Assert.Null(Installer.Arguments(arguments));

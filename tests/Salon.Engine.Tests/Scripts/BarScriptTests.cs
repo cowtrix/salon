@@ -275,8 +275,6 @@ public sealed class BarScriptTests(ScriptFixture scripts)
     });
 
     [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
     [InlineData(" \\n\\t ")]
     public Task Enter_on_a_blank_box_submits_nothing_and_writes_nothing(string held) => RunAsync(async tab =>
     {

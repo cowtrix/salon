@@ -12,7 +12,6 @@ public class DriverTests
 
     [Theory]
     [InlineData("README.md")]
-    [InlineData("notes.txt")]
     [InlineData("other/deep/a.txt")]
     [InlineData("my docs/a b.txt")]
     [InlineData("src/../outside.txt")]

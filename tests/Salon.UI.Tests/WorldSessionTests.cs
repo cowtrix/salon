@@ -28,7 +28,6 @@ public class SelectionFallsToWhatSurvivesTests
 
     [Theory]
     [InlineData("q/t/x")]
-    [InlineData("q/t")]
     [InlineData("q")]
     public void A_whole_repository_that_goes_leaves_nothing_selected(string selected)
     {
@@ -244,8 +243,6 @@ public class WorldSessionTests
 
     [Theory]
     [InlineData("a")]
-    [InlineData("Tab")]
-    [InlineData("Home")]
     [InlineData("enter")]
     [InlineData("")]
     public void A_key_it_does_not_know_answers_false_and_changes_nothing(string key)

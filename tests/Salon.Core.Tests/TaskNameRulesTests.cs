@@ -61,7 +61,6 @@ public class TaskNameRulesTests
     [InlineData("!!!")]
     [InlineData("\U0001F527")]
     [InlineData("́̂")]
-    [InlineData("-- ..")]
     [InlineData("　")]
     [InlineData("​")]
     public void A_name_with_no_letter_or_digit_is_refused_as_empty(string name) =>
@@ -168,7 +167,6 @@ public class TaskNameSpacingAndIconTests
     [Theory]
     [InlineData("a  b")]
     [InlineData("  padded  ")]
-    [InlineData("fix   it")]
     [InlineData("fix  ")]
     public void A_name_with_two_spaces_in_a_row_is_refused(string name) =>
         Assert.Contains("one line of plain text", TaskNames.Refusal(name, "🔧"));

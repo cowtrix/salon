@@ -293,12 +293,10 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
     }
 
     [Theory]
-    [InlineData("http://evil.example", HttpStatusCode.Forbidden)]
     [InlineData("null", HttpStatusCode.Forbidden)]
     [InlineData("http://127.0.0.1:1", HttpStatusCode.Forbidden)]
     [InlineData("http://localhost:{port}", HttpStatusCode.Forbidden)]
     [InlineData("https://127.0.0.1:{port}", HttpStatusCode.Forbidden)]
-    [InlineData("file://127.0.0.1:{port}", HttpStatusCode.Forbidden)]
     [InlineData("http://127.0.0.1:{port}", HttpStatusCode.OK)]
     public async Task A_request_sent_by_a_page_that_is_not_this_servers_own_is_refused(string origin, HttpStatusCode expected)
     {

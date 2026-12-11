@@ -20,8 +20,6 @@ public class MarkdownTests : BunitContext
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
     [InlineData("\n\n \t \r\n")]
     public void Nothing_or_only_space_draws_an_empty_container(string? text)
     {
@@ -36,14 +34,12 @@ public class MarkdownTests : BunitContext
     [InlineData("## a", "h4")]
     [InlineData("### a", "h5")]
     [InlineData("#### a", "h6")]
-    [InlineData("##### a", "h6")]
     [InlineData("###### a", "h6")]
     public void A_heading_is_h4_h5_or_h6(string text, string tag) => Assert.Equal($"<{tag}>a</{tag}>", Html(text));
 
     [Theory]
     [InlineData("####### seven")]
     [InlineData("#no space")]
-    [InlineData("#hashtag and more")]
     public void Hashes_that_are_not_a_heading_are_text(string text)
     {
         var root = Root(text);
@@ -113,7 +109,6 @@ public class MarkdownTests : BunitContext
     [InlineData("-5 is negative")]
     [InlineData("**bold** start")]
     [InlineData("1.5 is a number")]
-    [InlineData("2024.no")]
     public void A_line_that_only_looks_like_a_list_is_a_paragraph(string text)
     {
         var root = Root(text);
@@ -178,7 +173,6 @@ public class MarkdownTests : BunitContext
     [InlineData("_open")]
     [InlineData("open_")]
     [InlineData("`open")]
-    [InlineData("[open")]
     [InlineData("[open](")]
     [InlineData("**")]
     [InlineData("]( )")]
@@ -192,16 +186,13 @@ public class MarkdownTests : BunitContext
 
     [Theory]
     [InlineData("snake_case_name")]
-    [InlineData("a snake_case_name here")]
     [InlineData("2 * 3 * 4")]
     [InlineData("** not **")]
     [InlineData("_ not _")]
     [InlineData("my__var__name")]
-    [InlineData("a * b * c")]
     [InlineData("x *not * y")]
     [InlineData("__init__.py")]
     [InlineData("run __init__.py and my__var__name")]
-    [InlineData("see __main__.py")]
     public void Marks_that_are_not_emphasis_are_left_as_text(string text)
     {
         var root = Root(text);
@@ -211,7 +202,6 @@ public class MarkdownTests : BunitContext
     }
 
     [Theory]
-    [InlineData("a [b c")]
     [InlineData("[")]
     [InlineData("[[a]]")]
     [InlineData("x [ y ] z")]

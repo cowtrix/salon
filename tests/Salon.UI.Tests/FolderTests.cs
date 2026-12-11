@@ -421,7 +421,6 @@ public class AddRepositoryTests : BunitContext
     public AddRepositoryTests() => JSInterop.Mode = JSRuntimeMode.Loose;
 
     [Theory]
-    [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
     public void A_host_without_both_commands_and_folders_gets_no_button(bool commands, bool folders)

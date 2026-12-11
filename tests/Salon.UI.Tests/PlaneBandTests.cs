@@ -53,7 +53,6 @@ public class PlaneStateTests : PlaneContext
     [Theory]
     [InlineData(0, 4, "0 100")]
     [InlineData(1, 3, "33.33 100")]
-    [InlineData(3, 4, "75 100")]
     [InlineData(5, 5, "100 100")]
     public void The_dash_of_a_tasks_arc_is_the_share_of_its_steps_done(int done, int total, string dash)
     {

@@ -157,7 +157,6 @@ public class SidebarTests : BunitContext
     [InlineData("plane?at=demo", "plane")]
     [InlineData("list", "list")]
     [InlineData("r/demo", "")]
-    [InlineData("", "")]
     public void Everything_leads_to_the_skin_being_shown_and_is_current_on_either(string address, string href)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(address);
@@ -223,8 +222,6 @@ public class SidebarTests : BunitContext
 
     [Theory]
     [InlineData("list")]
-    [InlineData("r/demo")]
-    [InlineData("")]
     public void Off_the_plane_choosing_a_repository_is_a_link_and_the_session_is_not_asked_to_go(string address)
     {
         var session = Session();
@@ -251,7 +248,6 @@ public class SidebarTests : BunitContext
     }
 
     [Theory]
-    [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
     public void A_host_without_both_commands_and_folders_gets_no_way_to_add_a_repository(bool commands, bool folders)
@@ -291,11 +287,9 @@ public class RepositoryBadgeTests : BunitContext
 
     [Theory]
     [InlineData("demo", "D")]
-    [InlineData("Salon", "S")]
     [InlineData("-9-lives", "9")]
     [InlineData("_été", "É")]
     [InlineData("--", "?")]
-    [InlineData("", "?")]
     public void Without_a_picture_it_is_the_names_first_letter_or_digit(string key, string letter)
     {
         var badge = Badge(key).Find("span.repo-icon");

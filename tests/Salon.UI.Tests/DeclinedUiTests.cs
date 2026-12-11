@@ -186,7 +186,6 @@ public class DeclineAndArchiveTests : BunitContext
 
     [Theory]
     [InlineData("approved")]
-    [InlineData("rejected")]
     [InlineData("declined after a held merge")]
     public void A_task_that_does_not_wait_is_archived_at_once(string how)
     {

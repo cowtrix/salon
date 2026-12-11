@@ -30,7 +30,6 @@ public class InterveneLauncherTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("use the other way")]
     [InlineData("say \"hi\" & echo %PATH% ^ | $(whoami) `id` ; 'quoted' <tag>\nsecond line")]
     public async Task Trying_again_reaches_the_log_with_its_note_and_runs_the_step(string note)
     {

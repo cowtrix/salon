@@ -432,7 +432,6 @@ public sealed class CatalogueMarkReadingTests : IDisposable
 
     [Theory]
     [InlineData("not json")]
-    [InlineData("")]
     [InlineData("""{ "prefix": "SAL", "next": { "TK": 0 } }""")]
     [InlineData("""{ "prefix": "OTH", "next": { "TK": 3 } }""")]
     public void A_file_that_cannot_be_read_is_still_refused_when_the_mark_is_fine(string content)

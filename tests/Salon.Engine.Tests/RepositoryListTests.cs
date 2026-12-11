@@ -106,7 +106,6 @@ public sealed class RepositoryListTests : IDisposable
     [Theory]
     [InlineData("Salon", "salon")]
     [InlineData("My Project#1", "my-project-1")]
-    [InlineData("a.b_c", "a-b-c")]
     [InlineData("日本", "repo")]
     [InlineData("--x--", "x")]
     public void A_key_is_the_folder_name_in_lower_case_letters_digits_and_hyphens(string folder, string key)

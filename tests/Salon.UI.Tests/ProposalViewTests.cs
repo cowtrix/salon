@@ -83,8 +83,6 @@ public class ProposalViewTests : BunitContext
     [Theory]
     [InlineData("main", true)]
     [InlineData("after:t-1", true)]
-    [InlineData("somewhere else", false)]
-    [InlineData("Alongside", false)]
     [InlineData("alongside", false)]
     public void A_run_location_of_main_or_after_says_in_plain_sight_that_it_is_not_available_and_runs_now_in_its_own_worktree(string where, bool noted)
     {

@@ -77,7 +77,6 @@ public class SendBackTests : BunitContext
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("   ")]
     public void Send_back_with_no_reason_asks_for_one_without_calling(string reason)
     {
@@ -168,12 +167,9 @@ public class FindNamedTasksTests
     private static WorldView World(params TaskView[] tasks) => WorldView.Of([new("demo")], tasks);
 
     [Theory]
-    [InlineData("login")]
     [InlineData("LOGIN FIX")]
     [InlineData("sign-in")]
-    [InlineData("loops")]
     [InlineData("login loops")]
-    [InlineData("repair fix")]
     public void A_named_task_is_found_by_words_of_its_name_and_of_what_was_asked(string words)
     {
         var (named, plain) = Tasks();

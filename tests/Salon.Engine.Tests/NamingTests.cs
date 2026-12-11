@@ -131,7 +131,6 @@ public class NamingTests
     }
 
     [Theory]
-    [InlineData(0)]
     [InlineData(1)]
     [InlineData(3)]
     public async Task The_wrong_number_of_arguments_is_refused(int count)

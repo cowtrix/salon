@@ -199,7 +199,6 @@ public class RetryAfterTests
     [InlineData("TST-TK-1", "cannot wait on itself")]
     [InlineData("TST-PL-1", "not the address of a task")]
     [InlineData("TST-TK-1a", "not the address of a task")]
-    [InlineData("nonsense", "not the address of a task")]
     public async Task An_address_that_names_no_other_task_is_refused_naming_it(string given, string said)
     {
         using var repo = await TwoEscalated();

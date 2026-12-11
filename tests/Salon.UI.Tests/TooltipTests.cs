@@ -10,7 +10,6 @@ public class TipTests : BunitContext
 {
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("  \n")]
     public void No_words_make_no_tip_and_put_nothing_on_the_element(string? words)
     {

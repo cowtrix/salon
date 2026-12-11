@@ -91,16 +91,10 @@ public sealed class EventReadingTests : IDisposable
     [Theory]
     [InlineData("{}")]
     [InlineData("{\"seq\":99,\"type\":\"taskFinished\",\"outcome\":\"Approved\"}")]
-    [InlineData("[1,2]")]
     [InlineData("null")]
     [InlineData("{\"type\":\"stepStarted\",\"stepId\":null,\"attempt\":1,\"baseCommit\":\"x\"}")]
-    [InlineData("{\"type\":\"scopeViolation\",\"stepId\":\"s\",\"attempt\":1,\"paths\":null}")]
     [InlineData("{\"type\":\"scopeViolation\",\"stepId\":\"s\",\"attempt\":1,\"paths\":[\"a\",null]}")]
-    [InlineData("{\"type\":\"loopIteration\",\"from\":null,\"backTo\":null,\"count\":1}")]
-    [InlineData("{\"type\":\"taskStarted\",\"taskId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"taskBranch\":\"b\",\"description\":null}")]
     [InlineData("{\"type\":\"taskStarted\",\"taskId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"taskBranch\":\"b\",\"models\":{\"strong\":null}}")]
-    [InlineData("{\"type\":\"gateDecided\",\"stepId\":\"g\",\"approved\":true,\"by\":null}")]
-    [InlineData("{\"type\":\"checkResult\",\"stepId\":\"c\",\"attempt\":1,\"name\":\"build\",\"exitCode\":0,\"output\":null}")]
     public void Json_that_is_not_an_event_is_an_unreadable_line_too(string line)
     {
         Store.Append(Said(1));

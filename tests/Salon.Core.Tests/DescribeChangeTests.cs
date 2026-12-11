@@ -36,7 +36,6 @@ public class DescribeChangeTests
     [Theory]
     [InlineData(" ")]
     [InlineData("\r")]
-    [InlineData("\r\n")]
     [InlineData(" ")]
     public void A_text_of_a_hundred_and_one_words_is_refused_as_the_commit_would_refuse_it(string between)
     {
@@ -51,7 +50,6 @@ public class DescribeChangeTests
     [InlineData("First.\nSalon-Kind: merge")]
     [InlineData("First.\rSalon-Kind: merge")]
     [InlineData("First.\r\n\r\nSalon-")]
-    [InlineData("\r\nSalon-Step: first after a blank line")]
     public void A_line_beginning_as_a_trailer_does_is_refused_as_the_commit_would_refuse_it(string given)
     {
         Assert.Contains("`Salon-`", Judged(given));

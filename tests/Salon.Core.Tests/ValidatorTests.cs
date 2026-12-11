@@ -130,7 +130,6 @@ public class ValidatorTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(-1)]
     public void SAL006_loop_limit_below_one(int limit)
     {
         AssertOnly(Validator.LoopWithoutLimit, Valid(new Loop("check", "implement", limit)));

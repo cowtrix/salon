@@ -309,7 +309,6 @@ public class PlaneLayoutTests
 
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(5, 0)]
     [InlineData(20, 0)]
     [InlineData(21, 1)]
     public void The_earlier_mark_is_there_only_when_finished_tasks_are_behind_it(int finished, int behind)

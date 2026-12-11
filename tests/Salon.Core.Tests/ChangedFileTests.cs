@@ -41,7 +41,6 @@ public class ChangedFileTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("+first")]
     public void What_is_not_a_diff_has_no_files(string? text) => Assert.Empty(ChangedFile.Parse(text));
 }

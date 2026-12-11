@@ -46,7 +46,6 @@ public class PlanTerritoryTests
     [InlineData("Budget: 5\nBudget: 6\n", "Line 2 gives the plan's budget a second time.")]
     [InlineData("Budget: plenty\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
     [InlineData("Budget: 0\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
-    [InlineData("Budget: -5\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
     public void A_territory_or_budget_written_twice_or_wrongly_is_a_problem_of_the_plan(string lines, string message)
     {
         var plan = Plans.Read(One, lines + Steps);

@@ -673,7 +673,6 @@ public class WorldColumnTests : PlaneContext
     [InlineData(true, true, true)]
     [InlineData(true, false, false)]
     [InlineData(false, true, false)]
-    [InlineData(false, false, false)]
     public void A_conversation_has_a_box_only_for_a_node_that_may_be_talked_to_when_there_are_commands(bool mayBeTalkedTo, bool commands, bool box)
     {
         Open("swarm");

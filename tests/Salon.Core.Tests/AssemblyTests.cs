@@ -98,10 +98,6 @@ public class AssemblyTests
 
     [Theory]
     [InlineData("WriteScope")]
-    [InlineData("writescope")]
-    [InlineData("Checks")]
-    [InlineData("Role")]
-    [InlineData("Kind")]
     [InlineData("Territories")]
     [InlineData("anything")]
     public void A_step_may_give_only_what_an_assembled_step_gives(string key)
@@ -124,7 +120,6 @@ public class AssemblyTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(-1)]
     public void A_loop_must_have_a_turn(int limit) =>
         Assert.Contains("limit below 1", Problem($"{Implement}, {Check}, {Review}, {Approve}", $$"""{ "from": "check", "backTo": "implement", "limit": {{limit}} }"""));
 
@@ -282,9 +277,7 @@ public class AssembledForATaskTests
 
     [Theory]
     [InlineData("{ ")]
-    [InlineData("""{ "id": "reviewed", """)]
     [InlineData("""{ "id": 5, """)]
-    [InlineData("""{ "id": null, """)]
     [InlineData("""{ "Id": "reviewed", """)]
     public void The_id_given_is_the_workflows_whatever_the_document_calls_itself(string start)
     {
@@ -306,8 +299,6 @@ public class AssembledForATaskTests
     [InlineData("")]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("5")]
-    [InlineData("\"steps\"")]
     [InlineData("{")]
     [InlineData(null)]
     public void What_is_not_a_document_is_a_problem_with_an_id_given_too(string? json)

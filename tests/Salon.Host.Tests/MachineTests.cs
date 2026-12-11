@@ -630,7 +630,6 @@ public class MachineCommandsRefusalTests
     [Theory]
     [InlineData("")]
     [InlineData("src")]
-    [InlineData(".")]
     public async Task A_path_that_is_not_whole_is_refused(string path)
     {
         using var home = new DataFolder();

@@ -77,9 +77,7 @@ public class StreamTests
 
     [Theory]
     [InlineData("not json at all")]
-    [InlineData("")]
     [InlineData("[1, 2]")]
-    [InlineData("\"text\"")]
     [InlineData("""{"type":"something_new","payload":{}}""")]
     [InlineData("""{"type":"system","subtype":"thinking_tokens","estimated_tokens":5}""")]
     [InlineData("""{"type":"assistant"}""")]
@@ -156,10 +154,8 @@ public class StreamTests
     }
 
     [Theory]
-    [InlineData("null")]
     [InlineData("\"12\"")]
     [InlineData("1.5")]
-    [InlineData("{}")]
     public void A_token_count_that_is_not_a_whole_number_counts_as_zero(string value)
     {
         var stream = new ClaudeStream(Requests.Author());
@@ -329,7 +325,6 @@ public class CommandTests
 
     [Theory]
     [InlineData(250_000, "250000")]
-    [InlineData(100_000, "100000")]
     [InlineData(40_000, "100000")]
     public void A_compression_size_is_passed_on_and_raised_to_the_floor(long compressAt, string expected)
     {

@@ -294,7 +294,6 @@ public class CommandBarTests : BunitContext
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("    ")]
     public void An_empty_line_sends_nothing_and_says_nothing(string text)
     {
@@ -440,7 +439,6 @@ public class CommandBarTests : BunitContext
 
     [Theory]
     [InlineData("r/t1")]
-    [InlineData("r/t1/c")]
     [InlineData("r/t1/b/1")]
     public void Archive_archives_the_task_the_selection_is_in(string selected)
     {

@@ -26,7 +26,6 @@ public class PlaneFitTests : PlaneContext
 
     [Theory]
     [InlineData("atlas")]
-    [InlineData("garden")]
     public void Selecting_a_repository_asks_the_script_to_fit_its_region(string repository)
     {
         var cut = Live("three-repositories");

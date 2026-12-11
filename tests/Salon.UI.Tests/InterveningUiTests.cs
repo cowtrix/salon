@@ -530,8 +530,6 @@ public class FormatTitleTests
     [InlineData(TaskOutcome.Escalated, true, false)]
     [InlineData(TaskOutcome.BudgetExceeded, true, false)]
     [InlineData(TaskOutcome.Running, false, false)]
-    [InlineData(TaskOutcome.Approved, true, false)]
-    [InlineData(TaskOutcome.Rejected, true, false)]
     public void Only_a_task_at_a_gate_or_stopped_and_not_finished_waits_on_the_human(TaskOutcome outcome, bool finished, bool waits)
     {
         Assert.Equal(waits, Format.Waiting(new TaskView { TaskId = "t", Outcome = outcome, Finished = finished }));

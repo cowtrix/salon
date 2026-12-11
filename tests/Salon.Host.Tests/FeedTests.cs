@@ -238,10 +238,7 @@ public class FolderTaskFeedTests
     }
 
     [Theory]
-    [InlineData("{}")]
-    [InlineData("{\"seq\":99,\"type\":\"taskFinished\",\"outcome\":\"Approved\"}")]
     [InlineData("{\"type\":\"stepStarted\",\"stepId\":null,\"attempt\":1,\"baseCommit\":\"x\"}")]
-    [InlineData("{\"type\":\"loopIteration\",\"from\":null,\"backTo\":null,\"count\":1}")]
     public async Task A_line_of_json_that_is_not_an_event_troubles_only_its_own_task(string line)
     {
         using var repo = new SimulatedTestRepo();

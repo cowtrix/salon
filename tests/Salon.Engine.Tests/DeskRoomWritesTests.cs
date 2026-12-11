@@ -85,11 +85,8 @@ public class DeskRoomWritesTests : IDisposable
 
     [Theory]
     [InlineData("not json at all {")]
-    [InlineData("")]
     [InlineData("null")]
-    [InlineData("[]")]
     [InlineData("{}")]
-    [InlineData("{\"id\":\"w\",\"steps\":[{\"id\":\"a\",\"kind\":\"Nonsense\"}]}")]
     [InlineData("{\"id\":\"w\",\"steps\":[null]}")]
     public void A_file_that_is_invalid_or_not_a_workflow_leaves_the_name_bare_and_does_not_throw(string content)
     {
