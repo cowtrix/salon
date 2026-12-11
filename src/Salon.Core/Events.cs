@@ -664,8 +664,9 @@ public sealed record MergeHeld : TaskEvent
 }
 
 /// <summary>
-/// The task was brought up to the commit the repository was on. From here that commit is the task's base:
-/// what the task changed is what lies between it and the task's head.
+/// The task was brought up to the commit the repository was on, or for a task of a plan the plan's branch: when
+/// asked to, or by salon itself where the two conflicted in the plan's document alone. From here that commit is the
+/// task's base: what the task changed is what lies between it and the task's head.
 /// </summary>
 public sealed record BroughtUpToDate : TaskEvent
 {
@@ -700,7 +701,8 @@ public sealed record ConflictBegun : TaskEvent
     /// <summary>The files that were in conflict.</summary>
     public required IReadOnlyList<string> Files { get; init; }
 
-    /// <summary>Those the author resolves, which may hold marks: all but the plan's document, which salon wrote.</summary>
+    /// <summary>Those the author resolves, which may hold marks: all but the plan's document, which salon wrote.
+    /// Empty only in logs from before salon merged a conflict in the document alone by itself.</summary>
     public required IReadOnlyList<string> Marked { get; init; }
 }
 

@@ -21,6 +21,23 @@ is at no gate. A plan's branch that is checked out is not moved, and the plan's 
 
 ## Conflicts and mends
 
+### A task's own conflict
+
+A task of a plan whose work, about to end approved, conflicts with the plan's branch resolves
+that itself: salon merges the branch into the task's with the marks left, writes the plan's
+document with the task's ticks and splits made again, and the author the last step loops back
+to runs again, followed by the steps after it. A task does this at most twice. It escalates
+instead where it has done so twice, where its workflow's last step has no loop to an author,
+where that author may not write a file in conflict, or where the document cannot be written.
+
+Where the plan's document is all that conflicts, and salon can write it with the ticks and
+splits of both sides, salon makes the merge itself. No author, check or review runs again, it
+does not count towards the two, and it needs no loop to an author. This holds before the task
+ends and again as salon merges the ended task. Where salon cannot write the document, the
+task escalates, or its merge is held.
+
+### The plan's branch and the repository's
+
 A merge that would conflict is not made. The conflict is recorded in the plan's log, the
 server starts no step of the plan, and it starts one mend: a `reviewed` task of the plan, for no
 step, whose branch begins at a merge of the two with the marks left in the files. Its author
