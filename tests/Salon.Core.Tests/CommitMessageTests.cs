@@ -166,10 +166,15 @@ public class CommitMessageTests
     [InlineData(CommitKind.Work)]
     public void A_work_kind_of_salons_needs_an_attempt_from_1(CommitKind kind)
     {
-        Assert.Contains("needs its attempt. Give the number of the attempt, from 1.", Refusal(new(kind, Title)));
-        Assert.Equal("0 is not an attempt. Give the number of the attempt, from 1.", Refusal(new(kind, Title) { Attempt = 0 }));
-        Assert.StartsWith("-1 is not an attempt.", Refusal(new(kind, Title) { Attempt = -1 }));
+        var work = new CommitMessage(kind, Title) { Task = Task(1) };
+        Assert.Contains("needs its attempt. Give the number of the attempt, from 1.", Refusal(work));
+        Assert.Equal("0 is not an attempt. Give the number of the attempt, from 1.", Refusal(work with { Attempt = 0 }));
+        Assert.StartsWith("-1 is not an attempt.", Refusal(work with { Attempt = -1 }));
     }
+
+    [Fact]
+    public void A_plan_commit_of_salons_that_serves_no_task_needs_no_attempt() =>
+        Assert.Equal("[SAL-PL-2 plan] " + Title, FirstLine(new(CommitKind.Plan, Title) { Plan = Plan(2) }));
 
     [Fact]
     public void An_attempt_on_any_other_kind_is_refused()

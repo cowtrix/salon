@@ -652,7 +652,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <summary>
         /// The plans with an address in the checkout that have no log, so were never approved, judged among the plans as
         /// <see cref="CurrentPlans"/> reads them. Read again only when a plan's
-        /// document, a finished one's, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
+        /// document, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
         /// branch or whether that plan has ended has changed, or <c>salon.json</c> can be read again; with no plan's
         /// document, git is not asked.
         /// </summary>
@@ -669,7 +669,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? Ask("Head", "", () => repository.Head()) : "";
                 _clock!.Head += Stopwatch.GetTimestamp() - headAt;
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
-                var stamp = string.Join("|", [files, PlanFiles.FinishedStamp(path), .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches]);
+                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches]);
                 // A file that was only held open reads again with its stamp unmoved.
                 if (stamp == _unapprovedStamp && !(_unpriced && ConfigLoader.TryWeights(path) is not null))
                 {

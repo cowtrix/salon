@@ -22,7 +22,7 @@ public static class OutsideMet
             if (after.Thing.Kind == Addresses.Plan)
             {
                 var other = new PlanLog(repository.MainRootFolder, after.Thing).State();
-                if (other is not { Approved: true, Document: { } path } || repository.ReadFileAt(tip, path) is not { } text)
+                if (other is not { Approved: true, Document: { } path } || PlanFiles.ReadAt(repository, tip, path) is not { } text)
                 {
                     unmetPlan = true;
                     return false;
