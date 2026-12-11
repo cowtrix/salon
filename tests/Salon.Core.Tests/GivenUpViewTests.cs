@@ -105,7 +105,7 @@ public class GivenUpViewTests
     }
 
     [Fact]
-    public void A_given_up_task_is_a_failed_node_and_a_waiting_escalation_is_not()
+    public void A_given_up_task_is_a_failed_node_and_neither_a_waiting_escalation_nor_a_rejected_task_is_given_up()
     {
         var given = WorldView.Of([new("demo")], [TaskViewTests.ViewOf([.. EscalatedLog, .. Given]) with { Repository = "demo" }]);
         var waiting = WorldView.Of([new("demo")], [TaskViewTests.ViewOf(EscalatedLog) with { Repository = "demo" }]);

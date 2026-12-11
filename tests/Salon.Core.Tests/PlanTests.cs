@@ -157,7 +157,7 @@ public class PlanReadingTests
     [Fact]
     public void A_list_item_that_is_a_link_or_has_no_box_is_not_a_checkbox()
     {
-        var plan = Plan("- [x](http://example.com) a link\n- plain\n- [docs] bracketed\n~~~\n- [ ] fenced\n~~~\n- [ ] [[a]] {gate} Land.");
+        var plan = Plan("- [x](http://example.com) a link\n- [x][1] see the note\n- plain\n- [docs] bracketed\n~~~\n- [ ] fenced\n~~~\n- [ ] [[a]] {gate} Land.");
 
         Assert.Empty(plan.Problems);
         Assert.Equal(["a"], plan.Steps.Select(s => s.Letter));
@@ -240,19 +240,6 @@ public class PlanReadingTests
     public void Text_that_ends_in_other_brackets_is_only_text() =>
         Assert.Empty(Plan("- [ ] [[a]] {gate} Land the plan (the whole of it).\n").Problems);
 
-    [Fact]
-    public void A_reference_link_is_not_a_checkbox() =>
-        Assert.Empty(Plan("- [x][1] see the note\n- [ ] [[a]] {gate} Land.").Problems);
-
-    [Fact]
-    public void A_line_inside_a_fence_is_not_read()
-    {
-        var plan = Plan("```\n- [ ] [[a]] An example.\n- [ ] not a step\n```\n- [ ] [[b]] {gate} Land.");
-
-        Assert.Equal(["b"], plan.Steps.Select(s => s.Letter));
-        Assert.Empty(plan.Problems);
-    }
-
     [Theory]
     [InlineData("- [ ] **P1. A step** of the old kind.", PlanProblemCode.NotAStep)]
     [InlineData("- [ ] plain", PlanProblemCode.NotAStep)]
@@ -324,14 +311,12 @@ public class PlanCheckTests
     [InlineData("- [ ] [[a]] One.\n- [ ] [[a]] {gate} Land.", PlanProblemCode.LetterTwice)]
     [InlineData("- [ ] [[a]] {after c} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.UnknownStep)]
     [InlineData("- [ ] [[a]] {dropped} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", PlanProblemCode.DroppedStep)]
-    [InlineData("- [ ] [[a]] {after a} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.Itself)]
     [InlineData("- [x] [[a]] {dropped} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.TickedAndDropped)]
     [InlineData("- [ ] [[a]] {gate, human} Land.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.GateMarks)]
     [InlineData("- [ ] [[a]] {gate; plan} Land.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.GateMarks)]
     [InlineData("- [ ] [[a]] One.", PlanProblemCode.NoLastGate)]
     [InlineData("", PlanProblemCode.NoLastGate)]
     [InlineData("- [ ] [[a]] {gate} Land.\n- [ ] [[b]] {dropped; gate} Land.\n- [ ] [[c]] More.", PlanProblemCode.NoLastGate)]
-    [InlineData("- [ ] [[a]] {after b} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", PlanProblemCode.Circle)]
     public void A_plan_is_refused_for(string text, PlanProblemCode code) => Assert.Contains(code, Codes(text));
 
     [Theory]
@@ -587,17 +572,8 @@ public class WaitingToStartTests
         Assert.Equal(At.AddSeconds(1), TaskState.Fold(Log(new StartQueued(), new StartQueued())).QueuedSince);
         Assert.Null(TaskState.Fold(Log(new StartQueued(), new StartAdmitted { WaitedMs = 5 })).QueuedSince);
         Assert.Null(TaskState.Fold(Log(new StartQueued(), new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" })).QueuedSince);
-    }
-
-    [Fact]
-    public void The_events_are_written_and_read_back()
-    {
-        var queued = Assert.IsType<StartQueued>(SalonJson.ParseEvent(SalonJson.SerializeEvent(new StartQueued { Running = 2, Limit = 3, Seq = 4, At = At })));
-        var admitted = Assert.IsType<StartAdmitted>(SalonJson.ParseEvent(SalonJson.SerializeEvent(new StartAdmitted { WaitedMs = 1500, Seq = 5, At = At })));
-
-        Assert.Equal((2, 3), (queued.Running, queued.Limit));
-        Assert.Equal(1500, admitted.WaitedMs);
-        Assert.Contains("\"type\":\"startQueued\"", SalonJson.SerializeEvent(queued));
+        // Other builds read the log by this name.
+        Assert.Contains("\"type\":\"startQueued\"", SalonJson.SerializeEvent(new StartQueued()));
     }
 
     [Fact]

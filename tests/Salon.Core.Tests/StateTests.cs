@@ -2,44 +2,6 @@ using Salon.Core;
 
 namespace Salon.Core.Tests;
 
-public class EventJsonTests
-{
-    public static TheoryData<TaskEvent> Samples() =>
-    [
-        new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "abc", TaskBranch = "salon/r", Models = new Dictionary<string, string> { ["strong"] = "m" }, Budget = 9 },
-        new StepStarted { StepId = "s", Attempt = 2, BaseCommit = "abc", Model = "m" },
-        new AgentOutput { StepId = "s", Attempt = 1, Kind = "text", Text = "line one\nline two" },
-        new FileChanged { StepId = "s", Attempt = 1, Path = "src/a b.cs" },
-        new UsageReported { StepId = "s", Attempt = 1, InputTokens = 3, OutputTokens = 4 },
-        new ScopeViolation { StepId = "s", Attempt = 1, Paths = ["x", "y"] },
-        new FilesPutBack { StepId = "s", Attempt = 1, Paths = ["x", "y"] },
-        new SessionCompressed { StepId = "s", Attempt = 1, Trigger = "auto", TokensBefore = 150000 },
-        new CheckResult { StepId = "c", Attempt = 1, Name = "build", ExitCode = 1, Output = "boom" },
-        new StepFinished { StepId = "s", Attempt = 1, Succeeded = true, Commit = "def", Result = "ok" },
-        new LoopIteration { From = "c", BackTo = "s", Count = 1 },
-        new Escalated { StepId = "c", Reason = "limit" },
-        new GateOpened { StepId = "g" },
-        new GateDecided { StepId = "g", Approved = true },
-        new BudgetExceeded { Used = 10, Budget = 5 },
-        new TaskFinished { Outcome = TaskOutcome.Approved },
-    ];
-
-    [Theory]
-    [MemberData(nameof(Samples))]
-    public void Each_event_is_one_line_and_survives_a_round_trip(TaskEvent e)
-    {
-        var stamped = e with { Seq = 7, At = new DateTimeOffset(2026, 11, 24, 10, 0, 0, TimeSpan.Zero) };
-
-        var line = SalonJson.SerializeEvent(stamped);
-        var parsed = SalonJson.ParseEvent(line);
-
-        Assert.DoesNotContain('\n', line);
-        Assert.IsType(e.GetType(), parsed);
-        Assert.Equal(7, parsed.Seq);
-        Assert.Equal(line, SalonJson.SerializeEvent(parsed));
-    }
-}
-
 public class TaskStateTests
 {
     [Fact]

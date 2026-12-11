@@ -554,7 +554,7 @@ public class InterveningWorldTests
         WorldView.Of([new("demo")], [TaskViewTests.ViewOf(events) with { Repository = "demo", DrivenBy = null }]).Find("demo/r")!;
 
     [Fact]
-    public void A_task_that_was_given_up_after_escalating_does_not_wait_and_is_not_live()
+    public void A_task_given_up_after_it_stopped_does_not_wait_and_is_not_live()
     {
         var node = Node([.. AtGate[..12], new Escalated { StepId = "check", Reason = "r" }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.Escalated }]);
 

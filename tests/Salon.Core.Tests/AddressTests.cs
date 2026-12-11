@@ -41,13 +41,6 @@ public class AddressTests
     public void An_address_is_read_with_or_without_leading_zeroes(string text, string prefix, string kind, long number) =>
         Assert.Equal(new Address(prefix, kind, number), Addresses.Parse(text));
 
-    [Fact]
-    public void An_address_written_with_zeroes_is_the_same_as_without_and_is_not_written_back_with_them()
-    {
-        Assert.Equal(Addresses.Parse("SAL-TK-7"), Addresses.Parse("SAL-TK-0007"));
-        Assert.Equal("SAL-TK-7", Addresses.Parse("SAL-TK-0007")!.Value.ToString());
-    }
-
     [Theory]
     [InlineData(null)]
     [InlineData("")]

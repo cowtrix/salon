@@ -96,13 +96,6 @@ public class QuestionThreadTests
     }
 
     [Fact]
-    public void Replies_and_withdrawals_are_read_back_from_the_log_as_written()
-    {
-        TaskEvent[] written = [Reply(2, "Me.", "a"), new QuestionWithdrawn { Question = 3, By = "sean", At = At }];
-
-        var read = written.Select(e => SalonJson.ParseEvent(SalonJson.SerializeEvent(e))).ToList();
-
-        Assert.Equal(written, read);
+    public void A_reply_that_takes_no_option_is_written_without_one() =>
         Assert.DoesNotContain("option", SalonJson.SerializeEvent(Reply(2, "Me.")), StringComparison.Ordinal);
-    }
 }

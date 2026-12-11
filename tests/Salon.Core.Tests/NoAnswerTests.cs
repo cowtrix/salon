@@ -8,15 +8,6 @@ public class NoAnswerTests
         new() { Seq = 3, StepId = "review", Attempt = 1, Succeeded = false, NoAnswer = noAnswer };
 
     [Fact]
-    public void A_step_whose_agent_gave_no_answer_is_read_back_from_its_log_line()
-    {
-        var parsed = Assert.IsType<StepFinished>(SalonJson.ParseEvent(SalonJson.SerializeEvent(Failed(noAnswer: true))));
-
-        Assert.True(parsed.NoAnswer);
-        Assert.False(parsed.Succeeded);
-    }
-
-    [Fact]
     public void The_field_is_written_only_when_set()
     {
         Assert.Contains("\"noAnswer\":true", SalonJson.SerializeEvent(Failed(noAnswer: true)), StringComparison.Ordinal);

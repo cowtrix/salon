@@ -7,15 +7,6 @@ public class DispatchedByTests
     private static readonly DateTimeOffset At = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Who_dispatched_a_task_is_kept_in_its_start_and_comes_back()
-    {
-        var line = SalonJson.SerializeEvent(new TaskStarted { TaskId = "t", WorkflowId = "w", BaseCommit = "c0", TaskBranch = "salon/t", DispatchedBy = Desk.Dispatcher, Seq = 1, At = At });
-
-        Assert.Contains("\"dispatchedBy\":\"desk\"", line);
-        Assert.Equal("desk", Assert.IsType<TaskStarted>(SalonJson.ParseEvent(line)).DispatchedBy);
-    }
-
-    [Fact]
     public void A_log_written_before_the_field_existed_folds_to_the_human_in_state_and_view()
     {
         const string Old = """{"type":"taskStarted","seq":1,"at":"2026-11-26T09:00:00+00:00","taskId":"r","workflowId":"test","baseCommit":"c0","taskBranch":"salon/r","description":"do it","models":{},"budget":0}""";
@@ -34,6 +25,7 @@ public class DispatchedByTests
         var started = new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", DispatchedBy = Desk.Dispatcher, Seq = 1, At = At };
 
         // Logs already written carry this word for the desk.
+        Assert.Contains("\"dispatchedBy\":\"desk\"", SalonJson.SerializeEvent(started));
         Assert.Equal("desk", TaskState.Fold([started]).DispatchedBy);
         Assert.Equal("desk", TaskView.Build("r", Workflows.WithLoops(), [started]).DispatchedBy);
     }

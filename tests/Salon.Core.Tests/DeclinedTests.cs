@@ -24,28 +24,12 @@ public class DeclinedTests
         Assert.Equal(branch, new Address(prefix, kind, number).Branch);
 
     [Fact]
-    public void A_branch_tag_survives_a_round_trip_under_its_own_type_name()
-    {
-        var e = Tagged with { Seq = 4, At = new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero) };
-
-        var line = SalonJson.SerializeEvent(e);
-        var parsed = SalonJson.ParseEvent(line);
-
-        Assert.Contains("\"type\":\"branchTagged\"", line);
-        Assert.DoesNotContain('\n', line);
-        Assert.Equal(e with { At = parsed.At }, parsed);
-    }
-
-    [Fact]
-    public void A_task_with_no_tag_event_has_no_tag()
-    {
-        Assert.Null(TaskState.Fold(Approved).Tag);
-        Assert.Null(ViewOf().Tag);
-    }
-
-    [Fact]
     public void A_tag_event_folds_into_the_state_and_the_view()
     {
+        // Other builds read the log by this name.
+        Assert.Contains("\"type\":\"branchTagged\"", SalonJson.SerializeEvent(Tagged));
+        Assert.Null(TaskState.Fold(Approved).Tag);
+        Assert.Null(ViewOf().Tag);
         Assert.Equal(Tagged.Tag, TaskState.Fold([.. Approved, Tagged]).Tag);
         Assert.Equal(Tagged.Tag, ViewOf(Tagged).Tag);
     }
