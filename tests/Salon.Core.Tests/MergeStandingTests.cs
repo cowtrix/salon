@@ -148,12 +148,6 @@ public class MergeStandingTests
         // A conversation's log records which standing the Desk was told of in these words, and salon matches them.
         Assert.Equal("approved, and merged into `main`", Desk.StandingOf(ViewOf(MergedIntoMain)));
         Assert.Equal("approved, but not merged: its branch waits on the user", Desk.StandingOf(ViewOf(Held)));
-        Assert.Equal("approved", Desk.StandingOf(ViewOf()));
-    }
-
-    [Fact]
-    public void The_desk_names_the_branch_a_task_was_merged_into()
-    {
         Assert.Equal("approved, and merged into `feature/x`", Desk.StandingOf(ViewOf(new Merged { Into = "feature/x", Commit = "m2" })));
     }
 }

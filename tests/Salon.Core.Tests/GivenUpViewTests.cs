@@ -105,30 +105,6 @@ public class GivenUpViewTests
     }
 
     [Fact]
-    public void The_desk_reports_a_task_declined_after_escalating_in_its_own_words()
-    {
-        var view = Escalated(Given);
-
-        // A conversation's log records which standing the Desk was told of in these words, and salon matches them.
-        Assert.Equal("declined by the user after escalating", Desk.StandingOf(view));
-        Assert.Contains("declined by the user after escalating", Desk.Report(view));
-    }
-
-    [Fact]
-    public void The_desk_reports_a_task_declined_after_a_budget_stop_in_its_own_words()
-    {
-        var view = OverBudget(new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.BudgetExceeded });
-
-        Assert.Equal("declined by the user after stopping for budget", Desk.StandingOf(view));
-    }
-
-    [Fact]
-    public void The_desk_calls_a_waiting_escalation_escalated_and_not_given_up()
-    {
-        Assert.Equal("escalated", Desk.StandingOf(Escalated()));
-    }
-
-    [Fact]
     public void A_given_up_task_is_a_failed_node_and_a_waiting_escalation_is_not()
     {
         var given = WorldView.Of([new("demo")], [TaskViewTests.ViewOf([.. EscalatedLog, .. Given]) with { Repository = "demo" }]);

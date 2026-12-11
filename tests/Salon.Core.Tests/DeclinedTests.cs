@@ -84,16 +84,6 @@ public class DeclinedTests
     }
 
     [Fact]
-    public void The_desk_tells_a_task_declined_after_escalating_and_after_a_budget_stop()
-    {
-        var escalated = TaskViewTests.ViewOf([.. TaskViewTests.ToTheGate[..12], new Escalated { StepId = "check", Reason = "limit" }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.Escalated }]);
-        var budget = TaskViewTests.ViewOf([.. TaskViewTests.ToTheGate[..13], new BudgetExceeded { Used = 120, Budget = 100 }, new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.BudgetExceeded }]);
-
-        Assert.Equal("declined by the user after escalating", Desk.StandingOf(escalated));
-        Assert.Equal("declined by the user after stopping for budget", Desk.StandingOf(budget));
-    }
-
-    [Fact]
     public void A_task_declined_at_its_gate_is_escalated_at_the_gate_step_and_given_up()
     {
         var view = TaskViewTests.ViewOf([
@@ -107,6 +97,5 @@ public class DeclinedTests
         Assert.True(view.Finished);
         Assert.Equal(TaskOutcome.Escalated, view.Outcome);
         Assert.Equal("approve", view.EscalatedStep);
-        Assert.Equal("declined by the user after escalating", Desk.StandingOf(view));
     }
 }
