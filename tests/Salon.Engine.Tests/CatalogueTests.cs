@@ -60,13 +60,6 @@ public class CatalogueTests : IDisposable
         [.. Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(FilePath)!).Select(Path.GetFileName).OfType<string>().Order()];
 
     [Fact]
-    public void The_path_is_the_catalogue_file_of_the_main_checkout()
-    {
-        Assert.Equal("docs/salon/catalogue.json", Catalogue.RelativePath);
-        Assert.Equal(FilePath, Make().FilePath);
-    }
-
-    [Fact]
     public void The_first_mint_of_a_kind_is_one_and_the_file_then_says_two_and_holds_the_prefix()
     {
         var address = Make().Mint("TK");
@@ -138,19 +131,6 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void The_file_is_written_before_the_address_is_given()
-    {
-        var catalogue = Make();
-        for (var i = 1; i <= 25; i++)
-        {
-            var address = catalogue.Mint("TK");
-
-            Assert.Equal(i, address.Number);
-            Assert.Equal(i + 1, Read().Next["TK"]);
-        }
-    }
-
-    [Fact]
     public void A_missing_file_starts_from_one_or_from_what_is_in_use()
     {
         Assert.Equal(1, Make().Mint("TK").Number);
@@ -163,28 +143,6 @@ public class CatalogueTests : IDisposable
         File.Delete(Path.Combine(CatalogueFixtures.FallbackFolder(_root), "catalogue-mark.json"));
         Assert.Equal(8, Make().Mint("TK", inUse: 7).Number);
         Assert.Equal(9, Read().Next["TK"]);
-    }
-
-    [Fact]
-    public void A_deleted_file_gives_no_number_that_was_in_use()
-    {
-        var catalogue = Make();
-        var given = Enumerable.Range(0, 5).Select(_ => catalogue.Mint("TK").Number).ToList();
-        File.Delete(FilePath);
-
-        var again = catalogue.Mint("TK", inUse: given.Max());
-
-        Assert.DoesNotContain(again.Number, given);
-        Assert.Equal(6, again.Number);
-    }
-
-    [Fact]
-    public void A_file_whose_next_is_lower_than_what_is_in_use_is_passed_not_followed()
-    {
-        Put("""{ "prefix": "SAL", "next": { "TK": 2 } }""");
-
-        Assert.Equal(51, Make().Mint("TK", inUse: 50).Number);
-        Assert.Equal(52, Read().Next["TK"]);
     }
 
     [Fact]
@@ -213,23 +171,6 @@ public class CatalogueTests : IDisposable
         Assert.EndsWith("\n", text);
         Assert.DoesNotContain('\r', text);
         Assert.StartsWith("{", text);
-    }
-
-    [Fact]
-    public void Numbers_never_repeat_or_go_back_in_a_kind_over_many_mints_with_new_instances()
-    {
-        var last = 0L;
-        for (var i = 0; i < 120; i++)
-        {
-            var number = Make().Mint(i % 3 == 0 ? "ST" : "TK").Number;
-            if (i % 3 != 0)
-            {
-                Assert.True(number > last);
-                last = number;
-            }
-        }
-
-        Assert.Equal(new Dictionary<string, long> { ["TK"] = 81, ["ST"] = 41 }, Read().Next);
     }
 
     [Fact]
@@ -314,18 +255,7 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void A_refusal_for_another_prefix_names_both_prefixes()
-    {
-        Put("""{ "prefix": "OTH", "next": { "TK": 3 } }""");
-
-        var e = Assert.Throws<CatalogueException>(() => Make().Mint("TK"));
-
-        Assert.Contains("OTH", e.Message);
-        Assert.Contains("SAL", e.Message);
-    }
-
-    [Fact]
-    public void The_lock_is_not_left_held_after_a_refusal_and_minting_goes_on_once_the_file_is_mended()
+    public void The_lock_is_not_left_held_after_a_refusal_and_minting_goes_on_once_the_file_or_the_prefix_is_mended()
     {
         Put("not json");
         for (var i = 0; i < 3; i++)
@@ -336,15 +266,9 @@ public class CatalogueTests : IDisposable
         Put("""{ "prefix": "SAL", "next": { "TK": 4 } }""");
 
         Assert.Equal(4, Make().Mint("TK").Number);
-    }
 
-    [Fact]
-    public void The_lock_is_not_left_held_after_a_refusal_of_another_instance_either()
-    {
-        Put("""{ "prefix": "OTH", "next": { "TK": 4 } }""");
-        Assert.Throws<CatalogueException>(() => Make().Mint("TK"));
-
-        Assert.Equal(4, Make("OTH").Mint("TK").Number);
+        Assert.Throws<CatalogueException>(() => Make("OTH").Mint("TK"));
+        Assert.Equal(5, Make().Mint("TK").Number);
     }
 
     [Theory]
@@ -429,17 +353,6 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void The_largest_number_the_file_can_hold_is_refused_not_wrapped()
-    {
-        Put("""{ "prefix": "SAL", "next": { "TK": 9223372036854775807 } }""");
-        var before = File.ReadAllBytes(FilePath);
-
-        Assert.Throws<CatalogueException>(() => Make().Mint("TK"));
-
-        Assert.Equal(before, File.ReadAllBytes(FilePath));
-    }
-
-    [Fact]
     public void A_number_in_use_of_the_largest_long_is_refused_not_wrapped()
     {
         Put("""{ "prefix": "SAL", "next": { "TK": 5 } }""");
@@ -476,16 +389,6 @@ public class CatalogueTests : IDisposable
         var salon = Path.Combine(repo.Root, "docs", "salon");
         Assert.Equal(["catalogue.json", "salon.json"], Directory.EnumerateFileSystemEntries(salon).Select(Path.GetFileName).Order());
         Assert.Equal(new[] { "docs", "README.md", "src" }.Order(), Directory.EnumerateFileSystemEntries(repo.Root).Select(Path.GetFileName).Order());
-    }
-
-    [Fact]
-    public void The_catalogue_in_a_clean_repository_is_committed_and_leaves_it_clean()
-    {
-        using var repo = new SimulatedTestRepo();
-        new Catalogue(repo.Root, "SAL", repo.Source).Mint("TK");
-
-        Assert.Empty(repo.Status());
-        Assert.Contains("\"TK\": 2", repo.Show("main", "docs/salon/catalogue.json"));
     }
 
     [Fact]

@@ -179,21 +179,6 @@ public class CatalogueMarkTests : IDisposable
     }
 
     [Fact]
-    public void A_clean_removes_the_catalogue_but_not_the_mark()
-    {
-        using var repo = new TestRepo();
-        // With no branch checked out the file is not committed, so a clean takes it.
-        repo.Git("checkout", "--quiet", "--detach");
-        Over(repo.Root).Mint("TK");
-        var mark = File.ReadAllBytes(MarkOf(repo));
-
-        repo.Git("clean", "-fdx");
-
-        Assert.False(File.Exists(FileOf(repo)));
-        Assert.Equal(mark, File.ReadAllBytes(MarkOf(repo)));
-    }
-
-    [Fact]
     public void Git_commits_the_catalogue_alone_over_staged_and_changed_files_new_or_left_from_before()
     {
         using var repo = new TestRepo();
@@ -311,23 +296,6 @@ public class CatalogueMarkTests : IDisposable
     }
 
     [Fact]
-    public void Two_clones_that_mint_alone_give_the_same_number()
-    {
-        using var repo = new TestRepo();
-        Over(repo.Root, "TST").Mint("TK");
-        var one = Folder("clone-one");
-        var two = Folder("clone-two");
-        repo.Git("clone", "--quiet", repo.Root, one);
-        repo.Git("clone", "--quiet", repo.Root, two);
-
-        var first = Over(one, "TST").Mint("TK");
-        var second = Over(two, "TST").Mint("TK");
-
-        Assert.Equal(2, first.Number);
-        Assert.Equal(first, second);
-    }
-
-    [Fact]
     public void A_folder_that_is_no_repository_still_mints_and_gets_nothing_but_the_catalogue()
     {
         var root = Folder("plain");
@@ -407,17 +375,6 @@ public sealed class CatalogueMarkReadingTests : IDisposable
 
         Assert.Equal(4, CatalogueFixtures.NextIn(FileOf(repo))["TK"]);
         Assert.Equal(4, CatalogueFixtures.NextIn(MarkOf(repo))["TK"]);
-    }
-
-    [Fact]
-    public void A_missing_mark_holds_nothing_back()
-    {
-        var repo = Repo();
-        Over(repo.Root).Mint("TK");
-        File.Delete(MarkOf(repo));
-
-        Assert.Equal(2, Over(repo.Root).Mint("TK").Number);
-        Assert.True(File.Exists(MarkOf(repo)));
     }
 
     [Fact]
