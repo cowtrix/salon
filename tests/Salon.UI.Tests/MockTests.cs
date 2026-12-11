@@ -69,7 +69,7 @@ public class MockTests
     public void The_named_scenes_are_the_ones_the_plan_lists()
     {
         Assert.Equal(
-            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "plan-waits-on-you", "merge-held", "kept-reply", "answer-not-in-plan", "friction", "rights", "provider-limit", "waiting-check", "plan-tree", "long-text", "held-by-gate"],
+            ["quiet-task", "queue", "half-held", "fully-held", "review-loop", "loops", "swarm", "three-repositories", "concept", "questions", "sixty-finished", "thirty-live", "fifty-live", "failing-checks", "plans", "plan-waits-on-you", "merge-held", "kept-reply", "answer-not-in-plan", "friction", "rights", "provider-limit", "waiting-check", "plan-tree", "long-text", "held-by-gate", "waiting-inside"],
             Scenes.All.Select(s => s.Name));
         Assert.Null(Scenes.Load("no-such-scene"));
     }
@@ -143,7 +143,9 @@ public class MockTests
             Assert.True(shown.WaitsOnHuman || !node.WaitsOnHuman);
             Assert.Equal(node.Marks, shown.Marks);
             Assert.Equal(node.Escalations, shown.Escalations);
-            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks, Escalations = shown.Escalations }, shown);
+            // A step with a marked part has a list of parts of its own at each mapping.
+            Assert.Equal(node.Parts, shown.Parts);
+            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks, Escalations = shown.Escalations, Parts = shown.Parts }, shown);
         });
         Assert.All(mapped.Links, link => Assert.Contains(link, world.World.Links));
     }

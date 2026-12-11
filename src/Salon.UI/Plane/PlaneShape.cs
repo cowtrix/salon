@@ -59,7 +59,7 @@ public static class PlaneShape
             yield return new PlacedSign(SignKind.State, aslant, -aslant, scale);
         }
 
-        if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
+        if ((node.WaitsOnHuman || node.WaitsInside) && node.State != NodeState.AwaitingHuman)
         {
             yield return step ? new PlacedSign(SignKind.Waits, 0, -top, scale) : new PlacedSign(SignKind.Waits, aslant, aslant, scale);
         }

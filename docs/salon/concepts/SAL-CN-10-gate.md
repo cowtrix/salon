@@ -23,8 +23,8 @@ and the checks are then run again, or when a task's checks of its merge fail, wh
 escalation of its own. A check given as `{ "run": "...", "landing": true }` is for
 landings only: `landing` must name it, and a workflow whose check step names it is refused.
 
-`salon plan show SAL-PL-1` says what waits, each task of the plan under way, and where the
-difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
+`salon plan show SAL-PL-1` says what waits, each task of the plan under way or stopped, and
+where the difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
 document, the repository's branch is moved up to the plan's branch, and the plan's steps
 after the gate start. Where the repository's branch has moved since the gate was shown,
 the approval stands while the server takes that in and runs the checks again, and the plan
