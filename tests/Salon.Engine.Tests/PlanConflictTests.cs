@@ -79,20 +79,21 @@ public class PlanConflictTests
         Assert.DoesNotContain("was merged into this work", prompts[1]);
     }
 
-    [Fact]
-    public async Task Ticks_of_adjacent_steps_are_written_by_salon_and_an_author_with_nothing_to_change_comes_to_a_merge()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ticks_of_adjacent_steps_are_merged_by_salon_with_no_step_run_again(bool looped)
     {
         using var repo = Approved();
-        var provider = new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass" }, ToolCalls = [TickC] }, new FakeAttempt()));
+        var provider = new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass" }, ToolCalls = [TickC] }));
         var theirs = Text.Replace("- [ ] [[b]] Two.", "- [x] [[b]] {by TST-TK-9} Two.");
 
-        var result = await Start(Moving(repo, provider, Document, theirs), Reviewed, "TST-PL-1c");
+        var result = await Start(Moving(repo, provider, Document, theirs), looped ? Reviewed : Unlooped, "TST-PL-1c");
 
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
         Assert.True(result.Merge!.Done);
-        var begun = Assert.Single(repo.Events("t").OfType<ConflictBegun>());
-        Assert.Equal([Document], begun.Files);
-        Assert.Empty(begun.Marked);
+        Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
+        Assert.Equal((1, 1, 1), Attempts(repo));
         var document = repo.Show("tst/pl-1", Document);
         Assert.Contains("- [x] [[b]] {by TST-TK-9} Two.", document);
         Assert.Contains("- [x] [[c]]", document);
