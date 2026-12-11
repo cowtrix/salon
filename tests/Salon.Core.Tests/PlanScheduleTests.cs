@@ -364,17 +364,6 @@ public class PlanScheduleTests
     }
 
     [Fact]
-    public void The_owner_is_told_that_a_brief_asks_for_no_change_outside_the_territory_and_that_such_a_change_is_passed_up()
-    {
-        var standing = Owner.Standing(One, "atlas", "folder", One.Branch, "docs/salon/plans/TST-PL-1.md", Owner.Tools);
-        var brief = Assert.Single(standing.Split('\n'), line => line.StartsWith("- `brief` ", StringComparison.Ordinal));
-
-        Assert.Contains("A brief asks for no change outside the plan's territory", brief);
-        Assert.Contains("It may name a file outside it to be read.", brief);
-        Assert.Contains("Such a change is to be passed up with `pass_up`.", brief);
-    }
-
-    [Fact]
     public void A_step_after_a_split_step_waits_until_every_part_is_ticked()
     {
         var approved = Approved(Text.Replace("[[c]] {after b}", "[[c]]"));

@@ -1,8 +1,8 @@
 # Language style of salon
 
-Part 1 is what the page says, part 2 what the documents say. They
-are different styles and the second must not reach the page. Rules marked **(holds)**
-described the page when this was written; the rest are what the page is to be brought to.
+Part 1 is what the page says. Part 2 is what the documents say. Part 3 is what salon tells its
+agents. Parts 1 and 2 are different styles, and part 2 must not reach the page. Rules marked
+**(holds)** described the page when this was written; the rest are what the page is to be brought to.
 The person, 2026-11-28, of the rules and the terms: "the L3 language pass all looks good."
 Drawn from an inventory of about 565 strings in `src/Salon.UI` and the labels `Salon.Core`
 gives it.
@@ -139,3 +139,69 @@ Plans, the design, concept tickets, task summaries and commit messages.
 5. A code comment states what cannot be seen in the code beside it: an invariant, a
    constraint, a consequence. Not how the language works, not the history of a decision,
    not a bare reference to a plan.
+
+## 3. The texts salon gives agents
+
+Part 3 is for the templates of `src/Salon.Core/Texts/`, the texts that salon builds in code, and
+the briefs that agents are given. An agent reads each word literally and cannot ask what a word
+means.
+
+### Words
+
+1. **One word has one meaning.** A term is a word in a Terms table of this file, or the name of
+   a concept in `docs/salon/concepts/`. Use a term only in the meaning of the term. Use another
+   word for any other meaning.
+2. **One thing has one name.** Use the same name for a thing in every text. Say "the person",
+   never "the user".
+3. **Name a technical act by its term, not by a phrasal verb.** Say "merge", not "take in". Say
+   "escalate", not "go up". A term that is a phrasal verb, such as "Send back", stays.
+4. **Use "hold" only for a gate.** For other meanings, say "contains", "is true", "keeps from
+   starting" or "checks against".
+
+### Sentences
+
+5. **An instruction has at most 20 words.** A sentence that describes has at most 25 words. A
+   code span, a placeholder (`{{name}}`) or an address counts as one word.
+6. **A sentence over the limit becomes a list or two sentences.**
+7. **Leave no word out.** Repeat a verb that an earlier part of the sentence gave. Write
+   "`step` is the step, and `text` is the brief". Do not write "and `text` the brief".
+8. **A sentence gives at most one instruction.** Do not join two instructions with "and". Do
+   not put an instruction inside a sentence that describes.
+9. **The condition comes first**: "Where a check fails, call `mend`."
+10. **Use no semicolon.**
+11. **A condition begins with "if", "where" or "when".** Do not invert a condition: "were no
+    gate reached", "had the branch no …" and "should it fail" are wrong.
+
+### Names
+
+12. **A sentence names what the sentence is about.** Where another sentence named a thing, do
+    not write "it", "this", "that" or "the above" for the thing. Rule 12 is for agents' texts and
+    for briefs.
+13. **Name a plan's step by its full address**, such as `SAL-PL-5f1a`. Do not write "step f of
+    SAL-PL-5".
+
+### Terms
+
+The words in the first column have the meanings in the second column. The third column gives
+the words that a term replaces. Where an agent's text names an act or a state of the page, the
+Terms table of part 1 also applies.
+
+| Use | Meaning | Not |
+|---|---|---|
+| Person | The human who decides what salon does | user |
+| Agent | A model that salon runs to do a step, or to be a Desk or an owner | |
+| Desk | The agent of a repository that the person talks to | |
+| Owner (SAL-CN-12) | The agent that looks after one approved plan | |
+| Task (SAL-CN-2) | One piece of work, run through the steps of a workflow | |
+| Step (SAL-CN-8, for a plan's step) | One part of a workflow or of a plan | |
+| Gate (SAL-CN-10) | A step where work waits until the person decides | |
+| Hold | What a gate does to work that waits for the person | |
+| Landing (SAL-CN-10) | The work that a gate carries to the repository's branch when the person approves the gate | |
+| Plan's branch (SAL-CN-9) | The branch where the tasks of an approved plan are merged | |
+| Territory | The paths that the tasks of a plan may write | |
+| After | What a step waits for before the step starts | |
+| Brief | What the owner tells the agents of a step's task | |
+| Mend | A task that repairs a plan's branch | |
+| Correct | Repair a file or a text | mend |
+| Merge | Bring the commits of one branch into another branch | take in |
+| Escalate (SAL-CN-3) | Pass work that is stopped to the person or agent above | go up |

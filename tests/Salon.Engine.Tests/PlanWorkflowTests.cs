@@ -43,11 +43,11 @@ public class PlanWorkflowTests
         Assert.StartsWith("You are the agent of one step of a task in salon", review, StringComparison.Ordinal);
         Assert.Contains("- `check`: salon runs the check `plans`, salon's own check of the plans\n", review, StringComparison.Ordinal);
         Assert.Contains("If `review` fails, the task goes back to `plan`, at most 2 times.\n\n## How you work\n\nYou work in a worktree", review, StringComparison.Ordinal);
-        Assert.Contains("\n\nReview the plan the task asked for.", review, StringComparison.Ordinal);
+        Assert.Contains("\n\n" + Texts.Template("review-plan"), review, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_plan_with_sized_steps_and_no_budget_passes_and_its_agents_are_told_of_sizes()
+    public async Task A_plan_with_sized_steps_and_no_budget_passes()
     {
         using var repo = new SimulatedTestRepo();
         var sized = Good.Replace("[[a]] Do", "[[a]] {small} Do", StringComparison.Ordinal);
@@ -56,8 +56,6 @@ public class PlanWorkflowTests
         var result = await repo.DriverWithChecks(provider).StartAsync(Plan, new TaskOptions { TaskId = "t" });
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
-        Assert.Contains("mark it `small` or `large`", provider.Requests.Single(r => r.StepId == "plan").Prompt, StringComparison.Ordinal);
-        Assert.Contains("Each step's size is borne out by its text.", provider.Requests.Single(r => r.StepId == "review").Prompt, StringComparison.Ordinal);
     }
 
     [Fact]

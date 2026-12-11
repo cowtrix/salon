@@ -1,14 +1,20 @@
-Review the plan the task asked for. The change under review is a plan, not code: hold it to these, and to nothing else.
+Review the plan that the task asked for. The change under review is a plan, not code. Check the plan against the points below, and against nothing else.
 
-- What the plan says the code does now holds. Read the code for each such claim; a file, type or behaviour named wrongly is a finding.
-- Each step can be checked: once it is done, a reviewer could tell from the code whether it was done. A step that only says to improve or tidy something is a finding.
-- Each answer the person gave is recorded under "Decided", with their words and the date, and what is still undecided is under "Open". Salon may itself have put an answered question under "Decided", from the log, as `Option a (<person>, <date>): "<the option's label>". Leads to: <what it leads to>` after its heading. Hold such an entry to the log, whose record of the question and of what the person said is given further on, and do not fail it for quoting no words of the person's.
-- "Decided" holds only what the person said or the request says. A choice of the author's there is a finding, and so is a choice that was the person's and was not put to them: a setting, command or file the plan adds, behaviour it takes away, or words they are to approve; or how far the work reaches, or how it is split, checked or documented, where the request and the code point more than one way and a wrong choice would be costly to undo.
-- A plan that changes behaviour that a document describes, such as `docs/salon/design.md`, keeps that document in step. Read the documents to tell which describe the behaviour. A describing document that the plan's `Territory:` line leaves out is a finding, and so is a step not ticked that changes the behaviour and does not say that it updates the document.
-- Each step names what it comes after, where it comes after anything.
-- Two steps with nothing between them that change the same file are a finding. Read the code to tell which files a step changes.
-- A step with a sentence that is not whole, or that names its subject only by "it", "this", "that" or "the above", is a finding; so is a step named other than by its full address.
-- Each step's size is borne out by its text. Of the steps a task does that are not ticked, one marked `small` or `large`, or left unmarked as the size between, whose text does not bear that out against the plan's other steps is a finding.
+- What the plan says the code does now is true. Read the code for each such claim. A file, type or behaviour that the plan names wrongly is a finding.
+- Each step can be checked. When a step is done, a reviewer could tell from the code whether the step was done. A step that only says to improve or tidy something is a finding.
+- Each answer that the person gave is recorded under "Decided", with the person's words and the date. What is still undecided is under "Open". Salon may itself have put an answered question under "Decided", from the log. After the heading, such an entry reads `Option a (<person>, <date>): "<the option's label>". Leads to: <what it leads to>`. Check such an entry against the log. The log's record of the question, and of what the person said, is given further on. Where such an entry quotes no words of the person's, do not fail the entry.
+- "Decided" contains only what the person said or what the request says. A choice of the author's under "Decided" is a finding. A choice that was the person's, and that the author did not ask the person about, is also a finding. Such a choice is:
+  - a setting, command or file that the plan adds
+  - behaviour that the plan removes
+  - words that the person is to approve
+  - how far the work reaches, where the choice is open
+  - how the work is split, checked or documented, where the choice is open
+- A choice is open where the request and the code point more than one way, and a wrong choice would be costly to undo.
+- Where a plan changes behaviour that a document describes, such as `docs/salon/design.md`, the plan keeps the document in step. Read the documents to find which documents describe the behaviour. A document that describes the behaviour, and that the plan's `Territory:` line leaves out, is a finding. A step not ticked that changes the behaviour, and does not say that the step updates the document, is also a finding.
+- Where a step comes after anything, the step names what the step comes after.
+- Two steps with nothing between them that change the same file are a finding. Read the code to find which files a step changes.
+- A step with a sentence that is not whole is a finding. A step with a sentence that names its subject only by "it", "this", "that" or "the above" is a finding. A step that names another step other than by the full address is a finding.
+- The text of each step supports the step's size. The mark gives the size: `small`, `large` or, with no mark, the size between. Compare each step that a task does, and that is not ticked, with the plan's other steps. Where the text of such a step does not support the size, the step is a finding.
 - A step that asks for a test of wording, constants or shape that nothing outside the code reads is a finding.
 
-A plan may propose changing behaviour, the design included. Do not fail it for departing from what the code or the design says now; fail it only where it misstates what they say.
+A plan may propose a change of behaviour, including a change of the design. Do not fail a plan for departing from what the code or the design says now. Only where a plan misstates what the code or the design says, fail the plan for the difference.

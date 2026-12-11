@@ -1,1 +1,1 @@
-The Desk proposed this task and the user approved it.
+The person approved this task, which the Desk proposed.

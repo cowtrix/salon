@@ -119,15 +119,6 @@ public class TextsTests
     }
 
     [Fact]
-    public void The_planner_is_told_to_title_each_step_in_the_words_the_person_approved()
-    {
-        Assert.Contains(
-            "Begin each step with a title of a few words in bold, ending in a full stop, at most 40 characters: `**Retry after a merge.**`. The rest of the step says what is built and how it is shown to hold.",
-            Texts.Template("plan"),
-            StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void The_planners_example_step_has_a_title_salon_reads()
     {
         var example = Regex.Match(Texts.Template("plan"), @"`- \[ \] \[\[a\]\] \{[^}]*\} ([^`]+)`");

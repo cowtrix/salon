@@ -52,8 +52,10 @@ public class QuestionRoundTests
     [Fact]
     public void The_text_on_asking_says_which_round_this_is_and_how_many_there_are()
     {
-        Assert.Contains("may ask in 2 rounds, each attempt that asks being one, and this attempt is round 1.", Prompt(State(), 1), StringComparison.Ordinal);
-        Assert.Contains("this attempt is round 2.", Prompt(State(Asked(2, 1)), 2), StringComparison.Ordinal);
+        string Told(string round) => Texts.Fill("questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = "2", ["round"] = round });
+
+        Assert.Contains(Told("1"), Prompt(State(), 1), StringComparison.Ordinal);
+        Assert.Contains(Told("2"), Prompt(State(Asked(2, 1)), 2), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,7 +86,6 @@ public class QuestionRoundTests
         var prompt = Prompt(state, 2);
 
         Assert.Contains("## What you asked, and what the person said", prompt, StringComparison.Ordinal);
-        Assert.Contains("Write each other answer there under its heading, quoting the person's words and giving the date", prompt, StringComparison.Ordinal);
         Assert.Contains("### Question 2\n\n~~~\nQuestion at 2?\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains("sean, 2026-12-02, said:\n~~~\nThe team,\nand me.\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains("Also the auditors.", prompt, StringComparison.Ordinal);

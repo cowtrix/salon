@@ -743,7 +743,8 @@ overhead on trivial tasks **[research]**.
 
 An adapter runs one agent step and returns a normalised event stream.
 
-- Input: role prompt, working directory, model, budget, output schema, requested tool policy.
+- Input: the step's prompt as salon built it, working directory, model, budget, output schema,
+  requested tool policy.
 - Output: stream of normalised events (text, tool call, file change, usage, finished), and a
   final structured result.
 - Capability flags: can restrict tools, can enforce write scope natively, supports structured
@@ -794,14 +795,40 @@ passed in explicitly, not left for the harness to discover.
 
 - An agent starts clean: none of the machine's or the repository's harness settings,
   personal instructions, plugins, hooks or tool servers, unless salon put them there.
-- What the agent should know, salon tells it: project instructions (a `CLAUDE.md` or its
-  equivalent), the description, the scope, earlier results. These are assembled by the engine, so
-  they are the same for every provider and are visible in the task log.
-- The benefits are that a task behaves the same on any machine, a difference between two
-  tasks can be put down to the model or the description and not to hidden context, and the GUI can
-  show exactly what an agent was given.
+- What the agent should know, salon tells it, in the step's prompt: project instructions, the
+  description, the scope, earlier results. The engine assembles the prompt, so it is the same for
+  every provider. The task's folder does not keep it.
+- The benefits are that a task behaves the same on any machine, and a difference between two
+  tasks can be put down to the model or the description and not to hidden context.
 - Each adapter is responsible for switching off its harness's own discovery as far as the
   harness allows, and for saying where it cannot.
+
+**Texts.** Salon's texts are the Markdown templates of `src/Salon.Core/Texts/`, built into the
+assembly and filled through `Texts.cs`, a value being written `{{name}}`. Some shorter passages
+are still written in code, among them most roles of the step library and the headings and lines
+of a prompt that follow from the task's state.
+
+**A step's prompt.** `src/Salon.Core/PromptBuilder.cs` builds it for each attempt, in this
+order, each part only where it applies:
+
+1. the goal, the step's place, its workflow and how it works (`Texts/step.md`);
+2. the step's role;
+3. the repository's context files;
+4. the task's description, and for the author of a plan, the plan's address;
+5. the notes on why the step runs again, and those the task was retried with;
+6. for an author: where it may write, what salon put back, a conflict with the plan's branch,
+   why the last attempt was sent back or stopped, and the person's answers;
+7. for a reviewer: where it and the author could write, the file that holds the change, what
+   salon put back, a conflict, the plan being built, the check results, what was looked at, the
+   questions asked and the verdict wanted;
+8. the time the step has, and what to know of the tools it holds;
+9. the results of the steps it takes as input.
+
+**A repository's files** reach a step's prompt only by `contextFiles` in `salon.json`. It is
+empty unless a repository sets it, and this repository sets it to `AGENTS.md`, so a step is not
+told what `CLAUDE.md` says. Each file is read as committed on the task's branch, and one that is
+not there is left out. Apart from these, a repository's own workflow gives its steps' roles and
+`salon.json` the checks' commands, and an agent may read its working copy with its tools.
 
 ### Session compression
 
@@ -1126,7 +1153,7 @@ docs/salon/
     <address>-<term>.md  a concept ticket: SAL-CN-10-gate.md
   stretch_goals.md       harvested from plans
   workflows/             project workflow templates (optional)
-  roles/                 project role prompts (optional)
+  roles/                 project role prompts (optional; salon reads none yet)
   tasks/
     <task-id>/
       summary.md         the committed record of the task
@@ -1134,7 +1161,7 @@ docs/salon/
       workflow.json      the validated workflow exactly as run
       events.jsonl       the event log
       steps/
-        <nn>-<name>/     prompt.md, result.json, transcript.jsonl, diff.patch
+        <nn>-<name>/     result.json, transcript.jsonl, diff.patch
       artifacts/         test results, review, verification evidence
   .gitignore
 ```

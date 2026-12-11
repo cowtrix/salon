@@ -1,0 +1,1 @@
+- `{{webRead}}` lets an author read pages of the web: {{hosts}}{{anyHost}}. A step may be given the listed hosts or fewer hosts, never more hosts, as `{ "name": "{{webRead}}", "hosts": [...] }`. A step makes at most {{fetches}} fetches. Each fetch reads at most {{maxBytes}} bytes and takes at most {{seconds}} seconds.
