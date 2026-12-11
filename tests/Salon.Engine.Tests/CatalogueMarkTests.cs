@@ -57,8 +57,9 @@ internal static class CatalogueFixtures
     }
 }
 
+// Goes back through git's checkout, reset and clean, clones and links worktrees, and asks git of a plain folder.
 [Trait("Tier", "process")]
-public class CatalogueMarkTests : IDisposable
+public partial class CatalogueMarkTests : IDisposable
 {
     private readonly List<string> _folders = [];
 
@@ -292,6 +293,23 @@ public class CatalogueMarkTests : IDisposable
 
         Assert.Equal(Enumerable.Range(7, 36).Select(n => (long)n), more.Order());
     }
+}
+
+/// <summary>What the mark holds back and what it does not, which needs no git: on the simulation.</summary>
+public sealed class CatalogueMarkReadingTests : IDisposable
+{
+    private SimulatedTestRepo _repo = null!;
+
+    public void Dispose() => _repo?.Dispose();
+
+    private SimulatedTestRepo Repo() => _repo = new SimulatedTestRepo();
+
+    private Catalogue Over(string root, string prefix = "SAL") => new(root, prefix, _repo.Source);
+
+    private static string FileOf(SimulatedTestRepo repo) => CatalogueFixtures.FileOf(repo.Root);
+
+    private static string MarkOf(SimulatedTestRepo repo) =>
+        Path.Combine(repo.Source.Open(repo.Root, new("test", "test@localhost")).SharedFolder, "catalogue-mark.json");
 
     public static TheoryData<string> BadMarks() =>
     [
@@ -317,7 +335,7 @@ public class CatalogueMarkTests : IDisposable
     [MemberData(nameof(BadMarks))]
     public void A_mark_that_is_corrupt_or_of_another_prefix_holds_nothing_back_and_is_mended(string content)
     {
-        using var repo = new TestRepo();
+        var repo = Repo();
         Over(repo.Root).Mint("TK");
         Over(repo.Root).Mint("TK");
         File.WriteAllText(MarkOf(repo), content);
@@ -331,7 +349,7 @@ public class CatalogueMarkTests : IDisposable
     [Fact]
     public void A_missing_mark_holds_nothing_back()
     {
-        using var repo = new TestRepo();
+        var repo = Repo();
         Over(repo.Root).Mint("TK");
         File.Delete(MarkOf(repo));
 
@@ -347,7 +365,7 @@ public class CatalogueMarkTests : IDisposable
             return;
         }
 
-        using var repo = new TestRepo();
+        var repo = Repo();
         Over(repo.Root).Mint("TK");
         var mark = new FileInfo(MarkOf(repo));
         var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
@@ -371,7 +389,7 @@ public class CatalogueMarkTests : IDisposable
     [Fact]
     public void A_mark_of_another_kind_is_carried_into_the_file()
     {
-        using var repo = new TestRepo();
+        var repo = Repo();
         Over(repo.Root).Mint("TK");
         File.WriteAllText(MarkOf(repo), """{ "prefix": "SAL", "next": { "TK": 2, "ST": 6 } }""");
 
@@ -383,7 +401,7 @@ public class CatalogueMarkTests : IDisposable
     [Fact]
     public void A_mark_of_another_prefix_is_replaced_when_the_prefix_is_changed_with_the_file_gone()
     {
-        using var repo = new TestRepo();
+        var repo = Repo();
         Over(repo.Root, "SAL").Mint("TK");
         Over(repo.Root, "SAL").Mint("TK");
         File.Delete(FileOf(repo));
@@ -399,7 +417,7 @@ public class CatalogueMarkTests : IDisposable
     [InlineData("""{ "prefix": "OTH", "next": { "TK": 3 } }""")]
     public void A_file_that_cannot_be_read_is_still_refused_when_the_mark_is_fine(string content)
     {
-        using var repo = new TestRepo();
+        var repo = Repo();
         Over(repo.Root).Mint("TK");
         File.WriteAllText(FileOf(repo), content);
         var mark = File.ReadAllBytes(MarkOf(repo));
@@ -413,7 +431,7 @@ public class CatalogueMarkTests : IDisposable
     [Fact]
     public void The_refusal_for_another_prefix_says_what_to_put_in_salon_json()
     {
-        using var repo = new TestRepo();
+        var repo = Repo();
         Over(repo.Root, "OTH").Mint("TK");
 
         var e = Assert.Throws<CatalogueException>(() => Over(repo.Root, "SAL").Mint("TK"));
@@ -422,7 +440,12 @@ public class CatalogueMarkTests : IDisposable
         Assert.Contains("docs/salon/salon.json", e.Message);
         Assert.Contains("SAL", e.Message);
     }
+}
 
+// Clones, and a plain folder that git is asked about.
+[Trait("Tier", "process")]
+public partial class CatalogueMarkTests
+{
     [Fact]
     public void A_fresh_clone_goes_on_from_the_committed_numbers()
     {

@@ -1,20 +1,20 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class StopTaskTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Workflow Reviewed = Templates.Load("reviewed");
 
-    private static async Task<(TestRepo Repo, Driver Driver, TaskResult Task)> Stalled(int eventsKept)
+    private static async Task<(SimulatedTestRepo Repo, Driver Driver, TaskResult Task)> Stalled(int eventsKept)
     {
-        var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var log = Path.Combine(task.TaskDirectory, "events.jsonl");
         File.WriteAllLines(log, File.ReadAllLines(log)[..eventsKept]);
@@ -81,8 +81,8 @@ public class StopTaskTests
     [Fact]
     public async Task A_task_stopped_between_steps_gets_no_finished_step_added()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var log = Path.Combine(task.TaskDirectory, "events.jsonl");
         var all = File.ReadAllLines(log);
@@ -144,8 +144,9 @@ public class StopTaskTests
     [Fact]
     public async Task A_task_at_a_gate_is_declined_by_escalating_at_the_gate_and_finishing_given_up()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         var before = repo.Events("r").Count;
@@ -168,8 +169,8 @@ public class StopTaskTests
     [Fact]
     public async Task A_finished_task_is_refused()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         await driver.DecideAsync("r", approve: true);
         var before = repo.Events("r").Count;
@@ -183,8 +184,8 @@ public class StopTaskTests
     [Fact]
     public async Task A_task_that_escalated_is_still_given_up_with_its_own_outcome_and_no_stop_record()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Failing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "r" });
 
         await driver.GiveUpAsync("r", "enough");

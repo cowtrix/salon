@@ -227,6 +227,7 @@ public class RetryAfterTests
     }
 }
 
+// Starts salon, which finds and reads the repository with git.
 [Trait("Tier", "process")]
 public class RetryAfterCliTests
 {

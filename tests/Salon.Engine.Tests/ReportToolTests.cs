@@ -2,17 +2,16 @@ using System.Runtime.CompilerServices;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>What an agent's own call to build or test returns, and the report tool that asks for more.</summary>
-[Trait("Tier", "process")]
 public class ReportToolTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
 
-    private static readonly string Slow = OperatingSystem.IsWindows() ? "ping -n 61 127.0.0.1 > nul" : "sleep 60";
+    private const string Command = "table-test";
 
     private const string Failed = """
           Failed Some.Tests.A_test [12 ms]
@@ -38,28 +37,19 @@ public class ReportToolTests
         The active test run was aborted. Reason: Test host process crashed
         """;
 
-    private static SalonConfig Config(string testCommand, string? reader = "dotnet-test") =>
-        DefaultConfig with
-        {
-            Tools = new ToolsConfig { Test = new ToolCommand { Command = testCommand } },
-            CheckReaders = reader is null ? new Dictionary<string, string?>() : new Dictionary<string, string?> { ["test"] = reader },
-        };
+    private const string Plain = "some output no reader knows";
 
-    private static string Show(string file) => OperatingSystem.IsWindows() ? $"type {file}" : $"cat {file}";
-
-    private static TestRepo RepoWith(string command, string? reader = "dotnet-test")
+    private static SimulatedTestRepo Repo(string? reader = "dotnet-test") => new(DefaultConfig with
     {
-        var repo = new TestRepo(Config(command, reader));
-        repo.Write("vstest.txt", Failed);
-        repo.Write("aborted.txt", Aborted);
-        repo.Write("plain.txt", "some output no reader knows");
-        repo.Commit("outputs");
-        return repo;
-    }
+        Tools = new ToolsConfig { Test = new ToolCommand { Command = Command } },
+        CheckReaders = reader is null ? new Dictionary<string, string?>() : new Dictionary<string, string?> { ["test"] = reader },
+    });
+
+    private static TableCommandRunner Printing(string output) => new TableCommandRunner().Answers(Command, 0, output);
 
     /// <summary>Runs one author step whose agent makes the given calls in turn, and returns what each gave back.</summary>
     private static async Task<(List<ToolCallResult> Results, IReadOnlyList<TaskEvent> Events, StepRequest Request)> Run(
-        TestRepo repo, TimeSpan? timeout, params (string Tool, string[] Select)[] calls)
+        SimulatedTestRepo repo, TableCommandRunner table, params (string Tool, string[] Select)[] calls)
     {
         var results = new List<ToolCallResult>();
         var provider = new Probe(async request =>
@@ -70,11 +60,8 @@ public class ReportToolTests
                 results.Add(await request.Tools!.CallAsync(tool, select, CancellationToken.None));
             }
         });
-        var driver = new Driver(repo.Root, provider);
-        if (timeout is { } t)
-        {
-            driver.ToolTimeout = t;
-        }
+        var driver = repo.Driver(provider);
+        driver.Commands = new SimulatedChecks(table);
 
         var result = await driver.StartAsync(Direct, new TaskOptions());
         return (results, repo.Events(result.TaskId), provider.Requests[0]);
@@ -83,9 +70,9 @@ public class ReportToolTests
     [Fact]
     public async Task A_test_call_with_a_failed_test_returns_the_report_and_not_the_log()
     {
-        using var repo = RepoWith(Show("vstest.txt"));
+        using var repo = Repo();
 
-        var (results, events, _) = await Run(repo, null, ("test", []));
+        var (results, events, _) = await Run(repo, Printing(Failed), ("test", []));
 
         var text = Assert.Single(results).Text;
         Assert.StartsWith("test exited with code 0 after ", text);
@@ -105,9 +92,9 @@ public class ReportToolTests
     [Fact]
     public async Task A_call_whose_check_has_no_reader_returns_the_whole_output()
     {
-        using var repo = RepoWith(Show("vstest.txt"), reader: null);
+        using var repo = Repo(reader: null);
 
-        var (results, _, _) = await Run(repo, null, ("test", []));
+        var (results, _, _) = await Run(repo, Printing(Failed), ("test", []));
 
         var text = Assert.Single(results).Text;
         Assert.Contains("Standard Output Messages", text);
@@ -118,22 +105,21 @@ public class ReportToolTests
     [Fact]
     public async Task Output_the_reader_does_not_know_is_returned_whole()
     {
-        using var repo = RepoWith(Show("plain.txt"));
+        using var repo = Repo();
 
-        var (results, _, _) = await Run(repo, null, ("test", []));
+        var (results, _, _) = await Run(repo, Printing(Plain), ("test", []));
 
         var text = Assert.Single(results).Text;
-        Assert.EndsWith("some output no reader knows", text.TrimEnd());
+        Assert.EndsWith(Plain, text.TrimEnd());
         Assert.DoesNotContain("The run", text);
     }
 
     [Fact]
     public async Task A_call_stopped_at_the_time_limit_returns_the_report_and_the_end_of_the_log()
     {
-        var command = OperatingSystem.IsWindows() ? $"type aborted.txt & {Slow}" : $"cat aborted.txt; {Slow}";
-        using var repo = RepoWith(command);
+        using var repo = Repo();
 
-        var (results, _, _) = await Run(repo, TimeSpan.FromSeconds(3), ("test", []));
+        var (results, _, _) = await Run(repo, new TableCommandRunner().TimesOut(Command, Aborted), ("test", []));
 
         var text = Assert.Single(results).Text;
         Assert.Contains("the longest a tool call may run", text);
@@ -145,9 +131,9 @@ public class ReportToolTests
     [Fact]
     public async Task Report_with_a_name_returns_the_whole_message_trace_and_output_and_is_recorded()
     {
-        using var repo = RepoWith(Show("vstest.txt"));
+        using var repo = Repo();
 
-        var (results, events, _) = await Run(repo, null, ("test", []), ("report", ["Some.Tests.A_test"]));
+        var (results, events, _) = await Run(repo, Printing(Failed), ("test", []), ("report", ["Some.Tests.A_test"]));
 
         var report = results[1];
         Assert.False(report.Refused);
@@ -166,9 +152,9 @@ public class ReportToolTests
     [Fact]
     public async Task Report_takes_a_unique_part_of_a_name_and_a_call_number()
     {
-        using var repo = RepoWith(Show("vstest.txt"));
+        using var repo = Repo();
 
-        var (results, _, _) = await Run(repo, null, ("test", []), ("test", []), ("report", ["B_test", "1"]));
+        var (results, _, _) = await Run(repo, Printing(Failed), ("test", []), ("test", []), ("report", ["B_test", "1"]));
 
         Assert.Contains("Failed test: Other.Tests.B_test", results[2].Text);
         Assert.Contains("From call 1", results[2].Text);
@@ -177,9 +163,9 @@ public class ReportToolTests
     [Fact]
     public async Task Report_with_a_name_that_is_not_in_the_report_refuses_and_lists_names()
     {
-        using var repo = RepoWith(Show("vstest.txt"));
+        using var repo = Repo();
 
-        var (results, events, _) = await Run(repo, null, ("test", []), ("report", ["No.Such.Test"]));
+        var (results, events, _) = await Run(repo, Printing(Failed), ("test", []), ("report", ["No.Such.Test"]));
 
         Assert.True(results[1].Refused);
         Assert.Contains("'No.Such.Test' is not a failed test", results[1].Text);
@@ -191,21 +177,21 @@ public class ReportToolTests
     [Fact]
     public async Task Report_with_log_returns_the_tail_of_the_log_even_where_there_is_no_report()
     {
-        using var repo = RepoWith(Show("plain.txt"));
+        using var repo = Repo();
 
-        var (results, _, _) = await Run(repo, null, ("test", []), ("report", ["", "", "true"]));
+        var (results, _, _) = await Run(repo, Printing(Plain), ("test", []), ("report", ["", "", "true"]));
 
         Assert.False(results[1].Refused);
         Assert.Contains("The tail of the log of call 1 (test)", results[1].Text);
-        Assert.Contains("some output no reader knows", results[1].Text);
+        Assert.Contains(Plain, results[1].Text);
     }
 
     [Fact]
     public async Task Report_before_any_call_is_refused_and_runs_nothing()
     {
-        using var repo = RepoWith(Show("vstest.txt"));
+        using var repo = Repo();
 
-        var (results, events, _) = await Run(repo, null, ("report", ["Some.Tests.A_test"]));
+        var (results, events, _) = await Run(repo, Printing(Failed), ("report", ["Some.Tests.A_test"]));
 
         Assert.True(results[0].Refused);
         Assert.Contains("No build or test call has been made in this attempt that has a report", results[0].Text);
@@ -215,13 +201,15 @@ public class ReportToolTests
     [Fact]
     public async Task Report_is_offered_when_build_or_test_is_and_not_otherwise()
     {
-        using var repo = RepoWith(Show("vstest.txt"));
-        using var none = new TestRepo(DefaultConfig with { Checks = new Dictionary<string, string> { ["lint"] = "git --version" } });
+        using var repo = Repo();
+        using var none = new SimulatedTestRepo(DefaultConfig with { Checks = new Dictionary<string, string> { ["lint"] = "echo ok" } });
         var workflow = Direct with { Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Check ? s with { Checks = ["lint"] } : s)] };
 
-        var (_, _, request) = await Run(repo, null);
+        var (_, _, request) = await Run(repo, Printing(Failed));
         var provider = new Probe(_ => Task.CompletedTask);
-        await new Driver(none.Root, provider).StartAsync(workflow, new TaskOptions());
+        var driver = none.Driver(provider);
+        driver.Commands = new SimulatedChecks();
+        await driver.StartAsync(workflow, new TaskOptions());
 
         Assert.Contains("report", request.Tools!.Names);
         Assert.Contains("- `report`", request.Prompt);

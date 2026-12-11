@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Salon.Core;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
@@ -69,7 +69,6 @@ public class CommandRunnerSourceTests
     }
 }
 
-[Trait("Tier", "process")]
 public class CommandRunnerSeamTests
 {
     private const string Build = "table-build --all";
@@ -127,7 +126,7 @@ public class CommandRunnerSeamTests
                 : new Dictionary<string, IReadOnlyDictionary<string, int>> { ["build"] = buildClaim, ["test"] = new Dictionary<string, int>() },
         };
 
-    private static Driver DriverOver(TestRepo repo, TableCommandRunner table)
+    private static Driver DriverOver(SimulatedTestRepo repo, TableCommandRunner table)
     {
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         driver.Commands = table;
@@ -144,7 +143,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task Checks_that_pass_end_the_step_and_are_recorded_without_a_process()
     {
-        using var repo = new TestRepo(Config());
+        using var repo = new SimulatedTestRepo(Config());
         var table = new TableCommandRunner().Answers(Build, 0, "built").Answers(Test, 0, "tested");
 
         var result = await DriverOver(repo, table).StartAsync(Direct, new TaskOptions());
@@ -161,7 +160,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task A_check_records_what_its_command_was_measured_to_take_and_one_not_measured_records_nothing()
     {
-        using var repo = new TestRepo(Config());
+        using var repo = new SimulatedTestRepo(Config());
         var table = new TableCommandRunner().Answers(Build, 0, "built", usage: new CommandUsage(512, 1500)).Answers(Test, 0, "tested");
 
         var result = await DriverOver(repo, table).StartAsync(Direct, new TaskOptions());
@@ -174,7 +173,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task An_agents_call_records_what_its_command_was_measured_to_take()
     {
-        using var repo = new TestRepo(Config());
+        using var repo = new SimulatedTestRepo(Config());
         var table = new TableCommandRunner().Answers(Build, 0, "built", usage: new CommandUsage(700, 2400)).Answers(Test, 0, "tested");
         var driver = repo.Driver(new FakeProvider(Script(Passing with { ToolCalls = [new FakeToolCall { Tool = "build" }] })));
         driver.Commands = table;
@@ -188,7 +187,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task A_failing_check_is_recorded_stops_the_later_ones_and_escalates()
     {
-        using var repo = new TestRepo(Config());
+        using var repo = new SimulatedTestRepo(Config());
         var table = new TableCommandRunner().Answers(Build, 7, "boom").Answers(Test, 0);
 
         var result = await DriverOver(repo, table).StartAsync(Direct, new TaskOptions());
@@ -205,7 +204,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task A_check_that_times_out_is_recorded_as_minus_one_with_the_reason()
     {
-        using var repo = new TestRepo(Config());
+        using var repo = new SimulatedTestRepo(Config());
         var table = new TableCommandRunner().TimesOut(Build, "partial");
         var driver = DriverOver(repo, table);
         driver.CheckTimeout = TimeSpan.FromMinutes(2);
@@ -225,7 +224,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task A_check_behind_a_claim_waits_in_the_queue_then_runs_and_releases_without_attaching()
     {
-        using var repo = new TestRepo(Config(Small));
+        using var repo = new SimulatedTestRepo(Config(Small));
         var queue = new Queue();
         var table = new TableCommandRunner().Answers(Build).Answers(Test);
         var driver = DriverOver(repo, table);
@@ -253,7 +252,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task A_held_check_keeps_the_task_running_until_released()
     {
-        using var repo = new TestRepo(Config());
+        using var repo = new SimulatedTestRepo(Config());
         var table = new TableCommandRunner().Answers(Test);
         var held = table.Holds(Build);
 
@@ -272,7 +271,7 @@ public class CommandRunnerSeamTests
     [Fact]
     public async Task Stopping_the_task_ends_a_held_check_with_no_result_recorded()
     {
-        using var repo = new TestRepo(Config());
+        using var repo = new SimulatedTestRepo(Config());
         var table = new TableCommandRunner();
         table.Holds(Build);
         using var stop = new CancellationTokenSource();

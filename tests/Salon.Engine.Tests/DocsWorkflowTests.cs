@@ -39,13 +39,12 @@ public class DocsWorkflowTests
     }
 
     [Fact]
-    [Trait("Tier", "process")]
     public async Task A_docs_task_that_writes_a_concept_reaches_its_gate()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(WriteScript("docs/salon/concepts/SAL-CN-1.md"));
 
-        var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
+        var result = await repo.DriverWithChecks(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Empty(repo.Events("t").OfType<ScopeViolation>());
@@ -53,15 +52,14 @@ public class DocsWorkflowTests
     }
 
     [Fact]
-    [Trait("Tier", "process")]
     public async Task Neither_step_of_a_docs_task_is_offered_build_or_test_and_a_call_to_one_is_refused()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var script = WriteScript("docs/salon/concepts/SAL-CN-1.md");
         script.Steps["write"] = [script.Steps["write"][0] with { ToolCalls = [new FakeToolCall { Tool = "test", Select = [] }] }];
         var provider = new FakeProvider(script);
 
-        var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
+        var result = await repo.DriverWithChecks(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
 
         Assert.Equal([DeleteFiles.Tool, "name_task", "cannot_do", "describe_change", "plan_note", "report_friction"], provider.Requests.Single(r => r.StepId == "write").Tools!.Names);
         Assert.Equal(["report_friction"], provider.Requests.Single(r => r.StepId == "review").Tools!.Names);
@@ -82,13 +80,12 @@ public class DocsWorkflowTests
     }
 
     [Fact]
-    [Trait("Tier", "process")]
     public async Task A_docs_task_that_writes_only_under_src_has_it_put_back_and_has_changed_nothing()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(WriteScript("src/x.cs"));
 
-        var result = await repo.Driver(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
+        var result = await repo.DriverWithChecks(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
 
         var put = repo.Events("t").OfType<FilesPutBack>().First();
         Assert.Equal(["src/x.cs"], put.Paths);

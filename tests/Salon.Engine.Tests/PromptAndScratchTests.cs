@@ -117,6 +117,7 @@ public class PromptAndScratchTests
     }
 
     // The simulation holds text, so bytes that are not text are git's own to keep: stays on real git.
+    // The bytes of git's own diff: stays on real git.
     [Trait("Tier", "process")]
     [Fact]
     public async Task The_diff_file_keeps_bytes_that_are_not_valid_text()

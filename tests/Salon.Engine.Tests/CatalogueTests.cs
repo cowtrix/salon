@@ -8,6 +8,7 @@ namespace Salon.Engine.Tests;
 /// The allocator over one folder. There is no command that mints, so parallel <see cref="Catalogue"/> instances
 /// over one folder stand for several processes: they share nothing but the folder and the lock file.
 /// </summary>
+// Its two tests on a repository read the .git directory and git's status, and a plain folder is asked of git.
 [Trait("Tier", "process")]
 public class CatalogueTests : IDisposable
 {

@@ -3,6 +3,7 @@ using Salon.Engine;
 
 namespace Salon.Engine.Tests;
 
+// Real repositories in real folders, found with git; RepositoryListSimulatedTests holds the rest.
 [Trait("Tier", "process")]
 public sealed class RepositoryListTests : IDisposable
 {

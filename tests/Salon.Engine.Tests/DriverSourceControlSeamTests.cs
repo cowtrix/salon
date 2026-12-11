@@ -2,7 +2,7 @@ using System.Reflection;
 using Salon.Core;
 using Salon.Providers.Fake;
 using Salon.SourceControl;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
@@ -68,7 +68,6 @@ internal sealed class RecordingSourceControl(ISourceControl inner) : ISourceCont
     }
 }
 
-[Trait("Tier", "process")]
 public class DriverSourceControlSeamTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
@@ -76,9 +75,10 @@ public class DriverSourceControlSeamTests
     [Fact]
     public async Task A_task_reaches_source_control_through_the_contract_from_start_to_approval()
     {
-        using var repo = new TestRepo();
-        var recording = new RecordingSourceControl();
-        var driver = new Driver(repo.Root, new FakeProvider(Script(Passing)), sourceControl: recording);
+        using var repo = new SimulatedTestRepo();
+        var recording = new RecordingSourceControl(repo.Source);
+        var driver = repo.Driver(new FakeProvider(Script(Passing)), sourceControl: recording);
+        driver.Commands = new SimulatedChecks();
 
         var started = await driver.StartAsync(Direct, new TaskOptions());
         var decided = await driver.DecideAsync(started.TaskId, approve: true);
@@ -86,7 +86,7 @@ public class DriverSourceControlSeamTests
         Assert.Equal(TaskOutcome.AwaitingGate, started.Outcome);
         Assert.Equal(TaskOutcome.Approved, decided.Outcome);
         Assert.Equal("pass", repo.Show(started.TaskBranch, "src/ok.txt"));
-        Assert.Equal(1, repo.WorktreeCount());
+        Assert.Equal(0, repo.WorkingCopyCount());
 
         var calls = recording.Calls;
         Assert.Contains("Open", calls);

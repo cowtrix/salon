@@ -47,8 +47,8 @@ public class StalledTaskTests
     [Fact]
     public void The_last_words_of_a_task_are_what_its_process_wrote_after_the_line_that_says_how_it_was_started()
     {
-        using var repo = new TestRepo();
-        var archive = new TaskArchive(repo.Root);
+        using var repo = new SimulatedTestRepo();
+        var archive = repo.Archive();
         string Said(string taskId, string? text)
         {
             var folder = Path.Combine(repo.TasksDirectory, taskId);

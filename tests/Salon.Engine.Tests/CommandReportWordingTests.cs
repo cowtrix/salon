@@ -1,37 +1,37 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>A failed check is worded from its report in the step's result, the summary and the Desk's line.</summary>
-[Trait("Tier", "process")]
 public class CommandReportWordingTests
 {
     private const string FailedRun = "Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 1 s - X.dll";
 
-    private static readonly string FailingTestRun = OperatingSystem.IsWindows()
-        ? $"echo {FailedRun} & exit /b 1"
-        : $"echo {FailedRun}; exit 1";
+    private const string FailingTestRun = "table-test";
 
     private static SalonConfig Reading => DefaultConfig with
     {
-        Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = FailingTestRun },
+        Checks = new Dictionary<string, string> { ["build"] = "echo ok", ["test"] = FailingTestRun },
         CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test" },
     };
 
     private static SalonConfig NotReading => DefaultConfig with
     {
-        Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = FailingTestRun },
+        Checks = new Dictionary<string, string> { ["build"] = "echo ok", ["test"] = FailingTestRun },
     };
+
+    private static Driver DriverOver(SimulatedTestRepo repo, FakeProvider provider) =>
+        repo.DriverWithChecks(provider, new SimulatedChecks(new TableCommandRunner().Answers(FailingTestRun, 1, FailedRun)));
 
     [Fact]
     public async Task A_failed_check_with_a_report_gives_the_step_a_result_that_says_what_failed()
     {
-        using var repo = new TestRepo(Reading);
+        using var repo = new SimulatedTestRepo(Reading);
 
-        var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        var task = await DriverOver(repo, new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         var result = repo.Events(task.TaskId).OfType<StepFinished>().First(f => f.StepId == "check").Result;
         Assert.Equal("check failed: test: 1 test failed", result);
@@ -41,9 +41,9 @@ public class CommandReportWordingTests
     [Fact]
     public async Task A_failed_check_without_a_reader_keeps_the_name_alone()
     {
-        using var repo = new TestRepo(NotReading);
+        using var repo = new SimulatedTestRepo(NotReading);
 
-        var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        var task = await DriverOver(repo, new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         Assert.Equal("check failed: test", repo.Events(task.TaskId).OfType<StepFinished>().First(f => f.StepId == "check").Result);
     }
@@ -51,10 +51,10 @@ public class CommandReportWordingTests
     [Fact]
     public async Task The_retry_is_given_the_report_and_what_was_printed()
     {
-        using var repo = new TestRepo(Reading);
+        using var repo = new SimulatedTestRepo(Reading);
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        await DriverOver(repo, provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         var retry = provider.Requests.First(r => r.StepId == "implement" && r.Attempt == 2);
         Assert.Contains("Check `test` exited with 1.", retry.Prompt);
@@ -71,18 +71,16 @@ public class CommandReportWordingTests
             "/sdk/Microsoft.CSharp.Core.targets(97,5): error : System.IndexOutOfRangeException: Index was outside the bounds of the array.",
             "Build FAILED.",
         ];
-        var crashing = OperatingSystem.IsWindows()
-            ? $"{string.Join("& ", lines.Select(l => $"echo {l}"))}& exit /b 1"
-            : $"{string.Join("; ", lines.Select(l => $"echo '{l}'"))}; exit 1";
         var config = DefaultConfig with
         {
-            Checks = new Dictionary<string, string> { ["build"] = crashing, ["test"] = "git --version" },
+            Checks = new Dictionary<string, string> { ["build"] = "table-build", ["test"] = "echo ok" },
             CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" },
         };
-        using var repo = new TestRepo(config);
+        using var repo = new SimulatedTestRepo(config);
         var provider = new FakeProvider(Script(Passing));
+        var crashing = new TableCommandRunner().Answers("table-build", 1, string.Join('\n', lines));
 
-        var task = await repo.Driver(provider).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        var task = await repo.DriverWithChecks(provider, new SimulatedChecks(crashing)).StartAsync(Templates.Load("reviewed"), new TaskOptions());
 
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.Single(provider.Requests, r => r.StepId == "implement");
@@ -100,8 +98,8 @@ public class CommandReportWordingTests
     [Fact]
     public async Task The_summary_lists_each_check_with_what_its_report_said_when_it_is_given_the_configuration()
     {
-        using var repo = new TestRepo(Reading);
-        var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        using var repo = new SimulatedTestRepo(Reading);
+        var task = await DriverOver(repo, new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions());
         var events = repo.Events(task.TaskId);
 
         var with = SummaryWriter.Write(events, Templates.Load("reviewed"), Reading, Reading);
@@ -115,15 +113,15 @@ public class CommandReportWordingTests
     [Fact]
     public async Task The_desk_is_told_what_failed_in_a_task_that_escalated_on_a_check()
     {
-        using var repo = new TestRepo(Reading);
+        using var repo = new SimulatedTestRepo(Reading);
         var data = Path.Combine(Path.GetTempPath(), "salon-tests", "desk-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var task = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { DispatchedBy = Desk.Dispatcher });
+            var task = await DriverOver(repo, new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { DispatchedBy = Desk.Dispatcher });
             Assert.Equal(TaskOutcome.Escalated, task.Outcome);
 
-            var reading = new DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m", Reading).Tasks().Single();
-            var plain = new DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m").Tasks().Single();
+            var reading = new DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m", Reading, repo.Source).Tasks().Single();
+            var plain = new DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m", sourceControl: repo.Source).Tasks().Single();
 
             Assert.Contains("Its check `test` failed: 1 test failed.", Desk.Report(reading));
             Assert.Contains("| check `test` failed: 1 test failed", Desk.Line(reading));

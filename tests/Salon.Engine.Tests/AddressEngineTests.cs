@@ -321,6 +321,7 @@ public class TaskAddressStartTests
 }
 
 // Needs git: it starts `salon` as a process, which works on a real repository.
+// Starts salon, which finds and reads the repository with git.
 [Trait("Tier", "process")]
 public class TaskAddressCliTests
 {
