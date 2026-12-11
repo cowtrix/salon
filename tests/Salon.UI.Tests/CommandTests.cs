@@ -131,36 +131,18 @@ public class StartTaskTests : BunitContext
         Assert.NotNull(page.Find("textarea#start-description"));
         Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
         Assert.Empty(_commands.Started);
-    }
-
-    [Fact]
-    public void With_one_repository_there_is_no_choice_of_repository()
-    {
-        Assert.Empty(Open().FindAll("#start-repository"));
-    }
-
-    [Fact]
-    public void The_workflow_and_the_budget_are_under_options()
-    {
-        var page = Open();
-
+        // One repository, so there is no choice of it; the workflow and the budget are under options.
+        Assert.Empty(page.FindAll("#start-repository"));
         Assert.NotNull(page.Find("details.options #start-workflow"));
         Assert.NotNull(page.Find("details.options #start-budget"));
         Assert.False(page.Find("details.options").HasAttribute("open"));
     }
 
     [Fact]
-    public void The_form_offers_the_hosts_workflows_and_no_others()
+    public void The_form_offers_the_hosts_workflows_and_one_more_once_the_host_says_there_is_another()
     {
         var page = Open();
-
         Assert.Equal(["direct", "light", "custom.json"], page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
-    }
-
-    [Fact]
-    public void The_open_form_offers_a_workflow_once_the_host_says_there_is_another()
-    {
-        var page = Open();
 
         _commands.More.Add("mine.json");
         _commands.RaiseWorkflowsChanged();
@@ -211,29 +193,18 @@ public class StartTaskTests : BunitContext
     }
 
     [Fact]
-    public void A_start_that_is_refused_shows_why_and_stays_on_the_page_with_the_dialog_open()
+    public void A_start_that_is_refused_shows_why_as_text_and_stays_on_the_page_with_the_dialog_open()
     {
-        _commands.Answer = new CommandOutcome(false, "Say what the task is to do.");
+        _commands.Answer = new CommandOutcome(false, Samples.Markup);
         var page = Open();
         var before = Address;
 
         page.Find("form.start").Submit();
 
-        Assert.Equal("Say what the task is to do.", page.Find("form.start .banner.failed").TextContent);
-        Assert.Equal(before, Address);
-        Assert.False(page.Find("form.start button[type=submit]").HasAttribute("disabled"));
-    }
-
-    [Fact]
-    public void A_message_from_the_host_is_shown_as_text()
-    {
-        _commands.Answer = new CommandOutcome(false, Samples.Markup);
-        var page = Open();
-
-        page.Find("form.start").Submit();
-
         Assert.Empty(page.FindAll("script"));
         Assert.Equal(Samples.Markup, page.Find("form.start .banner.failed").TextContent);
+        Assert.Equal(before, Address);
+        Assert.False(page.Find("form.start button[type=submit]").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -342,19 +313,7 @@ public class DecideTests : BunitContext
     }
 
     [Fact]
-    public void Asking_whether_to_reject_puts_the_focus_on_keeping_the_task_open()
-    {
-        var gate = Open();
-
-        Button(gate, "Reject…").Click();
-
-        var focus = Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
-        Assert.NotNull(focus.Arguments[0]);
-        Assert.Equal("Cancel", gate.FindAll("button").Last().TextContent);
-    }
-
-    [Fact]
-    public void Reject_asks_first_naming_the_gate()
+    public void Reject_asks_first_with_the_focus_on_keeping_the_task_open()
     {
         var gate = Open();
 
@@ -362,6 +321,9 @@ public class DecideTests : BunitContext
 
         Assert.Empty(_commands.Decided);
         Assert.Single(gate.FindAll("[role=alertdialog]"));
+        var focus = Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
+        Assert.NotNull(focus.Arguments[0]);
+        Assert.Equal("Cancel", gate.FindAll("button").Last().TextContent);
     }
 
     [Fact]

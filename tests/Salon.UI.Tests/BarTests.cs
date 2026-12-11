@@ -20,15 +20,12 @@ public class BarFindRoomTests
         Assert.True(found.Count <= 12);
         Assert.True(found.Count(f => f.Archived) >= 3);
         Assert.Contains(found, f => f.NodeId is not null);
-    }
 
-    [Fact]
-    public void One_archived_match_is_kept_among_a_full_list_of_nodes()
-    {
-        var found = Bar.Find(World(30), [Old(1)], "hit");
+        // One archived match is kept too, and the list stays full.
+        var one = Bar.Find(World(30), [Old(1)], "hit");
 
-        Assert.Equal(12, found.Count);
-        Assert.Single(found, f => f.Archived);
+        Assert.Equal(12, one.Count);
+        Assert.Single(one, f => f.Archived);
     }
 
     [Fact]
@@ -364,21 +361,11 @@ public class WorldSessionListenerTests
     }
 
     [Fact]
-    public void A_selected_task_is_listened_for_by_its_own_agent()
+    public void A_task_and_a_part_of_it_that_may_not_be_talked_to_fall_to_the_agent_of_the_task()
     {
         Assert.Equal("r/t1/a", Of("r/t1"));
-    }
-
-    [Fact]
-    public void A_part_that_may_not_be_talked_to_falls_to_the_agent_of_its_task()
-    {
         Assert.Equal("r/t1/a", Of("r/t1/c"));
         Assert.Equal("r/t1/a", Of("r/t1/b"));
-    }
-
-    [Fact]
-    public void An_attempt_goes_up_through_its_agent_to_the_agent_of_its_task()
-    {
         Assert.Equal("r/t1/a", Of("r/t1/b/1"));
     }
 

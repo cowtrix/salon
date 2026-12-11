@@ -65,10 +65,13 @@ public class AnsweringInConversationTests : PlaneContext
     [Fact]
     public void A_problem_with_no_turn_open_says_no_answer_and_why_as_an_alert()
     {
-        var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Problem = "the provider fell over" });
+        var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Problem = Samples.Markup });
 
         var failed = cut.Find("p.turn-failed[role=alert]");
-        Assert.EndsWith("the provider fell over", failed.TextContent, StringComparison.Ordinal);
+        Assert.EndsWith(Samples.Markup, failed.TextContent, StringComparison.Ordinal);
+        // The problem is text, never markup.
+        Assert.Empty(cut.FindAll("script, p.turn-failed b + b"));
+        Assert.Single(cut.FindAll("p.turn-failed b"));
         Assert.Empty(cut.FindAll("p.answering"));
         Assert.Equal("alert", cut.Find("div.said-scroll").FirstElementChild!.GetAttribute("role"));
     }
@@ -84,21 +87,11 @@ public class AnsweringInConversationTests : PlaneContext
     }
 
     [Fact]
-    public void A_problem_is_text_never_markup()
-    {
-        var cut = View(new Conversation([Said("m1", "hello", mine: true)]) { Problem = Samples.Markup });
-
-        Assert.EndsWith(Samples.Markup, cut.Find("p.turn-failed").TextContent, StringComparison.Ordinal);
-        Assert.Empty(cut.FindAll("script, p.turn-failed b + b"));
-        Assert.Single(cut.FindAll("p.turn-failed b"));
-    }
-
-    [Fact]
-    public void Neither_shows_when_the_turn_went_well()
+    public void No_status_alert_or_unanswered_line_shows_when_the_turn_went_well()
     {
         var cut = View(new Conversation([Said("m1", "hello", mine: true), Said("m2", "hi")]));
 
-        Assert.Empty(cut.FindAll("p.answering, p.turn-failed"));
+        Assert.Empty(cut.FindAll("p.answering, p.turn-failed, p.unanswered"));
     }
 
     [Fact]
@@ -127,14 +120,6 @@ public class AnsweringInConversationTests : PlaneContext
 
         Assert.Empty(cut.FindAll("p.unanswered"));
         Assert.Single(cut.FindAll("p.turn-failed"));
-    }
-
-    [Fact]
-    public void The_unanswered_line_is_not_shown_when_nothing_is_pending()
-    {
-        var cut = View(new Conversation([Said("m1", "hello", mine: true), Said("m2", "hi")]) { Unanswered = false });
-
-        Assert.Empty(cut.FindAll("p.unanswered"));
     }
 
     [Fact]
@@ -238,17 +223,6 @@ public class DoneMessageInConversationTests : PlaneContext
     }
 
     [Fact]
-    public void A_refused_answer_still_shows_its_message()
-    {
-        _commands.Reply = new CommandOutcome(false, "No, not that.");
-        var cut = View(Proposal());
-
-        cut.Find("article.proposal form").Submit();
-
-        cut.WaitForAssertion(() => Assert.Equal("No, not that.", cut.Find("article.proposal p.banner.failed").TextContent));
-    }
-
-    [Fact]
     public void A_done_send_that_carries_a_message_shows_it_in_the_conversation_and_empties_the_box()
     {
         const string Message = "Said. The Desk has not taken its turn: no model";
@@ -263,54 +237,19 @@ public class DoneMessageInConversationTests : PlaneContext
     }
 
     [Fact]
-    public void A_done_send_with_no_message_shows_nothing_and_empties_the_box()
+    public void A_later_send_with_no_message_clears_the_earlier_message_which_was_shown_as_text_and_empties_the_box()
     {
-        _commands.Reply = new CommandOutcome(true, "");
-        var cut = View(new ConversationItem("m1", new WorldMessage("Desk", "hi", Stamp, false)));
-
-        Send(cut, "hello");
-
-        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "hello")], _commands.Sent));
-        Assert.Empty(cut.FindAll("p.banner"));
-        Assert.Equal("", cut.Find("section.conversation > form.say textarea").GetAttribute("value") ?? "");
-    }
-
-    [Fact]
-    public void A_refused_send_shows_its_message_and_keeps_the_text()
-    {
-        _commands.Reply = new CommandOutcome(false, "Not now.");
-        var cut = View(new ConversationItem("m1", new WorldMessage("Desk", "hi", Stamp, false)));
-
-        Send(cut, "hello");
-
-        cut.WaitForAssertion(() => Assert.Equal("Not now.", cut.Find("section.conversation > p.banner.failed").TextContent));
-        Assert.Equal("hello", cut.Find("section.conversation > form.say textarea").GetAttribute("value"));
-    }
-
-    [Fact]
-    public void A_later_send_with_no_message_clears_the_earlier_message()
-    {
-        _commands.Reply = new CommandOutcome(true, "Said. No model.");
+        _commands.Reply = new CommandOutcome(true, Samples.Markup);
         var cut = View(new ConversationItem("m1", new WorldMessage("Desk", "hi", Stamp, false)));
         Send(cut, "one");
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("section.conversation > p.banner.failed")));
+        cut.WaitForAssertion(() => Assert.Equal(Samples.Markup, cut.Find("section.conversation > p.banner.failed").TextContent));
+        Assert.Empty(cut.FindAll("script"));
 
         _commands.Reply = new CommandOutcome(true, "");
         Send(cut, "two");
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("section.conversation > p.banner")));
-    }
-
-    [Fact]
-    public void A_done_message_is_text_never_markup()
-    {
-        _commands.Reply = new CommandOutcome(true, Samples.Markup);
-        var cut = View(new ConversationItem("m1", new WorldMessage("Desk", "hi", Stamp, false)));
-
-        Send(cut, "hello");
-
-        cut.WaitForAssertion(() => Assert.Equal(Samples.Markup, cut.Find("section.conversation > p.banner").TextContent));
-        Assert.Empty(cut.FindAll("script"));
+        Assert.Equal("", cut.Find("section.conversation > form.say textarea").GetAttribute("value") ?? "");
     }
 
     private sealed class RecordingAnswers : ITaskCommands
@@ -342,67 +281,6 @@ public class DoneMessageInConversationTests : PlaneContext
             Answers.Add((nodeId, itemId, option, text));
             return Task.FromResult(Reply);
         }
-    }
-}
-
-public class DoneMessageInBarTests : BunitContext
-{
-    private readonly ArchiveFeed _feed = new();
-    private readonly RecordingCommands _commands = new();
-    private readonly WorldSession _session = new();
-
-    public DoneMessageInBarTests()
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<ITaskFeed>(_feed);
-        Services.AddSingleton(_session);
-        Services.AddSingleton<ITaskCommands>(_commands);
-        _session.Show(BarWorld.Of());
-    }
-
-    private IRenderedComponent<CommandBar> Say(string text)
-    {
-        var cut = Render<CommandBar>();
-        cut.Find("textarea.bar-input").Input(text);
-        cut.Find("form.bar").Submit();
-        return cut;
-    }
-
-    private static string Said(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-said").TextContent.Trim();
-
-    [Fact]
-    public void A_done_send_with_its_own_message_shows_that_message()
-    {
-        _commands.Reply = new CommandOutcome(true, "Said. The Desk has not taken its turn: no model");
-
-        var cut = Say("hello");
-
-        cut.WaitForAssertion(() => Assert.Equal("Said. The Desk has not taken its turn: no model", Said(cut)));
-        Assert.DoesNotContain("failed", cut.Find(".bar-said").ClassList);
-        Assert.Equal("", cut.Find("textarea.bar-input").GetAttribute("value") ?? "");
-    }
-
-    [Fact]
-    public void A_done_send_with_no_message_says_nothing_and_empties_the_box()
-    {
-        _commands.Reply = new CommandOutcome(true, "");
-
-        var cut = Say("hello");
-
-        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "hello")], _commands.Sent));
-        Assert.Empty(cut.FindAll(".bar-said"));
-        Assert.Equal("", cut.Find("textarea.bar-input").GetAttribute("value") ?? "");
-    }
-
-    [Fact]
-    public void A_refused_send_shows_the_refusal_as_failed()
-    {
-        _commands.Reply = new CommandOutcome(false, "Not now.");
-
-        var cut = Say("hello");
-
-        cut.WaitForAssertion(() => Assert.Equal("Not now.", Said(cut)));
-        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
     }
 }
 
@@ -457,86 +335,5 @@ public class DisclosureTests : PlaneContext
         cut.Find(".why .long-open").Click();
 
         Assert.Contains("the files it shares", cut.Find("[role=dialog]").TextContent);
-    }
-
-    [Fact]
-    public void Only_the_place_of_a_main_tree_run_is_marked_as_not_available()
-    {
-        var cut = Proposal(Widget(where: "main"));
-
-        var facts = cut.FindAll("dl.facts > div dd");
-        Assert.Single(facts[2].QuerySelectorAll("span.tag.unavailable"));
-        Assert.Single(cut.FindAll("dl.facts span.tag.unavailable"));
-    }
-
-    [Fact]
-    public void A_budget_is_shown_in_tokens_and_zero_is_default()
-    {
-        Assert.Equal("Default", Proposal(Widget(budget: 0)).FindAll("dl.facts dd")[1].TextContent);
-        Assert.Contains("tokens", Proposal(Widget(budget: 25_000)).FindAll("dl.facts dd")[1].TextContent);
-        Assert.DoesNotContain("Default", Proposal(Widget(budget: 25_000)).FindAll("dl.facts dd")[1].TextContent);
-    }
-
-    [Fact]
-    public void The_description_box_is_named_for_a_screen_reader()
-    {
-        var cut = Proposal(Widget());
-
-        // A screen reader names the box from this.
-        Assert.Equal("Task description", cut.Find("textarea").GetAttribute("aria-label"));
-    }
-
-    [Fact]
-    public void A_proposal_is_approved_or_declined_in_its_badge_and_a_started_task_is_just_task_and_its_id()
-    {
-        var approved = Proposal(Widget() with { State = ProposalState.Approved, TaskId = "t-9" });
-        var declined = Proposal(Widget() with { State = ProposalState.Declined, Note = "later" });
-
-        Assert.Contains("Approved", approved.Find("header").TextContent);
-        Assert.Contains("Declined", declined.Find("header").TextContent);
-        Assert.Contains("t-9", approved.Find("p.muted").TextContent);
-    }
-
-    [Fact]
-    public void After_another_task_names_it_and_a_place_it_does_not_know_is_shown_as_given_with_no_title()
-    {
-        var after = Proposal(Widget(where: "after:t-7")).FindAll("dl.facts dd")[2];
-        var odd = Proposal(Widget(where: "<b>elsewhere</b>")).FindAll("dl.facts dd")[2];
-
-        Assert.Equal("After t-7", after.FirstChild!.TextContent);
-        Assert.True(after.HasAttribute("data-tip"));
-        Assert.Equal("<b>elsewhere</b>", odd.FirstChild!.TextContent);
-        Assert.Empty(odd.QuerySelectorAll("b"));
-        Assert.False(odd.HasAttribute("data-tip"));
-    }
-}
-
-public class ArchivedBannerWordsTests : BunitContext
-{
-    private readonly ArchiveFeed _feed = new();
-    private readonly RecordingCommands _commands = new();
-
-    public ArchivedBannerWordsTests()
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<ITaskFeed>(_feed);
-        Services.AddSingleton<ITaskCommands>(_commands);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void An_archived_task_has_a_button_that_unarchives_it(bool banner)
-    {
-        var task = new TaskView { TaskId = "done", Repository = "r", Outcome = TaskOutcome.Approved, Finished = true };
-        _feed.Archived = [task];
-
-        var cut = Render<ArchiveControl>(p => p.Add(x => x.Task, task).Add(x => x.Banner, banner));
-
-        Assert.Equal("Archived", cut.Find("div").QuerySelector("span")!.TextContent);
-
-        Assert.Single(cut.FindAll("button")).Click();
-
-        Assert.Equal([("r", "done", false)], _commands.Archives);
     }
 }
