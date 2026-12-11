@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -34,6 +35,8 @@ public sealed class HostTests : IAsyncLifetime
 
         _app = HostApp.Build(_repo.Root, port: 0);
         await _app.StartAsync();
+        var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
         _http.BaseAddress = Address;
     }
 

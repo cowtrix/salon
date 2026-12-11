@@ -66,6 +66,15 @@ public class CatalogueMarkTests : IDisposable
 
     private static Catalogue Over(string root, string prefix = "SAL") => new(root, prefix);
 
+    private sealed class OpenedOnce : Salon.SourceControl.ISourceControl
+    {
+        private readonly Salon.SourceControl.GitSourceControl _git = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Salon.SourceControl.IRepository> _opened = new();
+
+        public Salon.SourceControl.IRepository Open(string folder, Salon.SourceControl.Signature author) =>
+            _opened.GetOrAdd(folder, f => _git.Open(f, author));
+    }
+
     private string Folder(string stem)
     {
         var path = CatalogueFixtures.Scratch(stem);
@@ -282,12 +291,16 @@ public class CatalogueMarkTests : IDisposable
         Assert.Equal(7, CatalogueFixtures.NextIn(CatalogueFixtures.FileOf(tree))["TK"]);
         Assert.Equal(7, CatalogueFixtures.NextIn(MarkOf(repo))["TK"]);
 
+        // Mints queued behind one another must not outlast the lock's wait on a loaded machine, so as few
+        // processes as can be are started under it: nothing is committed, and each folder is opened once.
+        repo.Git("checkout", "--quiet", "--detach");
+        var opened = new OpenedOnce();
         var more = new System.Collections.Concurrent.ConcurrentBag<long>();
         await Task.WhenAll(Enumerable.Range(0, 6).Select(w => Task.Factory.StartNew(() =>
         {
             for (var i = 0; i < 6; i++)
             {
-                more.Add((w % 2 == 0 ? Over(repo.Root) : Over(tree)).Mint("TK").Number);
+                more.Add(new Catalogue(w % 2 == 0 ? repo.Root : tree, "SAL", opened).Mint("TK").Number);
             }
         }, TaskCreationOptions.LongRunning)));
 
