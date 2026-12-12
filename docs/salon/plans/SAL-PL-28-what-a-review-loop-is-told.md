@@ -153,6 +153,6 @@ Nothing.
   with the simulated source control that the file holds only the change since the last
   review. `docs/salon/manual/workflows.md` and `docs/salon/design.md` say what a later
   review is given.
-- [ ] [[e]] {after d; gate} **Land what a review loop is told.** The plan's branch builds
+- [x] [[e]] {after d; gate} **Land what a review loop is told.** The plan's branch builds
   and passes its tests. The person reads the new templates of `src/Salon.Core/Texts/` and
   the section of `docs/salon/manual/workflows.md` on what a review loop is told.
