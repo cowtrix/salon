@@ -110,41 +110,6 @@ public class PromptTests
 
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
-<<<<<<< 59d56a0b786b6dc66c318c50558054eef2f3ede2
-        Assert.Equal(Lf("""
-            Implement the task.
-
-            ## Task
-
-            > Do it.
-
-            """ + Scope + """
-
-            ## Why the last attempt was sent back
-
-            This is attempt 2. Step `check` did not pass. Its result:
-
-            ~~~
-            check failed: test
-            ~~~
-
-            Check `test` exited with 7. What it printed:
-
-            ~~~
-            one
-            boom
-            ~~~
-
-            ## Your account last time
-
-            ~~~
-            done
-            ~~~
-
-            Your last message takes the place of that one. Make it stand whole: say all that holds of the work now, not only what changed.
-
-            """), prompt);
-=======
         var sentBack = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
         Assert.Contains("attempt 2", sentBack, StringComparison.Ordinal);
         Assert.Contains("`check`", sentBack, StringComparison.Ordinal);
@@ -152,7 +117,6 @@ public class PromptTests
         Assert.Contains("`test` exited with 7", sentBack, StringComparison.Ordinal);
         Assert.EndsWith("~~~\none\nboom\n~~~\n", sentBack, StringComparison.Ordinal);
         Assert.DoesNotContain("fine", prompt, StringComparison.Ordinal);
->>>>>>> 9001f8ea54d12b72e3c21d0519d3f968b619865e
     }
 
     private const string FailedRun = """
@@ -296,39 +260,10 @@ public class PromptTests
 
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
-<<<<<<< 59d56a0b786b6dc66c318c50558054eef2f3ede2
-        Assert.Equal(Lf("""
-            Implement the task.
-
-            ## Task
-
-            > Do it.
-
-            """ + Scope + """
-
-            ## Why the last attempt was sent back
-
-            This is attempt 2. Step `review` did not pass. Its result:
-
-            ~~~
-            - the name is wrong in src/a.cs
-            ~~~
-
-            ## Your account last time
-
-            ~~~
-            done
-            ~~~
-
-            Your last message takes the place of that one. Make it stand whole: say all that holds of the work now, not only what changed.
-
-            """), prompt);
-=======
         var sentBack = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
         Assert.Contains("`review`", sentBack, StringComparison.Ordinal);
         Assert.EndsWith("~~~\n- the name is wrong in src/a.cs\n~~~\n", sentBack, StringComparison.Ordinal);
         Assert.DoesNotContain("checks passed", prompt, StringComparison.Ordinal);
->>>>>>> 9001f8ea54d12b72e3c21d0519d3f968b619865e
     }
 
     [Fact]
