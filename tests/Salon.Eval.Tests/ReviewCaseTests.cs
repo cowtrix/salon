@@ -164,7 +164,9 @@ public partial class ReviewCaseTests
     [MemberData(nameof(PlanNames))]
     public async Task A_case_of_a_plan_review_is_given_the_prompt_of_a_real_one(string name)
     {
-        var probe = Named(name);
+        // A real review is given its author's account, so the case is given the one the real run's author says.
+        const string said = "I wrote the plan.";
+        var probe = Named(name) with { Results = new Dictionary<string, string> { ["plan"] = said } };
         var files = Files(probe);
         var (path, plan) = Assert.Single(files, file => file.Key.StartsWith("docs/salon/plans/", StringComparison.Ordinal));
         files.Remove(path);
@@ -179,7 +181,7 @@ public partial class ReviewCaseTests
         {
             Steps =
             {
-                ["plan"] = [new FakeAttempt { Files = { [path] = plan } }],
+                ["plan"] = [new FakeAttempt { Files = { [path] = plan }, Result = said }],
                 ["review"] = [new FakeAttempt { Succeeded = true }],
             },
         });

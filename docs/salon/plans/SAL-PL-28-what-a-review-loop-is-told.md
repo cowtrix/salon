@@ -112,14 +112,14 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {small} **A reviewer gets the author's account.** In
+- [x] [[a]] {by SAL-TK-334; small} **A reviewer gets the author's account.** In
   `src/Salon.Core/PromptBuilder.cs`, every Verify step is given the result of each step it
   verifies that has one, beside the results of its `inputs`, and no result twice. Tests in
   `tests/Salon.Core.Tests/PromptTests.cs` find the author's last result in the reviewer's
   prompt for the `reviewed`, `docs` and `plan` workflows and for an assembled workflow
   whose Verify step names no `inputs`. `docs/salon/manual/workflows.md` and "A step's
   prompt" in `docs/salon/design.md` say what a reviewer is given.
-- [ ] [[b]] {after a} **An author is given its last account.** `TaskState` in
+- [x] [[b]] {after a; by SAL-TK-336} **An author is given its last account.** `TaskState` in
   `src/Salon.Core/TaskState.cs` keeps, for each step, every finished attempt in order,
   with the attempt's result, whether the attempt passed, whether and why the attempt gave
   no answer, and the commit the attempt began at. On attempt 2 or later,
@@ -131,7 +131,7 @@ Nothing.
   the author itself and a last attempt stopped at its time.
   `docs/salon/manual/workflows.md` and `docs/salon/design.md` say what an author run again
   is given.
-- [ ] [[c]] {after b} **A reviewer is shown the earlier reviews.** On a Verify step's
+- [x] [[c]] {after b; by SAL-TK-338} **A reviewer is shown the earlier reviews.** On a Verify step's
   second or later review, `src/Salon.Core/PromptBuilder.cs` shows every earlier review the
   same step gave in the task, oldest first, each marked as passed or failed, from the
   attempts that `TaskState` keeps. Words in a template of `src/Salon.Core/Texts/` tell the
@@ -140,7 +140,7 @@ Nothing.
   An attempt that gave no review is not shown. Tests build the prompt of a reviewer's
   second and third rounds from a `TaskState`. `docs/salon/manual/workflows.md` and
   `docs/salon/design.md` say what a reviewer is shown.
-- [ ] [[d]] {after c} **A reviewer is given what changed since.** On a Verify step's
+- [x] [[d]] {after c; by SAL-TK-340} **A reviewer is given what changed since.** On a Verify step's
   second or later review, `src/Salon.Engine/Driver.cs` writes beside `change.diff` a
   second file with the change from the commit the last review began at to the commit now
   reviewed, cut at the same limit as `change.diff`. `src/Salon.Core/PromptBuilder.cs`
@@ -153,6 +153,6 @@ Nothing.
   with the simulated source control that the file holds only the change since the last
   review. `docs/salon/manual/workflows.md` and `docs/salon/design.md` say what a later
   review is given.
-- [ ] [[e]] {after d; gate} **Land what a review loop is told.** The plan's branch builds
+- [x] [[e]] {after d; gate} **Land what a review loop is told.** The plan's branch builds
   and passes its tests. The person reads the new templates of `src/Salon.Core/Texts/` and
   the section of `docs/salon/manual/workflows.md` on what a review loop is told.

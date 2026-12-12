@@ -2497,11 +2497,22 @@ public sealed class Driver
         {
             var step = action.Step;
             string? diffPath = null;
+            ChangeSinceReview? since = null;
             if (step.Kind == StepKind.Verify)
             {
                 diffPath = Path.Combine(scratch, PromptBuilder.DiffFileName);
                 Repo.WriteDiff(State.BaseCommit!, head, diffPath);
                 CutTo(diffPath, PromptBuilder.DiffLimit);
+
+                if (State.ReviewsBy(step.Id) is [.., { BaseCommit: { } reviewed }])
+                {
+                    var path = Path.Combine(scratch, PromptBuilder.SinceFileName);
+                    Repo.WriteDiff(reviewed, head, path);
+                    var empty = new FileInfo(path).Length == 0;
+                    CutTo(path, PromptBuilder.DiffLimit);
+                    // Bringing a task up to date and a conflict's merge both move its base to what they merged in.
+                    since = new(path, empty, MergedIn: !Repo.IsAncestor(State.BaseCommit!, reviewed));
+                }
             }
 
             // Read as committed on the task branch, so the agent is told what the branch says, not the main checkout.
@@ -2558,7 +2569,7 @@ public sealed class Driver
                     Attempt = action.Attempt,
                     Role = step.Role,
                     // Every step runs in a working copy made for it.
-                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true),
+                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since),
                     Model = model,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Folder,

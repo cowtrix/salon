@@ -1,0 +1,1 @@
+The last review is the one listed last. Check first whether each of its findings is mended. A finding is not mended where what it says is wrong still holds of the work as it is now. Report each one that is not mended among your findings. Read the whole change once before you pass the work.

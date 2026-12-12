@@ -44,7 +44,7 @@ public class PromptAndScratchTests
     [Theory]
     [InlineData("direct")]
     [InlineData("reviewed")]
-    public async Task The_reviewer_is_given_the_description_and_the_check_results_but_not_the_authors_account(string template)
+    public async Task The_reviewer_is_given_the_description_and_the_check_results(string template)
     {
         using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing with { Result = "implemented it" }));
@@ -56,7 +56,6 @@ public class PromptAndScratchTests
         Assert.Empty(review.Inputs);
         Assert.Contains("> Add the greeting.", review.Prompt);
         Assert.Contains("- `test` exited with 0", review.Prompt);
-        Assert.DoesNotContain("implemented it", review.Prompt);
         Assert.Equal("model-c", review.Model);
 
         var implement = provider.Requests.Single(r => r.StepId == "implement");

@@ -113,3 +113,30 @@ reason for breaking off, is left out of what is told of a failed check.
 
 A reviewer is also told of each check that passed: its exit code, and one line of its report
 where there is one.
+
+A reviewer is given the result of each step it verifies that has one, which is that step's own
+account of what it did. It need not list the step in `inputs`. A result is given once.
+
+A reviewer run again is also shown every earlier review its step gave in the task, oldest
+first, each marked as passed or failed. That holds for reviews that passed, and for those
+from before a retry or a mended conflict. It is told to judge the work as it is now, to treat
+an earlier finding as something to check and not as a verdict, and not to hold to a finding
+where the work has moved on. An attempt gave no review, and is not shown, if it gave no answer
+or no verdict that could be read, was stopped at its time, said the work cannot be done,
+failed for writing outside where it may, or ended with a question.
+
+Such a reviewer is also given, beside the file with the whole change, a second file with the
+change from the commit its step's last review began at to the commit now reviewed. The file
+is cut at the same size as the first. The last review is that of the last attempt that gave
+one. Where the log holds no commit for it, there is no second file. The reviewer is told where
+nothing changed, and where the file also holds what was merged in from the branch the task
+started from. It is told to check first whether each finding of the last review is mended, to
+report each one that is not among its findings, and to read the whole change once before it
+passes the work. This holds for every Verify step.
+
+An author run again, on its second attempt or later, is given its own result under "Your
+account last time", and is told that its last message takes the place of that one. The result
+is that of its last attempt that gave an account. An attempt gave none if it gave no answer,
+was stopped at its time, said the work cannot be done, or failed for writing outside where it
+may. An attempt that ended with a question gave one. Where the author sent itself back and the
+prompt holds that result already, it is not printed again.

@@ -1,0 +1,1 @@
+These are the reviews this step gave earlier in the task, oldest first. Judge the work as it is now. Treat an earlier finding as something to check, not as a verdict. Where the work has moved on, do not hold to the finding.

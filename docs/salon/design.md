@@ -817,12 +817,16 @@ order, each part only where it applies:
 4. the task's description, and for the author of a plan, the plan's address;
 5. the notes on why the step runs again, and those the task was retried with;
 6. for an author: where it may write, what salon put back, a conflict with the plan's branch,
-   why the last attempt was sent back or stopped, and the person's answers;
-7. for a reviewer: where it and the author could write, the file that holds the change, what
-   salon put back, a conflict, the plan being built, the check results, what was looked at, the
-   questions asked and the verdict wanted;
+   why the last attempt was sent back or stopped, on a second attempt or later the result of
+   its last attempt that gave an account, and the person's answers;
+7. for a reviewer: where it and the author could write, the file that holds the change, on a
+   second review or later the file that holds the change since the last one, what salon put
+   back, a conflict, the plan being built, the check results, what was looked at, the questions
+   asked, every earlier review its step gave, oldest first and marked as passed or failed, with
+   how to go about the next one, and the verdict wanted;
 8. the time the step has, and what to know of the tools it holds;
-9. the results of the steps it takes as input.
+9. the results of the steps it takes as input, and for a reviewer those of the steps it
+   verifies, each result once.
 
 **A repository's files** reach a step's prompt only by `contextFiles` in `salon.json`. It is
 empty unless a repository sets it, and this repository sets it to `AGENTS.md`, so a step is not

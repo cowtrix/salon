@@ -111,6 +111,7 @@ public class PromptTests
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
         var sentBack = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
+        sentBack = sentBack[..sentBack.IndexOf("\n## Your account last time", StringComparison.Ordinal)];
         Assert.Contains("attempt 2", sentBack, StringComparison.Ordinal);
         Assert.Contains("`check`", sentBack, StringComparison.Ordinal);
         Assert.Contains("~~~\ncheck failed: test\n~~~", sentBack, StringComparison.Ordinal);
@@ -261,9 +262,135 @@ public class PromptTests
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
         var sentBack = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
+        sentBack = sentBack[..sentBack.IndexOf("\n## Your account last time", StringComparison.Ordinal)];
         Assert.Contains("`review`", sentBack, StringComparison.Ordinal);
         Assert.EndsWith("~~~\n- the name is wrong in src/a.cs\n~~~\n", sentBack, StringComparison.Ordinal);
         Assert.DoesNotContain("checks passed", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_author_that_sent_itself_back_is_given_its_result_once_with_the_words()
+    {
+        var state = State(
+            "Do it.",
+            Finished("implement", false, "half of it is done"),
+            new Retried { StepId = "implement", From = "implement" });
+
+        var prompt = PromptBuilder.Build(Implement, 2, state, []);
+
+        Assert.Equal(2, prompt.Split("half of it is done").Length);
+        Assert.Contains("## Your account last time", prompt, StringComparison.Ordinal);
+        Assert.Contains(Texts.Template("last-account"), prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_author_stopped_at_its_time_is_given_the_account_of_the_attempt_before()
+    {
+        var state = State(
+            "Do it.",
+            Finished("implement", true, "the earlier account"),
+            Finished("implement", false, "stopped half way") with { Attempt = 2, StoppedAtTime = true },
+            new Retried { StepId = "implement", From = "implement" });
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        // Both are shown: what sent it back, and what it last gave an account of.
+        Assert.Contains("stopped half way", prompt, StringComparison.Ordinal);
+        Assert.Contains("## Your account last time\n\n~~~\nthe earlier account\n~~~\n", prompt, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, bool> Endings => new()
+    {
+        { "no answer", false },
+        { "stopped at its time", false },
+        { "stopped at its time, in an older log", false },
+        { "cannot be done", false },
+        { "scope violation", false },
+        { "asking", true },
+        { "failed", true },
+    };
+
+    [Theory]
+    [MemberData(nameof(Endings))]
+    public void The_account_is_of_the_last_attempt_whose_result_is_its_agents_answer(string ending, bool counts)
+    {
+        var last = Finished("implement", false, "the later result") with { Attempt = 2 };
+        TaskEvent[] events = ending switch
+        {
+            "no answer" => [last with { NoAnswer = true }],
+            "stopped at its time" => [last with { StoppedAtTime = true }],
+            "stopped at its time, in an older log" => [last with { TimedOut = true }],
+            "cannot be done" => [last with { Blocked = true }],
+            "scope violation" => [new ScopeViolation { StepId = "implement", Attempt = 2 }, last],
+            "asking" => [last with { Asking = true }],
+            _ => [last],
+        };
+        var state = State("Do it.", [Finished("implement", true, "the earlier result"), .. events]);
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        Assert.Contains($"## Your account last time\n\n~~~\nthe {(counts ? "later" : "earlier")} result\n~~~\n", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_first_attempt_is_given_no_account()
+    {
+        var state = State("Do it.", Finished("implement", true, "done"));
+
+        Assert.DoesNotContain("Your account last time", PromptBuilder.Build(Implement, 1, state, []), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_reviewers_second_and_third_rounds_are_shown_every_earlier_review_oldest_first()
+    {
+        var first = Finished("review", false, "the name is wrong");
+        var second = Finished("review", true, "all is well") with { Attempt = 2 };
+
+        var secondRound = PromptBuilder.Build(Review, 2, State("Do it.", first), [], "d");
+        var thirdRound = PromptBuilder.Build(Review, 3, State("Do it.", first, second), [], "d");
+
+        Assert.Contains(Texts.Template("earlier-reviews"), secondRound, StringComparison.Ordinal);
+        Assert.Contains("\nAttempt 1, failed:\n\n~~~\nthe name is wrong\n~~~\n", secondRound, StringComparison.Ordinal);
+        Assert.Contains("\nAttempt 1, failed:\n\n~~~\nthe name is wrong\n~~~\n\nAttempt 2, passed:\n\n~~~\nall is well\n~~~\n", thirdRound, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("no answer")]
+    [InlineData("stopped at its time")]
+    [InlineData("cannot be done")]
+    [InlineData("scope violation")]
+    [InlineData("asking")]
+    public void An_attempt_that_gave_no_review_is_not_shown_to_the_reviewer(string ending)
+    {
+        var last = Finished("review", false, "not a review");
+        TaskEvent[] events = ending switch
+        {
+            "no answer" => [last with { NoAnswer = true }],
+            "stopped at its time" => [last with { StoppedAtTime = true }],
+            "cannot be done" => [last with { Blocked = true }],
+            "scope violation" => [new ScopeViolation { StepId = "review", Attempt = 1 }, last],
+            _ => [last with { Asking = true }],
+        };
+
+        var prompt = PromptBuilder.Build(Review, 2, State("Do it.", events), [], "d");
+
+        Assert.DoesNotContain("## Earlier reviews", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("not a review", prompt.Split("\n## Result of step")[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void State_keeps_every_finished_attempt_of_a_step_with_the_commit_it_began_at()
+    {
+        var state = State(
+            "Do it.",
+            new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "one" },
+            Finished("review", false, "findings"),
+            new StepStarted { StepId = "review", Attempt = 2, BaseCommit = "two" },
+            Finished("review", true, "fine") with { Attempt = 2 });
+
+        Assert.Equal(
+            [new FinishedAttempt(1, "findings", false, null, false, "one"), new FinishedAttempt(2, "fine", true, null, false, "two")],
+            state.AttemptHistory["review"]);
     }
 
     [Fact]
@@ -271,7 +398,6 @@ public class PromptTests
     {
         var state = State(
             "Do it.",
-            Finished("implement", true, "implemented it"),
             Checked("build", 0),
             Checked("test", 0),
             Finished("check", true, "checks passed"));
@@ -287,15 +413,75 @@ public class PromptTests
     }
 
     [Fact]
-    public void Another_steps_result_is_shown_only_to_a_step_that_lists_it_as_an_input()
+    public void A_step_that_reviews_nothing_is_shown_another_steps_result_only_as_an_input()
+    {
+        var state = State("Do it.", Finished("design", true, "designed it"));
+
+        var without = PromptBuilder.Build(Implement, 1, state, []);
+        var with = PromptBuilder.Build(Implement with { Inputs = ["design"] }, 1, state, []);
+
+        Assert.DoesNotContain("designed it", without);
+        Assert.EndsWith("\n## Result of step `design`\n\n~~~\ndesigned it\n~~~\n", with);
+    }
+
+    [Theory]
+    [InlineData("reviewed")]
+    [InlineData("docs")]
+    [InlineData("plan")]
+    [InlineData(null)]
+    public void A_reviewer_is_given_the_last_result_of_the_step_it_verifies_without_listing_it_as_an_input(string? builtIn)
+    {
+        var workflow = builtIn is null ? Assembled() : BuiltIn(builtIn);
+        var review = workflow.Steps.Single(s => s.Kind == StepKind.Verify);
+        var author = Assert.Single(review.Verifies);
+        var state = State(
+            "Do it.",
+            Finished(author, true, "the first account"),
+            Finished(author, true, "the last account") with { Attempt = 2 });
+
+        var prompt = PromptBuilder.Build(review, 2, state, [], "d");
+
+        Assert.Empty(review.Inputs);
+        Assert.EndsWith($"\n## Result of step `{author}`\n\n~~~\nthe last account\n~~~\n", prompt);
+        Assert.DoesNotContain("the first account", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_result_a_reviewer_both_verifies_and_takes_as_input_is_shown_once()
     {
         var state = State("Do it.", Finished("implement", true, "implemented it"));
 
-        var without = PromptBuilder.Build(Review, 1, state, [], "d");
-        var with = PromptBuilder.Build(Review with { Inputs = ["implement"] }, 1, state, [], "d");
+        var prompt = PromptBuilder.Build(Review with { Inputs = ["implement"] }, 1, state, [], "d");
 
-        Assert.DoesNotContain("implemented it", without);
-        Assert.EndsWith("\n## Result of step `implement`\n\n~~~\nimplemented it\n~~~\n", with);
+        Assert.Equal(2, prompt.Split("implemented it").Length);
+    }
+
+    private static Workflow Assembled()
+    {
+        var built = Assembly.Build(
+            """
+            { "id": "w", "steps": [
+              { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+              { "id": "check", "step": "check" },
+              { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+              { "id": "approve", "step": "approve" } ] }
+            """,
+            SalonJson.ParseConfig("""{ "models": { "strong": "m", "verifier": "n" }, "checks": { "build": "make" }, "scopes": { "code": { "paths": ["src/**"] } } }"""));
+
+        Assert.Empty(built.Problems);
+        return built.Workflow!;
+    }
+
+    /// <summary>Read from the engine's folder, as this project does not reference the engine.</summary>
+    private static Workflow BuiltIn(string name)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return SalonJson.ParseWorkflow(File.ReadAllText(Path.Combine(directory.FullName, "src", "Salon.Engine", "Templates", $"{name}.json")));
     }
 
     [Fact]
