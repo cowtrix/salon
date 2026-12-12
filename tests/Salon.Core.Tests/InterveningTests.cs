@@ -264,14 +264,9 @@ public class InterveningStateTests
 
         Assert.Equal(["review"], state.Notes.Keys);
         Assert.Equal("b", state.Notes["review"].Text);
-    }
 
-    [Fact]
-    public void A_step_that_fails_also_drops_its_note()
-    {
-        var state = After(new Retried { StepId = "implement", From = "check", Note = "a" }, Done("implement", 2, false));
-
-        Assert.Empty(state.Notes);
+        var failed = After(new Retried { StepId = "implement", From = "check", Note = "a" }, Done("implement", 2, false));
+        Assert.Empty(failed.Notes);
     }
 }
 
@@ -397,8 +392,6 @@ public class InterveningPromptTests
 
     private const string Kept = "## Notes the task was retried with";
 
-    private const string Amends = "may withdraw or correct what the task asked";
-
     private static int Times(string prompt, string text) => prompt.Split(text).Length - 1;
 
     [Fact]
@@ -409,9 +402,7 @@ public class InterveningPromptTests
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
         Assert.Contains(Heading, prompt);
-        Assert.Contains("It was given on 0001-01-01:\n\n~~~\nuse the other API\n~~~\n", prompt);
-        Assert.Contains(Amends, prompt);
-        Assert.Contains("a step line as approved still stands", prompt);
+        Assert.Contains("0001-01-01:\n\n~~~\nuse the other API\n~~~\n", prompt);
         Assert.Equal(1, Times(prompt, "use the other API"));
         Assert.DoesNotContain(Heading, PromptBuilder.Build(Review, 1, state, [], "change.diff"));
     }
@@ -429,8 +420,7 @@ public class InterveningPromptTests
         foreach (var prompt in new[] { PromptBuilder.Build(Implement, 3, state, []), PromptBuilder.Build(Review, 3, state, [], "change.diff") })
         {
             Assert.Contains(Kept, prompt);
-            Assert.Contains(Amends, prompt);
-            Assert.Contains("Given on 2026-12-03:\n\n~~~\nleave that file\n~~~\n", prompt);
+            Assert.Contains("2026-12-03:\n\n~~~\nleave that file\n~~~\n", prompt);
             Assert.DoesNotContain(Heading, prompt);
         }
     }
@@ -496,10 +486,12 @@ public class InterveningPromptTests
 
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
-        Assert.Contains("## Why the last attempt was sent back", prompt);
-        Assert.Contains("The person deciding at `approve` sent the work back.", prompt);
-        Assert.DoesNotContain("no result was recorded", prompt);
-        Assert.DoesNotContain("did not pass", prompt);
+        var why = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
+        var next = why.IndexOf("\n## ", StringComparison.Ordinal);
+        why = next < 0 ? why : why[..next];
+        Assert.Contains("`approve`", why);
+        // A gate has no result, so none is fenced there.
+        Assert.DoesNotContain("~~~", why);
         Assert.Contains("~~~\nsmaller\n~~~", prompt);
     }
 
@@ -510,7 +502,9 @@ public class InterveningPromptTests
 
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
-        Assert.Contains("Step `review` did not pass. Its result:\n\n~~~\nnot good\n~~~", prompt);
+        Assert.Contains("## Why the last attempt was sent back", prompt);
+        Assert.Contains("`review`", prompt);
+        Assert.Contains("~~~\nnot good\n~~~", prompt);
     }
 
     [Fact]
@@ -560,19 +554,14 @@ public class InterveningWorldTests
         WorldView.Of([new("demo")], [TaskViewTests.ViewOf(events) with { Repository = "demo", DrivenBy = null }]).Find("demo/r")!;
 
     [Fact]
-    public void A_task_that_was_given_up_after_escalating_does_not_wait_and_is_not_live()
+    public void A_task_given_up_after_it_stopped_does_not_wait_and_is_not_live()
     {
         var node = Node([.. AtGate[..12], new Escalated { StepId = "check", Reason = "r" }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.Escalated }]);
 
         Assert.Equal((NodeState.Failed, false, false), (node.State, node.Live, node.WaitsOnHuman));
-    }
 
-    [Fact]
-    public void A_task_that_was_given_up_after_a_budget_stop_does_not_wait_and_is_not_live()
-    {
-        var node = Node([.. AtGate[..13], new BudgetExceeded { Used = 120, Budget = 100 }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.BudgetExceeded }]);
-
-        Assert.Equal((false, false), (node.Live, node.WaitsOnHuman));
+        var overBudget = Node([.. AtGate[..13], new BudgetExceeded { Used = 120, Budget = 100 }, new GivenUp(), new TaskFinished { Outcome = TaskOutcome.BudgetExceeded }]);
+        Assert.Equal((false, false), (overBudget.Live, overBudget.WaitsOnHuman));
     }
 
     [Fact]

@@ -54,3 +54,9 @@ the user sees it at the gate. A task's change to its plan's document is kept onl
 is such ticks and splits; any other is refused. A split needs no approval, and the plan's
 owner is told of it. The server starts a part left as it starts a step, and never starts a
 split step whole.
+
+A part's number may change. Two tasks that split at the same time can number a new part
+alike, as each sees only its own copy of the document. Where another part on the plan's branch
+has taken the number, salon writes the task's part under a new one when it brings the task's
+work and that branch together, and an `after` the task wrote that named the old number names
+the new one.

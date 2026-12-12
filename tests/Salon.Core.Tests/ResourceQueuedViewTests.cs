@@ -53,6 +53,8 @@ public class ResourceQueuedViewTests
         var waited = CallOf(Build([.. Head(), At(Call, 3, 2), QueuedCall(4, 3), granted, finished]));
         var direct = CallOf(Build([.. Head(), At(Call, 3, 2), finished]));
         Assert.Equal(direct, waited);
+        Assert.Equal(ToolCallFinished.Completed, direct.State);
+        Assert.Null(direct.Wait);
     }
 
     [Fact]
@@ -74,17 +76,6 @@ public class ResourceQueuedViewTests
         var call = CallOf(Build([.. Head(), At(Call, 3, 2), QueuedCall(4, 3), done]));
 
         Assert.Equal(ToolCallView.Interrupted, call.State);
-        Assert.Null(call.Wait);
-    }
-
-    [Fact]
-    public void A_call_granted_at_the_first_try_records_nothing_and_folds_as_before()
-    {
-        var finished = At(new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 3, ExitCode = 0 }, 4, 3);
-
-        var call = CallOf(Build([.. Head(), At(Call, 3, 2), finished]));
-
-        Assert.Equal(ToolCallFinished.Completed, call.State);
         Assert.Null(call.Wait);
     }
 

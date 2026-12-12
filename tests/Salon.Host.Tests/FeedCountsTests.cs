@@ -36,22 +36,6 @@ public class FeedCountsTests
         SimulatedFeeds.Count(calls, nameof(IRepository.ResolveBranch)) + SimulatedFeeds.Count(calls, nameof(IRepository.Head)) + SimulatedFeeds.Count(calls, nameof(IRepository.BranchExists));
 
     [Fact]
-    public void A_new_line_in_a_plan_task_reads_one_plan_log()
-    {
-        using var repo = LargeWorld.OnSimulated();
-        var feed = SimulatedFeeds.Feed(repo, repo.Source, new SteppedTime());
-        feed.Open();
-        Assert.False(feed.Refresh());
-        var before = feed.Reads.PlanTaskLogs;
-
-        var store = new EventStore(Path.Combine(repo.Root, "docs", "salon", "tasks", LargeWorld.TaskId(0), "events.jsonl"));
-        store.Append(new AgentOutput { StepId = "review-5", Attempt = 1, Kind = "text", Text = "One more line.", Seq = store.ReadAll()[^1].Seq + 1, At = DateTimeOffset.UnixEpoch });
-        Assert.True(feed.Refresh());
-
-        Assert.Equal(before + 1, feed.Reads.PlanTaskLogs);
-    }
-
-    [Fact]
     public void A_first_read_over_the_large_world_opens_each_log_once()
     {
         using var repo = LargeWorld.OnSimulated();
@@ -60,6 +44,25 @@ public class FeedCountsTests
         feed.Open();
 
         Assert.Equal(LargeWorld.Tasks, feed.Tasks.Count);
+        Assert.Single(feed.Plans);
         Assert.Equal(LargeWorld.Tasks, feed.Reads.LogOpens);
+        Assert.False(feed.Refresh());
+    }
+
+    [Fact]
+    public void A_first_read_asks_git_once_per_plan()
+    {
+        using var repo = LargeWorld.OnSimulated();
+        var calls = new Dictionary<string, int>();
+        // The clock stands, so that the readings it takes to open the repository ask git no second time.
+        var feed = SimulatedFeeds.Feed(repo, CountingSource.Over(repo.Source, calls), new SteppedTime());
+
+        feed.Open();
+
+        Assert.Single(feed.Plans);
+        // The plan's branch and the branch it lands into are each resolved once.
+        Assert.Equal(
+            (2, 1, 1),
+            (SimulatedFeeds.Count(calls, nameof(IRepository.ResolveBranch)), SimulatedFeeds.Count(calls, nameof(IRepository.Head)), SimulatedFeeds.Count(calls, nameof(IRepository.BranchExists))));
     }
 }

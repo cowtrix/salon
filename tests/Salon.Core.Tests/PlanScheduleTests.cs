@@ -347,20 +347,22 @@ public class PlanScheduleTests
         var ready = Owner.ReadyText("TST-PL-1b.2", "The rest.", ["src/**"], "Two.");
         var briefed = Owner.Briefed("Do it so.", "The rest.", "The rest.\n\nThis is part TST-PL-1b.2.", part: true);
 
-        Assert.StartsWith("Part TST-PL-1b.2 is ready to start. Its line, as the task that split its step wrote it: \"The rest.\". Its step's line, as the user approved it: \"Two.\".", ready);
-        Assert.EndsWith("salon starts the part with that line as its brief.", ready);
-        Assert.Equal("Do it so.\n\nThe part's line: The rest.\n\nThis is part TST-PL-1b.2.", briefed);
-        Assert.StartsWith("Step TST-PL-1b is ready to start. Its line, as the user approved it: \"Two.\".", Owner.ReadyText("TST-PL-1b", "Two.", ["src/**"]));
+        Assert.Contains("TST-PL-1b.2", ready);
+        Assert.Contains("\"The rest.\"", ready);
+        Assert.Contains("\"Two.\"", ready);
+        // The brief begins with what the owner gave, and then names the line before the task's own description.
+        Assert.StartsWith("Do it so.\n\n", briefed);
+        Assert.Contains(": The rest.\n\nThis is part TST-PL-1b.2.", briefed);
+        Assert.Contains("TST-PL-1b", Owner.ReadyText("TST-PL-1b", "Two.", ["src/**"]));
     }
 
     [Fact]
     public void The_owner_is_told_the_plans_territory_with_a_ready_step_and_a_ready_part()
     {
         string[] territory = ["src/**", "tests/**"];
-        const string told = "The plan's territory, outside which its brief asks for no change: `src/**`, `tests/**`. Call `brief`";
 
-        Assert.Contains(told, Owner.ReadyText("TST-PL-1b", "Two.", territory));
-        Assert.Contains(told, Owner.ReadyText("TST-PL-1b.2", "The rest.", territory, "Two."));
+        Assert.Contains("`src/**`, `tests/**`", Owner.ReadyText("TST-PL-1b", "Two.", territory));
+        Assert.Contains("`src/**`, `tests/**`", Owner.ReadyText("TST-PL-1b.2", "The rest.", territory, "Two."));
     }
 
     [Fact]

@@ -65,6 +65,7 @@ public sealed class RepositoryIconTests : IDisposable
     [Fact]
     public void An_icon_over_256_kilobytes_is_passed_over_and_one_of_exactly_that_is_read()
     {
+        // A person's icon up to this size is relied on to show.
         Assert.Equal(256 * 1024, RepositoryIcon.Largest);
         Write(".svg", new byte[RepositoryIcon.Largest + 1]);
         Assert.Null(RepositoryIcon.DataAddress(_root));

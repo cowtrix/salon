@@ -102,6 +102,32 @@ public sealed class HeldFeedTests : IDisposable
         Assert.Equal(1, told());
     }
 
+    // The feed tells one reading of a configuration from the next by SalonJson.Serialize, so a setting it did not
+    // write would change with no word to the page.
+    [Theory]
+    [InlineData("""{ "models": { "cheap": { "id": "a", "weight": 2 } } }""", """{ "models": { "cheap": { "id": "a", "weight": 3 } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "reads": "dotnet-test" } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t", "claims": { "cpus": 2 } } } }""", """{ "checks": { "test": { "run": "t", "claims": { "cpus": 4 } } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "ignores": ["docs/**"] } } }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } }, "landing": ["test"] }""", """{ "checks": { "test": { "run": "t", "landing": true } }, "landing": ["test"] }""")]
+    [InlineData("""{ "checks": { "test": { "run": "t" } } }""", """{ "checks": { "test": { "run": "t", "alone": true } } }""")]
+    [InlineData("{}", """{ "rights": { "web-read": { "hosts": ["example.org"] } } }""")]
+    [InlineData("{}", """{ "scopes": { "code": { "paths": ["src/**"] } } }""")]
+    public void A_change_to_any_one_setting_of_a_configuration_raises_a_change(string before, string after)
+    {
+        Write(SalonConfig.RelativePath, before);
+        var usage = new UsageFeed(_tasks, null, _time, _data);
+        usage.Refresh();
+        Assert.NotNull(usage.Config("one"));
+
+        Write(SalonConfig.RelativePath, after);
+
+        // A refused file is a change too, so each side must have been read.
+        Assert.True(usage.Refresh());
+        Assert.NotNull(usage.Config("one"));
+        Assert.False(usage.Refresh());
+    }
+
     [Fact]
     public void An_allowance_ends_with_its_period_with_no_file_changed()
     {
@@ -157,14 +183,13 @@ public sealed class HeldFeedTests : IDisposable
 
 }
 
-[Trait("Tier", "process")]
-public sealed class HeldFeedRepositoryTests
+public sealed class HeldWorkflowFeedTests
 {
     [Fact]
     public void A_workflow_added_to_the_folder_is_offered_only_after_a_reading_which_raises_a_change()
     {
-        using var repo = new TestRepo();
-        var list = FixedRepositories.Of(repo.Root);
+        using var repo = new SimulatedTestRepo();
+        var list = FixedRepositories.Of(repo.Root, repo.Source);
         var key = list.Read().Single().Key;
         var tasks = new ListFeed();
         tasks.List(new RepositoryView(key, repo.Root));
@@ -182,7 +207,12 @@ public sealed class HeldFeedRepositoryTests
         Assert.False(feed.Refresh());
         Assert.Equal(1, told);
     }
+}
 
+// Real git: the server is built, which can be given no other source control.
+[Trait("Tier", "process")]
+public sealed class HeldFeedRepositoryTests
+{
     [Fact]
     public async Task What_the_page_allows_is_read_again_without_waiting_for_the_timer()
     {

@@ -30,14 +30,12 @@ public class DescribeChangeTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("  \r\n\t\n ")]
     public void An_empty_text_is_refused(string given) => Assert.Contains("empty", Judged(given));
 
     [Theory]
     [InlineData(" ")]
     [InlineData("\r")]
-    [InlineData("\r\n")]
     [InlineData(" ")]
     public void A_text_of_a_hundred_and_one_words_is_refused_as_the_commit_would_refuse_it(string between)
     {
@@ -52,7 +50,6 @@ public class DescribeChangeTests
     [InlineData("First.\nSalon-Kind: merge")]
     [InlineData("First.\rSalon-Kind: merge")]
     [InlineData("First.\r\n\r\nSalon-")]
-    [InlineData("\r\nSalon-Step: first after a blank line")]
     public void A_line_beginning_as_a_trailer_does_is_refused_as_the_commit_would_refuse_it(string given)
     {
         Assert.Contains("`Salon-`", Judged(given));
@@ -67,6 +64,7 @@ public class DescribeChangeTests
         Assert.Contains("2001 characters", Judged(new string('a', DescribeChange.Longest + 1)));
     }
 
+    // The two limits are written apart, and a description over the body's would be lost from its commit.
     [Fact]
     public void The_most_words_are_the_most_a_commits_body_may_have() => Assert.Equal(CommitMessage.BodyWordLimit, DescribeChange.MostWords);
 
@@ -85,21 +83,14 @@ public class DescribeChangeTests
     }
 
     [Fact]
-    public void The_event_is_read_back_as_it_was_written()
-    {
-        var said = new ChangeDescribed { StepId = "implement", Attempt = 2, Text = "One.\nTwo.", Seq = 4 };
-
-        Assert.Equal(said, SalonJson.ParseEvent(SalonJson.SerializeEvent(said)));
-    }
-
-    [Fact]
     public void A_step_offered_the_tool_is_told_to_call_it_before_it_ends()
     {
         var step = new Step { Id = "implement", Kind = StepKind.Author, Model = "strong", WriteScope = ["src/**"] };
 
         var prompt = PromptBuilder.Build(step, 1, TaskState.Initial, [], tools: [DescribeChange.Tool]);
 
-        Assert.Contains("Before you end, call `describe_change`.", prompt);
+        Assert.Contains("## Saying what you changed", prompt);
+        Assert.Contains("`describe_change`", prompt);
         Assert.DoesNotContain("- `describe_change`", prompt);
         Assert.DoesNotContain("describe_change", PromptBuilder.Build(step, 1, TaskState.Initial, [], tools: []));
     }

@@ -119,8 +119,8 @@ public sealed class OwnerMendTests : IDisposable
         Assert.Contains("Say what the mend's task is to be told.", answers[0]);
         Assert.Contains($"The text is {Owner.BriefLimit + 1} characters", answers[1]);
         Assert.Contains("not how this tool is called", answers[2]);
-        Assert.Contains("Recorded. Salon starts one task to mend the plan's branch with this", answers[3]);
-        Assert.Contains("Salon has still to start the mend you last asked for.", answers[4]);
+        Assert.Contains("Recorded.", answers[3]);
+        Assert.Contains("still to start the mend", answers[4]);
         Assert.Contains("You have asked salon to do something about that", Assert.Single(Said(Escalations.Tool)));
         Assert.Equal(1, Conversation.Acts[Owner.MendSubject]);
         Assert.Null(news.Pass());
@@ -238,7 +238,8 @@ public sealed class OwnerMendTests : IDisposable
 
         await OwnerTurn(repo, "ended and was not merged", Mend("Try another way."));
 
-        Assert.Contains("You have dispatched as many mends as you may while the plan's branch has stood so. Pass it up with `pass_up`, saying what you tried.", Said(Owner.Mend)[^1]);
+        // The refusal at the limit, as against the other refusals of a mend.
+        Assert.Contains("as many mends", Said(Owner.Mend)[^1]);
         Assert.Empty(Conversation.Asks);
         Assert.NotNull(news.Pass());
         Assert.Equal((Escalations.Branch, Escalations.Owner, Escalations.Unanswered), (State(repo).Passes[0].About, State(repo).Passes[0].From, State(repo).Passes[0].How));

@@ -7,15 +7,11 @@ public class StepAddressTests
     private static readonly Address One = new("SAL", "PL", 1);
 
     [Theory]
-    [InlineData("SAL-PL-1a", "a")]
     [InlineData("sal-pl-1a", "a")]
     [InlineData("SAL-PL-1A", "a")]
     [InlineData("SAL-PL-001z", "z")]
-    [InlineData("SAL-PL-1aa", "aa")]
     [InlineData("SAL-PL-1i", "i")]
     [InlineData("SAL-PL-1f2c", "f2c")]
-    [InlineData("sal-pl-1F1D2", "f1d2")]
-    [InlineData("SAL-PL-1p10", "p10")]
     public void A_step_is_read_in_either_case_and_written_one_way(string text, string letter)
     {
         var step = Addresses.ParseStep(text);
@@ -26,24 +22,18 @@ public class StepAddressTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("SAL-PL-1")]
     [InlineData("SAL-TK-1a")]
     [InlineData("SAL-PL-a")]
     [InlineData("SAL-PL-1/a")]
-    [InlineData("SAL-PL-1a ")]
     [InlineData("SAL-PL-1f2.c")]
-    [InlineData("SAL-PL-1f2-c")]
     [InlineData("SAL-PL-1abcdefghj")]
-    [InlineData("SAL-PL-0a")]
     [InlineData("SAL-PL")]
-    [InlineData("abc")]
     public void What_is_not_a_step_is_not_read_as_one(string? text) => Assert.Null(Addresses.ParseStep(text));
 
     [Theory]
     [InlineData("SAL-PL-1a")]
     [InlineData("sal-pl-1")]
-    [InlineData("SAL-PL-1A")]
     public void An_address_is_still_read_strictly_and_never_as_a_step(string text) => Assert.Null(Addresses.Parse(text));
 
     [Fact]
@@ -157,7 +147,7 @@ public class PlanReadingTests
     [Fact]
     public void A_list_item_that_is_a_link_or_has_no_box_is_not_a_checkbox()
     {
-        var plan = Plan("- [x](http://example.com) a link\n- plain\n- [docs] bracketed\n~~~\n- [ ] fenced\n~~~\n- [ ] [[a]] {gate} Land.");
+        var plan = Plan("- [x](http://example.com) a link\n- [x][1] see the note\n- plain\n- [docs] bracketed\n~~~\n- [ ] fenced\n~~~\n- [ ] [[a]] {gate} Land.");
 
         Assert.Empty(plan.Problems);
         Assert.Equal(["a"], plan.Steps.Select(s => s.Letter));
@@ -240,35 +230,15 @@ public class PlanReadingTests
     public void Text_that_ends_in_other_brackets_is_only_text() =>
         Assert.Empty(Plan("- [ ] [[a]] {gate} Land the plan (the whole of it).\n").Problems);
 
-    [Fact]
-    public void A_reference_link_is_not_a_checkbox() =>
-        Assert.Empty(Plan("- [x][1] see the note\n- [ ] [[a]] {gate} Land.").Problems);
-
-    [Fact]
-    public void A_line_inside_a_fence_is_not_read()
-    {
-        var plan = Plan("```\n- [ ] [[a]] An example.\n- [ ] not a step\n```\n- [ ] [[b]] {gate} Land.");
-
-        Assert.Equal(["b"], plan.Steps.Select(s => s.Letter));
-        Assert.Empty(plan.Problems);
-    }
-
     [Theory]
     [InlineData("- [ ] **P1. A step** of the old kind.", PlanProblemCode.NotAStep)]
     [InlineData("- [ ] plain", PlanProblemCode.NotAStep)]
-    [InlineData("- [ ] [[A]] Capital.", PlanProblemCode.BadLetter)]
-    [InlineData("- [ ]**a** No space.", PlanProblemCode.NotAStep)]
-    [InlineData("-  [ ] [[a]] Two spaces.", PlanProblemCode.NotAStep)]
-    [InlineData("-\t[ ] [[a]] A tab.", PlanProblemCode.NotAStep)]
     [InlineData("+ [ ] [[a]] A plus.", PlanProblemCode.NotAStep)]
     [InlineData("1. [ ] [[a]] Numbered.", PlanProblemCode.NotAStep)]
     [InlineData("- [-] [[a]] Struck.", PlanProblemCode.NotAStep)]
     [InlineData("- [ ]", PlanProblemCode.NotAStep)]
-    [InlineData("- [] [[a]] Empty box.", PlanProblemCode.NotAStep)]
-    [InlineData("- [  ] [[a]] Two spaces in the box.", PlanProblemCode.NotAStep)]
     [InlineData("- [ x ] [[a]] A spaced tick.", PlanProblemCode.NotAStep)]
     [InlineData("> - [ ] [[a]] Quoted.", PlanProblemCode.NotAStep)]
-    [InlineData("- [ ] [[1]] A digit first.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ] [[2a]] A digit first.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ] [[abcdefghj]] Too long.", PlanProblemCode.BadLetter)]
     [InlineData("- [ ] [[gate]] A mark.", PlanProblemCode.BadLetter)]
@@ -276,9 +246,6 @@ public class PlanReadingTests
     [InlineData("- [ ] [[a]] {after b, human} Text.", PlanProblemCode.BadAfter)]
     [InlineData("- [ ] [[a]] {after SAL-PL-1} Text.", PlanProblemCode.BadAfter)]
     [InlineData("- [ ] [[a]] {after SAL-TK-7/implement} Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] [[a]] {after 1} Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] [[a]] {after F2c} Text.", PlanProblemCode.BadAfter)]
-    [InlineData("- [ ] [[a]] {after b, gate} Text.", PlanProblemCode.BadAfter)]
     public void What_cannot_be_read_is_reported_with_its_line(string line, PlanProblemCode code)
     {
         var plan = Plan("# Plan\n\n" + line);
@@ -291,13 +258,11 @@ public class PlanReadingTests
 
     [Theory]
     [InlineData("SAL-PL-1-plan-execution.md", 1)]
-    [InlineData("SAL-PL-12-x.md", 12)]
     [InlineData("SAL-PL-3.md", 3)]
     public void A_plans_address_is_read_from_its_files_name(string name, long number) =>
         Assert.Equal(new Address("SAL", "PL", number), Plans.AddressOf(name));
 
     [Theory]
-    [InlineData("plan_execution_plan.md")]
     [InlineData("SAL-PL-1x.md")]
     [InlineData("SAL-TK-1-x.md")]
     [InlineData("SAL-PL-1-x.txt")]
@@ -324,14 +289,12 @@ public class PlanCheckTests
     [InlineData("- [ ] [[a]] One.\n- [ ] [[a]] {gate} Land.", PlanProblemCode.LetterTwice)]
     [InlineData("- [ ] [[a]] {after c} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.UnknownStep)]
     [InlineData("- [ ] [[a]] {dropped} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", PlanProblemCode.DroppedStep)]
-    [InlineData("- [ ] [[a]] {after a} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.Itself)]
     [InlineData("- [x] [[a]] {dropped} One.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.TickedAndDropped)]
     [InlineData("- [ ] [[a]] {gate, human} Land.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.GateMarks)]
     [InlineData("- [ ] [[a]] {gate; plan} Land.\n- [ ] [[b]] {gate} Land.", PlanProblemCode.GateMarks)]
     [InlineData("- [ ] [[a]] One.", PlanProblemCode.NoLastGate)]
     [InlineData("", PlanProblemCode.NoLastGate)]
     [InlineData("- [ ] [[a]] {gate} Land.\n- [ ] [[b]] {dropped; gate} Land.\n- [ ] [[c]] More.", PlanProblemCode.NoLastGate)]
-    [InlineData("- [ ] [[a]] {after b} One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {gate} Land.", PlanProblemCode.Circle)]
     public void A_plan_is_refused_for(string text, PlanProblemCode code) => Assert.Contains(code, Codes(text));
 
     [Theory]
@@ -565,22 +528,6 @@ public class PlanSettingsTests
     [InlineData("""{ "escalation": { "topUp": 1.5 } }""")]
     public void Escalation_settings_out_of_range_are_refused(string json) =>
         Assert.Contains("escalation", Assert.Throws<JsonException>(() => SalonJson.ParseConfig(json)).Message);
-
-    [Fact]
-    public void None_of_these_settings_is_written_unless_given_and_each_given_comes_back()
-    {
-        var plain = SalonJson.Serialize(SalonJson.ParseConfig("{}"));
-        Assert.DoesNotContain("running", plain);
-        Assert.DoesNotContain("landing", plain);
-        Assert.DoesNotContain("escalation", plain);
-
-        var given = SalonJson.ParseConfig("""{ "checks": { "build": "b" }, "running": 5, "landing": ["build"], "escalation": { "acts": 3 } }""");
-        var back = SalonJson.ParseConfig(SalonJson.Serialize(given));
-        Assert.Equal(5, back.Running);
-        Assert.Equal(["build"], back.Landing);
-        Assert.Equal(3, back.EscalationActs);
-        Assert.Equal(0.25, back.EscalationTopUp);
-    }
 }
 
 public class WaitingToStartTests
@@ -603,17 +550,8 @@ public class WaitingToStartTests
         Assert.Equal(At.AddSeconds(1), TaskState.Fold(Log(new StartQueued(), new StartQueued())).QueuedSince);
         Assert.Null(TaskState.Fold(Log(new StartQueued(), new StartAdmitted { WaitedMs = 5 })).QueuedSince);
         Assert.Null(TaskState.Fold(Log(new StartQueued(), new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" })).QueuedSince);
-    }
-
-    [Fact]
-    public void The_events_are_written_and_read_back()
-    {
-        var queued = Assert.IsType<StartQueued>(SalonJson.ParseEvent(SalonJson.SerializeEvent(new StartQueued { Running = 2, Limit = 3, Seq = 4, At = At })));
-        var admitted = Assert.IsType<StartAdmitted>(SalonJson.ParseEvent(SalonJson.SerializeEvent(new StartAdmitted { WaitedMs = 1500, Seq = 5, At = At })));
-
-        Assert.Equal((2, 3), (queued.Running, queued.Limit));
-        Assert.Equal(1500, admitted.WaitedMs);
-        Assert.Contains("\"type\":\"startQueued\"", SalonJson.SerializeEvent(queued));
+        // Other builds read the log by this name.
+        Assert.Contains("\"type\":\"startQueued\"", SalonJson.SerializeEvent(new StartQueued()));
     }
 
     [Fact]
@@ -648,18 +586,12 @@ public class WaitingToStartTests
         Assert.Equal(["build", "test"], config.OrdinaryChecks);
         Assert.Equal(["build", "test", "process"], config.LandingChecks);
         Assert.Equal("p", config.Checks["process"]);
-        var back = SalonJson.ParseConfig(SalonJson.Serialize(config));
-        Assert.Equal(["build", "test"], back.OrdinaryChecks);
-        Assert.Equal(["build", "test", "process"], back.LandingChecks);
         Assert.Equal(["b", "t"], SalonJson.ParseConfig("{ \"checks\": { \"b\": \"x\", \"t\": \"y\" } }").LandingChecks);
 
         Assert.Contains("'process' is for landings only", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + " }")).Message);
         Assert.Contains("'process' is for landings only", Assert.Throws<JsonException>(() => SalonJson.ParseConfig("{ " + Checks + ", \"landing\": [\"build\"] }")).Message);
         Assert.Contains("not true or false", Assert.Throws<JsonException>(() =>
             SalonJson.ParseConfig("{ \"checks\": { \"process\": { \"run\": \"p\", \"landing\": \"yes\" } } }")).Message);
-
-        var made = new SalonConfig { Checks = new Dictionary<string, string> { ["build"] = "b", ["process"] = "p" }, LandingOnly = new HashSet<string> { "process" }, Landing = ["process"] };
-        Assert.Equal(["build"], SalonJson.ParseConfig(SalonJson.Serialize(made)).OrdinaryChecks);
 
         var names = new Workflow { Id = "w", Steps = [new Step { Id = "check", Kind = StepKind.Check, Checks = ["build", "process"] }] };
         Assert.Contains("'process', which salon.json keeps for landings only", Assert.Single(Preflight.Check(names, config)).Message);

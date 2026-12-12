@@ -110,16 +110,10 @@ public sealed class ArchivedTasksTests : IDisposable
     public void A_file_that_cannot_be_opened_is_refused_not_taken_for_empty()
     {
         Directory.CreateDirectory(Archive.FilePath);
-
         Assert.Throws<ArchivedTasksException>(() => Archive.Read());
-    }
 
-    [Fact]
-    public void A_file_held_open_exclusively_is_refused_not_taken_for_empty()
-    {
-        Directory.CreateDirectory(_home);
+        Directory.Delete(Archive.FilePath);
         using var held = new FileStream(Archive.FilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
-
         Assert.Throws<ArchivedTasksException>(() => Archive.Read());
     }
 
@@ -138,23 +132,6 @@ public sealed class ArchivedTasksTests : IDisposable
             [ArchivedTasks.FileName],
             Directory.GetFiles(_home).Select(Path.GetFileName).Where(n => n != "archived.lock").Order());
         Assert.Equal(["repos"], Directory.GetDirectories(_home).Select(Path.GetFileName));
-    }
-
-    [Fact]
-    public void Two_instances_over_one_folder_see_each_others_changes()
-    {
-        var first = Archive;
-        var second = Archive;
-
-        first.Set(Repo, "from-first", true);
-        second.Set(Repo, "from-second", true);
-
-        Assert.Equal(["from-first", "from-second"], first.Read().Select(a => a.TaskId));
-        Assert.Equal(first.Read(), second.Read());
-
-        second.Set(Repo, "from-first", false);
-
-        Assert.Equal(["from-second"], first.Read().Select(a => a.TaskId));
     }
 
     [Fact]

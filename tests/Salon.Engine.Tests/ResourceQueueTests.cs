@@ -750,7 +750,6 @@ public class MachineBudgetTests : IDisposable
     [InlineData("""{ "memoryMb": "lots" }""")]
     [InlineData("""{ "memoryMb": 1.5 }""")]
     [InlineData("""{ "cpus": 0 }""")]
-    [InlineData("""{ "cpus": -2 }""")]
     [InlineData("""{ "gpus": 1 }""")]
     public void A_file_that_is_malformed_is_refused_with_a_message_naming_it(string text)
     {

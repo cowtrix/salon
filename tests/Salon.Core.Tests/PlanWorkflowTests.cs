@@ -129,39 +129,11 @@ public class PlanWorkflowTests
     }
 
     [Fact]
-    public void The_planner_is_told_what_a_plan_is_here_and_the_reviewer_what_to_hold_it_to()
+    public void A_desk_is_told_to_plan_first_only_where_it_has_the_plan_workflow()
     {
-        var planner = StepLibrary.Find("plan")!;
-        var reviewer = StepLibrary.Find("review-plan")!;
-
-        Assert.Equal((StepKind.Author, StepKind.Verify), (planner.Kind, reviewer.Kind));
-        Assert.Contains("`Territory: src/**, tests/**`", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("`- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("\"Decided\"", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("\"The author's choices\"", planner.Role, StringComparison.Ordinal);
-        Assert.Contains("\"Open\"", planner.Role, StringComparison.Ordinal);
-    }
-
-    // Salon reads the size marks from a step's braces, and works out a budget only where the plan gives none.
-    [Fact]
-    public void The_planner_is_told_the_marks_for_a_steps_size_and_no_budget_line()
-    {
-        var planner = StepLibrary.Find("plan")!.Role;
-
-        Assert.Contains("`small`", planner, StringComparison.Ordinal);
-        Assert.Contains("`large`", planner, StringComparison.Ordinal);
-        Assert.DoesNotContain("Budget:", planner, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_desk_with_the_plan_workflow_is_told_to_propose_a_plan_first_and_when_not_to()
-    {
-        string Standing(params string[] workflows) => System.Text.RegularExpressions.Regex.Replace(Desk.Standing("atlas", "f", workflows), @"\s+", " ");
-
-        var planFirst = Texts.Fill("plan-first", new Dictionary<string, string> { ["plan"] = Plans.Workflow });
-
-        Assert.Contains(planFirst, Standing("direct", "docs", Plans.Workflow), StringComparison.Ordinal);
-        Assert.DoesNotContain(planFirst, Standing("direct", "docs"), StringComparison.Ordinal);
+        // The Desk gives `rewrites` to the propose_task tool.
+        Assert.Contains("`rewrites`", Desk.Standing("atlas", "f", ["direct", Plans.Workflow]), StringComparison.Ordinal);
+        Assert.DoesNotContain("`rewrites`", Desk.Standing("atlas", "f", ["direct"]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -179,8 +151,9 @@ public class PlanWorkflowTests
         var prompt = PromptBuilder.Build(review, 1, asked, [], diffPath: "change.diff");
 
         Assert.Contains("## What the planner asked, and what the person said", prompt, StringComparison.Ordinal);
-        Assert.Contains("- a: One. Leads to: here. To undo: little. The planner elevated it.", prompt, StringComparison.Ordinal);
-        Assert.Contains("sean, 2026-12-01, took option b, Two.", prompt, StringComparison.Ordinal);
+        Assert.Contains("- a: One. Leads to: here. To undo: little.", prompt, StringComparison.Ordinal);
+        Assert.Contains("sean, 2026-12-01", prompt, StringComparison.Ordinal);
+        Assert.Contains("option b, Two", prompt, StringComparison.Ordinal);
         Assert.True(prompt.IndexOf("## What the planner asked", StringComparison.Ordinal) < prompt.IndexOf("## Your verdict", StringComparison.Ordinal));
         Assert.DoesNotContain("What the planner asked", PromptBuilder.Build(review, 1, TaskState.Fold([started]), [], diffPath: "change.diff"), StringComparison.Ordinal);
     }

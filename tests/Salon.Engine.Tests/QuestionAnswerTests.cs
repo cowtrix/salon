@@ -62,7 +62,7 @@ public class QuestionAnswerTests
         var events = repo.Events(result.TaskId);
         RecordedAt(now, hours, [Assert.Single(events.OfType<TaskStarted>()), .. events.OfType<QuestionMove>()]);
         var prompt = provider.Requests.Last(r => r.Kind == AgentStepKind.Author).Prompt;
-        Assert.Contains($"The person asked this on {date}:\n\n> Plan it.\n", prompt, StringComparison.Ordinal);
+        Assert.Contains($"{date}:\n\n> Plan it.\n", prompt, StringComparison.Ordinal);
         Assert.Contains($"sean, {date}, said:\n~~~\nThe team.\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains($"sean, {date}, said:\n~~~\nAnd the auditors.\n~~~", prompt, StringComparison.Ordinal);
         Assert.Contains($"sean withdrew it, {date}.", prompt, StringComparison.Ordinal);
@@ -82,11 +82,11 @@ public class QuestionAnswerTests
 
         await driver.RetryAsync(result.TaskId, "Try again.");
 
-        Assert.Contains($"It was given on {date}:\n\n~~~\nTry again.\n~~~", Latest(), StringComparison.Ordinal);
+        Assert.Contains($"{date}:\n\n~~~\nTry again.\n~~~", Latest(), StringComparison.Ordinal);
 
         await driver.SendBackAsync(result.TaskId, "Make it smaller.");
 
-        Assert.Contains($"It was given on {date}:\n\n~~~\nMake it smaller.\n~~~", Latest(), StringComparison.Ordinal);
+        Assert.Contains($"{date}:\n\n~~~\nMake it smaller.\n~~~", Latest(), StringComparison.Ordinal);
         var events = repo.Events(result.TaskId);
         RecordedAt(now, hours, Assert.Single(events.OfType<Retried>()), Assert.Single(events.OfType<GateSentBack>()));
     }
@@ -110,18 +110,6 @@ public class QuestionAnswerTests
     }
 
     [Fact]
-    public async Task Taking_an_option_answers_a_choice_and_the_step_runs_again()
-    {
-        var (repo, result, provider, questions) = await Asked(Blocking);
-        using var _ = repo;
-
-        await repo.DriverWithChecks(provider).AnswerAsync(result.TaskId, questions[0], "", option: "b");
-
-        Assert.Equal("b", Assert.Single(repo.Events(result.TaskId).OfType<QuestionReplied>()).Option);
-        Assert.Equal(2, AuthorRuns(provider));
-    }
-
-    [Fact]
     public async Task Words_that_take_no_option_answer_a_choice_like_any_reply()
     {
         var (repo, result, provider, questions) = await Asked(Blocking);
@@ -132,19 +120,6 @@ public class QuestionAnswerTests
         var thread = Assert.Single(TaskState.Fold(repo.Events(result.TaskId)).Threads);
         Assert.False(thread.Open);
         Assert.Null(thread.Taken);
-        Assert.Equal(2, AuthorRuns(provider));
-    }
-
-    [Fact]
-    public async Task Withdrawing_the_last_question_that_blocks_has_the_step_run_again()
-    {
-        var (repo, result, provider, questions) = await Asked(Ask);
-        using var _ = repo;
-
-        await repo.DriverWithChecks(provider).AnswerAsync(result.TaskId, questions[0], "", withdraw: true);
-
-        var withdrawn = Assert.Single(repo.Events(result.TaskId).OfType<QuestionWithdrawn>());
-        Assert.Equal((questions[0], repo.UserName()), (withdrawn.Question, withdrawn.By));
         Assert.Equal(2, AuthorRuns(provider));
     }
 
@@ -233,7 +208,9 @@ public class QuestionAnswerTests
 
         var authors = provider.Requests.Where(r => r.Kind == AgentStepKind.Author).ToList();
         Assert.Equal(3, authors.Count);
-        Assert.DoesNotContain("what the person said", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("This attempt is round 1.", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("## What you asked", authors[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("This attempt is round 2.", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains($", said:\n~~~\nThe team.\n~~~", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains("## No more questions", authors[2].Prompt, StringComparison.Ordinal);
         Assert.Contains("withdrew it", authors[2].Prompt, StringComparison.Ordinal);

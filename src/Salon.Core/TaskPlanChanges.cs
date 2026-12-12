@@ -19,8 +19,20 @@ public static class TaskPlanChanges
     }
 
     /// <summary>
+    /// Whether the task and <paramref name="theirs"/> each wrote a part under one number since
+    /// <paramref name="before"/>. A merge by lines may take both with no conflict.
+    /// </summary>
+    public static bool NumberedTwice(Address plan, string before, string after, string theirs)
+    {
+        var was = Plans.Read(plan, before);
+        var there = Plans.Read(plan, theirs);
+        return Plans.Read(plan, after).Steps.Any(s => s.Of is not null && was.Find(s.Letter) is null && there.Find(s.Letter) is not null);
+    }
+
+    /// <summary>
     /// The document as <paramref name="theirs"/> has it, with what the task did between <paramref name="before"/>
-    /// and <paramref name="after"/> to its steps and parts made again. No document, and why, where the other side
+    /// and <paramref name="after"/> to its steps and parts made again. A part the task added under a number that is
+    /// another part's there is written under the next free one. No document, and why, where the other side
     /// changed the same step or part, or what comes of it is not a change the task may keep.
     /// </summary>
     public static (string? Text, string? Why) Redo(Address plan, string before, string after, string theirs, IReadOnlyCollection<string> steps, Address? task)
@@ -36,14 +48,30 @@ public static class TaskPlanChanges
         var eol = theirs.Contains("\r\n", StringComparison.Ordinal) ? "\r" : "";
         var lines = theirs.Split('\n').ToList();
         PlanDocument There() => Plans.Read(plan, string.Join('\n', lines));
-        List<string> Written(PlanStep step) => [.. after.Split('\n')[(step.Line - 1)..step.Last].Select(line => line.TrimEnd('\r') + eol)];
+        var groups = steps.Select(letter => StepLetters.StepOf(letter) ?? letter).Distinct().ToList();
+
+        // Settled before any line is written: a part may come after one that is written later.
+        var numbered = Renumbered(was, now, Plans.Read(plan, theirs), groups);
+        string Numbered(string letter) => numbered.GetValueOrDefault(letter, letter);
+        List<string> Written(PlanStep step)
+        {
+            var renamed = step with
+            {
+                Letter = Numbered(step.Letter),
+                After = [.. step.After.Select(a => a.Thing == plan && a.Letter is { } letter ? new After(plan, Numbered(letter)) : a)],
+            };
+            return Same(step, renamed)
+                ? [.. after.Split('\n')[(step.Line - 1)..step.Last].Select(line => line.TrimEnd('\r') + eol)]
+                : [Plans.Render(plan, renamed) + eol];
+        }
+
         void Replace(PlanStep old, IEnumerable<string> by)
         {
             lines.RemoveRange(old.Line - 1, old.Last - old.Line + 1);
             lines.InsertRange(old.Line - 1, by);
         }
 
-        foreach (var group in steps.Select(letter => StepLetters.StepOf(letter) ?? letter).Distinct())
+        foreach (var group in groups)
         {
             if (was.Find(group) is not { } step || now.Find(group) is not { } done)
             {
@@ -102,24 +130,17 @@ public static class TaskPlanChanges
             var previous = group;
             foreach (var part in partsNow)
             {
-                if (partsWere.All(p => p.Letter != part.Letter))
+                var letter = Numbered(part.Letter);
+
+                // One there already says the same: a different one has had its number passed over.
+                if (partsWere.All(p => p.Letter != part.Letter) && There().Find(letter) is null)
                 {
-                    if (There().Find(part.Letter) is { } taken)
-                    {
-                        if (!Same(taken, part))
-                        {
-                            return (null, $"Part {part.Letter} was written on both sides.");
-                        }
-                    }
-                    else
-                    {
-                        lines.InsertRange(There().Find(previous)!.Last, Written(part));
-                    }
+                    lines.InsertRange(There().Find(previous)!.Last, Written(part));
                 }
 
-                if (There().Find(part.Letter) is not null)
+                if (There().Find(letter) is not null)
                 {
-                    previous = part.Letter;
+                    previous = letter;
                 }
             }
         }
@@ -127,6 +148,32 @@ public static class TaskPlanChanges
         // The box of a step that has parts follows them.
         var result = Plans.Tick(plan, string.Join('\n', lines), []);
         return Refusals(plan, theirs, result, steps, task) is { Count: > 0 } refusals ? (null, string.Join(' ', refusals)) : (result, null);
+    }
+
+    /// <summary>
+    /// The numbers to write the task's new parts under, for those whose own is another part's in the branch's
+    /// document: each the next that neither that document nor the task gives.
+    /// </summary>
+    private static Dictionary<string, string> Renumbered(PlanDocument was, PlanDocument now, PlanDocument there, IReadOnlyList<string> groups)
+    {
+        var numbered = new Dictionary<string, string>();
+        foreach (var group in groups)
+        {
+            var parts = now.PartsOf(group);
+            var next = there.PartsOf(group).Concat(parts)
+                .Select(p => int.Parse(p.Letter[(group.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture))
+                .DefaultIfEmpty()
+                .Max();
+            foreach (var part in parts.Where(p => was.Find(p.Letter) is null))
+            {
+                if (there.Find(part.Letter) is { } taken && !Same(taken, part))
+                {
+                    numbered[part.Letter] = $"{group}.{++next}";
+                }
+            }
+        }
+
+        return numbered;
     }
 
     /// <summary>

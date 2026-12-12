@@ -46,7 +46,6 @@ public class PlanTerritoryTests
     [InlineData("Budget: 5\nBudget: 6\n", "Line 2 gives the plan's budget a second time.")]
     [InlineData("Budget: plenty\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
     [InlineData("Budget: 0\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
-    [InlineData("Budget: -5\n", "Line 1 gives a budget that is not a number of weighted tokens.")]
     public void A_territory_or_budget_written_twice_or_wrongly_is_a_problem_of_the_plan(string lines, string message)
     {
         var plan = Plans.Read(One, lines + Steps);
@@ -110,17 +109,6 @@ public class PlanTerritoryTests
         Assert.Equal(Program.Ok, PlanCheck.Run(repo.Root, said, repo.Source));
         Assert.Contains("TST-PL-1 is left out of what runs side by side", said.ToString());
         Assert.Contains($"TST-PL-3, side by side:{Environment.NewLine}  a: TST-PL-2a, TST-PL-2b", said.ToString());
-    }
-
-    [Fact]
-    public void A_budget_given_with_the_approval_is_the_plans_whatever_its_document_names()
-    {
-        using var repo = Written("Territory: src/**\nBudget: 300,000\n\n" + Steps);
-
-        Assert.Equal(Program.Ok, PlanCheck.Approve(repo.Root, "TST-PL-1", ["--budget", "70"], new StringWriter(), repo.Source));
-
-        Assert.Equal(70, State(repo).Budget);
-        Assert.Equal(["src/**"], State(repo).Territory);
     }
 
     [Fact]

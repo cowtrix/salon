@@ -50,16 +50,8 @@ public sealed class PlanFinishingTests : IDisposable
         Assert.NotNull(PlanFiles.ReadAt(repository, repository.Head(), First));
     }
 
-    [Fact]
-    public void A_plan_with_no_document_is_refused()
-    {
-        var (code, said) = Finish("TST-PL-7");
-
-        Assert.Equal(Program.Invalid, code);
-        Assert.Contains("TST-PL-7: no document in docs/salon/plans/ has this address.", said);
-    }
-
     [Theory]
+    [InlineData("TST-PL-1: no document in docs/salon/plans/ has this address.")]
     [InlineData("it is finished already", Done + "TST-PL-1-first.md")]
     [InlineData("both have its address", First, "docs/salon/plans/TST-PL-1-again.md")]
     public void A_plan_without_just_one_document_to_move_is_refused(string says, params string[] documents)

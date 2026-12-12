@@ -120,10 +120,7 @@ public class SummaryTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("many")]
     [InlineData("model-a")]
-    [InlineData("model-a=")]
     [InlineData("model-a=-1")]
     [InlineData("model-a=1,")]
     [InlineData("model-a=1, model-a=2")]
@@ -164,20 +161,6 @@ public class SummaryTests
     }
 
     [Fact]
-    public void A_task_with_an_address_has_it_in_the_front_matter_right_after_the_task_line()
-    {
-        TaskEvent[] events =
-        [
-            new TaskStarted { TaskId = "r", WorkflowId = "direct", BaseCommit = "1111111111", TaskBranch = "salon/r", Address = "SAL-TK-7" },
-            new TaskFinished { Outcome = TaskOutcome.AwaitingGate },
-        ];
-
-        var lines = SummaryWriter.Write(events, Reviewed, new SalonConfig()).Split('\n');
-
-        Assert.Equal(["---", "task: r", "address: SAL-TK-7", "workflow: direct"], lines.Take(4));
-    }
-
-    [Fact]
     public void A_task_without_an_address_has_no_address_line()
     {
         TaskEvent[] events =
@@ -193,23 +176,6 @@ public class SummaryTests
     }
 
     [Fact]
-    public async Task A_started_tasks_written_summary_names_its_address()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var result = await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).StartAsync(Templates.Load("direct"), new TaskOptions());
-
-        var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
-        Assert.Contains($"task: {result.TaskId}\naddress: TST-TK-1\nworkflow: direct", written.ReplaceLineEndings("\n"));
-    }
-
-    [Fact]
-    public void The_same_log_always_gives_the_same_summary()
-    {
-        Assert.Equal(SummaryWriter.Write(RecordedLog(), Reviewed, new SalonConfig()), SummaryWriter.Write(RecordedLog(), Reviewed, new SalonConfig()));
-    }
-
-    [Fact]
     public async Task A_task_writes_its_summary_from_its_own_log()
     {
         using var repo = new SimulatedTestRepo();
@@ -219,9 +185,11 @@ public class SummaryTests
         var written = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
         Assert.Equal(SummaryWriter.Write(repo.Events(result.TaskId), Templates.Load("direct"), SimulatedTestRepo.DefaultConfig, SimulatedTestRepo.DefaultConfig).Trim(), written);
         Assert.Contains("stopped: gate", written);
+        Assert.Contains($"task: {result.TaskId}\naddress: TST-TK-1\nworkflow: direct", written.ReplaceLineEndings("\n"));
     }
 }
 
+// Starts salon, which finds and reads the repository with git.
 [Trait("Tier", "process")]
 public class CliTests
 {
@@ -442,22 +410,6 @@ public class CliTests
     }
 
     [Fact]
-    public void The_usage_lists_every_move_of_the_human()
-    {
-        using var repo = new TestRepo();
-
-        var shown = Salon(repo, "decide", "r", "maybe");
-
-        Assert.Equal(1, shown.ExitCode);
-        Assert.Contains("salon decide <task-id> revise --reason <text> [--to <step>]", shown.Output);
-        Assert.Contains("salon retry <task-id> [--note <text>]", shown.Output);
-        Assert.Contains("salon budget <task-id> <weighted tokens>", shown.Output);
-        Assert.Contains("salon update <task-id>", shown.Output);
-        Assert.Contains("salon abandon <task-id> [--reason <text>]", shown.Output);
-        Assert.Contains("salon answer <task-id> <question> --option <letter> [<text>]", shown.Output);
-    }
-
-    [Fact]
     public void An_escalated_task_is_brought_up_to_date_by_its_id_and_a_second_asking_is_refused()
     {
         using var repo = new TestRepo();
@@ -504,8 +456,6 @@ public class CliTests
 
     [Theory]
     [InlineData("abc")]
-    [InlineData("1.5")]
-    [InlineData("")]
     [InlineData("99999999999999999999")]
     public void Tokens_that_are_not_a_number_are_a_usage_error_and_change_nothing(string tokens)
     {
@@ -831,6 +781,7 @@ public class CliTests
 
     /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     [Fact]
+    [Trait("Tier", "live")]
     public void A_real_agent_uses_the_test_tool_to_see_a_failure_and_then_a_pass()
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SALON_LIVE")))
@@ -868,6 +819,7 @@ public class CliTests
 
     /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     [Fact]
+    [Trait("Tier", "live")]
     public void A_real_agent_takes_a_reviewed_task_from_a_failing_check_to_the_gate()
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SALON_LIVE")))

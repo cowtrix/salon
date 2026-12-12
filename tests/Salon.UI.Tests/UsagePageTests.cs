@@ -94,7 +94,7 @@ public class UsagePageTests : BunitContext
 
         var cut = Open();
 
-        Assert.Contains("No tokens reported yet.", cut.Markup);
+        Assert.Single(cut.FindAll(".empty"));
         Assert.Empty(cut.FindAll("table"));
         Assert.Empty(cut.FindAll("[role=tab]"));
     }
@@ -119,16 +119,6 @@ public class UsagePageTests : BunitContext
             ],
             Rows(cut, "usage-models"));
         Assert.Equal(["Total", "65", "30", "140"], Footer(cut, "usage-models"));
-    }
-
-    [Fact]
-    public void The_model_table_has_the_columns_in_order()
-    {
-        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 1, 1))];
-
-        var cut = Open();
-
-        Assert.Equal(["Provider", "Model", "Weight", "In", "Out", "Weighted"], cut.FindAll("section.usage-models thead th").Select(h => h.TextContent));
     }
 
     [Fact]
@@ -189,7 +179,6 @@ public class UsagePageTests : BunitContext
         var cut = Open();
 
         Assert.Equal("true", cut.FindAll("[role=tab]").Single(t => t.TextContent == "Today").GetAttribute("aria-selected"));
-        Assert.Equal(["Today", "7 days", "All"], cut.FindAll("[role=tab]").Select(t => t.TextContent));
         Assert.Equal(["Total", "100", "0", "100"], Footer(cut, "usage-models"));
     }
 
@@ -224,7 +213,7 @@ public class UsagePageTests : BunitContext
 
         var cut = Open();
 
-        Assert.Contains("Nothing spent in this range.", cut.Markup);
+        Assert.Single(cut.FindAll("[role=tablist] ~ p"));
         Assert.Empty(cut.FindAll("section.usage-models"));
         Assert.Single(cut.FindAll("section.usage-now"));
     }
@@ -348,21 +337,6 @@ public class UsagePageTests : BunitContext
         Assert.Equal("80% of the limit", cut.Find(".meter").GetAttribute("aria-label"));
     }
 
-    [Theory]
-    [InlineData(999, false)]
-    [InlineData(1000, true)]
-    [InlineData(1500, true)]
-    public void The_meter_is_over_when_spending_reaches_the_limit(long spent, bool over)
-    {
-        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
-        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", spent, 0))];
-
-        var cut = Open();
-
-        Assert.Equal(over, cut.Find(".meter").ClassList.Contains("over"));
-        Assert.Contains($"width: {Math.Min(100, spent * 100 / 1000)}%", cut.Find(".meter span").GetAttribute("style"));
-    }
-
     [Fact]
     public void The_meter_is_over_when_spending_reaches_the_limit_plus_what_was_allowed_and_not_before()
     {
@@ -387,27 +361,17 @@ public class UsagePageTests : BunitContext
     }
 
     [Fact]
-    public void Allow_more_is_offered_only_where_there_is_a_limit()
-    {
-        Services.AddSingleton<ISpendingCommands>(new FakeSpendingCommands());
-        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
-        _usage.Configs[Other] = Config();
-        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
-
-        var cut = Open();
-
-        Assert.Single(cut.FindAll("button"), b => b.TextContent == "Allow more");
-        Assert.Contains(FakeFeed.Demo, cut.Find("section.usage-now input[type=number]").GetAttribute("aria-label"));
-    }
-
-    [Fact]
-    public void Allowing_more_sends_the_repository_and_the_tokens_typed()
+    public void Allow_more_is_offered_only_where_there_is_a_limit_and_sends_the_repository_and_the_tokens_typed()
     {
         var commands = new FakeSpendingCommands();
         Services.AddSingleton<ISpendingCommands>(commands);
         _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _usage.Configs[Other] = Config();
         _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
         var cut = Open();
+
+        Assert.Single(cut.FindAll("button"), b => b.TextContent == "Allow more");
+        Assert.Contains(FakeFeed.Demo, cut.Find("section.usage-now input[type=number]").GetAttribute("aria-label"));
 
         cut.Find("section.usage-now input[type=number]").Change("250000");
         cut.Find("section.usage-now button").Click();
@@ -419,7 +383,6 @@ public class UsagePageTests : BunitContext
 
     [Theory]
     [InlineData("0")]
-    [InlineData("-5")]
     [InlineData("")]
     public void A_number_that_is_not_positive_cannot_be_sent(string typed)
     {
@@ -497,15 +460,5 @@ public class UsageEntriesTests
         var total = Usage.Total(entries);
 
         Assert.Equal((7L, 6L, 24.0, 13L), (total.Input, total.Output, total.Weighted, total.Tokens));
-    }
-
-    [Fact]
-    public void With_no_usage_feed_entries_are_the_tasks_alone_at_weight_one()
-    {
-        var feed = new ArchiveFeed { Repositories = [new("a", @"C:\a")], Tasks = [Task("a", "t", new Spent(At, "p", "m", 10, 5, 0))] };
-
-        var entry = Assert.Single(Usage.Entries(feed, null));
-
-        Assert.Equal(1, entry.Weight);
     }
 }

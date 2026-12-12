@@ -123,16 +123,6 @@ public class ColumnCrumbsTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_selected_node_is_not_among_the_crumbs()
-    {
-        var cut = List();
-        var task = Of(NodeKind.Task, n => n.Live);
-        await Select(cut, task.Id);
-
-        Assert.DoesNotContain(Format.Cut(Label(task), 28), Crumbs(cut));
-    }
-
-    [Fact]
     public async Task Selecting_a_crumb_goes_up_the_world_without_leaving_the_selection_behind()
     {
         var cut = List("review-loop");

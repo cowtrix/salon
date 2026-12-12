@@ -4,30 +4,15 @@ namespace Salon.Host.Tests;
 
 public class InstallSourceArgumentTests
 {
-    [Fact]
-    public void No_arguments_mean_head_from_the_current_repository()
-    {
-        Assert.Equal(("HEAD", (string?)null), Installer.Arguments([]));
-    }
-
-    [Fact]
-    public void A_commit_alone_is_a_commit()
-    {
-        Assert.Equal(("abc123", (string?)null), Installer.Arguments(["abc123"]));
-    }
-
-    [Fact]
-    public void A_source_alone_leaves_the_commit_at_head()
-    {
-        Assert.Equal(("HEAD", (string?)"somewhere"), Installer.Arguments(["--from", "somewhere"]));
-    }
-
     [Theory]
-    [InlineData("abc123", "--from", "somewhere")]
-    [InlineData("--from", "somewhere", "abc123")]
-    public void A_commit_and_a_source_may_come_in_either_order(params string[] arguments)
+    [InlineData("HEAD", null)]
+    [InlineData("abc123", null, "abc123")]
+    [InlineData("HEAD", "somewhere", "--from", "somewhere")]
+    [InlineData("abc123", "somewhere", "abc123", "--from", "somewhere")]
+    [InlineData("abc123", "somewhere", "--from", "somewhere", "abc123")]
+    public void A_commit_and_a_source_may_each_be_left_out_and_come_in_either_order(string commit, string? source, params string[] arguments)
     {
-        Assert.Equal(("abc123", (string?)"somewhere"), Installer.Arguments(arguments));
+        Assert.Equal((commit, source), Installer.Arguments(arguments));
     }
 
     [Theory]
@@ -35,8 +20,6 @@ public class InstallSourceArgumentTests
     [InlineData("abc123", "def456")]
     [InlineData("--from", "a", "--from", "b")]
     [InlineData("--from")]
-    [InlineData("abc123", "--from")]
-    [InlineData("--from", "a", "--bogus")]
     public void Anything_else_is_not_an_install(params string[] arguments)
     {
         Assert.Null(Installer.Arguments(arguments));
@@ -106,11 +89,13 @@ public sealed class InstallSourceTests : IDisposable
     }
 
     [Fact]
-    public void The_repository_the_folder_is_in_is_the_source()
+    public void The_repository_the_folder_is_in_is_the_source_and_a_failed_install_records_nothing()
     {
         var repo = GitRepository("repo", salon: true);
 
         AssertChose(repo, Install(repo));
+
+        Assert.False(File.Exists(SourceFile));
     }
 
     [Fact]
@@ -272,16 +257,6 @@ public sealed class InstallSourceTests : IDisposable
 
         Assert.Contains("Another install is at work", result.Output);
         Assert.DoesNotContain(Note, result.Output);
-    }
-
-    [Fact]
-    public void A_failed_install_records_nothing()
-    {
-        var repo = GitRepository("repo", salon: true);
-
-        AssertChose(repo, Install(repo));
-
-        Assert.False(File.Exists(SourceFile));
     }
 
     [Fact]

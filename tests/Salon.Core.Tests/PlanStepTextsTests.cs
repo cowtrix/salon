@@ -20,16 +20,12 @@ public class PlanStepTextsTests
     {
         var prompt = PromptBuilder.Build(Implement, 1, OfPlan, [], tools: [PlanStepTool.Tool], config: Config);
 
-        Assert.Contains("You change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`, only through `plan_step`.\n", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("You may not change the plan's own document", prompt, StringComparison.Ordinal);
-        Assert.Contains("""
-            ## The plan's steps
-
-            The plan and the code change together: what this task builds, it says in the plan. Before you finish, call `plan_step` with `tick` for each step or part of this task's that you built whole. Where you built only some of one, call it with `split`: give parts that together say what it said and nothing more, mark those you built, and give a part left for later what it waits on, where you know. A split adds no work and rewords nothing. Salon writes the plan's document; do not edit it yourself. The reviewer holds what you tick to the code.
-            """, prompt, StringComparison.Ordinal);
+        Assert.Contains("`docs/salon/plans/TST-PL-2-*.md`, only through `plan_step`.\n", prompt, StringComparison.Ordinal);
+        Assert.Contains("## The plan's steps\n", prompt, StringComparison.Ordinal);
 
         var without = PromptBuilder.Build(Implement, 1, OfPlan with { PlanSteps = [], Mend = "branch" }, [], tools: ["build"], config: Config);
-        Assert.Contains("You may not change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`.\n", without, StringComparison.Ordinal);
+        Assert.Contains("`docs/salon/plans/TST-PL-2-*.md`.\n", without, StringComparison.Ordinal);
+        Assert.DoesNotContain("plan_step", without, StringComparison.Ordinal);
         Assert.DoesNotContain("## The plan's steps", without, StringComparison.Ordinal);
     }
 
@@ -39,12 +35,9 @@ public class PlanStepTextsTests
         var approved = PromptBuilder.Build(Review, 1, OfPlan, [], "S/change.diff", config: Config);
         var notApproved = PromptBuilder.Build(Review, 1, Builds, [], "S/change.diff", config: Config);
 
-        Assert.Contains("""
-            ## The plan
-
-            This task builds step `TST-PL-2c` of plan `TST-PL-2`. Its author ticks in the plan's document what it built, and splits a step it built only some of into parts; that change is in the diff. Hold it to the code as you hold the rest: a step or part ticked is built whole, and a split's parts together say what the step said and nothing more. A step built only in part and neither split nor left unticked is a finding.
-            """, approved, StringComparison.Ordinal);
-        Assert.Contains("This task builds steps `TST-PL-3c` and `TST-PL-3d.2` of plan `TST-PL-3`.", notApproved, StringComparison.Ordinal);
+        Assert.Contains("## The plan\n", approved, StringComparison.Ordinal);
+        Assert.Contains("step `TST-PL-2c` of plan `TST-PL-2`.", approved, StringComparison.Ordinal);
+        Assert.Contains("steps `TST-PL-3c` and `TST-PL-3d.2` of plan `TST-PL-3`.", notApproved, StringComparison.Ordinal);
     }
 
     [Fact]

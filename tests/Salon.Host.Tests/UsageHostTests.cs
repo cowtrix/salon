@@ -9,6 +9,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class UsageHostTests : IAsyncLifetime
 {

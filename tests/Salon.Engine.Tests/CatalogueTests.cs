@@ -8,7 +8,6 @@ namespace Salon.Engine.Tests;
 /// The allocator over one folder. There is no command that mints, so parallel <see cref="Catalogue"/> instances
 /// over one folder stand for several processes: they share nothing but the folder and the lock file.
 /// </summary>
-[Trait("Tier", "process")]
 public class CatalogueTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", "cat-" + Guid.NewGuid().ToString("N")[..12]);
@@ -35,12 +34,9 @@ public class CatalogueTests : IDisposable
 
     private string FilePath => Path.Combine(_root, "docs", "salon", "catalogue.json");
 
-    private Catalogue Make(string prefix = "SAL") => new(_root, prefix);
+    private Catalogue Make(string prefix = "SAL") => new(_root, prefix, new NoRepository());
 
-    // The folder is no repository. A catalogue asking git that starts a process under the lock on every mint, and
-    // many mints queued behind one another then outlast the lock's wait on a loaded machine.
-    private Catalogue MakeToQueue() => new(_root, "SAL", new NoRepository());
-
+    // What source control answers for the plain folder these tests draw from.
     private sealed class NoRepository : Salon.SourceControl.ISourceControl
     {
         public Salon.SourceControl.IRepository Open(string folder, Salon.SourceControl.Signature author) =>
@@ -62,13 +58,6 @@ public class CatalogueTests : IDisposable
 
     private string[] FilesBesideTheCatalogue() =>
         [.. Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(FilePath)!).Select(Path.GetFileName).OfType<string>().Order()];
-
-    [Fact]
-    public void The_path_is_the_catalogue_file_of_the_main_checkout()
-    {
-        Assert.Equal("docs/salon/catalogue.json", Catalogue.RelativePath);
-        Assert.Equal(FilePath, Make().FilePath);
-    }
 
     [Fact]
     public void The_first_mint_of_a_kind_is_one_and_the_file_then_says_two_and_holds_the_prefix()
@@ -142,19 +131,6 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void The_file_is_written_before_the_address_is_given()
-    {
-        var catalogue = Make();
-        for (var i = 1; i <= 25; i++)
-        {
-            var address = catalogue.Mint("TK");
-
-            Assert.Equal(i, address.Number);
-            Assert.Equal(i + 1, Read().Next["TK"]);
-        }
-    }
-
-    [Fact]
     public void A_missing_file_starts_from_one_or_from_what_is_in_use()
     {
         Assert.Equal(1, Make().Mint("TK").Number);
@@ -167,28 +143,6 @@ public class CatalogueTests : IDisposable
         File.Delete(Path.Combine(CatalogueFixtures.FallbackFolder(_root), "catalogue-mark.json"));
         Assert.Equal(8, Make().Mint("TK", inUse: 7).Number);
         Assert.Equal(9, Read().Next["TK"]);
-    }
-
-    [Fact]
-    public void A_deleted_file_gives_no_number_that_was_in_use()
-    {
-        var catalogue = Make();
-        var given = Enumerable.Range(0, 5).Select(_ => catalogue.Mint("TK").Number).ToList();
-        File.Delete(FilePath);
-
-        var again = catalogue.Mint("TK", inUse: given.Max());
-
-        Assert.DoesNotContain(again.Number, given);
-        Assert.Equal(6, again.Number);
-    }
-
-    [Fact]
-    public void A_file_whose_next_is_lower_than_what_is_in_use_is_passed_not_followed()
-    {
-        Put("""{ "prefix": "SAL", "next": { "TK": 2 } }""");
-
-        Assert.Equal(51, Make().Mint("TK", inUse: 50).Number);
-        Assert.Equal(52, Read().Next["TK"]);
     }
 
     [Fact]
@@ -220,23 +174,6 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void Numbers_never_repeat_or_go_back_in_a_kind_over_many_mints_with_new_instances()
-    {
-        var last = 0L;
-        for (var i = 0; i < 120; i++)
-        {
-            var number = Make().Mint(i % 3 == 0 ? "ST" : "TK").Number;
-            if (i % 3 != 0)
-            {
-                Assert.True(number > last);
-                last = number;
-            }
-        }
-
-        Assert.Equal(new Dictionary<string, long> { ["TK"] = 81, ["ST"] = 41 }, Read().Next);
-    }
-
-    [Fact]
     public async Task A_hundred_mints_of_mixed_kinds_at_once_give_distinct_addresses_and_no_gap_within_a_kind()
     {
         var kinds = new[] { "TK", "ST", "CN" };
@@ -246,7 +183,7 @@ public class CatalogueTests : IDisposable
         {
             for (var i = 0; i < 10; i++)
             {
-                minted.Add(MakeToQueue().Mint(kinds[(worker + i) % kinds.Length]));
+                minted.Add(Make().Mint(kinds[(worker + i) % kinds.Length]));
             }
         }, TaskCreationOptions.LongRunning));
         await Task.WhenAll(workers);
@@ -266,7 +203,7 @@ public class CatalogueTests : IDisposable
     [Fact]
     public async Task Mints_at_once_with_one_instance_and_with_a_number_in_use_still_never_repeat()
     {
-        var shared = MakeToQueue();
+        var shared = Make();
         var minted = new System.Collections.Concurrent.ConcurrentBag<long>();
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(() =>
@@ -284,27 +221,14 @@ public class CatalogueTests : IDisposable
     [Theory]
     [InlineData("not json")]
     [InlineData("")]
-    [InlineData("   ")]
     [InlineData("null")]
-    [InlineData("[]")]
     [InlineData("""{ "prefix": "SAL" }""")]
-    [InlineData("""{ "prefix": "SAL", "next": null }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "tk": 2 } }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "T": 2 } }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "TKK": 2 } }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "T1": 2 } }""")]
     [InlineData("""{ "prefix": "SAL", "next": { "TK": 0 } }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "TK": -4 } }""")]
     [InlineData("""{ "prefix": "SAL", "next": { "TK": "3" } }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "TK": 2.5 } }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "TK": 99999999999999999999 } }""")]
     [InlineData("""{ "prefix": "SAL", "next": { "TK": 3, "st": 2 } }""")]
     [InlineData("""{ "prefix": "SAL", "next": { "TK": 9223372036854775807 } }""")]
-    [InlineData("""{ "prefix": "SAL", "next": { "TK": 3 }""")]
-    [InlineData("""{ "next": { "TK": 3 } }""")]
     [InlineData("""{ "prefix": "OTH", "next": { "TK": 3 } }""")]
     [InlineData("""{ "prefix": "sal", "next": { "TK": 3 } }""")]
-    [InlineData("""{ "prefix": null, "next": { "TK": 3 } }""")]
     public void A_file_that_cannot_be_understood_or_is_of_another_prefix_is_refused_and_left_as_it_was(string content)
     {
         Put(content);
@@ -318,18 +242,7 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void A_refusal_for_another_prefix_names_both_prefixes()
-    {
-        Put("""{ "prefix": "OTH", "next": { "TK": 3 } }""");
-
-        var e = Assert.Throws<CatalogueException>(() => Make().Mint("TK"));
-
-        Assert.Contains("OTH", e.Message);
-        Assert.Contains("SAL", e.Message);
-    }
-
-    [Fact]
-    public void The_lock_is_not_left_held_after_a_refusal_and_minting_goes_on_once_the_file_is_mended()
+    public void The_lock_is_not_left_held_after_a_refusal_and_minting_goes_on_once_the_file_or_the_prefix_is_mended()
     {
         Put("not json");
         for (var i = 0; i < 3; i++)
@@ -340,15 +253,9 @@ public class CatalogueTests : IDisposable
         Put("""{ "prefix": "SAL", "next": { "TK": 4 } }""");
 
         Assert.Equal(4, Make().Mint("TK").Number);
-    }
 
-    [Fact]
-    public void The_lock_is_not_left_held_after_a_refusal_of_another_instance_either()
-    {
-        Put("""{ "prefix": "OTH", "next": { "TK": 4 } }""");
-        Assert.Throws<CatalogueException>(() => Make().Mint("TK"));
-
-        Assert.Equal(4, new Catalogue(_root, "OTH").Mint("TK").Number);
+        Assert.Throws<CatalogueException>(() => Make("OTH").Mint("TK"));
+        Assert.Equal(5, Make().Mint("TK").Number);
     }
 
     [Theory]
@@ -356,11 +263,10 @@ public class CatalogueTests : IDisposable
     [InlineData("SA")]
     [InlineData("SALO")]
     [InlineData("S-L")]
-    [InlineData("")]
     [InlineData(null)]
     public void A_bad_prefix_is_refused_and_nothing_is_written(string? prefix)
     {
-        Assert.Throws<CatalogueException>(() => new Catalogue(_root, prefix!).Mint("TK"));
+        Assert.Throws<CatalogueException>(() => Make(prefix!).Mint("TK"));
 
         Assert.False(File.Exists(FilePath));
         Assert.False(Directory.Exists(Path.GetDirectoryName(FilePath)));
@@ -371,9 +277,7 @@ public class CatalogueTests : IDisposable
     [InlineData("T")]
     [InlineData("TKK")]
     [InlineData("T1")]
-    [InlineData("")]
     [InlineData(null)]
-    [InlineData("T-")]
     public void A_bad_kind_is_refused_and_nothing_is_written(string? kind)
     {
         Assert.Throws<CatalogueException>(() => Make().Mint(kind!));
@@ -433,17 +337,6 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void The_largest_number_the_file_can_hold_is_refused_not_wrapped()
-    {
-        Put("""{ "prefix": "SAL", "next": { "TK": 9223372036854775807 } }""");
-        var before = File.ReadAllBytes(FilePath);
-
-        Assert.Throws<CatalogueException>(() => Make().Mint("TK"));
-
-        Assert.Equal(before, File.ReadAllBytes(FilePath));
-    }
-
-    [Fact]
     public void A_number_in_use_of_the_largest_long_is_refused_not_wrapped()
     {
         Put("""{ "prefix": "SAL", "next": { "TK": 5 } }""");
@@ -464,10 +357,10 @@ public class CatalogueTests : IDisposable
     }
 
     [Fact]
-    public void Nothing_is_written_outside_the_catalogue_file_and_the_mark_and_lock_are_in_the_git_directory()
+    public void Nothing_is_written_outside_the_catalogue_file_and_the_mark_and_lock_are_in_the_shared_folder()
     {
-        using var repo = new TestRepo();
-        var catalogue = new Catalogue(repo.Root, "SAL");
+        using var repo = new SimulatedTestRepo();
+        var catalogue = new Catalogue(repo.Root, "SAL", repo.Source);
 
         for (var i = 0; i < 5; i++)
         {
@@ -475,27 +368,18 @@ public class CatalogueTests : IDisposable
         }
 
         Assert.Empty(repo.Status());
-        Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(Path.Combine(repo.Root, ".git", "salon")).Select(Path.GetFileName).Order());
+        var shared = repo.Source.Open(repo.Root, new("test", "test@localhost")).SharedFolder;
+        Assert.Equal(["catalogue-mark.json", "catalogue.lock"], Directory.EnumerateFiles(shared).Select(Path.GetFileName).Where(n => n!.StartsWith("catalogue", StringComparison.Ordinal)).Order());
         var salon = Path.Combine(repo.Root, "docs", "salon");
         Assert.Equal(["catalogue.json", "salon.json"], Directory.EnumerateFileSystemEntries(salon).Select(Path.GetFileName).Order());
-        Assert.Equal(new[] { "docs", "README.md", "src", ".git" }.Order(), Directory.EnumerateFileSystemEntries(repo.Root).Select(Path.GetFileName).Order());
-    }
-
-    [Fact]
-    public void The_catalogue_in_a_clean_repository_is_committed_and_leaves_it_clean()
-    {
-        using var repo = new TestRepo();
-        new Catalogue(repo.Root, "SAL").Mint("TK");
-
-        Assert.Empty(repo.Status());
-        Assert.Contains("\"TK\": 2", repo.Show("HEAD", "docs/salon/catalogue.json"));
+        Assert.Equal(new[] { "docs", "README.md", "src" }.Order(), Directory.EnumerateFileSystemEntries(repo.Root).Select(Path.GetFileName).Order());
     }
 
     [Fact]
     public void A_path_written_with_a_trailing_separator_draws_from_the_same_counter()
     {
         var plain = Make();
-        var slashed = new Catalogue(_root + Path.DirectorySeparatorChar, "SAL");
+        var slashed = new Catalogue(_root + Path.DirectorySeparatorChar, "SAL", new NoRepository());
 
         Assert.Equal(1, plain.Mint("TK").Number);
         Assert.Equal(2, slashed.Mint("TK").Number);

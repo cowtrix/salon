@@ -208,14 +208,14 @@ public class ChatTests : PlaneContext
         Assert.Equal("w5", Shown()[0]);
     }
 
+    // chat.js takes the newest, first in the list, to be at scroll position zero.
     [Fact]
-    public void The_stylesheet_lays_the_list_from_its_start_and_gives_the_docked_list_its_own_scroll()
+    public void The_stylesheet_does_not_turn_the_list_around()
     {
-        var css = File.ReadAllText(Path.Combine(Source.UI, "wwwroot", "salon.css"));
-        var part = css[css.IndexOf("/* The conversation: newest at the top", StringComparison.Ordinal)..];
+        var rules = Regex.Matches(Sources.Wwwroot("salon.css"), @"\.said(-scroll)?(?![\w-])[^{}]*\{(?<body>[^}]*)\}");
 
-        Assert.Matches(new Regex(@"\.conversation \.said-scroll \{[^}]*flex-direction: column;"), part);
-        Assert.Matches(new Regex(@"\.conversation\.docked \.said-scroll \{[^}]*overflow-y: auto"), part);
+        Assert.NotEmpty(rules);
+        Assert.All(rules, rule => Assert.DoesNotContain("-reverse", rule.Groups["body"].Value));
     }
 
     // B3
@@ -400,9 +400,7 @@ public class ChatTests : PlaneContext
         {
             Assert.Equal(option.Label, shown.QuerySelector("b")!.TextContent);
             Assert.Contains(option.LeadsTo, shown.QuerySelectorAll("p").First().TextContent);
-            Assert.Contains("Leads to", shown.QuerySelectorAll("p").First().TextContent);
             Assert.Contains(option.CostToUndo, shown.QuerySelectorAll("p").Last().TextContent);
-            Assert.Contains("To undo", shown.QuerySelectorAll("p").Last().TextContent);
             Assert.Equal(option.Id == choose.Elevated ? 1 : 0, shown.QuerySelectorAll(".tag.recommended").Length);
         }
 
@@ -421,15 +419,17 @@ public class ChatTests : PlaneContext
         Assert.Equal("", choose.Stake);
         Assert.Empty(article.QuerySelectorAll(".stake"));
         Assert.Contains(choose.Why, article.QuerySelector(".why")!.TextContent);
-        Assert.Contains($"Why {label}", article.QuerySelector(".why")!.TextContent);
-        Assert.Equal($"Work goes on with {label} meanwhile, and can be undone", article.QuerySelector("header [data-tip]")!.GetAttribute("data-tip"));
+        Assert.Contains(label, article.QuerySelector(".why")!.TextContent);
+        Assert.Contains(label, article.QuerySelector("header [data-tip]")!.GetAttribute("data-tip"));
 
         var staked = RenderChoose(this, choose with { Stake = "A stale index would be wrong.", ProceedsMeanwhile = false });
         Assert.Contains("A stale index would be wrong.", staked.Find(".stake").TextContent);
-        Assert.Equal("Work that depends on this waits", staked.Find("header [data-tip]").GetAttribute("data-tip"));
+        var waits = staked.Find("header [data-tip]").GetAttribute("data-tip");
+        Assert.DoesNotContain(label, waits);
 
+        // With nothing elevated there is nothing to go on with, whatever the widget says of meanwhile.
         var none = RenderChoose(this, choose with { Elevated = null });
-        Assert.Equal("Work that depends on this waits", none.Find("header [data-tip]").GetAttribute("data-tip"));
+        Assert.Equal(waits, none.Find("header [data-tip]").GetAttribute("data-tip"));
         Assert.Empty(none.FindAll(".tag.recommended, .why"));
     }
 
@@ -525,25 +525,21 @@ public class ChatTests : PlaneContext
         Expand(agent, "w3");
         Assert.Empty(Li(agent, "w3").QuerySelectorAll("form, textarea"));
         Assert.Equal(["thread-toggle"], Li(agent, "w3").QuerySelectorAll("button").Select(b => b.ClassName));
-    }
 
-    [Fact]
-    public void Choices_that_are_chosen_have_no_controls_even_where_answering_is_allowed()
-    {
+        // Nor have chosen choices where answering is allowed.
         var choose = Widget<ChooseWidget>(Agent, "w4") with { State = ChooseState.Chosen, Taken = "one-row", TakenBy = "you" };
 
-        var cut = RenderChoose(this, choose, canAnswer: true);
+        var chosen = RenderChoose(this, choose, canAnswer: true);
 
-        Assert.Empty(cut.FindAll("button, textarea, form, details"));
-        Assert.Equal("Taken by you", cut.Find(".tag.taken").TextContent);
-        Assert.Single(cut.FindAll(".tag.taken"));
-        Assert.Empty(cut.FindAll(".meanwhile"));
+        Assert.Empty(chosen.FindAll("button, textarea, form, details"));
+        Assert.Equal("Taken by you", chosen.Find(".tag.taken").TextContent);
+        Assert.Single(chosen.FindAll(".tag.taken"));
+        Assert.Empty(chosen.FindAll(".meanwhile"));
     }
 
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    [InlineData(false, false)]
     public void Without_a_node_that_may_be_talked_to_or_without_commands_no_widget_can_be_answered(bool talk, bool commands)
     {
         var recorded = new FakeCommands();
@@ -576,16 +572,13 @@ public class ChatTests : PlaneContext
         Assert.Equal(other.Arguments.Select(a => a.Key), article.QuerySelectorAll("dl dt").Select(d => d.TextContent));
         Assert.Equal(other.Arguments.Select(a => a.Value), article.QuerySelectorAll("dl dd").Select(d => d.TextContent));
         Assert.Empty(article.QuerySelectorAll("button, textarea, form, input, details, a"));
-    }
 
-    [Fact]
-    public void An_argument_that_looks_like_markup_is_shown_as_text()
-    {
-        var other = new OtherWidget("estimate", "Desk", MockWorld.Start, [new("size", Samples.Markup)]);
-        var cut = Render<OtherView>(p => p.Add(x => x.Item, new ConversationItem("x", Widget: other)));
+        // An argument that looks like markup is shown as text.
+        other = new OtherWidget("estimate", "Desk", MockWorld.Start, [new("size", Samples.Markup)]);
+        var drawn = Render<OtherView>(p => p.Add(x => x.Item, new ConversationItem("x", Widget: other)));
 
-        Assert.Equal(Samples.Markup, cut.Find("dd").TextContent);
-        Assert.Empty(cut.FindAll("script"));
+        Assert.Equal(Samples.Markup, drawn.Find("dd").TextContent);
+        Assert.Empty(drawn.FindAll("script"));
     }
 
     // C5
@@ -602,9 +595,7 @@ public class ChatTests : PlaneContext
             open.Select(i => i.Widget is AskWidget a ? $"Question · {Format.Cut(a.Question, 40)}" : $"Choice · {Format.Cut(((ChooseWidget)i.Widget!).Fork, 40)}"),
             labels);
         Assert.Equal(["w2", "w4"], open.Select(i => i.Id));
-        Assert.StartsWith("Question · When a row of the import", labels[0]);
         Assert.EndsWith("…", labels[0]);
-        Assert.Equal("Choice · How should a retried charge be stored?", labels[1]);
         Assert.Empty(View(Desk).FindAll("nav.waiting-strip"));
     }
 
@@ -650,15 +641,6 @@ public class ChatTests : PlaneContext
     // C6
 
     [Fact]
-    public void The_default_table_draws_ask_and_choose_with_their_own_views_and_anything_else_as_plain_text()
-    {
-        Assert.Equal(typeof(AskView), WidgetTable.Default.For("ask"));
-        Assert.Equal(typeof(ChooseView), WidgetTable.Default.For("choose"));
-        Assert.Equal(typeof(OtherView), WidgetTable.Default.For("estimate"));
-        Assert.Equal(typeof(OtherView), WidgetTable.Default.For(""));
-    }
-
-    [Fact]
     public void A_row_added_makes_a_new_table_and_leaves_the_one_it_was_added_to_as_it_was()
     {
         var table = WidgetTable.Default.With<TestWidget>("estimate");
@@ -682,29 +664,6 @@ public class ChatTests : PlaneContext
         Assert.NotNull(Li(cut, "w3").QuerySelector("article.widget.choose"));
         Assert.Equal(typeof(TestWidget), cut.FindComponent<TestWidget>().Instance.GetType());
         Assert.Equal("w5", cut.FindComponent<TestWidget>().Instance.Item.Id);
-    }
-
-    [Fact]
-    public void A_conversation_without_a_table_given_uses_the_default_one()
-    {
-        var cut = View(Desk);
-
-        Assert.Empty(cut.FindAll("p.test-widget"));
-        Assert.NotNull(Li(cut, "w5").QuerySelector("article.widget.other"));
-    }
-
-    [Fact]
-    public void Nothing_but_the_table_names_the_views_of_ask_and_choose_as_what_to_draw()
-    {
-        var own = new[] { "WidgetTable.cs", "AskView.razor", "ChooseView.razor" };
-        var found = Source.Files(".cs", ".razor")
-            .Where(f => !own.Contains(Path.GetFileName(f)))
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\b(AskView|ChooseView)\b"))
-            .Select(f => Path.GetRelativePath(Source.UI, f))
-            .ToList();
-
-        Assert.Empty(found);
-        Assert.Contains("AskView", File.ReadAllText(Path.Combine(Source.UI, "World", "Widgets", "WidgetTable.cs")));
     }
 
     // C7
@@ -877,15 +836,6 @@ public class WidgetSeamTests : PlaneContext
         Assert.Empty(cut.FindAll("li[data-item=v1] button, li[data-item=v1] textarea"));
         Assert.Contains("Vote · Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
     }
-
-    [Fact]
-    public void The_conversation_names_no_widget_type_of_its_own_to_draw_or_to_list()
-    {
-        var text = File.ReadAllText(Path.Combine(Source.UI, "World", "ConversationView.razor"));
-
-        Assert.DoesNotContain("AskWidget", text);
-        Assert.DoesNotContain("ChooseWidget", text);
-    }
 }
 
 /// <summary>A node that waits on the human with a state of its own carries the sign of waiting beside it.</summary>
@@ -975,6 +925,7 @@ public class WaitingOutlineTests : PlaneContext
         var row = cut.Find($"[id='row:{task.Id}']");
 
         Assert.Equal(NodeState.Running, task.State);
+        // WorldColumn.razor compares a badge's label with "Waiting on you".
         Assert.Equal("Waiting on you", GroupOf(cut, task.Id));
         Assert.Equal(["Running"], row.QuerySelectorAll(".badge").Select(b => b.TextContent));
 
@@ -984,26 +935,14 @@ public class WaitingOutlineTests : PlaneContext
     }
 
     [Fact]
-    public void A_task_at_its_gate_and_one_that_does_not_wait_have_no_second_badge()
+    public async Task The_row_never_and_the_columns_head_once_says_waiting_on_you_for_a_task_at_its_gate()
     {
         Open("three-repositories");
         var cut = RenderList();
 
         foreach (var node in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
         {
-            var badges = cut.Find($"[id='row:{node.Id}']").QuerySelectorAll(".badge").Select(b => b.TextContent).ToList();
-            Assert.DoesNotContain("Waiting on you", badges);
-        }
-    }
-
-    [Fact]
-    public async Task The_columns_head_says_waiting_on_you_once_for_a_task_at_its_gate_and_not_at_all_for_one_that_does_not_wait()
-    {
-        Open("three-repositories");
-        var cut = RenderList();
-
-        foreach (var node in World.World.Nodes.Where(n => n.Kind == NodeKind.Task))
-        {
+            Assert.DoesNotContain("Waiting on you", cut.Find($"[id='row:{node.Id}']").QuerySelectorAll(".badge").Select(b => b.TextContent));
             await cut.InvokeAsync(() => Session.Select(node.Id));
             var badges = cut.FindAll("aside.column .column-head .badge").Select(b => b.TextContent).ToList();
             Assert.Equal(node.WaitsOnHuman ? 1 : 0, badges.Count(b => b == "Waiting on you"));
@@ -1106,15 +1045,13 @@ public class TaskDetailParityTests : BunitContext
     // The stylesheet hides the h1 and the badge in the column; they are in the markup all the same.
     [Theory]
     [MemberData(nameof(Pending))]
-    public void The_column_holds_everything_the_task_page_held_before_it_was_split(string name)
+    public void The_column_shows_the_tasks_own_facts_and_steps(string name)
     {
         var task = Sample(name);
         var detail = Column(task).Find("aside.column .column-detail");
 
         Assert.Equal(Format.FirstLine(task.Description, 200), detail.QuerySelector(".column-head h2")!.TextContent);
         Assert.Equal(Format.Label(task), detail.QuerySelector(".column-head .badge")!.TextContent);
-        Assert.Equal("Details", detail.QuerySelector("details.about summary")!.TextContent);
-        Assert.Equal(["Id", "Folder", "Workflow", "Branch", "Commits", "Started", "Events", "Tokens"], detail.QuerySelectorAll("details.about dt").Select(d => d.TextContent));
         var facts = detail.QuerySelectorAll("details.about .facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
         Assert.Equal(task.TaskId, facts["Id"]);
         Assert.Equal(FakeFeed.DemoPath, facts["Folder"]);
@@ -1126,9 +1063,7 @@ public class TaskDetailParityTests : BunitContext
         Assert.EndsWith($"(last {Format.Day(task.LastEventAt)})", facts["Events"]);
         Assert.NotEqual(task.StartedAt, task.LastEventAt);
         Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
-        Assert.Equal(["Step", "Budget", "Change", "Records"], detail.QuerySelectorAll(".tabs[aria-label='Views of the task'] [role=tab]").Select(t => t.TextContent));
         Assert.Empty(detail.QuerySelectorAll(".task-description .long-open"));
-        Assert.DoesNotContain("The log cannot be read", detail.TextContent);
     }
 
     [Fact]
@@ -1187,7 +1122,7 @@ public class TaskDetailParityTests : BunitContext
 
         Assert.Equal("First line of it", detail.QuerySelector(".column-head h2")!.TextContent);
         Assert.Equal("First line of it", detail.QuerySelector(".task-description .first-line")!.TextContent);
-        Assert.Equal("Open", detail.QuerySelector(".task-description button")!.TextContent);
+        Assert.NotNull(detail.QuerySelector(".task-description button"));
     }
 
     [Fact]
@@ -1196,7 +1131,6 @@ public class TaskDetailParityTests : BunitContext
         var detail = Column(Samples.Running() with { Problem = "line 4 cannot be read" }).Find("aside.column .column-detail");
 
         var banner = detail.QuerySelector(".banner.failed[role=alert]")!.TextContent;
-        Assert.Contains("Log cut short.", banner);
         Assert.Contains("line 4 cannot be read", banner);
     }
 }

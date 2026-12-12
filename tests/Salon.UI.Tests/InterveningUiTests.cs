@@ -113,7 +113,7 @@ public class InterveneCommandsTests : BunitContext
     }
 
     [Theory]
-    [InlineData("use the other way")]
+    [InlineData(Samples.Markup)]
     [InlineData("")]
     public void Retrying_sends_the_note_once_and_then_says_so(string note)
     {
@@ -152,6 +152,8 @@ public class InterveneCommandsTests : BunitContext
         Assert.Equal(["Add budget and resume", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Equal("500", cut.Find("input[type=number]").GetAttribute("value"));
         Assert.Empty(cut.FindAll("input[type=text]"));
+        Button(cut, "Add budget and resume").Click();
+        Assert.Equal(500L, Assert.Single(_commands.Intervened).Tokens);
     }
 
     [Fact]
@@ -173,17 +175,6 @@ public class InterveneCommandsTests : BunitContext
 
         Assert.Equal([("other", task.TaskId, Intervention.RaiseBudget, "", 750L)], _commands.Intervened);
         Assert.Contains("Budget raised", cut.Markup);
-    }
-
-    [Fact]
-    public void Raising_the_budget_with_the_default_sends_the_default()
-    {
-        var task = Task(Samples.OverBudget());
-
-        var cut = Open(task);
-        Button(cut, "Add budget and resume").Click();
-
-        Assert.Equal(500L, Assert.Single(_commands.Intervened).Tokens);
     }
 
     [Fact]
@@ -224,16 +215,8 @@ public class InterveneCommandsTests : BunitContext
         Assert.Equal(["Retry", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.DoesNotContain("Retrying.", cut.Markup);
         Assert.All(cut.FindAll("button"), b => Assert.False(b.HasAttribute("disabled")));
-    }
 
-    [Fact]
-    public void A_message_shown_for_a_refusal_goes_when_the_next_try_is_taken()
-    {
-        _commands.Answer = new CommandOutcome(false, "no");
-        var cut = Open(Task(Samples.Escalated()));
-        Button(cut, "Retry").Click();
-        Assert.NotEmpty(cut.FindAll(".banner.failed"));
-
+        // The message goes when the next try is taken.
         _commands.Answer = new CommandOutcome(true, "");
         Button(cut, "Retry").Click();
 
@@ -256,17 +239,6 @@ public class InterveneCommandsTests : BunitContext
         _commands.Pending.SetResult(_commands.Answer);
         cut.WaitForAssertion(() => Assert.Contains("Retrying", cut.Markup));
     }
-
-    [Fact]
-    public void A_note_that_looks_like_markup_is_sent_as_it_was_typed()
-    {
-        var cut = Open(Task(Samples.Escalated()));
-        cut.Find("input[type=text]").Change(Samples.Markup);
-
-        Button(cut, "Retry").Click();
-
-        Assert.Equal(Samples.Markup, Assert.Single(_commands.Intervened).Note);
-    }
 }
 
 public class InterveneWithoutCommandsTests : BunitContext
@@ -280,39 +252,28 @@ public class InterveneWithoutCommandsTests : BunitContext
     private IRenderedComponent<InterveneCommands> Open(TaskView task) =>
         Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
-    [Fact]
-    public void An_escalated_task_says_what_to_type()
+    // The person types these at the salon command line, which reads them word for word.
+    [Theory]
+    [InlineData("escalated", "salon retry {task} --note \"<what to do differently>\"", "salon abandon {task}")]
+    [InlineData("over its budget", "salon budget {task} <tokens to add>", "salon abandon {task}")]
+    [InlineData("stalled", "salon resume {task}", "salon abandon {task}")]
+    [InlineData("at the limit", "salon resume {task}", "salon allow <tokens>", "salon abandon {task}")]
+    public void A_task_that_stopped_says_what_to_type_where_nothing_can_be_pressed(string state, params string[] commands)
     {
-        var task = Samples.Escalated();
+        var task = state switch
+        {
+            "escalated" => Samples.Escalated(),
+            "over its budget" => Samples.OverBudget(),
+            "stalled" => Samples.Running(),
+            _ => LimitSamples.AtLimit(),
+        };
 
         var cut = Open(task);
 
         Assert.Empty(cut.FindAll("button"));
         Assert.Empty(cut.FindAll("input"));
-        Assert.Contains($"In a terminal in {FakeFeed.DemoPath}:", cut.Markup);
-        Assert.Equal([$"salon retry {task.TaskId} --note \"<what to do differently>\"", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
-    }
-
-    [Fact]
-    public void A_task_over_budget_says_what_to_type()
-    {
-        var task = Samples.OverBudget();
-
-        var cut = Open(task);
-
-        Assert.Empty(cut.FindAll("button"));
-        Assert.Equal([$"salon budget {task.TaskId} <tokens to add>", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
-    }
-
-    [Fact]
-    public void A_stalled_task_says_to_resume_it()
-    {
-        var task = Samples.Running();
-
-        var cut = Open(task);
-
-        Assert.Empty(cut.FindAll("button"));
-        Assert.Equal([$"salon resume {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Contains(FakeFeed.DemoPath, cut.Markup);
+        Assert.Equal(commands.Select(c => c.Replace("{task}", task.TaskId)), cut.FindAll("code").Select(c => c.TextContent));
     }
 }
 
@@ -342,11 +303,16 @@ public class InterveneInTheTaskPageTests : BunitContext
     [Fact]
     public void An_escalated_task_that_waits_shows_its_banner_with_the_controls_inside_it()
     {
-        var page = Open(Samples.Escalated());
+        var task = Samples.Escalated();
+        var page = Open(task);
 
         var banner = page.Find(".banner.escalated");
         Assert.Contains("At check", banner.TextContent);
         Assert.Equal(["Retry", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Empty(page.FindAll(".waits-on"));
+
+        banner.QuerySelectorAll("button").Single(b => b.TextContent == "Retry").Click();
+        Assert.Equal([(FakeFeed.Demo, task.TaskId, Intervention.Retry, "", 0L)], _commands.Intervened);
     }
 
     [Theory]
@@ -362,12 +328,10 @@ public class InterveneInTheTaskPageTests : BunitContext
         {
             Assert.Equal(["Retry", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
         }
-    }
-
-    [Fact]
-    public void An_escalated_task_that_waits_for_no_other_says_nothing_of_a_wait()
-    {
-        Assert.Empty(Open(Samples.Escalated()).FindAll(".waits-on"));
+        else
+        {
+            Assert.Contains("salon retry", banner.TextContent);
+        }
     }
 
     [Fact]
@@ -377,6 +341,7 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var banner = page.Find(".banner.escalated");
         Assert.Contains("575 of 500", banner.TextContent);
+        Assert.DoesNotContain("limit", banner.TextContent);
         Assert.Equal(["Add budget and resume", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
     }
 
@@ -406,12 +371,6 @@ public class InterveneInTheTaskPageTests : BunitContext
         Assert.Contains("By Sean", banner.TextContent);
         Assert.Contains("Over budget", banner.TextContent);
         Assert.Empty(banner.QuerySelectorAll("button, input, code"));
-    }
-
-    [Fact]
-    public void A_page_with_no_commands_says_what_to_type_for_each_waiting_state()
-    {
-        Assert.Contains("salon retry", Open(Samples.Escalated(), commands: false).Find(".banner.escalated").TextContent);
     }
 
     [Fact]
@@ -453,6 +412,7 @@ public class InterveneInTheTaskPageTests : BunitContext
 
         var page = Open(task);
 
+        // WorldColumn.razor compares a task's label with these words.
         Assert.Equal("Waiting on you", Format.Label(task));
         Assert.Contains("Waiting on you", page.Find("h1").ParentElement!.TextContent);
         var banner = page.Find(".banner.awaiting");
@@ -491,17 +451,6 @@ public class InterveneInTheTaskPageTests : BunitContext
     }
 
     [Fact]
-    public void A_move_made_on_the_page_reaches_the_commands_with_the_tasks_own_repository_and_id()
-    {
-        var task = Samples.Escalated();
-        var page = Open(task);
-
-        page.FindAll(".banner.escalated button").Single(b => b.TextContent == "Retry").Click();
-
-        Assert.Equal([(FakeFeed.Demo, task.TaskId, Intervention.Retry, "", 0L)], _commands.Intervened);
-    }
-
-    [Fact]
     public void The_banner_controls_are_replaced_when_the_task_moves_on_to_another_state()
     {
         var task = Samples.Escalated();
@@ -522,20 +471,6 @@ public class InterveneInTheTaskPageTests : BunitContext
     public void The_heading_is_the_name_with_its_icon_when_the_task_has_a_name()
     {
         Assert.Equal("\U0001F527 Fix the login", Open(Samples.AtGate() with { Name = "Fix the login", Icon = "\U0001F527" }).Find("h1").TextContent);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public void The_heading_is_the_name_alone_when_there_is_no_icon(string? icon)
-    {
-        Assert.Equal("Fix the login", Open(Samples.AtGate() with { Name = "Fix the login", Icon = icon }).Find("h1").TextContent);
-    }
-
-    [Fact]
-    public void The_heading_of_an_unnamed_task_is_the_first_line_of_what_was_asked()
-    {
-        Assert.Equal("Add a greeting", Open(Samples.AtGate()).Find("h1").TextContent);
     }
 
     [Fact]
@@ -595,8 +530,6 @@ public class FormatTitleTests
     [InlineData(TaskOutcome.Escalated, true, false)]
     [InlineData(TaskOutcome.BudgetExceeded, true, false)]
     [InlineData(TaskOutcome.Running, false, false)]
-    [InlineData(TaskOutcome.Approved, true, false)]
-    [InlineData(TaskOutcome.Rejected, true, false)]
     public void Only_a_task_at_a_gate_or_stopped_and_not_finished_waits_on_the_human(TaskOutcome outcome, bool finished, bool waits)
     {
         Assert.Equal(waits, Format.Waiting(new TaskView { TaskId = "t", Outcome = outcome, Finished = finished }));

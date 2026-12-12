@@ -104,6 +104,7 @@ public sealed class EvalCommandTests : IDisposable
     public async Task Reviews_take_nothing_more()
     {
         Assert.Equal(Program.Invalid, await Eval("reviews", "--budget", "10"));
+        // A command the person is to type, which shows the usage was printed.
         Assert.Contains("salon eval reviews", _error.ToString());
     }
 

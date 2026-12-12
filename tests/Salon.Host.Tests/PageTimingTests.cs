@@ -13,6 +13,7 @@ namespace Salon.Host.Tests;
 /// Times the page's work over a large world and writes the times to the test's output. No time makes it fail:
 /// they vary by machine.
 /// </summary>
+// On git: what is timed is the feed over a real repository as a person has it, to be read beside times taken on git.
 [Trait("Tier", "process")]
 public class PageTimingTests(ITestOutputHelper output)
 {

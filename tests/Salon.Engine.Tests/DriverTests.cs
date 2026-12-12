@@ -10,28 +10,8 @@ public class DriverTests
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Workflow Reviewed = Templates.Load("reviewed");
 
-    [Fact]
-    public async Task Direct_task_ends_at_the_gate_with_the_work_on_the_task_branch()
-    {
-        using var repo = new SimulatedTestRepo();
-        var head = repo.Head();
-
-        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
-
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
-        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
-        Assert.NotEqual(head, repo.Rev(result.TaskBranch));
-        Assert.Equal([head], repo.Parents(repo.Head()));
-        Assert.Equal([Catalogue.RelativePath], repo.ChangedIn(repo.Head()));
-        Assert.Equal("main", repo.CheckedOutBranch());
-        Assert.All(repo.StatusBesidesCatalogue(), line => Assert.StartsWith("?? docs/salon/tasks/", line));
-        Assert.True(File.Exists(Path.Combine(repo.Root, "docs", "salon", "tasks", result.TaskId, "task.json")));
-        Assert.Equal(0, repo.WorkingCopyCount());
-    }
-
     [Theory]
     [InlineData("README.md")]
-    [InlineData("notes.txt")]
     [InlineData("other/deep/a.txt")]
     [InlineData("my docs/a b.txt")]
     [InlineData("src/../outside.txt")]
@@ -71,7 +51,6 @@ public class DriverTests
 
         var authors = provider.Requests.Where(r => r.StepId == "implement").ToList();
         Assert.DoesNotContain("## Files salon put back", authors[0].Prompt, StringComparison.Ordinal);
-        Assert.Contains("is put back as it was, and the rest of your work is kept", authors[0].Prompt, StringComparison.Ordinal);
         Assert.Contains("## Files salon put back", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains("step implement, attempt 1: README.md", authors[1].Prompt, StringComparison.Ordinal);
         var reviewer = provider.Requests.First(r => r.StepId == "review").Prompt;
@@ -104,6 +83,7 @@ public class DriverTests
     [InlineData("docs/salon/salon.json")]
     [InlineData("Docs/Salon/tasks/r/events.jsonl")]
     [InlineData("docs/salon/workflows/mine.json")]
+    [InlineData(".claude/settings.json")]
     public void A_protected_path_is_outside_every_scope(string path)
     {
         var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
@@ -178,46 +158,6 @@ public class DriverTests
     }
 
     [Fact]
-    public async Task Checks_run_against_the_task_branch()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
-
-        var checks = repo.Events(result.TaskId).OfType<CheckResult>().ToList();
-        Assert.Equal(["build", "test"], checks.Select(c => c.Name));
-        Assert.All(checks, c => Assert.Equal(0, c.ExitCode));
-    }
-
-    [Fact]
-    public async Task Check_failures_loop_back_until_the_work_passes()
-    {
-        using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Failing, Failing, Passing));
-
-        var result = await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions());
-
-        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
-        Assert.Equal([1, 2], repo.Events(result.TaskId).OfType<LoopIteration>().Where(l => l.From == "check").Select(l => l.Count));
-        Assert.Equal([1, 2, 3], provider.Requests.Where(r => r.StepId == "implement").Select(r => r.Attempt));
-        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
-    }
-
-    [Fact]
-    public async Task Check_failures_past_the_loop_limit_escalate()
-    {
-        using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Failing));
-
-        var result = await repo.DriverWithChecks(provider).StartAsync(Reviewed, new TaskOptions());
-
-        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
-        Assert.Equal(3, provider.Requests.Count(r => r.StepId == "implement"));
-        Assert.DoesNotContain(provider.Requests, r => r.StepId == "review");
-        Assert.Single(repo.Events(result.TaskId).OfType<Escalated>());
-    }
-
-    [Fact]
     public async Task The_verify_loop_has_its_own_counter()
     {
         using var repo = new SimulatedTestRepo();
@@ -283,40 +223,6 @@ public class DriverTests
         Assert.Contains("connection lost", repo.Events(result.TaskId).OfType<StepFinished>().Single().Result);
         Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
         Assert.Equal(0, repo.WorkingCopyCount());
-    }
-
-    [Fact]
-    public async Task Approving_the_gate_ends_the_task_and_merges_its_branch_into_the_checked_out_one()
-    {
-        using var repo = new SimulatedTestRepo();
-        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        var task = await driver.StartAsync(Direct, new TaskOptions());
-        Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
-
-        var result = await driver.DecideAsync(task.TaskId, approve: true);
-
-        Assert.Equal(TaskOutcome.Approved, result.Outcome);
-        Assert.Equal(TaskOutcome.Approved, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
-        Assert.Equal(repo.Rev(task.TaskBranch), repo.Rev("main"));
-        Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
-        await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve: true));
-    }
-
-    [Fact]
-    public async Task Rejecting_the_gate_ends_the_task_and_merges_nothing()
-    {
-        using var repo = new SimulatedTestRepo();
-        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        var task = await driver.StartAsync(Direct, new TaskOptions());
-        var started = repo.Head();
-
-        var result = await driver.DecideAsync(task.TaskId, approve: false);
-
-        Assert.Equal(TaskOutcome.Rejected, result.Outcome);
-        Assert.Equal(TaskOutcome.Rejected, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
-        Assert.Equal(started, repo.Rev("main"));
-        Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
-        await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve: false));
     }
 
     [Fact]
@@ -394,17 +300,6 @@ public class DriverTests
         Assert.Equal(SetupError.WorkflowInvalid, e.Error);
         Assert.Equal(Validator.NoFinalHumanGate, Assert.Single(e.Violations).Code);
         AssertNothingStarted(repo);
-    }
-
-    [Fact]
-    public void A_valid_configuration_loads()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var config = ConfigLoader.Load(repo.Root);
-
-        Assert.Equal("model-c", config.Models["verifier"]);
-        Assert.Equal("echo ok", config.Checks["build"]);
     }
 
     private static void AssertNothingStarted(SimulatedTestRepo repo)

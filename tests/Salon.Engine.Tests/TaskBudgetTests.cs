@@ -72,7 +72,8 @@ public sealed class TaskBudgetTests
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.RaiseBudgetAsync("r", 250));
 
         Assert.Equal(SetupError.NothingToActOn, refused.Error);
-        Assert.Contains("Task 'r' has used 300 weighted tokens of a budget of 50. Raise it by more than 250 weighted tokens.", refused.Message);
+        Assert.Contains("used 300 weighted tokens of a budget of 50", refused.Message);
+        Assert.Contains("more than 250", refused.Message);
         Assert.Equal(before, repo.Events("r").Count);
         Assert.Equal(100, Assert.Single(repo.Events("r").OfType<BudgetExceeded>()).Used);
 

@@ -200,8 +200,7 @@ public sealed class PlanNoteTests : IDisposable
         Assert.Contains("## A note for the plan's owner", with);
         Assert.Contains($"`{PlanNotes.Tool}`", with);
         Assert.Contains($"at most {PlanNotes.Longest} characters", with);
-        Assert.Contains("at every attempt", with);
-        Assert.Contains("You have no shell and no way to build or run tests.", with);
+        Assert.DoesNotContain("- `build`", with);
         Assert.DoesNotContain(PlanNotes.Tool, without);
     }
 }

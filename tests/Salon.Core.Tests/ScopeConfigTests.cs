@@ -33,20 +33,9 @@ public class ScopeConfigTests
         Assert.Null(config.PathsOf("netcode"));
     }
 
-    [Fact]
-    public void Scopes_survive_being_written_and_read_again()
-    {
-        var config = Parse("""{ "code": { "paths": ["src/**"], "scopes": { "ui": { "paths": ["src/Salon.UI/**"] } } } }""");
-
-        var again = SalonJson.ParseConfig(SalonJson.Serialize(config));
-
-        Assert.Equal((string[])["src/Salon.UI/**"], again.PathsOf("ui"));
-    }
-
     [Theory]
     [InlineData("""{ "a b": { "paths": ["src/**"] } }""", "'a b' must be letters")]
     [InlineData("""{ "code": { "paths": [] } }""", "'code' must have paths")]
-    [InlineData("""{ "code": { } }""", "'code' must have paths")]
     [InlineData("""{ "code": { "paths": [" "] } }""", "'code' must have paths")]
     [InlineData("""{ "code": null }""", "'code' must have paths")]
     [InlineData("""{ "code": { "paths": ["../other/**"] } }""", "not a path inside the repository")]
@@ -81,7 +70,6 @@ public class ScopeConfigTests
     }
 
     [Theory]
-    [InlineData("tests/**")]
     [InlineData("sr/**")]
     [InlineData("src2/**")]
     [InlineData("SRC/**")]

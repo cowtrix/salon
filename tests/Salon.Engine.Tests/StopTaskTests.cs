@@ -1,20 +1,20 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class StopTaskTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Workflow Reviewed = Templates.Load("reviewed");
 
-    private static async Task<(TestRepo Repo, Driver Driver, TaskResult Task)> Stalled(int eventsKept)
+    private static async Task<(SimulatedTestRepo Repo, Driver Driver, TaskResult Task)> Stalled(int eventsKept)
     {
-        var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var log = Path.Combine(task.TaskDirectory, "events.jsonl");
         File.WriteAllLines(log, File.ReadAllLines(log)[..eventsKept]);
@@ -26,17 +26,26 @@ public class StopTaskTests
     {
         var (repo, driver, _) = await Stalled(3);
         using var _ = repo;
-        Assert.Equal(TaskOutcome.Running, TaskState.Fold(repo.Events("r")).Outcome);
+        var state = TaskState.Fold(repo.Events("r"));
+        Assert.Equal((TaskOutcome.Running, StepPhase.InProgress), (state.Outcome, state.Phase));
         var before = repo.Events("r").Count;
 
         var result = await driver.GiveUpAsync("r", "not wanted");
 
         var events = repo.Events("r").Skip(before).ToList();
         var stopped = Assert.IsType<StepFinished>(events[0]);
-        Assert.False(stopped.Succeeded);
+        Assert.Equal((state.CurrentStep, state.CurrentAttempt, false), (stopped.StepId, stopped.Attempt, stopped.Succeeded));
         Assert.Equal("Stopped while it ran, by test.", stopped.Result);
         var escalated = Assert.IsType<Escalated>(events[1]);
-        Assert.Equal("Stopped while it ran, by test.", escalated.Reason);
+        Assert.Equal((state.CurrentStep, "Stopped while it ran, by test."), (escalated.StepId, escalated.Reason));
+        var view = TaskView.Build("r", Direct, repo.Events("r"));
+        var step = view.Steps.Single(s => s.Step.Id == state.CurrentStep);
+        var attempt = step.Attempts[^1];
+        Assert.False(attempt.Succeeded);
+        Assert.False(attempt.Interrupted);
+        Assert.Equal("Stopped while it ran, by test.", attempt.Result);
+        Assert.NotEqual(StepStatus.Running, step.Status);
+        Assert.All(view.Steps.SelectMany(s => s.Attempts), a => Assert.NotNull(a.FinishedAt));
         var given = Assert.IsType<GivenUp>(events[2]);
         Assert.Equal(("test", "not wanted"), (given.By, given.Reason));
         Assert.Contains(events, e => e is TaskFinished { Outcome: TaskOutcome.Escalated });
@@ -45,44 +54,10 @@ public class StopTaskTests
     }
 
     [Fact]
-    public async Task The_stopped_attempt_is_recorded_as_failed_for_the_step_and_attempt_that_was_running()
-    {
-        var (repo, driver, _) = await Stalled(3);
-        using var _ = repo;
-        var state = TaskState.Fold(repo.Events("r"));
-        Assert.Equal(StepPhase.InProgress, state.Phase);
-
-        await driver.GiveUpAsync("r");
-
-        var stopped = repo.Events("r").OfType<StepFinished>().Last();
-        Assert.Equal((state.CurrentStep, state.CurrentAttempt, false), (stopped.StepId, stopped.Attempt, stopped.Succeeded));
-    }
-
-    [Fact]
-    public async Task The_stopped_attempt_reads_as_finished_and_failed_not_as_still_running()
-    {
-        var (repo, driver, _) = await Stalled(3);
-        using var _ = repo;
-        var running = TaskState.Fold(repo.Events("r")).CurrentStep;
-
-        await driver.GiveUpAsync("r");
-
-        var view = TaskView.Build("r", Direct, repo.Events("r"));
-        var step = view.Steps.Single(s => s.Step.Id == running);
-        var attempt = step.Attempts[^1];
-        Assert.NotNull(attempt.FinishedAt);
-        Assert.False(attempt.Succeeded);
-        Assert.False(attempt.Interrupted);
-        Assert.Equal("Stopped while it ran, by test.", attempt.Result);
-        Assert.NotEqual(StepStatus.Running, step.Status);
-        Assert.All(view.Steps.SelectMany(s => s.Attempts), a => Assert.NotNull(a.FinishedAt));
-    }
-
-    [Fact]
     public async Task A_task_stopped_between_steps_gets_no_finished_step_added()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var log = Path.Combine(task.TaskDirectory, "events.jsonl");
         var all = File.ReadAllLines(log);
@@ -97,19 +72,6 @@ public class StopTaskTests
         Assert.DoesNotContain(added, e => e is StepFinished);
         Assert.IsType<Escalated>(added[0]);
         Assert.IsType<GivenUp>(added[1]);
-    }
-
-    [Fact]
-    public async Task The_escalation_names_the_step_that_was_running()
-    {
-        var (repo, driver, _) = await Stalled(3);
-        using var _ = repo;
-        var running = TaskState.Fold(repo.Events("r")).CurrentStep;
-
-        await driver.GiveUpAsync("r");
-
-        Assert.NotNull(running);
-        Assert.Equal(running, repo.Events("r").OfType<Escalated>().Single().StepId);
     }
 
     [Fact]
@@ -144,8 +106,9 @@ public class StopTaskTests
     [Fact]
     public async Task A_task_at_a_gate_is_declined_by_escalating_at_the_gate_and_finishing_given_up()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         var before = repo.Events("r").Count;
@@ -168,8 +131,8 @@ public class StopTaskTests
     [Fact]
     public async Task A_finished_task_is_refused()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         await driver.DecideAsync("r", approve: true);
         var before = repo.Events("r").Count;
@@ -183,8 +146,8 @@ public class StopTaskTests
     [Fact]
     public async Task A_task_that_escalated_is_still_given_up_with_its_own_outcome_and_no_stop_record()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Failing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "r" });
 
         await driver.GiveUpAsync("r", "enough");

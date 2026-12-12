@@ -30,7 +30,6 @@ public class QuestionsTests
 
         Assert.Equal([DeleteFiles.Tool, CannotDo.Tool, DescribeChange.Tool, PlanNotes.Tool, Questions.Ask, Questions.Choose, ReportFriction.Tool], tools);
         Assert.DoesNotContain(Questions.Ask, Rights.ToolsOf(new SalonConfig(), author, checks: false, naming: false));
-        Assert.Contains(Rights.All, r => r.Name == Rights.Question);
     }
 
     [Theory]

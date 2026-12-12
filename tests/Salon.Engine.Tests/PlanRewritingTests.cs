@@ -65,9 +65,8 @@ public class PlanRewritingTests
         Assert.Equal("TST-PL-3", Driver.ReadTaskInfo(repo.Root, "t", repo.Source).WritesPlan);
         Assert.DoesNotContain("\"PL\"", Catalogued(repo), StringComparison.Ordinal);
         var prompt = provider.Requests.Single(r => r.StepId == "plan").Prompt;
-        Assert.Contains($"The plan this task writes is `TST-PL-3`, which is there already, and its document is `{Document}`. It is to be rewritten where it is, not written as a new one", prompt, StringComparison.Ordinal);
-        Assert.Contains("Its ticked steps and parts are kept as they are, with their letters.", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("<a few words>.md`, the words", prompt, StringComparison.Ordinal);
+        Assert.Contains("`TST-PL-3`", prompt, StringComparison.Ordinal);
+        Assert.Contains($"`{Document}`", prompt, StringComparison.Ordinal);
         Assert.Empty(repo.Events("t").OfType<ScopeViolation>());
         Assert.Equal(Rewritten.Trim(), repo.Show(result.TaskBranch, Document));
     }

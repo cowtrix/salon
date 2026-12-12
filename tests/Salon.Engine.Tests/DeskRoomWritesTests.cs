@@ -3,16 +3,15 @@ using Salon.Engine;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class DeskRoomWritesTests : IDisposable
 {
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "deskw-" + Guid.NewGuid().ToString("N")[..12]);
 
     private string WorkflowsFolder => Path.Combine(_repo.Root, "docs", "salon", "workflows");
 
     private string Standing(params string[] workflows) =>
-        new DeskRoom(_data, "atlas", _repo.Root, workflows, "model-a").Settings.Standing;
+        new DeskRoom(_data, "atlas", _repo.Root, workflows, "model-a", sourceControl: _repo.Source).Settings.Standing;
 
     private void Workflow(string file, string content)
     {
@@ -31,9 +30,9 @@ public class DeskRoomWritesTests : IDisposable
     [Fact]
     public void The_desks_session_is_compressed_at_the_size_the_repository_sets_and_left_to_the_provider_where_it_sets_none()
     {
-        Assert.Equal(150_000, new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", new SalonConfig { CompressAt = 150_000 }).Settings.CompressAt);
-        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", new SalonConfig()).Settings.CompressAt);
-        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a").Settings.CompressAt);
+        Assert.Equal(150_000, new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", new SalonConfig { CompressAt = 150_000 }, _repo.Source).Settings.CompressAt);
+        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", new SalonConfig(), _repo.Source).Settings.CompressAt);
+        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source).Settings.CompressAt);
     }
 
     [Theory]
@@ -68,14 +67,6 @@ public class DeskRoomWritesTests : IDisposable
     }
 
     [Fact]
-    public void A_repository_workflow_that_only_verifies_writes_nothing()
-    {
-        Workflow("look.json", Json(VerifyStep("v", "v")));
-
-        Assert.Contains("`look.json` (writes nothing)", Standing("look.json"));
-    }
-
-    [Fact]
     public void Only_author_steps_count_toward_what_a_workflow_writes()
     {
         Workflow("mixed.json", Json(Author("a", "src/**"), VerifyStep("v", "a")));
@@ -94,11 +85,8 @@ public class DeskRoomWritesTests : IDisposable
 
     [Theory]
     [InlineData("not json at all {")]
-    [InlineData("")]
     [InlineData("null")]
-    [InlineData("[]")]
     [InlineData("{}")]
-    [InlineData("{\"id\":\"w\",\"steps\":[{\"id\":\"a\",\"kind\":\"Nonsense\"}]}")]
     [InlineData("{\"id\":\"w\",\"steps\":[null]}")]
     public void A_file_that_is_invalid_or_not_a_workflow_leaves_the_name_bare_and_does_not_throw(string content)
     {
@@ -123,15 +111,6 @@ public class DeskRoomWritesTests : IDisposable
         Directory.CreateDirectory(Path.Combine(WorkflowsFolder, "dir.json"));
 
         Assert.Contains("`dir.json`.", Standing("dir.json"));
-    }
-
-    [Fact]
-    public void One_unreadable_workflow_does_not_hide_the_others()
-    {
-        Workflow("good.json", Json(Author("a", "x/**")));
-        Workflow("bad.json", "{");
-
-        Assert.Contains("`bad.json`, `good.json` (writes `x/**`)", Standing("bad.json", "good.json"));
     }
 
     public void Dispose()

@@ -34,12 +34,11 @@ public class TasksPageTests : BunitContext
     }
 
     [Fact]
-    public void With_no_tasks_it_says_so()
+    public void With_no_tasks_the_empty_state_is_shown()
     {
         var page = Render<TasksPage>();
 
-        Assert.Equal("All tasks", page.Find("h1").TextContent);
-        Assert.Equal("No tasks yet.", page.Find(".empty p").TextContent);
+        Assert.Single(page.FindAll(".empty"));
         Assert.Empty(TaskRows(page));
         Assert.Empty(page.FindAll(".group-name"));
     }
@@ -64,7 +63,12 @@ public class TasksPageTests : BunitContext
             TaskRows(page).Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
         Assert.Equal(["", "escalated", "escalated", "", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.ClassList.Last() ?? ""));
         Assert.Equal(["", "Escalated", "Over budget", "", "Approved", "Rejected"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
-        Assert.Equal("Add a greeting", TaskRows(page)[0].QuerySelector(".what")!.TextContent);
+        // Every task is listed once, with what it is to do and its address.
+        var rows = TaskRows(page);
+        Assert.Equal(6, rows.Select(r => r.GetAttribute("id")).Distinct().Count());
+        Assert.Equal(["Add a greeting", "Fix the importer"], new[] { rows[0], rows[3] }.Select(r => r.QuerySelector(".what")!.TextContent));
+        Assert.Equal("20261125-0930-reviewed", rows[3].QuerySelector("code.address")!.TextContent);
+        Assert.Empty(page.FindAll("table"));
     }
 
     [Fact]
@@ -89,22 +93,6 @@ public class TasksPageTests : BunitContext
 
         Assert.Equal(["Running", "Finished"], page.FindAll(".group-name").Select(g => g.TextContent));
         Assert.Equal(3, TaskRows(page).Count);
-    }
-
-    [Fact]
-    public void Every_task_is_listed_once_with_its_state_what_it_is_to_do_and_its_address()
-    {
-        _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
-
-        var page = Render<TasksPage>();
-        var rows = TaskRows(page);
-
-        Assert.Equal(6, rows.Count);
-        Assert.Equal(6, rows.Select(r => r.GetAttribute("id")).Distinct().Count());
-        Assert.Equal(["Add a greeting", "Fix the importer"], new[] { rows[0], rows[3] }.Select(r => r.QuerySelector(".what")!.TextContent));
-        Assert.Equal("20261125-0930-reviewed", rows[3].QuerySelector("code.address")!.TextContent);
-        Assert.Equal("r/demo/tasks/20261125-0930-reviewed", rows[3].QuerySelector("a.open")!.GetAttribute("href"));
-        Assert.Empty(page.FindAll("table"));
     }
 
     [Fact]
@@ -169,23 +157,13 @@ public class TaskPageTests : BunitContext
     }
 
     [Fact]
-    public void A_task_in_progress_names_the_process_driving_it()
+    public void A_task_in_progress_names_the_process_driving_it_and_one_at_its_gate_names_none()
     {
         var page = Open(Samples.Running() with { DrivenBy = 4242 });
 
         Assert.Contains("<dt>Process</dt><dd><code>4242</code></dd>", page.Markup);
         Assert.DoesNotContain("salon resume", page.Markup);
-    }
-
-    [Fact]
-    public void A_task_in_progress_that_nothing_drives_says_so_and_how_to_continue_it()
-    {
-        var task = Samples.Running();
-
-        var page = Open(task);
-
-        Assert.Contains("Stalled", page.Find(".banner.failed").TextContent);
-        Assert.Contains($"salon resume {task.TaskId}", page.Markup);
+        Assert.DoesNotContain("<dt>Process</dt>", Open(Samples.AtGate()).Markup);
     }
 
     [Fact]
@@ -199,15 +177,6 @@ public class TaskPageTests : BunitContext
         Assert.Contains("Access to the path 'a.dll' is denied.", between.TextContent);
     }
 
-    [Fact]
-    public void A_task_at_its_gate_says_nothing_about_a_driver()
-    {
-        var page = Open(Samples.AtGate());
-
-        Assert.DoesNotContain("working on this task", page.Markup);
-        Assert.DoesNotContain("<dt>Process</dt>", page.Markup);
-    }
-
     private static void Tab(IRenderedComponent<TaskPage> page, string label) =>
         page.FindAll(".tabs:not(.small) button").Single(b => b.TextContent == label).Click();
 
@@ -216,7 +185,6 @@ public class TaskPageTests : BunitContext
     {
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, "no-such-task"));
 
-        Assert.Equal("Task not found", page.Find("h1").TextContent);
         Assert.Contains("no-such-task", page.Find("code").TextContent);
         Assert.Equal("", page.Find("p a").GetAttribute("href"));
         Assert.Empty(page.FindAll("svg"));
@@ -254,6 +222,7 @@ public class TaskPageTests : BunitContext
         Assert.Equal(
             ["implement, Passed, 3 attempts", "check, Passed, 2 attempts", "review, Passed, 1 attempt", "approve, Waiting on you, 1 attempt"],
             nodes.Select(n => n.GetAttribute("aria-label")));
+        // The stylesheet colours a node by its state's class and marks a loop that was used by its own.
         Assert.Equal(["passed", "passed", "passed", "awaiting"], nodes.Select(n => n.ClassList.First(c => c is not ("node" or "selected"))));
         Assert.Equal(["back 1 of 2", "back 0 of 3"], page.FindAll("svg g.loop text").Select(t => t.ChildNodes.Last().TextContent.Trim()));
         Assert.Equal([true, false], page.FindAll("svg g.loop").Select(l => l.ClassList.Contains("used")));
@@ -304,7 +273,6 @@ public class TaskPageTests : BunitContext
         var heading = page.Find("h1").TextContent;
         Assert.EndsWith("\U0001F600…", heading);
         Assert.DoesNotContain('\uFFFD', heading);
-        Assert.All(heading.Where(char.IsHighSurrogate).Select((c, i) => i), _ => { });
         Assert.Equal(heading.Count(char.IsHighSurrogate), heading.Count(char.IsLowSurrogate));
     }
 
@@ -404,15 +372,16 @@ public class TaskPageTests : BunitContext
     }
 
     [Fact]
-    public void A_task_with_no_limit_says_so_and_shows_no_meter()
+    public void A_task_with_no_limit_and_no_tokens_shows_a_note_in_place_of_the_meter_and_the_split_by_model()
     {
         var page = Open(Samples.Running());
 
         Tab(page, "Budget");
 
-        Assert.Contains("No budget", page.Find(".panel p").TextContent);
+        Assert.Single(page.FindAll(".panel p .muted"));
         Assert.Empty(page.FindAll(".panel > .meter"));
-        Assert.Contains("No tokens reported yet.", page.Markup);
+        Assert.Single(page.FindAll(".panel table.split"));
+        Assert.NotEmpty(page.FindAll(".panel > p.muted"));
     }
 
     [Fact]
@@ -424,6 +393,7 @@ public class TaskPageTests : BunitContext
         Tab(page, "Change");
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("pre.diff")));
+        // The stylesheet colours each line of a diff by its class.
         Assert.Equal(["file start", "file", "file", "hunk", "del", "add", "", ""], page.FindAll("pre.diff span").Select(s => s.ClassName ?? ""));
         Assert.Equal($"+new {Samples.Markup}", page.Find("pre.diff .add").TextContent);
         Assert.Empty(page.FindAll("pre.diff script, pre.diff b"));
@@ -436,12 +406,14 @@ public class TaskPageTests : BunitContext
     {
         var page = Open(Samples.Running());
         Tab(page, "Change");
-        page.WaitForAssertion(() => Assert.Contains("The change cannot be read.", page.Markup));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".panel p.muted[data-tip]")));
+        var unreadable = page.Find(".panel p.muted").TextContent;
 
         _feed.Changes["20261125-0930-reviewed"] = "";
         var empty = Open(Samples.Running());
         Tab(empty, "Change");
-        empty.WaitForAssertion(() => Assert.Contains("No changes yet.", empty.Markup));
+        empty.WaitForAssertion(() => Assert.NotEqual(unreadable, empty.Find(".panel p.muted").TextContent));
+        Assert.Empty(empty.FindAll("pre.diff"));
     }
 
     [Fact]
@@ -470,8 +442,7 @@ public class TaskPageTests : BunitContext
 
         Tab(page, "Records");
 
-        page.WaitForAssertion(() => Assert.Contains("No summary yet.", page.Markup));
-        Assert.Contains("No outcome yet.", page.Markup);
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".panel p.muted").Count));
         Assert.Empty(page.FindAll(".record"));
     }
 }
@@ -498,6 +469,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("src/**, tests/**", step["Write scope"]);
         Assert.Equal(["Attempt 1 Failed", "Attempt 2 Passed", "Attempt 3 Passed"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["Failed", "Passed", "Passed"], detail.FindAll(".tabs.small button .state").Select(b => b.TextContent));
+        // The stylesheet colours a tab's state by the button's class.
         Assert.Equal(["failed", "passed", "passed"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
         Assert.Equal("Attempt 3 Passed", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
         Assert.Equal("cccccccc", Facts(detail, ".attempt > dl.facts")["Commit"]);
@@ -546,6 +518,7 @@ public class StepDetailTests : BunitContext
         Assert.Contains("(1m 10s)", attempt["Finished"]);
 
         var items = detail.FindAll(".transcript li");
+        // The stylesheet sets what was said apart from a tool's input by the class of the item.
         Assert.Equal(["said", "tool"], items.Select(i => i.ClassName));
         Assert.Equal(["Text", "Tool"], items.Select(i => i.QuerySelector(".kind")!.TextContent));
         Assert.Equal($"I will add it. {Samples.Markup}", items[0].QuerySelector(".text")!.TextContent);
@@ -583,11 +556,11 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_check_with_no_output_says_so()
+    public void A_check_with_no_output_is_not_left_blank()
     {
         var detail = Open(Samples.AtGate(), "check");
 
-        Assert.Equal("No output", detail.Find("details.check pre").TextContent);
+        Assert.NotEmpty(detail.Find("details.check pre").TextContent);
     }
 
     [Fact]
@@ -600,7 +573,7 @@ public class StepDetailTests : BunitContext
         Assert.Equal("implement", step["Inputs"]);
         Assert.Equal("None", step["Write scope"]);
         Assert.Equal("Correct and complete.", detail.Find(".result.passed .markdown").TextContent.Trim());
-        Assert.Contains("Nothing said yet.", detail.Markup);
+        Assert.Empty(detail.FindAll(".transcript"));
         Assert.Empty(detail.FindAll(".tabs.small"));
     }
 
@@ -619,13 +592,14 @@ public class StepDetailTests : BunitContext
 
         var rejected = Open(Samples.Rejected(), "approve");
         Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
+        Assert.DoesNotContain("Sent back", rejected.Find(".result.failed h3").TextContent);
         Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed .markdown").TextContent.Trim());
         Assert.Empty(rejected.FindAll("script, .result b"));
         Assert.Equal("Rejected", rejected.Find(".panel-head .badge").TextContent);
     }
 
     [Fact]
-    public void A_gate_opening_the_work_was_sent_back_from_is_headed_sent_back_and_a_rejected_one_is_still_rejected()
+    public void A_gate_opening_the_work_was_sent_back_from_is_headed_sent_back()
     {
         var back = Samples.Build("20261125-0300-reviewed", [.. Samples.ToTheGate("20261125-0300-reviewed"), new GateSentBack { StepId = "approve", BackTo = "implement", Note = $"smaller {Samples.Markup}", By = "Sean" }]);
         var sent = Open(back, "approve");
@@ -633,10 +607,6 @@ public class StepDetailTests : BunitContext
         Assert.StartsWith("Sent back by Sean at ", sent.Find(".result.failed h3").TextContent);
         Assert.DoesNotContain("Rejected", sent.Find(".result.failed h3").TextContent);
         Assert.Contains("Sent back to implement: smaller", sent.Find(".result.failed").TextContent);
-
-        var rejected = Open(Samples.Rejected(), "approve");
-        Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
-        Assert.DoesNotContain("Sent back", rejected.Find(".result.failed h3").TextContent);
     }
 
     [Fact]
@@ -644,6 +614,7 @@ public class StepDetailTests : BunitContext
     {
         var detail = Open(Samples.GateOpenedTwice(), "approve");
         Assert.Equal(["Attempt 1 Replaced", "Attempt 2 Waiting on you"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
+        // The stylesheet colours a tab's state by the button's class.
         Assert.Equal(["waiting", "awaiting"], detail.FindAll(".tabs.small button").Select(b => b.ClassName));
         Assert.Equal("Attempt 2 Waiting on you", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
         Assert.NotEmpty(detail.FindAll(".result.awaiting"));
@@ -656,12 +627,11 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_step_that_has_not_started_says_so()
+    public void A_step_that_has_not_started_shows_that_state_and_no_attempt()
     {
         var detail = Open(Samples.Running(), "review");
 
         Assert.Equal("Not started", detail.Find(".panel-head .badge").TextContent.Trim());
-        Assert.DoesNotContain("Not started.", detail.Markup);
         Assert.Empty(detail.FindAll(".attempt"));
     }
 

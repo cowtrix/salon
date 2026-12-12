@@ -23,10 +23,9 @@ public class DeskNotesPanelTests : BunitContext
 
         var cut = Render(view);
 
-        Assert.Empty(cut.FindAll("p.notes-heading"));
+        // The heading is written for the Desk, so the person's panel leaves it out.
         Assert.DoesNotContain(Heading, cut.Markup);
-        Assert.Equal("Notes", cut.Find("h3").TextContent);
-        Assert.Equal(["rules", "incidents", "facts", "Latest changes"], cut.FindAll("h4").Select(h => h.TextContent));
+        Assert.Equal(["rules", "incidents", "facts"], cut.FindAll("h4").Take(3).Select(h => h.TextContent));
         var rule = cut.FindAll("ul.notes-list")[0].QuerySelector("li")!;
         Assert.Equal("r1", rule.QuerySelector("code.note-id")!.TextContent);
         Assert.Equal("a rule", rule.QuerySelector(".note-text")!.TextContent);
@@ -42,7 +41,7 @@ public class DeskNotesPanelTests : BunitContext
     {
         var cut = Render(new DeskNotesView(Heading, [], []));
 
-        Assert.Contains("No notes yet.", cut.Markup);
+        Assert.Single(cut.FindAll("p"));
         Assert.Empty(cut.FindAll("ul"));
     }
 
@@ -52,7 +51,8 @@ public class DeskNotesPanelTests : BunitContext
         var cut = Render(new DeskNotesView(Heading, [], [], "The Desk's notes at x cannot be understood. Mend it or delete it."));
 
         Assert.Equal("The Desk's notes at x cannot be understood. Mend it or delete it.", cut.Find("div.banner.failed[role=alert]").TextContent);
-        Assert.DoesNotContain("no notes yet", cut.Markup);
+        // A file that cannot be read is not shown as one with no notes.
+        Assert.Empty(cut.FindAll("p"));
     }
 
     [Fact]

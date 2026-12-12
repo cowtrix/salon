@@ -26,7 +26,7 @@ Read in the code on 2026-12-12. Nothing was built or run.
 
 ## Steps
 
-- [ ] [[a]] {small} **A new part that is taken is renumbered.** Where a part that the
+- [x] [[a]] {by SAL-TK-328; small} **A new part that is taken is renumbered.** Where a part that the
   task added is not in the branch's document as written, and its number is taken there
   by a different part, `TaskPlanChanges` in `src/Salon.Core/TaskPlanChanges.cs` writes
   the task's part under the next number free in the branch's document. An `after` of the
@@ -34,8 +34,8 @@ Read in the code on 2026-12-12. Nothing was built or run.
   both sides, or that is changed on both sides, still escalates. A test on
   `SimulatedTestRepo` in the first tier gives two tasks that each split a part of one step,
   from one commit, into new parts of one number, and both merge without escalating.
-- [ ] [[b]] {after a; small} **The concept says so.** `docs/salon/concepts/SAL-CN-8-plan-step.md`
+- [x] [[b]] {after a; by SAL-TK-333; small} **The concept says so.** `docs/salon/concepts/SAL-CN-8-plan-step.md`
   says that a part's number may change when it is merged, where another task has taken
   that number.
-- [ ] [[c]] {after a, b; gate} **Land the renumbering.** The plan's branch builds and passes
+- [x] [[c]] {after a, b; gate} **Land the renumbering.** The plan's branch builds and passes
   its tests. The person reads the test of SAL-PL-27a.

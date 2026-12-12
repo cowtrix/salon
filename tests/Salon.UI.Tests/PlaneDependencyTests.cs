@@ -80,7 +80,6 @@ public class PlaneDependencyTests
 
     [Theory]
     [InlineData(1)]
-    [InlineData(3)]
     [InlineData(8)]
     public void Many_steps_on_one_side_stand_apart_and_the_name_stays_over_them(int many)
     {

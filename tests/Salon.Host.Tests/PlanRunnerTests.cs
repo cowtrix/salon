@@ -2,11 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Engine.Tests;
 using Salon.Providers.Fake;
 using Salon.UI;
 
 namespace Salon.Host.Tests;
 
+// On git: the built server and the commands take no other source control, and the plan's tasks are driven by a started `salon`.
 [Trait("Tier", "process")]
 public class PlanRunnerTests
 {
@@ -125,24 +127,6 @@ public class PlanRunnerTests
     }
 
     [Fact]
-    public async Task A_start_that_is_refused_is_not_made_again_until_a_while_has_passed()
-    {
-        using var launch = Approved();
-        var commands = new Recording(null);
-        var clock = new Clock(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
-        var runner = new PlanRunner(Listed(launch), commands, time: clock);
-
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Single(commands.Asked);
-
-        clock.Now += PlanScheduler.Patience;
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Equal(2, commands.Asked.Count);
-        Assert.Empty(new PlanLog(launch.Repo.Root, One).State().Tasks);
-    }
-
-    [Fact]
     public async Task The_server_resumes_a_task_stopped_at_the_providers_limit_once_the_reset_has_passed()
     {
         using var launch = new LaunchRepo();
@@ -179,50 +163,6 @@ public class PlanRunnerTests
 
         Assert.Single(starts.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
         Assert.Empty(shows.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
-    }
-
-    [Fact]
-    public async Task The_server_takes_the_repositorys_branch_into_the_plans_and_starts_the_step_once_the_checks_have_passed()
-    {
-        using var launch = Approved();
-        launch.Repo.Write("src/ok.txt", "pass\n");
-        launch.Repo.Commit("The repository moves");
-        var main = launch.Repo.Git("rev-parse", "HEAD").Trim();
-        var commands = new Recording(null);
-        var runner = new PlanRunner(Listed(launch), commands);
-
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Empty(commands.Asked);
-        Assert.Equal(main, launch.Repo.Git("rev-parse", "tst/pl-1").Trim());
-        Assert.Equal(main, launch.Repo.Git("rev-parse", "HEAD").Trim());
-
-        await runner.Checks;
-
-        var plan = new PlanLog(launch.Repo.Root, One).State();
-        Assert.Null(plan.Owed);
-        Assert.Null(plan.Escalation);
-        Assert.Equal([main], plan.Checked);
-        Assert.DoesNotContain("plan-", launch.Repo.Git("worktree", "list"));
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Equal("TST-PL-1b", Assert.Single(commands.Asked).Step.Step);
-    }
-
-    [Fact]
-    public async Task A_repositorys_branch_that_fails_the_plans_checks_once_taken_in_starts_nothing()
-    {
-        using var launch = Approved();
-        launch.Repo.Write("notes.txt", "moved\n");
-        launch.Repo.Commit("The repository moves");
-        var commands = new Recording(null);
-        var runner = new PlanRunner(Listed(launch), commands);
-
-        Assert.Equal(0, await runner.RunOnceAsync());
-        await runner.Checks;
-
-        Assert.Equal("test", new PlanLog(launch.Repo.Root, One).State().Escalation?.Check);
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Equal(0, await new PlanRunner(Listed(launch), commands).RunOnceAsync());
-        Assert.Empty(commands.Asked);
     }
 
     [Fact]
@@ -278,15 +218,121 @@ public class PlanRunnerTests
         Assert.Equal(1, await runner.RunOnceAsync());
         Assert.Equal("TST-PL-1b", commands.Asked[^1].Step.Step);
     }
+}
+
+public class PlanRunnerSimulatedTests
+{
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+    private const string Text = "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n";
+
+    private static SimulatedTestRepo Approved()
+    {
+        var repo = new SimulatedTestRepo();
+        repo.Write(Document, Text);
+        repo.Commit("A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        return repo;
+    }
+
+    private static PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands, TimeProvider? time = null) =>
+        new(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: time)
+        {
+            Scheduling = scheduler => scheduler.AnswerChecks(),
+        };
+
+    /// <summary>Refuses each start, and keeps what was asked.</summary>
+    private sealed class Refusing : IPlanCommands
+    {
+        public List<StepToStart> Asked { get; } = [];
+
+        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step)
+        {
+            Asked.Add(step);
+            return Task.FromResult(new CommandOutcome(false, "refused"));
+        }
+
+        public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) => Task.FromResult(new CommandOutcome(false, "refused"));
+    }
+
+    private sealed class Clock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task A_start_that_is_refused_is_not_made_again_until_a_while_has_passed()
+    {
+        using var repo = Approved();
+        var starts = new Refusing();
+        var clock = new Clock(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
+        var runner = Runner(repo, starts, clock);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Single(starts.Asked);
+
+        clock.Now += PlanScheduler.Patience;
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(2, starts.Asked.Count);
+        Assert.Empty(new PlanLog(repo.Root, One).State().Tasks);
+    }
+
+    [Fact]
+    public async Task The_server_takes_the_repositorys_branch_into_the_plans_and_starts_the_step_once_the_checks_have_passed()
+    {
+        using var repo = Approved();
+        repo.Write("src/ok.txt", "pass\n");
+        repo.Commit("The repository moves");
+        var main = repo.Head();
+        var starts = new Refusing();
+        var runner = Runner(repo, starts);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Empty(starts.Asked);
+        Assert.Equal(main, repo.Resolve("tst/pl-1"));
+        Assert.Equal(main, repo.Head());
+
+        await runner.Checks;
+
+        var plan = new PlanLog(repo.Root, One).State();
+        Assert.Null(plan.Owed);
+        Assert.Null(plan.Escalation);
+        Assert.Equal([main], plan.Checked);
+        Assert.Equal(0, repo.WorkingCopyCount());
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal("TST-PL-1b", Assert.Single(starts.Asked).Step);
+    }
+
+    [Fact]
+    public async Task A_repositorys_branch_that_fails_the_plans_checks_once_taken_in_starts_nothing()
+    {
+        using var repo = Approved();
+        repo.Write("notes.txt", "moved\n");
+        repo.Commit("The repository moves");
+        var starts = new Refusing();
+        var runner = Runner(repo, starts);
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        await runner.Checks;
+
+        Assert.Equal("test", new PlanLog(repo.Root, One).State().Escalation?.Check);
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(0, await Runner(repo, starts).RunOnceAsync());
+        Assert.Empty(starts.Asked);
+    }
 
     [Fact]
     public async Task A_repository_with_no_plan_is_asked_for_nothing()
     {
-        using var launch = new LaunchRepo();
-        var commands = new Recording(null);
+        using var repo = new SimulatedTestRepo();
+        var starts = new Refusing();
 
-        Assert.Equal(0, await new PlanRunner(Listed(launch), commands).RunOnceAsync());
+        Assert.Equal(0, await Runner(repo, starts).RunOnceAsync());
 
-        Assert.Empty(commands.Asked);
+        Assert.Empty(starts.Asked);
     }
 }

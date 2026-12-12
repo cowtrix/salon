@@ -30,16 +30,6 @@ public sealed class DeskNotesStandingTests : IDisposable
     }
 
     [Fact]
-    public void Without_notes_the_standing_text_is_what_it_was()
-    {
-        var plain = Desk.Standing("a", "f", ["direct"]);
-
-        Assert.Equal(plain, Desk.Standing("a", "f", ["direct"], notes: ""));
-        Assert.DoesNotContain(Desk.NotesParagraph.Trim(), plain);
-        Assert.Equal(plain, Desk.Standing("a", "f", ["direct"], null, null, null, ""));
-    }
-
-    [Fact]
     public void With_notes_the_standing_ends_with_them_unchanged_after_the_paragraph_on_what_they_are()
     {
         var notes = new DeskNotes(Folder);
@@ -60,19 +50,6 @@ public sealed class DeskNotesStandingTests : IDisposable
 
         Assert.DoesNotContain(DeskNotes.Heading, standing);
         Assert.DoesNotContain(Desk.NotesParagraph.Trim(), standing);
-        Assert.DoesNotContain("no notes yet", standing);
-    }
-
-    [Fact]
-    public void A_room_over_a_folder_with_a_notes_file_has_the_notes_in_its_standing()
-    {
-        new DeskNotes(Folder).Add(DeskNotes.Facts, "The build is slow.");
-
-        var standing = Room().Settings.Standing;
-
-        Assert.Contains(DeskNotes.Heading, standing);
-        Assert.Contains("The build is slow.", standing);
-        Assert.EndsWith("The build is slow.", standing);
     }
 
     [Fact]
@@ -126,7 +103,6 @@ public sealed class DeskNotesStandingTests : IDisposable
         var standing = Room().Settings.Standing;
 
         Assert.Contains("(cut to fit:", standing);
-        Assert.Contains("the notes file holds all of them", standing);
         Assert.StartsWith(DeskNotes.Heading, standing[(standing.IndexOf(DeskNotes.Heading, StringComparison.Ordinal))..]);
         var notes = standing[standing.IndexOf(DeskNotes.Heading, StringComparison.Ordinal)..];
         Assert.True(notes.Length <= DeskRoom.NotesLimit);

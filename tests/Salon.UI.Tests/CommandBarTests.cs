@@ -7,6 +7,84 @@ using Salon.UI.Layout;
 
 namespace Salon.UI.Tests;
 
+public class BarSaysWhoTheMessageIsForTests : BunitContext
+{
+    private readonly ArchiveFeed _feed = new();
+    private readonly RecordingCommands _commands = new();
+    private readonly WorldSession _session = new();
+
+    public BarSaysWhoTheMessageIsForTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _feed.Archived =
+        [
+            new TaskView { TaskId = "old-1", Description = "an old thing", Repository = "r" },
+            new TaskView { TaskId = "old-2", Description = "another old thing", Repository = "r" },
+        ];
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton(_session);
+        Services.AddSingleton<ITaskCommands>(_commands);
+        _session.Show(BarWorld.Of());
+    }
+
+    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("textarea.bar-input").Input(text);
+
+    private static void Enter(IRenderedComponent<CommandBar> cut) => cut.Find("form.bar").Submit();
+
+    private static string To(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-to").TextContent.Trim();
+
+    private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("textarea.bar-input").GetAttribute("value") ?? "";
+
+    private void StopListening(IRenderedComponent<CommandBar> cut)
+    {
+        var field = typeof(WorldSession).GetField("Changed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var handler in ((Action?)field.GetValue(_session))!.GetInvocationList().Where(d => ReferenceEquals(d.Target, cut.Instance)))
+        {
+            _session.Changed -= (Action)handler;
+        }
+    }
+
+    [Fact]
+    public void Enter_on_unarchive_with_no_words_brings_nothing_back_says_so_and_still_offers_the_list()
+    {
+        var cut = Render<CommandBar>();
+        Type(cut, "/unarchive");
+
+        Enter(cut);
+
+        Assert.Empty(_commands.Archives);
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("/unarchive", Value(cut));
+        Assert.Equal(2, cut.FindAll("ul.found li button").Count);
+
+        cut.FindAll("ul.found li button")[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([("r", "old-1", false)], _commands.Archives));
+    }
+
+    [Fact]
+    public void A_message_is_not_sent_when_who_it_goes_to_has_changed_since_the_bar_last_named_them()
+    {
+        var cut = Render<CommandBar>();
+        Type(cut, "hello");
+        Assert.Equal("To Desk in r", To(cut));
+        StopListening(cut);
+
+        _session.Select("r/t1/a");
+        Assert.Equal("To Desk in r", To(cut));
+        Enter(cut);
+
+        Assert.Empty(_commands.Sent);
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("hello", Value(cut));
+        Assert.Equal("To a in r", To(cut));
+
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal([("r/t1/a", "hello")], _commands.Sent));
+    }
+}
+
 /// <summary>A feed with archived tasks of its own, and a count of who listens.</summary>
 internal sealed class ArchiveFeed : ITaskFeed
 {
@@ -131,8 +209,8 @@ public class CommandBarTests : BunitContext
         _session.Select("q/t");
         var cut = Bar();
 
-        Assert.Equal("No one to talk to", To(cut));
         Assert.Contains("none", cut.Find(".bar-to").ClassList);
+        // A screen reader names the box from this, so it says there is no listener too.
         Assert.Contains("no one", cut.Find("textarea.bar-input").GetAttribute("aria-label"));
     }
 
@@ -148,6 +226,20 @@ public class CommandBarTests : BunitContext
         cut.WaitForAssertion(() => Assert.Equal([("r/t1/a", "hello there")], _commands.Sent));
         Assert.Equal("", Value(cut));
         Assert.Empty(cut.FindAll(".bar-said"));
+    }
+
+    [Fact]
+    public void A_message_that_is_taken_with_something_to_say_shows_it_not_as_failed_and_empties_the_bar()
+    {
+        _commands.Reply = new CommandOutcome(true, "Said. The Desk has not taken its turn: no model");
+        var cut = Bar();
+
+        Type(cut, "hello");
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("Said. The Desk has not taken its turn: no model", Said(cut)));
+        Assert.DoesNotContain("failed", cut.Find(".bar-said").ClassList);
+        Assert.Equal("", Value(cut));
     }
 
     [Fact]
@@ -170,10 +262,9 @@ public class CommandBarTests : BunitContext
         Type(cut, "anyone?");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("no one to talk to", Said(cut), StringComparison.OrdinalIgnoreCase));
+        cut.WaitForAssertion(() => Assert.Contains("failed", cut.Find(".bar-said").ClassList));
         Assert.Empty(_commands.Sent);
         Assert.Equal("anyone?", Value(cut));
-        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
     }
 
     [Fact]
@@ -198,12 +289,11 @@ public class CommandBarTests : BunitContext
         Type(cut, "hi");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("Read-only", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("failed", cut.Find(".bar-said").ClassList));
         Assert.Empty(_commands.Sent);
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("    ")]
     public void An_empty_line_sends_nothing_and_says_nothing(string text)
     {
@@ -223,7 +313,7 @@ public class CommandBarTests : BunitContext
         Assert.Equal(1, _feed.Listeners);
 
         _session.Select("q/t");
-        cut.WaitForAssertion(() => Assert.Equal("No one to talk to", To(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("none", cut.Find(".bar-to").ClassList));
 
         await DisposeComponentsAsync();
         Assert.Equal(0, _feed.Listeners);
@@ -235,11 +325,16 @@ public class CommandBarTests : BunitContext
         var cut = Bar();
 
         Type(cut, "/");
-        Assert.Equal(["/find <words>", "/archive", "/unarchive <words>", "/view <name>", "/close", "/help"], Offered(cut));
-        Assert.Equal("Command", To(cut));
+        Assert.Equal(Salon.UI.Bar.Commands.Select(c => c.Usage), Offered(cut));
+
+        // Enter on the stroke alone is not an unknown command.
+        Enter(cut);
+        Assert.Empty(cut.FindAll(".bar-said"));
+        Assert.Equal(Salon.UI.Bar.Commands.Select(c => c.Usage), Offered(cut));
+        Assert.Equal("/", Value(cut));
 
         Type(cut, "/u");
-        Assert.Equal(["/unarchive <words>"], Offered(cut));
+        Assert.Equal(Salon.UI.Bar.Matching("/u").Select(c => c.Usage), Offered(cut));
 
         Type(cut, "/zz");
         Assert.Empty(Offered(cut));
@@ -265,10 +360,10 @@ public class CommandBarTests : BunitContext
         var cut = Bar();
         Type(cut, "/help");
 
-        Assert.Equal(6, Offered(cut).Length);
+        Assert.Equal(Salon.UI.Bar.Commands.Count, Offered(cut).Length);
         Enter(cut);
 
-        Assert.Equal(6, Offered(cut).Length);
+        Assert.Equal(Salon.UI.Bar.Commands.Count, Offered(cut).Length);
         Assert.Empty(_commands.Sent);
     }
 
@@ -336,7 +431,7 @@ public class CommandBarTests : BunitContext
         Type(cut, "/view nothing");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("There is no view 'nothing'", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("'nothing'", Said(cut)));
         Assert.Contains("plane", Said(cut));
         Assert.Contains("list", Said(cut));
         Assert.Equal(before, Navigation.Uri);
@@ -344,7 +439,6 @@ public class CommandBarTests : BunitContext
 
     [Theory]
     [InlineData("r/t1")]
-    [InlineData("r/t1/c")]
     [InlineData("r/t1/b/1")]
     public void Archive_archives_the_task_the_selection_is_in(string selected)
     {
@@ -356,7 +450,9 @@ public class CommandBarTests : BunitContext
         Enter(cut);
 
         cut.WaitForAssertion(() => Assert.Equal([("r", "t1", true)], _commands.Archives));
-        Assert.Contains("Archived t1", Said(cut));
+        Assert.Contains("t1", Said(cut));
+        // The person types the command that undoes it.
+        Assert.Contains("/unarchive", Said(cut));
         Assert.Equal("", Value(cut));
     }
 
@@ -388,7 +484,7 @@ public class CommandBarTests : BunitContext
         Type(cut, "/archive");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("Select a task", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("failed", cut.Find(".bar-said").ClassList));
         Assert.Empty(_commands.Archives);
     }
 
@@ -402,7 +498,7 @@ public class CommandBarTests : BunitContext
         Type(cut, "/archive");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("Select a task", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("failed", cut.Find(".bar-said").ClassList));
         Assert.Empty(_commands.Archives);
     }
 
@@ -449,12 +545,7 @@ public class CommandBarTests : BunitContext
 
         Assert.Equal("http://localhost/plane?at=r%2Ft1%2Fa", Navigation.Uri);
         Assert.Equal("", Value(cut));
-    }
 
-    [Fact]
-    public void Picking_on_the_list_skin_goes_to_the_list_with_the_node_selected()
-    {
-        var cut = Bar();
         Navigation.NavigateTo("/list");
         Type(cut, "/find t2");
 
@@ -474,11 +565,13 @@ public class CommandBarTests : BunitContext
 
         Type(cut, "/find nothing like it");
         Enter(cut);
-        cut.WaitForAssertion(() => Assert.Equal("Nothing matches 'nothing like it'.", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("'nothing like it'", Said(cut)));
 
+        // With no words there is nothing to name, and it is refused all the same.
         Type(cut, "/find");
         Enter(cut);
-        cut.WaitForAssertion(() => Assert.Equal("Type what to find.", Said(cut)));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("''", Said(cut)));
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
     }
 
     [Fact]
@@ -518,7 +611,7 @@ public class CommandBarTests : BunitContext
         cut.Find("ul.found li button").Click();
 
         cut.WaitForAssertion(() => Assert.Equal([("r", "old-2", false)], _commands.Archives));
-        Assert.Contains("Unarchived old-2", Said(cut));
+        Assert.Contains("old-2", Said(cut));
         Assert.Equal(before, Navigation.Uri);
         Assert.Equal("", Value(cut));
     }
@@ -534,7 +627,7 @@ public class CommandBarTests : BunitContext
 
         Type(cut, "/unarchive nothing");
         Enter(cut);
-        cut.WaitForAssertion(() => Assert.Equal("Nothing matches 'nothing'.", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("'nothing'", Said(cut)));
         Assert.Single(_commands.Archives);
     }
 
@@ -546,6 +639,6 @@ public class CommandBarTests : BunitContext
         Type(cut, "/unarchive another");
         cut.Find("ul.found li button").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("Read-only", Said(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("failed", cut.Find(".bar-said").ClassList));
     }
 }

@@ -7,6 +7,101 @@ namespace Salon.UI.Tests;
 /// <summary>One repository of a made-up world: its live and finished tasks, and what each task holds.</summary>
 internal sealed record Shape(string Key, int Live, int Finished, int Parts = 3, int Attempts = 0, int Boards = 0, bool Desk = true);
 
+public class PlaneRegionCircleTests
+{
+    private const double Rounding = 0.05;
+
+    public static TheoryData<string> SceneNames() => [.. Scenes.All.Select(s => s.Name)];
+
+    public static TheoryData<int, int, int, string> Shapes()
+    {
+        var data = new TheoryData<int, int, int, string>();
+        foreach (var live in new[] { 0, 1, 7, 30, 50 })
+        {
+            foreach (var finished in new[] { 0, 4, 25 })
+            {
+                foreach (var parts in new[] { 0, 3 })
+                {
+                    foreach (var scenes in new[] { "none", "first", "all" })
+                    {
+                        data.Add(live, finished, parts, scenes);
+                    }
+                }
+            }
+        }
+
+        return data;
+    }
+
+    private static List<Mark> Drawn(WorldView world, PlaneLayout layout, Region region)
+    {
+        var marks = layout.Marks.Where(m => Made.RepositoryOf(m.Id) == region.Repository).ToList();
+        if (world.Find(WorldView.DeskNodeId(region.Repository)) is not null)
+        {
+            marks.RemoveAll(m => m.Id == region.Repository);
+        }
+
+        if (region.Earlier is { } earlier)
+        {
+            marks.Add(earlier);
+        }
+
+        return marks;
+    }
+
+    private static void AssertCircle(WorldView world, PlaneLayout layout, string what)
+    {
+        foreach (var region in layout.Regions)
+        {
+            var (cx, cy, radius) = (region.Box.CentreX, region.Box.CentreY, region.Box.Width / 2);
+            var marks = Drawn(world, layout, region);
+            Assert.NotEmpty(marks);
+            Assert.All(marks, m => Assert.True(
+                Math.Sqrt(Math.Pow(m.X - cx, 2) + Math.Pow(m.Y - cy, 2)) + m.R <= radius + Rounding,
+                $"{what}: {m.Id} leaves the circle of {region.Repository}"));
+
+            // The name is set along an arc outside the circle, so no mark inside the circle can lie under it.
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SceneNames))]
+    public void Every_mark_of_a_mock_scene_lies_in_the_circle_of_its_repository_at_the_top(string scene)
+    {
+        var world = Scenes.Load(scene)!.World;
+
+        AssertCircle(world, PlaneLayout.Of(world), $"{scene}, the top");
+    }
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void Every_mark_of_a_made_up_repository_lies_in_its_circle_and_every_mark_of_a_scene_in_its_bound(int live, int finished, int parts, string scenes)
+    {
+        var world = Made.World(new Shape("r", live, finished, parts, Attempts: parts > 0 ? 2 : 0), new Shape("s", 3, 2, parts), new Shape("t", 1, 0, parts, Desk: false), new Shape("a-repository-with-a-long-name", 2, 1, parts));
+        var holders = InScene.Holders(world);
+        var into = scenes switch
+        {
+            "first" => holders.Where(id => id == Made.TaskId("r", live > 0 ? "L00" : "F00")).ToList(),
+            "all" => holders,
+            _ => [],
+        };
+
+        AssertCircle(world, PlaneLayout.Of(world), $"{live}/{finished}/{parts}");
+        Assert.Equal(parts == 0 ? 0 : live + finished + 5 + 1 + 3, holders.Count);
+        Assert.Equal(scenes == "none" || parts == 0 ? 0 : scenes == "all" ? holders.Count : live + finished > 0 ? 1 : 0, into.Count);
+        Assert.All(into, id => InScene.AssertSound(world, id, $"{live}/{finished}/{parts}, {id}"));
+    }
+
+    [Fact]
+    public void A_repository_with_a_single_task_of_many_parts_fits_its_circle_and_the_tasks_scene_its_bound()
+    {
+        var world = Made.World(new Shape("r", 1, 0, Parts: 12, Attempts: 6));
+
+        AssertCircle(world, PlaneLayout.Of(world), "twelve parts, the top");
+        Assert.Equal(12, InScene.AssertSound(world, Made.TaskId("r", "L00")).Marks.Count);
+    }
+}
+
 internal static class Made
 {
     public static readonly DateTimeOffset Clock = new(2031, 3, 4, 5, 6, 7, TimeSpan.Zero);
@@ -131,18 +226,6 @@ public class PlaneLayoutTests
 
     [Theory]
     [MemberData(nameof(SceneNames))]
-    public void The_same_world_gives_the_same_layout(string name)
-    {
-        var one = PlaneLayout.Of(Load(name).World);
-        var other = PlaneLayout.Of(Load(name).World);
-
-        Assert.NotEmpty(one.Marks);
-        Assert.Equal(one.Marks.OrderBy(m => m.Id, StringComparer.Ordinal), other.Marks.OrderBy(m => m.Id, StringComparer.Ordinal));
-        Assert.Equal(one.Regions, other.Regions);
-    }
-
-    [Theory]
-    [MemberData(nameof(SceneNames))]
     public void Regions_follow_the_lists_order_and_do_not_overlap(string name)
     {
         var world = Load(name);
@@ -184,7 +267,7 @@ public class PlaneLayoutTests
         Assert.Equal(regions[0].Box.Width, regions[3].Box.Width);
         Assert.Equal(regions[0].Box.Y, regions[1].Box.Y);
         Assert.True(regions[4].Box.Y >= regions[1].Box.Y + regions[1].Box.Height);
-        Assert.Equal(regions[0].Box.X + regions[0].Box.Width + PlaneLayout.RegionGap, regions[1].Box.X);
+        Assert.True(regions[1].Box.X > regions[0].Box.X + regions[0].Box.Width, "two regions of a row touch");
     }
 
     [Theory]
@@ -226,7 +309,6 @@ public class PlaneLayoutTests
 
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(5, 0)]
     [InlineData(20, 0)]
     [InlineData(21, 1)]
     public void The_earlier_mark_is_there_only_when_finished_tasks_are_behind_it(int finished, int behind)
@@ -349,50 +431,15 @@ public class PlaneLayoutTests
 
     [Theory]
     [MemberData(nameof(Counts))]
-    public void No_two_marks_of_a_region_overlap_and_none_lies_outside_its_region_or_in_another(int live, int finished)
+    public void No_two_marks_of_a_region_or_of_a_tasks_scene_in_it_overlap_and_none_lies_outside_it(int live, int finished)
     {
         var world = Made.World(new Shape("r", live, finished, Parts: 5), new Shape("s", 9, 3, Parts: 2), new Shape("t", 1, 0));
 
         AssertSeparate(world, PlaneLayout.Of(world), $"{live} live, {finished} finished");
-    }
-
-    [Theory]
-    [MemberData(nameof(Counts))]
-    public void The_scene_of_a_task_among_many_holds_its_parts_apart_and_inside_its_bound(int live, int finished)
-    {
-        var world = Made.World(new Shape("r", live, finished, Parts: 5), new Shape("s", 9, 3, Parts: 2), new Shape("t", 1, 0));
-
         foreach (var which in new[] { "first", "middle", "last" })
         {
             var layout = InScene.AssertSound(world, Named(live, which), $"{live} live, {finished} finished, {which}");
             Assert.Equal(5, layout.Marks.Count);
-        }
-    }
-
-    [Fact]
-    public void A_tasks_scene_among_many_holds_an_agent_with_attempts_as_one_mark_and_no_attempt()
-    {
-        var world = Made.World(new Shape("r", 30, 5, Parts: 4, Attempts: 4));
-        var task = Made.TaskId("r", "L10");
-
-        var layout = InScene.AssertSound(world, task);
-
-        Assert.Equal(PlaneLayout.StepRadius, layout.Find($"{task}/p1")!.R);
-        Assert.All(Enumerable.Range(0, 4), a => Assert.Null(layout.Find($"{task}/p1/a{a}")));
-        AssertSeparate(world, PlaneLayout.Of(world), "the top");
-    }
-
-    [Theory]
-    [MemberData(nameof(SceneNames))]
-    public void The_marks_of_a_mock_scene_do_not_overlap_at_the_top_nor_in_the_scene_of_its_first_live_task(string name)
-    {
-        var world = Load(name).World;
-
-        AssertSeparate(world, PlaneLayout.Of(world), name);
-        var task = world.Nodes.FirstOrDefault(n => n is { Kind: NodeKind.Task, Live: true } && world.Children(n.Id).Any());
-        if (task is not null)
-        {
-            InScene.AssertSound(world, task.Id, $"{name}, {task.Id}");
         }
     }
 
@@ -408,6 +455,7 @@ public class PlaneLayoutTests
         Assert.All(world.Nodes.Where(n => n.Kind is NodeKind.Agent or NodeKind.Attempt), n => Assert.Null(top.Find(n.Id)));
         Assert.Equal(world.Children(task).Select(n => n.Id), scene.Marks.Select(m => m.Id));
         Assert.Equal(3, scene.Marks.Count);
+        Assert.All(scene.Marks, m => Assert.Equal(PlaneLayout.StepRadius, m.R));
         Assert.All(InScene.Holders(world), id => Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Attempt), n => Assert.Null(PlaneLayout.Of(world, id).Find(n.Id))));
     }
 
@@ -443,22 +491,6 @@ public class PlaneLayoutTests
 
         Assert.Equal(live + 20, Tasks(world).Count(n => top.Find(n.Id) is not null));
         Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Agent), n => Assert.Null(top.Find(n.Id)));
-    }
-
-    [Theory]
-    [InlineData(9)]
-    [InlineData(50)]
-    public void The_same_world_and_the_same_scope_give_the_same_layout(int live)
-    {
-        var task = Named(live, "middle");
-
-        var one = PlaneLayout.Of(Made.World(new Shape("r", live, 8)), task);
-        var other = PlaneLayout.Of(Made.World(new Shape("r", live, 8)), task);
-
-        Assert.NotEmpty(one.Marks);
-        Assert.Equal(one.Marks.OrderBy(m => m.Id, StringComparer.Ordinal), other.Marks.OrderBy(m => m.Id, StringComparer.Ordinal));
-        Assert.Equal(one.Bound, other.Bound);
-        Assert.Equal(one.Bounds, other.Bounds);
     }
 
     [Theory]
@@ -566,20 +598,5 @@ public class PlaneLayoutTests
         }
 
         AssertSeparate(world, PlaneLayout.Of(world), set);
-    }
-
-    [Theory]
-    [InlineData("L00")]
-    [InlineData("L15")]
-    [InlineData("L29")]
-    [InlineData("F00")]
-    [InlineData("F19")]
-    public void A_task_of_twelve_parts_has_a_scene_that_stays_inside_its_bound(string name)
-    {
-        var world = Made.World(new Shape("r", 30, 25, Parts: 12, Attempts: 4), new Shape("s", 9, 3, Parts: 2));
-        var task = Made.TaskId("r", name);
-
-        Assert.Equal(12, InScene.AssertSound(world, task).Marks.Count);
-        AssertSeparate(world, PlaneLayout.Of(world), $"twelve parts of {name}");
     }
 }

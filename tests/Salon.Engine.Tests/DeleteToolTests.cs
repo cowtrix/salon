@@ -1,10 +1,9 @@
 using Salon.Core;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class DeleteToolTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
@@ -13,11 +12,11 @@ public class DeleteToolTests
 
     private static FakeToolCall Delete(params string[] paths) => new() { Tool = DeleteFiles.Tool, Select = [.. paths] };
 
-    private static async Task<(TestRepo Repo, TaskResult Result)> Run(FakeAttempt attempt, Action<TestRepo>? prepare = null)
+    private static async Task<(SimulatedTestRepo Repo, TaskResult Result)> Run(FakeAttempt attempt, Action<SimulatedTestRepo>? prepare = null)
     {
-        var repo = new TestRepo();
+        var repo = new SimulatedTestRepo();
         prepare?.Invoke(repo);
-        var result = await repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions());
         return (repo, result);
     }
 
@@ -46,7 +45,7 @@ public class DeleteToolTests
 
         var events = repo.Events(result.TaskId);
         Assert.Empty(events.OfType<ToolCallRefused>());
-        Assert.Equal(0, events.OfType<ToolCallFinished>().Single(f => f.Output.Contains("git version", StringComparison.Ordinal)).ExitCode);
+        Assert.Equal(0, events.OfType<ToolCallFinished>().Single(f => f.Output.Contains("ok", StringComparison.Ordinal)).ExitCode);
         Assert.All(events.OfType<ToolCallFinished>(), f => Assert.Empty(f.ChangedPaths));
         Assert.False(repo.BranchHas(result.TaskBranch, "src/existing.txt"));
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);

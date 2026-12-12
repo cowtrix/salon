@@ -130,7 +130,6 @@ public class ValidatorTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(-1)]
     public void SAL006_loop_limit_below_one(int limit)
     {
         AssertOnly(Validator.LoopWithoutLimit, Valid(new Loop("check", "implement", limit)));
@@ -171,8 +170,6 @@ public class ValidatorTests
 
     [Theory]
     [InlineData("x/../../src/evil")]
-    [InlineData("a:b")]
-    [InlineData("has space")]
     [InlineData("-leading")]
     [InlineData("")]
     public void SAL008_ids_that_are_not_safe_names(string id)

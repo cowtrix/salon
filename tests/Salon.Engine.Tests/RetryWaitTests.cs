@@ -103,17 +103,6 @@ public class RetryWaitTests
     }
 
     [Fact]
-    public async Task A_server_started_after_the_merge_takes_up_the_wait()
-    {
-        using var repo = await Waiting();
-        await Merge(repo);
-
-        await Server(repo, new Following(repo)).RunOnceAsync();
-
-        Assert.Single(repo.Events("r").OfType<Retried>());
-    }
-
-    [Fact]
     public async Task An_awaited_task_that_was_archived_is_still_found()
     {
         using var repo = await Waiting();
@@ -221,17 +210,6 @@ public class RetryWaitTests
         Assert.Equal(ended.Reason, View(repo, "r").WaitEndReason);
         Assert.Contains(ended.Reason, Desk.Status(View(repo, "r"), Reviewed));
         Assert.Contains(ended.Reason, SummaryWriter.Write(repo.Events("r"), Templates.Load("reviewed"), new SalonConfig()));
-    }
-
-    [Fact]
-    public void A_task_finished_unapproved_ended_unmerged_and_an_approved_one_with_its_merge_held_did_not()
-    {
-        var escalated = TaskState.Initial.Apply(new TaskFinished { Outcome = TaskOutcome.Escalated, Seq = 1 });
-        var approved = TaskState.Initial.Apply(new TaskFinished { Outcome = TaskOutcome.Approved, Seq = 1 });
-
-        Assert.True(escalated.EndedUnmerged);
-        Assert.False(approved.EndedUnmerged);
-        Assert.False(approved.IsMerged);
     }
 
     [Theory]

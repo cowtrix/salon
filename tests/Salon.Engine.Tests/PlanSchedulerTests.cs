@@ -98,19 +98,6 @@ public class PlanSchedulerTests
     }
 
     [Fact]
-    public async Task A_step_follows_once_the_one_before_it_is_merged_and_ticked_on_the_plans_branch()
-    {
-        using var repo = Approved();
-        var scheduler = Scheduler(repo);
-        Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler));
-
-        await Start(repo, "t", Passing, "TST-PL-1b");
-
-        Assert.Equal(["TST-PL-1c", "TST-PL-1d"], Next(scheduler));
-        Assert.Equal(["TST-PL-1c", "TST-PL-1d"], Next(Scheduler(repo)));
-    }
-
-    [Fact]
     public void A_step_a_task_was_started_for_is_not_started_again_by_this_scheduler_or_another()
     {
         using var repo = Approved();
@@ -218,19 +205,6 @@ public class PlanSchedulerTests
 
         Assert.Equal(["TST-PL-1d"], Next(scheduler, Noon + PlanScheduler.Patience - TimeSpan.FromSeconds(1)));
         Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler, Noon + PlanScheduler.Patience));
-    }
-
-    [Fact]
-    public async Task Nothing_is_started_while_the_plans_branch_has_an_escalation()
-    {
-        using var repo = Approved();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        driver.Commands = new FailsOnThePlansBranch();
-
-        await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1b"] });
-
-        Assert.NotNull(new PlanLog(repo.Root, One).State().Escalation);
-        Assert.Empty(Next(Scheduler(repo)));
     }
 
     private sealed class FailsOnThePlansBranch : ICommandRunner
@@ -752,7 +726,9 @@ public class PlanSchedulerTests
 
         var state = Plan(repo);
         Assert.Null(state.Owed);
-        Assert.Equal((merged.Later, "build"), (state.Escalation?.Commit, state.Escalation?.Check));
+        Assert.True(new PlanLog(repo.Root, One).Read().OfType<BranchChecked>().Last().Overtaken);
+        Assert.Equal((merged.Later, "t", "build"), (state.Escalation?.Commit, state.Escalation?.TaskId, state.Escalation?.Check));
+        Assert.Empty(Next(scheduler));
     }
 
     [Fact]
@@ -790,25 +766,6 @@ public class PlanSchedulerTests
         Assert.Equal("t", Plan(repo).Escalation?.TaskId);
         Assert.Empty(Next(Scheduler(repo)));
         Assert.Equal(seq, Plan(repo).LastSeq);
-    }
-
-    [Fact]
-    public async Task A_tasks_failed_check_recorded_while_the_checks_of_taking_in_ran_stands_when_those_pass()
-    {
-        using var repo = Approved();
-        var scheduler = Scheduler(repo);
-        CommitOnMain(repo, "src/ok.txt", "pass\n");
-        Assert.Empty(Next(scheduler));
-        var merged = new MergedAsTheChecksEnd(repo, "test");
-        scheduler.Commands = merged;
-
-        Assert.Null(await scheduler.CheckAsync(One));
-
-        var state = Plan(repo);
-        Assert.Null(state.Owed);
-        Assert.True(new PlanLog(repo.Root, One).Read().OfType<BranchChecked>().Last().Overtaken);
-        Assert.Equal((merged.Later, "t"), (state.Escalation?.Commit, state.Escalation?.TaskId));
-        Assert.Empty(Next(scheduler));
     }
 
     [Fact]

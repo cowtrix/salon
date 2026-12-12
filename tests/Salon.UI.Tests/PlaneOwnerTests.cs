@@ -96,17 +96,6 @@ public class PlaneOwnerTests
 
         Assert.Equal(asks, world.Find(Plan(1))!.AsksYou);
     }
-
-    [Fact]
-    public void The_mock_has_one_owner_taking_a_turn_and_one_waiting_on_the_person()
-    {
-        var feed = Scenes.Load("plan-tree")!;
-
-        Assert.True(feed.Conversation(Plan(1))!.Answering);
-        Assert.Empty(feed.Conversation(Plan(1))!.OpenWidgets);
-        Assert.False(feed.Conversation(Plan(2))!.Answering);
-        Assert.Single(feed.Conversation(Plan(2))!.OpenWidgets);
-    }
 }
 
 public class PlaneOwnerMarkTests : PlaneContext

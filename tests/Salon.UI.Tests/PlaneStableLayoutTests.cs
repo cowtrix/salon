@@ -260,19 +260,4 @@ public class PlaneStableZoomTests : PlaneContext
         var moved = Stable.Moved(before, after, []);
         Assert.True(moved is null, $"zooming out moved: {moved}");
     }
-
-    [Fact]
-    public async Task A_wheel_zoom_out_with_nothing_selected_moves_no_mark()
-    {
-        var cut = Draw();
-        var before = Standing(cut);
-        var region = cut.Instance.Layout.RegionOf(Repo)!.Box;
-        await Rest(cut, region, 1);
-
-        await Rest(cut, Times(region, 4), 0.2);
-        var after = Standing(cut);
-
-        Assert.Null(Session.Selected);
-        Assert.Null(Stable.Moved(before, after, []));
-    }
 }

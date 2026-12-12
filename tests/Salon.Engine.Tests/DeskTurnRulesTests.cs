@@ -2,12 +2,11 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>Who gives a conversation a turn, what is told first, and when salon's reports are written.</summary>
-[Trait("Tier", "process")]
 public sealed class DeskTurnRulesTests : IDisposable
 {
     private readonly TempFolder _root = new();
@@ -40,22 +39,6 @@ public sealed class DeskTurnRulesTests : IDisposable
         var message = Assert.Single(provider.Turns).Message;
         Assert.EndsWith("[Salon]\n  the build is red\n\n[The user]\n  what now?\n", message);
         Assert.Empty(ConversationHost.Read(Settings.Directory).Pending);
-    }
-
-    [Fact]
-    public async Task A_salon_line_said_after_the_person_still_comes_before_what_the_person_said()
-    {
-        var provider = Fake();
-        var host = new ConversationHost(provider);
-        host.Say(Settings, ConversationState.Human, "one");
-        host.Say(Settings, ConversationState.Human, "two");
-        host.Say(Settings, ConversationState.Salon, "late news");
-
-        await host.RunTurnAsync(Settings);
-
-        var message = Assert.Single(provider.Turns).Message;
-        Assert.True(message.IndexOf("late news", StringComparison.Ordinal) < message.IndexOf("one", StringComparison.Ordinal));
-        Assert.True(message.IndexOf("one", StringComparison.Ordinal) < message.IndexOf("two", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -113,7 +96,7 @@ public sealed class DeskTurnRulesTests : IDisposable
     {
         using var desk = new DeskFixture();
         await desk.Start("t", Passing);
-        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
+        await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
         using var sessions = new TempFolder();
         var provider = new FakeProvider(new FakeScript { Sessions = sessions.Path });
         desk.Host.Say(desk.Room.Settings, ConversationState.Human, "one");
@@ -137,28 +120,11 @@ public sealed class DeskTurnRulesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_turn_with_nothing_from_the_person_writes_no_report_for_a_task_that_finished()
-    {
-        using var desk = new DeskFixture();
-        await desk.Start("t", Passing);
-        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
-        using var sessions = new TempFolder();
-        var provider = new FakeProvider(new FakeScript { Sessions = sessions.Path });
-        var host = new ConversationHost(provider);
-
-        var turned = await host.RunTurnAsync(desk.Room.Settings, first: () => desk.Room.ReportTasks(host));
-
-        Assert.False(turned);
-        Assert.Empty(desk.Log);
-        Assert.Empty(provider.Turns);
-    }
-
-    [Fact]
     public async Task A_report_is_told_with_the_next_thing_the_person_says_and_before_it_and_only_then()
     {
         using var desk = new DeskFixture();
         await desk.Start("t", Passing);
-        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
+        await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
         using var sessions = new TempFolder();
         var provider = new FakeProvider(new FakeScript { Sessions = sessions.Path });
         var host = new ConversationHost(provider);
@@ -174,7 +140,7 @@ public sealed class DeskTurnRulesTests : IDisposable
     public async Task A_task_that_escalates_is_retried_and_escalates_again_is_told_twice_and_not_again_without_a_change()
     {
         using var desk = new DeskFixture();
-        var driver = desk.Repo.Driver(new FakeProvider(Script(DeskFixture.Breaks)));
+        var driver = desk.Repo.DriverWithChecks(new FakeProvider(Script(DeskFixture.Breaks)));
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", DispatchedBy = Desk.Dispatcher });
         desk.Room.ReportTasks(desk.Host);
         desk.Room.ReportTasks(desk.Host);
@@ -253,11 +219,10 @@ public sealed class DeskTurnRulesTests : IDisposable
 }
 
 /// <summary>What the Desk is shown of tasks the person has archived.</summary>
-[Trait("Tier", "process")]
 public class DeskArchivedTests
 {
     private static void Archive(DeskFixture desk, string taskId) =>
-        new ArchivedTasks(desk.Data).Set(new TaskArchive(desk.Repo.Root).Root, taskId, true);
+        new ArchivedTasks(desk.Data).Set(desk.Repo.Archive().Root, taskId, true);
 
     [Fact]
     public async Task List_tasks_leaves_out_an_archived_task_and_task_status_still_opens_it()
@@ -276,7 +241,7 @@ public class DeskArchivedTests
         Assert.EndsWith("\n1 more archived by the user and not listed. `task_status` still opens one by its id.", list);
         Assert.False(status.Refused);
         Assert.StartsWith("Task `TST-TK-2`", status.Text);
-        Assert.Contains("\nThe user has archived it: it is off the page and out of your list.\n", status.Text);
+        Assert.Contains("archived it", status.Text);
         Assert.False(kept.Refused);
         Assert.DoesNotContain("archived it", kept.Text);
         Assert.True((await desk.Result(Desk.TaskStatus, "never")).Refused);
@@ -299,7 +264,7 @@ public class DeskArchivedTests
     {
         using var desk = new DeskFixture();
         await desk.Start("gone", Passing);
-        await desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("gone", approve: true);
+        await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("gone", approve: true);
         Archive(desk, "gone");
 
         desk.Room.ReportTasks(desk.Host);

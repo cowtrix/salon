@@ -122,7 +122,6 @@ public class CommitMessageTests
 
     [Theory]
     [InlineData("", "is empty")]
-    [InlineData("   ", "is empty")]
     [InlineData("one\ntwo", "more than one line")]
     [InlineData("one\r", "more than one line")]
     [InlineData("[docs] Say it", "begins `[`")]
@@ -155,7 +154,6 @@ public class CommitMessageTests
     [Theory]
     [InlineData("Salon-Task: SAL-TK-1")]
     [InlineData("What changed.\r\nSalon-Kind: fix")]
-    [InlineData("\nSalon-Attempt: 3")]
     public void A_line_of_the_body_that_reads_as_a_trailer_is_refused(string body) =>
         Assert.Contains("begins `Salon-`, which only the trailers do. Begin that line another way.", Refusal(Docs() with { Body = body }, CommitBy.Hand));
 

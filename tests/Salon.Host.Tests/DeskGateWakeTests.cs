@@ -3,16 +3,15 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Host.Tests;
 
 /// <summary>The server has a Desk take a turn when a task it dispatched waits at a gate that goes to it, once.</summary>
-[Trait("Tier", "process")]
 public class DeskGateWakeTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "gatewake-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
     private readonly ChangingList _list = new();
     private readonly List<string> _woken = [];
 
@@ -33,11 +32,11 @@ public class DeskGateWakeTests : IDisposable
         {
             Steps = [.. direct.Steps.Take(3), new Step { Id = "look", Kind = StepKind.HumanGate, GoesTo = GateTo.Desk }, .. direct.Steps.Skip(3)],
         };
-        await _repo.Driver(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = "t", DispatchedBy = dispatchedBy });
-        var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
+        await _repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = "t", DispatchedBy = dispatchedBy });
+        var tasks = _repo.Source.FeedOf(_list);
         // One refresh waits only SeekPatience for the look, which a loaded machine can outlast, and nothing here
         // reads the tasks again: a task not read now would never wake the Desk.
-        HeldTask.WaitFor(() => { tasks.Refresh(); return tasks.Find("one", "t") is not null; }, "the task to be read");
+        Until.True(() => { tasks.Refresh(); return tasks.Find("one", "t") is not null; }, "the task to be read");
         return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, key => { lock (_woken) { _woken.Add(key); } return Task.CompletedTask; });
     }
 
@@ -45,7 +44,7 @@ public class DeskGateWakeTests : IDisposable
     public async Task A_desk_task_at_a_desk_gate_wakes_it_once_and_the_gate_still_waits_on_the_user()
     {
         var feed = await Feed(Desk.Dispatcher);
-        HeldTask.WaitFor(() => { lock (_woken) { return _woken.Count >= 1; } }, "the Desk to be woken");
+        Until.True(() => { lock (_woken) { return _woken.Count >= 1; } }, "the Desk to be woken");
 
         feed.Refresh();
         feed.Refresh();

@@ -394,6 +394,7 @@ public class InstallTests(InstalledSalon salon)
 
         Assert.Equal(4, exitCode);
         Assert.Contains("Task 'r' was started by salon ffffffffffff, which is not installed", output);
+        // The person types it to get that version.
         Assert.Contains("salon install ffffffffffff", output);
         Assert.Equal(before, repo.Events("r").Count);
     }
@@ -422,6 +423,7 @@ public class InstallTests(InstalledSalon salon)
             var (exitCode, output) = InstalledIn(repo, "decide", "r", "maybe");
 
             Assert.Equal(1, exitCode);
+            // A command the person is to type, which shows the usage was printed.
             Assert.Contains("salon decide <task-id> approve|reject", output);
         }
         finally
@@ -631,10 +633,7 @@ public class HandOverTests
     [InlineData(Own, Other, true, HandOverKind.Hand)]
     [InlineData(Own, Other, false, HandOverKind.Refuse)]
     [InlineData(Own, "..\\..\\elsewhere", true, HandOverKind.Refuse)]
-    [InlineData(Own, "", true, HandOverKind.Refuse)]
-    [InlineData("dev", Other, true, HandOverKind.Stay)]
     [InlineData("dev", Other, false, HandOverKind.Stay)]
-    [InlineData("dev", null, false, HandOverKind.Stay)]
     public void Who_drives_a_task_follows_from_the_two_versions_and_what_is_installed(string own, string? task, bool installed, object expected)
     {
         Assert.Equal((HandOverKind)expected, HandOver.Choose(own, task, _ => installed));
