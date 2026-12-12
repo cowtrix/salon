@@ -79,6 +79,7 @@ public class PlanConflictTests
         // The reviewer of the merged work is told which files were in conflict, and the one before it nothing of the kind.
         Assert.Contains("`src/ok.txt`", prompts[3]);
         Assert.DoesNotContain("`src/ok.txt`", prompts[1]);
+        Assert.Contains("also holds what was merged in", prompts[3]);
     }
 
     [Theory]
