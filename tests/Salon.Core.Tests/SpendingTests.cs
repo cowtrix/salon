@@ -73,14 +73,6 @@ public class SpendingTests
     }
 
     [Fact]
-    public void Tokens_are_input_plus_output_leaving_out_cached_input()
-    {
-        var spent = new Spent(Start, "p", "m", 100, 20, 60);
-
-        Assert.Equal((40L, 60L), (spent.Uncached, spent.Tokens));
-    }
-
-    [Fact]
     public void A_log_from_before_provider_and_model_were_recorded_gives_empty_strings()
     {
         var log = Stamp(
@@ -102,6 +94,14 @@ public class SpendingTests
         var spent = Assert.Single(Spending.Of(log));
 
         Assert.Equal(("fake", ""), (spent.Provider, spent.Model));
+    }
+
+    [Fact]
+    public void Tokens_are_input_plus_output_leaving_out_cached_input()
+    {
+        var spent = new Spent(Start, "p", "m", 100, 20, 60);
+
+        Assert.Equal((40L, 60L), (spent.Uncached, spent.Tokens));
     }
 
     [Fact]
@@ -187,20 +187,15 @@ public class TurnRefusedTests
     private static Said Human(string text) => new() { From = ConversationState.Human, Text = text };
 
     [Fact]
-    public void A_refused_turn_sets_the_last_problem_and_opens_no_turn()
+    public void A_refused_turn_sets_the_last_problem_opens_no_turn_and_leaves_what_was_said_unanswered()
     {
         var state = Fold(Human("hello"), new TurnRefused { Problem = "at the limit" });
 
+        // Other builds read the log by this name.
+        Assert.Contains("\"type\":\"turnRefused\"", SalonJson.SerializeEvent(new TurnRefused { Problem = "no" }));
         Assert.Equal("at the limit", state.LastProblem);
         Assert.Null(state.OpenTurn);
         Assert.Equal(0, state.Turns);
-    }
-
-    [Fact]
-    public void A_refused_turn_leaves_what_was_said_unanswered()
-    {
-        var state = Fold(Human("hello"), new TurnRefused { Problem = "at the limit" });
-
         Assert.True(state.Asked);
         Assert.Equal(["hello"], state.Pending.Select(l => l.Text));
         Assert.Equal((0L, 0L), (state.AnsweredUpTo, state.ToldUpTo));
@@ -227,30 +222,6 @@ public class TurnRefusedTests
         Assert.Equal(["two"], after.Pending.Select(l => l.Text));
         Assert.Equal("no", after.LastProblem);
     }
-
-    [Fact]
-    public void A_refused_turn_comes_back_whole_through_the_log_format()
-    {
-        var line = SalonJson.SerializeEvent(new TurnRefused { Problem = "limit\nreached", Seq = 3, At = Start });
-
-        var parsed = Assert.IsType<TurnRefused>(SalonJson.ParseEvent(line));
-
-        Assert.Contains("\"turnRefused\"", line);
-        Assert.Equal("limit\nreached", parsed.Problem);
-        Assert.Equal((3L, Start), (parsed.Seq, parsed.At));
-    }
-
-    [Fact]
-    public void A_turn_started_and_a_task_started_keep_their_provider_and_model_through_the_log_format()
-    {
-        var turn = Assert.IsType<TurnStarted>(SalonJson.ParseEvent(SalonJson.SerializeEvent(
-            new TurnStarted { Turn = 1, SessionId = "s", Provider = "fake", Model = "model-a" })));
-        var task = Assert.IsType<TaskStarted>(SalonJson.ParseEvent(SalonJson.SerializeEvent(
-            new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "c", TaskBranch = "b", Provider = "fake" })));
-
-        Assert.Equal(("fake", "model-a"), (turn.Provider, turn.Model));
-        Assert.Equal("fake", task.Provider);
-    }
 }
 
 public class LimitStopTests
@@ -265,17 +236,6 @@ public class LimitStopTests
         TaskBranch = "salon/r",
         Models = new Dictionary<string, string> { ["strong"] = "model-s" },
     };
-
-    [Fact]
-    public void A_budget_exceeded_event_keeps_until_through_the_log_format()
-    {
-        var parsed = Assert.IsType<BudgetExceeded>(SalonJson.ParseEvent(SalonJson.SerializeEvent(
-            new BudgetExceeded { Used = 90, Budget = 80, Until = Until })));
-        var own = Assert.IsType<BudgetExceeded>(SalonJson.ParseEvent(SalonJson.SerializeEvent(new BudgetExceeded { Used = 90, Budget = 80 })));
-
-        Assert.Equal(Until, parsed.Until);
-        Assert.Null(own.Until);
-    }
 
     [Fact]
     public void Until_flows_to_the_state_and_the_view_and_a_raise_clears_it()

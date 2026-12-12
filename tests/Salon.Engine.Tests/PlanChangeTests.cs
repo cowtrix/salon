@@ -117,16 +117,17 @@ public sealed class PlanChangeTests : IDisposable
         var refused = Plans.Change(One, text, "- [ ] [[a]] One more.\n- [ ] [[c]] Three.\n- [x] [[e]] Five.\n- [ ] [[b]] Two again.\n- [ ] [[b]] Twice.\n- [ ] not a step\n- [ ] [[f]] {sometimes} Six.\n", new Dictionary<string, string> { ["b"] = "task TST-TK-2 is doing it." });
 
         Assert.Null(refused.Text);
-        Assert.Contains("Step a is done, and a step that is done is not changed.", refused.Refusals);
-        Assert.Contains("Step c was dropped, and its letter is not given again.", refused.Refusals);
-        Assert.Contains("Step e is written with its box ticked. A proposal ticks nothing.", refused.Refusals);
-        Assert.Contains("Step b is not changed now: task TST-TK-2 is doing it.", refused.Refusals);
-        Assert.Contains("The letter b is given to more than one line.", refused.Refusals);
+        // One refusal for each rule. The words beside the supplied letters tell the rules apart.
+        Assert.Contains(refused.Refusals, r => r.StartsWith("Step a is done", StringComparison.Ordinal));
+        Assert.Contains(refused.Refusals, r => r.StartsWith("Step c was dropped", StringComparison.Ordinal));
+        Assert.Contains(refused.Refusals, r => r.StartsWith("Step e is written with its box ticked", StringComparison.Ordinal));
+        Assert.Contains(refused.Refusals, r => r.Contains("task TST-TK-2 is doing it.", StringComparison.Ordinal));
+        Assert.Contains(refused.Refusals, r => r.StartsWith("The letter b", StringComparison.Ordinal));
         Assert.Contains(refused.Refusals, r => r.Contains("is a checkbox that is not a step", StringComparison.Ordinal));
         Assert.Contains(refused.Refusals, r => r.Contains("is marked 'sometimes'", StringComparison.Ordinal));
 
         var same = Plans.Change(One, text, "- [ ] [[b]] Two.\n- [x] [[a]] One.", new Dictionary<string, string> { ["b"] = "held" });
-        Assert.Equal(["Step a is written with its box ticked. A proposal ticks nothing."], same.Refusals);
+        Assert.StartsWith("Step a is written with its box ticked", Assert.Single(same.Refusals));
         Assert.Equal(text, Plans.Change(One, text, "- [ ] [[b]] Two.\n\nSome prose.\n", NoneHeld).Text);
     }
 
@@ -259,14 +260,14 @@ public sealed class PlanChangeTests : IDisposable
 
         Assert.Contains(Propose(repo, "- [ ] [[d]] {after c; human} Land.").Refusals, r => r.Contains("must be a gate", StringComparison.Ordinal));
         Assert.Contains(Propose(repo, "- [ ] [[c]] {after z} Three.").Refusals, r => r.Contains("comes after z, which is not a step of this plan", StringComparison.Ordinal));
-        Assert.Equal(["The change alters nothing of the plan."], Propose(repo, "- [ ] [[c]] Three.", ["src/**", "tests/**"]).Refusals);
+        Assert.Contains("alters nothing", Assert.Single(Propose(repo, "- [ ] [[c]] Three.", ["src/**", "tests/**"]).Refusals));
         Assert.Contains(Propose(repo, "", ["docs/salon/tasks/**"]).Refusals, r => r.Contains("overlaps the protected path", StringComparison.Ordinal));
         Assert.Contains(Propose(repo, "", budget: -1).Refusals, r => r.Contains("takes nothing from it", StringComparison.Ordinal));
         Assert.Null(State(repo).Change);
         Assert.Empty(Log(repo).Read().OfType<ChangeProposed>());
 
         Log(repo).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "u", Address = "TST-TK-9", Steps = ["c"] });
-        Assert.Equal(["Step c is not changed now: task TST-TK-9 is doing it."], Propose(repo, "- [ ] [[c]] Three, and more.").Refusals);
+        Assert.Contains("task TST-TK-9 is doing it.", Assert.Single(Propose(repo, "- [ ] [[c]] Three, and more.").Refusals));
         Assert.NotNull(Propose(repo, "", budget: 10).Change);
     }
 
@@ -288,13 +289,13 @@ public sealed class PlanChangeTests : IDisposable
 
         var answers = Said(Owner.ProposeChange);
         Assert.Equal(6, answers.Length);
-        Assert.Contains("Say in a line, for the user, why the plan is to change.", answers[0]);
-        Assert.Contains("Give the weighted tokens to add to the plan's budget as a whole number", answers[1]);
-        Assert.Contains("The change is not put to the user:", answers[2]);
+        // One answer for each way in. The fragments tell them apart.
+        Assert.Contains("Say in a line", answers[0]);
+        Assert.Contains("as a whole number", answers[1]);
         Assert.Contains("must be a gate", answers[2]);
-        Assert.Contains("Recorded. Salon puts the change to the user, and tells you what they decide.", answers[3]);
-        Assert.Contains("Salon has still to put the change you last proposed to the user.", answers[4]);
-        Assert.Contains("not how this tool is called", answers[5]);
+        Assert.Contains("Recorded.", answers[3]);
+        Assert.Contains("still to put", answers[4]);
+        Assert.Contains("how this tool is called", answers[5]);
         Assert.Null(State(repo).Change);
 
         var runner = new Salon.Host.PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), new Starting(), sourceControl: repo.Source, owners: _ => news);

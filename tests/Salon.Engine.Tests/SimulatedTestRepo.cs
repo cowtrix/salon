@@ -14,8 +14,10 @@ namespace Salon.Engine.Tests;
 /// </summary>
 internal static class SimulatedTestRepoDrivers
 {
-    public static Driver Driver(this SimulatedTestRepo repo, IAgentProvider provider, TimeProvider? time = null) =>
-        new(repo.Root, provider, time, sourceControl: repo.Source);
+    public static Driver Driver(
+        this SimulatedTestRepo repo, IAgentProvider provider, TimeProvider? time = null, ISourceControl? sourceControl = null,
+        IToolServer? toolServer = null) =>
+        new(repo.Root, provider, time, toolServer: toolServer, sourceControl: sourceControl ?? repo.Source);
 }
 
 /// <summary>
@@ -36,8 +38,12 @@ internal sealed partial class SimulatedTestRepo : IDisposable
 
     private readonly SimulatedSourceControl _source;
     private readonly IRepository _repository;
+    private readonly bool _ownsSource;
 
-    public SimulatedTestRepo(SalonConfig? config = null)
+    /// <param name="beside">
+    /// A repository whose simulation this one is made in, so that one source control opens both. It must outlive this one.
+    /// </param>
+    public SimulatedTestRepo(SalonConfig? config = null, SimulatedTestRepo? beside = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "salon-tests-sim", Guid.NewGuid().ToString("N")[..12]);
         var files = new Dictionary<string, string>
@@ -46,7 +52,13 @@ internal sealed partial class SimulatedTestRepo : IDisposable
             ["src/existing.txt"] = "existing\n",
             [SalonConfig.RelativePath] = SalonJson.Serialize(config ?? DefaultConfig),
         };
-        _source = SimulatedSourceControl.Create(Root, files, Author);
+        _ownsSource = beside is null;
+        _source = beside?._source ?? SimulatedSourceControl.Create(Root, files, Author);
+        if (beside is not null)
+        {
+            _source.AddRepository(Root, files, Author);
+        }
+
         _repository = _source.Open(Root, Author);
     }
 
@@ -92,10 +104,10 @@ internal sealed partial class SimulatedTestRepo : IDisposable
             ?? throw new InvalidOperationException($"{branch} has no file {path}")).Trim();
 
     /// <summary>
-    /// A stable id of the tree a branch holds: the SHA-1 of every path and content, in path order. Two branches holding
-    /// the same files give the same id whatever their history. Not git's tree id.
+    /// A stable id of the tree a branch or other revision holds: the SHA-1 of every path and content, in path order. Two
+    /// branches holding the same files give the same id whatever their history. Not git's tree id.
     /// </summary>
-    public string Tree(string branch) => TreeOfCommit(_repository.ResolveBranch(branch));
+    public string Tree(string rev) => TreeOfCommit(Resolve(rev));
 
     private string TreeOfCommit(string commit)
     {
@@ -154,7 +166,11 @@ internal sealed partial class SimulatedTestRepo : IDisposable
 
     public void Dispose()
     {
-        _source.Dispose();
+        if (_ownsSource)
+        {
+            _source.Dispose();
+        }
+
         try
         {
             foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))

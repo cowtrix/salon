@@ -36,13 +36,8 @@ public class PlaneWaitingTests : PlaneContext
         Assert.NotNull(Mark(cut, world, Stopped).QuerySelector(":scope > g.sign.waits"));
         Assert.Null(Mark(cut, world, Ended).QuerySelector(":scope > g.sign.waits"));
         Assert.Null(Mark(cut, world, StoppedAndEnded).QuerySelector(":scope > g.sign.waits"));
-    }
 
-    [Fact]
-    public async Task A_task_that_waits_is_drawn_as_a_live_task_and_one_that_was_given_up_as_a_finished_one_which_is_the_smaller()
-    {
-        var (cut, world) = await Drawn(Waiting, Ended, Stopped, StoppedAndEnded);
-
+        // One that waits is drawn as a live task, and one that was given up as a finished one, which is the smaller.
         double R(TaskView task) => double.Parse(Mark(cut, world, task).QuerySelector(":scope > circle.body")!.GetAttribute("r")!, System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.True(world.Find(WorldView.TaskNodeId(Waiting.Repository, Waiting.TaskId))!.Live);
@@ -50,17 +45,5 @@ public class PlaneWaitingTests : PlaneContext
         Assert.Equal(R(Waiting), R(Stopped));
         Assert.Equal(R(Ended), R(StoppedAndEnded));
         Assert.True(R(Waiting) > R(Ended), $"live {R(Waiting)} against finished {R(Ended)}");
-    }
-
-    [Fact]
-    public async Task A_waiting_escalated_task_has_the_escalated_state_sign_at_its_corner_as_before()
-    {
-        var (cut, world) = await Drawn(Waiting);
-
-        var mark = Mark(cut, world, Waiting);
-
-        Assert.Contains("escalated", mark.ClassList);
-        Assert.NotNull(mark.QuerySelector(":scope > g.sign.sign-escalated"));
-        Assert.NotNull(mark.QuerySelector(":scope > g.sign.waits"));
     }
 }

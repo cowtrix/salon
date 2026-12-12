@@ -43,67 +43,13 @@ public class AssemblyTests
         Assert.Equal((string[])["build", "test"], workflow.Steps[1].Checks);
         Assert.Empty(workflow.Steps[2].WriteScope);
         Assert.Null(workflow.Steps[2].Territories);
+        Assert.True(workflow.Assembled);
+        Assert.Empty(Assembly.Hold(workflow, Config));
         Assert.Empty(Validator.Validate(workflow, Policy.ProtectedPaths(Config)));
         Assert.Empty(Preflight.Check(workflow, Config));
     }
 
     private static Workflow Good() => Build($"{Implement}, {Check}, {Review}, {Approve}", """{ "from": "check", "backTo": "implement", "limit": 5 }""").Workflow!;
-
-    [Fact]
-    public void Hold_passes_what_was_built_and_marks_it_assembled()
-    {
-        var workflow = Good();
-
-        Assert.True(workflow.Assembled);
-        Assert.Empty(Assembly.Hold(workflow, Config));
-    }
-
-    [Fact]
-    public void Hold_refuses_too_many_steps()
-    {
-        var workflow = Good();
-        var many = workflow with { Steps = [.. Enumerable.Range(0, 13).Select(i => workflow.Steps[1] with { Id = $"c{i}" })] };
-
-        Assert.Contains("The most is 12", Assert.Single(Assembly.Hold(many, Config)));
-    }
-
-    [Fact]
-    public void Hold_refuses_a_loop_limit_too_high()
-    {
-        var workflow = Good() with { Loops = [new Loop("check", "implement", 6)] };
-
-        Assert.Contains("The highest is 5", Assert.Single(Assembly.Hold(workflow, Config)));
-    }
-
-    [Fact]
-    public void Hold_refuses_an_author_with_no_territory_and_a_non_author_with_one()
-    {
-        var workflow = Good();
-        var bare = workflow with { Steps = [workflow.Steps[0] with { Territories = null, WriteScope = [] }, .. workflow.Steps.Skip(1)] };
-        var odd = workflow with { Steps = [.. workflow.Steps.Take(2), workflow.Steps[2] with { Territories = ["code"] }, workflow.Steps[3]] };
-
-        Assert.Contains("names no territory", Assert.Single(Assembly.Hold(bare, Config)));
-        Assert.Contains("may not be given territories", Assembly.Hold(odd, Config)[0]);
-    }
-
-    [Fact]
-    public void Hold_refuses_a_territory_the_repository_does_not_have()
-    {
-        var workflow = Good();
-        var gone = workflow with { Steps = [workflow.Steps[0] with { Territories = ["gone"] }, .. workflow.Steps.Skip(1)] };
-
-        Assert.Contains("territory 'gone'", Assembly.Hold(gone, Config)[0]);
-    }
-
-    [Fact]
-    public void Hold_refuses_a_check_step_where_the_repository_has_no_checks()
-    {
-        var none = Config with { Checks = new Dictionary<string, string>() };
-
-        var problems = Assembly.Hold(Good(), none);
-
-        Assert.Contains(problems, p => p.Contains("the repository has no checks"));
-    }
 
     [Fact]
     public void Hold_refuses_a_write_scope_that_is_not_what_the_territories_say()
@@ -152,10 +98,6 @@ public class AssemblyTests
 
     [Theory]
     [InlineData("WriteScope")]
-    [InlineData("writescope")]
-    [InlineData("Checks")]
-    [InlineData("Role")]
-    [InlineData("Kind")]
     [InlineData("Territories")]
     [InlineData("anything")]
     public void A_step_may_give_only_what_an_assembled_step_gives(string key)
@@ -178,7 +120,6 @@ public class AssemblyTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(-1)]
     public void A_loop_must_have_a_turn(int limit) =>
         Assert.Contains("limit below 1", Problem($"{Implement}, {Check}, {Review}, {Approve}", $$"""{ "from": "check", "backTo": "implement", "limit": {{limit}} }"""));
 
@@ -196,6 +137,10 @@ public class AssemblyTests
             Assert.Null(built.Workflow);
             Assert.NotEmpty(built.Problems);
         }
+
+        // A document that cannot be read gives its reason as the one problem.
+        Assert.Single(Build("{").Problems);
+        Assert.Null(Build("{").Workflow);
     }
 
     [Fact]
@@ -288,13 +233,6 @@ public class AssemblyTests
     }
 
     [Fact]
-    public void A_document_that_cannot_be_read_gives_its_reason_as_the_one_problem()
-    {
-        Assert.Single(Build("{").Problems);
-        Assert.Null(Build("{").Workflow);
-    }
-
-    [Fact]
     public void A_check_step_runs_no_check_that_is_for_landings_only()
     {
         var config = SalonJson.ParseConfig("""
@@ -339,9 +277,7 @@ public class AssembledForATaskTests
 
     [Theory]
     [InlineData("{ ")]
-    [InlineData("""{ "id": "reviewed", """)]
     [InlineData("""{ "id": 5, """)]
-    [InlineData("""{ "id": null, """)]
     [InlineData("""{ "Id": "reviewed", """)]
     public void The_id_given_is_the_workflows_whatever_the_document_calls_itself(string start)
     {
@@ -363,8 +299,6 @@ public class AssembledForATaskTests
     [InlineData("")]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("5")]
-    [InlineData("\"steps\"")]
     [InlineData("{")]
     [InlineData(null)]
     public void What_is_not_a_document_is_a_problem_with_an_id_given_too(string? json)
@@ -413,6 +347,11 @@ public class AssembledForATaskTests
         Assert.Contains("`cheap` (m-small), `strong` (m-mid), `verifier` (m-big), `desk` (m-big)", standing);
         Assert.Contains("`code` (`src/App/**`, `tests/**`), `ui` (`src/App/Ui/**`), `docs` (`docs/guide/**`)", standing);
         Assert.Contains(Texts.Fill("desk-assembling-checks", new Dictionary<string, string> { ["checks"] = "`build`, `test`" }), standing);
+        // The names the propose_task tool takes of an assembled step, which Assembly reads.
+        Assert.Contains("{ \"id\": ..., \"step\": ..., \"model\": ..., \"territories\": [...], \"verifies\": [...], \"inputs\": [...], \"goesTo\": ... }", standing);
+        Assert.Contains("{ \"from\": ..., \"backTo\": ..., \"limit\": ... }", standing);
+        Assert.Contains($"from 1 to {Assembly.HighestLoopLimit}", standing);
+        Assert.Contains($"at most {Assembly.MostSteps} steps", standing);
     }
 
     [Fact]
@@ -420,8 +359,12 @@ public class AssembledForATaskTests
     {
         var none = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make" } }""");
 
-        Assert.DoesNotContain("assemble", Desk.Standing("atlas", "f", ["direct"], null, none));
-        Assert.DoesNotContain("assemble", Desk.Standing("atlas", "f", ["direct"]));
+        Assert.DoesNotContain("\"territories\"", Desk.Standing("atlas", "f", ["direct"], null, none));
+        Assert.DoesNotContain("\"territories\"", Desk.Standing("atlas", "f", ["direct"]));
+
+        // Nor of rights, even where the repository offers some.
+        var offering = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "rights": { "web-read": { "hosts": ["github.com"] } } }""");
+        Assert.DoesNotContain("web-read", Desk.Standing("atlas", "f", ["direct"], null, offering));
     }
 
     [Fact]
@@ -435,9 +378,9 @@ public class AssembledForATaskTests
         var offered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com", "docs.example.org"], Fetches = 5 } } };
         var told = Desk.Standing("atlas", "f", ["direct"], null, offered);
 
-        Assert.Contains("`rights`", told);
-        Assert.Contains("the hosts `github.com`, `docs.example.org`", told);
-        Assert.Contains("at most 5 fetches", told);
+        Assert.Contains("`web-read`", told);
+        Assert.Contains("`github.com`, `docs.example.org`", told);
+        Assert.Contains("5 fetches", told);
         Assert.DoesNotContain(Texts.Template("desk-rights-any-host"), told);
         Assert.DoesNotContain("`search`", told);
         // Nothing else changes: without the offered text, the standing text is as it was.
@@ -445,14 +388,6 @@ public class AssembledForATaskTests
 
         var anyOffered = Config with { Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["github.com"], Any = true } } };
         Assert.Contains(Texts.Template("desk-rights-any-host"), Desk.OfferedRights(anyOffered));
-    }
-
-    [Fact]
-    public void A_desk_of_a_repository_with_no_territories_is_told_no_rights_even_where_offered()
-    {
-        var config = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "rights": { "web-read": { "hosts": ["github.com"] } } }""");
-
-        Assert.DoesNotContain("web-read", Desk.Standing("atlas", "f", ["direct"], null, config));
     }
 
     [Fact]

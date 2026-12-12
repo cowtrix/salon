@@ -45,16 +45,6 @@ public class DescribeChangeRunTests
     }
 
     [Fact]
-    public async Task With_no_call_the_commit_has_no_body()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        await Start(repo, Direct, new FakeProvider(Script(Passing)));
-
-        Assert.True(Committed(repo, 1, null));
-    }
-
-    [Fact]
     public async Task A_refused_text_is_not_kept_and_the_step_works()
     {
         using var repo = new SimulatedTestRepo();

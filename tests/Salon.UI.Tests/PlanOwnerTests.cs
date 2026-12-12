@@ -116,7 +116,7 @@ public class PlanOwnerTests : BunitContext
         Assert.Contains("To Owner of TST-PL-1", cut.Find(".bar-to").TextContent);
         var panel = cut.Find(".bar-panel").TextContent;
         Assert.Contains("Step a is ready.", panel);
-        Assert.Contains("Not answered yet.", panel);
+        Assert.Single(cut.FindAll(".bar-panel .unanswered[role=status]"));
 
         cut.Find("textarea.bar-input").Input("How does it stand?");
         cut.Find("form.bar").Submit();

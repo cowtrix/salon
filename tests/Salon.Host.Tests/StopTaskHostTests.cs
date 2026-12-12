@@ -8,6 +8,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+// On git: what is stopped or given up is a task driven by a process of its own, which is given git.
 [Trait("Tier", "process")]
 public class StopTaskHostTests
 {
@@ -17,7 +18,7 @@ public class StopTaskHostTests
     }
 
     [Fact]
-    public void Abandoning_a_task_driven_by_another_process_ends_that_process_and_what_it_started()
+    public void Abandoning_a_task_driven_by_another_process_ends_it_and_what_it_started_and_records_it_stopped_then_given_up()
     {
         using var held = new HeldTask();
         var waiter = held.WaiterId;
@@ -31,15 +32,6 @@ public class StopTaskHostTests
         WaitForEnd(held.Driver);
         HeldTask.WaitFor(() => !HeldTask.IsRunning(waiter), "the driver's check to end");
         Assert.Null(TaskLock.Driver(held.Folder));
-    }
-
-    [Fact]
-    public void The_task_is_recorded_as_stopped_while_it_ran_then_given_up_and_finished()
-    {
-        using var held = new HeldTask();
-
-        held.Salon("abandon", HeldTask.Id, "--reason", "not wanted");
-
         var events = held.Repo.Events(HeldTask.Id);
         var escalated = Assert.Single(events.OfType<Escalated>());
         Assert.StartsWith("Stopped while it ran, by ", escalated.Reason);

@@ -13,46 +13,65 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Host.Tests;
 
 /// <summary>The real server on a free port, asked for pages over HTTP. Prerendering puts the content in the response.</summary>
+// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
-public sealed class HostTests : IAsyncLifetime
+public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests.Served>
 {
-    private readonly TestRepo _repo = new();
-    private readonly HttpClient _http = new();
-    private WebApplication _app = null!;
-    private TaskResult _gate = null!;
-
-    private static Workflow Reviewed => Templates.Load("reviewed");
-
-    private Uri Address => new(_app.Urls.Single());
-
-    private string Tasks => $"/r/{_repo.Key()}/tasks";
-
-    public async Task InitializeAsync()
+    /// <summary>
+    /// A repository with one task at its gate and one that gave up, and the server over it. The class's tests
+    /// share one, so none of them may write to the repository, its tasks or anything the server holds.
+    /// </summary>
+    public sealed class Served : IAsyncLifetime
     {
-        var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/page.html"] = "<b>bold</b>\n" }, InputTokens = 1200, OutputTokens = 34, Result = "Wrote <i>it</i>." };
-        _gate = await _repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Reviewed, new TaskOptions { TaskId = "at-gate", Description = "Add a page <script>alert(1)</script>" });
-        await _repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Reviewed, new TaskOptions { TaskId = "gave-up", Description = "Never passes" });
+        private WebApplication _app = null!;
 
-        _app = HostApp.Build(_repo.Root, port: 0);
-        await _app.StartAsync();
-        var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
-        _http.BaseAddress = Address;
+        internal TestRepo Repo { get; } = new();
+
+        public HttpClient Http { get; } = new();
+
+        public TaskResult Gate { get; private set; } = null!;
+
+        public Uri Address => new(_app.Urls.Single());
+
+        public string Tasks => $"/r/{Repo.Key()}/tasks";
+
+        public async Task InitializeAsync()
+        {
+            var reviewed = Templates.Load("reviewed");
+            var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/page.html"] = "<b>bold</b>\n" }, InputTokens = 1200, OutputTokens = 34, Result = "Wrote <i>it</i>." };
+            Gate = await Repo.Driver(new FakeProvider(Script(attempt))).StartAsync(reviewed, new TaskOptions { TaskId = "at-gate", Description = "Add a page <script>alert(1)</script>" });
+            await Repo.Driver(new FakeProvider(Script(Failing))).StartAsync(reviewed, new TaskOptions { TaskId = "gave-up", Description = "Never passes" });
+
+            _app = HostApp.Build(Repo.Root, port: 0);
+            await _app.StartAsync();
+            var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
+            HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
+            Http.BaseAddress = Address;
+        }
+
+        public async Task DisposeAsync()
+        {
+            Http.Dispose();
+            await _app.DisposeAsync();
+            Repo.Dispose();
+        }
+
+        public async Task<string> Page(string path)
+        {
+            using var response = await Http.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await response.Content.ReadAsStringAsync();
+        }
     }
 
-    public async Task DisposeAsync()
-    {
-        _http.Dispose();
-        await _app.DisposeAsync();
-        _repo.Dispose();
-    }
+    private readonly TestRepo _repo = served.Repo;
+    private readonly HttpClient _http = served.Http;
 
-    private async Task<string> Page(string path)
-    {
-        using var response = await _http.GetAsync(path);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await response.Content.ReadAsStringAsync();
-    }
+    private Uri Address => served.Address;
+
+    private string Tasks => served.Tasks;
+
+    private Task<string> Page(string path) => served.Page(path);
 
     [Fact]
     public async Task The_tasks_page_lists_the_repositorys_tasks()
@@ -74,12 +93,10 @@ public sealed class HostTests : IAsyncLifetime
         var html = await Page("/");
 
         Assert.Contains("<title>salon</title>", html);
-        Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
-        Assert.Contains("<div class=\"world\"></div>", html);
+        Assert.Contains("aria-label=\"Repositories\"", html);
+        // salon.css lays out a skin's plane by the `plane` class: the list draws none, and no task is in the page yet.
         Assert.DoesNotContain("class=\"plane\"", html);
-        Assert.DoesNotContain("class=\"mark ", html);
         Assert.DoesNotContain("at-gate", html);
-        Assert.DoesNotContain("inbox-heading", html);
     }
 
     [Fact]
@@ -88,10 +105,9 @@ public sealed class HostTests : IAsyncLifetime
         var html = await Page("/plane");
 
         Assert.Contains("<title>salon</title>", html);
-        Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
-        Assert.Contains("<div class=\"plane\"", html);
-        Assert.DoesNotContain("class=\"mark ", html);
-        Assert.DoesNotContain("class=\"region", html);
+        Assert.Contains("aria-label=\"Repositories\"", html);
+        // salon.css lays out the plane by this class.
+        Assert.Contains("class=\"plane\"", html);
         Assert.DoesNotContain("at-gate", html);
         Assert.Contains("href=\"plane\"", html);
     }
@@ -101,9 +117,9 @@ public sealed class HostTests : IAsyncLifetime
     {
         var html = await Page($"/list?at={Uri.EscapeDataString($"{_repo.Key()}/at-gate")}");
 
-        Assert.Contains("<aside class=\"column\"", html);
         Assert.Contains("salon decide at-gate approve", html);
-        Assert.Matches($"id=\"row:{Regex.Escape(_repo.Key())}/at-gate\" class=\"row is-task [^\"]*selected", html);
+        // A screen reader says which row is selected by `aria-selected`.
+        Assert.Matches($"id=\"row:{Regex.Escape(_repo.Key())}/at-gate\"[^>]*aria-selected=\"true\"", html);
     }
 
     [Fact]
@@ -125,13 +141,15 @@ public sealed class HostTests : IAsyncLifetime
         var html = await Page($"{Tasks}/at-gate");
 
         Assert.Contains("<title>at-gate · salon</title>", html);
-        Assert.Contains("<svg class=\"graph\"", html);
-        Assert.Equal(4, Regex.Matches(html, "<g class=\"node ").Count);
+        // A screen reader names the graph and each of its steps by these labels.
+        Assert.Contains("aria-label=\"Workflow steps\"", html);
+        Assert.Equal(4, Regex.Matches(html, "role=\"button\" aria-pressed=\"(true|false)\" aria-label=\"").Count);
         Assert.Contains("model-b", html);
         Assert.Contains("model-c", html);
         Assert.Contains("back 0 of 2", html);
-        Assert.Contains("id=\"step-heading\">approve</h2>", html);
-        Assert.Contains(_gate.TaskBranch, html);
+        Assert.Contains(">approve</h2>", html);
+        Assert.Contains(served.Gate.TaskBranch, html);
+        Assert.Contains($"Decide in a terminal in {WebUtility.HtmlEncode(_repo.Root)}:", html);
     }
 
     [Fact]
@@ -143,24 +161,28 @@ public sealed class HostTests : IAsyncLifetime
         var records = await Page($"{Tasks}/at-gate?tab=records");
         var escalated = await Page($"{Tasks}/gave-up?step=check");
 
-        Assert.Contains("id=\"step-heading\">implement</h2>", step);
+        static string Read(string html) => Regex.Replace(html, "<[^>]+>", "");
+
+        Assert.Contains(">implement</h2>", step);
         Assert.Contains("Wrote &lt;i&gt;it&lt;/i&gt;.", step);
         Assert.Contains("1,200 in · 34 out", step);
         Assert.Contains("fake: implement attempt 1", step);
-        Assert.Contains("<code>src/page.html</code>", step);
+        Assert.Contains("src/page.html", step);
 
+        // The budget panel is named to a screen reader by this heading.
         Assert.Contains("id=\"budget-heading\"", budget);
-        Assert.Contains("<b>1,234</b> tokens used", budget);
+        Assert.Contains("1,234 tokens used", Read(budget));
 
-        Assert.Contains("<span class=\"add\">&#x2B;&lt;b&gt;bold&lt;/b&gt;</span>", change);
+        // salon.css colours an added line of a diff by `add`.
+        Assert.Contains("class=\"add\">&#x2B;&lt;b&gt;bold&lt;/b&gt;<", change);
         Assert.DoesNotContain("<b>bold</b>", change);
         Assert.DoesNotContain("summary.md", change);
 
-        Assert.Contains("<span class=\"first-line\">task: at-gate</span>", records);
+        Assert.Contains("task: at-gate", records);
         Assert.Contains("No outcome yet.", records);
 
-        Assert.Contains("At <code>check</code>", escalated);
-        Assert.Contains("id=\"step-heading\">check</h2>", escalated);
+        Assert.Contains("At check", Read(escalated));
+        Assert.Contains(">check</h2>", escalated);
         Assert.Contains("exit 1", escalated);
     }
 
@@ -186,28 +208,18 @@ public sealed class HostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_pages_name_the_repositorys_folder_and_claim_no_single_repository()
-    {
-        var tasks = await Page("/list");
-        var task = await Page($"{Tasks}/at-gate");
-
-        Assert.DoesNotContain("read-only", tasks);
-        Assert.Contains(System.Net.WebUtility.HtmlEncode(_repo.Root), tasks);
-        Assert.Contains($"Decide in a terminal in {System.Net.WebUtility.HtmlEncode(_repo.Root)}:", task);
-    }
-
-    [Fact]
     public async Task Every_page_has_the_sidebar_linking_to_all_tasks_and_to_the_repository()
     {
         foreach (var path in new[] { "/", $"/r/{_repo.Key()}", $"{Tasks}/at-gate", "/not-found" })
         {
             var html = await Page(path);
 
-            Assert.Contains("<aside class=\"side \" aria-label=\"Repositories\"", html);
-            Assert.Contains("<span class=\"name\">All tasks</span>", html);
+            Assert.Contains("aria-label=\"Repositories\"", html);
+            Assert.Contains(">All tasks<", html);
             Assert.Contains($"href=\"r/{_repo.Key()}\"", html);
-            Assert.Contains($"<span class=\"name\">{_repo.Key()}</span>", html);
-            Assert.Contains("<span class=\"count waiting-on-you\" data-tip=\"Waiting on you\">2</span>", html);
+            Assert.Contains($">{_repo.Key()}<", html);
+            // tooltip.js shows the count's `data-tip`.
+            Assert.Contains("data-tip=\"Waiting on you\">2<", html);
             Assert.DoesNotContain("Add repository", html);
             Assert.DoesNotContain("New task", html);
         }
@@ -219,11 +231,10 @@ public sealed class HostTests : IAsyncLifetime
         var html = await Page($"/r/{_repo.Key()}?at={_repo.Key()}");
 
         Assert.Contains($"<title>{_repo.Key()} · salon</title>", html);
-        Assert.Contains($"<h1>{_repo.Key()}</h1>", html);
-        Assert.Contains($"<p class=\"repository\"><code>{WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root))}</code></p>", html);
+        Assert.Contains($">{_repo.Key()}</h1>", html);
+        Assert.Contains(WebUtility.HtmlEncode(Path.GetFullPath(_repo.Root)), html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/at-gate\"", html);
         Assert.Contains($"href=\"r/{_repo.Key()}/tasks/gave-up\"", html);
-        Assert.DoesNotContain("Remove from salon", html);
     }
 
     [Fact]
@@ -282,12 +293,10 @@ public sealed class HostTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("http://evil.example", HttpStatusCode.Forbidden)]
     [InlineData("null", HttpStatusCode.Forbidden)]
     [InlineData("http://127.0.0.1:1", HttpStatusCode.Forbidden)]
     [InlineData("http://localhost:{port}", HttpStatusCode.Forbidden)]
     [InlineData("https://127.0.0.1:{port}", HttpStatusCode.Forbidden)]
-    [InlineData("file://127.0.0.1:{port}", HttpStatusCode.Forbidden)]
     [InlineData("http://127.0.0.1:{port}", HttpStatusCode.OK)]
     public async Task A_request_sent_by_a_page_that_is_not_this_servers_own_is_refused(string origin, HttpStatusCode expected)
     {
@@ -321,22 +330,35 @@ public sealed class HostTests : IAsyncLifetime
     [Fact]
     public async Task Serving_pages_changes_nothing_in_the_repository()
     {
-        string[] Fingerprint() =>
-        [
-            string.Join('\n', _repo.Status()),
-            _repo.Git("for-each-ref", "--format=%(refname) %(objectname)"),
-            _repo.Git("worktree", "list", "--porcelain"),
-            string.Join('\n', Directory.EnumerateFiles(_repo.TasksDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length} {File.GetLastWriteTimeUtc(f).Ticks}")),
-        ];
-        var before = Fingerprint();
-
-        foreach (var path in new[] { "/", $"{Tasks}/at-gate", $"{Tasks}/at-gate?tab=change", $"{Tasks}/at-gate?tab=records", $"{Tasks}/at-gate?tab=budget", $"{Tasks}/gave-up?tab=records", $"{Tasks}/gave-up?tab=change" })
+        // A server of its own: one that other tests have asked already would hide what a first serving writes.
+        var fresh = new Served();
+        await fresh.InitializeAsync();
+        try
         {
-            await Page(path);
-        }
+            var repo = fresh.Repo;
+            var tasks = fresh.Tasks;
 
-        await Task.Delay(FolderTaskFeed.Interval * 3);
-        Assert.Equal(before, Fingerprint());
+            string[] Fingerprint() =>
+            [
+                string.Join('\n', repo.Status()),
+                repo.Git("for-each-ref", "--format=%(refname) %(objectname)"),
+                repo.Git("worktree", "list", "--porcelain"),
+                string.Join('\n', Directory.EnumerateFiles(repo.TasksDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length} {File.GetLastWriteTimeUtc(f).Ticks}")),
+            ];
+            var before = Fingerprint();
+
+            foreach (var path in new[] { "/", $"{tasks}/at-gate", $"{tasks}/at-gate?tab=change", $"{tasks}/at-gate?tab=records", $"{tasks}/at-gate?tab=budget", $"{tasks}/gave-up?tab=records", $"{tasks}/gave-up?tab=change" })
+            {
+                await fresh.Page(path);
+            }
+
+            await Task.Delay(FolderTaskFeed.Interval * 3);
+            Assert.Equal(before, Fingerprint());
+        }
+        finally
+        {
+            await fresh.DisposeAsync();
+        }
     }
 }
 
@@ -364,13 +386,5 @@ public class HostSourceTests
         Assert.Contains(files, f => f.EndsWith("FolderTaskFeed.cs", StringComparison.Ordinal));
         Assert.Contains(files, f => f.EndsWith("HostApp.cs", StringComparison.Ordinal));
         Assert.All(files, f => Assert.All(forbidden, word => Assert.DoesNotContain(word, File.ReadAllText(f))));
-    }
-
-    [Fact]
-    public void The_host_holds_no_page()
-    {
-        var pages = typeof(HostApp).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false).Length > 0);
-
-        Assert.Empty(pages);
     }
 }

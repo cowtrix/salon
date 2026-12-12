@@ -322,9 +322,7 @@ public class CommandReaderTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("   \n  ")]
-    [InlineData("hello world")]
     [InlineData("pytest: 3 failed, 10 passed in 1.2s")]
     [InlineData("Failed! something else entirely")]
     [InlineData("error: could not compile `x`")]

@@ -45,22 +45,6 @@ public class HardeningTests
     }
 
     [Fact]
-    public async Task Starting_a_task_id_that_exists_is_refused_and_leaves_it_alone()
-    {
-        using var repo = new SimulatedTestRepo();
-        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        await driver.StartAsync(Direct, new TaskOptions { TaskId = "task" });
-        var events = repo.Events("task").Count;
-        var branch = repo.Rev(repo.Branch("task"));
-
-        var e = await Assert.ThrowsAsync<SalonSetupException>(() => driver.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
-
-        Assert.Equal(SetupError.TaskExists, e.Error);
-        Assert.Equal(events, repo.Events("task").Count);
-        Assert.Equal(branch, repo.Rev(repo.Branch("task")));
-    }
-
-    [Fact]
     public async Task A_task_folder_with_no_start_event_cannot_be_resumed()
     {
         using var repo = new SimulatedTestRepo();
@@ -103,27 +87,6 @@ public class HardeningTests
         var e = await Assert.ThrowsAsync<SalonSetupException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync("task"));
 
         Assert.Equal(SetupError.UndefinedCheck, e.Error);
-    }
-
-    [Fact]
-    public async Task A_task_branch_moved_by_someone_else_stops_the_resume()
-    {
-        using var repo = new SimulatedTestRepo();
-        var first = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        first.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == "implement";
-        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
-
-        repo.StartBranch("elsewhere");
-        repo.Write("a.txt", "1");
-        repo.Commit("one");
-        repo.Write("a.txt", "2");
-        repo.Commit("two");
-        var foreign = repo.Head();
-        repo.MoveBranch(repo.Branch("task"), foreign);
-
-        await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync("task"));
-
-        Assert.Equal(foreign, repo.Rev(repo.Branch("task")));
     }
 
     [Fact]

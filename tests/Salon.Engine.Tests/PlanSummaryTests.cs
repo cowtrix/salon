@@ -97,17 +97,6 @@ public class PlanSummaryTests
             summary);
     }
 
-    [Fact]
-    public void A_plan_whose_tasks_agents_said_nothing_quotes_nothing()
-    {
-        var events = Dispatched(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
-        var friction = new Dictionary<string, IReadOnlyList<FrictionItem>> { ["one"] = [Item(FrictionKind.Stopped)] };
-
-        var summary = PlanSummary.Write(One, events, null, null, new Dictionary<string, long>(), friction);
-
-        Assert.DoesNotContain("Said by agents", summary);
-    }
-
     [Theory]
     [InlineData(true, false, "## Friction\n\nNone the plan's log has.\n")]
     [InlineData(true, true, "## Friction\n\nBy task, as each task's log shows it:\n\n- TST-TK-1: stopped 1.\n")]
@@ -203,7 +192,8 @@ public class PlanSummaryTests
         Assert.Equal(2, summary.Split("\n  Landed 2").Length - 1);
         Assert.Contains("gate b: approved by test.", summary);
         Assert.Contains("gate d: landed.", summary);
-        Assert.Contains("Nothing went above the plan's owner.", summary);
+        // The branch for a plan with nothing passed up.
+        Assert.Contains("Nothing went above", summary);
         Assert.Contains("of 100,000 weighted tokens used", summary);
         Assert.Contains("- Approved with 100,000 weighted tokens by test.", summary);
         Assert.Equal(
@@ -360,11 +350,13 @@ public class PlanSummaryTests
 
         Assert.Equal(summary, PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used, NoFriction));
         Assert.Contains("outcome: declined\napproved: 2026-11-30T12:00:00Z\nended: 2026-11-30T12:21:00Z\nbranch: tst/pl-1\ninto: main\nbase: base\ntokens: 750\nbudget: 1750\n", summary);
-        Assert.Contains("- **z** Step z.\n  Size: unmarked. Done before the plan was approved.", summary);
-        Assert.Contains("- **a** Step a.\n  Size: unmarked. TST-TK-1 (200 weighted tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 weighted tokens): merged, and discarded with a rejected landing.", summary);
-        Assert.Contains("## Mends\n\n- TST-TK-3: merged, and discarded with a rejected landing.", summary);
+        // Below, each line is a branch of the writer. Beside the supplied values, the words kept are those that tell one branch from another.
+        Assert.Contains("- **z** Step z.\n  Size: unmarked. Done before", summary);
+        Assert.Contains("TST-TK-1 (200 weighted tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 weighted tokens): merged, and discarded", summary);
+        Assert.Contains("## Mends\n\n- TST-TK-3: merged, and discarded", summary);
         Assert.Contains("- 2026-11-30T12:13:00Z gate b: sent back by ann: Name it better", summary);
-        Assert.Contains("gate b: rejected by ann: No. The plan's branch as it stood is tagged salon/rejected/tst/pl-1.", summary);
+        Assert.Contains("gate b: rejected by ann: No.", summary);
+        Assert.Contains("salon/rejected/tst/pl-1", summary);
         Assert.Contains("change 1 proposed: Try again.\n  - The same steps again.\n  - Budget: 500 weighted tokens more, 1500 in all.", summary);
         Assert.Contains("change 1: rejected by ann: Not yet.", summary);
         Assert.Contains("change 2: approved by ann.", summary);

@@ -79,6 +79,9 @@ public sealed class PlanRunner(
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private CancellationToken _stopping;
 
+    /// <summary>Told of each repository's scheduler as it is made, so that a test can answer its checks.</summary>
+    internal Action<PlanScheduler>? Scheduling { get; init; }
+
     /// <summary>Ends when every run of a plan's checks begun so far has ended.</summary>
     public Task Checks => Task.WhenAll(_checking.Values);
 
@@ -94,6 +97,7 @@ public sealed class PlanRunner(
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
             {
                 _schedulers[repository.Path] = scheduler = new PlanScheduler(repository.Path, sourceControl, _time) { Resources = resources, DataFolder = dataFolder };
+                Scheduling?.Invoke(scheduler);
             }
 
             if (!_news.TryGetValue(repository.Path, out var news))

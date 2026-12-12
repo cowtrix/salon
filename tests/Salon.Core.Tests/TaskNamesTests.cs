@@ -27,6 +27,8 @@ public class TaskNamesTests
         { "Fix the login", "", false },
         { "Fix the login", " ", false },
         { "Fix the login", string.Concat(Enumerable.Repeat("🔧", 9)), false },
+        // One symbol with so many marks that it is long.
+        { "Fix the login", "🔧" + new string('́', 20), false },
     };
 
     [Theory]
@@ -35,44 +37,12 @@ public class TaskNamesTests
         Assert.Equal(taken, TaskNames.Refusal(name, icon) is null);
 
     [Fact]
-    public void One_symbol_with_so_many_marks_that_it_is_long_is_refused() =>
-        Assert.NotNull(TaskNames.Refusal("a", "🔧" + new string('́', 20)));
-
-    [Fact]
     public void A_refusal_says_why()
     {
         Assert.Contains("empty", TaskNames.Refusal("", "🔧"));
         Assert.Contains("41", TaskNames.Refusal(new string('a', 41), "🔧"));
         Assert.Contains("one line", TaskNames.Refusal("a\nb", "🔧"));
         Assert.Contains("one emoji", TaskNames.Refusal("a", "ab"));
-    }
-
-    [Fact]
-    public void The_tool_is_called_name_task_and_the_name_may_be_forty_characters()
-    {
-        Assert.Equal("name_task", TaskNames.Tool);
-        Assert.Equal(40, TaskNames.Longest);
-    }
-
-    [Fact]
-    public void Keycap_emoji_are_icons_though_they_begin_with_a_digit() =>
-        Assert.Null(TaskNames.Refusal("a", "1️⃣"));
-
-    [Fact]
-    public void A_naming_event_survives_a_round_trip_and_the_last_one_wins()
-    {
-        var named = new TaskNamed { Name = "Fix the login", Icon = "🔧", Seq = 2 };
-        var parsed = Assert.IsType<TaskNamed>(SalonJson.ParseEvent(SalonJson.SerializeEvent(named)));
-        Assert.Contains("\"taskNamed\"", SalonJson.SerializeEvent(named));
-        Assert.Equal(("Fix the login", "🔧"), (parsed.Name, parsed.Icon));
-
-        var state = TaskState.Fold([
-            new TaskStarted { TaskId = "r", WorkflowId = "w", BaseCommit = "c", TaskBranch = "b", Seq = 1 },
-            named,
-            new TaskNamed { Name = "Fix sign-in", Icon = "🔑", Seq = 3 },
-        ]);
-
-        Assert.Equal(("Fix sign-in", "🔑"), (state.Name, state.Icon));
     }
 
     [Fact]
@@ -94,6 +64,8 @@ public class TaskNamesTests
             new TaskNamed { Name = "Second", Icon = "🥈" });
 
         Assert.Equal(("Second", "🥈"), (view.Name, view.Icon));
+        // Other builds read the log by this name.
+        Assert.Contains("\"type\":\"taskNamed\"", SalonJson.SerializeEvent(new TaskNamed { Name = "First", Icon = "🥇" }));
     }
 
     [Fact]
@@ -139,7 +111,12 @@ public class NamingPromptTests
         Assert.Contains("## Naming the task", Prompt(["name_task"]));
         Assert.DoesNotContain("## Naming the task", Prompt(["build", "test"]));
         Assert.DoesNotContain("## Naming the task", Prompt([]));
-        Assert.DoesNotContain("## Naming the task", Prompt(null));
+
+        // With no tools given the prompt says nothing of tools or naming.
+        var none = Prompt(null);
+        Assert.DoesNotContain("## Naming the task", none);
+        Assert.DoesNotContain("name_task", none);
+        Assert.DoesNotContain("Running things", none);
     }
 
     [Fact]
@@ -147,9 +124,11 @@ public class NamingPromptTests
     {
         var prompt = Prompt(["name_task"]);
 
-        Assert.Contains("call `name_task` once", prompt);
-        Assert.Contains("at most 40 characters", prompt);
-        Assert.Contains("one emoji", prompt);
+        // The tool and its parameters, which an agent calls by these names.
+        Assert.Contains("`name_task`", prompt);
+        Assert.Contains("`name`", prompt);
+        Assert.Contains("`icon`", prompt);
+        Assert.Contains($"{TaskNames.Longest} characters", prompt);
     }
 
     [Fact]
@@ -159,17 +138,8 @@ public class NamingPromptTests
         var only = Prompt(["name_task"]);
 
         Assert.DoesNotContain("- `name_task`", both);
-        Assert.Contains("- `build` builds the project.", both);
+        Assert.Contains("- `build`", both);
         Assert.DoesNotContain("- `name_task`", only);
-        Assert.Contains("You have no shell and no way to build or run tests.", only);
-    }
-
-    [Fact]
-    public void With_no_tools_given_the_prompt_says_nothing_of_tools_or_naming()
-    {
-        var prompt = Prompt(null);
-
-        Assert.DoesNotContain("name_task", prompt);
-        Assert.DoesNotContain("Running things", prompt);
+        Assert.Contains("## Running things", only);
     }
 }

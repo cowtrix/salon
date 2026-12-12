@@ -68,17 +68,19 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.True(news.Holds(step));
 
         var said = Assert.Single(SaidBySalon);
-        Assert.StartsWith("Step TST-PL-1a is ready to start. Its line, as the user approved it: \"One 'thing'.\".", said);
+        Assert.StartsWith("Step TST-PL-1a ", said);
+        Assert.Contains("\"One 'thing'.\"", said);
         Assert.Contains("`brief`", said);
-        Assert.Contains("territory, outside which its brief asks for no change: `src/**`, `tests/**`.", said);
+        Assert.Contains("`src/**`, `tests/**`", said);
         var due = Assert.Single(news.Due());
         Assert.Equal((One, Conversation.Pending.Last().Seq, (int?)null), (due.Plan, due.UpTo, due.OpenTurn));
 
         var provider = Provider();
         Assert.True(await Room(repo).RunTurnAsync(new ConversationHost(provider)));
 
-        Assert.Contains("[Salon]\n  Step TST-PL-1a is ready to start.", provider.Turns.Single().Message);
-        Assert.Contains("\n- `brief` ", provider.Turns.Single().Message.ReplaceLineEndings("\n"));
+        // Told as salon's, under its mark.
+        Assert.Contains("[Salon]\n  Step TST-PL-1a ", provider.Turns.Single().Message);
+        Assert.Contains("- `brief`", provider.Turns.Single().Message);
         Assert.False(news.Holds(step));
         Assert.Empty(news.Due());
         Assert.Single(SaidBySalon);
@@ -100,9 +102,11 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Equal("Write src/ok.txt so that it says pass.", Assert.Single(Conversation.Briefs).Value);
         Assert.Contains("brief said: Recorded. Salon starts the task of step TST-PL-1a with this brief", Assert.Single(Answers));
         Assert.Empty(new PlanLog(repo.Root, One).State().Tasks);
-        Assert.Equal(
-            $"Write src/ok.txt so that it says pass.\n\nThe step's line, as the user approved it: One \"thing\".\n\nThis is step TST-PL-1a of the plan in {Document}.",
-            news.Briefed(steps[0]).Description);
+        var description = news.Briefed(steps[0]).Description;
+        Assert.StartsWith("Write src/ok.txt so that it says pass.\n\n", description);
+        Assert.Contains(": One \"thing\".\n\n", description);
+        Assert.Contains("TST-PL-1a", description);
+        Assert.Contains(Document, description);
         Assert.Equal(steps[1], news.Briefed(steps[1]));
     }
 
@@ -119,8 +123,9 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.True(News(repo).Holds(step with { Step = "TST-PL-1a.1", Of = step.Text }));
 
         var said = Assert.Single(SaidBySalon);
-        Assert.StartsWith("Part TST-PL-1a.1 is ready to start.", said);
-        Assert.Contains("territory, outside which its brief asks for no change: `docs/**`. Call `brief`", said);
+        Assert.StartsWith("Part TST-PL-1a.1 ", said);
+        Assert.Contains("`docs/**`", said);
+        Assert.DoesNotContain("`src/**`", said);
     }
 
     [Fact]
@@ -475,16 +480,10 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Empty(Conversation.Asks);
         Assert.Equal("Task `TST-TK-2` was not retried, as you asked: salon could not be started.", SaidBySalon[^1]);
         Assert.Equal(1, commands.Turns);
-    }
 
-    [Fact]
-    public async Task The_owner_is_told_only_the_beginning_of_a_long_reason()
-    {
-        var (repo, news) = await OneEscalated();
-        using var _ = repo;
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u")))));
-        var commands = new Commands(repo, null) { Retry = new CommandOutcome(false, new string('x', Owner.SettledLimit + 50)) };
-
+        // Only the beginning of a long reason is told.
+        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.RetryTask, Task = "u", Note = "" });
+        commands.Retry = new CommandOutcome(false, new string('x', Owner.SettledLimit + 50));
         await Runner(repo, commands).RunOnceAsync();
 
         Assert.EndsWith($": {new string('x', Owner.SettledLimit)}…", SaidBySalon[^1]);

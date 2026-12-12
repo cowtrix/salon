@@ -48,6 +48,13 @@ internal sealed partial class SimulatedTestRepo
 
     public static FakeAttempt Failing => Writes("src/ok.txt", "nope");
 
+    /// <summary>
+    /// A working copy at the checked-out commit with the repository it belongs to, for what a step's tools are given.
+    /// Its folder is inside <see cref="Root"/>, so that it goes with the repository.
+    /// </summary>
+    public (IRepository Repository, WorkingCopy Copy) AddCopy() =>
+        (_repository, _repository.AddWorkingCopy(Path.Combine(Root, "copy-" + Guid.NewGuid().ToString("N")[..8]), _repository.Head()));
+
     /// <summary>The id a branch is at, answered through the contract.</summary>
     public string Rev(string branch) => _repository.ResolveBranch(branch);
 
@@ -141,4 +148,7 @@ internal static class SimulatedTestRepoPilotDrivers
         driver.Commands = checks ?? new SimulatedChecks();
         return driver;
     }
+
+    /// <summary>Has a plan's checks answered by <see cref="SimulatedChecks"/>.</summary>
+    public static void AnswerChecks(this PlanScheduler scheduler) => scheduler.Commands = new SimulatedChecks();
 }

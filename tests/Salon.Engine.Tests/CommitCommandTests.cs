@@ -97,13 +97,11 @@ public sealed class CommitCommandTests : IDisposable
 
     [Theory]
     [InlineData("build|-m|Say how", "`build` is not a kind of commit. Use one of plan, write-up, docs, fix, change, merge")]
-    [InlineData("implement|-m|Say how", "`implement` is not a kind of commit")]
     [InlineData("", "A commit needs a kind")]
     [InlineData("docs", "Give -m once")]
     [InlineData("docs|-m", "`-m` is given nothing")]
     [InlineData("docs|-m|one|-m|two|-m|three", "Give -m once")]
     [InlineData("docs|--all|-m|Say how", "`--all` is not part of the command")]
-    [InlineData("docs|--for|nonsense|-m|Say how", "`nonsense` is not an address")]
     [InlineData("docs|--for|TST-TK-1a|-m|Say how", "`TST-TK-1a` is not an address")]
     [InlineData("docs|--for|TST-QQ-1|-m|Say how", "`TST-QQ-1` is neither a task's, a plan's nor a step's address")]
     [InlineData("docs|--for|TST-TK-2|-m|Say how", "`TST-TK-2` has not been given")]

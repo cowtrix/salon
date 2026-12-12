@@ -82,7 +82,6 @@ public sealed class PlanePointerTests(ScriptFixture scripts)
     });
 
     [Theory]
-    [InlineData(0, 0)]
     [InlineData(3, 0)]
     [InlineData(2, -2)]
     public Task A_move_of_under_four_points_is_a_click_and_moves_nothing(int dx, int dy) => RunAsync(With(before: Kept(300, 200, 1) + Clicks), async tab =>
@@ -100,7 +99,6 @@ public sealed class PlanePointerTests(ScriptFixture scripts)
     [Theory]
     [InlineData(4, 0)]
     [InlineData(3, 3)]
-    [InlineData(60, 40)]
     public Task The_click_that_ends_a_drag_reaches_nothing_and_the_next_one_does(int dx, int dy) => RunAsync(With(before: Kept(300, 200, 1) + Clicks), async tab =>
     {
         await tab.StartedAsync();

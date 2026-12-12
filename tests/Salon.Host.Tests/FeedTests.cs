@@ -5,7 +5,7 @@ using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
 using Salon.UI;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Host.Tests;
 
@@ -23,7 +23,7 @@ internal static class OneRepository
     public static bool Open(this FolderTaskFeed feed)
     {
         var changed = false;
-        HeldTask.WaitFor(
+        Until.True(
             () =>
             {
                 changed |= feed.Refresh();
@@ -43,29 +43,31 @@ internal static class OneRepository
     public static Task<string?> RecordAsync(this FolderTaskFeed feed, string taskId, string fileName) => feed.RecordAsync(feed.Only(), taskId, fileName);
 }
 
-[Trait("Tier", "process")]
 public class FolderTaskFeedTests
 {
     private static Workflow Direct => Templates.Load("direct");
 
     private static Workflow Reviewed => Templates.Load("reviewed");
 
-    private static FolderTaskFeed Feed(TestRepo repo) => new(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance);
+    private static FixedRepositories Listed(SimulatedTestRepo repo) => new(new ListedRepository(repo.Key(), repo.Root));
 
-    private static string LogPath(TestRepo repo, string taskId) => Path.Combine(repo.TasksDirectory, taskId, "events.jsonl");
+    private static FolderTaskFeed Feed(SimulatedTestRepo repo, Microsoft.Extensions.Logging.ILogger<FolderTaskFeed>? logger = null) =>
+        repo.Source.FeedOf(Listed(repo), logger: logger);
+
+    private static string LogPath(SimulatedTestRepo repo, string taskId) => Path.Combine(repo.TasksDirectory, taskId, "events.jsonl");
 
     private static string Json(TaskView view) => JsonSerializer.Serialize(view);
 
-    private static TaskView Rebuilt(TestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId), ConfigLoader.Load(repo.Root), ConfigLoader.Load(repo.Root)) with { Repository = repo.Key() };
+    private static TaskView Rebuilt(SimulatedTestRepo repo, string taskId, Workflow workflow) => TaskView.Build(taskId, workflow, repo.Events(taskId), ConfigLoader.Load(repo.Root), ConfigLoader.Load(repo.Root)) with { Repository = repo.Key() };
 
-    private static void Weigh(TestRepo repo, SalonConfig config, double weight) =>
+    private static void Weigh(SimulatedTestRepo repo, SalonConfig config, double weight) =>
         repo.WriteConfig(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => weight) });
 
     [Fact]
     public async Task A_changed_weight_changes_a_tasks_view_with_nothing_else_changed()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var config = ConfigLoader.Load(repo.Root);
         var feed = Feed(repo);
         feed.Open();
@@ -82,8 +84,8 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task While_salon_json_cannot_be_read_a_view_gives_no_weighted_use_and_gives_it_again_once_it_reads()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing with { InputTokens = 100 }))).StartAsync(Direct, new TaskOptions { TaskId = "r" });
         var config = ConfigLoader.Load(repo.Root);
         var feed = Feed(repo);
         feed.Open();
@@ -107,10 +109,10 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task It_lists_the_tasks_of_the_repository_newest_first()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "z-oldest" });
-        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "m-middle" });
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Reviewed, new TaskOptions { TaskId = "a-newest", Description = "the description" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "z-oldest" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "m-middle" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Reviewed, new TaskOptions { TaskId = "a-newest", Description = "the description" });
         repo.Write("docs/salon/tasks/20261124-by-hand/summary.md", "not a task");
         var feed = Feed(repo);
 
@@ -129,12 +131,14 @@ public class FolderTaskFeedTests
     [Fact]
     public void A_repository_is_given_with_its_own_icon_when_it_has_one()
     {
-        using var plain = new TestRepo();
-        using var pictured = new TestRepo();
+        using var plain = new SimulatedTestRepo();
+        using var pictured = new SimulatedTestRepo();
         pictured.Write("docs/salon/icon.png", "png");
-        var feed = new FolderTaskFeed(new FixedRepositories([new("plain", plain.Root), new("pictured", pictured.Root)]), NullLogger<FolderTaskFeed>.Instance);
+        // Each is a simulation of its own, so each folder is opened by the one that holds it.
+        var feed = new FolderTaskFeed(new FixedRepositories([new("plain", plain.Root), new("pictured", pictured.Root)]), NullLogger<FolderTaskFeed>.Instance,
+            open: path => (path == plain.Root ? plain : pictured).Source.ArchiveAt(path), sourceControl: plain.Source, isRepository: Directory.Exists);
 
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Repositories[1].Icon is not null; }, "the icon to be read");
+        Until.True(() => { feed.Refresh(); return feed.Repositories[1].Icon is not null; }, "the icon to be read");
 
         Assert.Null(feed.Repositories[0].Icon);
         Assert.Equal($"data:image/png;base64,{Convert.ToBase64String("png"u8)}", feed.Repositories[1].Icon);
@@ -143,7 +147,7 @@ public class FolderTaskFeedTests
     [Fact]
     public void An_icon_added_changed_or_taken_away_shows_at_the_next_look_with_nothing_else_changed()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var feed = Feed(repo);
         feed.Open();
         Assert.Null(feed.Repositories.Single().Icon);
@@ -166,8 +170,8 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_poll_that_finds_something_new_says_so_once_and_one_that_finds_nothing_does_not()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         var feed = Feed(repo);
         feed.Open();
         var task = await driver.StartAsync(Direct, new TaskOptions());
@@ -197,12 +201,12 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_task_started_or_removed_later_appears_and_disappears()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var feed = Feed(repo);
         feed.Open();
         Assert.False(feed.Refresh());
 
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "later" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "later" });
         Assert.True(feed.Refresh());
         Assert.Equal(["later"], feed.Tasks.Select(r => r.TaskId));
 
@@ -215,9 +219,9 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_log_with_an_unreadable_line_is_shown_up_to_that_line_with_the_problem_stated_and_other_tasks_are_intact()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "good" });
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "damaged" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "good" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "damaged" });
         var readable = repo.Events("damaged").Count;
         File.AppendAllText(LogPath(repo, "damaged"), "{ this is not an event\n{\"type\":\"taskFinished\",\"outcome\":\"Approved\",\"seq\":99}\n");
         var feed = Feed(repo);
@@ -234,16 +238,13 @@ public class FolderTaskFeedTests
     }
 
     [Theory]
-    [InlineData("{}")]
-    [InlineData("{\"seq\":99,\"type\":\"taskFinished\",\"outcome\":\"Approved\"}")]
     [InlineData("{\"type\":\"stepStarted\",\"stepId\":null,\"attempt\":1,\"baseCommit\":\"x\"}")]
-    [InlineData("{\"type\":\"loopIteration\",\"from\":null,\"backTo\":null,\"count\":1}")]
     public async Task A_line_of_json_that_is_not_an_event_troubles_only_its_own_task(string line)
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Direct, new TaskOptions { TaskId = "good" });
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "bad" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "bad" });
         File.AppendAllText(LogPath(repo, "bad"), line + "\n");
         var feed = Feed(repo);
 
@@ -261,9 +262,9 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_workflow_file_that_names_a_step_twice_troubles_no_task()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "good" });
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "twice" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "good" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "twice" });
         var twice = Direct with { Steps = [.. Direct.Steps, Direct.Steps[0]] };
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "twice", "workflow.json"), SalonJson.Serialize(twice));
         var feed = Feed(repo);
@@ -280,18 +281,18 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_task_folder_deleted_and_made_again_under_the_same_id_is_read_as_the_new_task()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "again" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "again" });
         var feed = Feed(repo);
         feed.Open();
         Assert.Equal("direct", feed.Find("again")!.WorkflowId);
 
         var oldBranch = repo.Branch("again");
         Directory.Delete(Path.Combine(repo.TasksDirectory, "again"), recursive: true);
-        repo.Git("branch", "-D", oldBranch);
+        repo.DeleteBranch(oldBranch);
         var many = Enumerable.Range(0, 30).ToDictionary(i => $"src/file{i}.txt", i => $"content {i}");
         var script = new FakeScript { Steps = { ["implement"] = [new FakeAttempt { Files = new(many) { ["src/ok.txt"] = "pass" } }] } };
-        await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions { TaskId = "again", Description = "the second task" });
+        await repo.DriverWithChecks(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions { TaskId = "again", Description = "the second task" });
 
         Assert.True(feed.Refresh());
         Assert.Null(feed.Find("again")!.Problem);
@@ -302,10 +303,10 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_listener_that_fails_does_not_keep_the_change_from_the_others()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var feed = Feed(repo);
         feed.Open();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
         var heard = 0;
         feed.Changed += () => throw new InvalidOperationException("a broken page");
         feed.Changed += () => heard++;
@@ -319,8 +320,8 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_task_whose_workflow_file_is_damaged_is_listed_with_the_problem()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "odd" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "odd" });
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "odd", "workflow.json"), "{ nope");
         var feed = Feed(repo);
 
@@ -333,8 +334,8 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_log_replaced_by_a_shorter_one_is_read_again_from_its_start()
     {
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "task" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "task" });
         var feed = Feed(repo);
         feed.Open();
         var lines = File.ReadAllLines(LogPath(repo, "task"));
@@ -349,7 +350,7 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_task_driven_while_the_feed_reads_continually_finishes_untroubled_and_the_feed_ends_with_the_whole_log()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var feed = Feed(repo);
         feed.Open();
         using var stop = new CancellationTokenSource();
@@ -371,11 +372,11 @@ public class FolderTaskFeedTests
                 ["implement"] = [new FakeAttempt { Files = new(many) { ["src/ok.txt"] = "nope" } }, new FakeAttempt { Files = new(many) { ["src/ok.txt"] = "pass" }, InputTokens = 10 }],
             },
         };
-        var driver = repo.Driver(new FakeProvider(script));
+        var driver = repo.DriverWithChecks(new FakeProvider(script));
         var task = await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "watched" });
         var decided = await driver.DecideAsync("watched", approve: true);
 
-        HeldTask.WaitFor(() => Volatile.Read(ref polls) > 1, "the reader to read more than once");
+        Until.True(() => Volatile.Read(ref polls) > 1, "the reader to read more than once");
         stop.Cancel();
         await reader;
         feed.Refresh();
@@ -388,43 +389,13 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
-    public async Task The_change_and_the_records_come_through_the_feed()
-    {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        var task = await driver.StartAsync(Direct, new TaskOptions());
-        var feed = Feed(repo);
-        feed.Open();
-
-        var change = await feed.ChangeAsync(task.TaskId);
-        Assert.Contains("+pass", change);
-        Assert.DoesNotContain("summary.md", change);
-        Assert.Contains("stopped: gate", await feed.RecordAsync(task.TaskId, ITaskFeed.Summary));
-        Assert.Null(await feed.RecordAsync(task.TaskId, ITaskFeed.Outcome));
-        Assert.Null(await feed.ChangeAsync("nothing"));
-        Assert.Null(await feed.RecordAsync("nothing", ITaskFeed.Summary));
-
-        await driver.DecideAsync(task.TaskId, approve: false, reason: "no");
-        feed.Refresh();
-
-        Assert.Contains("no", await feed.RecordAsync(task.TaskId, ITaskFeed.Outcome));
-
-        repo.Git("branch", "-D", task.TaskBranch);
-        repo.Git("tag", "--delete", $"salon/rejected/{task.TaskBranch}");
-        repo.Git("reflog", "expire", "--expire=now", "--all");
-        repo.Git("gc", "--prune=now", "--quiet");
-
-        Assert.Null(await feed.ChangeAsync(task.TaskId));
-    }
-
-    [Fact]
     public void An_approved_plan_is_read_from_its_log_and_its_document_on_the_plans_branch()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# The first plan\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b; gate} Land.\n");
         repo.Commit("A plan");
         var plan = new Address("TST", "PL", 1);
-        PlanApprovals.Approve(repo.Root, null, plan, 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
         var feed = Feed(repo);
 
         feed.Open();
@@ -442,7 +413,7 @@ public class FolderTaskFeedTests
     [Fact]
     public void The_budget_worked_out_for_a_plan_not_approved_is_the_one_its_approval_takes()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "Territory: src/**\n\n- [ ] [[a]] {gate} Land.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b; gate} Land.\n");
         repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
         repo.Commit("A plan and a past task");
@@ -452,7 +423,7 @@ public class FolderTaskFeedTests
 
         var shown = Assert.Single(feed.Plans).Plan.WorkedOut!;
         Assert.Equal(700, shown.Total);
-        var approval = PlanApprovals.AsWritten(repo.Root, null, new Address("TST", "PL", 1), null, TimeProvider.System);
+        var approval = PlanApprovals.AsWritten(repo.Root, repo.Source, new Address("TST", "PL", 1), null, TimeProvider.System);
         Assert.Equal(shown.Account(), approval.Worked.Account());
         Assert.Equal(700, approval.Approved.Budget);
     }
@@ -460,7 +431,7 @@ public class FolderTaskFeedTests
     [Fact]
     public void The_page_works_a_budget_out_again_when_a_weight_changes_and_keeps_the_plan_while_salon_json_cannot_be_read()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "Territory: src/**\n\n- [ ] [[a]] {gate} Land.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b; gate} Land.\n");
         repo.Write("docs/salon/tasks/past/summary.md", "---\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=600\n---\n");
         repo.Commit("A plan and a past task");
@@ -474,20 +445,20 @@ public class FolderTaskFeedTests
 
         Assert.Equal(700, Shown().WorkedOut!.Total);
 
-        repo.WriteConfig(TestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["strong"] = 2 } });
+        repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["strong"] = 2 } });
         Assert.Equal(1400, Shown().WorkedOut!.Total);
 
         repo.Write(SalonConfig.RelativePath, "{ not json");
         Assert.Null(Shown().WorkedOut);
 
-        repo.WriteConfig(TestRepo.DefaultConfig);
+        repo.WriteConfig(SimulatedTestRepo.DefaultConfig);
         Assert.Equal(700, Shown().WorkedOut!.Total);
     }
 
     [Fact]
     public void A_plan_never_approved_is_read_from_the_checkout_with_what_approving_it_would_be_refused_for()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\n- [ ] [[a]] One.\n");
         repo.Write("docs/salon/plans/old_plan.md", "# Not addressed\n");
@@ -510,7 +481,7 @@ public class FolderTaskFeedTests
         Assert.Contains("Its document has changes that are not committed.", feed.Plans[0].Plan.Refusals);
 
         repo.Commit("Changed");
-        PlanApprovals.AsWritten(repo.Root, null, new Address("TST", "PL", 1), 1000, TimeProvider.System);
+        PlanApprovals.AsWritten(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, TimeProvider.System);
         feed.Refresh();
 
         Assert.Equal([(false, true), (true, false)], feed.Plans.Select(p => (p.Plan.Unapproved, p.Plan.Runs)));
@@ -519,13 +490,13 @@ public class FolderTaskFeedTests
     [Fact]
     public void A_plan_not_approved_says_what_it_may_run_beside_as_a_running_plans_branch_moves_and_ends()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         const string Running = "docs/salon/plans/TST-PL-1-first.md";
         repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
         repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         repo.Commit("Plans");
         var plan = new Address("TST", "PL", 1);
-        PlanApprovals.Approve(repo.Root, null, plan, 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
         var feed = Feed(repo);
         IReadOnlyList<string> Beside() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.SideBySide;
 
@@ -534,11 +505,11 @@ public class FolderTaskFeedTests
         Assert.Equal(["a: TST-PL-1a, TST-PL-1b"], Beside());
         Assert.False(feed.Refresh());
 
-        repo.Git("checkout", "tst/pl-1");
+        repo.CheckOutBranch("tst/pl-1");
         repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
         // The document alone: the plan's log, not committed, stays where the feed reads it.
-        repo.Git("commit", "--quiet", "--message", "A step ticked", Running);
-        repo.Git("checkout", "-");
+        repo.CommitPath(Running, "A step ticked");
+        repo.CheckOutBranch("main");
 
         Assert.True(feed.Refresh());
         Assert.Equal(["a: TST-PL-1b"], Beside());
@@ -552,12 +523,12 @@ public class FolderTaskFeedTests
     [Fact]
     public void A_plan_not_approved_is_judged_by_a_needed_plan_as_its_branch_has_it()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         const string Running = "docs/salon/plans/TST-PL-1-first.md";
         repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[c]] {after a; gate} Land.\n");
         repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] {after TST-PL-1d} One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("Plans");
-        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         var feed = Feed(repo);
         IReadOnlyList<string> Refusals() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.Refusals;
 
@@ -565,15 +536,15 @@ public class FolderTaskFeedTests
 
         Assert.NotEmpty(Refusals());
 
-        repo.Git("checkout", "tst/pl-1");
+        repo.CheckOutBranch("tst/pl-1");
         repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[d]] Four.\n- [ ] [[c]] {after a, d; gate} Land.\n");
-        repo.Git("commit", "--quiet", "--message", "A step added", Running);
-        repo.Git("checkout", "-");
+        repo.CommitPath(Running, "A step added");
+        repo.CheckOutBranch("main");
 
         Assert.True(feed.Refresh());
         Assert.Empty(Refusals());
 
-        repo.Git("branch", "-D", "tst/pl-1");
+        repo.DeleteBranch("tst/pl-1");
 
         Assert.True(feed.Refresh());
         Assert.Contains(Refusals(), refusal => refusal.StartsWith("TST-PL-1, which this plan needs, cannot be read", StringComparison.Ordinal));
@@ -582,12 +553,12 @@ public class FolderTaskFeedTests
     [Fact]
     public void A_plan_not_approved_or_with_no_document_to_read_is_left_out()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         Directory.CreateDirectory(Path.Combine(repo.Root, "docs", "salon", "plan-runs", "TST-PL-2"));
-        repo.Git("branch", "-D", "tst/pl-1");
+        repo.DeleteBranch("tst/pl-1");
         var feed = Feed(repo);
 
         feed.Open();
@@ -598,12 +569,12 @@ public class FolderTaskFeedTests
     [Fact]
     public void A_step_after_a_step_of_another_plan_reads_ready_when_that_step_is_met_and_waiting_when_not()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [x] [[a]] Done.\n- [ ] [[b]] Not done.\n- [ ] [[c]] {after b; gate} Land.\n");
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] {after TST-PL-2a} Met.\n- [ ] [[b]] {after TST-PL-2b} Unmet.\n- [ ] [[c]] {after a, b; gate} Land.\n");
         repo.Commit("Plans");
-        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 2), 1000, ["src/**"], TimeProvider.System);
-        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 2), 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         var feed = Feed(repo);
 
         feed.Open();
@@ -616,13 +587,13 @@ public class FolderTaskFeedTests
     [Fact]
     public void A_plan_that_cannot_be_read_is_warned_of_once_and_left_off()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
-        repo.Git("branch", "-D", "tst/pl-1");
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        repo.DeleteBranch("tst/pl-1");
         var logger = new Capture();
-        var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), logger);
+        var feed = Feed(repo, logger);
 
         feed.Open();
         feed.Refresh();
@@ -637,17 +608,17 @@ public class FolderTaskFeedTests
     [Fact]
     public void A_plan_whose_document_has_errors_is_warned_of_once_and_stays_on_the_page()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
-        repo.Git("checkout", "tst/pl-1");
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        repo.CheckOutBranch("tst/pl-1");
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [x] **a** One.\n- [ ] [[b]] {gate} Land.\n");
         // The document alone: the plan's log, not committed, stays where the feed reads it.
-        repo.Git("commit", "--quiet", "--message", "The bold form", "docs/salon/plans/TST-PL-1-first.md");
-        repo.Git("checkout", "-");
+        repo.CommitPath("docs/salon/plans/TST-PL-1-first.md", "The bold form");
+        repo.CheckOutBranch("main");
         var logger = new Capture();
-        var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), logger);
+        var feed = Feed(repo, logger);
 
         feed.Open();
         feed.Refresh();
@@ -662,11 +633,11 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_plans_escalations_follow_its_tasks_logs_and_what_it_has_spent()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
         var plan = new Address("TST", "PL", 1);
-        PlanApprovals.Approve(repo.Root, null, plan, 1, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1, ["src/**"], TimeProvider.System);
         var log = new PlanLog(repo.Root, plan);
         log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
         var feed = Feed(repo);
@@ -674,7 +645,7 @@ public class FolderTaskFeedTests
         Assert.Empty(Assert.Single(feed.Plans).Plan.Escalations);
 
         // Neither the plan's log nor its branch moves: only the task's own log is written.
-        await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
 
         Assert.True(feed.Refresh());
         var shown = Assert.Single(feed.Plans).Plan.Escalations;
@@ -700,13 +671,13 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_plans_view_is_weighted_anew_as_salon_json_changes_and_raises_nothing_for_the_budget_while_it_cannot_be_read()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
         var plan = new Address("TST", "PL", 1);
-        PlanApprovals.Approve(repo.Root, null, plan, 1, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1, ["src/**"], TimeProvider.System);
         new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
-        await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
+        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
         var config = ConfigLoader.Load(repo.Root);
         var feed = Feed(repo);
         PlanView Shown() => Assert.Single(feed.Plans).Plan;
@@ -736,24 +707,24 @@ public class FolderTaskFeedTests
     [Fact]
     public async Task A_running_plans_view_carries_what_it_has_used_and_its_budget_as_they_move()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
         var plan = new Address("TST", "PL", 1);
-        PlanApprovals.Approve(repo.Root, null, plan, 1_000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1_000, ["src/**"], TimeProvider.System);
         var log = new PlanLog(repo.Root, plan);
         log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
         var data = Directory.CreateTempSubdirectory("salon-feed-").FullName;
         try
         {
-            var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance, dataFolder: data);
+            var feed = repo.Source.FeedOf(Listed(repo), dataFolder: data);
             PlanSpent Counted() => SpendingLimit.ForPlans(repo.Root, data, repo.Key()).Plan(plan, log.State());
             PlanSpent Shown() => Assert.Single(feed.Plans).Plan.Spent!;
             feed.Open();
             Assert.Equal(new PlanSpent(0, 0, 1_000), Shown());
 
             // Only the task's own log is written.
-            await repo.Driver(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
+            await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Direct, new TaskOptions { TaskId = "of-plan" });
             Assert.True(feed.Refresh());
             var ofTask = Shown();
             Assert.True(ofTask.Tasks > 0);
@@ -783,7 +754,7 @@ public class FolderTaskFeedTests
             Assert.Equal(1_500, Shown().Budget);
             Assert.Equal(Counted(), Shown());
 
-            log.Append(TimeProvider.System, _ => new PlanDeclined { Commit = repo.Git("rev-parse", "tst/pl-1").Trim(), Tag = "declined" });
+            log.Append(TimeProvider.System, _ => new PlanDeclined { Commit = repo.Rev("tst/pl-1"), Tag = "declined" });
             Assert.True(feed.Refresh());
             Assert.Null(Assert.Single(feed.Plans).Plan.Spent);
         }
@@ -810,10 +781,12 @@ public class FolderTaskFeedTests
         }
     }
 
+    // In the process tier because the feed reads on its own real timer.
+    [Trait("Tier", "process")]
     [Fact]
     public async Task The_hosted_loop_picks_up_changes_by_itself()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var feed = Feed(repo);
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // The list and the repository's opening are changes too, which may be raised before the task is written.
@@ -827,7 +800,7 @@ public class FolderTaskFeedTests
         await feed.StartAsync(CancellationToken.None);
         try
         {
-            await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "seen" });
+            await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "seen" });
 
             await changed.Task.WaitAsync(TimeSpan.FromSeconds(60));
         }

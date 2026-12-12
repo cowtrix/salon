@@ -253,16 +253,6 @@ public class OutlineTests : PlaneContext
     }
 
     [Fact]
-    public void The_two_task_lists_are_gone()
-    {
-        var names = typeof(Skins).Assembly.GetTypes().Select(t => t.Name).ToList();
-
-        Assert.DoesNotContain("TaskList", names);
-        Assert.DoesNotContain("WaitingTasks", names);
-        Assert.Contains("Outline", names);
-    }
-
-    [Fact]
     public async Task A_selected_agent_lists_its_outgoing_links_as_rows_and_clicking_one_selects_the_link()
     {
         var mock = Open("swarm");

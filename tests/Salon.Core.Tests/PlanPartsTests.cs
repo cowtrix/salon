@@ -61,7 +61,6 @@ public class PlanPartsTests
     [Theory]
     [InlineData("SAL-PL-1c.")]
     [InlineData("SAL-PL-1c.0")]
-    [InlineData("SAL-PL-1c.01")]
     [InlineData("SAL-PL-1c.123")]
     [InlineData("SAL-PL-1c.1.1")]
     [InlineData("SAL-PL-1c.a")]

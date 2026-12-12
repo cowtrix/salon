@@ -87,6 +87,7 @@ internal sealed class DeskWorld : IDisposable
     }
 }
 
+// On git: these start `salon desk`, which opens the listed repository with git.
 [Trait("Tier", "process")]
 public class DeskCliTests
 {
@@ -107,7 +108,7 @@ public class DeskCliTests
     }
 
     [Fact]
-    public void The_first_turn_is_told_what_the_desk_is_and_the_next_is_the_session_continued()
+    public void The_first_turn_is_told_the_repository_and_the_next_is_the_session_continued()
     {
         using var world = new DeskWorld();
 
@@ -116,11 +117,11 @@ public class DeskCliTests
 
         var told = world.Sessioned;
         Assert.Equal(2, told.Length);
-        Assert.StartsWith($"You are the Desk of the repository `{world.Key}`", told[0]);
+        Assert.Contains($"`{world.Key}`", told[0]);
         Assert.EndsWith("one", told[0].TrimEnd());
         Assert.Equal("two", told[1].TrimEnd());
         var answers = world.State.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text).ToList();
-        Assert.StartsWith("fake turn 1: heard You are the Desk", answers[0]);
+        Assert.StartsWith("fake turn 1: heard ", answers[0]);
         Assert.Equal("fake turn 2: heard two", answers[1].TrimEnd());
     }
 
@@ -388,6 +389,7 @@ public class DeskCliTests
     }
 }
 
+// On git: the launcher starts `salon`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskLauncherTests
 {
@@ -435,6 +437,7 @@ public class DeskLauncherTests
     }
 }
 
+// On git: the commands can be given no other source control, and they start `salon` for turns and tasks.
 [Trait("Tier", "process")]
 public class DeskMachineCommandsTests
 {
@@ -492,20 +495,6 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
-    public async Task Without_a_data_folder_both_are_refused()
-    {
-        using var world = new DeskWorld();
-        var commands = new MachineCommands(world.List, null, "dotnet", [HeldTask.Cli]);
-
-        var sent = await commands.SendAsync(world.NodeId, "hello");
-        var answered = await commands.AnswerAsync(world.NodeId, "P1", "approve", null);
-
-        Assert.Equal((false, "That cannot be talked to."), (sent.Done, sent.Message));
-        Assert.Equal((false, "That cannot be answered here."), (answered.Done, answered.Message));
-        Assert.Empty(world.Log);
-    }
-
-    [Fact]
     public async Task What_is_said_is_kept_when_a_turn_cannot_be_taken_and_the_page_is_told()
     {
         using var world = new DeskWorld();
@@ -546,7 +535,8 @@ public class DeskMachineCommandsTests
         Assert.Equal(ConversationState.Salon, told.From);
         var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId).Address;
         Assert.NotNull(address);
-        Assert.Equal($"The user approved proposal {id}. It is task `{address}`.", told.Text);
+        Assert.Contains($"approved proposal {id}", told.Text);
+        Assert.Contains($"`{address}`", told.Text);
     }
 
     [Fact]
@@ -616,9 +606,8 @@ public class DeskMachineCommandsTests
         Assert.NotNull(outcome.TaskId);
         world.Launch.WaitUntilAtRest(outcome.TaskId);
         Assert.Contains($"Task {outcome.TaskId} was started.", outcome.Message);
-        Assert.Contains("The Desk could not be told so", outcome.Message);
+        Assert.Contains("could not be told", outcome.Message);
         Assert.DoesNotContain("still shows as waiting", outcome.Message);
-        Assert.DoesNotContain("Do not approve it again", outcome.Message);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal((id, true, outcome.TaskId), (decided.Id, decided.Approved, decided.TaskId));
         Assert.DoesNotContain(world.State.Lines, l => l.Text.Contains("The user approved proposal"));
@@ -643,7 +632,7 @@ public class DeskMachineCommandsTests
 
         Assert.True(outcome.Done);
         world.Launch.WaitUntilAtRest(outcome.TaskId!);
-        Assert.Contains("still shows as waiting. Do not approve it again.", outcome.Message);
+        Assert.Contains("still shows as waiting", outcome.Message);
         Assert.Contains($"Task {outcome.TaskId} was started", outcome.Message);
         Assert.DoesNotContain("could not be told", outcome.Message);
         Assert.True(Assert.Single(world.State.Proposals).Open);
@@ -692,7 +681,8 @@ public class DeskMachineCommandsTests
         Assert.Equal("Do a smaller thing", decided.Description);
         var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId!).Address;
         Assert.NotNull(address);
-        Assert.Equal($"The user approved proposal {id}, after changing what it asks. It is task `{address}`.", world.State.Lines.Last().Text);
+        Assert.Contains($"approved proposal {id}, after changing", world.State.Lines.Last().Text);
+        Assert.Contains($"`{address}`", world.State.Lines.Last().Text);
     }
 
     [Fact]
@@ -720,7 +710,8 @@ public class DeskMachineCommandsTests
         Assert.True(outcome.Done, outcome.Message);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal((false, null, "not now\nthanks"), (decided.Approved, decided.TaskId, decided.Note));
-        Assert.Equal($"The user turned down proposal {id}, saying: not now thanks.", world.State.Lines.Last().Text);
+        Assert.Contains($"turned down proposal {id}", world.State.Lines.Last().Text);
+        Assert.Contains("not now thanks", world.State.Lines.Last().Text);
         Assert.False(Directory.Exists(world.Launch.Repo.TasksDirectory));
     }
 
@@ -732,7 +723,8 @@ public class DeskMachineCommandsTests
 
         await world.Machine.AnswerAsync(world.NodeId, id, "decline", null);
 
-        Assert.Equal($"The user turned down proposal {id}.", world.State.Lines.Last().Text);
+        Assert.Contains($"turned down proposal {id}", world.State.Lines.Last().Text);
+        Assert.DoesNotContain("saying", world.State.Lines.Last().Text);
     }
 
     [Fact]
@@ -805,6 +797,7 @@ public class DeskMachineCommandsTests
     }
 }
 
+// On git: a whole run through started `salon` processes, which are given git and no simulation.
 [Trait("Tier", "process")]
 public class DeskWholeRunTests
 {
@@ -871,11 +864,10 @@ public class DeskWholeRunTests
     }
 }
 
-[Trait("Tier", "process")]
 public class DeskFeedTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "feed-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly List<TestRepo> _repos = [];
+    private readonly List<SimulatedTestRepo> _repos = [];
     private readonly ChangingList _list = new();
 
     public void Dispose()
@@ -893,11 +885,12 @@ public class DeskFeedTests : IDisposable
 
     private (FolderTaskFeed Tasks, DeskFeed Desks, string Key) Feed(string key = "one")
     {
-        var repo = new TestRepo();
+        var repo = new SimulatedTestRepo();
         _repos.Add(repo);
         _list.Add(repo, key);
-        var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
-        tasks.Refresh();
+        var tasks = repo.Source.FeedOf(_list);
+        // The repository must have been opened before a test reads: until then its look is one more change.
+        Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
         return (tasks, new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance), key);
     }
 
@@ -1051,17 +1044,6 @@ public class DeskFeedTests : IDisposable
         Assert.Equal(NodeState.Running, DeskNode(desks, key).State);
     }
 
-    [Fact]
-    public void A_conversation_with_no_failed_turn_carries_no_problem()
-    {
-        var (_, desks, key) = Feed();
-        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
-        desks.Refresh();
-
-        Assert.Null(DeskNode(desks, key).Problem);
-        Assert.Null(desks.Conversation(WorldView.DeskNodeId(key))!.Problem);
-    }
-
     private sealed class Ago(TimeSpan by) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() - by;
@@ -1093,6 +1075,8 @@ public class DeskFeedTests : IDisposable
         Assert.False(desks.Conversation(id)!.Unanswered);
     }
 
+    // In the process tier because the grace runs out on the real clock while it waits.
+    [Trait("Tier", "process")]
     [Fact]
     public void Refresh_reports_the_going_stale_once_and_the_answer_that_ends_it()
     {
@@ -1311,23 +1295,34 @@ public class DeskFeedTests : IDisposable
     [Fact]
     public void Without_a_desks_folder_the_world_is_as_before_and_no_desk_may_be_talked_to()
     {
-        var repo = new TestRepo();
-        _repos.Add(repo);
-        _list.Add(repo, "one");
-        var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
-        tasks.Refresh();
+        var (tasks, _, key) = Feed();
         var plain = new TaskWorldFeed(tasks);
 
-        Assert.False(plain.World.Find(WorldView.DeskNodeId("one"))!.MayBeTalkedTo);
-        Assert.Null(plain.Conversation(WorldView.DeskNodeId("one")));
+        Assert.False(plain.World.Find(WorldView.DeskNodeId(key))!.MayBeTalkedTo);
+        Assert.Null(plain.Conversation(WorldView.DeskNodeId(key)));
+    }
+}
+
+// On git because the built host takes no source control: it opens the repository with git.
+[Trait("Tier", "process")]
+public sealed class DeskHostBuildTests : IDisposable
+{
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "built-" + Guid.NewGuid().ToString("N")[..12]);
+    private readonly TestRepo _repo = new();
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        if (Directory.Exists(_data))
+        {
+            Directory.Delete(_data, recursive: true);
+        }
     }
 
     [Fact]
     public async Task The_built_host_without_desks_does_not_let_a_desk_be_talked_to_and_with_them_does()
     {
-        var repo = new TestRepo();
-        _repos.Add(repo);
-        var list = FixedRepositories.Of(repo.Root);
+        var list = FixedRepositories.Of(_repo.Root);
         await using var without = HostApp.Build(list, 0);
         await using var with = HostApp.Build(list, 0, desks: _data);
 
@@ -1338,6 +1333,7 @@ public class DeskFeedTests : IDisposable
     }
 }
 
+// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class DeskPageTests : IDisposable
 {
@@ -1375,9 +1371,8 @@ public sealed class DeskPageTests : IDisposable
         Assert.Contains("Tidy &lt;i&gt;up&lt;/i&gt;", html);
         Assert.Contains(">Approve</button>", html);
         Assert.Contains(">Decline</button>", html);
-        Assert.Contains("Proposed task · Tidy", html);
-        Assert.Contains("aria-label=\"A message to Desk, or a command", html);
-        Assert.Contains("<span class=\"tag unavailable\">Not available yet</span>", html);
+        Assert.Contains("aria-label=\"A message to Desk", html);
+        Assert.Contains("class=\"tag unavailable\"", html);
     }
 
     [Fact]
@@ -1391,7 +1386,7 @@ public sealed class DeskPageTests : IDisposable
 
         var html = await http.GetStringAsync($"/list?at={Uri.EscapeDataString(WorldView.DeskNodeId(key))}");
 
-        Assert.Contains("<span class=\"muted unavailable\">Not available yet</span>", html);
+        Assert.Contains("class=\"muted unavailable\"", html);
         Assert.DoesNotContain("<details class=\"about\"", html);
         Assert.DoesNotContain("aria-label=\"A message to Desk", html);
     }

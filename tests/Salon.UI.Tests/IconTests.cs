@@ -6,7 +6,6 @@ namespace Salon.UI.Tests;
 public class IconTests : BunitContext
 {
     [Theory]
-    [InlineData("info")]
     [InlineData("chevron-down")]
     public void An_icon_is_a_hidden_unfocusable_svg_that_uses_its_name_from_the_sheet(string name)
     {

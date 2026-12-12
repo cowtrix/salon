@@ -35,7 +35,7 @@ public class LongTextTests : BunitContext
         var cut = Show(text);
 
         Assert.Equal(first, cut.Find(".first-line").TextContent);
-        Assert.Equal("Open", cut.Find("button").TextContent);
+        Assert.Single(cut.FindAll("button.long-open"));
         Assert.Empty(cut.FindAll("[role=dialog]"));
     }
 

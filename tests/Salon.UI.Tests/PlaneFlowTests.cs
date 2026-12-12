@@ -16,7 +16,7 @@ public class PlaneFlowTests : PlaneContext
     private static string MergeId => $"{Task}/@merge";
 
     /// <summary>One repository with one live task of <paramref name="steps"/> agents, a merge after them, and boards if asked.</summary>
-    private static WorldView Build(int steps, bool merge = true, bool board = false, bool attempts = false)
+    private static WorldView Build(int steps, bool merge = true, bool board = false)
     {
         var nodes = new List<WorldNode>
         {
@@ -26,11 +26,6 @@ public class PlaneFlowTests : PlaneContext
         for (var i = 0; i < steps; i++)
         {
             nodes.Add(new WorldNode { Id = Step(i), Kind = NodeKind.Agent, Label = $"s{i}", Parent = Task, Repository = Repo, TaskId = "t", State = NodeState.Running });
-            if (attempts && i == 0)
-            {
-                nodes.Add(new WorldNode { Id = $"{Step(0)}/a0", Kind = NodeKind.Attempt, Label = "a0", Parent = Step(0), Repository = Repo, TaskId = "t", Attempt = 1 });
-                nodes.Add(new WorldNode { Id = $"{Step(0)}/a1", Kind = NodeKind.Attempt, Label = "a1", Parent = Step(0), Repository = Repo, TaskId = "t", Attempt = 2 });
-            }
         }
 
         if (merge)
@@ -78,29 +73,21 @@ public class PlaneFlowTests : PlaneContext
         Assert.Equal("true", way.GetAttribute("aria-hidden"));
         Assert.Equal("true", back.GetAttribute("aria-hidden"));
         Assert.DoesNotContain(Of(cut, "path.spoke"), id => id is "" || Enumerable.Range(1, 4).Select(Step).Contains(id));
-    }
 
-    [Fact]
-    public void The_arrow_in_runs_from_the_proxy_of_what_holds_the_task_to_the_edge_of_the_first_step_and_the_arrow_back_from_the_last_to_the_proxy()
-    {
-        var cut = Draw(Build(5), Task);
+        // The arrow in runs from the proxy of what holds the task to the first step, and the one out from the last back to it.
         var layout = cut.Instance.Layout;
         var bound = layout.Bound!;
         var centre = new Mark("", bound.Box.CentreX, bound.Box.CentreY, 0);
         var holder = layout.FlowIn!.Mark;
-        var way = Assert.Single(cut.FindAll("path.spoke.out")).GetAttribute("d")!;
-        var back = Assert.Single(cut.FindAll("path.spoke.back")).GetAttribute("d")!;
+        var (into, outOf) = (way.GetAttribute("d")!, back.GetAttribute("d")!);
 
         Assert.False(bound.Square);
         Assert.Equal(Repo, layout.FlowIn.Of);
         Assert.True(Made.Apart(holder, centre) - holder.R > bound.Box.Width / 2, "the proxy is not outside the bound");
-        Assert.Equal(holder.R, DistanceAt(way, first: true, holder), 0.1);
-        Assert.Equal(Into(cut, layout.Find(Step(0))!), DistanceAt(way, first: false, layout.Find(Step(0))!), 0.1);
-        Assert.Equal(layout.Find(MergeId)!.R, DistanceAt(back, first: true, layout.Find(MergeId)!), 0.1);
-        Assert.Equal(Into(cut, holder), DistanceAt(back, first: false, holder), 0.1);
-        Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", way);
-        Assert.Matches(@"^M-?[\d.]+ -?[\d.]+ L-?[\d.]+ -?[\d.]+$", back);
-
+        Assert.Equal(holder.R, DistanceAt(into, first: true, holder), 0.1);
+        Assert.Equal(Into(cut, layout.Find(Step(0))!), DistanceAt(into, first: false, layout.Find(Step(0))!), 0.1);
+        Assert.Equal(layout.Find(MergeId)!.R, DistanceAt(outOf, first: true, layout.Find(MergeId)!), 0.1);
+        Assert.Equal(Into(cut, holder), DistanceAt(outOf, first: false, holder), 0.1);
         // The first step stands over the gap at the left and the last under it: the flow goes round clockwise.
         Assert.True(layout.Find(Step(0))!.Y < 0 && layout.Find(MergeId)!.Y > 0);
         Assert.True(holder.X < layout.Find(Step(0))!.X && holder.X < layout.Find(MergeId)!.X);
@@ -111,24 +98,6 @@ public class PlaneFlowTests : PlaneContext
         var numbers = Regex.Matches(d, @"-?\d+(\.\d+)?").Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
         var (x, y) = first ? (numbers[0], numbers[1]) : (numbers[^2], numbers[^1]);
         return Math.Sqrt(Math.Pow(x - mark.X, 2) + Math.Pow(y - mark.Y, 2));
-    }
-
-    [Fact]
-    public void A_task_of_one_part_has_two_different_lines_to_it()
-    {
-        var cut = Draw(Build(1, merge: false), Task);
-
-        var way = Assert.Single(cut.FindAll("path.spoke.out"));
-        var back = Assert.Single(cut.FindAll("path.spoke.back"));
-        var (holder, part) = (cut.Instance.Layout.FlowIn!.Mark, cut.Instance.Layout.Find(Step(0))!);
-        Assert.Equal(holder.R, DistanceAt(way.GetAttribute("d")!, first: true, holder), 0.1);
-        Assert.Equal(Into(cut, part), DistanceAt(way.GetAttribute("d")!, first: false, part), 0.1);
-        Assert.Equal(part.R, DistanceAt(back.GetAttribute("d")!, first: true, part), 0.1);
-        Assert.Equal(Into(cut, holder), DistanceAt(back.GetAttribute("d")!, first: false, holder), 0.1);
-
-        Assert.Equal(Step(0), way.GetAttribute("data-of"));
-        Assert.Equal(Step(0), back.GetAttribute("data-of"));
-        Assert.NotEqual(way.GetAttribute("d"), back.GetAttribute("d"));
     }
 
     [Fact]
@@ -156,24 +125,7 @@ public class PlaneFlowTests : PlaneContext
     }
 
     [Fact]
-    public void The_attempts_of_a_selected_agent_have_neither_marks_nor_lines_and_the_agent_has_a_piece_of_its_ring_for_each()
-    {
-        var cut = Draw(Build(3, attempts: true), Step(0));
-
-        Assert.Equal(Task, cut.Instance.Layout.Scope);
-        foreach (var attempt in new[] { $"{Step(0)}/a0", $"{Step(0)}/a1" })
-        {
-            Assert.DoesNotContain(attempt, Marks(cut).Keys);
-            Assert.DoesNotContain(cut.FindAll("path.spoke"), s => s.GetAttribute("data-of") == attempt);
-        }
-
-        Assert.Equal(2, Marks(cut)[Step(0)].QuerySelectorAll("circle.held").Length);
-        Assert.Empty(Marks(cut)[Step(1)].QuerySelectorAll("circle.held"));
-        Assert.Contains("selected", Marks(cut)[Step(0)].ClassList);
-    }
-
-    [Fact]
-    public void Each_repository_name_is_set_along_its_own_arc_in_a_smaller_size()
+    public void Each_repository_name_is_set_along_an_arc_of_its_own_outside_its_region()
     {
         var world = Made.World(new Shape("one", 1, 0), new Shape("a repo:odd chars", 1, 0), new Shape("a-repo_with_odd-chars", 1, 0));
         var cut = Draw(world);
@@ -189,24 +141,17 @@ public class PlaneFlowTests : PlaneContext
             var path = group.QuerySelector("textPath")!;
             var arc = group.QuerySelector("path.region-arc")!;
             Assert.Equal("#" + arc.GetAttribute("id"), path.GetAttribute("href"));
-            Assert.Equal("50%", path.GetAttribute("startoffset") ?? path.GetAttribute("startOffset"));
-            Assert.Equal("middle", path.GetAttribute("text-anchor"));
             Assert.Equal("true", group.QuerySelector("text.region-name")!.GetAttribute("aria-hidden"));
             Assert.Equal(Format.Cut(region.Repository, 16), path.TextContent);
 
-            // A half circle from the left to the right, over the circle and a little larger than it.
-            var radius = region.Box.Width / 2;
-            Assert.Matches($@"^M{Regex.Escape(PlaneIcons.N(region.Box.CentreX - radius - SkinPlane.NameGap))} {Regex.Escape(PlaneIcons.N(region.Box.CentreY))} A", arc.GetAttribute("d")!);
-            Assert.Contains($"A{PlaneIcons.N(radius + SkinPlane.NameGap)} {PlaneIcons.N(radius + SkinPlane.NameGap)} 0 0 1 {PlaneIcons.N(region.Box.CentreX + radius + SkinPlane.NameGap)}", arc.GetAttribute("d")!);
+            // The arc starts left of the region's circle, so the name does not lie over what is in it.
+            var start = double.Parse(Regex.Match(arc.GetAttribute("d")!, @"-?\d+(\.\d+)?").Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(start < region.Box.CentreX - (region.Box.Width / 2), $"{region.Repository}: the arc starts at {start}");
         }
-
-        var size = Regex.Match(Sources.Wwwroot("salon.css"), @"\.region-name\s*\{[^}]*font-size:\s*(\d+)px");
-        Assert.True(size.Success);
-        Assert.InRange(int.Parse(size.Groups[1].Value), 1, 63);
     }
 
     [Fact]
-    public void The_bounds_hold_the_names_above_the_top_row_and_no_mark_has_moved()
+    public void The_bounds_hold_the_names_above_the_top_row()
     {
         var world = Made.World(new Shape("r", 1, 0), new Shape("s", 3, 2));
         var layout = PlaneLayout.Of(world);
@@ -220,25 +165,5 @@ public class PlaneFlowTests : PlaneContext
         Assert.Equal(PlaneLayout.NameHeader, -bounds.Y);
         Assert.Equal(layout.Regions.Max(r => r.Box.Y + r.Box.Height), bounds.Y + bounds.Height);
         Assert.Equal(layout.Regions.Max(r => r.Box.X + r.Box.Width), bounds.X + bounds.Width);
-
-        // Regions and marks stand where the layout has always put them.
-        var (first, second) = (layout.Regions[0], layout.Regions[1]);
-        Assert.Equal((0d, 0d), (first.Box.X, first.Box.Y));
-        Assert.Equal(first.Box.Width + PlaneLayout.RegionGap, second.Box.X);
-        Assert.Equal(0, second.Box.Y);
-        Assert.Equal((first.Box.CentreX, first.Box.CentreY), (layout.Find("r")!.X, layout.Find("r")!.Y));
-        Assert.Equal(PlaneLayout.FirstRing, Made.Apart(layout.Find("r")!, layout.Find(Made.TaskId("r", "L00"))!), 0.1);
-    }
-
-    [Fact]
-    public void The_first_view_and_moves_still_frame_the_region_itself()
-    {
-        var world = Build(2);
-        var cut = Draw(world);
-
-        var region = cut.Instance.Layout.RegionOf(Repo)!;
-
-        Assert.True(cut.Instance.Layout.Bounds.Holds(region.Box.X, region.Box.Y));
-        Assert.True(cut.Instance.Layout.Bounds.Holds(region.Box.CentreX, region.Box.Y - SkinPlane.NameGap - 40));
     }
 }

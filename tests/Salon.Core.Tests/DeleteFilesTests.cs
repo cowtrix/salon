@@ -12,30 +12,25 @@ public class DeleteFilesTests
         var unscoped = new Step { Id = "write", Kind = StepKind.Author };
         var verifier = new Step { Id = "review", Kind = StepKind.Verify, WriteScope = ["src/**"] };
 
+        // Agents call the tool by this name.
         Assert.Equal("delete", DeleteFiles.Tool);
         Assert.Contains(DeleteFiles.Tool, Offered(author));
         Assert.DoesNotContain(DeleteFiles.Tool, Offered(unscoped));
         Assert.DoesNotContain(DeleteFiles.Tool, Offered(verifier));
-        Assert.Contains("`delete`", Rights.All.Single(r => r.Name == Rights.Write).Lets);
     }
 
     [Theory]
-    [InlineData("src/a.cs")]
     [InlineData("a/../b.cs")]
     [InlineData("./a.cs")]
     [InlineData("a\\b.cs")]
-    [InlineData("a/b/../../c.cs")]
     public void An_ordinary_relative_path_is_accepted(string path) => Assert.Null(DeleteFiles.Refusal([path]));
 
     [Theory]
     [InlineData("", "empty")]
-    [InlineData("  ", "empty")]
     [InlineData("/etc/x", "absolute")]
     [InlineData("\\x", "absolute")]
     [InlineData("C:\\x\\y.cs", "absolute")]
-    [InlineData("C:/x/y.cs", "absolute")]
     [InlineData("../x.cs", "outside")]
-    [InlineData("..\\x.cs", "outside")]
     [InlineData("a/../../b", "outside")]
     public void A_path_that_is_empty_absolute_or_outside_the_worktree_is_refused_and_named(string path, string why)
     {

@@ -13,6 +13,11 @@ internal sealed class TableCommandRunner : ICommandRunner
         public ToolProcessResult Result { get; } = result;
 
         public TaskCompletionSource? Gate { get; } = gate;
+
+        /// <summary>Whether a stop of the caller is answered with <see cref="Result"/>, not thrown.</summary>
+        public bool AnswersAStop { get; init; }
+
+        public Action<string>? InFolder { get; init; }
     }
 
     /// <summary>An answer held back until <see cref="Release"/>.</summary>
@@ -73,6 +78,32 @@ internal sealed class TableCommandRunner : ICommandRunner
         return new Held(gate);
     }
 
+    /// <summary>
+    /// Runs until the caller stops it, then answers as the real runner does for a command it ended: with a result,
+    /// not an exception.
+    /// </summary>
+    public TableCommandRunner HoldsUntilStopped(string commandLine)
+    {
+        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_lock)
+        {
+            _exact[commandLine] = new Answer(Result(-1, "", null, ToolProcessEnd.Stopped), never) { AnswersAStop = true };
+        }
+
+        return this;
+    }
+
+    /// <summary>Answers after doing in the working folder what the command would have done there.</summary>
+    public TableCommandRunner Does(string commandLine, Action<string> inFolder, int exitCode = 0, string output = "")
+    {
+        lock (_lock)
+        {
+            _exact[commandLine] = new Answer(Result(exitCode, output, null, ToolProcessEnd.Completed), null) { InFolder = inFolder };
+        }
+
+        return this;
+    }
+
     /// <summary>Answers one request of the line, before its standing answer; several are given in the order added.</summary>
     public TableCommandRunner AnswersOnce(string commandLine, int exitCode = 0, string output = "") =>
         InTurn(commandLine, Result(exitCode, output, null, ToolProcessEnd.Completed));
@@ -116,10 +147,18 @@ internal sealed class TableCommandRunner : ICommandRunner
 
         if (answer.Gate is not null)
         {
-            await answer.Gate.Task.WaitAsync(cancellationToken);
+            try
+            {
+                await answer.Gate.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (answer.AnswersAStop)
+            {
+                return answer.Result;
+            }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        answer.InFolder?.Invoke(request.WorkingDirectory);
         return answer.Result;
     }
 

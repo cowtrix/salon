@@ -142,12 +142,10 @@ public class QuestionWaitViewTests
     }
 
     [Fact]
-    public void A_step_that_ended_asking_is_read_back_from_its_log_line()
+    public void A_step_that_did_not_end_asking_is_written_without_the_word()
     {
-        var line = System.Text.Json.JsonSerializer.Serialize<TaskEvent>(Asking[3]);
         var plain = System.Text.Json.JsonSerializer.Serialize<TaskEvent>(TaskViewTests.ToTheGate[8]);
 
-        Assert.True(Assert.IsType<StepFinished>(System.Text.Json.JsonSerializer.Deserialize<TaskEvent>(line)).Asking);
         Assert.DoesNotContain("asking", plain, StringComparison.OrdinalIgnoreCase);
     }
 }

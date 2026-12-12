@@ -105,30 +105,7 @@ public class GivenUpViewTests
     }
 
     [Fact]
-    public void The_desk_reports_a_task_declined_after_escalating_in_its_own_words()
-    {
-        var view = Escalated(Given);
-
-        Assert.Equal("declined by the user after escalating", Desk.StandingOf(view));
-        Assert.Contains("declined by the user after escalating", Desk.Report(view));
-    }
-
-    [Fact]
-    public void The_desk_reports_a_task_declined_after_a_budget_stop_in_its_own_words()
-    {
-        var view = OverBudget(new GivenUp { By = "sean" }, new TaskFinished { Outcome = TaskOutcome.BudgetExceeded });
-
-        Assert.Equal("declined by the user after stopping for budget", Desk.StandingOf(view));
-    }
-
-    [Fact]
-    public void The_desk_calls_a_waiting_escalation_escalated_and_not_given_up()
-    {
-        Assert.Equal("escalated", Desk.StandingOf(Escalated()));
-    }
-
-    [Fact]
-    public void A_given_up_task_is_a_failed_node_and_a_waiting_escalation_is_not()
+    public void A_given_up_task_is_a_failed_node_and_neither_a_waiting_escalation_nor_a_rejected_task_is_given_up()
     {
         var given = WorldView.Of([new("demo")], [TaskViewTests.ViewOf([.. EscalatedLog, .. Given]) with { Repository = "demo" }]);
         var waiting = WorldView.Of([new("demo")], [TaskViewTests.ViewOf(EscalatedLog) with { Repository = "demo" }]);
@@ -136,26 +113,24 @@ public class GivenUpViewTests
         Assert.Equal(NodeState.Failed, given.Find("demo/r")!.State);
         Assert.NotEqual(NodeState.Failed, waiting.Find("demo/r")!.State);
         Assert.Equal(NodeState.Escalated, waiting.Find("demo/r")!.State);
+        Assert.True(given.Find("demo/r")!.GivenUp);
+
+        var rejected = WorldView.Of([new("demo")], [TaskViewTests.View("rejected") with { Repository = "demo" }]);
+        Assert.False(rejected.Find("demo/r")!.GivenUp);
     }
 
     [Fact]
-    public void A_retry_after_a_give_up_clears_who_and_why()
+    public void A_retry_or_a_budget_raise_after_a_give_up_clears_who_and_why()
     {
-        var view = Escalated(new GivenUp { By = "sean", Reason = "no" }, new Retried { StepId = "implement", From = "check" });
+        var retried = Escalated(new GivenUp { By = "sean", Reason = "no" }, new Retried { StepId = "implement", From = "check" });
+        var raised = OverBudget(new GivenUp { By = "sean", Reason = "no" }, new BudgetRaised { Tokens = 50 });
 
-        Assert.False(view.GivenUp);
-        Assert.Null(view.GivenUpBy);
-        Assert.Equal("", view.GivenUpReason);
-    }
-
-    [Fact]
-    public void A_budget_raise_after_a_give_up_clears_who_and_why()
-    {
-        var view = OverBudget(new GivenUp { By = "sean", Reason = "no" }, new BudgetRaised { Tokens = 50 });
-
-        Assert.False(view.GivenUp);
-        Assert.Null(view.GivenUpBy);
-        Assert.Equal("", view.GivenUpReason);
+        foreach (var view in new[] { retried, raised })
+        {
+            Assert.False(view.GivenUp);
+            Assert.Null(view.GivenUpBy);
+            Assert.Equal("", view.GivenUpReason);
+        }
     }
 
     [Fact]
@@ -181,15 +156,5 @@ public class GivenUpViewTests
             Assert.False(waiting.GivenUp);
             Assert.True(waiting.WaitsOnHuman);
         }
-    }
-
-    [Fact]
-    public void A_finished_given_up_task_is_a_given_up_node_and_one_rejected_or_waiting_is_not()
-    {
-        var node = WorldView.Of([new("demo")], [TaskViewTests.ViewOf([.. EscalatedLog, .. Given]) with { Repository = "demo" }]).Find("demo/r")!;
-        var rejected = WorldView.Of([new("demo")], [TaskViewTests.View("rejected") with { Repository = "demo" }]).Find("demo/r")!;
-
-        Assert.True(node.GivenUp);
-        Assert.False(rejected.GivenUp);
     }
 }

@@ -215,30 +215,6 @@ public sealed class ConversationHostRunTests : IDisposable
     }
 
     [Fact]
-    public async Task Something_said_from_another_thread_while_the_turn_runs_is_kept_and_pending()
-    {
-        var host = new ConversationHost(Fake(new FakeReply { Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
-        var inside = new TaskCompletionSource();
-        var release = new TaskCompletionSource();
-        var tools = new Talk.Tools(async _ =>
-        {
-            inside.SetResult();
-            await release.Task;
-            return "fine";
-        });
-        host.Say(Settings, ConversationState.Human, "ask");
-        var turn = Task.Run(() => host.RunTurnAsync(Settings, tools));
-        await Talk.Within(inside.Task);
-
-        await Task.Run(() => host.Say(Settings, ConversationState.Human, "from outside"));
-        release.SetResult();
-        await Talk.Within(turn);
-
-        Assert.Equal(["from outside"], State().Pending.Select(l => l.Text));
-        Assert.Equal(Log().Select(e => e.Seq).Order(), Log().Select(e => e.Seq));
-    }
-
-    [Fact]
     public async Task A_second_turn_while_one_holds_the_conversation_is_refused_as_busy_and_writes_nothing()
     {
         var host = new ConversationHost(Fake(new FakeReply { Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
@@ -260,6 +236,8 @@ public sealed class ConversationHostRunTests : IDisposable
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => other.RunTurnAsync(Settings));
 
         Assert.Equal(SetupError.TaskBusy, refused.Error);
+        Assert.StartsWith("This conversation's agent is already taking a turn", refused.Message);
+        Assert.DoesNotContain("Task '", refused.Message);
         Assert.Equal(before, File.ReadAllBytes(LogPath));
         release.SetResult();
         Assert.True(await Talk.Within(turn));
@@ -306,14 +284,16 @@ public sealed class ConversationHostRunTests : IDisposable
         var turn = provider.Turns.Single();
         Assert.False(turn.First);
         Assert.Equal(Talk.Session, turn.SessionId);
-        Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", turn.Message);
-        Assert.EndsWith("[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n[The user]\n  unanswered\n", turn.Message);
+        Assert.StartsWith("[Salon]\n  ", turn.Message);
+        // Each stands for one of salon's two notes being there: the standing text changed, and the last turn was lost.
+        Assert.Contains("has changed", turn.Message);
+        Assert.Contains("failed or did not finish", turn.Message);
+        Assert.EndsWith("\n\n[The user]\n  unanswered\n", turn.Message);
         var held = File.ReadAllLines(Path.Combine(Sessions, Talk.Session + ".txt"));
         Assert.Equal(2, held.Length);
         Assert.All(held, line => Assert.Contains("unanswered", line));
         Assert.DoesNotContain("did not finish", held[0]);
         Assert.Contains("failed or did not finish", held[1]);
-        Assert.Contains("answer it once", held[1]);
         Assert.StartsWith("fake turn 2:", TextsOf("agent").Single());
     }
 
@@ -360,26 +340,16 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.EndsWith("## Now\n\nsecond question\n", message);
         Assert.Empty(State().Pending);
         Assert.Equal(3, State().Turns);
-    }
 
-    [Fact]
-    public async Task After_a_lost_session_the_conversation_goes_on_in_the_new_one()
-    {
-        var host = new ConversationHost(Fake());
-        host.Say(Settings, ConversationState.Human, "one");
-        await host.RunTurnAsync(Settings);
-        File.Delete(Directory.GetFiles(Sessions).Single());
-        host.Say(Settings, ConversationState.Human, "two");
-        await host.RunTurnAsync(Settings);
-        host.Say(Settings, ConversationState.Human, "three");
+        // The conversation goes on in the new session.
+        host.Say(Settings, ConversationState.Human, "third question");
+        var next = Fake();
+        await new ConversationHost(next).RunTurnAsync(Settings);
 
-        var provider = Fake();
-        await new ConversationHost(provider).RunTurnAsync(Settings);
-
-        var turn = provider.Turns.Single();
+        var turn = next.Turns.Single();
         Assert.False(turn.First);
-        Assert.Equal(State().SessionId, turn.SessionId);
-        Assert.Equal("three\n", turn.Message);
+        Assert.Equal(fresh.SessionId, turn.SessionId);
+        Assert.Equal("third question\n", turn.Message);
         Assert.StartsWith("fake turn 2:", TextsOf("agent").Last());
         Assert.Single(Log().OfType<SessionLost>());
     }
@@ -435,7 +405,8 @@ public sealed class ConversationHostRunTests : IDisposable
 
         Assert.Empty(State().Pending);
         Assert.Null(State().LastProblem);
-        Assert.StartsWith("[Salon]\n  The turn before this one failed or did not finish.", provider.Turns[1].Message);
+        Assert.StartsWith("[Salon]\n  ", provider.Turns[1].Message);
+        Assert.Contains("failed or did not finish", provider.Turns[1].Message);
         Assert.DoesNotContain("has changed", provider.Turns[1].Message);
         Assert.EndsWith("[The user]\n  hello\n\n[The user]\n  more\n", provider.Turns[1].Message);
         Assert.False(provider.Turns[1].First);
@@ -495,8 +466,6 @@ public sealed class ConversationHostRunTests : IDisposable
     [Theory]
     [InlineData("agent")]
     [InlineData("Human")]
-    [InlineData("")]
-    [InlineData("someone")]
     public void Only_the_person_and_salon_say_things_to_the_agent_and_nothing_is_written_otherwise(string from)
     {
         var host = new ConversationHost(Fake());

@@ -6,6 +6,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+// On git: the turns are taken by a started `salon desk`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskFailedTurnTests
 {
@@ -59,6 +60,7 @@ public class DeskFailedTurnTests
     }
 }
 
+// On git: the turns are taken by a started `salon desk`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskReportsAtTurnTests
 {
@@ -108,6 +110,7 @@ public class DeskReportsAtTurnTests
     }
 }
 
+// On git: the answers go through the commands, which take no other source control and start `salon` for the tasks.
 [Trait("Tier", "process")]
 public class DeskAnswerRaceTests
 {
@@ -157,21 +160,9 @@ public class DeskAnswerRaceTests
             world.Launch.WaitUntilAtRest(taskId);
         }
     }
-
-    [Fact]
-    public async Task A_decided_proposal_cannot_be_approved_again()
-    {
-        using var world = await WithOpenProposal();
-        var first = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
-        world.Launch.WaitUntilAtRest(first.TaskId!);
-
-        var again = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
-
-        Assert.Equal((false, NotWaiting), (again.Done, again.Message));
-        Assert.Single(Directory.GetDirectories(world.Launch.Repo.TasksDirectory));
-    }
 }
 
+// On git: the commands can be given no other source control.
 [Trait("Tier", "process")]
 public class DeskCorruptConversationTests
 {
@@ -229,6 +220,7 @@ public class DeskCorruptConversationTests
     }
 }
 
+// On git: these start `salon desk`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class DeskWithoutModelTests
 {

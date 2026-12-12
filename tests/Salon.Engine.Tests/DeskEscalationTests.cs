@@ -2,12 +2,11 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>An escalation of a task the Desk dispatched gives the Desk a turn; nothing else salon alone has to tell does.</summary>
-[Trait("Tier", "process")]
 public sealed class DeskEscalationTests : IDisposable
 {
     private readonly DeskFixture _desk = new();
@@ -67,7 +66,7 @@ public sealed class DeskEscalationTests : IDisposable
     public async Task A_task_that_completed_gives_no_turn()
     {
         await _desk.Start("done", Passing);
-        await _desk.Repo.Driver(new FakeProvider(Script(Passing))).DecideAsync("done", approve: true);
+        await _desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("done", approve: true);
         var provider = Fake();
 
         Assert.False(await Turn(new ConversationHost(provider)));
@@ -93,7 +92,7 @@ public sealed class DeskEscalationTests : IDisposable
     [Fact]
     public async Task A_second_escalation_after_a_send_back_is_given_a_turn()
     {
-        var driver = _desk.Repo.Driver(new FakeProvider(Script(DeskFixture.Breaks)));
+        var driver = _desk.Repo.DriverWithChecks(new FakeProvider(Script(DeskFixture.Breaks)));
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", DispatchedBy = Desk.Dispatcher });
         var provider = Fake();
         Assert.True(await Turn(new ConversationHost(provider)));

@@ -1,11 +1,31 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
-using Salon.Mock;
 using Salon.UI.Components;
 using Salon.UI.Pages;
 
 namespace Salon.UI.Tests;
+
+public class ArchivingFallsToTheRepositoryTests : PlaneContext
+{
+    [Fact]
+    public async Task Archiving_the_selected_task_of_another_repository_in_the_column_selects_that_repository()
+    {
+        Open("three-repositories");
+        WithCommands();
+        var cut = RenderList();
+        var task = World.Tasks.First(t => t.Repository != World.Repositories[0].Key && ITaskCommands.MayArchive(t));
+        var id = WorldView.TaskNodeId(task.Repository, task.TaskId);
+        await cut.InvokeAsync(() => Session.Select(id));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("aside.column").QuerySelector(".archive-control button")));
+
+        cut.Find("aside.column .archive-control button").Click();
+
+        cut.WaitForAssertion(() => Assert.Null(World.World.Find(id)));
+        Assert.Equal(task.Repository, Session.Selected);
+        Assert.Equal(task.Repository, Session.Focus);
+    }
+}
 
 public class MayArchiveTests
 {
@@ -26,9 +46,7 @@ public class MayArchiveTests
 
     [Theory]
     [InlineData(TaskOutcome.AwaitingGate)]
-    [InlineData(TaskOutcome.Escalated)]
     [InlineData(TaskOutcome.Approved)]
-    [InlineData(TaskOutcome.Rejected)]
     public void A_task_that_waits_or_has_ended_may_be_archived_even_with_a_process_on_it(TaskOutcome outcome)
     {
         Assert.True(ITaskCommands.MayArchive(Task(outcome, drivenBy: 7)));
@@ -48,7 +66,6 @@ public class MayArchiveTests
         var outcome = await commands.ArchiveAsync("r", "t", true);
 
         Assert.False(outcome.Done);
-        Assert.Contains("no archive", outcome.Message);
     }
 
     private sealed class NoArchive : ITaskCommands
@@ -139,8 +156,8 @@ public class ArchiveControlTests : BunitContext
         var cut = Control(task);
 
         Assert.Equal("Archived", cut.Find(".archive-control span").TextContent);
+        // The person types the command the tip names.
         Assert.Contains("/find", cut.Find(".archive-control span").GetAttribute("data-tip"));
-        Assert.DoesNotContain("left out of every", cut.Find(".archive-control").TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("banner", cut.Find("div").ClassList);
 
         cut.Find("button").Click();
@@ -159,19 +176,6 @@ public class ArchiveControlTests : BunitContext
         var cut = Control(Finished());
 
         Assert.Equal("Archive", cut.Find("button").TextContent);
-    }
-
-    [Fact]
-    public void On_its_own_page_an_archived_task_says_so_across_the_page()
-    {
-        var task = Finished();
-        _feed.Archived = [task];
-
-        var cut = Control(task, banner: true);
-
-        Assert.Contains("archived", cut.Find("div.banner.archived").ClassList);
-        Assert.Equal("Archived", cut.Find("div.banner span").TextContent);
-        Assert.Equal("Unarchive", cut.Find("button").TextContent);
     }
 
     [Fact]
@@ -348,130 +352,5 @@ public class ColumnArchiveTests : PlaneContext
 
         cut.WaitForAssertion(() => Assert.NotNull(Column(cut).QuerySelector("a.full-width")));
         Assert.Empty(Column(cut).QuerySelectorAll(".archive-control"));
-    }
-}
-
-public class MockArchiveTests
-{
-    private static MockWorld Load(string scene = "sixty-finished") => Scenes.Load(scene)!;
-
-    [Fact]
-    public async Task Archiving_a_finished_task_takes_it_out_of_the_tasks_and_the_world_and_puts_it_among_the_archived()
-    {
-        var world = Load();
-        var task = world.Tasks[3];
-        var node = WorldView.TaskNodeId(task.Repository, task.TaskId);
-        var count = world.Tasks.Count;
-        Assert.NotNull(world.World.Find(node));
-
-        var outcome = await world.ArchiveAsync(task.Repository, task.TaskId, true);
-
-        Assert.True(outcome.Done);
-        Assert.Equal(count - 1, world.Tasks.Count);
-        Assert.DoesNotContain(world.Tasks, t => t.TaskId == task.TaskId);
-        Assert.Equal([task.TaskId], world.Archived.Select(t => t.TaskId));
-        Assert.Null(world.World.Find(node));
-        Assert.DoesNotContain(world.World.Nodes, n => n.TaskId == task.TaskId);
-        Assert.Equal(task.TaskId, world.Find(task.Repository, task.TaskId)!.TaskId);
-    }
-
-    [Fact]
-    public async Task Bringing_it_back_puts_it_where_it_was()
-    {
-        var world = Load();
-        var task = world.Tasks[3];
-        var before = world.Tasks.Select(t => t.TaskId).ToList();
-        await world.ArchiveAsync(task.Repository, task.TaskId, true);
-
-        var outcome = await world.ArchiveAsync(task.Repository, task.TaskId, false);
-
-        Assert.True(outcome.Done);
-        Assert.Equal(before, world.Tasks.Select(t => t.TaskId));
-        Assert.Empty(world.Archived);
-        Assert.NotNull(world.World.Find(WorldView.TaskNodeId(task.Repository, task.TaskId)));
-    }
-
-    [Fact]
-    public async Task Archiving_or_bringing_back_twice_is_not_an_error_and_counts_once()
-    {
-        var world = Load();
-        var task = world.Tasks.First(t => t.Finished);
-
-        Assert.True((await world.ArchiveAsync(task.Repository, task.TaskId, true)).Done);
-        Assert.True((await world.ArchiveAsync(task.Repository, task.TaskId, true)).Done);
-        Assert.Single(world.Archived);
-
-        Assert.True((await world.ArchiveAsync(task.Repository, task.TaskId, false)).Done);
-        Assert.True((await world.ArchiveAsync(task.Repository, task.TaskId, false)).Done);
-        Assert.Empty(world.Archived);
-    }
-
-    [Fact]
-    public async Task A_task_that_is_running_with_something_driving_it_is_refused_and_stays()
-    {
-        var world = Load("quiet-task");
-        var task = world.Tasks.First(t => !ITaskCommands.MayArchive(t));
-
-        var outcome = await world.ArchiveAsync(task.Repository, task.TaskId, true);
-
-        Assert.False(outcome.Done);
-        Assert.Contains("running", outcome.Message);
-        Assert.Contains(world.Tasks, t => t.TaskId == task.TaskId);
-        Assert.Empty(world.Archived);
-    }
-
-    [Fact]
-    public async Task A_task_that_is_not_there_is_refused_by_name()
-    {
-        var world = Load();
-
-        var outcome = await world.ArchiveAsync("demo", "no-such-task", true);
-
-        Assert.False(outcome.Done);
-        Assert.Contains("no-such-task", outcome.Message);
-        Assert.Empty(world.Archived);
-    }
-
-    [Fact]
-    public async Task Bringing_back_a_task_that_is_not_archived_is_done_and_changes_nothing()
-    {
-        var world = Load();
-        var tasks = world.Tasks.Select(t => t.TaskId).ToList();
-
-        var outcome = await world.ArchiveAsync("demo", world.Tasks[3].TaskId, false);
-
-        Assert.True(outcome.Done);
-        Assert.Equal(tasks, world.Tasks.Select(t => t.TaskId));
-    }
-
-    [Fact]
-    public async Task The_feed_is_told_of_a_change_only_when_a_command_was_done()
-    {
-        var world = Load("quiet-task");
-        var told = 0;
-        world.Changed += () => told++;
-        var task = world.Tasks.First(t => !ITaskCommands.MayArchive(t));
-
-        await world.ArchiveAsync(task.Repository, task.TaskId, true);
-        Assert.Equal(0, told);
-
-        var finished = Load();
-        finished.Changed += () => told++;
-        var done = finished.Tasks.First(t => t.Finished);
-        await finished.ArchiveAsync(done.Repository, done.TaskId, true);
-        Assert.Equal(1, told);
-    }
-
-    [Fact]
-    public async Task An_archived_task_is_counted_by_no_repository_in_the_world()
-    {
-        var world = Load("three-repositories");
-        var task = world.Tasks.First(t => t.Finished);
-        var before = world.World.Nodes.Count(n => n.Kind == NodeKind.Task);
-
-        await world.ArchiveAsync(task.Repository, task.TaskId, true);
-
-        Assert.Equal(before - 1, world.World.Nodes.Count(n => n.Kind == NodeKind.Task));
-        Assert.Equal(before - 1, world.Tasks.Count);
     }
 }

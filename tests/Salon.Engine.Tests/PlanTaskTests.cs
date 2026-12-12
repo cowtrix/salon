@@ -117,20 +117,13 @@ public class PlanTaskTests
         Assert.Equal(2, repo.Events("t").OfType<CheckResult>().Count());
     }
 
-    private sealed class FailsOnThePlansBranch(SimulatedChecks inner) : ICommandRunner
-    {
-        public Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken) =>
-            Path.GetFileName(request.WorkingDirectory).StartsWith("plan-", StringComparison.Ordinal)
-                ? Task.FromResult(new ToolProcessResult(3, "it broke\n", TimeSpan.Zero, ToolProcessEnd.Completed))
-                : inner.RunAsync(request, cancellationToken);
-    }
-
     [Fact]
     public async Task A_check_that_fails_on_the_plans_branch_is_an_escalation_about_the_branch()
     {
+        var said = $"the start{new string('x', 20_000)}the end";
         using var repo = Approved();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        driver.Commands = new FailsOnThePlansBranch(new SimulatedChecks());
+        driver.Commands = new OnThePlansBranch(() => 3, said);
 
         var result = await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1b"] });
 
@@ -139,21 +132,8 @@ public class PlanTaskTests
         var escalation = Plan(repo).Escalation;
         Assert.NotNull(escalation);
         Assert.Equal((repo.Rev("tst/pl-1"), "t", "build"), (escalation.Commit, escalation.TaskId, escalation.Check));
-        Assert.Contains("it broke", escalation.Output);
+        Assert.Equal(CheckOutput.Kept(said), escalation.Output);
         Assert.Equal(0, repo.WorkingCopyCount());
-    }
-
-    [Fact]
-    public async Task A_long_output_of_a_check_failed_after_a_tasks_merge_is_recorded_with_its_start_and_end()
-    {
-        var said = $"the start{new string('x', 20_000)}the end";
-        using var repo = Approved();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        driver.Commands = new OnThePlansBranch(() => 3, said);
-
-        await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1b"] });
-
-        Assert.Equal(CheckOutput.Kept(said), Plan(repo).Escalation!.Output);
     }
 
     /// <summary>Answers the checks run on the plan's branch as told, and every other as the simulation does.</summary>

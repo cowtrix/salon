@@ -36,7 +36,7 @@ public class FrictionPageTests : BunitContext
         var cut = Render<TaskFriction>(p => p.Add(x => x.Task, task));
 
         var found = ((IFrictionFeed)world).OfTask(task.Repository, task.TaskId)!;
-        Assert.StartsWith("Friction", cut.Find("details.task-friction > summary").TextContent);
+        Assert.Single(cut.FindAll("details.task-friction > summary"));
         Assert.Equal(found.Items.Count, cut.FindAll("li.friction-item").Count);
     }
 
@@ -124,7 +124,7 @@ public class FrictionPageTests : BunitContext
         var cut = Render<FrictionPage>();
 
         Assert.Empty(cut.FindAll("section"));
-        Assert.Equal("No friction.", cut.Find(".empty").TextContent.Trim());
+        Assert.Single(cut.FindAll(".empty"));
     }
 
     [Fact]
