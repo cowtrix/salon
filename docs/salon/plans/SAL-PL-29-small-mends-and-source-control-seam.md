@@ -105,14 +105,13 @@ and B5 of `test_tiers_plan.md`. No step ticks them. The person does.
 
 ## Open
 
-**Choice 76 of SAL-TK-347: a test that cannot be mended quickly.** Written on option a.
-a) It is marked `flaky` and left for later. b) It is mended in this plan whatever that costs.
-SAL-PL-29g waits on this.
-
-**Choice 77 of SAL-TK-347: who may reference the git implementation.** Written on option a.
-a) Only the programs reference `Salon.SourceControl.Git`, and test projects that need real git.
-`Salon.Engine` does not. b) The engine keeps the reference for helpers. SAL-PL-29k and
-SAL-PL-29m wait on this.
+- **Choice 76 of SAL-TK-347: a test that cannot be mended quickly.** Written on option a.
+  a) It is marked `flaky` and left for later. b) It is mended in this plan whatever that costs.
+  SAL-PL-29g waits on this.
+- **Choice 77 of SAL-TK-347: who may reference the git implementation.** Written on option a.
+  a) Only the programs reference `Salon.SourceControl.Git`, and test projects that need real git.
+  `Salon.Engine` does not. b) The engine keeps the reference for helpers. SAL-PL-29k and
+  SAL-PL-29m wait on this.
 
 ## Steps
 
