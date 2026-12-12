@@ -111,6 +111,7 @@ public class PromptTests
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
         var sentBack = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
+        sentBack = sentBack[..sentBack.IndexOf("\n## Your account last time", StringComparison.Ordinal)];
         Assert.Contains("attempt 2", sentBack, StringComparison.Ordinal);
         Assert.Contains("`check`", sentBack, StringComparison.Ordinal);
         Assert.Contains("~~~\ncheck failed: test\n~~~", sentBack, StringComparison.Ordinal);
@@ -261,6 +262,7 @@ public class PromptTests
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
         var sentBack = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
+        sentBack = sentBack[..sentBack.IndexOf("\n## Your account last time", StringComparison.Ordinal)];
         Assert.Contains("`review`", sentBack, StringComparison.Ordinal);
         Assert.EndsWith("~~~\n- the name is wrong in src/a.cs\n~~~\n", sentBack, StringComparison.Ordinal);
         Assert.DoesNotContain("checks passed", prompt, StringComparison.Ordinal);
