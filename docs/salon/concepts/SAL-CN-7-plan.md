@@ -35,6 +35,10 @@ of the plans named where one has no document in `docs/salon/plans/`, has a step 
 changes not committed, or is approved and has a task under way, a change or a landing
 waiting, or work on its branch not yet landed.
 
+A plan in `done/` never waits for approval, whether or not it was ever run. The page and
+`salon plan check` do not show it as one to approve, `salon plan approve` refuses it, and no
+task builds or rewrites it.
+
 ## Declined and ended
 
 `salon plan decline SAL-PL-1` ends an approved plan. Its branch is kept and tagged where it
