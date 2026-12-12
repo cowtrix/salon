@@ -72,6 +72,18 @@ public class PlanBuildingTests
     }
 
     [Fact]
+    public void A_finished_plan_has_no_steps_to_build()
+    {
+        using var repo = Written();
+        repo.Write("docs/salon/plans/done/TST-PL-4-by-hand.md", "- [ ] [[a]] {gate} Land.\n");
+        repo.Commit("A finished plan");
+
+        var refused = Assert.Throws<SalonSetupException>(() => PlanTasks.ForBuilding(Open(repo), ["TST-PL-4a"], "TST", repo.Head(), Archive(repo)));
+
+        Assert.StartsWith("Plan TST-PL-4 is finished", refused.Message);
+    }
+
+    [Fact]
     public void Steps_of_an_approved_plan_are_not_built_apart_from_it()
     {
         using var repo = Written();

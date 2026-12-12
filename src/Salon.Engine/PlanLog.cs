@@ -174,6 +174,7 @@ public static class PlanApprovals
     public static ApprovalAsWritten AsWritten(string folder, ISourceControl? sourceControl, Address plan, long? budget, TimeProvider time)
     {
         var repository = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder);
+        RefuseFinished(repository.MainRootFolder, plan);
         var document = PlanFiles.PathsOf(repository.MainRootFolder, plan) is [var path] && repository.ReadFileAt(repository.Head(), path) is { } committed
             ? Plans.Read(plan, committed)
             : null;
@@ -207,6 +208,7 @@ public static class PlanApprovals
         var into = repository.CheckedOutBranch() ?? throw Refused("The repository is on no branch, so a plan has nowhere to land.");
         var head = repository.Head();
         var root = repository.MainRootFolder;
+        RefuseFinished(root, plan);
         var current = CurrentPlans.Read(root, () => repository);
         var plans = current.Documents;
         // The checkout's copy of a plan read from its branch is not what is judged, committed or not.
@@ -276,6 +278,14 @@ public static class PlanApprovals
         });
 
         return (PlanApproved)made!;
+    }
+
+    private static void RefuseFinished(string root, Address plan)
+    {
+        if (PlanFiles.PathsOf(root, plan).FirstOrDefault(PlanFiles.IsFinished) is { } finished)
+        {
+            throw Refused($"Plan {plan} is finished, and a finished plan is not approved. Its document is {finished}.");
+        }
     }
 
     private static bool Same(string? committed, string onDisk) =>

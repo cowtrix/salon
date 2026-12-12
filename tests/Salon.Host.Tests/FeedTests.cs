@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -485,6 +486,25 @@ public class FolderTaskFeedTests
         feed.Refresh();
 
         Assert.Equal([(false, true), (true, false)], feed.Plans.Select(p => (p.Plan.Unapproved, p.Plan.Runs)));
+    }
+
+    [Fact]
+    public void A_plan_finished_without_ever_being_run_is_not_one_to_approve()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("docs/salon/plans/done/TST-PL-1-by-hand.md", "# By hand\n\n- [x] [[a]] {gate} Land.\n");
+        repo.Commit("Plans");
+        var feed = Feed(repo);
+        var said = new StringWriter();
+
+        feed.Open();
+        var code = PlanCheck.Run(repo.Root, said, repo.Source);
+        var refused = Assert.Throws<SalonSetupException>(() => PlanApprovals.AsWritten(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, TimeProvider.System));
+
+        Assert.Empty(feed.Plans);
+        Assert.Equal(Program.Ok, code);
+        Assert.DoesNotContain("TST-PL-1", said.ToString());
+        Assert.Contains("is finished", refused.Message);
     }
 
     [Fact]

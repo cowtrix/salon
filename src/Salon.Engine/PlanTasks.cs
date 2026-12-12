@@ -227,7 +227,14 @@ public static class PlanTasks
             .Select(path => (path, text: repository.ReadFileAt(head, path)))
             .Where(d => d.text is not null)
             .ToList();
-        return documents is [var (path, text)] ? (path, text!) : throw Refused($"There is not one document of plan {plan} in {Plans.Folder} as committed.");
+        if (documents is not [var (path, text)])
+        {
+            throw Refused($"There is not one document of plan {plan} in {Plans.Folder} as committed.");
+        }
+
+        return PlanFiles.IsFinished(path)
+            ? throw Refused($"Plan {plan} is finished, and no task builds or rewrites a finished plan.")
+            : (path, text!);
     }
 
     /// <summary>Whether two steps, each as <c>SAL-PL-3b</c> or <c>SAL-PL-3b.2</c>, are one, or one is a part of the other.</summary>

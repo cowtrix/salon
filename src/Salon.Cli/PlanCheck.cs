@@ -29,7 +29,7 @@ public static class PlanCheck
             output.WriteLine(refusal);
         }
 
-        var unapproved = plans.Where(plan => !Approved(repository, plan.Address)).ToList();
+        var unapproved = plans.Where(plan => !plan.Finished && !Approved(repository, plan.Address)).ToList();
         foreach (var plan in unapproved.Where(plan => plan.Territory is null))
         {
             output.WriteLine($"{plan.Address} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");

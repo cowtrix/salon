@@ -688,7 +688,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     guarded = Policy.BuiltInProtectedPaths;
                 }
 
-                var unapproved = current.Plans.Where(r => !logged.Contains(r.Document.Address)).ToList();
+                var unapproved = current.Plans.Where(r => !r.Document.Finished && !logged.Contains(r.Document.Address)).ToList();
                 const string figures = "worked-out budgets";
                 PlanPricing? pricing = null;
                 _unpriced = false;
