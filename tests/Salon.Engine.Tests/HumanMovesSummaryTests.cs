@@ -1,7 +1,7 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
@@ -88,11 +88,10 @@ public class HumanMovesSummaryTests
     }
 
     [Fact]
-    [Trait("Tier", "process")]
     public async Task The_summary_written_when_a_task_is_given_up_after_a_retry_lists_both_moves()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Failing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         var waiting = await driver.StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "r" });
         Assert.False(File.Exists(Path.Combine(waiting.TaskDirectory, "summary.md")));
 
@@ -106,11 +105,10 @@ public class HumanMovesSummaryTests
     }
 
     [Fact]
-    [Trait("Tier", "process")]
     public async Task The_summary_written_at_a_gate_after_a_send_back_lists_it()
     {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
         await driver.StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "r" });
         var record = Salon.Engine.Driver.RecordPath("r", "summary.md");
         Assert.DoesNotContain(Heading, repo.Show(repo.Branch("r"), record));

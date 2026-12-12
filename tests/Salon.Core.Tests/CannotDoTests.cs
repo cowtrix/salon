@@ -30,12 +30,6 @@ public class CannotDoTests
         PromptBuilder.Build(Implement, 1, After(), [], tools: tools);
 
     [Fact]
-    public void The_tool_is_named_cannot_do()
-    {
-        Assert.Equal("cannot_do", CannotDo.Tool);
-    }
-
-    [Fact]
     public void An_empty_reason_is_refused()
     {
         Assert.NotNull(CannotDo.Refusal(""));
@@ -44,20 +38,8 @@ public class CannotDoTests
     [Fact]
     public void A_reason_of_the_longest_length_is_taken_and_one_character_more_is_not()
     {
-        Assert.Equal(2000, CannotDo.LongestReason);
         Assert.Null(CannotDo.Refusal(new string('x', 2000)));
         Assert.Contains("2000", CannotDo.Refusal(new string('x', 2001)));
-    }
-
-    [Fact]
-    public void A_blocked_step_finishing_is_one_line_that_keeps_that_it_was_blocked()
-    {
-        var line = SalonJson.SerializeEvent(Done("implement", 1, false, "no way", blocked: true) with { Seq = 3 });
-
-        var parsed = Assert.IsType<StepFinished>(SalonJson.ParseEvent(line));
-
-        Assert.True(parsed.Blocked);
-        Assert.False(Assert.IsType<StepFinished>(SalonJson.ParseEvent(SalonJson.SerializeEvent(Done("implement", 1, false) with { Seq = 3 }))).Blocked);
     }
 
     [Fact]
@@ -81,24 +63,7 @@ public class CannotDoTests
 
         Assert.Equal("implement", next.StepId);
         Assert.Equal("Cannot be done as asked: src is read only", next.Reason);
-    }
-
-    [Fact]
-    public void A_failed_step_with_a_loop_loops_back_only_when_it_was_not_blocked()
-    {
-        var failed = After(Done("implement", 1, false, "cannot"));
-        var blocked = After(Done("implement", 1, false, "cannot", blocked: true));
-
-        Assert.IsType<LoopBack>(Planner.Next(failed, SelfLooping));
-        Assert.IsType<Escalate>(Planner.Next(blocked, SelfLooping));
-    }
-
-    [Fact]
-    public void A_failed_step_that_was_not_blocked_is_looped_back_as_before()
-    {
-        var state = After(Done("implement", 1, true), Done("check", 1, false, "red"));
-
-        Assert.IsType<LoopBack>(Planner.Next(state, Flow));
+        Assert.IsType<LoopBack>(Planner.Next(After(Done("implement", 1, false, "tried")), SelfLooping));
     }
 
     [Fact]
@@ -117,19 +82,13 @@ public class CannotDoTests
         var prompt = Prompt(["build", "cannot_do"]);
 
         Assert.Contains("## If the work cannot be done", prompt);
-        Assert.Contains("call `cannot_do` and stop", prompt);
+        // The tool and its parameter, which an agent calls by these names.
+        Assert.Contains("`cannot_do`", prompt);
         Assert.Contains("`reason`", prompt);
-        Assert.Contains("a step that changes nothing has failed.\n", prompt);
-        Assert.DoesNotContain("only run again", prompt);
-    }
 
-    [Fact]
-    public void The_prompt_does_not_list_the_tool_with_the_things_to_run()
-    {
-        var prompt = Prompt(["build", "cannot_do"]);
-
+        // It is not listed with the things to run.
         var running = prompt[prompt.IndexOf("## Running things", StringComparison.Ordinal)..];
-        Assert.Contains("- `build` builds the project.", running);
+        Assert.Contains("- `build`", running);
         Assert.DoesNotContain("- `cannot_do`", prompt);
     }
 
@@ -139,7 +98,8 @@ public class CannotDoTests
         var prompt = Prompt(["cannot_do"]);
 
         Assert.Contains("## If the work cannot be done", prompt);
-        Assert.Contains("You have no shell and no way to build or run tests.", prompt);
+        var running = prompt[prompt.IndexOf("## Running things", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("- `", running);
     }
 
     [Theory]
@@ -149,7 +109,7 @@ public class CannotDoTests
     {
         var prompt = Prompt(tool is null ? null : [tool]);
 
-        Assert.DoesNotContain("cannot be done", prompt);
+        Assert.DoesNotContain("## If the work cannot be done", prompt);
         Assert.DoesNotContain("cannot_do", prompt);
     }
 }

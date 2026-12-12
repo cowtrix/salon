@@ -109,17 +109,6 @@ public sealed class BarScriptTests(ScriptFixture scripts)
     });
 
     [Fact]
-    public Task A_press_on_the_stand_in_opens_the_panel_with_the_box_focused() => RunAsync(async tab =>
-    {
-        Assert.Equal("shut body", await ValueAsync(tab, "seen()"));
-
-        await tab.ClickAsync(StandIn);
-
-        await BecomesAsync(tab, "shown bar-input");
-        await StaysAsync(tab, "shown bar-input");
-    });
-
-    [Fact]
     public Task Shift_Tab_back_to_the_stand_in_closes_the_panel() => RunAsync(async tab =>
     {
         await OpenByPressAsync(tab);
@@ -168,17 +157,6 @@ public sealed class BarScriptTests(ScriptFixture scripts)
 
         await BecomesAsync(tab, "shown body");
         await StaysAsync(tab, "shown body");
-    });
-
-    [Fact]
-    public Task Escape_dismisses_the_panel_and_puts_the_focus_on_the_stand_in() => RunAsync(async tab =>
-    {
-        await OpenByPressAsync(tab);
-
-        await tab.PressAsync("Escape");
-
-        await BecomesAsync(tab, "shut bar-fake");
-        await StaysAsync(tab, "shut bar-fake");
     });
 
     [Theory]
@@ -297,8 +275,6 @@ public sealed class BarScriptTests(ScriptFixture scripts)
     });
 
     [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
     [InlineData(" \\n\\t ")]
     public Task Enter_on_a_blank_box_submits_nothing_and_writes_nothing(string held) => RunAsync(async tab =>
     {

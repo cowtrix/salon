@@ -7,12 +7,11 @@ using Salon.UI;
 namespace Salon.Host.Tests;
 
 /// <summary>The server's feed gives the Desk's notes as the file holds them at the last refresh, a hand edit included.</summary>
-[Trait("Tier", "process")]
 public class DeskNotesFeedTests : IDisposable
 {
     private const string Key = "one";
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "notes-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
     private readonly ChangingList _list = new();
 
     public void Dispose()
@@ -29,8 +28,9 @@ public class DeskNotesFeedTests : IDisposable
     private DeskFeed Feed()
     {
         _list.Add(_repo, Key);
-        var tasks = new FolderTaskFeed(_list, NullLogger<FolderTaskFeed>.Instance);
-        tasks.Refresh();
+        var tasks = _repo.Source.FeedOf(_list);
+        // The repository must have been opened before a test reads: until then its look is one more change.
+        Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
         return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance);
     }
 

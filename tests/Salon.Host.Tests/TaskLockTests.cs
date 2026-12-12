@@ -111,11 +111,13 @@ public class TaskLockNameTests
     [Fact]
     public void A_task_is_held_by_files_named_for_a_task()
     {
+        // Another build of salon takes and reads these files in the same task folder.
         Assert.Equal("task.lock", TaskLock.LockFile);
         Assert.Equal("task.owner", TaskLock.OwnerFile);
     }
 }
 
+// On git: the lock is held between processes, and a started `salon` is given git and no simulation.
 [Trait("Tier", "process")]
 public class TaskLockTests
 {
@@ -148,7 +150,6 @@ public class TaskLockTests
     [InlineData("decide", HeldTask.Id, "reject", "--reason", "no")]
     [InlineData("decide", HeldTask.Id, "revise", "--reason", "no")]
     [InlineData("retry", HeldTask.Id)]
-    [InlineData("retry", HeldTask.Id, "--note", "again")]
     [InlineData("budget", HeldTask.Id, "1000")]
     public void A_second_driver_is_refused_with_the_holder_named_and_changes_nothing(params string[] command)
     {

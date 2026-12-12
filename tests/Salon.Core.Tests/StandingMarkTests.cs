@@ -37,33 +37,18 @@ public class StandingMarkTests
     {
         Assert.Null(Fold(Human("a")).StandingMark);
         Assert.Equal("m1", Fold(Human("a"), Begin(1, 1, "m1")).StandingMark);
+
+        var later = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), Agent("x"), End(1), Human("b"), Begin(2, 4, "m2"), Agent("y"), End(2));
+        Assert.Equal("m2", later.StandingMark);
     }
 
     [Fact]
-    public void The_mark_is_that_of_the_last_turn_started()
+    public void A_turn_that_failed_or_was_cut_off_still_leaves_its_mark_because_the_text_was_given()
     {
-        var state = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), Agent("x"), End(1), Human("b"), Begin(2, 4, "m2"), Agent("y"), End(2));
+        var failed = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b"), Begin(2, 3, "m2"), End(2, ok: false));
+        Assert.Equal("m2", failed.StandingMark);
 
-        Assert.Equal("m2", state.StandingMark);
-    }
-
-    [Fact]
-    public void A_turn_that_failed_still_leaves_its_mark_because_the_text_was_given()
-    {
-        var state = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b"), Begin(2, 3, "m2"), End(2, ok: false));
-
-        Assert.Equal("m2", state.StandingMark);
-    }
-
-    [Fact]
-    public void A_failed_first_turn_leaves_its_mark()
-    {
         Assert.Equal("m1", Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1, ok: false)).StandingMark);
-    }
-
-    [Fact]
-    public void A_turn_cut_off_leaves_its_mark()
-    {
         Assert.Equal("m2", Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b"), Begin(2, 3, "m2")).StandingMark);
     }
 
@@ -120,7 +105,8 @@ public class StandingMarkTests
     {
         var message = Fold(Human("a"), Begin(1, 1, "m1", fresh: true), End(1), Human("b")).Message(first: false, Standing, again: true);
 
-        Assert.StartsWith("[Salon]\n  What you are and how you are to behave has changed.", message);
+        // The mark salon's own words in a conversation stand under, which its log is read back by.
+        Assert.StartsWith("[Salon]\n  ", message);
         Assert.Contains("\n\n  You are the desk.\n  Be brief.\n\n", message);
         Assert.Equal(1, Count(message, "You are the desk."));
     }

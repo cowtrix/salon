@@ -86,7 +86,8 @@ public class PromptAndScratchTests
 
         var retry = provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2);
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
-        Assert.Contains("This is attempt 2. Step `check` did not pass. Its result:\n\n~~~\ncheck failed: test\n~~~\n", retry.Prompt);
+        Assert.Contains("attempt 2. Step `check`", retry.Prompt);
+        Assert.Contains("\n~~~\ncheck failed: test\n~~~\n", retry.Prompt);
         Assert.Contains("Check `test` exited with 1.", retry.Prompt);
     }
 

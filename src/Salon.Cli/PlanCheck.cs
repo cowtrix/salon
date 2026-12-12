@@ -120,6 +120,36 @@ public static class PlanCheck
         return Program.Ok;
     }
 
+    /// <summary><c>salon plan finish</c>: moves finished plans' documents into <c>done/</c> and commits the move.</summary>
+    public static int Finish(string folder, IReadOnlyList<string> addresses, TextWriter output, ISourceControl? sourceControl = null)
+    {
+        var plans = addresses.Select(Addresses.Parse).ToList();
+        if (plans.Count == 0 || plans.Any(plan => plan is not { Kind: Addresses.Plan }))
+        {
+            output.WriteLine("A plan is finished by its address: salon plan finish SAL-PL-1 [SAL-PL-2...]");
+            return Program.Invalid;
+        }
+
+        var finished = PlanFinishing.Finish(folder, [.. plans.Select(plan => plan!.Value)], sourceControl);
+        if (finished.Commit is not { } commit)
+        {
+            foreach (var refusal in finished.Refusals)
+            {
+                output.WriteLine(refusal);
+            }
+
+            return Program.Invalid;
+        }
+
+        foreach (var document in finished.Documents)
+        {
+            output.WriteLine($"Moved to {document}.");
+        }
+
+        output.WriteLine($"Committed at {Short(commit)}.");
+        return Program.Ok;
+    }
+
     /// <summary><c>salon plan approve</c>: the person approves a plan as its document is committed, territory and all.</summary>
     public static int Approve(string folder, string address, IReadOnlyList<string> flags, TextWriter output, ISourceControl? sourceControl = null, TimeProvider? time = null)
     {

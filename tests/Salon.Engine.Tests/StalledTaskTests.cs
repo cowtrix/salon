@@ -1,8 +1,8 @@
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class StalledTaskTests
 {
+    [Trait("Tier", "process")]
     [Fact]
     public void A_directory_with_a_held_file_is_left_and_nothing_is_thrown()
     {
@@ -28,6 +28,7 @@ public class StalledTaskTests
         Assert.False(Directory.Exists(directory));
     }
 
+    [Trait("Tier", "process")]
     [Fact]
     public async Task A_file_let_go_of_while_waiting_is_deleted()
     {
@@ -47,8 +48,8 @@ public class StalledTaskTests
     [Fact]
     public void The_last_words_of_a_task_are_what_its_process_wrote_after_the_line_that_says_how_it_was_started()
     {
-        using var repo = new TestRepo();
-        var archive = new TaskArchive(repo.Root);
+        using var repo = new SimulatedTestRepo();
+        var archive = repo.Archive();
         string Said(string taskId, string? text)
         {
             var folder = Path.Combine(repo.TasksDirectory, taskId);

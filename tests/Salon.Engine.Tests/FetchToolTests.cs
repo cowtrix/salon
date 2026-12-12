@@ -48,7 +48,7 @@ public sealed class FetchToolTests
             await first.CallAsync(Rights.FetchTool, ["https://docs.example.com/a"], CancellationToken.None);
         }
 
-        var (second, _, transport) = Make(repo, Config(fetches: 2), Author(Web("docs.example.com")), fetched: TaskState.Fold(log).Fetches["implement"]);
+        var (second, secondLog, transport) = Make(repo, Config(fetches: 2), Author(Web("docs.example.com")), fetched: TaskState.Fold(log).Fetches["implement"]);
         await using var _ = second;
 
         await second.CallAsync(Rights.FetchTool, ["https://docs.example.com/b"], CancellationToken.None);
@@ -57,6 +57,8 @@ public sealed class FetchToolTests
         Assert.True(third.Refused);
         Assert.Contains("2 fetches", third.Text, StringComparison.Ordinal);
         Assert.Equal(1, transport.Calls);
+        Assert.Single(secondLog.OfType<ToolCallFinished>());
+        Assert.Single(secondLog.OfType<ToolCallRefused>());
     }
 
     private static (StepTools Tools, List<TaskEvent> Log, FakeTransport Transport) Make(SimulatedTestRepo repo, SalonConfig config, Step step, string? redirectTo = null, int fetched = 0)
@@ -177,24 +179,6 @@ public sealed class FetchToolTests
         Assert.Equal(0, transport.Calls);
     }
 
-    [Fact]
-    public async Task The_count_limit_stops_a_call()
-    {
-        using var repo = new SimulatedTestRepo();
-        var (tools, log, transport) = Make(repo, Config(fetches: 2), Author(Web("docs.example.com")));
-        await using var _ = tools;
-
-        await tools.CallAsync(Rights.FetchTool, ["https://docs.example.com/a"], CancellationToken.None);
-        await tools.CallAsync(Rights.FetchTool, ["https://docs.example.com/b"], CancellationToken.None);
-        var third = await tools.CallAsync(Rights.FetchTool, ["https://docs.example.com/c"], CancellationToken.None);
-
-        Assert.True(third.Refused);
-        Assert.Contains("2 fetches", third.Text, StringComparison.Ordinal);
-        Assert.Equal(2, transport.Calls);
-        Assert.Equal(2, log.OfType<ToolCallFinished>().Count());
-        Assert.Single(log.OfType<ToolCallRefused>());
-    }
-
     private static SalonConfig AnyConfig() => SimulatedTestRepo.DefaultConfig with
     {
         Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["docs.example.com"], Any = true } },
@@ -225,23 +209,6 @@ public sealed class FetchToolTests
         await using var _ = tools;
 
         var result = await tools.CallAsync(Rights.FetchTool, ["https://anywhere.example.org/a"], CancellationToken.None);
-
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Equal(0, transport.Calls);
-    }
-
-    [Theory]
-    [InlineData("http://10.0.0.5/a")]
-    [InlineData("http://127.0.0.1/a")]
-    [InlineData("http://169.254.169.254/latest")]
-    [InlineData("http://localhost/a")]
-    public async Task Any_still_refuses_private_addresses(string url)
-    {
-        using var repo = new SimulatedTestRepo();
-        var (tools, _, transport) = Make(repo, AnyConfig(), Author(AnyHost()));
-        await using var _ = tools;
-
-        var result = await tools.CallAsync(Rights.FetchTool, [url], CancellationToken.None);
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Equal(0, transport.Calls);

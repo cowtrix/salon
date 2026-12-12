@@ -62,30 +62,15 @@ public class PlanLogReadTests
         });
         using var _ = repo;
         Assert.Equal(2, feed.Reads.PlanTaskLogs);
+        Assert.Equal(2, Shown(feed).Count);
 
         Log(repo, "one", lines: 1);
         feed.Refresh();
 
         Assert.Equal(3, feed.Reads.PlanTaskLogs);
+        Assert.Equal(Current(repo), Shown(feed));
         Assert.False(feed.Refresh());
         Assert.Equal(3, feed.Reads.PlanTaskLogs);
-    }
-
-    [Fact]
-    public void The_escalations_after_a_new_line_equal_those_of_PlanEscalations_Current()
-    {
-        var (feed, repo) = Fed(r =>
-        {
-            Task(r, "one", "a");
-            Task(r, "two", "b");
-        });
-        using var _ = repo;
-        Assert.Equal(2, Shown(feed).Count);
-
-        Log(repo, "two", lines: 3);
-        feed.Refresh();
-
-        Assert.Equal(Current(repo), Shown(feed));
     }
 
     [Fact]

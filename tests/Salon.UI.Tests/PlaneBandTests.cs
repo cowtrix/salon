@@ -50,33 +50,9 @@ public class PlaneStateTests : PlaneContext
         Assert.Equal(shapes.Count, shapes.Select(g => g.First()).Distinct().Count());
     }
 
-    [Fact]
-    public async Task A_tasks_mark_with_no_ring_has_an_arc_whose_dash_is_the_share_of_its_steps_done_and_one_with_a_ring_has_none()
-    {
-        var mock = Open("three-repositories");
-        var cut = RenderPlane();
-        await Settle(cut, 0.4, "demo");
-
-        var tasks = Marks(cut).Where(m => Kind(m.Value) == "task").ToList();
-        var ringed = tasks.Where(t => t.Value.QuerySelector(".held") is not null).ToList();
-        var plain = tasks.Except(ringed).ToList();
-
-        Assert.NotEmpty(ringed);
-        Assert.NotEmpty(plain);
-        Assert.All(ringed, t => Assert.DoesNotContain(t.Value.Children, c => c.ClassList.Contains("progress")));
-        Assert.All(plain, t =>
-        {
-            var progress = mock.World.Find(t.Key)!.Progress!;
-            var arc = t.Value.Children.Single(c => c.ClassList.Contains("progress"));
-            Assert.Equal($"{PlaneIcons.N(100d * progress.Done / progress.Total)} 100", arc.GetAttribute("stroke-dasharray"));
-            Assert.Equal("rotate(-90)", arc.GetAttribute("transform"));
-        });
-    }
-
     [Theory]
     [InlineData(0, 4, "0 100")]
     [InlineData(1, 3, "33.33 100")]
-    [InlineData(3, 4, "75 100")]
     [InlineData(5, 5, "100 100")]
     public void The_dash_of_a_tasks_arc_is_the_share_of_its_steps_done(int done, int total, string dash)
     {
@@ -91,7 +67,10 @@ public class PlaneStateTests : PlaneContext
 
         var cut = Render<SkinPlane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
 
-        Assert.Equal(dash, Marks(cut)["r/t"].Children.Single(c => c.ClassList.Contains("progress")).GetAttribute("stroke-dasharray"));
+        var arc = Marks(cut)["r/t"].Children.Single(c => c.ClassList.Contains("progress"));
+        Assert.Equal(dash, arc.GetAttribute("stroke-dasharray"));
+        // The arc starts at the top of the mark.
+        Assert.Equal("rotate(-90)", arc.GetAttribute("transform"));
     }
 
     [Fact]

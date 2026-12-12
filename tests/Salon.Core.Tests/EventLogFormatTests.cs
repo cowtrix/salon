@@ -10,7 +10,7 @@ public class EventLogFormatTests
 
     // Other builds read the logs salon writes, so each event's discriminator and shape must stay readable.
     [Fact]
-    public void Every_event_has_a_discriminator_and_survives_a_round_trip_through_the_serializer_of_the_logs()
+    public void Every_event_has_a_discriminator_and_is_one_line_that_survives_a_round_trip_through_the_serializer_of_the_logs()
     {
         var derived = typeof(TaskEvent).GetCustomAttributes<JsonDerivedTypeAttribute>().ToList();
         var types = typeof(TaskEvent).Assembly.GetTypes().Where(t => t is { IsAbstract: false, IsClass: true } && t.IsSubclassOf(typeof(TaskEvent))).ToList();
@@ -23,6 +23,7 @@ public class EventLogFormatTests
             var line = SalonJson.SerializeEvent(Sample(type));
             var read = SalonJson.ParseEvent(line);
 
+            Assert.True(!line.Contains('\n'), $"{type.Name} is written over more than one line.");
             Assert.True(type == read.GetType(), $"{type.Name} was read back as {read.GetType().Name}.");
             Assert.True(line == SalonJson.SerializeEvent(read), $"{type.Name} did not survive a round trip: {line}");
             using var document = JsonDocument.Parse(line);

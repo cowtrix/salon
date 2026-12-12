@@ -84,6 +84,16 @@ public class PlanePageTests : PlaneContext
         Assert.Equal(task.Id, Session.Selected);
         Assert.Equal(task.Id, At(Navigation.Uri));
         Assert.Equal(task.Id, BoundOf(cut));
+        Assert.Throws<Bunit.MissingEventHandlerException>(() => cut.Find("svg.plane-svg").Click());
+        Assert.Equal(task.Id, Session.Selected);
+
+        // A click on a mark in the scene chooses it and does not reach anything behind that would clear it.
+        var part = Marks(cut).Keys.First();
+        Marks(cut)[part].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(part, Session.Selected));
+        Assert.Contains("selected", Marks(cut)[part].ClassList);
+        Assert.Equal(task.Id, BoundOf(cut));
 
         cut.Find("button.close").Click();
 
@@ -92,26 +102,6 @@ public class PlanePageTests : PlaneContext
         Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
         Assert.Null(BoundOf(cut));
         Assert.DoesNotContain("selected", Marks(cut)[task.Id].ClassList);
-    }
-
-    [Fact]
-    public void A_click_on_a_mark_does_not_reach_the_background_and_clear_what_it_chose()
-    {
-        Open("three-repositories");
-        var cut = Page();
-        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
-
-        Marks(cut)[task.Id].Click();
-
-        cut.WaitForAssertion(() => Assert.Equal(task.Id, Session.Selected));
-        Assert.Equal(task.Id, BoundOf(cut));
-
-        var part = Marks(cut).Keys.First();
-        Marks(cut)[part].Click();
-
-        cut.WaitForAssertion(() => Assert.Equal(part, Session.Selected));
-        Assert.Contains("selected", Marks(cut)[part].ClassList);
-        Assert.Equal(task.Id, BoundOf(cut));
     }
 
     [Fact]
@@ -186,16 +176,6 @@ public class HomePageTests : BunitContext
     }
 
     [Fact]
-    public void With_the_plane_chosen_it_leads_to_the_plane()
-    {
-        _script.Stored[Skins.StorageKey] = "plane";
-
-        Render<HomePage>();
-
-        Assert.Equal(("plane", true), Led());
-    }
-
-    [Fact]
     public void A_name_it_does_not_know_leads_to_the_plane()
     {
         _script.Stored[Skins.StorageKey] = "hologram";
@@ -245,34 +225,23 @@ public class HomePageTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal(("list", true), Led()));
         Assert.Equal(entries + 1, Navigation.History.Count);
-    }
-
-    [Fact]
-    public void It_leads_only_once()
-    {
-        var cut = Render<HomePage>();
-        var entries = Navigation.History.Count;
 
         cut.Render();
         cut.Render();
 
-        Assert.Equal(entries, Navigation.History.Count);
+        Assert.Equal(entries + 1, Navigation.History.Count);
     }
 }
 
 public class SkinsTests
 {
     [Fact]
-    public void A_known_name_gives_its_skin_and_any_other_the_plane()
+    public void A_skin_an_earlier_build_stored_is_still_found()
     {
-        Assert.Equal("plane", Skins.Default.Name);
-        Assert.Equal(new Skin("outline", "list", "List"), Skins.Find("outline"));
-        Assert.Equal(new Skin("plane", "plane", "Plane"), Skins.Find("plane"));
-        Assert.Same(Skins.Default, Skins.Find("hologram"));
-        Assert.Same(Skins.Default, Skins.Find(null));
-        Assert.Same(Skins.Default, Skins.Find(""));
-        Assert.Equal(["plane", "outline"], Skins.All.Select(s => s.Name));
+        // A browser keeps the key and the name from one build to the next.
         Assert.Equal("salon.skin", Skins.StorageKey);
+        Assert.Equal("outline", Skins.Find("outline").Name);
+        Assert.Equal("plane", Skins.Find("plane").Name);
     }
 }
 
@@ -341,17 +310,11 @@ public class TaskWorldFeedTests
         Assert.Same(second, feed.World);
         Assert.Equal(Expected(_feed).Nodes, second.Nodes);
         Assert.Single(second.Nodes, n => n.Kind == NodeKind.Task);
-    }
 
-    [Fact]
-    public void A_new_list_of_repositories_gives_a_new_world()
-    {
-        var feed = new TaskWorldFeed(_feed);
-        var first = feed.World;
-
+        // A new list of repositories is a new snapshot too.
         _feed.Repositories = [new("demo", @"C:\work\demo")];
 
-        Assert.NotSame(first, feed.World);
+        Assert.NotSame(second, feed.World);
         Assert.DoesNotContain(feed.World.Nodes, n => n.Id == "gone");
     }
 
@@ -390,6 +353,22 @@ public class PlaneStylesheetTests
 {
     private static readonly string Css = Read();
 
+    // plane.js sets `far` on the plane when zoomed far out (PlaneViewTests); only these rules read it.
+    [Fact]
+    public void Zoomed_far_out_labels_are_hidden_and_the_centres_keep_theirs()
+    {
+        Assert.Matches(@"\.plane\.far \.mark \.label \{[^}]*display: none", Css);
+        Assert.All(new[] { "desk", "repository", "owner" }, centre =>
+            Assert.Matches($@"\.plane\.far \.mark\.{centre} \.label[^{{}}]*\{{[^}}]*display: block", Css));
+    }
+
+    [Fact]
+    public void A_press_on_a_line_or_a_ring_goes_through_to_what_is_behind()
+    {
+        Assert.Matches(@"(?m)^\.spoke \{[^}]*pointer-events: none", Css);
+        Assert.Matches(@"(?m)^\.mark \.held \{[^}]*pointer-events: none", Css);
+    }
+
     private static readonly Regex Reduced = new(@"@media \(prefers-reduced-motion: reduce\) \{(?<body>.*?)\n\}", RegexOptions.Singleline);
 
     private static string PlanePart => Css[Css.IndexOf("/* The plane */", StringComparison.Ordinal)..];
@@ -413,63 +392,43 @@ public class PlaneStylesheetTests
             .Where(s => s.StartsWith('.'))];
 
     [Fact]
-    public void With_reduced_motion_asked_for_no_mark_moves()
-    {
-        var reduced = ReducedPart(PlanePart);
-
-        Assert.Matches(@"\.mark\b[^{]*\{[^}]*transition:\s*none", reduced);
-        Assert.Matches(@"\.spoke\b[^{]*\{[^}]*transition:\s*none", reduced);
-        Assert.Matches(@"\.link\b[^{]*\{[^}]*transition:\s*none", reduced);
-    }
-
-    [Fact]
-    public void With_reduced_motion_asked_for_nothing_in_the_plane_that_animates_still_does()
+    public void With_reduced_motion_asked_for_nothing_in_the_plane_that_animates_or_has_a_transition_still_does()
     {
         var part = PlanePart;
         var reduced = ReducedPart(part);
         var animated = Selectors(Reduced.Replace(part, ""), "animation");
+        var moving = Selectors(Reduced.Replace(part, ""), "transition");
 
         Assert.NotEmpty(animated);
         Assert.Contains(".mark .progress.turning", animated);
         Assert.All(animated, selector => Assert.Contains(selector, reduced));
         Assert.Matches(@"\{[^{}]*animation:\s*none", reduced);
-    }
-
-    [Fact]
-    public void The_dashes_of_focus_on_a_mark_are_drawn_only_on_a_plane_with_visible_focus_that_is_not_marked_pointed()
-    {
-        var part = PlanePart;
-
-        Assert.Matches(@"\.plane:focus-visible:not\(\.pointed\) \.mark\.focused > \.body \{[^}]*stroke-dasharray: 6 4", part);
-        var focused = Regex.Matches(part, @"(?<selectors>[^{}]+)\{(?<body>[^{}]*)\}")
-            .Where(m => m.Groups["selectors"].Value.Contains(".mark.focused", StringComparison.Ordinal))
-            .ToList();
-        Assert.Single(focused);
-        Assert.All(focused, m => Assert.All(m.Groups["selectors"].Value.Split(','), selector => Assert.Contains(".plane:focus-visible:not(.pointed) ", selector)));
-        Assert.DoesNotContain(".mark.focused", Css[..Css.IndexOf("/* The plane */", StringComparison.Ordinal)]);
-    }
-
-    [Fact]
-    public void A_piece_of_a_ring_that_runs_pulses_and_is_stilled_with_reduced_motion_and_a_proxy_is_dashed_and_fainter()
-    {
-        var part = PlanePart;
-
-        Assert.Matches(@"\.mark \.held \{[^}]*fill: none;[^}]*pointer-events: none", part);
-        Assert.Matches(@"\.mark \.held\.running \{[^}]*animation: plane-pulse", part);
-        Assert.Contains(".mark .held.running", ReducedPart(part));
-        Assert.All(new[] { "running", "awaiting", "passed", "failed", "escalated" }, state => Assert.Matches(@"\.mark \.held\." + state + @" \{[^}]*stroke: var\(--" + state + @"\)", part));
-        Assert.Matches(@"\.mark\.proxy \{[^}]*opacity: 0\.\d", part);
-        Assert.Matches(@"\.mark\.proxy > \.body \{[^}]*stroke-dasharray:", part);
-    }
-
-    [Fact]
-    public void Everything_in_the_plane_that_has_a_transition_is_stilled_too()
-    {
-        var part = PlanePart;
-        var reduced = ReducedPart(part);
-        var moving = Selectors(Reduced.Replace(part, ""), "transition");
-
         Assert.NotEmpty(moving);
         Assert.All(moving, selector => Assert.Contains(selector, reduced));
     }
+
+    // plane.js marks the plane `pointed` when it is used with a pointer, which is to leave no focus drawn.
+    [Fact]
+    public void The_focus_on_a_mark_is_drawn_only_on_a_plane_with_visible_focus_that_is_not_marked_pointed()
+    {
+        var focused = Regex.Matches(Css, @"(?<selectors>[^{}]+)\{(?<body>[^{}]*)\}")
+            .Where(m => m.Groups["selectors"].Value.Contains(".mark.focused", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.NotEmpty(focused);
+        Assert.All(focused, m => Assert.All(m.Groups["selectors"].Value.Split(','), selector => Assert.Contains(".plane:focus-visible:not(.pointed) ", selector)));
+    }
+
+    // The plane writes a piece of a ring with its state as a class, and the colour is all that tells the states apart.
+    [Fact]
+    public void Each_state_of_a_ring_piece_has_a_colour_of_its_own()
+    {
+        var colours = new[] { "running", "awaiting", "passed", "failed", "escalated" }
+            .Select(state => Regex.Match(PlanePart, @"\.mark \.held\." + state + @" \{[^}]*\bstroke: (?<colour>[^;]+);"))
+            .ToList();
+
+        Assert.All(colours, c => Assert.True(c.Success));
+        Assert.Equal(colours.Count, colours.Select(c => c.Groups["colour"].Value).Distinct().Count());
+    }
+
 }

@@ -43,7 +43,7 @@ public class StoppedAtItsTimeTests
         Assert.Equal("whole", repo.Show(repo.Branch("t"), "docs/notes/b.txt"));
 
         var again = provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2).Prompt;
-        Assert.Contains("## Your last attempt\n\nYour last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n", again, StringComparison.Ordinal);
+        Assert.Contains("## Your last attempt\n\n", again, StringComparison.Ordinal);
         Assert.DoesNotContain("## Your last attempt", provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 1).Prompt, StringComparison.Ordinal);
     }
 
@@ -63,7 +63,7 @@ public class StoppedAtItsTimeTests
         var retried = await repo.Driver(provider).RetryAsync("t");
 
         Assert.Equal(TaskOutcome.AwaitingGate, retried.Outcome);
-        Assert.Contains("Your last attempt was stopped at its time.", provider.Requests.Last(r => r.StepId == "implement").Prompt, StringComparison.Ordinal);
+        Assert.Contains("## Your last attempt", provider.Requests.Last(r => r.StepId == "implement").Prompt, StringComparison.Ordinal);
         Assert.Equal("whole", repo.Show(repo.Branch("t"), "docs/notes/c.txt"));
     }
 

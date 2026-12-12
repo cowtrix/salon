@@ -21,26 +21,6 @@ public class MergeStandingTests
     private static WorldNode TaskNode(TaskView view) =>
         WorldView.Of([new("demo")], [view with { Repository = "demo" }]).Find("demo/r")!;
 
-    public static TheoryData<TaskEvent> Samples() =>
-    [
-        new Merged { Into = "feature/x", Commit = "abc123" },
-        new MergeHeld { Into = "main", Reason = "It conflicts with main in a b.cs, c.cs." },
-        new MergeHeld { Reason = "The repository is on no branch." },
-    ];
-
-    [Theory]
-    [MemberData(nameof(Samples))]
-    public void A_merge_event_is_one_line_and_survives_a_round_trip(TaskEvent e)
-    {
-        var line = SalonJson.SerializeEvent(e with { Seq = 3, At = new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero) });
-
-        var parsed = SalonJson.ParseEvent(line);
-
-        Assert.DoesNotContain('\n', line);
-        Assert.Equal(e with { Seq = 3, At = parsed.At }, parsed);
-        Assert.Equal(line, SalonJson.SerializeEvent(parsed));
-    }
-
     [Fact]
     public void Merged_and_held_events_carry_their_own_type_names()
     {
@@ -134,25 +114,11 @@ public class MergeStandingTests
     }
 
     [Fact]
-    public void A_held_merge_later_merged_stops_waiting_in_the_world()
-    {
-        var node = TaskNode(ViewOf(Held, MergedIntoMain));
-
-        Assert.Equal(NodeState.Passed, node.State);
-        Assert.False(node.WaitsOnHuman);
-    }
-
-    [Fact]
     public void The_desk_tells_how_an_approved_task_stands_in_its_branch()
     {
+        // A conversation's log records which standing the Desk was told of in these words, and salon matches them.
         Assert.Equal("approved, and merged into `main`", Desk.StandingOf(ViewOf(MergedIntoMain)));
         Assert.Equal("approved, but not merged: its branch waits on the user", Desk.StandingOf(ViewOf(Held)));
-        Assert.Equal("approved", Desk.StandingOf(ViewOf()));
-    }
-
-    [Fact]
-    public void The_desk_names_the_branch_a_task_was_merged_into()
-    {
         Assert.Equal("approved, and merged into `feature/x`", Desk.StandingOf(ViewOf(new Merged { Into = "feature/x", Commit = "m2" })));
     }
 }

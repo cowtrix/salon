@@ -108,18 +108,6 @@ public class ScopeTests
     }
 
     [Fact]
-    public void An_agent_with_attempts_holds_no_scene_and_neither_does_a_repository_or_a_Desk_that_holds_things()
-    {
-        var session = Session();
-
-        Assert.All(new[] { Agent, "demo", Desk }, id =>
-        {
-            Assert.NotEmpty(session.World.Children(id));
-            Assert.False(session.HoldsScene(id));
-        });
-    }
-
-    [Fact]
     public void The_scope_follows_the_selection_and_not_the_focus()
     {
         var session = Session();

@@ -39,7 +39,11 @@ public partial class TestTierTests
     [GeneratedRegex(@"<Compile Include=""(\.\.[^""]+\.cs)""")]
     private static partial Regex LinkedFile();
 
-    private sealed record TypeSource(string File, string Name, string Attributes, string Body)
+    /// <summary><c>TestRepo</c> made, by name or by a target-typed <c>new</c>. Its static members start nothing.</summary>
+    [GeneratedRegex(@"\bnew\s+(?:\w+\.)*TestRepo\b|\bTestRepo\??\s+\w+(?:\([^)\r\n]*\)|\s*\{[^}\r\n]*\})?\s*=>?\s*new\s*\(")]
+    private static partial Regex TestRepoMade();
+
+    private sealed record TypeSource(string File, string Name, string Attributes, string Preamble, string Body)
     {
         public bool HasTests => TestAttribute().IsMatch(Body);
     }
@@ -138,6 +142,89 @@ public partial class TestTierTests
         Assert.Equal(["Made.cs: MadeTests.Direct", "Made.cs: MadeTests.Through_a_member", "Made.cs: SharedTests"], Unmarked(types).Order());
     }
 
+    // A test starts git only where that is what it tests, or where the simulated repository will not do. The
+    // contract's fixtures under SourceControl are the first of these as a whole.
+    [Fact]
+    public void A_process_class_or_test_on_TestRepo_says_why_above_its_mark()
+    {
+        var projects = TestProjects();
+        var uses = projects.SelectMany(MarkedOnTestRepo)
+            .Where(use => !use.Where.Replace('\\', '/').StartsWith("Salon.Core.Tests/SourceControl/", StringComparison.Ordinal))
+            .ToList();
+        var found = uses.Where(use => !use.SaysWhy).Select(use => use.Where).Distinct().ToList();
+
+        Assert.NotEmpty(projects.SelectMany(project => project));
+        Assert.NotEmpty(uses);
+        Assert.True(found.Count == 0, "These start git through TestRepo and have no comment above their process mark saying why:\n" + string.Join('\n', found));
+    }
+
+    [Fact]
+    public void The_scan_finds_a_process_mark_on_TestRepo_with_no_comment_above_it()
+    {
+        var types = Split("Made.cs", """
+            internal sealed class Served
+            {
+                internal TestRepo Repo { get; } = new();
+            }
+
+            [Trait("Tier", "process")]
+            public class BareTests
+            {
+                [Fact]
+                public void Anything() => new TestRepo();
+            }
+
+            // Why.
+            [Trait("Tier", "process")]
+            public class ExplainedTests
+            {
+                private readonly TestRepo _repo = new();
+
+                [Fact]
+                public void Anything() => Assert.True(true);
+            }
+
+            [Trait("Tier", "process")]
+            public class SharedTests(Served served) : IClassFixture<Served>
+            {
+                [Fact]
+                public void Anything() => Assert.True(true);
+            }
+
+            public class MixedTests
+            {
+                [Trait("Tier", "process")]
+                [Fact]
+                public void Bare() => Help();
+
+                // Why.
+                [Trait("Tier", "process")]
+                [Fact]
+                public void Explained() => new TestRepo();
+
+                [Fact]
+                [Trait("Tier", "process")]
+                public void Bare_below() => new Engine.Tests.TestRepo();
+
+                [Trait("Tier", "process")]
+                [Fact]
+                public void Elsewhere() => new SimulatedTestRepo();
+
+                [Fact]
+                public void Plain() => Assert.True(true);
+
+                private static void Help() => new TestRepo();
+            }
+            """);
+
+        Assert.Equal(
+            ["Made.cs: BareTests", "Made.cs: MixedTests.Bare", "Made.cs: MixedTests.Bare_below", "Made.cs: SharedTests"],
+            MarkedOnTestRepo(types).Where(use => !use.SaysWhy).Select(use => use.Where).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["Made.cs: ExplainedTests", "Made.cs: MixedTests.Explained"],
+            MarkedOnTestRepo(types).Where(use => use.SaysWhy).Select(use => use.Where).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>The tests of one project that start a process and have no Tier; a class by its name alone when what its tests share does.</summary>
     private static List<string> Unmarked(List<TypeSource> types)
     {
@@ -145,43 +232,95 @@ public partial class TestTierTests
         var found = new List<string>();
         foreach (var type in types.Where(t => t.HasTests && !TierTrait().IsMatch(t.Attributes)))
         {
-            var cuts = TestAttribute().Matches(type.Body).Select(m => m.Index).Append(type.Body.Length).ToArray();
-            var shared = type.Body[..cuts[0]];
-            var tests = cuts.Zip(cuts.Skip(1), (from, to) => type.Body[from..to]).ToList();
-
-            // A member of the class that starts a process makes a starter of every test that calls it.
-            var reaching = new HashSet<string>(helpers);
-            for (var grew = true; grew;)
-            {
-                grew = false;
-                foreach (var part in tests.Append(shared).Where(part => Reaches(part, reaching)))
-                {
-                    grew |= MemberDeclaration().Matches(part).Count(m => reaching.Add(m.Groups[1].Value)) > 0;
-                }
-            }
-
+            var (shared, tests, reaching) = Parts(type, helpers, Reaches);
             if (Reaches(shared, reaching))
             {
                 found.Add($"{type.File}: {type.Name}");
             }
             else
             {
-                found.AddRange(tests.Where(test => !TierTrait().IsMatch(test) && Reaches(test, reaching))
-                    .Select(test => $"{type.File}: {type.Name}.{MemberDeclaration().Match(test).Groups[1].Value}"));
+                found.AddRange(tests.Where(test => !TierTrait().IsMatch(test.Text) && Reaches(test.Text, reaching))
+                    .Select(test => $"{type.File}: {type.Name}.{MemberDeclaration().Match(test.Text).Groups[1].Value}"));
             }
         }
 
         return found;
     }
 
-    private static bool Reaches(string text, IEnumerable<string> names) =>
-        Starters.Any(text.Contains) || names.Any(name => Regex.IsMatch(text, $@"\b{Regex.Escape(name)}\b"));
+    /// <summary>The classes and tests marked <c>process</c> that use <c>TestRepo</c>, and whether a comment is above the mark.</summary>
+    private static List<(string Where, bool SaysWhy)> MarkedOnTestRepo(List<TypeSource> types)
+    {
+        var helpers = Helpers(types, ReachesTestRepo);
+        var found = new List<(string, bool)>();
+        foreach (var type in types.Where(t => t.HasTests))
+        {
+            var (shared, tests, reaching) = Parts(type, helpers, ReachesTestRepo);
+            if (ProcessMark(type.Preamble) is var onClass and >= 0)
+            {
+                if (ReachesTestRepo(type.Body, reaching))
+                {
+                    found.Add(($"{type.File}: {type.Name}", CommentAbove(type.Preamble, onClass)));
+                }
+
+                continue;
+            }
+
+            foreach (var (start, text) in tests)
+            {
+                if (ProcessMark(text) is var mark and >= 0 && (ReachesTestRepo(shared, reaching) || ReachesTestRepo(text, reaching)))
+                {
+                    found.Add(($"{type.File}: {type.Name}.{MemberDeclaration().Match(text).Groups[1].Value}", CommentAbove(type.Body, start + mark)));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private static int ProcessMark(string text) => text.IndexOf("[Trait(\"Tier\", \"process\")]", StringComparison.Ordinal);
+
+    private static bool CommentAbove(string text, int mark) =>
+        text[..mark].Split('\n') is [.., var above, _] && above.TrimStart().StartsWith("//", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A class cut into what its tests share and each test with where it starts, and the names that reach what
+    /// <paramref name="reaches"/> looks for: the helpers, and the members of the class that do.
+    /// </summary>
+    private static (string Shared, List<(int Start, string Text)> Tests, HashSet<string> Reaching) Parts(
+        TypeSource type, HashSet<string> helpers, Func<string, IEnumerable<string>, bool> reaches)
+    {
+        var cuts = TestAttribute().Matches(type.Body).Select(m => m.Index).Append(type.Body.Length).ToArray();
+        var shared = type.Body[..cuts[0]];
+        var tests = cuts.Zip(cuts.Skip(1), (from, to) => (from, type.Body[from..to])).ToList();
+
+        // A member of the class that starts a process makes a starter of every test that calls it.
+        var reaching = new HashSet<string>(helpers);
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var part in tests.Select(test => test.Item2).Append(shared).Where(part => reaches(part, reaching)))
+            {
+                grew |= MemberDeclaration().Matches(part).Count(m => reaching.Add(m.Groups[1].Value)) > 0;
+            }
+        }
+
+        return (shared, tests, reaching);
+    }
+
+    private static bool Reaches(string text, IEnumerable<string> names) => Starters.Any(text.Contains) || Names(text, names);
+
+    private static bool ReachesTestRepo(string text, IEnumerable<string> names) => TestRepoMade().IsMatch(text) || Names(text, names);
+
+    private static bool Names(string text, IEnumerable<string> names) =>
+        names.Any(name => Regex.IsMatch(text, $@"\b{Regex.Escape(name)}\b"));
 
     /// <summary>The types that are not tests and start a process, themselves or through another of them.</summary>
-    private static HashSet<string> ProcessHelpers(List<TypeSource> types)
+    private static HashSet<string> ProcessHelpers(List<TypeSource> types) => Helpers(types, Reaches);
+
+    private static HashSet<string> Helpers(List<TypeSource> types, Func<string, IEnumerable<string>, bool> reaches)
     {
         var helpers = new HashSet<string>();
-        while (types.Where(t => !t.HasTests && !helpers.Contains(t.Name) && Reaches(t.Body, helpers)).ToList() is { Count: > 0 } more)
+        while (types.Where(t => !t.HasTests && !helpers.Contains(t.Name) && reaches(t.Body, helpers)).ToList() is { Count: > 0 } more)
         {
             helpers.UnionWith(more.Select(t => t.Name));
         }
@@ -214,7 +353,7 @@ public partial class TestTierTests
         return projects;
     }
 
-    /// <summary>The types declared at the left margin, each with the attribute lines above it.</summary>
+    /// <summary>The types declared at the left margin, each with the attribute and comment lines above it.</summary>
     private static List<TypeSource> Split(string file, string text)
     {
         var declarations = TypeDeclaration().Matches(text);
@@ -224,7 +363,9 @@ public partial class TestTierTests
         {
             var start = declarations[i].Index;
             var above = string.Join('\n', text[..start].TrimEnd().Split('\n').Reverse().TakeWhile(line => line.TrimStart().StartsWith('[')));
-            types.Add(new TypeSource(file, declarations[i].Groups[1].Value, above, text[start..end]));
+            var preamble = string.Join('\n', text[..start].TrimEnd().Split('\n').Reverse()
+                .TakeWhile(line => line.TrimStart().StartsWith('[') || line.TrimStart().StartsWith("//", StringComparison.Ordinal)).Reverse());
+            types.Add(new TypeSource(file, declarations[i].Groups[1].Value, above, preamble, text[start..end]));
             end = start - above.Length;
         }
 

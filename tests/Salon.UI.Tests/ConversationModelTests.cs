@@ -10,32 +10,6 @@ public class ConversationModelTests
 
     private static ChooseWidget Choose(ChooseState state) => new("agent", At, "Fork?", Options, "a", "because", "", true, state, null, null);
 
-    [Theory]
-    [InlineData(AskState.Open, true)]
-    [InlineData(AskState.Answered, false)]
-    [InlineData(AskState.Withdrawn, false)]
-    public void A_thread_is_open_only_while_it_is_open(AskState state, bool open)
-    {
-        Assert.Equal((open, Widgets.Ask), (Ask(state).Open, Ask(state).Tool));
-    }
-
-    [Theory]
-    [InlineData(ChooseState.Open, true)]
-    [InlineData(ChooseState.Chosen, false)]
-    public void Choices_are_open_only_while_they_are_open(ChooseState state, bool open)
-    {
-        Assert.Equal((open, Widgets.Choose), (Choose(state).Open, Choose(state).Tool));
-    }
-
-    [Fact]
-    public void A_widget_of_a_tool_the_page_does_not_know_is_never_open()
-    {
-        var other = new OtherWidget("estimate", "agent", At, [new("size", "small")]);
-
-        Assert.False(other.Open);
-        Assert.Equal("estimate", other.Tool);
-    }
-
     [Fact]
     public void A_conversation_has_the_messages_of_its_main_run_and_the_widgets_that_are_open()
     {
@@ -50,6 +24,7 @@ public class ConversationModelTests
             new("w5", Widget: Choose(ChooseState.Open)),
             new("w6", Widget: new OtherWidget("estimate", "agent", At, [])),
             new("w7", Widget: Ask(AskState.Withdrawn)),
+            new("w8", Widget: Ask(AskState.Answered)),
         ]);
 
         Assert.Equal([hello, again], conversation.Messages);

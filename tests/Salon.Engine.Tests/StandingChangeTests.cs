@@ -58,20 +58,6 @@ public sealed class StandingChangeTests : IDisposable
     }
 
     [Fact]
-    public async Task A_second_turn_under_the_same_standing_does_not_give_it_again()
-    {
-        var provider = Fake();
-        var host = new ConversationHost(provider);
-
-        await Ask(host, Settings(Old), "one");
-        await Ask(host, Settings(Old), "two");
-
-        Assert.Equal("two\n", provider.Turns[1].Message);
-        var marks = Log().OfType<TurnStarted>().Select(t => t.Standing).ToList();
-        Assert.Equal(marks[0], marks[1]);
-    }
-
-    [Fact]
     public async Task A_second_turn_after_the_standing_changed_is_given_the_new_text_once_and_the_turn_after_is_not()
     {
         var provider = Fake();

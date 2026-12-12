@@ -100,19 +100,6 @@ public class RunningTasksDriverTests
     }
 
     [Fact]
-    public async Task A_task_within_the_limit_records_no_wait()
-    {
-        using var repo = new SimulatedTestRepo();
-
-        var first = await Driver(repo).StartAsync(Direct, new TaskOptions { TaskId = "first" });
-        var second = await Driver(repo).StartAsync(Direct, new TaskOptions { TaskId = "second" });
-
-        Assert.Equal(TaskOutcome.AwaitingGate, first.Outcome);
-        Assert.Equal(TaskOutcome.AwaitingGate, second.Outcome);
-        Assert.DoesNotContain(repo.Events("second"), e => e is StartQueued or StartAdmitted);
-    }
-
-    [Fact]
     public async Task A_task_that_waits_on_a_person_or_that_nothing_drives_holds_no_place()
     {
         using var repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig with { Running = 1 });

@@ -1,12 +1,11 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 /// <summary>A task the Desk dispatched that waits at a gate that goes to the Desk gives the Desk a turn. The gate stays the user's to decide.</summary>
-[Trait("Tier", "process")]
 public sealed class DeskGateTests : IDisposable
 {
     private readonly DeskFixture _desk = new();
@@ -28,7 +27,7 @@ public sealed class DeskGateTests : IDisposable
         };
     }
 
-    private Driver Driver() => _desk.Repo.Driver(new FakeProvider(Script(Passing)));
+    private Driver Driver() => _desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing)));
 
     private async Task<Driver> Start(string id, string dispatchedBy = Desk.Dispatcher)
     {
@@ -107,22 +106,6 @@ public sealed class DeskGateTests : IDisposable
     }
 
     [Fact]
-    public async Task An_open_turn_makes_the_gate_wait_for_it()
-    {
-        await Start("t");
-        Directory.CreateDirectory(_desk.Room.Settings.Directory);
-        using (TaskLock.Take(_desk.Room.Settings.Directory, "conversation"))
-        {
-            await Assert.ThrowsAsync<SalonSetupException>(() => Turn(new ConversationHost(Fake())));
-            Assert.Empty(_desk.State.Reported);
-        }
-
-        var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
-        Assert.Single(provider.Turns);
-    }
-
-    [Fact]
     public async Task A_failed_turn_on_a_gate_is_not_tried_again_by_itself()
     {
         await Start("t");
@@ -143,7 +126,6 @@ public sealed class DeskGateTests : IDisposable
         var view = _desk.Room.Tasks().Single();
         Assert.Equal(TaskOutcome.AwaitingGate, view.Outcome);
         Assert.Equal("look", view.CurrentStep);
-        Assert.Equal(["list_tasks", "task_status", "task_changes", "list_friction", "propose_task", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget"], Desk.Tools);
 
         await driver.DecideAsync("t", approve: true);
 

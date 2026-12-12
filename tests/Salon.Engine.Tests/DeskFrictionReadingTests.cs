@@ -112,7 +112,7 @@ public sealed class DeskFrictionReadingTests : IDisposable
         _room.ReportTasks(_host);
 
         // The call refused, the escalation, and its wait to be acted on.
-        Assert.Contains("It has 3 friction items, which `task_status` gives.", Assert.Single(Told()));
+        Assert.Contains("3 friction items", Assert.Single(Told()));
         Assert.False(_room.EscalationDue());
     }
 

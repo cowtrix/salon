@@ -10,15 +10,17 @@ public class ClaimWarningsTests
     public void A_claim_larger_than_the_budget_is_warned_of_with_the_check_and_both_numbers()
     {
         var config = SalonJson.ParseConfig("""
-            { "checks": { "test": { "run": "t", "claims": { "memoryMb": 16384, "cpus": 2 } } } }
+            { "checks": { "test": { "run": "t", "claims": { "memoryMb": 16384, "cpus": 64 } } } }
             """);
 
-        var warning = Assert.Single(ClaimWarnings.Of(config, Machine));
+        var warnings = ClaimWarnings.Of(config, Machine);
+
+        Assert.Equal(2, warnings.Count);
+        var warning = Assert.Single(warnings, w => w.Contains("memoryMb", StringComparison.Ordinal));
 
         Assert.Contains("'test'", warning);
         Assert.Contains("16384", warning);
         Assert.Contains("8192", warning);
-        Assert.Contains("memoryMb", warning);
     }
 
     [Fact]
@@ -46,16 +48,6 @@ public class ClaimWarningsTests
 
         Assert.Contains("'look'", warning);
         Assert.Contains("9000", warning);
-    }
-
-    [Fact]
-    public void Each_resource_that_is_too_large_is_warned_of()
-    {
-        var config = SalonJson.ParseConfig("""
-            { "checks": { "test": { "run": "t", "claims": { "memoryMb": 16384, "cpus": 64 } } } }
-            """);
-
-        Assert.Equal(2, ClaimWarnings.Of(config, Machine).Count);
     }
 
     [Fact]

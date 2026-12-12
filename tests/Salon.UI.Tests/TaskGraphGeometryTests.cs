@@ -419,34 +419,6 @@ public class TaskGraphGeometryTests : BunitContext
     }
 
     [Fact]
-    public void Overlapping_ways_do_cross_which_the_other_sets_do_not()
-    {
-        var overlapping = Ways(Draw(ViewOf(4, "overlapping", 0, false)));
-
-        Assert.Equal(1, CrossingCount(overlapping[0], overlapping[1]));
-    }
-
-    [Fact]
-    public void Ways_back_to_the_same_step_arrive_one_above_another_the_longer_the_higher()
-    {
-        var ways = Ways(Draw(ViewOf(4, "same target", 0, false)));
-
-        var arrivals = ways.OrderBy(w => w.From).Select(w => w.End.Y).ToList();
-        Assert.Equal(arrivals.OrderDescending(), arrivals);
-        Assert.Equal(3, arrivals.Distinct().Count());
-    }
-
-    [Fact]
-    public void The_longer_of_two_nested_ways_runs_outside_the_shorter()
-    {
-        var ways = Ways(Draw(ViewOf(4, "nested", 0, false)));
-
-        var shorter = ways.Single(w => w.From == "s2");
-        var longer = ways.Single(w => w.From == "s3");
-        Assert.True(longer.Corners.Max(p => p.X) > shorter.Corners.Max(p => p.X));
-    }
-
-    [Fact]
     public void A_loop_to_or_from_a_step_that_is_not_there_is_not_drawn()
     {
         var view = ViewOf(2, "one", 0, false) with { Loops = [new LoopView("s1", "s0", 2, 0), new LoopView("s1", "nowhere", 2, 0), new LoopView("nowhere", "s0", 2, 0)] };

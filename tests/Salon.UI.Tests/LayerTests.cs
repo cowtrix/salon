@@ -6,6 +6,7 @@ namespace Salon.UI.Tests;
 public partial class LayerTests
 {
     private const string Dark = "@media (prefers-color-scheme: dark)";
+    // The contrasts here are worked out from the layers, so they hold only while each surface paints the layer read for it.
     private const string Raised = ".bar-panel, .skins ul, .plane-key";
 
     private static readonly List<(string Selector, string Body)> Rules = Split(CommentPattern().Replace(Sources.Wwwroot("salon.css"), ""));
@@ -87,14 +88,15 @@ public partial class LayerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Each_layer_is_lighter_than_the_one_under_it(bool dark)
+    public void Each_layer_is_lighter_than_the_one_under_it_and_can_be_told_from_it(bool dark)
     {
-        var block = dark ? DarkRoot() : Body(":root");
-        var plane = Declared(dark ? DarkRoot() : Body(":root"), "--plane");
+        var layers = Scheme(dark).Layers.Select(Luminance).ToList();
 
-        var steps = new[] { plane, Declared(block, "--layer-1"), Declared(block, "--layer-2"), Declared(block, "--layer-3") }.Select(Luminance).ToList();
-
-        Assert.True(steps[0] < steps[1] && steps[1] < steps[2] && steps[2] < steps[3], string.Join(" < ", steps));
+        for (var i = 1; i < layers.Count; i++)
+        {
+            Assert.True(layers[i] > layers[i - 1], string.Join(" < ", layers));
+            Assert.True(Contrast(layers[i], layers[i - 1]) >= 1.08, $"layer {i} on layer {i - 1}: {Contrast(layers[i], layers[i - 1]):0.000}");
+        }
     }
 
     [Fact]
@@ -176,19 +178,6 @@ public partial class LayerTests
         var light = Body(":root");
         var block = dark ? DarkRoot() : light;
         return (block, [Declared(block, "--plane"), Declared(block, "--layer-1"), Declared(block, "--layer-2"), Declared(block, "--layer-3")]);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Each_layer_can_be_told_from_the_one_under_it(bool dark)
-    {
-        var layers = Scheme(dark).Layers.Select(Luminance).ToList();
-
-        for (var i = 1; i < layers.Count; i++)
-        {
-            Assert.True(Contrast(layers[i], layers[i - 1]) >= 1.08, $"layer {i} on layer {i - 1}: {Contrast(layers[i], layers[i - 1]):0.000}");
-        }
     }
 
     [Theory]

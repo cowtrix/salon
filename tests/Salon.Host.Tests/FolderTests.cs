@@ -192,6 +192,7 @@ public sealed class MachineFoldersTests : IDisposable
     }
 }
 
+// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class FolderHostTests
 {

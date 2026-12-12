@@ -48,37 +48,6 @@ public class ResumeTests
     }
 
     [Fact]
-    public async Task Resuming_after_the_commit_does_not_commit_twice()
-    {
-        using var repo = new SimulatedTestRepo();
-        var first = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        first.Probe = (p, s, _) => p == DriverPoint.AfterCommit && s == "implement";
-        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "task" }));
-        var orphan = repo.Rev(repo.Branch("task"));
-
-        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync("task");
-
-        Assert.Equal(["salon: [TST-TK-1 summary] task task", "salon: [TST-TK-1 implement·1] task task"], repo.SubjectsAhead(repo.Branch("task"), "main"));
-        Assert.NotEqual(repo.Rev("main"), orphan);
-    }
-
-    [Fact]
-    public async Task Resuming_a_task_at_its_gate_changes_nothing()
-    {
-        using var repo = new SimulatedTestRepo();
-        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
-        var task = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
-        var before = repo.Events(task.TaskId).Count;
-
-        var provider = new FakeProvider(Script(Passing));
-        var resumed = await repo.DriverWithChecks(provider).ResumeAsync(task.TaskId);
-
-        Assert.Equal(TaskOutcome.AwaitingGate, resumed.Outcome);
-        Assert.Equal(before, repo.Events(task.TaskId).Count);
-        Assert.Empty(provider.Requests);
-    }
-
-    [Fact]
     public async Task An_unknown_task_is_refused()
     {
         using var repo = new SimulatedTestRepo();

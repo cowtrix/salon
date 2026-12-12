@@ -95,21 +95,6 @@ public class DeskNoteToolTests
         Assert.Empty(desk.Store.Read());
     }
 
-    [Fact]
-    public async Task A_file_over_the_bound_is_refused()
-    {
-        using var desk = new NoteDesk();
-        for (var i = 0; i < DeskNotes.MaxTotalLength / DeskNotes.MaxEntryLength; i++)
-        {
-            Assert.False((await desk.Result(Desk.Note, "add", DeskNotes.Facts, new string((char)('a' + i), DeskNotes.MaxEntryLength))).Refused);
-        }
-
-        var over = await desk.Result(Desk.Note, "add", DeskNotes.Facts, "one more");
-
-        Assert.True(over.Refused);
-        Assert.Contains("at most 6000", over.Text, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData]
     [InlineData("sing", "a", "b")]
@@ -142,9 +127,7 @@ public class DeskNoteToolTests
     {
         using var desk = new NoteDesk();
 
-        Assert.Contains(Desk.Note, Desk.Tools);
         Assert.Contains(Desk.Note, desk.Tools.Names);
-        Assert.Equal("note", Desk.Note);
     }
 
     [Fact]

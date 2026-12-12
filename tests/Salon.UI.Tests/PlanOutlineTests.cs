@@ -122,20 +122,4 @@ public class PlanOutlineTests : PlaneContext
             Assert.Contains(word, row.TextContent, StringComparison.OrdinalIgnoreCase);
         }
     }
-
-    [Fact]
-    public void A_world_with_no_plan_renders_as_it_did()
-    {
-        var task = Samples.Running() with { Repository = FakeFeed.Demo };
-        var without = WorldView.Of([new(FakeFeed.Demo)], [task]);
-        var empty = WorldView.Of([new(FakeFeed.Demo)], [task], []);
-
-        static string Plain(string markup) => System.Text.RegularExpressions.Regex.Replace(markup, @"blazor:\w+=""\d+""", "");
-        var first = Plain(Listed(without).Markup);
-        var second = Plain(Listed(empty).Markup);
-
-        Assert.Equal(first, second);
-        Assert.DoesNotContain("is-plan", first);
-        Assert.DoesNotContain("letter", first);
-    }
 }

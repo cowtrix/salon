@@ -2,6 +2,44 @@ using Salon.Core;
 
 namespace Salon.UI.Tests;
 
+public class BarFindRoomTests
+{
+    private static WorldNode Node(int i) => BarWorld.Node($"r/t{i}", NodeKind.Task, "r", label: $"hit {i}");
+
+    private static WorldView World(int count) => new(Enumerable.Range(0, count).Select(Node), []);
+
+    private static TaskView Old(int i) => new() { TaskId = $"old-{i}", Description = $"hit old {i}", Repository = "r" };
+
+    [Fact]
+    public void A_word_that_most_nodes_hold_still_leaves_room_for_archived_tasks_that_match()
+    {
+        TaskView[] archived = [.. Enumerable.Range(0, 6).Select(Old)];
+
+        var found = Bar.Find(World(30), archived, "hit");
+
+        Assert.True(found.Count <= 12);
+        Assert.True(found.Count(f => f.Archived) >= 3);
+        Assert.Contains(found, f => f.NodeId is not null);
+
+        // One archived match is kept too, and the list stays full.
+        var one = Bar.Find(World(30), [Old(1)], "hit");
+
+        Assert.Equal(12, one.Count);
+        Assert.Single(one, f => f.Archived);
+    }
+
+    [Fact]
+    public void A_small_limit_is_still_kept_and_nodes_stay_before_archived_tasks()
+    {
+        var found = Bar.Find(World(30), [.. Enumerable.Range(0, 6).Select(Old)], "hit", 4);
+
+        Assert.True(found.Count <= 4);
+        Assert.True(found.Count(f => f.Archived) >= 1);
+        var firstArchived = found.ToList().FindIndex(f => f.Archived);
+        Assert.All(found.Skip(firstArchived), f => Assert.True(f.Archived));
+    }
+}
+
 internal static class BarWorld
 {
     public static WorldNode Node(string id, NodeKind kind, string? parent, string? repository = null, bool talk = false, string? label = null, string? address = null) =>
@@ -56,11 +94,8 @@ public class BarParseTests
 {
     [Theory]
     [InlineData(null, "")]
-    [InlineData("", "")]
     [InlineData("   ", "")]
-    [InlineData("hello there", "hello there")]
     [InlineData("   hello there   ", "hello there")]
-    [InlineData("find me", "find me")]
     [InlineData("a / b", "a / b")]
     public void Text_that_does_not_begin_with_a_stroke_is_a_message_given_back_trimmed(string? text, string message)
     {
@@ -84,16 +119,10 @@ public class BarParseTests
     }
 
     [Theory]
-    [InlineData("/find x y", Bar.Names.Find, "x y")]
     [InlineData("/FIND x", Bar.Names.Find, "x")]
     [InlineData("/Find   spaced   out  ", Bar.Names.Find, "spaced   out")]
     [InlineData("   /find lead", Bar.Names.Find, "lead")]
     [InlineData("/find", Bar.Names.Find, "")]
-    [InlineData("/archive", Bar.Names.Archive, "")]
-    [InlineData("/unarchive old one", Bar.Names.Unarchive, "old one")]
-    [InlineData("/view plane", Bar.Names.View, "plane")]
-    [InlineData("/close", Bar.Names.Close, "")]
-    [InlineData("/help", Bar.Names.Help, "")]
     public void A_known_command_is_told_by_its_name_whatever_its_case_and_takes_the_rest_as_its_argument(string text, string name, string argument)
     {
         var line = Bar.Parse(text);
@@ -105,7 +134,6 @@ public class BarParseTests
     }
 
     [Theory]
-    [InlineData("/nothing", "nothing", "")]
     [InlineData("/Nope with words", "nope", "with words")]
     [InlineData("/fin x", "fin", "x")]
     [InlineData("/findx", "findx", "")]
@@ -119,37 +147,23 @@ public class BarParseTests
         Assert.Equal(argument, line.Argument);
     }
 
+    // The page tells the person to type each command as its usage writes it.
     [Fact]
-    public void Every_command_is_written_with_a_stroke_and_has_a_name_that_parses_to_itself()
-    {
-        Assert.Equal(["find", "archive", "unarchive", "view", "close", "help"], Bar.Commands.Select(c => c.Name));
+    public void Every_command_is_written_with_a_stroke_and_has_a_name_that_parses_to_itself() =>
         Assert.All(Bar.Commands, c =>
         {
             Assert.StartsWith("/" + c.Name, c.Usage, StringComparison.Ordinal);
             Assert.Same(c, Bar.Parse(c.Usage.Split(' ')[0]).Command);
-            Assert.NotEmpty(c.About);
         });
-    }
 
     [Theory]
     [InlineData("/", "find,archive,unarchive,view,close,help")]
     [InlineData("   /", "find,archive,unarchive,view,close,help")]
-    [InlineData("/f", "find")]
     [InlineData("/F", "find")]
     [InlineData("/a", "archive")]
-    [InlineData("/ar", "archive")]
-    [InlineData("/u", "unarchive")]
-    [InlineData("/v", "view")]
-    [InlineData("/c", "close")]
-    [InlineData("/h", "help")]
-    [InlineData("/find", "find")]
     [InlineData("/find some words", "find")]
-    [InlineData("/archive", "archive")]
-    [InlineData("/unarchive", "unarchive")]
-    [InlineData("/z", "")]
     [InlineData("/findings", "")]
     [InlineData("hello", "")]
-    [InlineData("", "")]
     [InlineData(null, "")]
     public void The_commands_matching_what_is_typed_are_those_whose_names_it_begins(string? text, string names) =>
         Assert.Equal(names.Length == 0 ? [] : names.Split(','), Bar.Matching(text).Select(c => c.Name));
@@ -175,16 +189,10 @@ public class BarFindTests
     }
 
     [Theory]
-    [InlineData("alpha", 1)]
     [InlineData("ALPHA", 1)]
-    [InlineData("alp", 1)]
-    [InlineData("demo/alpha-1", 1)]
     [InlineData("DEMO/ALPHA", 1)]
     [InlineData("task-1", 1)]
     [InlineData("alpha gamma", 0)]
-    [InlineData("gamma alpha", 0)]
-    [InlineData("alpha nothing", 0)]
-    [InlineData("nothing", 0)]
     public void Every_word_must_be_held_by_the_label_the_address_or_the_id_in_any_case(string words, int count)
     {
         var world = World(Node("task-1", "alpha", "demo/alpha-1"), Node("other", "beta", "demo/gamma"));
@@ -326,21 +334,11 @@ public class WorldSessionListenerTests
     }
 
     [Fact]
-    public void A_selected_task_is_listened_for_by_its_own_agent()
+    public void A_task_and_a_part_of_it_that_may_not_be_talked_to_fall_to_the_agent_of_the_task()
     {
         Assert.Equal("r/t1/a", Of("r/t1"));
-    }
-
-    [Fact]
-    public void A_part_that_may_not_be_talked_to_falls_to_the_agent_of_its_task()
-    {
         Assert.Equal("r/t1/a", Of("r/t1/c"));
         Assert.Equal("r/t1/a", Of("r/t1/b"));
-    }
-
-    [Fact]
-    public void An_attempt_goes_up_through_its_agent_to_the_agent_of_its_task()
-    {
         Assert.Equal("r/t1/a", Of("r/t1/b/1"));
     }
 

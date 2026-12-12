@@ -3,6 +3,7 @@ using Salon.Engine;
 
 namespace Salon.Engine.Tests;
 
+// Real repositories in real folders, found with git; RepositoryListSimulatedTests holds the rest.
 [Trait("Tier", "process")]
 public sealed class RepositoryListTests : IDisposable
 {
@@ -66,27 +67,6 @@ public sealed class RepositoryListTests : IDisposable
     }
 
     [Fact]
-    public void An_added_repository_is_read_back_by_another_instance()
-    {
-        var repo = Repo();
-
-        var added = List.Add(repo.Root);
-
-        Assert.Equal(repo.Root, added.Path);
-        Assert.Equal([added], List.Read());
-    }
-
-    [Fact]
-    public void Adding_from_a_folder_inside_stores_the_root()
-    {
-        var repo = Repo();
-
-        var added = List.Add(Path.Combine(repo.Root, "src"));
-
-        Assert.Equal(repo.Root, added.Path);
-    }
-
-    [Fact]
     public void Adding_one_already_listed_under_another_spelling_changes_nothing()
     {
         var repo = Repo();
@@ -99,23 +79,6 @@ public sealed class RepositoryListTests : IDisposable
         Assert.Equal(first, again);
         Assert.Single(List.Read());
         Assert.Equal(written, File.GetLastWriteTimeUtc(List.FilePath));
-    }
-
-    [Fact]
-    public void A_folder_outside_any_repository_is_refused()
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "salon-plain-" + Guid.NewGuid().ToString("N")[..8])).FullName;
-        try
-        {
-            var refused = Assert.Throws<RepositoryListException>(() => List.Add(folder));
-
-            Assert.Contains("is not inside a git repository", refused.Message);
-            Assert.Empty(List.Read());
-        }
-        finally
-        {
-            Directory.Delete(folder);
-        }
     }
 
     [Fact]
@@ -143,7 +106,6 @@ public sealed class RepositoryListTests : IDisposable
     [Theory]
     [InlineData("Salon", "salon")]
     [InlineData("My Project#1", "my-project-1")]
-    [InlineData("a.b_c", "a-b-c")]
     [InlineData("日本", "repo")]
     [InlineData("--x--", "x")]
     public void A_key_is_the_folder_name_in_lower_case_letters_digits_and_hyphens(string folder, string key)
@@ -243,13 +205,17 @@ public sealed class RepositoryListTests : IDisposable
     }
 
     [Fact]
-    public void Two_entries_with_one_path_are_an_error()
+    public void Two_entries_with_one_path_or_one_key_are_an_error()
     {
         var path = OperatingSystem.IsWindows() ? "C:\\\\x" : "/x";
         Directory.CreateDirectory(_home);
         File.WriteAllText(List.FilePath, $$"""{"repositories":[{"key":"a","path":"{{path}}"},{"key":"b","path":"{{path}}"}]}""");
 
         Assert.Contains("same path", Assert.Throws<RepositoryListException>(() => List.Read()).Message);
+
+        File.WriteAllText(List.FilePath, $$"""{"repositories":[{"key":"a","path":"{{path}}"},{"key":"a","path":"{{path}}2"}]}""");
+
+        Assert.Contains("same key", Assert.Throws<RepositoryListException>(() => List.Read()).Message);
     }
 
     [Fact]
@@ -285,16 +251,6 @@ public sealed class RepositoryListTests : IDisposable
         Assert.DoesNotContain(List.Read(), r => r.Key == key);
     }
 
-    [Fact]
-    public void A_folder_that_is_no_longer_a_repository_of_its_own_is_not_present()
-    {
-        var repo = Repo();
-        var inner = Path.Combine(repo.Root, "src");
-
-        Assert.True(RepositoryList.IsPresent(repo.Root));
-        Assert.False(RepositoryList.IsPresent(inner));
-    }
-
     [Theory]
     [InlineData("not json", "is not valid")]
     [InlineData("{}", "it has no \"repositories\"")]
@@ -315,16 +271,6 @@ public sealed class RepositoryListTests : IDisposable
         }
 
         Assert.Equal(content, File.ReadAllText(List.FilePath));
-    }
-
-    [Fact]
-    public void Two_entries_with_one_key_are_an_error()
-    {
-        var path = OperatingSystem.IsWindows() ? "C:\\\\x" : "/x";
-        Directory.CreateDirectory(_home);
-        File.WriteAllText(List.FilePath, $$"""{"repositories":[{"key":"a","path":"{{path}}"},{"key":"a","path":"{{path}}2"}]}""");
-
-        Assert.Contains("same key", Assert.Throws<RepositoryListException>(() => List.Read()).Message);
     }
 
     [Fact]

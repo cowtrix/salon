@@ -14,43 +14,52 @@ public class StepRulesTests
 
     private static readonly TaskState OfPlan = Alone with { Plan = "TST-PL-2", PlanSteps = ["TST-PL-2c"], Territory = ["src/Salon.Core/**"] };
 
+    private const string Document = "`docs/salon/plans/TST-PL-2-*.md`";
+
+    /// <summary>What stands under a heading of the prompt, up to the next one; empty where the prompt has no such heading.</summary>
+    private static string Section(string prompt, string heading)
+    {
+        var start = prompt.IndexOf($"\n## {heading}\n", StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return "";
+        }
+
+        start += heading.Length + 5;
+        var end = prompt.IndexOf("\n## ", start, StringComparison.Ordinal);
+        return end < 0 ? prompt[start..] : prompt[start..end];
+    }
+
     [Fact]
     public void An_author_is_told_what_it_may_not_change_besides_its_scope()
     {
-        var prompt = PromptBuilder.Build(Implement, 1, Alone, [], config: Config);
+        var told = Section(PromptBuilder.Build(Implement, 1, Alone, [], config: Config), "Where you may write");
 
-        Assert.Contains("""
-            ## Where you may write
-
-            You may create or change files only where these patterns match: `src/**`, `tests/**`.
-            These may never be changed: `docs/salon/salon.json`, `docs/salon/catalogue.json`, `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**`, `docs/salon/plan-runs/**`, `.claude/**`, `secrets/**`.
-            A file you create or change elsewhere is put back as it was, and the rest of your work is kept. A change to a protected path discards the whole attempt.
-            """, prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("territory", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("plan's own document", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("may never be changed", PromptBuilder.Build(Implement, 1, Alone, []), StringComparison.Ordinal);
+        Assert.Contains("`src/**`, `tests/**`", told, StringComparison.Ordinal);
+        // Protected paths: salon refuses a change to them, so an author has to be given each.
+        Assert.Contains("`docs/salon/tasks/**`", told, StringComparison.Ordinal);
+        Assert.Contains("`secrets/**`", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("docs/salon/plans/", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("`docs/salon/tasks/**`", PromptBuilder.Build(Implement, 1, Alone, []), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void An_author_of_a_plans_task_is_told_its_territory_and_that_the_plans_document_is_not_its_to_change()
+    public void An_author_of_a_plans_task_is_told_its_territory_and_the_plans_document()
     {
-        var prompt = PromptBuilder.Build(Implement, 1, OfPlan, [], config: Config);
+        var told = Section(PromptBuilder.Build(Implement, 1, OfPlan, [], config: Config), "Where you may write");
 
-        Assert.Contains("""
-            You may create or change files only within the plan's territory, where these patterns match: `src/Salon.Core/**`.
-            You may not change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`.
-            These may never be changed:
-            """, prompt, StringComparison.Ordinal);
+        Assert.Contains("`src/Salon.Core/**`", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("`tests/**`", told, StringComparison.Ordinal);
+        Assert.Contains(Document, told, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void An_author_that_may_write_nothing_is_told_only_that()
+    public void An_author_that_may_write_nothing_is_given_no_path()
     {
-        var prompt = PromptBuilder.Build(Implement with { WriteScope = [] }, 1, OfPlan, [], config: Config);
+        var told = Section(PromptBuilder.Build(Implement with { WriteScope = [] }, 1, OfPlan, [], config: Config), "Where you may write");
 
-        Assert.Contains("This step may not create or change any file.\nIf anything else is created or changed, the whole attempt is discarded.\n", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("territory", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("may never be changed", prompt, StringComparison.Ordinal);
+        Assert.NotEqual("", told);
+        Assert.DoesNotContain("`", told, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -58,26 +67,25 @@ public class StepRulesTests
     {
         var flow = new Workflow { Id = "w", Steps = [Implement, Review] };
 
-        var prompt = PromptBuilder.Build(Review, 1, OfPlan with { Address = "TST-TK-3" }, [], "S/change.diff", config: Config, workflow: flow);
+        var told = Section(PromptBuilder.Build(Review, 1, OfPlan with { Address = "TST-TK-3" }, [], "S/change.diff", config: Config, workflow: flow), "Where the author could write");
 
-        Assert.Contains("""
-            ## Where the author could write
-
-            Step `implement` could create or change files only within the plan's territory, where these patterns match: `src/Salon.Core/**`.
-            It could change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`, only through `plan_step`.
-            These could never be changed: `docs/salon/salon.json`, `docs/salon/catalogue.json`, `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**`, `docs/salon/plan-runs/**`, `.claude/**`, `secrets/**`.
-            Do not fail the change for leaving out what lay outside what could be written. Where something was left out for that reason, say so in your findings.
-            """, prompt, StringComparison.Ordinal);
+        Assert.Contains("`implement`", told, StringComparison.Ordinal);
+        Assert.Contains("`src/Salon.Core/**`", told, StringComparison.Ordinal);
+        Assert.Contains(Document, told, StringComparison.Ordinal);
+        // The tool an author of a plan's step ticks with.
+        Assert.Contains("`plan_step`", told, StringComparison.Ordinal);
+        Assert.Contains("`secrets/**`", told, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_verifier_of_a_plans_task_that_builds_no_step_is_told_the_plans_document_was_not_the_authors()
+    public void A_verifier_of_a_plans_task_that_builds_no_step_is_told_of_no_way_to_change_the_plans_document()
     {
         var flow = new Workflow { Id = "w", Steps = [Implement, Review] };
 
-        var prompt = PromptBuilder.Build(Review, 1, OfPlan with { Address = "TST-TK-3", PlanSteps = [] }, [], "S/change.diff", workflow: flow);
+        var told = Section(PromptBuilder.Build(Review, 1, OfPlan with { Address = "TST-TK-3", PlanSteps = [] }, [], "S/change.diff", workflow: flow), "Where the author could write");
 
-        Assert.Contains("It could not change the plan's own document, `docs/salon/plans/TST-PL-2-*.md`.\n", prompt, StringComparison.Ordinal);
+        Assert.Contains(Document, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("`plan_step`", told, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -87,40 +95,40 @@ public class StepRulesTests
 
         var prompt = PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config, workflow: flow);
 
-        Assert.DoesNotContain("territory", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("could write", prompt, StringComparison.Ordinal);
+        Assert.Equal("", Section(prompt, "Where the author could write"));
     }
 
     [Fact]
-    public void A_verifier_is_told_it_changes_no_file()
+    public void A_verifier_is_given_no_path_it_may_write()
     {
-        var prompt = PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config);
+        var told = Section(PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", config: Config), "Where you may write");
 
-        Assert.Contains("## Where you may write\n\nYou may create or change no file of the project. If any is created or changed, the whole attempt is discarded.\n", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("may never be changed", prompt, StringComparison.Ordinal);
+        Assert.NotEqual("", told);
+        Assert.DoesNotContain("`", told, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Every_step_is_told_its_time_and_one_with_tools_the_time_of_a_call()
     {
-        Assert.Contains("## Time\n\nThis step has 45 minutes. Salon stops it then, keeps what it has written, and runs it once more to go on from there. One call of a tool may take 7 minutes.\n",
-            PromptBuilder.Build(Implement, 1, Alone, [], tools: ["build"], config: Config), StringComparison.Ordinal);
+        var writing = Section(PromptBuilder.Build(Implement, 1, Alone, [], tools: ["build"], config: Config), "Time");
+        var toolless = Section(PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", tools: [], config: Config), "Time");
 
-        var toolless = PromptBuilder.Build(Review, 1, Alone, [], "S/change.diff", tools: [], config: Config);
-        Assert.Contains("## Time\n\nThis step has 45 minutes. Salon stops it then.\n", toolless, StringComparison.Ordinal);
-        Assert.DoesNotContain("One call of a tool", toolless, StringComparison.Ordinal);
-        Assert.Contains("This step has 45 minutes. Salon stops it then.\n", PromptBuilder.Build(Implement with { WriteScope = [] }, 1, Alone, [], config: Config), StringComparison.Ordinal);
-
-        Assert.DoesNotContain("## Time", PromptBuilder.Build(Implement, 1, Alone, [], tools: ["build"]), StringComparison.Ordinal);
+        Assert.Contains("45 minutes", writing, StringComparison.Ordinal);
+        Assert.Contains("7 minutes", writing, StringComparison.Ordinal);
+        Assert.Contains("45 minutes", toolless, StringComparison.Ordinal);
+        Assert.DoesNotContain("7 minutes", toolless, StringComparison.Ordinal);
+        // Only a step that writes is run again from what it wrote, and is told so.
+        Assert.NotEqual(toolless, Section(PromptBuilder.Build(Implement, 1, Alone, [], tools: [], config: Config), "Time"));
+        Assert.Equal(toolless, Section(PromptBuilder.Build(Implement with { WriteScope = [] }, 1, Alone, [], tools: [], config: Config), "Time"));
+        Assert.Equal("", Section(PromptBuilder.Build(Implement, 1, Alone, [], tools: ["build"]), "Time"));
     }
 
     [Fact]
-    public void An_author_run_again_after_it_was_stopped_at_its_time_is_told_to_go_on_from_what_it_wrote()
+    public void An_author_run_again_after_it_was_stopped_at_its_time_is_told_of_its_last_attempt()
     {
         var stopped = Alone with { FinishedAttempts = Alone.FinishedAttempts.SetItem("implement", 1), TimeOuts = Alone.TimeOuts.SetItem("implement", 1) };
 
-        Assert.Contains("\n## Your last attempt\n\nYour last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n",
-            PromptBuilder.Build(Implement, 2, stopped, [], config: Config), StringComparison.Ordinal);
-        Assert.DoesNotContain("## Your last attempt", PromptBuilder.Build(Implement, 2, Alone, [], config: Config), StringComparison.Ordinal);
+        Assert.NotEqual("", Section(PromptBuilder.Build(Implement, 2, stopped, [], config: Config), "Your last attempt"));
+        Assert.Equal("", Section(PromptBuilder.Build(Implement, 2, Alone, [], config: Config), "Your last attempt"));
     }
 }

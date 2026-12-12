@@ -3,14 +3,14 @@ using Salon.SourceControl;
 namespace Salon.Core.Tests.SourceControl;
 
 /// <summary>
-/// Holds an implementation of <see cref="ISourceControl"/> to what each comment of the contract promises, one test per promise.
+/// Holds an implementation of <see cref="ISourceControl"/> to what each comment of the contract promises.
 /// Written against the contract alone: no assumption about how a commit id looks beyond text that is the same each time.
 /// A concrete class gives the implementation through <see cref="CreateFixture"/>; the simulation's is
 /// <see cref="SimulatedSourceControlTests"/>.
 ///
 /// Where a promise is the contract's but this suite cannot test it for every implementation, the test says so:
-/// a link in a file tree (<see cref="ReadFileAt_gives_null_for_a_folder_and_for_a_missing_path"/>,
-/// <see cref="RemoveWorkingCopy_deletes_the_folder_with_what_is_in_it"/>), a branch that is not checked out of the main
+/// a link in a file tree (<see cref="ReadFileAt_gives_the_text_as_committed_and_null_for_a_folder_a_missing_path_or_commit"/>,
+/// <see cref="RemoveWorkingCopy_deletes_the_folder_with_what_is_in_it_and_it_can_be_a_copy_again"/>), a branch that is not checked out of the main
 /// checkout, a configured name that is missing, and what <see cref="IRepository.Conflicts"/> says when it "cannot say".
 /// </summary>
 public abstract class SourceControlContractTests : IDisposable
@@ -121,44 +121,31 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void Open_throws_for_a_folder_that_does_not_exist()
-    {
-        Fails(() => Fixture.SourceControl.Open(Fixture.NewFolder("missing"), Author));
-    }
-
-    [Fact]
-    public void Open_throws_for_a_folder_in_no_repository()
+    public void Open_throws_for_a_folder_that_does_not_exist_or_is_in_no_repository()
     {
         Make();
         var plain = Fixture.NewFolder("plain");
         Directory.CreateDirectory(plain);
 
+        Fails(() => Fixture.SourceControl.Open(Fixture.NewFolder("missing"), Author));
         Fails(() => Fixture.SourceControl.Open(plain, Author));
     }
 
     [Fact]
-    public void RootFolder_and_MainRootFolder_are_the_top_of_the_main_checkout_from_the_top_or_from_below()
+    public void RootFolder_is_the_top_of_the_checkout_opened_and_MainRootFolder_of_the_main_one_from_the_top_or_below()
     {
         var repo = Make();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
 
         var below = Fixture.SourceControl.Open(Path.Combine(repo.Folder, "dir"), Author);
+        var fromCopy = Fixture.SourceControl.Open(copy.Folder, Author);
+        var fromBelow = Fixture.SourceControl.Open(Path.Combine(copy.Folder, "dir"), Author);
 
         AssertSamePath(repo.Folder, repo.R.RootFolder);
         AssertSamePath(repo.Folder, repo.R.MainRootFolder);
         AssertSamePath(repo.Folder, below.RootFolder);
         AssertSamePath(repo.Folder, below.MainRootFolder);
         Assert.True(Path.IsPathRooted(repo.R.RootFolder));
-    }
-
-    [Fact]
-    public void Open_from_a_working_copy_gives_its_folder_as_RootFolder_and_the_main_checkout_as_MainRootFolder()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-
-        var fromCopy = Fixture.SourceControl.Open(copy.Folder, Author);
-        var fromBelow = Fixture.SourceControl.Open(Path.Combine(copy.Folder, "dir"), Author);
-
         AssertSamePath(copy.Folder, fromCopy.RootFolder);
         AssertSamePath(repo.Folder, fromCopy.MainRootFolder);
         AssertSamePath(copy.Folder, fromBelow.RootFolder);
@@ -221,7 +208,7 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void CreateBranch_makes_a_branch_at_the_commit()
+    public void CreateBranch_makes_a_branch_at_the_commit_and_throws_changing_nothing_for_one_that_exists_or_a_missing_commit()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"));
@@ -232,14 +219,6 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(next, repo.R.ResolveBranch("feature"));
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.Equal(Fixture.FirstBranch, repo.R.CheckedOutBranch());
-    }
-
-    [Fact]
-    public void CreateBranch_throws_when_the_branch_exists_even_at_that_commit_and_changes_nothing()
-    {
-        var repo = Make();
-        var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"));
-        repo.R.CreateBranch("feature", next);
 
         Fails(() => repo.R.CreateBranch("feature", repo.Base));
         Fails(() => repo.R.CreateBranch("feature", next));
@@ -247,48 +226,18 @@ public abstract class SourceControlContractTests : IDisposable
 
         Assert.Equal(next, repo.R.ResolveBranch("feature"));
         Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
+
+        Fails(() => repo.R.CreateBranch("other", "no-such-commit"));
+
+        Assert.False(repo.R.BranchExists("other"));
     }
 
     [Fact]
-    public void CreateBranch_throws_when_the_commit_is_not_there_and_makes_no_branch()
-    {
-        var repo = Make();
-
-        Fails(() => repo.R.CreateBranch("feature", "no-such-commit"));
-
-        Assert.False(repo.R.BranchExists("feature"));
-    }
-
-    [Fact]
-    public void AdvanceBranch_moves_a_branch_that_is_at_the_expected_commit()
-    {
-        var repo = Make();
-        var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"));
-        repo.R.CreateBranch("feature", repo.Base);
-
-        repo.R.AdvanceBranch("feature", next, repo.Base);
-
-        Assert.Equal(next, repo.R.ResolveBranch("feature"));
-        Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
-    }
-
-    [Fact]
-    public void AdvanceBranch_throws_and_moves_nothing_when_the_branch_is_elsewhere_than_expected()
+    public void AdvanceBranch_moves_a_branch_only_from_the_expected_commit_and_throws_for_what_is_not_there()
     {
         var repo = Make();
         var one = NewCommit(repo, repo.Base, ("a.txt", "one\n"));
-        var two = NewCommit(repo, repo.Base, ("a.txt", "two\n"));
-        repo.R.CreateBranch("feature", one);
-
-        Fails(() => repo.R.AdvanceBranch("feature", two, repo.Base));
-
-        Assert.Equal(one, repo.R.ResolveBranch("feature"));
-    }
-
-    [Fact]
-    public void AdvanceBranch_throws_for_a_missing_branch_and_for_a_commit_that_is_not_there()
-    {
-        var repo = Make();
+        var two = NewCommit(repo, one, ("a.txt", "two\n"));
         repo.R.CreateBranch("feature", repo.Base);
 
         Fails(() => repo.R.AdvanceBranch("no-such-branch", repo.Base, repo.Base));
@@ -296,55 +245,36 @@ public abstract class SourceControlContractTests : IDisposable
 
         Assert.False(repo.R.BranchExists("no-such-branch"));
         Assert.Equal(repo.Base, repo.R.ResolveBranch("feature"));
-    }
 
-    [Fact]
-    public void AdvanceBranch_does_not_move_it_a_second_time_from_the_old_expected_commit()
-    {
-        var repo = Make();
-        var one = NewCommit(repo, repo.Base, ("a.txt", "one\n"));
-        var two = NewCommit(repo, one, ("a.txt", "two\n"));
-        repo.R.CreateBranch("feature", repo.Base);
         repo.R.AdvanceBranch("feature", one, repo.Base);
 
+        Assert.Equal(one, repo.R.ResolveBranch("feature"));
+        Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
+
         Fails(() => repo.R.AdvanceBranch("feature", two, repo.Base));
+        Assert.Equal(one, repo.R.ResolveBranch("feature"));
+
         repo.R.AdvanceBranch("feature", two, one);
 
         Assert.Equal(two, repo.R.ResolveBranch("feature"));
     }
 
     [Fact]
-    public void DeleteBranch_deletes_a_branch_at_the_expected_commit()
-    {
-        var repo = Make();
-        repo.R.CreateBranch("feature", repo.Base);
-
-        Assert.True(repo.R.DeleteBranch("feature", repo.Base));
-
-        Assert.False(repo.R.BranchExists("feature"));
-        Assert.True(repo.R.BranchExists(Fixture.FirstBranch));
-    }
-
-    [Fact]
-    public void DeleteBranch_is_false_and_changes_nothing_for_a_missing_branch()
-    {
-        var repo = Make();
-
-        Assert.False(repo.R.DeleteBranch("no-such-branch", repo.Base));
-
-        Assert.True(repo.R.BranchExists(Fixture.FirstBranch));
-    }
-
-    [Fact]
-    public void DeleteBranch_is_false_and_leaves_the_branch_when_it_is_elsewhere_than_expected()
+    public void DeleteBranch_deletes_a_branch_at_the_expected_commit_only_and_is_false_for_any_other()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"));
         repo.R.CreateBranch("feature", next);
 
-        Assert.False(repo.R.DeleteBranch("feature", repo.Base));
+        Assert.False(repo.R.DeleteBranch("no-such-branch", repo.Base));
+        Assert.True(repo.R.BranchExists(Fixture.FirstBranch));
 
+        Assert.False(repo.R.DeleteBranch("feature", repo.Base));
         Assert.Equal(next, repo.R.ResolveBranch("feature"));
+
+        Assert.True(repo.R.DeleteBranch("feature", next));
+        Assert.False(repo.R.BranchExists("feature"));
+        Assert.True(repo.R.BranchExists(Fixture.FirstBranch));
     }
 
     // DeleteBranch of the checked-out branch: "Not for the checked-out branch". The contract does not say whether it
@@ -353,25 +283,25 @@ public abstract class SourceControlContractTests : IDisposable
     // ---- Tags
 
     [Fact]
-    public void Tag_gives_the_name_and_the_tag_names_the_commit()
-    {
-        var repo = Make();
-
-        var name = repo.R.Tag("release", repo.Base);
-
-        Assert.Equal("release", name);
-        Assert.Equal(repo.Base, repo.R.ResolveCommit("release"));
-    }
-
-    [Fact]
-    public void Tag_never_moves_a_tag_and_numbers_the_name_from_two()
+    public void Tag_never_moves_a_tag_numbers_the_name_from_two_keeps_it_for_the_same_commit_and_throws_for_a_missing_one()
     {
         var repo = Make();
         var one = NewCommit(repo, repo.Base, ("a.txt", "one\n"));
         var two = NewCommit(repo, repo.Base, ("a.txt", "two\n"));
 
+        Fails(() => repo.R.Tag("release", "no-such-commit"));
+        Assert.Null(repo.R.ResolveCommit("release"));
+
+        Assert.Equal("release", repo.R.Tag("release", repo.Base));
+        Assert.Equal(repo.Base, repo.R.ResolveCommit("release"));
+        Assert.Equal("release-2", repo.R.Tag("release", one));
+
         Assert.Equal("release", repo.R.Tag("release", repo.Base));
         Assert.Equal("release-2", repo.R.Tag("release", one));
+        Assert.Equal(repo.Base, repo.R.ResolveCommit("release"));
+        Assert.Equal(one, repo.R.ResolveCommit("release-2"));
+        Assert.Null(repo.R.ResolveCommit("release-3"));
+
         Assert.Equal("release-3", repo.R.Tag("release", two));
 
         Assert.Equal(repo.Base, repo.R.ResolveCommit("release"));
@@ -379,50 +309,20 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(two, repo.R.ResolveCommit("release-3"));
     }
 
-    [Fact]
-    public void Tag_of_the_same_commit_again_gives_the_same_name_and_changes_nothing()
-    {
-        var repo = Make();
-        var one = NewCommit(repo, repo.Base, ("a.txt", "one\n"));
-        repo.R.Tag("release", repo.Base);
-        repo.R.Tag("release", one);
-
-        Assert.Equal("release", repo.R.Tag("release", repo.Base));
-        Assert.Equal("release-2", repo.R.Tag("release", one));
-
-        Assert.Equal(repo.Base, repo.R.ResolveCommit("release"));
-        Assert.Equal(one, repo.R.ResolveCommit("release-2"));
-        Assert.Null(repo.R.ResolveCommit("release-3"));
-    }
-
-    [Fact]
-    public void Tag_throws_when_the_commit_is_not_there_and_makes_no_tag()
-    {
-        var repo = Make();
-
-        Fails(() => repo.R.Tag("release", "no-such-commit"));
-
-        Assert.Null(repo.R.ResolveCommit("release"));
-    }
-
     // ---- Describe, ResolveCommit, IsAncestor
 
     [Fact]
-    public void Describe_gives_no_parents_for_the_first_commit_with_its_author_and_subject()
+    public void Describe_gives_the_parents_the_author_and_the_subject_and_throws_for_a_missing_commit()
     {
         var repo = Make();
 
-        var info = repo.R.Describe(repo.Base);
+        var first = repo.R.Describe(repo.Base);
 
-        Assert.Empty(info.Parents);
-        Assert.Equal(Author, info.Author);
-        Assert.False(string.IsNullOrWhiteSpace(info.Subject));
-    }
+        Assert.Empty(first.Parents);
+        Assert.Equal(Author, first.Author);
+        Assert.False(string.IsNullOrWhiteSpace(first.Subject));
+        Fails(() => repo.R.Describe("no-such-commit"));
 
-    [Fact]
-    public void Describe_gives_the_parents_the_author_and_the_first_line_of_the_message()
-    {
-        var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "changed\n");
         var next = repo.R.CommitAll(copy, Said("The subject", "The body of the message."))!;
@@ -504,9 +404,15 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void CommitStaged_commits_what_is_staged_as_the_person_with_no_mark_of_salons()
+    public void CommitStaged_commits_what_is_staged_a_deletion_too_as_the_person_with_no_mark_and_nothing_where_none_is()
     {
         var repo = MakeForPerson();
+        Write(repo.Folder, "a.txt", "not staged\n");
+
+        Assert.Null(repo.R.CommitStaged(ByHand("Say how")));
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(["a.txt"], repo.R.UncommittedPaths());
+
         Write(repo.Folder, "a.txt", "staged\n");
         Write(repo.Folder, "b.txt", "not staged\n");
         Write(repo.Folder, "new.txt", "untracked\n");
@@ -524,38 +430,21 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(["a.txt"], repo.R.PathsChanged(repo.Base, made));
         Assert.Equal("staged\n", repo.R.ReadFileAt(made, "a.txt"));
         Assert.Equal(["b.txt", "new.txt"], repo.R.UncommittedPaths());
+
+        File.Delete(Path.Combine(repo.Folder, "dir/c.txt"));
+        Fixture.Stage(repo.Folder, "dir/c.txt");
+        var dropped = repo.R.CommitStaged(ByHand("Drop a file"))!;
+
+        Assert.False(repo.R.FileExistsAt(dropped, "dir/c.txt"));
+        Assert.Equal(["b.txt", "new.txt"], repo.R.UncommittedPaths());
     }
 
     [Fact]
-    public void CommitStaged_commits_a_staged_deletion()
-    {
-        var repo = MakeForPerson();
-        File.Delete(Path.Combine(repo.Folder, "a.txt"));
-        Fixture.Stage(repo.Folder, "a.txt");
-
-        var made = repo.R.CommitStaged(ByHand("Drop a file"))!;
-
-        Assert.False(repo.R.FileExistsAt(made, "a.txt"));
-        Assert.False(repo.R.HasUncommittedChanges());
-    }
-
-    [Fact]
-    public void CommitStaged_makes_nothing_where_nothing_is_staged()
-    {
-        var repo = MakeForPerson();
-        Write(repo.Folder, "a.txt", "not staged\n");
-
-        Assert.Null(repo.R.CommitStaged(ByHand("Say how")));
-
-        Assert.Equal(repo.Base, repo.R.Head());
-        Assert.Equal(["a.txt"], repo.R.UncommittedPaths());
-    }
-
-    [Fact]
-    public void CommitStaged_concludes_a_merge_with_both_parents()
+    public void CommitStaged_concludes_a_merge_with_both_parents_even_one_that_stages_nothing()
     {
         var repo = MakeForPerson();
         var side = NewCommit(repo, repo.Base, ("side.txt", "side\n"));
+        var empty = Fixture.CommitByHand(repo.Folder, repo.Base, "Side", Person);
         var ours = CommitInMain(repo, ("a.txt", "ours\n"));
         Fixture.BeginMerge(repo.Folder, side);
 
@@ -565,20 +454,12 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("side\n", repo.R.ReadFileAt(made, "side.txt"));
         Assert.Null(repo.R.UnderWay());
         Assert.False(repo.R.HasUncommittedChanges());
-    }
 
-    [Fact]
-    public void CommitStaged_concludes_a_merge_that_stages_nothing_beyond_what_is_committed()
-    {
-        var repo = MakeForPerson();
-        var side = Fixture.CommitByHand(repo.Folder, repo.Base, "Side", Person);
-        var ours = CommitInMain(repo, ("a.txt", "ours\n"));
-        Fixture.BeginMerge(repo.Folder, side);
+        Fixture.BeginMerge(repo.Folder, empty);
+        var again = repo.R.CommitStaged(new CommitMessage(CommitKind.Merge, "Take in the other"))!;
 
-        var made = repo.R.CommitStaged(new CommitMessage(CommitKind.Merge, "Take in the side"))!;
-
-        Assert.Equal([ours, side], repo.R.Describe(made).Parents);
-        Assert.Empty(repo.R.PathsChanged(ours, made));
+        Assert.Equal([made, empty], repo.R.Describe(again).Parents);
+        Assert.Empty(repo.R.PathsChanged(made, again));
         Assert.Null(repo.R.UnderWay());
     }
 
@@ -650,15 +531,7 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void Describe_throws_when_the_commit_is_not_there()
-    {
-        var repo = Make();
-
-        Fails(() => repo.R.Describe("no-such-commit"));
-    }
-
-    [Fact]
-    public void ResolveCommit_turns_an_id_the_start_of_one_a_branch_and_a_tag_into_the_commit()
+    public void ResolveCommit_turns_an_id_its_start_a_branch_or_a_tag_into_the_commit_and_anything_else_into_null()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"));
@@ -670,19 +543,12 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(next, repo.R.ResolveCommit("feature"));
         Assert.Equal(repo.Base, repo.R.ResolveCommit("release"));
         Assert.Equal(repo.Base, repo.R.ResolveCommit(Fixture.FirstBranch));
-    }
-
-    [Fact]
-    public void ResolveCommit_is_null_for_what_names_no_commit_and_does_not_throw()
-    {
-        var repo = Make();
-
         Assert.Null(repo.R.ResolveCommit("no-such-name-anywhere"));
         Assert.Null(repo.R.ResolveCommit("0123456789abcdef"));
     }
 
     [Fact]
-    public void IsAncestor_is_true_for_the_commit_itself_and_for_what_lies_behind_it_only()
+    public void IsAncestor_is_true_for_the_commit_itself_and_what_lies_behind_it_and_false_for_the_rest_and_missing_ones()
     {
         var repo = Make();
         var one = NewCommit(repo, repo.Base, ("a.txt", "one\n"));
@@ -695,13 +561,6 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.False(repo.R.IsAncestor(two, one));
         Assert.False(repo.R.IsAncestor(side, two));
         Assert.False(repo.R.IsAncestor(two, side));
-    }
-
-    [Fact]
-    public void IsAncestor_is_false_and_does_not_throw_when_a_commit_is_not_there()
-    {
-        var repo = Make();
-
         Assert.False(repo.R.IsAncestor("no-such-commit", repo.Base));
         Assert.False(repo.R.IsAncestor(repo.Base, "no-such-commit"));
         Assert.False(repo.R.IsAncestor("no-such-commit", "no-such-commit"));
@@ -710,9 +569,10 @@ public abstract class SourceControlContractTests : IDisposable
     // ---- Reading files
 
     [Fact]
-    public void FileExistsAt_is_true_for_a_file_and_for_a_folder_and_false_for_a_missing_path_or_commit()
+    public void FileExistsAt_is_true_for_a_file_or_folder_of_that_commit_and_false_for_a_missing_path_or_commit()
     {
         var repo = Make();
+        var next = NewCommit(repo, repo.Base, ("b.txt", null), ("new.txt", "new\n"));
 
         Assert.True(repo.R.FileExistsAt(repo.Base, "a.txt"));
         Assert.True(repo.R.FileExistsAt(repo.Base, "dir/c.txt"));
@@ -720,55 +580,33 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.False(repo.R.FileExistsAt(repo.Base, "missing.txt"));
         Assert.False(repo.R.FileExistsAt(repo.Base, "dir/missing.txt"));
         Assert.False(repo.R.FileExistsAt("no-such-commit", "a.txt"));
-    }
-
-    [Fact]
-    public void FileExistsAt_is_about_the_commit_and_not_the_folder()
-    {
-        var repo = Make();
-        var next = NewCommit(repo, repo.Base, ("b.txt", null), ("new.txt", "new\n"));
-
         Assert.True(repo.R.FileExistsAt(repo.Base, "b.txt"));
         Assert.False(repo.R.FileExistsAt(next, "b.txt"));
         Assert.False(repo.R.FileExistsAt(repo.Base, "new.txt"));
         Assert.True(repo.R.FileExistsAt(next, "new.txt"));
     }
 
+    // A link in a file tree: the contract gives null for it, and a file tree of the simulation holds none (it keeps
+    // regular files only), so that promise is held beside the git implementation, which can commit a link, and is not
+    // tested here. This test holds the folder and the missing path, which every implementation has.
     [Fact]
-    public void ReadFileAt_gives_the_text_as_committed()
+    public void ReadFileAt_gives_the_text_as_committed_and_null_for_a_folder_a_missing_path_or_commit()
     {
         var repo = Make();
         Write(repo.Folder, "a.txt", "changed in the folder\n");
 
         Assert.Equal("alpha\n", repo.R.ReadFileAt(repo.Base, "a.txt"));
         Assert.Equal("gamma\n", repo.R.ReadFileAt(repo.Base, "dir/c.txt"));
-    }
-
-    // A link in a file tree: the contract gives null for it, and a file tree of the simulation holds none (it keeps
-    // regular files only), so that promise is held beside the git implementation, which can commit a link, and is not
-    // tested here. This test holds the folder and the missing path, which every implementation has.
-    [Fact]
-    public void ReadFileAt_gives_null_for_a_folder_and_for_a_missing_path()
-    {
-        var repo = Make();
-
         Assert.Null(repo.R.ReadFileAt(repo.Base, "dir"));
         Assert.Null(repo.R.ReadFileAt(repo.Base, "missing.txt"));
         Assert.Null(repo.R.ReadFileAt(repo.Base, "dir/missing.txt"));
-    }
-
-    [Fact]
-    public void ReadFileAt_gives_null_when_the_commit_is_not_there()
-    {
-        var repo = Make();
-
         Assert.Null(repo.R.ReadFileAt("no-such-commit", "a.txt"));
     }
 
     // ---- Export
 
     [Fact]
-    public void Export_writes_the_files_of_the_commit_into_a_folder_it_makes()
+    public void Export_writes_the_commits_files_into_a_folder_it_makes_registers_nothing_and_throws_for_a_missing_commit()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"), ("deep/er/new.txt", "deep\n"));
@@ -780,16 +618,6 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("beta\n", Read(folder, "b.txt"));
         Assert.Equal("gamma\n", Read(folder, "dir/c.txt"));
         Assert.Equal("deep\n", Read(folder, "deep/er/new.txt"));
-    }
-
-    [Fact]
-    public void Export_registers_nothing_and_leaves_the_main_checkout_alone()
-    {
-        var repo = Make();
-        var folder = Fixture.NewFolder("out");
-
-        repo.R.Export(repo.Base, folder);
-
         Fails(() => Fixture.SourceControl.Open(folder, Author));
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.Equal(Fixture.FirstBranch, repo.R.CheckedOutBranch());
@@ -797,21 +625,13 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Null(repo.R.UnderWay());
         var elsewhere = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Assert.Empty(repo.R.ChangedPaths(elsewhere));
-    }
-
-    [Fact]
-    public void Export_throws_when_the_commit_is_not_there()
-    {
-        var repo = Make();
-        var folder = Fixture.NewFolder("out");
-
-        Fails(() => repo.R.Export("no-such-commit", folder));
+        Fails(() => repo.R.Export("no-such-commit", Fixture.NewFolder("none")));
     }
 
     // ---- Diffs. The text is each implementation's own; the suite holds what any diff has to say.
 
     [Fact]
-    public void ReadDiff_names_the_changed_file_and_what_was_taken_out_and_put_in()
+    public void ReadDiff_shows_what_changed_is_empty_for_a_commit_and_itself_and_null_for_a_missing_commit()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("a.txt", "omega\n"), ("added.txt", "fresh\n"), ("b.txt", null));
@@ -827,27 +647,13 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Contains("b.txt", diff);
         Assert.Contains("beta", diff);
         Assert.DoesNotContain("dir/c.txt", diff);
-    }
-
-    [Fact]
-    public void ReadDiff_is_empty_between_a_commit_and_itself()
-    {
-        var repo = Make();
-
         Assert.Equal("", repo.R.ReadDiff(repo.Base, repo.Base));
-    }
-
-    [Fact]
-    public void ReadDiff_is_null_and_does_not_throw_when_a_commit_is_not_there()
-    {
-        var repo = Make();
-
         Assert.Null(repo.R.ReadDiff("no-such-commit", repo.Base));
         Assert.Null(repo.R.ReadDiff(repo.Base, "no-such-commit"));
     }
 
     [Fact]
-    public void WriteDiff_writes_what_ReadDiff_gives_and_replaces_a_file_that_is_there()
+    public void WriteDiff_writes_what_ReadDiff_gives_over_a_file_and_throws_for_a_missing_commit_or_an_unwritable_one()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("a.txt", "omega\n"));
@@ -859,24 +665,9 @@ public abstract class SourceControlContractTests : IDisposable
 
         Assert.Equal(repo.R.ReadDiff(repo.Base, next), File.ReadAllText(file));
         Assert.Contains("omega", File.ReadAllText(file));
-    }
-
-    [Fact]
-    public void WriteDiff_throws_when_a_commit_is_not_there()
-    {
-        var repo = Make();
-        var file = Path.Combine(Fixture.NewFolder("diffs"), "x.diff");
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-
         Fails(() => repo.R.WriteDiff("no-such-commit", repo.Base, file));
         Fails(() => repo.R.WriteDiff(repo.Base, "no-such-commit", file));
-    }
 
-    [Fact]
-    public void WriteDiff_throws_when_the_file_cannot_be_written()
-    {
-        var repo = Make();
-        var next = NewCommit(repo, repo.Base, ("a.txt", "omega\n"));
         var blocker = Fixture.NewFolder("blocker");
         Directory.CreateDirectory(Path.GetDirectoryName(blocker)!);
         File.WriteAllText(blocker, "a file where a folder would have to be");
@@ -887,41 +678,20 @@ public abstract class SourceControlContractTests : IDisposable
     // ---- PathsChanged
 
     [Fact]
-    public void PathsChanged_lists_what_was_changed_added_and_removed_in_ordinal_order()
+    public void PathsChanged_lists_how_two_commits_differ_in_ordinal_order_a_rename_as_two_and_throws_for_a_missing_one()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("dir/c.txt", "delta\n"), ("added.txt", "fresh\n"), ("b.txt", null));
         var after = NewCommit(repo, next, ("a.txt", "omega\n"));
+        var renamed = NewCommit(repo, repo.Base, ("a.txt", null), ("dir/renamed.txt", Files["a.txt"]));
+        var changed = NewCommit(repo, repo.Base, ("a.txt", "omega\n"));
+        var back = NewCommit(repo, changed, ("a.txt", Files["a.txt"]), ("b.txt", "other\n"));
 
         Assert.Equal(["added.txt", "b.txt", "dir/c.txt"], repo.R.PathsChanged(repo.Base, next));
         Assert.Equal(["a.txt", "added.txt", "b.txt", "dir/c.txt"], repo.R.PathsChanged(repo.Base, after));
         Assert.Empty(repo.R.PathsChanged(next, next));
-    }
-
-    [Fact]
-    public void PathsChanged_gives_both_paths_of_a_rename()
-    {
-        var repo = Make();
-        var next = NewCommit(repo, repo.Base, ("a.txt", null), ("dir/renamed.txt", Files["a.txt"]));
-
-        Assert.Equal(["a.txt", "dir/renamed.txt"], repo.R.PathsChanged(repo.Base, next));
-    }
-
-    [Fact]
-    public void PathsChanged_counts_only_how_the_two_commits_differ()
-    {
-        var repo = Make();
-        var changed = NewCommit(repo, repo.Base, ("a.txt", "omega\n"));
-        var back = NewCommit(repo, changed, ("a.txt", Files["a.txt"]), ("b.txt", "other\n"));
-
+        Assert.Equal(["a.txt", "dir/renamed.txt"], repo.R.PathsChanged(repo.Base, renamed));
         Assert.Equal(["b.txt"], repo.R.PathsChanged(repo.Base, back));
-    }
-
-    [Fact]
-    public void PathsChanged_throws_when_a_commit_is_not_there()
-    {
-        var repo = Make();
-
         Fails(() => repo.R.PathsChanged("no-such-commit", repo.Base));
         Fails(() => repo.R.PathsChanged(repo.Base, "no-such-commit"));
     }
@@ -940,14 +710,6 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     // ---- Uncommitted changes, what is under way
-
-    [Fact]
-    public void HasUncommittedChanges_is_false_for_a_clean_checkout()
-    {
-        var repo = Make();
-
-        Assert.False(repo.R.HasUncommittedChanges());
-    }
 
     [Theory]
     [InlineData("changed")]
@@ -978,133 +740,73 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void HasUncommittedChanges_does_not_count_ignored_files()
+    public void HasUncommittedChanges_is_false_for_a_clean_checkout_ignored_files_and_a_change_put_back()
     {
         var repo = Make();
+        Assert.False(repo.R.HasUncommittedChanges());
 
         Write(repo.Folder, "debug.log", "noise\n");
         Write(repo.Folder, "build/out.bin", "noise\n");
-
         Assert.False(repo.R.HasUncommittedChanges());
-    }
 
-    [Fact]
-    public void HasUncommittedChanges_is_false_again_when_a_changed_file_is_put_back()
-    {
-        var repo = Make();
         Write(repo.Folder, "a.txt", "different\n");
         Write(repo.Folder, "a.txt", Files["a.txt"]);
-
         Assert.False(repo.R.HasUncommittedChanges());
     }
 
     [Fact]
-    public void UncommittedPaths_is_empty_for_a_clean_checkout()
+    public void UncommittedPaths_is_empty_where_nothing_is_uncommitted_and_agrees_with_HasUncommittedChanges()
     {
         var repo = Make();
-
         Assert.Empty(repo.R.UncommittedPaths());
-    }
+        Assert.False(repo.R.HasUncommittedChanges());
 
-    [Fact]
-    public void UncommittedPaths_lists_a_changed_file()
-    {
-        var repo = Make();
-        Write(repo.Folder, "a.txt", "different\n");
-
-        Assert.Equal(["a.txt"], repo.R.UncommittedPaths());
-    }
-
-    [Fact]
-    public void UncommittedPaths_lists_a_deleted_file()
-    {
-        var repo = Make();
-        File.Delete(Path.Combine(repo.Folder, "dir/c.txt"));
-
-        Assert.Equal(["dir/c.txt"], repo.R.UncommittedPaths());
-    }
-
-    [Fact]
-    public void UncommittedPaths_lists_the_file_in_a_new_folder_and_not_the_folder()
-    {
-        var repo = Make();
-        Write(repo.Folder, "fresh/deeper/new.txt", "new\n");
-        Write(repo.Folder, "fresh/other.txt", "other\n");
-
-        Assert.Equal(["fresh/deeper/new.txt", "fresh/other.txt"], repo.R.UncommittedPaths());
-    }
-
-    [Fact]
-    public void UncommittedPaths_lists_a_rename_as_its_two_paths()
-    {
-        var repo = Make();
-        File.Move(Path.Combine(repo.Folder, "b.txt"), Path.Combine(repo.Folder, "renamed.txt"));
-
-        Assert.Equal(["b.txt", "renamed.txt"], repo.R.UncommittedPaths());
-    }
-
-    [Fact]
-    public void UncommittedPaths_leaves_out_ignored_files()
-    {
-        var repo = Make();
         Write(repo.Folder, "debug.log", "noise\n");
         Write(repo.Folder, "build/out.bin", "noise\n");
-
         Assert.Empty(repo.R.UncommittedPaths());
-    }
 
-    [Fact]
-    public void UncommittedPaths_is_sorted_ordinally()
-    {
-        var repo = Make();
-        Write(repo.Folder, "b.txt", "different\n");
-        Write(repo.Folder, "Zed.txt", "new\n");
-        Write(repo.Folder, "a.txt", "different\n");
-        Write(repo.Folder, "dir/c.txt", "different\n");
-        Write(repo.Folder, "_under.txt", "new\n");
+        CommitInMain(repo, ("a.txt", "committed\n"), ("fresh/new.txt", "new\n"));
+        Assert.Empty(repo.R.UncommittedPaths());
+        Assert.False(repo.R.HasUncommittedChanges());
 
-        var paths = repo.R.UncommittedPaths();
-
-        Assert.Equal(Sorted(paths), paths);
-        Assert.Equal(["Zed.txt", "_under.txt", "a.txt", "b.txt", "dir/c.txt"], paths);
-    }
-
-    [Fact]
-    public void UncommittedPaths_agrees_with_HasUncommittedChanges()
-    {
-        var repo = Make();
-        Assert.Equal(repo.R.HasUncommittedChanges(), repo.R.UncommittedPaths().Count > 0);
-
-        Write(repo.Folder, "fresh/new.txt", "new\n");
+        Write(repo.Folder, "fresh/another.txt", "new\n");
         Assert.True(repo.R.HasUncommittedChanges());
         Assert.NotEmpty(repo.R.UncommittedPaths());
 
-        File.Delete(Path.Combine(repo.Folder, "fresh/new.txt"));
+        File.Delete(Path.Combine(repo.Folder, "fresh/another.txt"));
         Assert.Equal(repo.R.HasUncommittedChanges(), repo.R.UncommittedPaths().Count > 0);
     }
 
     [Fact]
-    public void UncommittedPaths_is_empty_again_after_a_commit()
+    public void UncommittedPaths_lists_changed_deleted_new_and_renamed_files_and_not_folders_in_ordinal_order()
     {
         var repo = Make();
-        CommitInMain(repo, ("a.txt", "committed\n"), ("fresh/new.txt", "new\n"));
 
-        Assert.Empty(repo.R.UncommittedPaths());
-        Assert.False(repo.R.HasUncommittedChanges());
+        Write(repo.Folder, "a.txt", "different\n");
+        Assert.Equal(["a.txt"], repo.R.UncommittedPaths());
+
+        File.Delete(Path.Combine(repo.Folder, "dir/c.txt"));
+        Assert.Equal(["a.txt", "dir/c.txt"], repo.R.UncommittedPaths());
+
+        Write(repo.Folder, "fresh/deeper/new.txt", "new\n");
+        Write(repo.Folder, "fresh/other.txt", "other\n");
+        Assert.Equal(["a.txt", "dir/c.txt", "fresh/deeper/new.txt", "fresh/other.txt"], repo.R.UncommittedPaths());
+
+        File.Move(Path.Combine(repo.Folder, "b.txt"), Path.Combine(repo.Folder, "renamed.txt"));
+        Assert.Equal(["a.txt", "b.txt", "dir/c.txt", "fresh/deeper/new.txt", "fresh/other.txt", "renamed.txt"], repo.R.UncommittedPaths());
+
+        Write(repo.Folder, "Zed.txt", "new\n");
+        Write(repo.Folder, "_under.txt", "new\n");
+        Assert.Equal(
+            ["Zed.txt", "_under.txt", "a.txt", "b.txt", "dir/c.txt", "fresh/deeper/new.txt", "fresh/other.txt", "renamed.txt"],
+            repo.R.UncommittedPaths());
     }
 
     [Fact]
-    public void UnderWay_is_null_in_a_checkout_that_is_in_the_middle_of_nothing()
+    public void UnderWay_is_null_in_a_clean_checkout_and_says_in_words_what_one_is_in_the_middle_of()
     {
         var repo = Make();
-
         Assert.Null(repo.R.UnderWay());
-    }
-
-    [Fact]
-    public void UnderWay_says_in_words_what_the_checkout_is_in_the_middle_of()
-    {
-        var repo = Make();
 
         Fixture.LeaveUnderWay(repo.Folder);
 
@@ -1135,20 +837,14 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void Merge_is_null_and_changes_nothing_when_the_commit_is_what_is_checked_out()
+    public void Merge_is_null_and_changes_nothing_when_the_commit_is_checked_out_or_already_in()
     {
         var repo = Make();
 
         Assert.Null(repo.R.Merge(repo.Base, Said("Merge it")));
-
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.False(repo.R.HasUncommittedChanges());
-    }
 
-    [Fact]
-    public void Merge_is_null_and_changes_nothing_when_the_commit_is_already_in_what_is_checked_out()
-    {
-        var repo = Make();
         var ours = CommitInMain(repo, ("a.txt", "ours\n"));
         var behind = repo.R.Describe(ours).Parents[0];
 
@@ -1236,46 +932,35 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void Merge_returns_a_reason_and_does_not_throw_for_a_commit_that_is_not_there()
-    {
-        var repo = Make();
-
-        var result = repo.R.Merge("no-such-commit", Said("Merge it"));
-
-        Assert.False(string.IsNullOrWhiteSpace(result));
-        Assert.Equal(repo.Base, repo.R.Head());
-    }
-
-    [Fact]
-    public void Merge_is_refused_and_leaves_everything_alone_while_the_checkout_is_in_the_middle_of_something()
+    public void Merge_returns_a_reason_and_changes_nothing_for_a_missing_commit_a_local_change_in_its_way_or_one_under_way()
     {
         var repo = Make();
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
+
+        var missing = repo.R.Merge("no-such-commit", Said("Merge it"));
+
+        Assert.False(string.IsNullOrWhiteSpace(missing));
+        Assert.Equal(repo.Base, repo.R.Head());
+
+        Write(repo.Folder, "a.txt", "local\n");
+        var overwriting = repo.R.Merge(theirs, Said("Merge it"));
+
+        Assert.False(string.IsNullOrWhiteSpace(overwriting));
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
+        Assert.Equal("local\n", Read(repo.Folder, "a.txt"));
+
+        // The local change is put back, so that only what is under way stands against the merge.
+        Write(repo.Folder, "a.txt", Files["a.txt"]);
         Fixture.LeaveUnderWay(repo.Folder);
         var under = repo.R.UnderWay();
+        var meanwhile = repo.R.Merge(theirs, Said("Merge it"));
 
-        var result = repo.R.Merge(theirs, Said("Merge it"));
-
-        Assert.False(string.IsNullOrWhiteSpace(result));
+        Assert.False(string.IsNullOrWhiteSpace(meanwhile));
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
         Assert.Equal("alpha\n", Read(repo.Folder, "a.txt"));
         Assert.Equal(under, repo.R.UnderWay());
-    }
-
-    [Fact]
-    public void Merge_is_refused_rather_than_overwrite_a_local_change_in_a_file_it_would_change()
-    {
-        var repo = Make();
-        var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
-        Write(repo.Folder, "a.txt", "local\n");
-
-        var result = repo.R.Merge(theirs, Said("Merge it"));
-
-        Assert.False(string.IsNullOrWhiteSpace(result));
-        Assert.Equal(repo.Base, repo.R.Head());
-        Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
-        Assert.Equal("local\n", Read(repo.Folder, "a.txt"));
     }
 
     [Fact]
@@ -1296,11 +981,12 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void MergeCommits_makes_a_commit_of_both_with_the_two_as_parents_and_moves_nothing()
+    public void MergeCommits_makes_a_commit_with_the_two_as_parents_or_gives_the_one_ahead_and_moves_nothing()
     {
         var repo = Make();
         var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
         var theirs = NewCommit(repo, repo.Base, ("only.txt", "theirs\n"));
+        var ahead = NewCommit(repo, ours, ("a.txt", "ahead\n"));
         var branch = repo.R.CheckedOutBranch()!;
 
         var merged = repo.R.MergeCommits(ours, theirs, Said("Merge the two"));
@@ -1316,10 +1002,13 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(repo.Base, repo.R.ResolveBranch(branch));
         Assert.False(repo.R.HasUncommittedChanges());
         Assert.Null(repo.R.UnderWay());
+        Assert.Equal(ahead, repo.R.MergeCommits(ours, ahead, Said("Merge")));
+        Assert.Equal(ahead, repo.R.MergeCommits(ahead, ours, Said("Merge")));
+        Assert.Equal(ours, repo.R.MergeCommits(ours, ours, Said("Merge")));
     }
 
     [Fact]
-    public void MergeCommits_makes_nothing_when_the_two_would_conflict()
+    public void MergeCommits_gives_null_for_a_conflict_and_throws_for_a_missing_commit()
     {
         var repo = Make();
         var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
@@ -1328,25 +1017,6 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Null(repo.R.MergeCommits(ours, theirs, Said("Merge the two")));
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.False(repo.R.HasUncommittedChanges());
-    }
-
-    [Fact]
-    public void MergeCommits_gives_the_one_ahead_when_one_is_behind_the_other()
-    {
-        var repo = Make();
-        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
-        var ahead = NewCommit(repo, ours, ("a.txt", "ahead\n"));
-
-        Assert.Equal(ahead, repo.R.MergeCommits(ours, ahead, Said("Merge")));
-        Assert.Equal(ahead, repo.R.MergeCommits(ahead, ours, Said("Merge")));
-        Assert.Equal(ours, repo.R.MergeCommits(ours, ours, Said("Merge")));
-    }
-
-    [Fact]
-    public void MergeCommits_throws_for_a_commit_that_is_not_there()
-    {
-        var repo = Make();
-
         Fails(() => repo.R.MergeCommits(repo.Base, "0000000000000000000000000000000000000000", Said("Merge")));
     }
 
@@ -1380,7 +1050,7 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void MergeMarked_makes_nothing_when_the_two_would_merge_cleanly_or_one_is_behind_the_other()
+    public void MergeMarked_gives_null_where_there_is_no_conflict_to_mark_and_throws_for_a_missing_commit()
     {
         var repo = Make();
         var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
@@ -1391,18 +1061,11 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Null(repo.R.MergeMarked(ours, ahead, Said("Merge")));
         Assert.Null(repo.R.MergeMarked(ahead, ours, Said("Merge")));
         Assert.Null(repo.R.MergeMarked(ours, ours, Said("Merge")));
-    }
-
-    [Fact]
-    public void MergeMarked_throws_for_a_commit_that_is_not_there()
-    {
-        var repo = Make();
-
         Fails(() => repo.R.MergeMarked(repo.Base, "0000000000000000000000000000000000000000", Said("Merge")));
     }
 
     [Fact]
-    public void Conflicts_names_the_paths_changed_on_both_sides_to_different_content()
+    public void Conflicts_names_what_both_changed_apart_or_one_deleted_and_the_other_changed_and_is_empty_for_the_rest()
     {
         var repo = Make();
         var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"), ("b.txt", "ours\n"), ("dir/c.txt", "same\n"));
@@ -1413,31 +1076,19 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.NotNull(conflicts);
         Assert.Equal(["a.txt", "b.txt"], Sorted(conflicts));
         Assert.Equal(["a.txt", "b.txt"], Sorted(repo.R.Conflicts(theirs, ours)!));
-    }
 
-    [Fact]
-    public void Conflicts_is_empty_when_the_two_would_merge_cleanly_or_one_is_behind_the_other()
-    {
-        var repo = Make();
-        var ours = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
-        var theirs = NewCommit(repo, repo.Base, ("b.txt", "theirs\n"));
-        var ahead = NewCommit(repo, ours, ("a.txt", "ahead\n"));
+        var deleting = NewCommit(repo, repo.Base, ("a.txt", null), ("b.txt", null));
+        var changing = NewCommit(repo, repo.Base, ("a.txt", "changed\n"), ("b.txt", null));
+        Assert.Equal(["a.txt"], Sorted(repo.R.Conflicts(deleting, changing)!));
 
-        Assert.Empty(repo.R.Conflicts(ours, theirs)!);
-        Assert.Empty(repo.R.Conflicts(ours, ours)!);
-        Assert.Empty(repo.R.Conflicts(ours, ahead)!);
-        Assert.Empty(repo.R.Conflicts(ahead, ours)!);
+        var one = NewCommit(repo, repo.Base, ("a.txt", "ours\n"));
+        var apart = NewCommit(repo, repo.Base, ("b.txt", "theirs\n"));
+        var ahead = NewCommit(repo, one, ("a.txt", "ahead\n"));
+        Assert.Empty(repo.R.Conflicts(one, apart)!);
+        Assert.Empty(repo.R.Conflicts(one, one)!);
+        Assert.Empty(repo.R.Conflicts(one, ahead)!);
+        Assert.Empty(repo.R.Conflicts(ahead, one)!);
         Assert.Empty(repo.R.Conflicts(repo.Base, ahead)!);
-    }
-
-    [Fact]
-    public void Conflicts_names_a_file_deleted_on_one_side_and_changed_on_the_other_but_not_one_deleted_on_both()
-    {
-        var repo = Make();
-        var ours = NewCommit(repo, repo.Base, ("a.txt", null), ("b.txt", null));
-        var theirs = NewCommit(repo, repo.Base, ("a.txt", "changed\n"), ("b.txt", null));
-
-        Assert.Equal(["a.txt"], Sorted(repo.R.Conflicts(ours, theirs)!));
     }
 
     [Fact]
@@ -1463,20 +1114,11 @@ public abstract class SourceControlContractTests : IDisposable
     // ---- SharedFolder
 
     [Fact]
-    public void SharedFolder_exists_and_is_a_full_path()
+    public void SharedFolder_is_a_full_path_that_exists_and_is_one_place_for_the_main_checkout_and_every_copy()
     {
         var repo = Make();
-
-        var shared = repo.R.SharedFolder;
-
-        Assert.True(Path.IsPathRooted(shared));
-        Assert.True(Directory.Exists(shared));
-    }
-
-    [Fact]
-    public void SharedFolder_is_the_same_from_the_main_checkout_and_from_every_working_copy_and_is_a_shared_place()
-    {
-        var repo = Make();
+        Assert.True(Path.IsPathRooted(repo.R.SharedFolder));
+        Assert.True(Directory.Exists(repo.R.SharedFolder));
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         var fromCopy = Fixture.SourceControl.Open(copy.Folder, Author);
 
@@ -1487,11 +1129,13 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void SharedFolder_keeps_what_is_in_it_when_a_merge_changes_the_checkout_and_a_working_copy_goes()
+    public void SharedFolder_keeps_its_files_through_a_merge_and_a_removed_copy_and_none_of_them_is_of_the_checkout()
     {
         var repo = Make();
         Write(repo.R.SharedFolder, "marker.txt", "kept\n");
+        Assert.False(repo.R.HasUncommittedChanges());
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Assert.Empty(repo.R.ChangedPaths(copy));
         var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
 
         Assert.Null(repo.R.Merge(theirs, Said("Merge it")));
@@ -1501,21 +1145,10 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("kept\n", Read(Fixture.SourceControl.Open(repo.Folder, Author).SharedFolder, "marker.txt"));
     }
 
-    [Fact]
-    public void SharedFolder_is_not_a_file_of_any_commit_or_of_the_checkout()
-    {
-        var repo = Make();
-        Write(repo.R.SharedFolder, "marker.txt", "kept\n");
-
-        Assert.False(repo.R.HasUncommittedChanges());
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-        Assert.Empty(repo.R.ChangedPaths(copy));
-    }
-
     // ---- Working copies
 
     [Fact]
-    public void AddWorkingCopy_writes_the_files_of_the_commit_into_the_folder_and_makes_the_folders_above_it()
+    public void AddWorkingCopy_writes_the_commits_files_into_a_folder_it_makes_or_finds_empty()
     {
         var repo = Make();
         var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"));
@@ -1529,22 +1162,15 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("beta\n", Read(copy.Folder, "b.txt"));
         Assert.Equal("gamma\n", Read(copy.Folder, "dir/c.txt"));
         Assert.Empty(repo.R.ChangedPaths(copy));
+
+        var empty = Fixture.NewFolder("wc");
+        Directory.CreateDirectory(empty);
+        var second = repo.R.AddWorkingCopy(empty, repo.Base);
+        Assert.Equal("alpha\n", Read(second.Folder, "a.txt"));
     }
 
     [Fact]
-    public void AddWorkingCopy_accepts_a_folder_that_is_there_and_empty()
-    {
-        var repo = Make();
-        var folder = Fixture.NewFolder("wc");
-        Directory.CreateDirectory(folder);
-
-        var copy = repo.R.AddWorkingCopy(folder, repo.Base);
-
-        Assert.Equal("alpha\n", Read(copy.Folder, "a.txt"));
-    }
-
-    [Fact]
-    public void AddWorkingCopy_throws_when_the_folder_is_taken_and_leaves_what_is_there()
+    public void AddWorkingCopy_throws_for_a_taken_folder_leaving_what_is_there_and_for_a_missing_commit()
     {
         var repo = Make();
         var full = Fixture.NewFolder("full");
@@ -1562,13 +1188,6 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.False(File.Exists(Path.Combine(full, "a.txt")));
         Assert.Equal("a file", File.ReadAllText(file));
         Assert.Equal("alpha\n", Read(held.Folder, "a.txt"));
-    }
-
-    [Fact]
-    public void AddWorkingCopy_throws_when_the_commit_is_not_there()
-    {
-        var repo = Make();
-
         Fails(() => repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), "no-such-commit"));
     }
 
@@ -1588,19 +1207,13 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void ChangedPaths_is_empty_for_a_copy_nothing_was_done_to()
+    public void ChangedPaths_lists_changed_deleted_new_and_renamed_files_with_forward_slashes_and_none_of_the_same_content()
     {
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-
         Assert.Empty(repo.R.ChangedPaths(copy));
-    }
-
-    [Fact]
-    public void ChangedPaths_lists_changed_deleted_and_new_files_with_forward_slashes()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Write(copy.Folder, "a.txt", Files["a.txt"]);
+        Assert.Empty(repo.R.ChangedPaths(copy));
         Write(copy.Folder, "a.txt", "different\n");
         File.Delete(Path.Combine(copy.Folder, "b.txt"));
         Write(copy.Folder, "new.txt", "new\n");
@@ -1609,26 +1222,9 @@ public abstract class SourceControlContractTests : IDisposable
         var changed = repo.R.ChangedPaths(copy);
 
         Assert.Equal(["a.txt", "b.txt", "dir/deeper/new.txt", "new.txt"], Sorted(changed));
-    }
 
-    [Fact]
-    public void ChangedPaths_does_not_list_a_file_written_again_with_the_same_content()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-        Write(copy.Folder, "a.txt", Files["a.txt"]);
-
-        Assert.Empty(repo.R.ChangedPaths(copy));
-    }
-
-    [Fact]
-    public void ChangedPaths_lists_a_rename_as_its_two_paths()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-        File.Move(Path.Combine(copy.Folder, "a.txt"), Path.Combine(copy.Folder, "renamed.txt"));
-
-        Assert.Equal(["a.txt", "renamed.txt"], Sorted(repo.R.ChangedPaths(copy)));
+        File.Move(Path.Combine(copy.Folder, "dir/c.txt"), Path.Combine(copy.Folder, "renamed.txt"));
+        Assert.Equal(["a.txt", "b.txt", "dir/c.txt", "dir/deeper/new.txt", "new.txt", "renamed.txt"], Sorted(repo.R.ChangedPaths(copy)));
     }
 
     [Fact]
@@ -1654,37 +1250,31 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void ChangedPaths_leaves_out_ignored_files_and_IgnoredFiles_lists_them()
+    public void IgnoredFiles_lists_what_ChangedPaths_leaves_out_and_is_empty_where_nothing_is_ignored()
     {
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Write(copy.Folder, "new.txt", "new\n");
+        Assert.Empty(repo.R.IgnoredFiles(copy));
+
         Write(copy.Folder, "debug.log", "noise\n");
         Write(copy.Folder, "dir/inner.log", "noise\n");
         Write(copy.Folder, "build/out.bin", "noise\n");
-        Write(copy.Folder, "new.txt", "new\n");
 
         Assert.Equal(["new.txt"], repo.R.ChangedPaths(copy));
         Assert.Equal(["build/out.bin", "debug.log", "dir/inner.log"], Sorted(repo.R.IgnoredFiles(copy)));
     }
 
     [Fact]
-    public void IgnoredFiles_is_empty_when_no_file_is_ignored()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-        Write(copy.Folder, "new.txt", "new\n");
-
-        Assert.Empty(repo.R.IgnoredFiles(copy));
-    }
-
-    [Fact]
-    public void CommitAll_commits_changed_deleted_and_new_files_by_the_author_and_returns_the_new_commit()
+    public void CommitAll_commits_changed_deleted_and_new_files_and_no_ignored_one_by_the_author()
     {
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "different\n");
         File.Delete(Path.Combine(copy.Folder, "b.txt"));
         Write(copy.Folder, "dir/new.txt", "new\n");
+        Write(copy.Folder, "debug.log", "noise\n");
+        Write(copy.Folder, "build/out.bin", "noise\n");
 
         var id = repo.R.CommitAll(copy, Said("Do it", "At length."));
 
@@ -1698,27 +1288,13 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("new\n", repo.R.ReadFileAt(id, "dir/new.txt"));
         Assert.Equal("gamma\n", repo.R.ReadFileAt(id, "dir/c.txt"));
         Assert.Empty(repo.R.ChangedPaths(copy));
-    }
-
-    [Fact]
-    public void CommitAll_leaves_out_ignored_files()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-        Write(copy.Folder, "new.txt", "new\n");
-        Write(copy.Folder, "debug.log", "noise\n");
-        Write(copy.Folder, "build/out.bin", "noise\n");
-
-        var id = repo.R.CommitAll(copy, Said("Do it"))!;
-
-        Assert.True(repo.R.FileExistsAt(id, "new.txt"));
         Assert.False(repo.R.FileExistsAt(id, "debug.log"));
         Assert.False(repo.R.FileExistsAt(id, "build"));
         Assert.Equal(["build/out.bin", "debug.log"], Sorted(repo.R.IgnoredFiles(copy)));
     }
 
     [Fact]
-    public void CommitAll_is_null_and_makes_nothing_when_nothing_changed()
+    public void CommitAll_is_null_when_nothing_changed_and_builds_on_the_commit_before_when_something_did()
     {
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
@@ -1728,13 +1304,7 @@ public abstract class SourceControlContractTests : IDisposable
         Write(copy.Folder, "debug.log", "only ignored\n");
         Assert.Null(repo.R.CommitAll(copy, Said("Nothing")));
         Assert.Empty(repo.R.ChangedPaths(copy));
-    }
 
-    [Fact]
-    public void CommitAll_again_builds_on_the_commit_before()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "one\n");
         var one = repo.R.CommitAll(copy, Said("One"))!;
         Write(copy.Folder, "a.txt", "two\n");
@@ -1770,7 +1340,7 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void CommitFile_commits_that_file_alone_and_other_changes_stay_changed()
+    public void CommitFile_commits_that_file_alone_and_a_second_commit_builds_on_the_first()
     {
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
@@ -1790,17 +1360,9 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(["a.txt", "b.txt"], Sorted(repo.R.ChangedPaths(copy)));
         Assert.Equal(Fixture.FirstBranch, repo.R.CheckedOutBranch());
         Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
-    }
 
-    [Fact]
-    public void CommitFile_commits_a_changed_file_and_a_second_commit_builds_on_the_first()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-        Write(copy.Folder, "a.txt", "one\n");
         var one = repo.R.CommitFile(copy, "a.txt", Said("One"));
         Write(copy.Folder, "b.txt", "two\n");
-
         var two = repo.R.CommitFile(copy, "b.txt", Said("Two"));
 
         Assert.Equal([one], repo.R.Describe(two).Parents);
@@ -1810,7 +1372,7 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void CommitFile_commits_a_file_an_ignore_rule_covers()
+    public void CommitFile_commits_a_file_an_ignore_rule_covers_and_throws_making_nothing_for_a_missing_one()
     {
         var repo = Make();
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
@@ -1822,13 +1384,7 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("wanted\n", repo.R.ReadFileAt(id, "kept.log"));
         Assert.False(repo.R.FileExistsAt(id, "build"));
         Assert.Empty(repo.R.ChangedPaths(copy));
-    }
 
-    [Fact]
-    public void CommitFile_throws_when_the_file_is_not_there_and_makes_nothing()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
         Write(copy.Folder, "a.txt", "one\n");
 
         Fails(() => repo.R.CommitFile(copy, "missing.txt", Said("Nothing")));
@@ -1838,7 +1394,7 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void RemoveWorkingCopy_deletes_the_folder_with_what_is_in_it()
+    public void RemoveWorkingCopy_deletes_the_folder_with_what_is_in_it_and_it_can_be_a_copy_again()
     {
         // A link an agent left in the copy must not be followed when it is deleted. A link needs a privilege some machines
         // do not give, and the git implementation is where that matters, so this test holds the deletion of the folder and
@@ -1852,22 +1408,14 @@ public abstract class SourceControlContractTests : IDisposable
 
         Assert.False(Directory.Exists(copy.Folder));
         Fails(() => Fixture.SourceControl.Open(copy.Folder, Author));
+
+        var again = repo.R.AddWorkingCopy(copy.Folder, repo.Base);
+        Assert.Equal("alpha\n", Read(again.Folder, "a.txt"));
+        Assert.Empty(repo.R.ChangedPaths(again));
     }
 
     [Fact]
-    public void RemoveWorkingCopy_does_not_throw_for_a_copy_that_is_not_there_or_a_folder_already_gone()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-        Directory.Delete(copy.Folder, true);
-
-        repo.R.RemoveWorkingCopy(copy.Folder);
-        repo.R.RemoveWorkingCopy(copy.Folder);
-        repo.R.RemoveWorkingCopy(Fixture.NewFolder("never-made"));
-    }
-
-    [Fact]
-    public void RemoveWorkingCopy_leaves_the_main_checkout_the_other_copies_and_a_folder_that_is_no_copy()
+    public void RemoveWorkingCopy_removes_only_the_copy_named_and_does_not_throw_for_one_that_is_not_there()
     {
         var repo = Make();
         var one = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
@@ -1882,25 +1430,15 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("mine\n", Read(plain, "mine.txt"));
         Assert.Equal("alpha\n", Read(repo.Folder, "a.txt"));
         Assert.Equal(repo.Base, repo.R.Head());
+
+        Directory.Delete(two.Folder, true);
+        repo.R.RemoveWorkingCopy(two.Folder);
+        repo.R.RemoveWorkingCopy(two.Folder);
+        repo.R.RemoveWorkingCopy(Fixture.NewFolder("never-made"));
     }
 
     [Fact]
-    public void A_folder_can_be_a_working_copy_again_after_it_was_removed()
-    {
-        var repo = Make();
-        var folder = Fixture.NewFolder("wc");
-        var first = repo.R.AddWorkingCopy(folder, repo.Base);
-        Write(first.Folder, "a.txt", "changed\n");
-        repo.R.RemoveWorkingCopy(folder);
-
-        var second = repo.R.AddWorkingCopy(folder, repo.Base);
-
-        Assert.Equal("alpha\n", Read(second.Folder, "a.txt"));
-        Assert.Empty(repo.R.ChangedPaths(second));
-    }
-
-    [Fact]
-    public void RemoveWorkingCopiesUnder_removes_each_copy_directly_in_the_folder_and_the_folder()
+    public void RemoveWorkingCopiesUnder_removes_each_copy_and_the_folder_which_can_hold_copies_again()
     {
         var repo = Make();
         var under = Fixture.NewFolder("under");
@@ -1908,6 +1446,10 @@ public abstract class SourceControlContractTests : IDisposable
         var two = repo.R.AddWorkingCopy(Path.Combine(under, "two"), repo.Base);
         Write(under, "loose.txt", "loose\n");
         var elsewhere = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+
+        repo.R.RemoveWorkingCopiesUnder(Fixture.NewFolder("never-made"));
+        Assert.True(Directory.Exists(elsewhere.Folder));
+        Assert.Empty(repo.R.ChangedPaths(elsewhere));
 
         repo.R.RemoveWorkingCopiesUnder(under);
 
@@ -1918,28 +1460,10 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("alpha\n", Read(repo.Folder, "a.txt"));
         Assert.Empty(repo.R.ChangedPaths(elsewhere));
         Fails(() => Fixture.SourceControl.Open(one.Folder, Author));
-    }
 
-    [Fact]
-    public void RemoveWorkingCopiesUnder_does_nothing_for_a_folder_that_is_not_there()
-    {
-        var repo = Make();
-        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
-
-        repo.R.RemoveWorkingCopiesUnder(Fixture.NewFolder("never-made"));
-
-        Assert.True(Directory.Exists(copy.Folder));
-        Assert.Empty(repo.R.ChangedPaths(copy));
-    }
-
-    [Fact]
-    public void A_folder_under_one_that_was_removed_can_be_a_working_copy_again()
-    {
-        var repo = Make();
-        var under = Fixture.NewFolder("under");
+        // A copy whose folder was deleted by hand does not keep its place either.
         repo.R.AddWorkingCopy(Path.Combine(under, "one"), repo.Base);
         Directory.Delete(Path.Combine(under, "one"), true);
-
         repo.R.RemoveWorkingCopiesUnder(under);
         var again = repo.R.AddWorkingCopy(Path.Combine(under, "one"), repo.Base);
 

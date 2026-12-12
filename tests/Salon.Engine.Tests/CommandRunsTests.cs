@@ -24,14 +24,6 @@ public class CommandRunsTests : IDisposable
     }
 
     [Fact]
-    public void A_run_recorded_is_read_back_as_it_was()
-    {
-        new CommandRuns(_data).Record(_repository, CommandKinds.Tool(ToolCommands.Build), new MeasuredRun(1200, 30_000, 10_000));
-
-        Assert.Equal([new MeasuredRun(1200, 30_000, 10_000)], new CommandRuns(_data).Of(_repository, CommandKinds.Tool(ToolCommands.Build)));
-    }
-
-    [Fact]
     public void Only_the_runs_the_estimate_weighs_are_kept_the_oldest_going_first()
     {
         var runs = new CommandRuns(_data);
@@ -44,10 +36,12 @@ public class CommandRunsTests : IDisposable
     }
 
     [Fact]
-    public void Kinds_and_repositories_are_kept_apart()
+    public void A_run_is_read_back_as_it_was_with_kinds_and_repositories_kept_apart()
     {
         var runs = new CommandRuns(_data);
         var other = Path.Combine(Path.GetTempPath(), "salon-tests", "another-repository");
+        runs.Record(_repository, CommandKinds.Tool(ToolCommands.Build), new MeasuredRun(1200, 30_000, 10_000));
+        Assert.Equal([new MeasuredRun(1200, 30_000, 10_000)], new CommandRuns(_data).Of(_repository, CommandKinds.Tool(ToolCommands.Build)));
         runs.Record(_repository, CommandKinds.Tool(ToolCommands.Test), new MeasuredRun(1, 0, 1));
         runs.Record(_repository, CommandKinds.Tool(ToolCommands.Test, selected: true), new MeasuredRun(2, 0, 1));
         runs.Record(_repository, CommandKinds.Check(ToolCommands.Test), new MeasuredRun(3, 0, 1));

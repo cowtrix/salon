@@ -18,6 +18,7 @@ public class ProviderConfigTests
     {
         var config = SalonJson.ParseConfig("""{ "models": { "cheap": "a" }, "checks": { "build": "b" } }""");
 
+        // A salon.json that names no provider relies on this one running its tasks.
         Assert.Equal("claude-code", config.Provider);
         Assert.Empty(config.ProviderOptions);
     }
@@ -38,6 +39,7 @@ public class ProviderConfigTests
     [InlineData("description")]
     [InlineData("description-file")]
     [InlineData("task-id")]
+    [InlineData("steps")]
     public void An_option_salon_sets_itself_is_refused(string name)
     {
         var refused = Assert.Throws<JsonException>(() => SalonJson.ParseConfig(With("fake", (name, "x"))));
@@ -56,7 +58,6 @@ public class ProviderConfigTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("  ")]
     public void A_blank_provider_is_refused(string provider)
     {

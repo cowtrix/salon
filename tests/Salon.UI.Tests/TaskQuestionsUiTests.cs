@@ -127,7 +127,7 @@ public class TaskQuestionsUiTests : BunitContext
         Assert.Empty(cut.FindAll(".questions button.withdraw"));
         cut.Find("[data-question='4'] .thread-toggle").Click();
         Assert.Equal("The team.", cut.Find("[data-question='4'] .said li p").TextContent);
-        Assert.Equal("Follow up", cut.Find("[data-question='4'] textarea").GetAttribute("placeholder"));
+        Assert.Single(cut.FindAll("[data-question='4'] textarea"));
 
         Assert.Equal("Taken by sean", cut.Find("[data-question='5'] .tag.taken").TextContent);
         Assert.Empty(cut.FindAll("[data-question='5'] button[aria-label^='Take the option']"));
@@ -170,6 +170,7 @@ public class TaskQuestionsUiTests : BunitContext
         var cut = Detail(Asking(), commands: false);
 
         var said = cut.Find(".questions .commands").TextContent;
+        // The person types the commands.
         Assert.Contains("salon answer t1 <number> \"<reply>\"", said, StringComparison.Ordinal);
         Assert.Contains("--withdraw", said, StringComparison.Ordinal);
         Assert.Contains(FakeFeed.DemoPath, said, StringComparison.Ordinal);

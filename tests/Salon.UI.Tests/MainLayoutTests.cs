@@ -1,0 +1,50 @@
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Layout;
+using Salon.UI.Pages;
+
+namespace Salon.UI.Tests;
+
+public class HeaderLayoutTests : BunitContext
+{
+    private IRenderedComponent<MainLayout> RenderLayout(PageBuild? build = null)
+    {
+        var feed = new ArchiveFeed();
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddSingleton(new WorldSession());
+        if (build is not null)
+        {
+            Services.AddSingleton(build);
+        }
+
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        return Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));
+    }
+
+    [Fact]
+    public void The_bar_comes_after_the_name_and_stays_in_the_middle_of_the_header()
+    {
+        // The order a person reads and tabs through.
+        Assert.NotNull(RenderLayout().Find("header.top > .name ~ .bar-wrap"));
+        // Without its column the bar moves when something beside it is left out.
+        Assert.Matches(@"(?m)^\.bar-wrap \{[^}]*grid-column: 2;", Sources.Wwwroot("salon.css"));
+    }
+
+    [Fact]
+    public void The_build_the_host_names_is_beside_the_name()
+    {
+        var layout = RenderLayout(new PageBuild("dev 3d7acd64843e"));
+
+        Assert.Equal("dev 3d7acd64843e", layout.Find("header.top .name span.build").TextContent);
+    }
+
+    [Fact]
+    public void With_no_build_named_the_header_shows_none()
+    {
+        var layout = RenderLayout();
+
+        Assert.Empty(layout.FindAll(".build"));
+    }
+}

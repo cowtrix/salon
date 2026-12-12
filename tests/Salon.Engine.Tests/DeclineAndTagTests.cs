@@ -103,18 +103,6 @@ public class DeclineAndTagTests
     }
 
     [Fact]
-    public async Task Approving_creates_no_tag()
-    {
-        using var repo = RepoWithIgnoreRules();
-        var (driver, task) = await AtGate(repo);
-
-        await driver.DecideAsync(task.TaskId, approve: true);
-
-        Assert.Empty(repo.Tags());
-        Assert.Empty(repo.Events(task.TaskId).OfType<BranchTagged>());
-    }
-
-    [Fact]
     public async Task A_task_declined_at_its_gate_escalates_there_finishes_given_up_is_tagged_and_merges_nothing()
     {
         using var repo = RepoWithIgnoreRules();
@@ -178,6 +166,7 @@ public class DeclineAndTagTests
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
         await driver.DecideAsync(task.TaskId, approve: true);
+        Assert.Empty(repo.Events(task.TaskId).OfType<BranchTagged>());
         var events = repo.Events(task.TaskId).Count;
 
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.GiveUpAsync(task.TaskId));

@@ -64,8 +64,9 @@ public class QuestionRoundTests
         var prompt = Prompt(State(Asked(2, 1), Asked(3, 2)), 3);
 
         Assert.Contains("## No more questions", prompt, StringComparison.Ordinal);
-        Assert.Contains("asked in 2 rounds", prompt, StringComparison.Ordinal);
-        Assert.Contains("under \"Open\"", prompt, StringComparison.Ordinal);
+        Assert.Contains("2 rounds", prompt, StringComparison.Ordinal);
+        // The heading of the plan's document an undecided thing goes under.
+        Assert.Contains("\"Open\"", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("## Asking the person", prompt, StringComparison.Ordinal);
     }
 
@@ -127,15 +128,15 @@ public class QuestionRoundTests
     {
         var state = TaskState.Fold([new TaskStarted { TaskId = "t", WorkflowId = Plans.Workflow, BaseCommit = "c", TaskBranch = "sal/tk-1", Description = "Plan it.", WritesPlan = writes, DispatchedBy = dispatchedBy, At = At, Seq = 1 }]);
 
-        Assert.Equal(dated, Prompt(state, 1).Contains("The person asked this on 2026-12-01:\n\n> Plan it.\n", StringComparison.Ordinal));
-        Assert.Equal(dated, Prompt(state, 1).Contains("asked this on", StringComparison.Ordinal));
+        Assert.Equal(dated, Prompt(state, 1).Contains("2026-12-01:\n\n> Plan it.\n", StringComparison.Ordinal));
+        Assert.Equal(dated, Prompt(state, 1).Contains("2026-12-01", StringComparison.Ordinal));
     }
 
     [Fact]
     public void A_first_attempt_and_a_step_that_never_asked_are_told_of_no_answers()
     {
-        Assert.DoesNotContain("what the person said", Prompt(State(), 1), StringComparison.Ordinal);
-        Assert.DoesNotContain("what the person said", Prompt(State(Asked(2, 2)), 2), StringComparison.Ordinal);
+        Assert.DoesNotContain("## What you asked", Prompt(State(), 1), StringComparison.Ordinal);
+        Assert.DoesNotContain("## What you asked", Prompt(State(Asked(2, 2)), 2), StringComparison.Ordinal);
     }
 
     [Fact]

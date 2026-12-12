@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Host.Tests;
 
 /// <summary>Two real `salon task` processes over one data folder, so over one queue file.</summary>
+// On git: two started `salon` processes share one queue, and they are given git and no simulation.
 [Trait("Tier", "process")]
 public class TwoDriverQueueTests
 {

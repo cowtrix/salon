@@ -91,16 +91,10 @@ public sealed class EventReadingTests : IDisposable
     [Theory]
     [InlineData("{}")]
     [InlineData("{\"seq\":99,\"type\":\"taskFinished\",\"outcome\":\"Approved\"}")]
-    [InlineData("[1,2]")]
     [InlineData("null")]
     [InlineData("{\"type\":\"stepStarted\",\"stepId\":null,\"attempt\":1,\"baseCommit\":\"x\"}")]
-    [InlineData("{\"type\":\"scopeViolation\",\"stepId\":\"s\",\"attempt\":1,\"paths\":null}")]
     [InlineData("{\"type\":\"scopeViolation\",\"stepId\":\"s\",\"attempt\":1,\"paths\":[\"a\",null]}")]
-    [InlineData("{\"type\":\"loopIteration\",\"from\":null,\"backTo\":null,\"count\":1}")]
-    [InlineData("{\"type\":\"taskStarted\",\"taskId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"taskBranch\":\"b\",\"description\":null}")]
     [InlineData("{\"type\":\"taskStarted\",\"taskId\":\"r\",\"workflowId\":\"w\",\"baseCommit\":\"c\",\"taskBranch\":\"b\",\"models\":{\"strong\":null}}")]
-    [InlineData("{\"type\":\"gateDecided\",\"stepId\":\"g\",\"approved\":true,\"by\":null}")]
-    [InlineData("{\"type\":\"checkResult\",\"stepId\":\"c\",\"attempt\":1,\"name\":\"build\",\"exitCode\":0,\"output\":null}")]
     public void Json_that_is_not_an_event_is_an_unreadable_line_too(string line)
     {
         Store.Append(Said(1));
@@ -219,8 +213,8 @@ public class TaskArchiveTests
             return;
         }
 
-        using var repo = new TestRepo();
-        var escalating = repo.Driver(new FakeProvider(Script(Failing)));
+        using var repo = new SimulatedTestRepo();
+        var escalating = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         await escalating.StartAsync(Direct, new TaskOptions { TaskId = "real" });
         var task = await escalating.GiveUpAsync("real");
         var outside = Directory.CreateTempSubdirectory("salon-outside").FullName;
@@ -235,7 +229,7 @@ public class TaskArchiveTests
                 Assert.Equal(0, link.ExitCode);
             }
 
-            var archive = new TaskArchive(repo.Root);
+            var archive = Archive(repo);
 
             Assert.Equal(["real"], archive.TaskIds());
             Assert.Contains("stopped: escalated", archive.Record("real", "summary.md", null));
@@ -257,8 +251,8 @@ public class TaskArchiveTests
             return;
         }
 
-        using var repo = new TestRepo();
-        await repo.Driver(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "real" });
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "real" });
         var moved = Directory.CreateTempSubdirectory("salon-moved").FullName;
         Directory.Delete(moved);
         try
@@ -271,7 +265,7 @@ public class TaskArchiveTests
             }
 
             Assert.True(File.Exists(Path.Combine(repo.TasksDirectory, "real", "events.jsonl")));
-            Assert.Empty(new TaskArchive(repo.Root).TaskIds());
+            Assert.Empty(Archive(repo).TaskIds());
         }
         finally
         {

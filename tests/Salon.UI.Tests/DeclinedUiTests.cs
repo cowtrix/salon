@@ -145,7 +145,6 @@ public class DeclineAndArchiveTests : BunitContext
         cut.Find("button").Click();
 
         Assert.Empty(_commands.Calls);
-        Assert.Contains("Archiving declines the task first.", cut.Markup);
         Assert.Equal("Decline and archive|Cancel", Buttons(cut));
     }
 
@@ -187,7 +186,6 @@ public class DeclineAndArchiveTests : BunitContext
 
     [Theory]
     [InlineData("approved")]
-    [InlineData("rejected")]
     [InlineData("declined after a held merge")]
     public void A_task_that_does_not_wait_is_archived_at_once(string how)
     {

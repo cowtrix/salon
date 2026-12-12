@@ -26,6 +26,7 @@ public class ChangeSignTests : BunitContext
         var view = Render<ChangeView>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, task.TaskId));
 
         view.WaitForAssertion(() => Assert.Equal(3, view.FindAll("ul.files li").Count));
+        // The stylesheet colours a sign by how the file changed, which its class says.
         Assert.Equal(["change-kind added", "change-kind edited", "change-kind deleted"], view.FindAll("ul.files .change-kind").Select(s => s.ClassName));
         Assert.Equal(["Added", "Edited", "Deleted"], view.FindAll("ul.files .change-kind").Select(s => s.GetAttribute("aria-label")));
         Assert.Equal(["+", "~", "−"], view.FindAll("ul.files .change-kind").Select(s => s.TextContent));

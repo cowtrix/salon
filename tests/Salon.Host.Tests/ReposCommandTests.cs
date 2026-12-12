@@ -4,6 +4,7 @@ using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 
+// On git: these start `salon repos`, which finds repositories with git.
 [Trait("Tier", "process")]
 public sealed class ReposCommandTests : IDisposable
 {

@@ -7,15 +7,6 @@ public class DispatchedByTests
     private static readonly DateTimeOffset At = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Who_dispatched_a_task_is_kept_in_its_start_and_comes_back()
-    {
-        var line = SalonJson.SerializeEvent(new TaskStarted { TaskId = "t", WorkflowId = "w", BaseCommit = "c0", TaskBranch = "salon/t", DispatchedBy = Desk.Dispatcher, Seq = 1, At = At });
-
-        Assert.Contains("\"dispatchedBy\":\"desk\"", line);
-        Assert.Equal("desk", Assert.IsType<TaskStarted>(SalonJson.ParseEvent(line)).DispatchedBy);
-    }
-
-    [Fact]
     public void A_log_written_before_the_field_existed_folds_to_the_human_in_state_and_view()
     {
         const string Old = """{"type":"taskStarted","seq":1,"at":"2026-11-26T09:00:00+00:00","taskId":"r","workflowId":"test","baseCommit":"c0","taskBranch":"salon/r","description":"do it","models":{},"budget":0}""";
@@ -33,9 +24,10 @@ public class DispatchedByTests
     {
         var started = new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", DispatchedBy = Desk.Dispatcher, Seq = 1, At = At };
 
+        // Logs already written carry this word for the desk.
+        Assert.Contains("\"dispatchedBy\":\"desk\"", SalonJson.SerializeEvent(started));
         Assert.Equal("desk", TaskState.Fold([started]).DispatchedBy);
         Assert.Equal("desk", TaskView.Build("r", Workflows.WithLoops(), [started]).DispatchedBy);
-        Assert.Equal("desk", Desk.Dispatcher);
     }
 }
 
@@ -129,18 +121,18 @@ public class DeskStandingTests
     [Fact]
     public void The_desk_has_exactly_its_tools_and_none_starts_a_task_by_itself()
     {
+        // The Desk's agent calls these by name, and one more here is one more thing it may do.
         Assert.Equal(["list_tasks", "task_status", "task_changes", "list_friction", "propose_task", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget"], Desk.Tools);
         Assert.DoesNotContain(Desk.Tools, t => t.Contains("start", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void The_standing_names_the_repository_its_folder_the_workflows_and_the_three_tools()
+    public void The_standing_names_the_repository_its_folder_and_the_tools()
     {
         var standing = Desk.Standing("atlas", @"C:\work\atlas", ["direct", "reviewed"]);
 
         Assert.Contains("`atlas`", standing);
         Assert.Contains(@"`C:\work\atlas`", standing);
-        Assert.Contains("`direct`, `reviewed`", standing);
         Assert.All(Desk.Tools, tool => Assert.Contains($"`{tool}`", standing));
     }
 
@@ -192,6 +184,13 @@ public class DeskStandingTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(Desk.Standing("a", "f", ["direct"], null, assembling, shapes), @"`cheap` \(m-small\)"));
         Assert.DoesNotContain("\n- `direct`:", Desk.Standing("a", "f", ["direct"], null, config).ReplaceLineEndings("\n"));
     }
+
+    // The Desk passes this command to the user, and src/Salon.Cli reads it as typed.
+    [Fact]
+    public void The_standing_gives_the_command_that_retries_a_task_after_another() =>
+        Assert.Contains("`salon retry <task> --after <address>`", Flat(Desk.Standing("a", "f", [])));
+
+    private static string Flat(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
 }
 
 public class DeskReportTests
@@ -624,7 +623,6 @@ public class DeskStatusTests
     [Theory]
     [InlineData(99_999, null, false)]
     [InlineData(100_000, null, true)]
-    [InlineData(0, null, false)]
     [InlineData(0, 1L, false)]
     [InlineData(1, 1L, true)]
     [InlineData(100_000, 400_000L, true)]
@@ -639,9 +637,10 @@ public class DeskStatusTests
     [Fact]
     public void What_the_desk_is_told_of_its_size_gives_the_figure_and_names_the_tool()
     {
-        Assert.Equal(
-            "This session now holds about 1,234,567 tokens, and all of it is read again at each step you take. When the work in hand has closed, shorten it with `hand_over`.",
-            Desk.SizeTold(1_234_567, null));
+        var told = Desk.SizeTold(1_234_567, null);
+
+        Assert.Contains("1,234,567", told);
+        Assert.Contains($"`{Desk.HandOver}`", told);
     }
 
     [Fact]

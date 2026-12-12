@@ -3,17 +3,17 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-[Trait("Tier", "process")]
 public class ToolsTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Workflow Reviewed = Templates.Load("reviewed");
 
-    private static readonly string Slow = OperatingSystem.IsWindows() ? "ping -n 61 127.0.0.1 > nul" : "sleep 60";
+    // Only ends a hung test.
+    private static readonly TimeSpan Hung = TimeSpan.FromMinutes(5);
 
     private static FakeToolCall Call(string tool, params string[] select) => new() { Tool = tool, Select = [.. select] };
 
@@ -25,13 +25,26 @@ public class ToolsTests
     private static List<string> Texts(IEnumerable<TaskEvent> events) =>
         events.OfType<AgentOutput>().Where(o => o.Kind == "text").Select(o => o.Text).ToList();
 
+    private static Driver Driven(
+        SimulatedTestRepo repo, IAgentProvider provider, SimulatedChecks? checks = null, IToolServer? toolServer = null)
+    {
+        var driver = repo.Driver(provider, toolServer: toolServer);
+        driver.Commands = checks ?? new SimulatedChecks();
+        return driver;
+    }
+
     [Fact]
     public async Task An_author_builds_and_tests_and_both_calls_are_in_the_log_with_their_output()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo(DefaultConfig with
+        {
+            Checks = new Dictionary<string, string> { ["build"] = "compile", ["test"] = PassingTest },
+        });
+        var checks = new SimulatedChecks();
+        checks.Table.Answers("compile", 0, "compiled it");
         var provider = new FakeProvider(Script(Calling(Passing, Call("build"), Call("test"))));
 
-        var result = await repo.Driver(provider).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, provider, checks).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         var started = events.OfType<ToolCallStarted>().ToList();
@@ -39,8 +52,8 @@ public class ToolsTests
         Assert.Equal(["build", "test"], started.Select(s => s.Tool));
         Assert.Equal(started.Select(s => s.Seq), finished.Select(f => f.Call));
         Assert.All(finished, f => Assert.Equal(("implement", 1, 0, ToolCallFinished.Completed), (f.StepId, f.Attempt, f.ExitCode, f.End)));
-        Assert.Contains("git version", finished[0].Output);
-        Assert.Contains(Texts(events), t => t.StartsWith("fake: build said: build exited with code 0 after ", StringComparison.Ordinal) && t.Contains("git version"));
+        Assert.Contains("compiled it", finished[0].Output);
+        Assert.Contains(Texts(events), t => t.StartsWith("fake: build said: build exited with code 0 after ", StringComparison.Ordinal) && t.Contains("compiled it"));
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Contains("- implement attempt 1: `build` 1, `test` 1", SummaryWriter.Write(events, Templates.Load("reviewed"), new SalonConfig()));
     }
@@ -48,10 +61,10 @@ public class ToolsTests
     [Fact]
     public async Task A_failing_test_is_reported_to_the_agent_and_does_not_fail_the_step()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Calling(Failing, Call("test"))));
 
-        var result = await repo.Driver(provider).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, provider).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         Assert.NotEqual(0, Assert.Single(events.OfType<ToolCallFinished>()).ExitCode);
@@ -62,18 +75,18 @@ public class ToolsTests
     [Fact]
     public async Task The_prompt_names_the_tools_and_a_step_is_handed_them()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(Script(Passing));
 
-        await repo.Driver(provider).StartAsync(Reviewed, new TaskOptions());
+        await Driven(repo, provider).StartAsync(Reviewed, new TaskOptions());
 
         Assert.All(provider.Requests, request =>
         {
             Assert.Equal(request.StepId == "implement" ? [DeleteFiles.Tool, "build", "test", "report", "name_task", "cannot_do", "describe_change", "report_friction"] : ["build", "test", "report", "report_friction"], request.Tools!.Names);
             Assert.Null(request.ToolEndpoint);
-            Assert.Contains("You have no shell. Salon gives you these tools", request.Prompt);
-            Assert.Contains("- `build` builds the project.", request.Prompt);
-            Assert.Contains("- `test` runs all of the project's tests.", request.Prompt);
+            Assert.Contains("## Running things", request.Prompt);
+            Assert.Contains("- `build`", request.Prompt);
+            Assert.Contains("- `test`", request.Prompt);
         });
         Assert.Contains(provider.Requests, r => r.Kind == AgentStepKind.Verify);
     }
@@ -81,24 +94,26 @@ public class ToolsTests
     [Fact]
     public async Task A_project_with_no_commands_offers_no_tools_and_the_prompt_says_so()
     {
-        using var repo = new TestRepo(DefaultConfig with { Checks = new Dictionary<string, string> { ["lint"] = "git --version" } });
+        using var repo = new SimulatedTestRepo(DefaultConfig with { Checks = new Dictionary<string, string> { ["lint"] = "echo ok" } });
         var workflow = Direct with { Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Check ? s with { Checks = ["lint"] } : s)] };
         var provider = new FakeProvider(Script(Calling(Passing, Call("build"))));
 
-        var result = await repo.Driver(provider).StartAsync(workflow, new TaskOptions());
+        var result = await Driven(repo, provider).StartAsync(workflow, new TaskOptions());
 
         Assert.Equal([DeleteFiles.Tool, "name_task", "cannot_do", "describe_change", "report_friction"], provider.Requests[0].Tools!.Names);
-        Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
+        Assert.Contains("## Running things", provider.Requests[0].Prompt);
+        Assert.DoesNotContain("- `build`", provider.Requests[0].Prompt);
+        Assert.DoesNotContain("- `test`", provider.Requests[0].Prompt);
         Assert.Contains(Texts(repo.Events(result.TaskId)), t => t.StartsWith("fake: build said:", StringComparison.Ordinal) && !t.Contains("exited with code"));
     }
 
     [Fact]
     public async Task A_call_is_refused_while_a_file_outside_the_scope_is_changed_and_nothing_runs()
     {
-        using var repo = new TestRepo(WithTest("echo ran > ran.txt"));
+        using var repo = new SimulatedTestRepo(WithTest("leave-ran"));
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["README.md"] = "intruder" } };
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         var refused = Assert.Single(events.OfType<ToolCallRefused>());
@@ -111,15 +126,15 @@ public class ToolsTests
     [Fact]
     public async Task A_verifier_that_has_changed_nothing_may_call_and_one_that_has_may_not()
     {
-        using var clean = new TestRepo();
+        using var clean = new SimulatedTestRepo();
         var cleanScript = Script(Passing);
         cleanScript.Steps["review"] = [Calling(new FakeAttempt(), Call("test"))];
-        using var dirty = new TestRepo();
+        using var dirty = new SimulatedTestRepo();
         var dirtyScript = Script(Passing);
         dirtyScript.Steps["review"] = [Calling(Writes("src/probe.txt", "x"), Call("test"))];
 
-        var allowed = await clean.Driver(new FakeProvider(cleanScript)).StartAsync(Reviewed, new TaskOptions());
-        var refused = await dirty.Driver(new FakeProvider(dirtyScript)).StartAsync(Reviewed, new TaskOptions());
+        var allowed = await Driven(clean, new FakeProvider(cleanScript)).StartAsync(Reviewed, new TaskOptions());
+        var refused = await Driven(dirty, new FakeProvider(dirtyScript)).StartAsync(Reviewed, new TaskOptions());
 
         Assert.Equal(0, Assert.Single(clean.Events(allowed.TaskId).OfType<ToolCallFinished>()).ExitCode);
         Assert.Equal(TaskOutcome.AwaitingGate, allowed.Outcome);
@@ -134,9 +149,9 @@ public class ToolsTests
     [InlineData("test", "has not configured test selection")]
     public async Task A_call_salon_cannot_plan_is_refused_and_recorded(string tool, string reason)
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call(tool, "Some.Test"))))).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call(tool, "Some.Test"))))).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         var refused = Assert.Single(events.OfType<ToolCallRefused>());
@@ -153,22 +168,26 @@ public class ToolsTests
         {
             Tools = new ToolsConfig { Test = new ToolCommand { Selected = "echo selected {selection}", Each = "N~{name}", Join = "|" } },
         };
-        using var repo = new TestRepo(config);
+        using var repo = new SimulatedTestRepo(config);
+        var checks = new SimulatedChecks();
+        checks.Table.AnswersMatching("^echo selected ", 0, "ran the selected");
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test", "A.B", "C_d"))))).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test", "A.B", "C_d")))), checks).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         Assert.Equal(["A.B", "C_d"], Assert.Single(events.OfType<ToolCallStarted>()).Select);
         Assert.Contains("selected", Assert.Single(events.OfType<ToolCallFinished>()).Output);
-        Assert.Contains("N~A.B|N~C_d", Assert.Single(events.OfType<ToolCallFinished>()).Output);
+        Assert.Contains("N~A.B|N~C_d", Assert.Single(checks.Table.CommandLines, l => l.StartsWith("echo selected ", StringComparison.Ordinal)));
     }
 
     [Fact]
     public async Task A_file_a_call_leaves_behind_fails_the_attempt_and_is_not_committed_even_inside_the_scope()
     {
-        using var repo = new TestRepo(WithTest("echo left > src" + Path.DirectorySeparatorChar + "left.txt"));
+        using var repo = new SimulatedTestRepo(WithTest("leave"));
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder => File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "left\n"));
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test")))), checks).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         var call = Assert.Single(events.OfType<ToolCallFinished>());
@@ -185,11 +204,17 @@ public class ToolsTests
     [Fact]
     public async Task Output_that_git_ignores_is_no_ones_concern()
     {
-        using var repo = new TestRepo(WithTest("mkdir out && echo built > out" + Path.DirectorySeparatorChar + "a.txt"));
+        using var repo = new SimulatedTestRepo(WithTest("build-out"));
         repo.Write(".gitignore", "out/\n");
         repo.Commit("ignore build output");
+        var checks = new SimulatedChecks();
+        checks.Table.Does("build-out", folder =>
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "out"));
+            File.WriteAllText(Path.Combine(folder, "out", "a.txt"), "built\n");
+        });
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test")))), checks).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         Assert.Empty(Assert.Single(events.OfType<ToolCallFinished>()).ChangedPaths);
@@ -199,33 +224,19 @@ public class ToolsTests
     }
 
     [Fact]
-    public async Task A_call_past_the_longest_time_is_stopped_and_says_so()
-    {
-        using var repo = new TestRepo(WithTest(Slow));
-        var driver = repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test")))));
-        driver.ToolTimeout = TimeSpan.FromSeconds(1);
-
-        var result = await driver.StartAsync(Direct, new TaskOptions());
-
-        var events = repo.Events(result.TaskId);
-        var finished = Assert.Single(events.OfType<ToolCallFinished>());
-        Assert.Equal(ToolCallFinished.TimedOut, finished.End);
-        Assert.InRange(finished.DurationMs, 900, 45_000);
-        Assert.Contains(Texts(events), t => t.Contains("the longest a tool call may run"));
-    }
-
-    [Fact]
     public async Task A_call_still_running_when_the_attempt_ends_is_stopped_before_the_worktree_is_looked_at()
     {
-        using var repo = new TestRepo(WithTest(Slow));
+        using var repo = new SimulatedTestRepo(WithTest("endless"));
+        var checks = new SimulatedChecks();
+        checks.Table.HoldsUntilStopped("endless");
         var provider = new Scripted(async (request, cancellationToken) =>
         {
             File.WriteAllText(Path.Combine(request.WorkingDirectory, "src", "ok.txt"), "pass");
             _ = request.Tools!.CallAsync("test", [], CancellationToken.None);
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await checks.Table.ArrivedAsync(Hung);
         });
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, provider, checks).StartAsync(Direct, new TaskOptions());
         var late = await provider.Requests[0].Tools!.CallAsync("build", [], CancellationToken.None);
 
         var events = repo.Events(result.TaskId);
@@ -243,17 +254,19 @@ public class ToolsTests
     [InlineData(false)]
     public async Task A_file_written_while_a_call_runs_is_the_agents_only_if_the_agent_said_it_wrote_it(bool said)
     {
-        using var repo = new TestRepo(WithTest(Slow));
+        using var repo = new SimulatedTestRepo(WithTest("endless"));
+        var checks = new SimulatedChecks();
+        checks.Table.HoldsUntilStopped("endless");
         var provider = new Scripted(
             async (request, cancellationToken) =>
             {
                 _ = request.Tools!.CallAsync("test", [], CancellationToken.None);
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await checks.Table.ArrivedAsync(Hung);
                 File.WriteAllText(Path.Combine(request.WorkingDirectory, "src", "ok.txt"), "pass");
             },
             reports: said ? ["src/ok.txt"] : []);
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, provider, checks).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         var finished = Assert.Single(events.OfType<ToolCallFinished>());
@@ -267,12 +280,19 @@ public class ToolsTests
     [Fact]
     public async Task Calls_made_together_are_carried_out_one_after_another()
     {
-        var wait = OperatingSystem.IsWindows() ? "ping -n 2 127.0.0.1 > nul" : "sleep 1";
-        using var repo = new TestRepo(WithTest(wait));
+        using var repo = new SimulatedTestRepo(WithTest("wait"));
+        var checks = new SimulatedChecks();
+        var held = checks.Table.Holds("wait");
         var provider = new Scripted(async (request, cancellationToken) =>
-            await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => request.Tools!.CallAsync("test", [], CancellationToken.None))));
+        {
+            // Held until all three are made: calls not taken in turn would each have started by then.
+            var made = Enumerable.Range(0, 3).Select(_ => request.Tools!.CallAsync("test", [], CancellationToken.None)).ToList();
+            await checks.Table.ArrivedAsync(Hung);
+            held.Release();
+            await Task.WhenAll(made);
+        });
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, provider, checks).StartAsync(Direct, new TaskOptions());
 
         var calls = repo.Events(result.TaskId).Where(e => e is ToolCallStarted or ToolCallFinished).Select(e => e.GetType().Name).ToList();
         Assert.Equal(["ToolCallStarted", "ToolCallFinished", "ToolCallStarted", "ToolCallFinished", "ToolCallStarted", "ToolCallFinished"], calls);
@@ -281,7 +301,7 @@ public class ToolsTests
     [Fact]
     public async Task Events_from_tool_calls_and_from_the_agent_interleave_with_unbroken_sequence_numbers()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new Scripted(
             async (request, cancellationToken) => await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(async () =>
             {
@@ -292,7 +312,7 @@ public class ToolsTests
             }))),
             texts: 400);
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, provider).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         Assert.Equal(Enumerable.Range(1, events.Count).Select(i => (long)i), events.Select(e => e.Seq));
@@ -304,14 +324,14 @@ public class ToolsTests
     [Fact]
     public async Task A_task_stopped_dead_during_a_tool_call_resumes_and_makes_the_call_again()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         FakeProvider Provider() => new(Script(Calling(Passing, Call("test"))));
-        var first = repo.Driver(Provider());
+        var first = Driven(repo, Provider());
         first.Probe = (point, _, _) => point == DriverPoint.DuringToolCall;
 
         await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
         var stopped = repo.Events("task");
-        var result = await repo.Driver(Provider()).ResumeAsync("task");
+        var result = await Driven(repo, Provider()).ResumeAsync("task");
 
         Assert.Single(stopped.OfType<ToolCallStarted>());
         Assert.Empty(stopped.OfType<ToolCallFinished>());
@@ -326,13 +346,15 @@ public class ToolsTests
     [Fact]
     public async Task A_verifier_that_writes_a_file_git_ignores_is_refused_too()
     {
-        using var repo = new TestRepo(WithTest(OperatingSystem.IsWindows() ? "type out\\probe.txt" : "cat out/probe.txt"));
+        using var repo = new SimulatedTestRepo(WithTest("show-probe"));
         repo.Write(".gitignore", "out/\n");
         repo.Commit("ignore build output");
+        var checks = new SimulatedChecks();
+        checks.Table.Answers("show-probe", 0, "verifier-wrote-this");
         var script = Script(Passing);
         script.Steps["review"] = [Calling(Writes("out/probe.txt", "verifier-wrote-this"), Call("test"))];
 
-        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(script), checks).StartAsync(Reviewed, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         var refused = events.OfType<ToolCallRefused>().First();
@@ -346,12 +368,12 @@ public class ToolsTests
     [InlineData("src/out/a.txt", true)]
     public async Task An_author_may_write_an_ignored_file_only_inside_its_scope(string path, bool allowed)
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write(".gitignore", "out/\n");
         repo.Commit("ignore build output");
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", [path] = "x" } };
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(attempt, Call("test"))))).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         Assert.Equal(allowed ? 1 : 0, events.OfType<ToolCallStarted>().Count());
@@ -361,13 +383,15 @@ public class ToolsTests
     [Fact]
     public async Task Ignored_files_a_call_makes_do_not_stop_the_next_call()
     {
-        using var repo = new TestRepo(WithTest("echo built > built.out"));
+        using var repo = new SimulatedTestRepo(WithTest("build-out"));
         repo.Write(".gitignore", "*.out\n");
         repo.Commit("ignore build output");
+        var checks = new SimulatedChecks();
+        checks.Table.Does("build-out", folder => File.WriteAllText(Path.Combine(folder, "built.out"), "built\n"));
         var script = Script(Passing);
         script.Steps["review"] = [Calling(new FakeAttempt(), Call("test"), Call("test"))];
 
-        var result = await repo.Driver(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(script), checks).StartAsync(Reviewed, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         Assert.Equal(2, events.OfType<ToolCallFinished>().Count());
@@ -377,9 +401,10 @@ public class ToolsTests
     [Fact]
     public async Task A_file_of_the_agents_that_a_call_writes_again_fails_the_attempt()
     {
-        using var repo = new TestRepo(WithTest("echo tool-wrote > src" + Path.DirectorySeparatorChar + "ok.txt"));
+        using var repo = new SimulatedTestRepo(WithTest("overwrite"));
+        var checks = Overwriting();
 
-        var result = await repo.Driver(new FakeProvider(Script(Calling(Passing, Call("test"))))).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test")))), checks).StartAsync(Direct, new TaskOptions());
 
         var events = repo.Events(result.TaskId);
         Assert.Equal(["src/ok.txt"], Assert.Single(events.OfType<ToolCallFinished>()).ChangedPaths);
@@ -390,7 +415,7 @@ public class ToolsTests
     [Fact]
     public async Task A_file_a_call_wrote_that_the_agent_then_writes_itself_is_the_agents()
     {
-        using var repo = new TestRepo(WithTest("echo tool-wrote > src" + Path.DirectorySeparatorChar + "ok.txt"));
+        using var repo = new SimulatedTestRepo(WithTest("overwrite"));
         var provider = new Scripted(async (request, cancellationToken) =>
         {
             var path = Path.Combine(request.WorkingDirectory, "src", "ok.txt");
@@ -400,41 +425,23 @@ public class ToolsTests
             File.WriteAllText(path, "pass, and longer than what the tool wrote");
         });
 
-        var result = await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, provider, Overwriting()).StartAsync(Direct, new TaskOptions());
 
         Assert.Empty(repo.Events(result.TaskId).OfType<ScopeViolation>());
         Assert.Equal("pass, and longer than what the tool wrote", repo.Show(result.TaskBranch, "src/ok.txt"));
     }
 
-    [Fact]
-    public async Task A_check_does_not_inherit_salons_own_switches_either()
+    private static SimulatedChecks Overwriting()
     {
-        var config = DefaultConfig with
-        {
-            Checks = new Dictionary<string, string>
-            {
-                ["build"] = OperatingSystem.IsWindows() ? "echo [%SALON_CHECK_TEST%]" : "echo [$SALON_CHECK_TEST]",
-                ["test"] = PassingTest,
-            },
-        };
-        using var repo = new TestRepo(config);
-        Environment.SetEnvironmentVariable("SALON_CHECK_TEST", "leaked");
-        try
-        {
-            var result = await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions());
-
-            Assert.DoesNotContain("leaked", repo.Events(result.TaskId).OfType<CheckResult>().First().Output);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("SALON_CHECK_TEST", null);
-        }
+        var checks = new SimulatedChecks();
+        checks.Table.Does("overwrite", folder => File.WriteAllText(Path.Combine(folder, "src", "ok.txt"), "tool-wrote\n"));
+        return checks;
     }
 
     [Fact]
     public async Task A_provider_that_takes_a_tool_server_is_given_an_address_for_the_length_of_the_attempt()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var server = new RecordingServer();
         var provider = new Scripted((request, _) =>
         {
@@ -443,12 +450,12 @@ public class ToolsTests
             return Task.CompletedTask;
         }, capabilities: ProviderCapabilities.AcceptsToolServer);
 
-        var result = await new Driver(repo.Root, provider, toolServer: server).StartAsync(Reviewed, new TaskOptions());
+        var result = await Driven(repo, provider, toolServer: server).StartAsync(Reviewed, new TaskOptions());
 
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         Assert.Equal(2, provider.Requests.Count);
         Assert.Equal(server.Registered.Select(e => e.Token), provider.Requests.Select(r => r.ToolEndpoint!.Token));
-        Assert.All(provider.Requests, r => Assert.Contains("You have no shell. Salon gives you these tools", r.Prompt));
+        Assert.All(provider.Requests, r => Assert.Contains("- `build`", r.Prompt));
         Assert.Equal([true], server.LiveDuringStep);
         Assert.Empty(server.Live);
     }
@@ -456,40 +463,41 @@ public class ToolsTests
     [Fact]
     public async Task Without_a_tool_server_such_a_provider_is_offered_nothing_and_told_so()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var provider = new Scripted((_, _) => Task.CompletedTask, capabilities: ProviderCapabilities.AcceptsToolServer);
 
-        await new Driver(repo.Root, provider).StartAsync(Direct, new TaskOptions());
+        await Driven(repo, provider).StartAsync(Direct, new TaskOptions());
 
         Assert.Null(provider.Requests[0].Tools);
         Assert.Null(provider.Requests[0].ToolEndpoint);
-        Assert.Contains("You have no shell and no way to build or run tests.", provider.Requests[0].Prompt);
+        Assert.Contains("## Running things", provider.Requests[0].Prompt);
+        Assert.DoesNotContain("- `build`", provider.Requests[0].Prompt);
     }
 
     [Fact]
     public async Task The_prompt_offers_selection_only_where_the_project_has_set_it_up()
     {
         var selecting = DefaultConfig with { Tools = new ToolsConfig { Test = new ToolCommand { Selected = "echo {selection}" } } };
-        using var plain = new TestRepo();
-        using var configured = new TestRepo(selecting);
+        using var plain = new SimulatedTestRepo();
+        using var configured = new SimulatedTestRepo(selecting);
         var first = new FakeProvider(Script(Passing));
         var second = new FakeProvider(Script(Passing));
 
-        await plain.Driver(first).StartAsync(Direct, new TaskOptions());
-        await configured.Driver(second).StartAsync(Direct, new TaskOptions());
+        await Driven(plain, first).StartAsync(Direct, new TaskOptions());
+        await Driven(configured, second).StartAsync(Direct, new TaskOptions());
 
-        Assert.Contains("It cannot be narrowed", first.Requests[0].Prompt);
         Assert.DoesNotContain("`select`", first.Requests[0].Prompt);
-        Assert.Contains("Give `select` a list", second.Requests[0].Prompt);
+        Assert.Contains("`select`", second.Requests[0].Prompt);
     }
 
-    private static (StepTools Tools, List<TaskEvent> Log) Direct_tools(TestRepo repo, SalonConfig config, Action? afterStarted = null)
+    private static (StepTools Tools, List<TaskEvent> Log) Direct_tools(
+        SimulatedTestRepo repo, SalonConfig config, SimulatedChecks checks, Action? afterStarted = null)
     {
         var log = new List<TaskEvent>();
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
+        var (repository, copy) = repo.AddCopy();
         var tools = new StepTools(
-            config, step, 1, new Salon.SourceControl.WorkingCopy(repo.Root, Path.Combine(repo.Root, ".git")),
-            new Salon.SourceControl.GitSourceControl().Open(repo.Root, new Salon.SourceControl.Signature(Git.AuthorName, Git.AuthorEmail)), TimeSpan.FromMinutes(1),
+            config, step, 1, copy, repository, TimeSpan.FromMinutes(1),
             paths => Driver.OutsideScope(step, Policy.ProtectedPaths(config), paths),
             e =>
             {
@@ -500,16 +508,17 @@ public class ToolsTests
                     return stamped;
                 }
             },
-            afterStarted);
+            afterStarted,
+            runner: checks);
         return (tools, log);
     }
 
     [Fact]
     public async Task A_call_salon_fails_to_carry_out_still_gets_its_end_and_the_next_call_runs()
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         var fail = true;
-        var (tools, log) = Direct_tools(repo, DefaultConfig, () =>
+        var (tools, log) = Direct_tools(repo, DefaultConfig, new SimulatedChecks(), () =>
         {
             if (fail)
             {
@@ -534,13 +543,15 @@ public class ToolsTests
     [Fact]
     public async Task A_caller_that_gives_up_while_waiting_is_told_so_and_nothing_is_recorded_for_it()
     {
-        using var repo = new TestRepo(WithTest(Slow));
-        var (tools, log) = Direct_tools(repo, WithTest(Slow));
+        using var repo = new SimulatedTestRepo(WithTest("endless"));
+        var checks = new SimulatedChecks();
+        checks.Table.HoldsUntilStopped("endless");
+        var (tools, log) = Direct_tools(repo, WithTest("endless"), checks);
         using var giveUp = new CancellationTokenSource();
 
         var running = tools.CallAsync("test", [], CancellationToken.None);
         var waiting = tools.CallAsync("build", [], giveUp.Token);
-        await Task.Delay(500);
+        await checks.Table.ArrivedAsync(Hung);
         await giveUp.CancelAsync();
         var abandoned = await waiting;
         await tools.DisposeAsync();

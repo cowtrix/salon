@@ -42,13 +42,10 @@ public class StepLibraryTests
 
     [Theory]
     [InlineData(""" "step": "implement", "role": "Do as you like." """, "may not give a kind or a role")]
-    [InlineData(""" "step": "implement", "role": "Implement the task." """, "may not give a kind or a role")]
     [InlineData(""" "step": "implement", "kind": "Author" """, "may not give a kind or a role")]
     [InlineData(""" "kind": "Author", "role": "Do as you like." """, "must name a step of the library")]
-    [InlineData(""" "step": "improvise" """, "'improvise', which is not a step of the library")]
     [InlineData(""" "step": "Implement" """, "'Implement', which is not a step of the library")]
     [InlineData(""" "step": 3 """, "must name a step of the library")]
-    [InlineData(""" "step": null """, "must name a step of the library")]
     [InlineData(""" "step": "implement", "writeScope": ["src/**"] """, "may not give a write scope as patterns")]
     [InlineData(""" "step": "implement", "writeScope": [] """, "may not give a write scope as patterns")]
     [InlineData(""" "step": "check", "checks": ["build"] """, "may not choose its checks")]

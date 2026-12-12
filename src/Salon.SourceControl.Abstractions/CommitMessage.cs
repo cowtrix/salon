@@ -107,7 +107,8 @@ public sealed record CommitMessage(CommitKind Kind, string Line)
                 throw Refused($"A commit of kind `{name}` has no attempt. Leave the attempt out: only implement, write, plan and work have one.");
             }
         }
-        else if (Attempt is null)
+        // A plan's commit that serves no task is salon's own for a person's command, which no attempt made.
+        else if (Attempt is null && !(Kind == CommitKind.Plan && Task is null))
         {
             throw Refused($"A commit of kind `{name}` needs its attempt. Give the number of the attempt, from 1.");
         }

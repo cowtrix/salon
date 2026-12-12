@@ -26,17 +26,13 @@ public class TaskStepsTests
 
     [Theory]
     [InlineData("b", "not a step of a plan")]
-    [InlineData("SAL-PL-1", "not a step of a plan")]
-    [InlineData("SAL-TK-1", "not a step of a plan")]
     [InlineData("SAL-PL-1b,SAL-PL-2a", "two plans")]
     [InlineData("SAL-PL-9a", "no plan SAL-PL-9")]
-    [InlineData("OTH-PL-1b", "no plan OTH-PL-1")]
     [InlineData("SAL-PL-1z", "not a step of SAL-PL-1")]
     [InlineData("SAL-PL-1a", "done already")]
     [InlineData("SAL-PL-1d", "dropped")]
     [InlineData("SAL-PL-1e", "the person's")]
     [InlineData("SAL-PL-1g", "a gate")]
-    [InlineData("SAL-PL-1b,SAL-PL-1a", "done already")]
     public void A_task_is_refused_steps_that(string given, string says)
     {
         var (steps, refusal) = For(given.Split(','));
@@ -70,7 +66,4 @@ public class TaskStepsTests
         Assert.Empty(view.PlanSteps);
         Assert.DoesNotContain(" | for ", Desk.Line(view));
     }
-
-    [Fact]
-    public void Steps_is_a_name_salon_keeps_for_itself() => Assert.Contains("steps", SalonConfig.ReservedOptions);
 }

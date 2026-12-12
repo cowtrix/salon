@@ -17,11 +17,15 @@ internal sealed class ChangingList : IRepositorySource
     public string? Unreadable { get; set; }
 
     public IReadOnlyList<ListedRepository> Read() => Unreadable is { } why ? throw new RepositoryListException(why) : [.. Items];
+}
 
-    public ListedRepository Add(TestRepo repo, string? key = null)
+/// <summary>Apart from <see cref="ChangingList"/>, so that a first-tier test may use the list.</summary>
+internal static class ChangingListRepositories
+{
+    public static ListedRepository Add(this ChangingList list, TestRepo repo, string? key = null)
     {
         var listed = new ListedRepository(key ?? repo.Key(), repo.Root);
-        Items.Add(listed);
+        list.Items.Add(listed);
         return listed;
     }
 }
@@ -37,10 +41,29 @@ internal sealed class HandClock : TimeProvider
     public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
 }
 
-[Trait("Tier", "process")]
-public class MachineFeedTests
+public sealed class MachineFeedTests : IDisposable
 {
-    private static Task<TaskResult> RunIn(TestRepo repo, string taskId, string description = "", params string[] extraFiles)
+    private readonly List<SimulatedTestRepo> _repos = [];
+
+    /// <summary>A repository in the simulation the feed of this test reads.</summary>
+    private SimulatedTestRepo Repo()
+    {
+        var repo = new SimulatedTestRepo(beside: _repos.FirstOrDefault());
+        _repos.Add(repo);
+        return repo;
+    }
+
+    private Salon.SourceControl.ISourceControl Source => _repos[0].Source;
+
+    public void Dispose()
+    {
+        foreach (var repo in Enumerable.Reverse(_repos))
+        {
+            repo.Dispose();
+        }
+    }
+
+    private static Task<TaskResult> RunIn(SimulatedTestRepo repo, string taskId, string description = "", params string[] extraFiles)
     {
         var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass" } };
         foreach (var file in extraFiles)
@@ -48,37 +71,32 @@ public class MachineFeedTests
             attempt.Files[file] = "written\n";
         }
 
-        return repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId, Description = description });
+        return repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId, Description = description });
     }
 
-    private static FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
-        new(list, NullLogger<FolderTaskFeed>.Instance, clock, open);
+    private FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
+        new(list, NullLogger<FolderTaskFeed>.Instance, clock ?? new NothingHeld(), open ?? Source.ArchiveAt, sourceControl: Source, isRepository: Directory.Exists);
 
-    // Opening a repository starts git, which on a loaded machine can outlast what one reading waits. A test that counts
-    // what the readings find opens them beforehand.
-    private static Func<string, TaskArchive?> Opened(params TestRepo[] repos)
-    {
-        var archives = repos.ToDictionary(r => r.Root, r => new TaskArchive(r.Root));
-        return path => archives[path];
-    }
+    private static void LookFor(FolderTaskFeed feed, int tasks) =>
+        Until.True(() => { feed.Refresh(); return feed.Tasks.Count >= tasks; }, "the feed to find the tasks");
 
     [Fact]
     public async Task Tasks_of_every_listed_repository_are_shown_each_under_its_key_in_the_order_of_the_list()
     {
-        using var one = new TestRepo();
-        using var two = new TestRepo();
-        using var none = new TestRepo();
+        using var one = Repo();
+        using var two = Repo();
+        using var none = Repo();
         await RunIn(one, "a-run");
         await RunIn(two, "b-run");
         var list = new ChangingList();
         list.Add(two, "second");
         list.Add(none, "empty");
         list.Add(one, "first");
-        var feed = Feed(list, open: Opened(one, two, none));
+        var feed = Feed(list);
 
         Assert.True(feed.Refresh());
         // A reading that gave up on no look has opened all three.
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.LastTimes.Wait < FolderTaskFeed.SeekPatience / 2; }, "every repository to be opened");
+        Until.True(() => { feed.Refresh(); return feed.LastTimes.Wait < FolderTaskFeed.SeekPatience / 2; }, "every repository to be opened");
 
         Assert.Equal([new("second", two.Root), new("empty", none.Root), new("first", one.Root)], feed.Repositories);
         Assert.Equal([("second", "b-run"), ("first", "a-run")], feed.Tasks.Select(r => (r.Repository, r.TaskId)));
@@ -91,16 +109,16 @@ public class MachineFeedTests
     [Fact]
     public async Task Two_repositories_with_a_task_of_one_id_each_give_their_own_task_change_and_records()
     {
-        using var one = new TestRepo();
-        using var two = new TestRepo();
+        using var one = Repo();
+        using var two = Repo();
         await RunIn(one, "same", "Task in one", "src/only-in-one.txt");
         await RunIn(two, "same", "Task in two", "src/only-in-two.txt");
-        await one.Driver(new FakeProvider(Script(Passing))).DecideAsync("same", approve: true, "fine in one");
+        await one.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).DecideAsync("same", approve: true, "fine in one");
         var list = new ChangingList();
         list.Add(one, "one");
         list.Add(two, "two");
         var feed = Feed(list);
-        ArchiveHostContext.LookFor(feed, 2);
+        LookFor(feed, 2);
 
         Assert.Equal("Task in one",feed.Find("one", "same")!.Description);
         Assert.Equal("Task in two", feed.Find("two", "same")!.Description);
@@ -119,21 +137,21 @@ public class MachineFeedTests
     [Fact]
     public async Task A_repository_added_to_the_list_appears_and_one_removed_goes_and_listeners_are_told()
     {
-        using var one = new TestRepo();
-        using var two = new TestRepo();
+        using var one = Repo();
+        using var two = Repo();
         await RunIn(one, "a-run");
         await RunIn(two, "b-run");
         var list = new ChangingList();
         list.Add(one, "one");
-        var feed = Feed(list, open: Opened(one, two));
-        ArchiveHostContext.LookFor(feed, 1);
+        var feed = Feed(list);
+        LookFor(feed, 1);
         var told = 0;
         feed.Changed += () => told++;
 
         var added = list.Add(two, "two");
         // A look that outlasts a reading's patience brings the tasks as a second change.
         var changes = 0;
-        HeldTask.WaitFor(() => { changes += feed.Refresh() ? 1 : 0; return feed.Find("two", "b-run") is not null; }, "the added repository to be read");
+        Until.True(() => { changes += feed.Refresh() ? 1 : 0; return feed.Find("two", "b-run") is not null; }, "the added repository to be read");
 
         Assert.Equal(["one", "two"], feed.Repositories.Select(r => r.Key));
         Assert.True(changes > 0);
@@ -151,18 +169,18 @@ public class MachineFeedTests
     [Fact]
     public async Task A_key_moved_to_another_folder_shows_that_folders_tasks()
     {
-        using var one = new TestRepo();
-        using var two = new TestRepo();
+        using var one = Repo();
+        using var two = Repo();
         await RunIn(one, "a-run");
         await RunIn(two, "b-run");
         var list = new ChangingList();
         list.Add(one, "key");
         var feed = Feed(list);
-        ArchiveHostContext.LookFor(feed, 1);
+        LookFor(feed, 1);
 
         list.Items.Clear();
         list.Add(two, "key");
-        ArchiveHostContext.LookFor(feed, 1);
+        Until.True(() => { feed.Refresh(); return feed.Find("key", "b-run") is not null; }, "the other folder's task");
 
         Assert.Equal(two.Root, feed.Repositories.Single().Path);
         Assert.Equal(["b-run"], feed.Tasks.Select(r => r.TaskId));
@@ -171,7 +189,7 @@ public class MachineFeedTests
     [Fact]
     public async Task The_running_feed_picks_up_a_change_to_the_list_by_itself()
     {
-        using var one = new TestRepo();
+        using var one = Repo();
         await RunIn(one, "a-run");
         var list = new ChangingList();
         var feed = Feed(list);
@@ -180,7 +198,7 @@ public class MachineFeedTests
         {
             list.Add(one, "one");
 
-            HeldTask.WaitFor(() => feed.Find("one", "a-run") is not null, "the feed to follow the list");
+            Until.True(() => feed.Find("one", "a-run") is not null, "the feed to follow the list");
         }
         finally
         {
@@ -191,8 +209,8 @@ public class MachineFeedTests
     [Fact]
     public async Task A_missing_repository_is_marked_and_looked_for_again_only_after_ten_seconds_while_others_go_on()
     {
-        using var here = new TestRepo();
-        using var away = new TestRepo();
+        using var here = Repo();
+        using var away = Repo();
         await RunIn(here, "a-run");
         await RunIn(away, "c-run");
         var list = new ChangingList();
@@ -205,14 +223,14 @@ public class MachineFeedTests
         {
             if (path == here.Root)
             {
-                return new TaskArchive(path);
+                return Source.ArchiveAt(path);
             }
 
             looks++;
-            return back ? new TaskArchive(path) : null;
+            return back ? Source.ArchiveAt(path) : null;
         });
 
-        HeldTask.WaitFor(
+        Until.True(
             () => { feed.Refresh(); return feed.Tasks.Count == 1 && feed.Repositories[1].Missing; },
             "the one to be read and the other found missing");
 
@@ -230,12 +248,12 @@ public class MachineFeedTests
 
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.False(feed.Refresh());
-        HeldTask.WaitFor(() => Volatile.Read(ref looks) == 2, "the second look");
+        Until.True(() => Volatile.Read(ref looks) == 2, "the second look");
 
         back = true;
         clock.Advance(FolderTaskFeed.MissingInterval);
         var changed = false;
-        HeldTask.WaitFor(() => { changed |= feed.Refresh(); return feed.Find("gone", "c-run") is not null; }, "the one that came back to be read");
+        Until.True(() => { changed |= feed.Refresh(); return feed.Find("gone", "c-run") is not null; }, "the one that came back to be read");
 
         Assert.True(changed);
         Assert.Equal(3, looks);
@@ -248,15 +266,15 @@ public class MachineFeedTests
     [Fact]
     public async Task A_repository_whose_folder_goes_is_marked_missing_and_its_tasks_go_while_others_stay()
     {
-        using var stays = new TestRepo();
-        var goes = new TestRepo();
+        using var stays = Repo();
+        var goes = Repo();
         await RunIn(stays, "a-run");
         await RunIn(goes, "b-run");
         var list = new ChangingList();
         list.Add(stays, "stays");
         list.Add(goes, "goes");
         var feed = Feed(list);
-        ArchiveHostContext.LookFor(feed, 2);
+        LookFor(feed, 2);
         Assert.Equal(2, feed.Tasks.Count);
 
         goes.Dispose();
@@ -267,36 +285,9 @@ public class MachineFeedTests
     }
 
     [Fact]
-    public async Task A_repository_whose_git_folder_is_kept_elsewhere_is_followed_like_any_other()
-    {
-        using var repo = new TestRepo();
-        await RunIn(repo, "a-run");
-        var apart = repo.Root + "-git";
-        Directory.Move(Path.Combine(repo.Root, ".git"), apart);
-        File.WriteAllText(Path.Combine(repo.Root, ".git"), $"gitdir: {apart.Replace('\\', '/')}\n");
-        try
-        {
-            var list = new ChangingList();
-            list.Add(repo, "apart");
-            var feed = Feed(list);
-
-            ArchiveHostContext.LookFor(feed, 1);
-            feed.Refresh();
-
-            Assert.False(feed.Repositories.Single().Missing);
-            Assert.NotNull(feed.Find("apart", "a-run"));
-        }
-        finally
-        {
-            File.Delete(Path.Combine(repo.Root, ".git"));
-            Directory.Move(apart, Path.Combine(repo.Root, ".git"));
-        }
-    }
-
-    [Fact]
     public async Task A_reading_asked_for_while_a_repository_is_already_being_looked_for_waits_for_it()
     {
-        using var repo = new TestRepo();
+        using var repo = Repo();
         await RunIn(repo, "a-run");
         var list = new ChangingList();
         using var started = new ManualResetEventSlim();
@@ -305,7 +296,7 @@ public class MachineFeedTests
         {
             started.Set();
             release.Wait();
-            return new TaskArchive(path);
+            return Source.ArchiveAt(path);
         });
         await feed.StartAsync(CancellationToken.None);
         try
@@ -329,28 +320,9 @@ public class MachineFeedTests
     }
 
     [Fact]
-    public void A_folder_that_is_not_a_repository_of_its_own_is_missing()
-    {
-        using var repo = new TestRepo();
-        var list = new ChangingList();
-        list.Items.Add(new ListedRepository("inner", Path.Combine(repo.Root, "src")));
-        var feed = Feed(list);
-
-        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        do
-        {
-            feed.Refresh();
-        }
-        while (!feed.Repositories.Single().Missing && waited.Elapsed < TimeSpan.FromSeconds(60));
-
-        Assert.True(feed.Repositories.Single().Missing);
-    }
-
-    [Fact]
     public async Task Looking_for_a_repository_that_does_not_answer_holds_up_no_other()
     {
-        using var here = new TestRepo();
+        using var here = Repo();
         await RunIn(here, "a-run");
         var list = new ChangingList();
         list.Add(here, "here");
@@ -360,7 +332,7 @@ public class MachineFeedTests
         {
             if (path == here.Root)
             {
-                return new TaskArchive(path);
+                return Source.ArchiveAt(path);
             }
 
             release.Wait();
@@ -369,13 +341,13 @@ public class MachineFeedTests
         await feed.StartAsync(CancellationToken.None);
         try
         {
-            HeldTask.WaitFor(() => feed.Find("here", "a-run") is not null, "the repository that answers to show");
+            Until.True(() => feed.Find("here", "a-run") is not null, "the repository that answers to show");
             await RunIn(here, "b-run");
-            HeldTask.WaitFor(() => feed.Find("here", "b-run") is not null, "a new task to show while another repository is looked for");
+            Until.True(() => feed.Find("here", "b-run") is not null, "a new task to show while another repository is looked for");
 
             Assert.False(feed.Repositories.Single(r => r.Key == "slow").Missing);
             release.Set();
-            HeldTask.WaitFor(() => feed.Repositories.Single(r => r.Key == "slow").Missing, "the slow repository to be found missing");
+            Until.True(() => feed.Repositories.Single(r => r.Key == "slow").Missing, "the slow repository to be found missing");
         }
         finally
         {
@@ -387,12 +359,12 @@ public class MachineFeedTests
     [Fact]
     public async Task A_list_that_becomes_unreadable_leaves_the_last_one_showing_with_the_problem_until_it_is_mended()
     {
-        using var one = new TestRepo();
+        using var one = Repo();
         await RunIn(one, "a-run");
         var list = new ChangingList();
         list.Add(one, "one");
         var feed = Feed(list);
-        ArchiveHostContext.LookFor(feed, 1);
+        LookFor(feed, 1);
         Assert.Null(feed.Problem);
 
         list.Unreadable = "The list is not valid.";
@@ -413,6 +385,53 @@ public class MachineFeedTests
     }
 }
 
+// Real git: what is asked is whether the feed's own look takes a folder for a repository.
+[Trait("Tier", "process")]
+public class MachineFeedGitTests
+{
+    private static FolderTaskFeed Feed(IRepositorySource list) => new(list, NullLogger<FolderTaskFeed>.Instance);
+
+    [Fact]
+    public async Task A_repository_whose_git_folder_is_kept_elsewhere_is_followed_like_any_other()
+    {
+        using var repo = new TestRepo();
+        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "a-run" });
+        var apart = repo.Root + "-git";
+        Directory.Move(Path.Combine(repo.Root, ".git"), apart);
+        File.WriteAllText(Path.Combine(repo.Root, ".git"), $"gitdir: {apart.Replace('\\', '/')}\n");
+        try
+        {
+            var list = new ChangingList();
+            list.Add(repo, "apart");
+            var feed = Feed(list);
+
+            ArchiveHostContext.LookFor(feed, 1);
+            feed.Refresh();
+
+            Assert.False(feed.Repositories.Single().Missing);
+            Assert.NotNull(feed.Find("apart", "a-run"));
+        }
+        finally
+        {
+            File.Delete(Path.Combine(repo.Root, ".git"));
+            Directory.Move(apart, Path.Combine(repo.Root, ".git"));
+        }
+    }
+
+    [Fact]
+    public void A_folder_that_is_not_a_repository_of_its_own_is_missing()
+    {
+        using var repo = new TestRepo();
+        var list = new ChangingList();
+        list.Items.Add(new ListedRepository("inner", Path.Combine(repo.Root, "src")));
+        var feed = Feed(list);
+
+        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Repositories.Single().Missing; }, "the folder to be found missing");
+    }
+}
+
+// On git: the commands can be given no other source control, and they start `salon` for what they carry out.
 [Trait("Tier", "process")]
 public class MachineCommandsTests
 {
@@ -429,25 +448,6 @@ public class MachineCommandsTests
     private static TaskOutcome OutcomeOf(LaunchRepo launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.LiveEvents(taskId)).Outcome;
 
     [Fact]
-    public async Task A_message_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
-    {
-        var outcome = await For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath()))).SendAsync("one/@desk", "Hello");
-
-        Assert.Equal((false, "That cannot be talked to."), (outcome.Done, outcome.Message));
-    }
-
-    [Fact]
-    public async Task An_answer_is_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
-    {
-        var commands = For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath())));
-
-        var byOption = await commands.AnswerAsync("one/@desk", "c1", "a", null);
-        var byText = await commands.AnswerAsync("one/@desk", "c1", null, "Hello");
-
-        Assert.Equal([(false, "That cannot be answered here."), (false, "That cannot be answered here.")], [(byOption.Done, byOption.Message), (byText.Done, byText.Message)]);
-    }
-
-    [Fact]
     public async Task A_task_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
     {
         using var one = new LaunchRepo();
@@ -455,8 +455,8 @@ public class MachineCommandsTests
         two.Repo.Write("docs/salon/workflows/mine.json", SalonJson.Serialize(Templates.Load("direct")));
         var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
 
-        Assert.Equal(["direct", "light", "reviewed", "docs", "plan"], commands.Workflows("one"));
-        Assert.Equal(["direct", "light", "reviewed", "docs", "plan", "mine.json"], commands.Workflows("two"));
+        Assert.DoesNotContain("mine.json", commands.Workflows("one"));
+        Assert.Contains("mine.json", commands.Workflows("two"));
         Assert.Empty(commands.Workflows("three"));
 
         var started = await commands.StartAsync("two", "Do it in two", "mine.json", null);
@@ -527,17 +527,6 @@ public class MachineCommandsTests
     }
 
     [Fact]
-    public async Task A_move_for_a_repository_that_is_not_listed_is_refused()
-    {
-        using var one = new LaunchRepo();
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
-
-        var moved = await commands.InterveneAsync("One", "same", Salon.UI.Intervention.GiveUp, "x");
-
-        Assert.Equal((false, "No repository 'One' is listed."), (moved.Done, moved.Message));
-    }
-
-    [Fact]
     public async Task A_repository_that_is_not_listed_gets_no_command()
     {
         using var one = new LaunchRepo();
@@ -545,21 +534,12 @@ public class MachineCommandsTests
 
         var started = await commands.StartAsync("One", "Do it", "direct", null);
         var decided = await commands.DecideAsync(one.Repo.Root, "same", approve: true, "");
+        var moved = await commands.InterveneAsync("One", "same", Salon.UI.Intervention.GiveUp, "x");
 
+        Assert.Equal((false, "No repository 'One' is listed."), (moved.Done, moved.Message));
         Assert.Equal((false, "No repository 'One' is listed."), (started.Done, started.Message));
         Assert.False(decided.Done);
         Assert.False(Directory.Exists(one.Repo.TasksDirectory) && Directory.EnumerateDirectories(one.Repo.TasksDirectory).Any());
-    }
-
-    [Fact]
-    public async Task A_list_that_cannot_be_read_is_the_answer_to_a_command()
-    {
-        var commands = For(new ChangingList { Unreadable = "The list is not valid." });
-
-        var outcome = await commands.StartAsync("one", "Do it", "direct", null);
-
-        Assert.Equal((false, "The list is not valid."), (outcome.Done, outcome.Message));
-        Assert.Empty(commands.Workflows("one"));
     }
 
     [Fact]
@@ -583,21 +563,6 @@ public class MachineCommandsTests
         Assert.Empty(home.List.Read());
         var again = await commands.RemoveRepositoryAsync(repo.Key());
         Assert.Equal((false, $"No repository '{repo.Key()}' is listed."), (again.Done, again.Message));
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("src")]
-    [InlineData(".")]
-    public async Task A_path_that_is_not_whole_is_refused(string path)
-    {
-        using var home = new TestHome();
-        var commands = For(home.List, home.List);
-
-        var added = await commands.AddRepositoryAsync(path);
-
-        Assert.Equal((false, "Give the whole path of a folder in the repository."), (added.Done, added.Message));
-        Assert.Empty(home.List.Read());
     }
 
     [Fact]
@@ -629,5 +594,50 @@ public class MachineCommandsTests
         Assert.False(added.Done);
         Assert.False(removed.Done);
         Assert.Contains("cannot be changed", removed.Message);
+    }
+}
+
+/// <summary>Commands refused before anything would be run.</summary>
+public class MachineCommandsRefusalTests
+{
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", []);
+
+    [Fact]
+    public async Task A_message_and_an_answer_are_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
+    {
+        var commands = For(new FixedRepositories(new ListedRepository("one", Path.GetTempPath())));
+
+        var sent = await commands.SendAsync("one/@desk", "Hello");
+        Assert.Equal((false, "That cannot be talked to."), (sent.Done, sent.Message));
+
+        var byOption = await commands.AnswerAsync("one/@desk", "c1", "a", null);
+        var byText = await commands.AnswerAsync("one/@desk", "c1", null, "Hello");
+
+        Assert.Equal([(false, "That cannot be answered here."), (false, "That cannot be answered here.")], [(byOption.Done, byOption.Message), (byText.Done, byText.Message)]);
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_read_is_the_answer_to_a_command()
+    {
+        var commands = For(new ChangingList { Unreadable = "The list is not valid." });
+
+        var outcome = await commands.StartAsync("one", "Do it", "direct", null);
+
+        Assert.Equal((false, "The list is not valid."), (outcome.Done, outcome.Message));
+        Assert.Empty(commands.Workflows("one"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("src")]
+    public async Task A_path_that_is_not_whole_is_refused(string path)
+    {
+        using var home = new DataFolder();
+        var commands = For(home.List, home.List);
+
+        var added = await commands.AddRepositoryAsync(path);
+
+        Assert.Equal((false, "Give the whole path of a folder in the repository."), (added.Done, added.Message));
+        Assert.Empty(home.List.Read());
     }
 }

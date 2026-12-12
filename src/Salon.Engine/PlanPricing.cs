@@ -29,7 +29,7 @@ public sealed record PlanPricing(IReadOnlyList<PlanDocument> Plans, IReadOnlyLis
 
     private static PlanPricing Read(string checkout, Func<IRepository> repository)
     {
-        var plans = PlanFiles.ReadWithFinished(checkout);
+        var plans = PlanFiles.Read(checkout);
         var tasks = Driver.TasksDirectory(checkout);
         List<string> written = !Directory.Exists(tasks)
             ? []

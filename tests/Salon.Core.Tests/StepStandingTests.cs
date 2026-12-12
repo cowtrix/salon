@@ -32,17 +32,11 @@ public class StepStandingTests
     {
         var told = StepStanding.Of(Implement, FromDesk, Reviewed, inWorktree: true, Config);
 
-        Assert.Contains("`implement`", told, StringComparison.Ordinal);
-        Assert.Contains("`TST-TK-7`", told, StringComparison.Ordinal);
-        Assert.Contains(Texts.Template("step-place-desk"), told, StringComparison.Ordinal);
-        Assert.Contains("""
-            - `implement`: an author, which changes files (you)
-            - `check`: salon runs the checks `build` (`make`) and `test` (`make test`)
-            - `review`: a reviewer of `implement`
-            - `approve`: the user decides
-            If `check` fails, the task goes back to `implement`, at most 2 times.
-            If `review` fails, the task goes back to `implement`, at most 2 times.
-            """, told, StringComparison.Ordinal);
+        Assert.Equal(["## The goal", "## Your place", "## The workflow", "## How you work"], told.Split('\n').Where(l => l.StartsWith("## ", StringComparison.Ordinal)));
+        Assert.Contains("step `implement` of task `TST-TK-7`", told, StringComparison.Ordinal);
+        Assert.Contains("the workflow `reviewed`", told, StringComparison.Ordinal);
+        Assert.Contains("`build` (`make`) and `test` (`make test`)", told, StringComparison.Ordinal);
+        Assert.Contains("If `check` fails, the task goes back to `implement`, at most 2 times.\nIf `review` fails", told, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,7 +76,9 @@ public class StepStandingTests
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2", Mend = "abc" }), StringComparison.Ordinal);
         Assert.Contains(mends, Place(new TaskState { Plan = "TST-PL-2" }), StringComparison.Ordinal);
 
-        Assert.Contains($"{desk} {Filled("step-place-builds", "TST-PL-3", "step `TST-PL-3b`")}", Place(FromDesk with { PlanSteps = ["TST-PL-3b"] }), StringComparison.Ordinal);
+        var building = Place(FromDesk with { PlanSteps = ["TST-PL-3b"] });
+        Assert.Contains($"{desk} {Filled("step-place-builds", "TST-PL-3", "step `TST-PL-3b`")}", building, StringComparison.Ordinal);
+        Assert.DoesNotContain("owner", building, StringComparison.Ordinal);
         Assert.Contains($"{user} {Filled("step-place-builds", "TST-PL-3", "steps `TST-PL-3b` and `TST-PL-3c`")}", Place(new TaskState { TaskId = "t", PlanSteps = ["TST-PL-3b", "TST-PL-3c"] }), StringComparison.Ordinal);
     }
 
@@ -133,13 +129,14 @@ public class StepStandingTests
     public void The_build_and_test_tools_say_what_they_run_and_an_author_is_told_to_run_only_the_tests_it_needs()
     {
         var narrowed = PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build", "test"], selectTests: true, config: Config);
-        Assert.Contains("- `build` builds the project. It runs `make`. It returns", narrowed, StringComparison.Ordinal);
-        Assert.Contains("- `test` runs the project's tests. It runs `make test`. Give `select`", narrowed, StringComparison.Ordinal);
-        Assert.Contains("Run the tests you added and those your change may have broken, by name. Do not run the whole suite: salon runs the workflow's checks after your step.", narrowed, StringComparison.Ordinal);
+        Assert.Contains("It runs `make`.", narrowed, StringComparison.Ordinal);
+        Assert.Contains("It runs `make test`.", narrowed, StringComparison.Ordinal);
+        // `select` is the parameter of the test tool.
+        Assert.Contains("`select`", narrowed, StringComparison.Ordinal);
 
         var whole = PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], config: Config);
-        Assert.Contains("- `test` runs all of the project's tests. It runs `make test`. It cannot be narrowed", whole, StringComparison.Ordinal);
-        Assert.Contains("Call it only where you need to know before you finish: salon runs the workflow's checks after your step.", whole, StringComparison.Ordinal);
+        Assert.Contains("It runs `make test`.", whole, StringComparison.Ordinal);
+        Assert.DoesNotContain("`select`", whole, StringComparison.Ordinal);
 
         var told = new SalonConfig { Models = Config.Models, Checks = Config.Checks, Tools = new ToolsConfig { Build = new ToolCommand { Command = "make all" } } };
         Assert.Contains("It runs `make all`.", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build"], config: told), StringComparison.Ordinal);
@@ -157,9 +154,9 @@ public class StepStandingTests
         };
 
         Assert.Contains(
-            "Give `select` a list of test class or method names to run only those: it then runs `dotnet test --filter \"FullyQualifiedName~<name>|…\"`. It returns",
+            "`dotnet test --filter \"FullyQualifiedName~<name>|…\"`",
             PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: selecting),
             StringComparison.Ordinal);
-        Assert.Contains("to run only those. It returns", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: Config), StringComparison.Ordinal);
+        Assert.DoesNotContain("--filter", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["test"], selectTests: true, config: Config), StringComparison.Ordinal);
     }
 }

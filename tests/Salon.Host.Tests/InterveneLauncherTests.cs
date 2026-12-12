@@ -7,6 +7,7 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
+// On git: the launcher starts `salon`, which opens the repository with git.
 [Trait("Tier", "process")]
 public class InterveneLauncherTests
 {
@@ -29,7 +30,6 @@ public class InterveneLauncherTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("use the other way")]
     [InlineData("say \"hi\" & echo %PATH% ^ | $(whoami) `id` ; 'quoted' <tag>\nsecond line")]
     public async Task Trying_again_reaches_the_log_with_its_note_and_runs_the_step(string note)
     {

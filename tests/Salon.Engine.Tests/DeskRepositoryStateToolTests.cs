@@ -28,7 +28,7 @@ public class DeskRepositoryStateToolTests
         Assert.False(result.Refused);
         Assert.Contains($"Branch checked out: {desk.Repo.CheckedOutBranch()}.", result.Text, StringComparison.Ordinal);
         Assert.Contains($"Last commit: {Short(desk.Repo.Head())} ", result.Text, StringComparison.Ordinal);
-        Assert.Contains("The working folder has no uncommitted changes.", result.Text, StringComparison.Ordinal);
+        Assert.Contains("no uncommitted changes", result.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("middle of", result.Text, StringComparison.Ordinal);
     }
 

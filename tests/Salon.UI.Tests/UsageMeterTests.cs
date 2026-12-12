@@ -8,6 +8,7 @@ public class UsageMeterTests : BunitContext
     [Theory]
     [InlineData(749, 1000, "meter ", "width: 74")]
     [InlineData(750, 1000, "meter near", "width: 75")]
+    [InlineData(999, 1000, "meter near", "width: 99")]
     [InlineData(1000, 1000, "meter over", "width: 100")]
     [InlineData(2000, 1000, "meter over", "width: 100")]
     [InlineData(5, 0, "meter ", "width: 0")]

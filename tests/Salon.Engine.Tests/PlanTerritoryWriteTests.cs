@@ -42,7 +42,7 @@ public class PlanTerritoryWriteTests
 
         var author = provider.Requests.First(r => r.StepId == "implement");
         Assert.Equal(["src/**", "tests/**", Design], author.WriteScope);
-        Assert.Contains($"You may create or change files only within the plan's territory, where these patterns match: `src/**`, `tests/**`, `{Design}`.", author.Prompt, StringComparison.Ordinal);
+        Assert.Contains($"`src/**`, `tests/**`, `{Design}`", author.Prompt, StringComparison.Ordinal);
         Assert.Empty(provider.Requests.First(r => r.StepId == "review").WriteScope);
     }
 

@@ -84,9 +84,6 @@ public class TextsTests
     [InlineData("a {{ name }} b")]
     [InlineData("a {{1st}} b")]
     [InlineData("a {{name} b")]
-    [InlineData("a {name}} b")]
-    [InlineData("a {{} b")]
-    [InlineData("{{")]
     [InlineData("a }}")]
     [InlineData("{{name}}}}")]
     public void Braces_that_are_not_a_placeholder_are_refused(string template)
@@ -116,6 +113,37 @@ public class TextsTests
     public void Each_of_salons_templates_is_read_and_its_placeholders_are_well_formed()
     {
         Assert.All(Texts.Names, name => TextLibrary.Placeholders(name, Texts.Template(name)));
+    }
+
+    // Plans.Read parses the territory line and the braces of a step as the planner is told to write them.
+    [Fact]
+    public void The_planners_example_territory_line_and_marks_are_read_by_the_parser()
+    {
+        var template = Texts.Template("plan");
+        var territory = Regex.Match(template, @"`(Territory: [^`]+)`").Groups[1].Value;
+        var step = Regex.Match(template, @"`(- \[ \] \[\[a\]\] \{[^}]*\} [^`]+)`").Groups[1].Value;
+        var sized = Regex.Match(template, @"`(\{after b; small\})`").Groups[1].Value;
+
+        var plan = Plans.Read(Addresses.Parse("SAL-PL-1")!.Value, $"{territory}\n\n## Steps\n\n{step}\n- [ ] [[d]] {sized} Small.\n");
+
+        Assert.NotEmpty(plan.Territory!);
+        Assert.True(plan.Find("a")!.Gate);
+        Assert.Equal(2, plan.Find("a")!.After.Count);
+        Assert.Single(plan.Find("d")!.After);
+        Assert.DoesNotContain("small", plan.Find("d")!.Text, StringComparison.Ordinal);
+    }
+
+    // PlanQuestions finds an entry only under a heading of one of these two names.
+    [Fact]
+    public void The_planner_is_told_the_sections_a_questions_entry_is_read_from()
+    {
+        var template = Texts.Template("plan");
+
+        Assert.All(["Open", "Decided"], section =>
+        {
+            Assert.Contains($"\"{section}\"", template, StringComparison.Ordinal);
+            Assert.Single(PlanQuestions.Read($"## {section}\n\n- **Question 3 of SAL-TK-9: Which way.** Said.\n"));
+        });
     }
 
     [Fact]

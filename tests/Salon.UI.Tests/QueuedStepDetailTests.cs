@@ -62,6 +62,17 @@ public class QueuedStepDetailTests : BunitContext
         var cut = Render(Agent(Queued()));
 
         Assert.Equal("⏳ Waiting for resources, 2nd in line of 4, 40 s", cut.Find(".call-state").TextContent.Trim());
+        var line = cut.Find("li.salon-tool");
+        Assert.Contains("queued", line.ClassList);
+        Assert.Contains("waiting", line.ClassList);
+        Assert.DoesNotContain("failed", line.ClassList);
+        Assert.DoesNotContain("running", line.ClassList);
+        Assert.DoesNotContain("Failed", cut.Markup);
+
+        // The time waited is as of the render.
+        _clock.Now = Since.AddSeconds(95);
+        cut.Render();
+        Assert.Contains("1m 35s", cut.Find(".call-state").TextContent);
     }
 
     [Fact]
@@ -73,31 +84,6 @@ public class QueuedStepDetailTests : BunitContext
         var line = cut.Find("li.salon-tool");
         Assert.Contains("waiting", line.ClassList);
         Assert.DoesNotContain("failed", line.ClassList);
-    }
-
-    [Fact]
-    public void A_queued_call_is_marked_waiting_and_never_failed_or_running()
-    {
-        var cut = Render(Agent(Queued()));
-
-        var line = cut.Find("li.salon-tool");
-        Assert.Contains("queued", line.ClassList);
-        Assert.Contains("waiting", line.ClassList);
-        Assert.DoesNotContain("failed", line.ClassList);
-        Assert.DoesNotContain("running", line.ClassList);
-        Assert.DoesNotContain("Running", cut.Find(".call-state").TextContent);
-        Assert.DoesNotContain("Failed", cut.Markup);
-    }
-
-    [Fact]
-    public void The_elapsed_time_is_as_of_the_render()
-    {
-        var cut = Render(Agent(Queued()));
-        _clock.Now = Since.AddSeconds(95);
-
-        cut.Render();
-
-        Assert.Contains("1m 35s", cut.Find(".call-state").TextContent);
     }
 
     [Fact]
@@ -136,7 +122,7 @@ public class QueuedStepDetailTests : BunitContext
     }
 
     [Fact]
-    public void A_task_with_no_queue_events_renders_as_it_did()
+    public void A_call_that_never_queued_says_nothing_of_waiting()
     {
         var call = new ToolCallView { Tool = "test", State = ToolCallFinished.Completed, ExitCode = 0, DurationMs = 3000 };
         var cut = Render(Agent(call));

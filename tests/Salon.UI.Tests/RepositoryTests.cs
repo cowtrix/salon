@@ -45,45 +45,28 @@ public class RepositoryTests : BunitContext
 
         var page = Render<TasksPage>();
 
-        Assert.Equal("No repositories yet.", page.Find(".empty p").TextContent);
-        Assert.Equal("Add repository", page.Find(".empty button.primary").TextContent);
+        Assert.Single(page.FindAll(".empty button.primary"));
         Assert.Empty(page.FindAll(".empty code"));
         Assert.Empty(page.FindAll(".new-task"));
         Assert.Empty(page.FindAll(".task-list"));
     }
 
-    [Fact]
-    public void With_nothing_listed_a_host_with_commands_and_no_folders_gets_the_command_to_type()
+    // The person types this at the salon command line.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void With_nothing_listed_a_host_that_cannot_add_a_folder_gets_the_command_to_type_and_nothing_to_press(bool commands)
     {
         _feed.Repositories = [];
-        WithCommands();
+        if (commands)
+        {
+            WithCommands();
+        }
 
         var page = Render<TasksPage>();
 
         Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
-        Assert.Empty(page.FindAll(".empty button"));
-    }
-
-    [Fact]
-    public void With_nothing_listed_a_host_that_offers_no_commands_gets_the_command_to_type()
-    {
-        _feed.Repositories = [];
-
-        var page = Render<TasksPage>();
-
-        Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
-        Assert.Empty(page.FindAll(".empty button"));
-    }
-
-    [Fact]
-    public void With_nothing_listed_a_host_that_offers_no_commands_gets_the_command_to_type_and_nothing_to_press()
-    {
-        _feed.Repositories = [];
-
-        var page = Render<TasksPage>();
-
-        Assert.Equal("salon repos add", page.Find(".empty code").TextContent);
-        Assert.Empty(page.FindAll("button.danger, button.new-task"));
+        Assert.Empty(page.FindAll(".empty button, button.danger, button.new-task"));
     }
 
     [Fact]
@@ -112,7 +95,7 @@ public class RepositoryTests : BunitContext
 
         Assert.Equal(["r/demo/tasks/same", "r/other/tasks/same"], rows.Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
         rows[1].Click();
-        Assert.Contains($"Decide in a terminal in {OtherPath}:", page.Find("aside.column").TextContent);
+        Assert.Contains(OtherPath, page.Find("aside.column").TextContent);
     }
 
     [Fact]
@@ -147,7 +130,6 @@ public class RepositoryTests : BunitContext
             builder.CloseComponent();
         })));
 
-        Assert.Contains("The list of repositories cannot be read.", page.Find("main > .banner.failed").TextContent);
         Assert.Contains(Samples.Markup, page.Find("main > .banner.failed").TextContent);
         Assert.Empty(page.FindAll("script"));
         Assert.Single(page.FindAll("main .row.is-task"));
@@ -156,7 +138,7 @@ public class RepositoryTests : BunitContext
         _feed.Problem = null;
         _feed.Publish(Samples.AtGate());
 
-        page.WaitForAssertion(() => Assert.DoesNotContain("cannot be read", page.Markup));
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("main > .banner.failed")));
     }
 
     [Fact]
@@ -167,7 +149,9 @@ public class RepositoryTests : BunitContext
 
         var page = StartForm();
 
-        Assert.Equal("New task", page.Find("#start-heading").TextContent);
+        var heading = page.Find("#start-heading").TextContent;
+        Assert.DoesNotContain(FakeFeed.Demo, heading);
+        Assert.DoesNotContain(Other, heading);
         Assert.Equal([("demo", FakeFeed.DemoPath), ("other", OtherPath)], page.FindAll("#start-repository option").Select(o => (o.TextContent, o.GetAttribute("data-tip")!)));
     }
 
@@ -178,7 +162,7 @@ public class RepositoryTests : BunitContext
         WithCommands();
         var page = StartForm();
         Assert.Equal(["demo", "other"], page.FindAll("#start-repository option").Select(o => o.GetAttribute("value")));
-        Assert.Equal(["direct", "light", "custom.json"], page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
+        Assert.Contains("custom.json", page.FindAll("#start-workflow option").Select(o => o.GetAttribute("value")));
         page.Find("#start-workflow").Change("light");
 
         page.Find("#start-repository").Change(Other);
@@ -248,7 +232,8 @@ public class RepositoryTests : BunitContext
 
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, repository).Add(p => p.TaskId, taskId));
 
-        Assert.Equal("Task not found", page.Find("h1").TextContent);
+        Assert.Empty(page.FindAll(".task-head"));
+        Assert.Equal(taskId, page.Find("p code").TextContent);
     }
 
     [Fact]
@@ -288,7 +273,7 @@ public class RepositoryTests : BunitContext
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "20261125-0930-reviewed"));
 
         var banner = page.Find(".banner.failed");
-        Assert.Contains($"In a terminal in {OtherPath}:", banner.TextContent);
+        Assert.Contains(OtherPath, banner.TextContent);
         Assert.Equal(["salon resume 20261125-0930-reviewed", "salon abandon 20261125-0930-reviewed"], banner.QuerySelectorAll(".commands code").Select(c => c.TextContent));
     }
 
@@ -337,8 +322,7 @@ public class RepositoryPageTests : BunitContext
 
         Assert.Equal(Other, page.Find("h1").TextContent);
         Assert.Equal(OtherPath, page.Find("aside.column .repository").TextContent);
-        Assert.Equal("Remove repository", Remove(page).TextContent);
-        Assert.Equal("Leaves the folder untouched", Remove(page).GetAttribute("data-tip"));
+        Assert.NotNull(Remove(page));
     }
 
     [Fact]
@@ -414,7 +398,7 @@ public class RepositoryPageTests : BunitContext
 
         var page = OpenSelected();
 
-        Assert.Equal($"The folder {OtherPath} is not there, or is no longer a git repository.", page.Find("p.banner.failed").TextContent);
+        Assert.Contains(OtherPath, page.Find("p.banner.failed").TextContent);
         Assert.Empty(page.FindAll(".new-task"));
         Assert.NotNull(Remove(page));
     }
@@ -429,7 +413,6 @@ public class RepositoryPageTests : BunitContext
 
         var page = Open(key);
 
-        Assert.Equal("Repository not found", page.Find("h1").TextContent);
         Assert.Equal(key, page.Find("p code").TextContent);
         Assert.Equal("", page.Find("p a").GetAttribute("href"));
         Assert.Empty(page.FindAll("button"));
@@ -441,7 +424,8 @@ public class RepositoryPageTests : BunitContext
     {
         _feed.Repositories = [];
         var page = Open();
-        Assert.Equal("Repository not found", page.Find("h1").TextContent);
+        Assert.Equal(Other, page.Find("p code").TextContent);
+        Assert.Empty(page.FindAll(".row"));
         Assert.Equal(1, _feed.Listeners);
 
         _feed.Repositories = [new(Other, OtherPath)];

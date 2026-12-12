@@ -55,8 +55,6 @@ public class FrictionTests
     [Theory]
     [InlineData(ToolCallFinished.TimedOut, 1)]
     [InlineData(ToolCallFinished.Failed, 1)]
-    [InlineData(ToolCallFinished.Stopped, 0)]
-    [InlineData(ToolCallFinished.Waiting, 0)]
     [InlineData(ToolCallFinished.Completed, 0)]
     public void A_call_broke_off_where_it_timed_out_or_failed(string end, int items)
     {

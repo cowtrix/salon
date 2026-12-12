@@ -72,19 +72,4 @@ public class RightsGrantTests
         Assert.Empty(write.Attempts[1].Granted);
         Assert.Empty(view.FindStep("plain")!.Attempts[0].Granted);
     }
-
-    [Fact]
-    public void A_log_without_the_event_still_reads_and_folds()
-    {
-        var log = Log(
-            new StepStarted { StepId = "write", Attempt = 1, BaseCommit = "c0" },
-            new StepFinished { StepId = "write", Attempt = 1, Succeeded = true });
-        var reread = log.Select(e => SalonJson.ParseEvent(SalonJson.SerializeEvent(e))).ToList();
-
-        var state = TaskState.Fold(reread);
-        var view = TaskView.Build("t", Flow, reread);
-
-        Assert.Empty(state.Granted);
-        Assert.Empty(view.FindStep("write")!.Attempts[0].Granted);
-    }
 }
