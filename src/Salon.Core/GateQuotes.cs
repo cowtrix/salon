@@ -79,12 +79,13 @@ public static partial class Plans
 
     /// <summary>
     /// The list item of a markdown document that has an id, with the lines indented beneath it: labelled
-    /// <c>R9.</c>, <c>**A1**</c> or <c>[[a]]</c>, with or without a box, or else numbered with it. Null where none is.
+    /// <c>R9.</c>, <c>**A1**</c>, <c>**N1. A title.**</c> or <c>[[a]]</c>, with or without a box, or else numbered with
+    /// it. Null where none is.
     /// </summary>
     public static string? ItemOf(string text, string id)
     {
         var escaped = Regex.Escape(id);
-        var labelled = new Regex($@"^\s*(?:[-*+]|[0-9]+[.)])\s+(?:\[[ xX\-]\]\s*)?(?:\*\*{escaped}[.):]?\*\*|\[\[{escaped}\]\]|{escaped}[.):])(?=\s|$)");
+        var labelled = new Regex($@"^\s*(?:[-*+]|[0-9]+[.)])\s+(?:\[[ xX\-]\]\s*)?(?:(?:\*\*{escaped}[.):]?\*\*|\[\[{escaped}\]\]|{escaped}[.):])(?=\s|$)|\*\*{escaped}[.):]\s)");
         var numbered = new Regex($@"^\s*{escaped}[.)](?=\s|$)");
         var (lines, fenced) = Fenced(text);
         foreach (var written in new[] { labelled, numbered })

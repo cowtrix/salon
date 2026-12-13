@@ -80,7 +80,7 @@ internal static class GateQuoting
             path => path.StartsWith("docs/salon/tasks/", StringComparison.Ordinal));
     }
 
-    /// <summary>What the author of each merged task of the step said at its end; null where no task has said anything.</summary>
+    /// <summary>What the author of each task of the step said at its end; null where no task has said anything.</summary>
     private static string? Account(IRepository repository, Address plan, PlanState state, StepAddress step, string commit)
     {
         var archive = TaskArchive.OfMain(repository);
@@ -88,15 +88,16 @@ internal static class GateQuoting
         try
         {
             var of = step.Plan == plan ? state : new PlanLog(repository.MainRootFolder, step.Plan).State();
-            foreach (var task in TasksOf(repository, of, step, commit))
+            foreach (var (name, taskId) in TasksOf(repository, archive, of, step, commit))
             {
-                if (SaidBy(archive, task.TaskId) is { } words)
+                if (SaidBy(archive, taskId) is { } words)
                 {
-                    said.Add((task.Address.Length > 0 ? task.Address : task.TaskId, words));
+                    said.Add((name, words));
                 }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        // Json gives NotSupportedException for a line that names no kind of event.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             return null;
         }
@@ -110,20 +111,35 @@ internal static class GateQuoting
     }
 
     /// <summary>
-    /// The tasks that built a step or its parts. A part no task of its own has may have been built by the task that
-    /// split its step, which its tick in the plan's document says.
+    /// The tasks that built a step or its parts: those the plan's log has merged for them, and those their ticks in the
+    /// plan's document name. Only the ticks name a task of no plan, and the task that built a part as it split the step.
     /// </summary>
-    private static IReadOnlyList<PlanTask> TasksOf(IRepository repository, PlanState plan, StepAddress step, string commit)
+    private static IEnumerable<(string Name, string TaskId)> TasksOf(IRepository repository, TaskArchive archive, PlanState plan, StepAddress step, string commit)
     {
-        var merged = plan.Tasks.Where(t => t is { Merged: not null, Dropped: false, Discarded: false }).ToList();
-        var own = merged.Where(t => t.Steps.Any(letter => letter == step.Letter || StepLetters.StepOf(letter) == step.Letter)).ToList();
-        if (own.Count > 0 || StepLetters.StepOf(step.Letter) is null)
-        {
-            return own;
-        }
+        var logged = plan.Tasks
+            .Where(t => t is { Merged: not null, Dropped: false, Discarded: false })
+            .Where(t => t.Steps.Any(letter => letter == step.Letter || StepLetters.StepOf(letter) == step.Letter))
+            .Select(t => (Name: t.Address.Length > 0 ? t.Address : t.TaskId, t.TaskId));
 
-        var ticked = plan.Document is { } path && Read(repository, commit, path) is { } text && Plans.Read(step.Plan, text).Find(step.Letter) is { Ticked: true };
-        return ticked ? [.. merged.Where(t => t.Parts.Contains(step.Letter))] : [];
+        var ticked = Document(repository, plan, step.Plan, commit) is { } text
+            ? Plans.Read(step.Plan, text).Steps
+                .Where(s => s.Letter == step.Letter || s.Of == step.Letter)
+                .Select(s => s.By)
+                .OfType<Address>()
+                .Select(by => (Name: by.ToString(), TaskId: archive.TaskIdOf(by)))
+                .Where(t => t.TaskId is not null)
+                .Select(t => (t.Name, TaskId: t.TaskId!))
+            : [];
+
+        return logged.Concat(ticked).DistinctBy(t => t.TaskId);
+    }
+
+    /// <summary>A plan's document as the commit holds it. The checkout says only where the document of a plan with no run is.</summary>
+    private static string? Document(IRepository repository, PlanState state, Address plan, string commit)
+    {
+        var paths = state.Document is { } known ? [known]
+            : PlanFiles.PathsOf(repository.MainRootFolder, plan).Select(path => $"{Plans.Folder}/{path[(path.LastIndexOf('/') + 1)..]}").Distinct().ToList();
+        return paths is [var path] ? Read(repository, commit, path) ?? Read(repository, commit, PlanFiles.Finished(path)) : null;
     }
 
     /// <summary>The last message of the last attempt of an author step of a task that succeeded; null where there is none.</summary>
@@ -132,11 +148,16 @@ internal static class GateQuoting
         try
         {
             var workflow = archive.Workflow(taskId);
-            var last = archive.Events(taskId).ReadAll().OfType<StepFinished>()
+            if (archive.Events(taskId).ReadFrom(0) is not { Problem: null } read)
+            {
+                return null;
+            }
+
+            var last = read.Events.OfType<StepFinished>()
                 .LastOrDefault(e => e.Succeeded && workflow.FindStep(e.StepId) is { Kind: StepKind.Author });
             return last?.Result is { } result && !string.IsNullOrWhiteSpace(result) && !result.Contains('\0') ? result.Trim() : null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
         {
             return null;
         }

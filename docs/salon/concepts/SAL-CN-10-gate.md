@@ -25,17 +25,19 @@ branch has moved is quoted again. `salon plan show` prints them under the gate; 
 not yet show them. What is quoted, from that commit and never from the checkout:
 
 - A heading: what stands under it, up to the next heading of its level or above.
-- An id: the list item labelled `R9.`, `**A1**` or `[[a]]`, or else numbered so, with the
-  lines indented beneath it.
-- An account: the last message of the author step of each merged task of the step, or of its
-  parts, each under its task's address where there is more than one.
+- An id: the list item labelled `R9.`, `**A1**`, `**N1. A title.**` or `[[a]]`, or else
+  numbered so, with the lines indented beneath it.
+- An account: the last message of the author step of each task of the step, or of its parts,
+  each under its task's address where there is more than one. The tasks are those the plan's
+  log has merged for them and those their ticks name (`{by SAL-TK-7}`), which include a task
+  that built the step before the plan was approved.
 - Added lines: those holding the words, with their case, among what the landing adds to the
   repository's branch, a block for each file. Salon's records under `docs/salon/tasks/` are
   written last, and the gate's own line that asks is left out.
 
 A quotation keeps at most 4,000 characters, ends at a line and says how many were left out.
-A file, heading or item that is not there, a binary file, a step no merged task has done and a
-record that cannot be read are shown as not found.
+A file, heading or item that is not there, a binary file, a step with no such task (as one
+ticked by hand, or the person's) and a record that cannot be read are shown as not found.
 
 ## Rules
 

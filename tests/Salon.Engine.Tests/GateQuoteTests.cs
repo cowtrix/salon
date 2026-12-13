@@ -117,6 +117,95 @@ public sealed class GateQuoteTests
             Quoted(repo));
     }
 
+    /// <summary>A task with the direct workflow that writes a file of its own, ticks or splits a step, and says which it is.</summary>
+    private static async Task Work(SimulatedTestRepo repo, string id, string said, string step, bool builds = false, string parts = "")
+    {
+        var attempt = new FakeAttempt
+        {
+            Files = { ["src/ok.txt"] = "pass", [$"src/{id}.txt"] = said },
+            Result = said,
+            ToolCalls = [new() { Tool = PlanStepTool.Tool, Select = [parts.Length > 0 ? PlanStepTool.Split : PlanStepTool.Tick, step, parts] }],
+        };
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(attempt)));
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = id, Steps = builds ? [] : [step], Builds = builds ? [step] : [] });
+        if (builds)
+        {
+            await driver.DecideAsync(id, approve: true);
+        }
+    }
+
+    [Fact]
+    public async Task An_account_is_of_every_task_that_built_the_step_or_its_parts_whatever_log_names_it()
+    {
+        const string Other = "docs/salon/plans/TST-PL-2-another.md";
+        const string Unapproved = "docs/salon/plans/TST-PL-3-a-third.md";
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[c]] Three.\n  - [ ] [[c.1]] Half.\n  - [ ] [[c.2]] Rest.\n"
+            + "- [ ] [[b]] {after a, c; gate} Land.\n  - Read: account of TST-PL-1a.1\n  - Read: account of TST-PL-1c\n"
+            + "  - Read: account of TST-PL-2a\n  - Read: account of TST-PL-2b\n  - Read: account of TST-PL-3a\n");
+        repo.CommitPath(Document, "A plan");
+        repo.Write(Other, "# Another\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[g]] {after a, b; gate} Land.\n");
+        repo.CommitPath(Other, "Another plan");
+        repo.Write(Unapproved, "# A third\n\n- [ ] [[a]] One.\n");
+        repo.CommitPath(Unapproved, "A third plan");
+
+        // Built before any plan is approved, so no plan's log names these three.
+        await Work(repo, "early", "Built the half.", "TST-PL-1c.1", builds: true);
+        await Work(repo, "other", "Built one elsewhere.", "TST-PL-2a", builds: true);
+        await Work(repo, "third", "Built one of the third.", "TST-PL-3a", builds: true);
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 2), 1000, ["src/**"], TimeProvider.System);
+        await Work(repo, "logged", "Built two elsewhere.", "TST-PL-2b");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
+        await Work(repo, "splitting", "Split it and built some.", "TST-PL-1a", parts: """[{ "text": "Built.", "built": true }, { "text": "Left." }]""");
+        await Work(repo, "left", "Built what was left.", "TST-PL-1a.2");
+        await Work(repo, "rest", "Built the rest.", "TST-PL-1c.2");
+
+        await Reach(repo, new SimulatedChecks());
+
+        var quoted = string.Join('\n', Quoted(repo));
+        Assert.Matches(
+            "^  account of TST-PL-1a\\.1:\n    Split it and built some\\.\n"
+            + "  account of TST-PL-1c:\n    \\*\\*TST-TK-\\d+\\*\\*\n\n    Built the rest\\.\n\n    \\*\\*TST-TK-1\\*\\*\n\n    Built the half\\.\n"
+            + "  account of TST-PL-2a:\n    Built one elsewhere\\.\n"
+            + "  account of TST-PL-2b:\n    Built two elsewhere\\.\n"
+            + "  account of TST-PL-3a:\n    Built one of the third\\.$",
+            quoted);
+    }
+
+    [Fact]
+    public async Task A_task_log_that_cannot_be_read_is_not_found_and_the_gate_is_shown()
+    {
+        using var repo = await Built(Notes, "account of TST-PL-1a");
+        // Json that names no kind of event.
+        File.AppendAllText(Path.Combine(repo.TasksDirectory, "t", "events.jsonl"), "{}\n");
+
+        await Reach(repo, new SimulatedChecks());
+
+        Assert.Equal(["  account of TST-PL-1a: not found"], Quoted(repo));
+    }
+
+    [Theory]
+    [InlineData("- [x] **N1. The store.** It holds.\n  Beneath.")]
+    [InlineData("- **N1) The store**\n  Beneath.")]
+    [InlineData("- **N1: The store, whose title\n  runs on.**")]
+    public void An_item_whose_bold_label_holds_its_title_is_found_by_its_id(string item) =>
+        Assert.Equal(item, Plans.ItemOf($"- **N1.5 Not it.**\n- **N10. Nor this.**\n{item}\n- **N2.** Next.\n", "N1"));
+
+    [Fact]
+    public void Added_lines_are_read_from_a_difference_as_git_writes_it()
+    {
+        const string Difference =
+            "diff --git a/src/a.md b/src/a.md\nindex 1111111..2222222 100644\n--- a/src/a.md\n+++ b/src/a.md\n"
+            + "@@ -1,3 +1,3 @@\n NOTE: context\n-NOTE: removed\n+NOTE: first\n NOTE: after\n"
+            + "@@ -10,0 +11 @@ NOTE: named by the hunk\n+NOTE: second\n\\ No newline at end of file\n"
+            + "diff --git a/src/b.md b/src/b.md\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/src/b.md\n@@ -0,0 +1 @@\n+NOTE: new\n";
+
+        Assert.Equal(
+            "`src/a.md`:\n\n```\nNOTE: first\nNOTE: second\n```\n\n`src/b.md`:\n\n```\nNOTE: new\n```",
+            Plans.AddedHolding(Difference, "NOTE:", (_, _) => false, _ => false));
+    }
+
     [Fact]
     public async Task A_gate_shown_by_checks_run_again_on_asking_quotes_too()
     {
