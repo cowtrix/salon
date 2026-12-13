@@ -1,0 +1,66 @@
+
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Salon.Core -> C:\salon\src\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Providers.Abstractions -> C:\salon\src\Salon.Providers.Abstractions\bin\Debug\net10.0\Salon.Providers.Abstractions.dll
+  Salon.SourceControl.Abstractions -> C:\salon\src\Salon.SourceControl.Abstractions\bin\Debug\net10.0\Salon.SourceControl.Abstractions.dll
+  Salon.SourceControl.Simulated -> C:\salon\src\Salon.SourceControl.Simulated\bin\Debug\net10.0\Salon.SourceControl.Simulated.dll
+  Salon.SourceControl.Git -> C:\salon\src\Salon.SourceControl.Git\bin\Debug\net10.0\Salon.SourceControl.Git.dll
+  Salon.UI -> C:\salon\src\Salon.UI\bin\Debug\net10.0\Salon.UI.dll
+  Salon.Providers.Fake -> C:\salon\src\Salon.Providers.Fake\bin\Debug\net10.0\Salon.Providers.Fake.dll
+  Salon.Providers.ClaudeCode -> C:\salon\src\Salon.Providers.ClaudeCode\bin\Debug\net10.0\Salon.Providers.ClaudeCode.dll
+  Salon.Engine -> C:\salon\src\Salon.Engine\bin\Debug\net10.0\Salon.Engine.dll
+  Salon.Mock -> C:\salon\src\Salon.Mock\bin\Debug\net10.0\Salon.Mock.dll
+  StubClaude -> C:\salon\tests\StubClaude\bin\Debug\net10.0\stub-claude.dll
+  Salon.UI.Tests -> C:\salon\tests\Salon.UI.Tests\bin\Debug\net10.0\Salon.UI.Tests.dll
+Test run for C:\salon\tests\Salon.UI.Tests\bin\Debug\net10.0\Salon.UI.Tests.dll (.NETCoreApp,Version=v10.0)
+  Salon.Eval -> C:\salon\src\Salon.Eval\bin\Debug\net10.0\Salon.Eval.dll
+  Salon.Tools.Mcp -> C:\salon\src\Salon.Tools.Mcp\bin\Debug\net10.0\Salon.Tools.Mcp.dll
+A total of 1 test files matched the specified pattern.
+  Salon.Core.Tests -> C:\salon\tests\Salon.Core.Tests\bin\Debug\net10.0\Salon.Core.Tests.dll
+Test run for C:\salon\tests\Salon.Core.Tests\bin\Debug\net10.0\Salon.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.55]     Salon.Core.Tests.RecordedFault.A_total_that_is_wrong [FAIL]
+  Failed Salon.Core.Tests.RecordedFault.A_total_that_is_wrong [1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 4
+Actual:   5
+  Stack Trace:
+     at Salon.Core.Tests.RecordedFault.A_total_that_is_wrong() in C:\salon\tests\Salon.Core.Tests\Fault.cs:line 6
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     1, Passed:  1945, Skipped:     0, Total:  1946, Duration: 1 s - Salon.Core.Tests.dll (net10.0)
+  Salon.Providers.ClaudeCode.Tests -> C:\salon\tests\Salon.Providers.ClaudeCode.Tests\bin\Debug\net10.0\Salon.Providers.ClaudeCode.Tests.dll
+  Salon.Tools.Mcp.Tests -> C:\salon\tests\Salon.Tools.Mcp.Tests\bin\Debug\net10.0\Salon.Tools.Mcp.Tests.dll
+Test run for C:\salon\tests\Salon.Providers.ClaudeCode.Tests\bin\Debug\net10.0\Salon.Providers.ClaudeCode.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for C:\salon\tests\Salon.Tools.Mcp.Tests\bin\Debug\net10.0\Salon.Tools.Mcp.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+No test matches the given testcase filter `Tier!=process&Tier!=slow&Tier!=live&Tier!=flaky` in C:\salon\tests\Salon.Tools.Mcp.Tests\bin\Debug\net10.0\Salon.Tools.Mcp.Tests.dll
+
+
+Passed!  - Failed:     0, Passed:    78, Skipped:     0, Total:    78, Duration: 52 ms - Salon.Providers.ClaudeCode.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:  2917, Skipped:     0, Total:  2917, Duration: 1 m 2 s - Salon.UI.Tests.dll (net10.0)
+  Salon.Host -> C:\salon\src\Salon.Host\bin\Debug\net10.0\Salon.Host.dll
+  Salon.Eval.Tests -> C:\salon\tests\Salon.Eval.Tests\bin\Debug\net10.0\Salon.Eval.Tests.dll
+Test run for C:\salon\tests\Salon.Eval.Tests\bin\Debug\net10.0\Salon.Eval.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   179, Skipped:     0, Total:   179, Duration: 3 s - Salon.Eval.Tests.dll (net10.0)
+  Salon.Cli -> C:\salon\src\Salon.Cli\bin\Debug\net10.0\salon.dll
+  Salon.Launcher -> C:\salon\src\Salon.Launcher\bin\Debug\net10.0\salon-launcher.dll
+  StubSalon -> C:\salon\tests\StubSalon\bin\Debug\net10.0\stub-salon.dll
+  QueueProbe -> C:\salon\tests\QueueProbe\bin\Debug\net10.0\queue-probe.dll
+  Salon.Host.Tests -> C:\salon\tests\Salon.Host.Tests\bin\Debug\net10.0\Salon.Host.Tests.dll
+Test run for C:\salon\tests\Salon.Host.Tests\bin\Debug\net10.0\Salon.Host.Tests.dll (.NETCoreApp,Version=v10.0)
+  Salon.Engine.Tests -> C:\salon\tests\Salon.Engine.Tests\bin\Debug\net10.0\Salon.Engine.Tests.dll
+Test run for C:\salon\tests\Salon.Engine.Tests\bin\Debug\net10.0\Salon.Engine.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   235, Skipped:     0, Total:   235, Duration: 16 s - Salon.Host.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:  1693, Skipped:     0, Total:  1693, Duration: 38 s - Salon.Engine.Tests.dll (net10.0)
