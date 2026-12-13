@@ -18,12 +18,14 @@ gate too. A gate may also name what is to be shown there, a line beneath it each
 check refuses a `Read:` line beneath a step that is not a gate.
 
 With the quotations (below), salon records each unticked choice written `at` the gate, one
-marked `unawaited` too. `salon plan show` prints each with its address, its options and its
-answer. `salon plan answer SAL-PL-1c <letter or words>` answers one: an option's letter, words,
-or both, as `b but keep it small`. The first word is read as a letter only where it is one of the
-choice's, and a single letter of no option is refused. An answer may be changed until the gate is
-approved, and a gate shown again keeps it, unless the choice's title, options or `Does:` lines
-have changed since. A choice of ticks is answered in words; its letters are not yet built.
+marked `unawaited` too. `salon plan show` prints each with its address, its whole question, its
+options and its answer. `salon plan answer SAL-PL-1c <letter or words>` answers one: an option's
+letter, words, or both, as `b but keep it small`. The letter is an argument of its own: the first
+argument is read as a letter only where it is one of the choice's, so a quoted sentence, as
+`"b but keep it small"`, is all words. An answer that is a single letter of no option is refused.
+An answer may be changed until the gate is approved, and a gate shown again keeps it, unless the
+choice's question, options or `Does:` lines have changed since. A choice of ticks is answered in
+words; its letters are not yet built.
 
 Approving is refused while a choice has no answer, and the refusal names those. Sending back and
 rejecting are not. Where an approval waits for the repository's branch to be taken in and the

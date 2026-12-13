@@ -497,6 +497,9 @@ public sealed record GateQuoted : PlanEvent
 /// <param name="Options">None for a choice of ticks.</param>
 public sealed record GateChoice(string Step, string Title, IReadOnlyList<PlanOption> Options)
 {
+    /// <summary>The whole question, its title among it.</summary>
+    public string Text { get; init; } = "";
+
     public string Why { get; init; } = "";
 
     /// <summary>The <c>Does:</c> lines of a choice of ticks.</summary>
@@ -507,7 +510,7 @@ public sealed record GateChoice(string Step, string Title, IReadOnlyList<PlanOpt
     /// picked are the same. Which option is recommended, and why, may differ.
     /// </summary>
     public bool Fits(GateChoice other) =>
-        Step == other.Step && Title == other.Title && Does.SequenceEqual(other.Does)
+        Step == other.Step && Text == other.Text && Does.SequenceEqual(other.Does)
         && Options.Select(o => o with { Recommended = false }).SequenceEqual(other.Options.Select(o => o with { Recommended = false }));
 }
 

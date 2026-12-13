@@ -455,7 +455,7 @@ public static class PlanCheck
     {
         foreach (var choice in state.ChoicesOf(landing))
         {
-            output.WriteLine($"  Choice {plan}{choice.Step}: {choice.Title}");
+            output.WriteLine($"  Choice {plan}{choice.Step}: {choice.Text}");
             foreach (var option in choice.Options)
             {
                 output.WriteLine($"    {option.Letter}) {(option.Recommended ? "(recommended) " : "")}{option.Label} | {option.LeadsTo} | {option.CostToUndo}");

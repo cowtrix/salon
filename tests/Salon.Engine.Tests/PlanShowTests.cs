@@ -50,10 +50,14 @@ public sealed class PlanShowTests
 
     private static string TaskLine(SimulatedTestRepo repo) => Assert.Single(Shown(repo), line => line.Contains("TST-TK-1, for step a."));
 
-    [Fact]
-    public async Task A_gate_shown_again_keeps_an_answer_unless_its_choice_has_changed()
+    [Theory]
+    [InlineData("Blue", "Green")]
+    // Past the title, which is all that is otherwise the same.
+    [InlineData("header", "footer")]
+    public async Task A_gate_shown_again_keeps_an_answer_unless_its_choice_has_changed(string was, string now)
     {
-        const string asking = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[c]] {at b; choice, unawaited} Which colour?\n"
+        const string question = "**The colour.** Which colour should the header of the dark page be?";
+        const string asking = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[c]] {at b; choice, unawaited} " + question + "\n"
             + "  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n- [ ] [[b]] {after a; gate} Land.\n";
         var built = asking.Replace("- [ ] [[a]]", "- [x] [[a]]", StringComparison.Ordinal);
         var repo = new SimulatedTestRepo();
@@ -76,12 +80,12 @@ public sealed class PlanShowTests
         await Reach(repo, plan);
 
         var shown = Shown(repo);
-        Assert.Contains("  Choice TST-PL-1c: Which colour?", shown);
+        Assert.Contains($"  Choice TST-PL-1c: {question}", shown);
         Assert.Contains("    b) Blue | cool | low", shown);
         Assert.Contains("    Answer: option b, \"Blue\"", shown);
         Assert.Contains("    salon plan answer TST-PL-1c <letter or words>", shown);
 
-        Push(built.Replace("Blue", "Green", StringComparison.Ordinal));
+        Push(built.Replace(was, now, StringComparison.Ordinal));
         await Reach(repo, plan);
 
         Assert.Contains("    Answer: none yet", Shown(repo));

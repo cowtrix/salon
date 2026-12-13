@@ -289,11 +289,11 @@ public class PlanLandingTests
         + "- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after e} Three.\n- [ ] [[d]] {after c; gate} Land.\n";
 
     /// <summary>A plan whose gate asks a colour, shown.</summary>
-    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> Asking()
+    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> Asking(string plan = Choosing)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(Document, Choosing);
+        repo.Write(Document, plan);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         var (scheduler, _) = Scheduler(repo);
@@ -339,6 +339,25 @@ public class PlanLandingTests
         PlanLandings.Revise(Source(repo), One, "Paint it.", TimeProvider.System);
 
         Assert.Contains("TST-PL-1e, Which colour?: \"Neither, green.\"", Owner.Events(Log(repo).State(), []).Single(e => e.Key.StartsWith("branch:revise:", StringComparison.Ordinal)).Text);
+    }
+
+    [Fact]
+    public async Task A_rejected_landings_answers_are_dropped_and_those_of_a_gate_landed_before_stay()
+    {
+        var (repo, scheduler) = await Asking(Choosing.Replace(
+            "- [ ] [[d]]", "- [ ] [[f]] {at d; choice, unawaited} Which size?\n  - a) Small | neat | low\n  - b) Large | plain | low\n- [ ] [[d]]", StringComparison.Ordinal));
+        using var _ = repo;
+        Answer(repo, "a");
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+        await Start(repo, "u", "TST-PL-1c");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        PlanLandings.Answer(Source(repo), One, "f", ["b"], TimeProvider.System);
+
+        PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);
+
+        Assert.Equal("e", Assert.Single(Log(repo).State().Answers).Choice.Step);
     }
 
     [Fact]

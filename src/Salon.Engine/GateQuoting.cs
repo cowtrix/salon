@@ -32,6 +32,7 @@ internal static class GateQuoting
             .Where(s => s is { Choice: true, Ticked: false, Dropped: false } && document.GateOfChoice(s)?.Letter == gate)
             .Select(s => new GateChoice(s.Letter, s.Title, s.Options)
             {
+                Text = s.Text,
                 Why = s.Why ?? "",
                 Does = [.. s.Beneath.Where(line => line.StartsWith("Does:", StringComparison.Ordinal))],
             })
