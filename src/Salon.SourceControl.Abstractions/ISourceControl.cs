@@ -23,8 +23,9 @@ public interface ISourceControl
     bool BelongsToRepository(string folder);
 
     /// <summary>
-    /// The names of the environment variables that point a command at another repository than that of the folder it
-    /// is started in. Empty where there are none.
+    /// The names of environment variables that point a command at another repository or checkout than that of the
+    /// folder it is started in, for whoever starts one to take out. It need not be every variable that changes what a
+    /// command reads or writes. Empty where no variable does.
     /// </summary>
     IReadOnlyList<string> RepositoryVariables { get; }
 }

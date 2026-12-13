@@ -61,6 +61,12 @@ public interface ISourceControlFixture : IDisposable
     IReadOnlyDictionary<string, string> PointingAt(string repositoryFolder);
 
     /// <summary>
+    /// What a command started in <paramref name="folder"/> with those environment variables says of the repository
+    /// and checkout it is in: the same text for the same ones.
+    /// </summary>
+    string AnswerIn(string folder, IReadOnlyDictionary<string, string> environment);
+
+    /// <summary>
     /// Called after the suite moved the checked-out branch (<see cref="IRepository.AdvanceBranch"/>) and wrote the new commit's
     /// files into the main checkout by hand, so that an implementation that keeps its own record of what the checkout holds
     /// (an index) can bring it in line. The contract does not say that moving a branch updates the checkout. Nothing by default.

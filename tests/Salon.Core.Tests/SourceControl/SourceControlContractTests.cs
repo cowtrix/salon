@@ -159,11 +159,24 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
-    public void RepositoryVariables_names_every_variable_that_would_point_a_command_elsewhere()
+    public void Without_the_RepositoryVariables_a_command_answers_for_the_folder_it_is_started_in()
     {
         var repo = Make();
+        var other = Make(new Dictionary<string, string> { ["other.txt"] = "other\n" });
+        var own = Fixture.AnswerIn(repo.Folder, new Dictionary<string, string>());
+        var pointing = Fixture.PointingAt(other.Folder);
+        var names = Fixture.SourceControl.RepositoryVariables;
 
-        Assert.Subset(Fixture.SourceControl.RepositoryVariables.ToHashSet(), Fixture.PointingAt(repo.Folder).Keys.ToHashSet());
+        // Each variable does mislead by itself, so taking them out is what the last answer rests on.
+        foreach (var (name, value) in pointing)
+        {
+            Assert.NotEqual(own, Fixture.AnswerIn(repo.Folder, new Dictionary<string, string> { [name] = value }));
+        }
+
+        var left = pointing.Where(variable => !names.Contains(variable.Key)).ToDictionary();
+        Assert.Equal(own, Fixture.AnswerIn(repo.Folder, left));
+        // Where nothing can mislead a command, there is nothing to name.
+        Assert.Equal(pointing.Count == 0, names.Count == 0);
     }
 
     [Fact]

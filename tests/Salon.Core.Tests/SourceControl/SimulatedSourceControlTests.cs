@@ -63,6 +63,9 @@ public sealed class SimulatedSourceControlTests : SourceControlContractTests
 
         public IReadOnlyDictionary<string, string> PointingAt(string repositoryFolder) => new Dictionary<string, string>();
 
+        // No command is started, so no environment changes the answer.
+        public string AnswerIn(string folder, IReadOnlyDictionary<string, string> environment) => folder;
+
         public void Dispose()
         {
             _simulation.Dispose();

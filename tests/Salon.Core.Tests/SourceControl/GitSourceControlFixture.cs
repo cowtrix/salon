@@ -100,6 +100,12 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
         ["GIT_INDEX_FILE"] = Path.Combine(repositoryFolder, ".git", "index"),
     };
 
+    public string AnswerIn(string folder, IReadOnlyDictionary<string, string> environment)
+    {
+        var variables = new Dictionary<string, string>(environment);
+        return Git(folder, variables, "rev-parse", "--absolute-git-dir", "--show-toplevel") + Git(folder, variables, "ls-files");
+    }
+
     /// <summary>Sets a configuration value of a repository the fixture made.</summary>
     public void Configure(string repositoryFolder, string name, string value) => Git(repositoryFolder, null, "config", name, value);
 
