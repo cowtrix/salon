@@ -197,7 +197,13 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**, docs/
   marked on the page as the owner's, and choices, which are answered as SAL-PL-30d defines.
   The gate is held from being shown for that one owner turn, as a ready step is held for its
   brief: where the turn ends without a call, fails or cannot be given, the gate is shown with
-  what the plan's lines name. The tool is refused for a gate already decided. Changes
+  what the plan's lines name. While the gate is held, the repository's branch is not taken into
+  the plan's branch, as for a gate shown: the checks have passed, and the taking in waits for
+  the approval. The step updates section 2, point 13 of `docs/salon/design.md`, which says a
+  landing that passed has its gate shown, to say that a plan with an owner shows the gate after
+  the owner's turn and that nothing is taken in meanwhile. A test moves the repository's branch
+  while the gate is held and checks that the gate is then shown for the commit that passed.
+  The tool is refused for a gate already decided. Changes
   `src/Salon.Core/Owner.cs`, the owner's tools and `PlanScheduler.cs` in `src/Salon.Engine`,
   `src/Salon.Core/Texts/owner.md` and a new `owner-tool-show-at-gate.md`. The mark on the
   page is drawn in the landing section of `src/Salon.UI/Components/PlanCommands.razor`, and
