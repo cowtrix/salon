@@ -250,7 +250,7 @@ Nothing.
   text at the gate. The step looks at the scene with `look`, light and dark, and at a narrow
   width.
 
-- [ ] [[d]] {after b} **A gate's choices are answered.** The gate that SAL-PL-30b records also
+- [x] [[d]] {after b; by SAL-TK-373} **A gate's choices are answered.** The gate that SAL-PL-30b records also
   holds each choice written `at` the gate. An answer is an option's letter, words, or both.
   Answers are new events of the plan's log, taken by a new function of `PlanLandings.cs`, and
   may be changed until the gate is decided. `salon plan answer <choice address> <letter or

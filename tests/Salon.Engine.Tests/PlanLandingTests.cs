@@ -284,6 +284,91 @@ public class PlanLandingTests
         repo.CommitPath(path, $"Change {path}");
     }
 
+    private const string Choosing = "# A plan\n\n- [ ] [[a]] One.\n"
+        + "- [ ] [[e]] {at b; choice} Which colour?\n  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n"
+        + "- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after e} Three.\n- [ ] [[d]] {after c; gate} Land.\n";
+
+    /// <summary>A plan whose gate asks a colour, shown.</summary>
+    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> Asking()
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Choosing);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var (scheduler, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        return (repo, scheduler);
+    }
+
+    private static void Answer(SimulatedTestRepo repo, params string[] said) => PlanLandings.Answer(Source(repo), One, "e", said, TimeProvider.System);
+
+    [Fact]
+    public async Task A_gate_is_approved_only_once_its_choices_are_answered_and_the_answers_are_written_and_told()
+    {
+        var (repo, scheduler) = await Asking();
+        using var _ = repo;
+
+        var refused = Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source));
+        Assert.Contains("TST-PL-1e (Which colour?)", refused.Message);
+        Assert.Contains("no option c", Assert.Throws<SalonSetupException>(() => Answer(repo, "c")).Message);
+        Answer(repo, "a");
+        Answer(repo, "b", "a pale one");
+        Assert.Empty(Next(scheduler));
+
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+
+        var document = repo.Show(repo.CheckedOutBranch()!, Document).ReplaceLineEndings("\n");
+        Assert.Contains("- [x] [[e]] {at b; choice} Which colour?", document);
+        var decided = document[document.IndexOf("\n## Decided\n\n", StringComparison.Ordinal)..].Replace("\n  ", " ");
+        Assert.StartsWith("\n## Decided\n\n- **TST-PL-1e: Which colour?** Option b (test, ", decided);
+        Assert.Contains("): \"Blue\". Leads to: cool. In words: \"a pale one\"", decided);
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+        Assert.Contains("TST-PL-1e, Which colour?: option b, \"Blue\", in words \"a pale one\"", Owner.Events(Log(repo).State(), []).Single(e => e.Key == "landed:b").Text);
+    }
+
+    [Fact]
+    public async Task A_gate_sent_back_needs_no_answers_and_the_owner_is_told_those_given()
+    {
+        var (repo, _) = await Asking();
+        using var _1 = repo;
+        Answer(repo, "Neither, green.");
+
+        PlanLandings.Revise(Source(repo), One, "Paint it.", TimeProvider.System);
+
+        Assert.Contains("TST-PL-1e, Which colour?: \"Neither, green.\"", Owner.Events(Log(repo).State(), []).Single(e => e.Key.StartsWith("branch:revise:", StringComparison.Ordinal)).Text);
+    }
+
+    [Fact]
+    public async Task An_approval_does_not_land_a_choice_changed_since_it_was_answered_and_the_gate_waits_again()
+    {
+        var (repo, scheduler) = await Asking();
+        using var _ = repo;
+        Answer(repo, "b");
+        MoveMain(repo);
+        var moved = repo.Head();
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+        for (var round = 0; round < 2; round++)
+        {
+            Next(scheduler);
+            Assert.Null(await scheduler.CheckAsync(One));
+        }
+
+        // What was taken in asks otherwise: the record of the gate as shown again is what says so.
+        var shown = Log(repo).Read().OfType<GateQuoted>().Last();
+        var asked = shown.Choices.Single();
+        Log(repo).Append(TimeProvider.System, _ => shown with { Choices = [asked with { Options = [.. asked.Options.Select(o => o with { Label = $"{o.Label} now" })] }] });
+        Next(scheduler);
+
+        var state = Log(repo).State();
+        Assert.Equal(new PlanLanding("b", Tip(repo)), state.Landing);
+        Assert.Null(state.Approving);
+        Assert.Empty(state.Landed);
+        Assert.Equal(moved, repo.Head());
+    }
+
     [Fact]
     public async Task Approving_a_landing_ticks_the_gate_and_merges_the_plans_branch_into_the_repositorys()
     {

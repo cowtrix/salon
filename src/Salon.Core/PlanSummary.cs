@@ -148,6 +148,11 @@ public static class PlanSummary
             return events.OfType<LandingMerged>().LastOrDefault(merged => merged.Gate == step.Letter) is { } merged ? $"Landed {Stamp(merged.At)}." : "Not landed.";
         }
 
+        if (step.Choice && state.Answers.LastOrDefault(a => a.Choice.Step == step.Letter) is { } answer && step.Ticked)
+        {
+            return $"Answered: {answer.Said()}";
+        }
+
         // A step's tasks are its parts' too. Only the step gives their tokens, so that none is read twice under it.
         var sized = step is { Of: null, Human: false, Planning: false };
         var tasks = state.Tasks
@@ -177,6 +182,7 @@ public static class PlanSummary
     {
         LandingChecked { Carried.Count: > 0 } x =>
             $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}",
+        ChoiceAnswered x => $"- {Stamp(x.At)} gate {x.Gate}: choice {x.Choice.Step} answered{By(x.By)}: {x.Said()}",
         LandingApproved x => $"- {Stamp(x.At)} gate {x.Gate}: approved{By(x.By)}.",
         LandingRevised x => $"- {Stamp(x.At)} gate {x.Gate}: sent back{By(x.By)}: {OneLine(x.Note)}",
         LandingRejected x => $"- {Stamp(x.At)} gate {x.Gate}: rejected{By(x.By)}{Why(x.Reason)} The plan's branch as it stood is tagged {x.Tag}.",

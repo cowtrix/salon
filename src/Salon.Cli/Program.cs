@@ -62,6 +62,7 @@ public static class Program
         salon plan show <address>
         salon plan recheck <address>
         salon plan done <step> [--note <text>]
+        salon plan answer <choice address> <letter or words>
         salon plan decide <address> approve
         salon plan decide <address> revise --reason <text>
         salon plan decide <address> reject [--reason <text>]
@@ -211,6 +212,7 @@ public static class Program
                 ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, SpendingHere()),
                 ["plan", "done", var step] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, "", Console.Out, SourceControl),
                 ["plan", "done", var step, "--note", var note] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, note, Console.Out, SourceControl),
+                ["plan", "answer", var choice, .. var said] when said.Length > 0 => PlanCheck.Answer(Directory.GetCurrentDirectory(), choice, said, Console.Out, SourceControl),
                 ["plan", "recheck", var plan] => await RecheckAsync(plan),
                 ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, SourceControl, spending: SpendingHere()),
                 ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, spending: SpendingHere()),

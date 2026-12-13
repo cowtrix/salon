@@ -10,18 +10,42 @@ namespace Salon.Engine;
 /// </summary>
 internal static class GateQuoting
 {
-    /// <summary>Records what the gate's <c>Read:</c> lines, as the plan's document at the commit has them, name there.</summary>
+    /// <summary>
+    /// Records what the gate shows, as the plan's document at the commit has it: what its <c>Read:</c> lines name
+    /// there, and the choices written <c>at</c> it.
+    /// </summary>
     public static void Record(IRepository repository, PlanLog log, TimeProvider time, string gate, string commit)
     {
         var state = log.State();
-        if (state.Document is not { } path || Read(repository, commit, path) is not { } document
-            || Plans.Read(log.Plan, document).Find(gate) is not { } step || step.Reads is not { Count: > 0 } reads)
+        if (state.Document is not { } path || Read(repository, commit, path) is not { } text)
+        {
+            return;
+        }
+
+        var document = Plans.Read(log.Plan, text);
+        if (document.Find(gate) is not { } step)
+        {
+            return;
+        }
+
+        var choices = document.Steps
+            .Where(s => s is { Choice: true, Ticked: false, Dropped: false } && document.GateOfChoice(s)?.Letter == gate)
+            .Select(s => new GateChoice(s.Letter, s.Title, s.Options)
+            {
+                Why = s.Why ?? "",
+                Does = [.. s.Beneath.Where(line => line.StartsWith("Does:", StringComparison.Ordinal))],
+            })
+            .ToList();
+        var reads = step.Reads ?? [];
+
+        // Recorded with nothing in it where the gate asked before, so that what it no longer asks is not read back.
+        if (reads.Count == 0 && choices.Count == 0 && !state.Quoted.Any(q => q.Gate == gate && q.Choices.Count > 0))
         {
             return;
         }
 
         var quotes = Quote(repository, log.Plan, state, reads, step, commit);
-        log.Append(time, _ => new GateQuoted { Gate = gate, Commit = commit, Quotes = quotes });
+        log.Append(time, _ => new GateQuoted { Gate = gate, Commit = commit, Quotes = quotes, Choices = choices });
     }
 
     /// <param name="gate">The gate as its document has it: its own <c>Read:</c> lines are not quoted as holding their words.</param>

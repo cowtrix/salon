@@ -55,7 +55,10 @@ The plan's check refuses, naming the line and the choice:
 - against a plan neither approved nor finished, a choice whose waits are all ticked or are only
   other such choices, and a `Does:` step that does not exist, is ticked or is of an approved plan
 
-As built so far, choices are read and checked: nothing asks them of the user or ticks them.
+As built so far, a choice written `at` a gate is asked there (SAL-CN-10): the user answers it
+with `salon plan answer`, the gate is not approved without the answer, and the landing ticks the
+choice and writes the answer under "Decided". A choice of ticks takes words only, and a choice
+not written `at` a gate is not asked.
 
 ## Finished
 

@@ -51,6 +51,50 @@ public sealed class PlanShowTests
     private static string TaskLine(SimulatedTestRepo repo) => Assert.Single(Shown(repo), line => line.Contains("TST-TK-1, for step a."));
 
     [Fact]
+    public async Task A_gate_shown_again_keeps_an_answer_unless_its_choice_has_changed()
+    {
+        const string asking = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[c]] {at b; choice, unawaited} Which colour?\n"
+            + "  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n- [ ] [[b]] {after a; gate} Land.\n";
+        var built = asking.Replace("- [ ] [[a]]", "- [x] [[a]]", StringComparison.Ordinal);
+        var repo = new SimulatedTestRepo();
+        using var _ = repo;
+        repo.ConfigureUserName("test");
+        repo.Write(Document, asking);
+        repo.CommitPath(Document, "A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+        // Its step is built by hand, with the file the simulated <c>test</c> looks for.
+        void Push(string text) =>
+            repo.MoveBranch("tst/pl-1", repo.MakeCommit("tst/pl-1", new Dictionary<string, string?> { [Document] = text, ["src/ok.txt"] = "pass" }, "By hand"));
+
+        Push(built);
+        await Reach(repo, plan);
+        Assert.Contains("    Answer: none yet", Shown(repo));
+        PlanLandings.Answer(repo.Source.Open(repo.Root, new("test", "test@localhost")), plan, "c", ["b"], TimeProvider.System);
+
+        Push(built + "\nA note by hand.\n");
+        await Reach(repo, plan);
+
+        var shown = Shown(repo);
+        Assert.Contains("  Choice TST-PL-1c: Which colour?", shown);
+        Assert.Contains("    b) Blue | cool | low", shown);
+        Assert.Contains("    Answer: option b, \"Blue\"", shown);
+        Assert.Contains("    salon plan answer TST-PL-1c <letter or words>", shown);
+
+        Push(built.Replace("Blue", "Green", StringComparison.Ordinal));
+        await Reach(repo, plan);
+
+        Assert.Contains("    Answer: none yet", Shown(repo));
+    }
+
+    private static async Task Reach(SimulatedTestRepo repo, Address plan)
+    {
+        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        scheduler.Next(DateTimeOffset.UnixEpoch);
+        Assert.Null(await scheduler.CheckAsync(plan));
+    }
+
+    [Fact]
     public void A_task_that_runs_is_shown_as_under_way()
     {
         using var repo = Approved();

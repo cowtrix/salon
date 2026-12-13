@@ -27,9 +27,10 @@ salon plan check                                              reads every plan w
 salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished plan is refused
-salon plan show <address>                                     where an approved plan stands, and the landing that waits
+salon plan show <address>                                     where an approved plan stands, the landing that waits, and each choice of its gate with its answer
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
-salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds
+salon plan answer <choice address> <letter or words>          at a plan's gate: answers a choice, or changes the answer until the gate is approved
+salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds; refused while a choice there has no answer
 salon plan decide <address> revise --reason <text>            at a plan's gate: sends the landing back with a note, the work kept
 salon plan decide <address> reject [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
 salon plan change <address> approve <number>                  approves the change to a plan that waits, by its number

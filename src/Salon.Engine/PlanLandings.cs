@@ -21,7 +21,8 @@ public static class PlanLandings
 
     /// <summary>
     /// Records that the person approves the landing that waits, and merges it where the repository's branch has
-    /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits.
+    /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits or a choice of the gate has
+    /// no answer.
     /// </summary>
     public static Landed Approve(IRepository repository, Address plan, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null)
     {
@@ -29,10 +30,74 @@ public static class PlanLandings
         log.Append(time, state =>
         {
             var landing = Waiting(repository, plan, state);
-            return state.Approving == landing ? null : new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
+            if (state.Approving == landing)
+            {
+                return null;
+            }
+
+            if (Unanswered(state, plan, landing) is { } open)
+            {
+                throw Refused($"The landing of {plan} at gate {landing.Gate} is not approved. {open}");
+            }
+
+            return new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
         });
 
         return Land(repository, log, time, sourceControl, spending);
+    }
+
+    /// <summary>What says which choices of a landing's gate have no answer; null where each has one.</summary>
+    private static string? Unanswered(PlanState state, Address plan, PlanLanding landing)
+    {
+        var open = state.ChoicesOf(landing).Where(choice => state.AnswerTo(choice) is null).Select(choice => $"{plan}{choice.Step} ({choice.Title})").ToList();
+        return open.Count == 0 ? null
+            : $"{(open.Count == 1 ? "A choice has" : "Choices have")} no answer: {string.Join(", ", open)}. Answer each with `salon plan answer <choice address> <letter or words>`.";
+    }
+
+    /// <summary>
+    /// Records the person's answer to a choice of the gate that waits, in place of any given before. The first of
+    /// <paramref name="said"/> is taken as an option where it is one's letter, and the rest as words. Throws
+    /// <see cref="SalonSetupException"/> when no landing waits, it is approved, its gate does not ask the choice, or
+    /// the answer is empty, too long or a letter of no option.
+    /// </summary>
+    public static ChoiceAnswered Answer(IRepository repository, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time)
+    {
+        var log = new PlanLog(repository.MainRootFolder, plan);
+        log.Append(time, state =>
+        {
+            var landing = Waiting(repository, plan, state);
+            if (state.Approving?.Gate == landing.Gate)
+            {
+                throw Refused($"The landing of {plan} at gate {landing.Gate} is approved, and its answers can no longer be changed.");
+            }
+
+            if (state.ChoicesOf(landing).FirstOrDefault(c => c.Step == choice) is not { } asked)
+            {
+                throw Refused($"Gate {landing.Gate} of {plan} does not ask a choice {plan}{choice}.");
+            }
+
+            var option = said.Count > 0 ? asked.Options.FirstOrDefault(o => o.Letter == said[0].Trim())?.Letter : null;
+            var words = string.Join(' ', said.Skip(option is null ? 0 : 1)).ReplaceLineEndings("\n").Trim();
+            if (option is null && words.Length == 0)
+            {
+                throw Refused("An answer is an option's letter, words, or both.");
+            }
+
+            if (option is null && words.Length == 1 && char.IsAsciiLetter(words[0]))
+            {
+                throw Refused(asked.Options.Count == 0
+                    ? $"{plan}{choice} has no lettered options. Answer it in words."
+                    : $"{plan}{choice} has no option {words}. Its options are {string.Join(", ", asked.Options.Select(o => o.Letter))}.");
+            }
+
+            if (words.Length > NoteLimit)
+            {
+                throw Refused($"The answer is {words.Length} characters, and may be at most {NoteLimit}.");
+            }
+
+            return new ChoiceAnswered { Gate = landing.Gate, Choice = asked, Option = option, Words = words, By = repository.UserName() };
+        });
+        return log.State().Answers.Single(a => a.Choice.Step == choice);
     }
 
     /// <summary>The longest a note or a reason at a plan's gate may be, in characters.</summary>
@@ -213,7 +278,15 @@ public static class PlanLandings
                 return null;
             }
 
-            var marked = Plans.Tick(log.Plan, text, [gate]);
+            // What was approved on one commit may be asked otherwise on the one that taking in left.
+            if (Unanswered(state, log.Plan, approving) is { } open)
+            {
+                landed = new Landed(null, open, false);
+                return new LandingWithdrawn { Gate = gate, Reason = open, Shown = true };
+            }
+
+            var answers = state.ChoicesOf(approving).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
+            var marked = PlanQuestions.Answered(Plans.Tick(log.Plan, text, [gate, .. answers.Select(a => a.Choice.Step)]), log.Plan, answers);
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {

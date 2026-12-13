@@ -105,6 +105,46 @@ public static partial class PlanQuestions
         return unended ? moved.TrimEnd('\r', '\n') : moved;
     }
 
+    /// <summary>
+    /// The document with an entry under "Decided" for each answered choice of a gate, headed with the choice's
+    /// address and title.
+    /// </summary>
+    public static string Answered(string text, Address plan, IReadOnlyList<ChoiceAnswered> answers)
+    {
+        if (answers.Count == 0)
+        {
+            return text;
+        }
+
+        var lines = Split(text);
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var unended = !text.EndsWith('\n');
+        if (unended)
+        {
+            lines[^1] += newline;
+        }
+
+        foreach (var answer in answers)
+        {
+            var title = OneLine(answer.Choice.Title);
+            var heading = $"**{plan}{answer.Choice.Step}: {title}{(title.EndsWith('.') || title.EndsWith('?') || title.EndsWith('!') ? "" : ".")}**";
+            var option = answer.Choice.Options.FirstOrDefault(o => o.Letter == answer.Option);
+            var who = $"({Person(answer.By)}, {Date(answer.At)})";
+            var said = option is null
+                ? $"{who}:"
+                : $"Option {option.Letter} {who}: \"{OneLine(option.Label)}\". Leads to: {OneLine(option.LeadsTo)}";
+            if (OneLine(answer.Words) is { Length: > 0 } words)
+            {
+                said += option is null ? $" \"{words}\"" : $"{(said.EndsWith('.') ? "" : ".")} In words: \"{words}\"";
+            }
+
+            Add(lines, QuestionSection.Decided, Wrapped($"- {heading} {said}"), newline);
+        }
+
+        var decided = string.Concat(lines);
+        return unended ? decided.TrimEnd('\r', '\n') : decided;
+    }
+
     /// <summary>Why the document does not list a task's questions as they stand, each with the line to write.</summary>
     public static IReadOnlyList<string> Refusals(string text, Address task, IReadOnlyList<QuestionThread> threads)
     {
@@ -337,9 +377,14 @@ public static partial class PlanQuestions
         var added = entry.Select(l => l + newline).ToList();
         if (!sections.Any(s => s.Section == target))
         {
-            var before = sections.First(s => s.Section > target).Head;
+            var before = sections.Where(s => s.Section > target).Select(s => (int?)s.Head).FirstOrDefault() ?? lines.Count;
             var heading = target == QuestionSection.Decided ? "## Decided" : "## The author's choices";
-            List<string> made = [heading + newline, newline, .. added, newline];
+            List<string> made = [heading + newline, newline, .. added];
+            if (before < lines.Count)
+            {
+                made.Add(newline);
+            }
+
             if (before > 0 && !Blank(lines[before - 1]))
             {
                 made.Insert(0, newline);

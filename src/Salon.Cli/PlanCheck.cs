@@ -405,6 +405,7 @@ public static class PlanCheck
             }
 
             WriteQuotes(output, state.QuotesOf(landing));
+            WriteChoices(output, plan, state, landing, open: state.Approving != landing);
             if (state.Approving == landing)
             {
                 output.WriteLine("  It is approved, and not yet merged.");
@@ -421,6 +422,7 @@ public static class PlanCheck
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
             WriteCarried(output, state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
             WriteQuotes(output, state.QuotesOf(approving));
+            WriteChoices(output, plan, state, approving, open: false);
         }
 
         return Program.Ok;
@@ -445,6 +447,51 @@ public static class PlanCheck
                 output.WriteLine($"    (cut here: {quote.Left} more characters are not shown)");
             }
         }
+    }
+
+    /// <summary>The choices a gate asks, each with its address and its answer.</summary>
+    /// <param name="open">The answers may still be given and changed.</param>
+    private static void WriteChoices(TextWriter output, Address plan, PlanState state, PlanLanding landing, bool open)
+    {
+        foreach (var choice in state.ChoicesOf(landing))
+        {
+            output.WriteLine($"  Choice {plan}{choice.Step}: {choice.Title}");
+            foreach (var option in choice.Options)
+            {
+                output.WriteLine($"    {option.Letter}) {(option.Recommended ? "(recommended) " : "")}{option.Label} | {option.LeadsTo} | {option.CostToUndo}");
+            }
+
+            foreach (var does in choice.Does)
+            {
+                output.WriteLine($"    {does}");
+            }
+
+            if (choice.Why.Length > 0)
+            {
+                output.WriteLine($"    Why: {choice.Why}");
+            }
+
+            output.WriteLine($"    Answer: {state.AnswerTo(choice)?.Said() ?? "none yet"}");
+            if (open)
+            {
+                output.WriteLine($"    salon plan answer {plan}{choice.Step} <letter or words>");
+            }
+        }
+    }
+
+    /// <summary><c>salon plan answer &lt;choice address&gt; &lt;letter or words&gt;</c>: the person answers a choice of the gate that waits.</summary>
+    public static int Answer(string folder, string address, IReadOnlyList<string> said, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+    {
+        if (Addresses.ParseStep(address) is not { } choice)
+        {
+            output.WriteLine("A choice is answered by its address: salon plan answer SAL-PL-1c b");
+            return Program.Invalid;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var answer = PlanLandings.Answer(repository, choice.Plan, choice.Letter, said, time ?? TimeProvider.System);
+        output.WriteLine($"{address} is answered: {answer.Said()}");
+        return Program.Ok;
     }
 
     /// <summary>How a task of a plan that is not over stands. One whose log cannot be read is taken to be under way.</summary>
