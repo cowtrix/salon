@@ -106,6 +106,14 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**, docs/
   answer."
 - **Choice 55 of SAL-TK-360: answering from the terminal.** Option a (the person,
   2026-12-14): a new command, `salon plan answer`.
+- **Choice 185 of SAL-TK-366: where a choice is asked.** Option a (the person, 2026-12-14):
+  "Both: a node of its own, or at a gate". A choice written after steps is asked when those
+  steps are done and holds only what waits on the choice, while the rest of the plan goes on.
+  A choice written at a gate is asked at the gate, and Approve waits for the answer.
+- **Choice 186 of SAL-TK-366: steps built for one option only.** Option a (the person,
+  2026-12-14): "Not in this plan". Every step of a plan is built whatever is picked. An answer
+  changes what a step is told, not which steps run. Where an answer calls for different
+  steps, the owner proposes a change, as today.
 
 ## What the check proves
 
@@ -173,11 +181,7 @@ the owner's brief is words that code does not judge.
 
 ## Open
 
-- **Choice 185 of SAL-TK-366: where a choice is asked.** Written on option a. A choice is a
-  node of its own, asked when its `after` is met, or is written at a gate. Waits:
-  SAL-PL-30a, SAL-PL-30e, SAL-PL-30j, SAL-PL-30m.
-- **Choice 186 of SAL-TK-366: steps built for one option only.** Written on option a. No
-  option names steps. Waits: SAL-PL-30a, SAL-PL-30h, SAL-PL-30m.
+Nothing.
 
 ## Steps
 
