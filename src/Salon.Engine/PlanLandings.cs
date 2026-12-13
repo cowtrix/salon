@@ -191,7 +191,7 @@ public static class PlanLandings
             return null;
         }
 
-        var onBranch = Plans.Read(plan, text);
+        var onBranch = Plans.Read(plan, state.WithAdded(text));
         if (onBranch.Find(choice) is not { Choice: true } written || onBranch.GateOfChoice(written) is not null)
         {
             return null;

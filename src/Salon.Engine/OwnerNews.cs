@@ -72,24 +72,9 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
                     continue;
                 }
 
-                if (Live(plan) is not null && Spending.TryPlan(plan, state) is not { Out: true })
+                if (AwaitsOwner(plan, state, held))
                 {
-                    var settings = Settings(plan);
-                    var conversation = Begun(plan, settings);
-                    var key = Owner.GateKey(held.Gate, held.Commit);
-                    if (!conversation.HeldAtLimit(_time.GetUtcNow()))
-                    {
-                        if (!conversation.Told.ContainsKey(key))
-                        {
-                            Tell(settings, key, Owner.GateText(plan, held.Gate, held.Commit));
-                            continue;
-                        }
-
-                        if (Owner.Waits(conversation, key) && (conversation.OpenTurn is null || TaskLock.Driver(settings.Directory) is not null))
-                        {
-                            continue;
-                        }
-                    }
+                    continue;
                 }
 
                 log.Append(_time, now => now.HeldGate == held ? new GateShown { Gate = held.Gate, Commit = held.Commit } : null);
@@ -102,7 +87,42 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         }
     }
 
-    /// <summary>The step as it is to be started: with the owner's brief before its line where the owner gave one.</summary>
+    /// <summary>
+    /// Whether a held gate still waits on its owner's turn, telling the owner of it the first time. False too
+    /// where the owner cannot be reached: a gate is never kept from the user by a fault.
+    /// </summary>
+    private bool AwaitsOwner(Address plan, PlanState state, PlanLanding held)
+    {
+        try
+        {
+            if (Live(plan) is null || Spending.TryPlan(plan, state) is { Out: true })
+            {
+                return false;
+            }
+
+            var settings = Settings(plan);
+            var conversation = Begun(plan, settings);
+            var key = Owner.GateKey(held.Gate, held.Commit);
+            if (conversation.HeldAtLimit(_time.GetUtcNow()))
+            {
+                return false;
+            }
+
+            if (!conversation.Told.ContainsKey(key))
+            {
+                Tell(settings, key, Owner.GateText(plan, held.Gate, held.Commit));
+                return true;
+            }
+
+            return Owner.Waits(conversation, key) && (conversation.OpenTurn is null || TaskLock.Driver(settings.Directory) is not null);
+        }
+        catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The step as it is to be started:with the owner's brief before its line where the owner gave one.</summary>
     public StepToStart Briefed(StepToStart step) =>
         !step.Mend && Live(step.Plan) is not null && ConversationHost.Read(Settings(step.Plan).Directory).Briefs.TryGetValue(step.Step, out var brief)
             ? step with { Description = Owner.Briefed(brief, step.Text, step.Description, step.Of is not null) }

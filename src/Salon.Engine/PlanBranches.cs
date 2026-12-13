@@ -319,7 +319,7 @@ public sealed partial class PlanBranches(IRepository repository, ISourceControl 
                 GateQuoting.Record(repository, log, _time, gate, commit);
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed,Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);

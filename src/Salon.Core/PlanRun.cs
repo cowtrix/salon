@@ -1143,6 +1143,7 @@ public sealed record PlanState
             TaskMerged x => this with
             {
                 Landing = null,
+                HeldGate = null,
                 Approving = null,
                 Revising = null,
                 Owed = TookInEscalation is not null && Fixing?.TaskId == x.TaskId ? x.Commit : Owed,
@@ -1161,6 +1162,7 @@ public sealed record PlanState
                 Checked = [.. Checked, x.Commit],
                 TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
+                HeldGate = x.Overtaken || x.Failed is null ? HeldGate : null,
                 Approving = x.Overtaken || x.Failed is null ? Approving : null,
             },
 
@@ -1201,17 +1203,18 @@ public sealed record PlanState
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             // The landing's commit wrote what was added into the plan's document.
-            LandingMerged x => this with { Added = [], Landing = null,Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
+            LandingMerged x => this with { Added = [], Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
             // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepMarkedDone x when x.Branch == Branch => this with
             {
                 Marked = [.. Marked, new MarkedStep(x.Step, x.Commit)],
                 Landing = null,
+                HeldGate = null,
                 Approving = null,
                 Owed = Owed == x.From ? x.Commit : Owed,
             },
             StepMarkedDone x => this with { Marked = [.. Marked, new MarkedStep(x.Step, x.Commit)] },
-            BranchConflicted x => this with { Landing = null, Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
+            BranchConflicted x => this with { Landing = null, HeldGate = null,Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
             {
@@ -1253,7 +1256,7 @@ public sealed record PlanState
                 Rejected = null,
             },
             ChangeRejected x => this with { Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
-            PlanDeclined x => this with { Landing = null, Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
+            PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
             EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How)] },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },

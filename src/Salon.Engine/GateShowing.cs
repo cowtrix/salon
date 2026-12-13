@@ -65,9 +65,15 @@ public static class GateShowing
         var addedText = standing;
         foreach (var choice in asked)
         {
-            if (string.IsNullOrWhiteSpace(choice?.Question) || choice.Options is not { } options)
+            if (string.IsNullOrWhiteSpace(choice?.Question) || (choice.Options ?? (choice.Does is { Length: > 0 } ? [] : null)) is not { } options)
             {
-                return "Every choice has a `question` and its `options`.";
+                return "Every choice has a `question`, and its `options` or, for a choice of ticks, its `does`.";
+            }
+
+            var recommendation = choice.Recommended?.Trim() ?? "";
+            if (recommendation.Length > 0 && !(recommendation.Length == 1 && recommendation[0] >= 'a' && recommendation[0] < 'a' + options.Length))
+            {
+                return $"'{Cut(recommendation)}' is the letter of no option. In `recommended`, give an option's letter: `a` for the first.";
             }
 
             var waits = new List<string>();
@@ -106,7 +112,7 @@ public static class GateShowing
                 .Select((option, i) =>
                 {
                     var id = (char)('a' + i);
-                    var recommended = string.Equals(choice.Recommended?.Trim(), id.ToString(), StringComparison.Ordinal) ? "(recommended) " : "";
+                    var recommended = recommendation == id.ToString() ? "(recommended) " : "";
                     return $"{id}) {recommended}{Cell(option?.Label)} | {Cell(option?.LeadsTo)} | {Cell(option?.CostToUndo)}";
                 })
                 .ToList();

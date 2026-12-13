@@ -26,11 +26,11 @@ public sealed class GateShowTests : IDisposable
     }
 
     /// <summary>A plan whose gate has passed its checks and is held for its owner, who has been told.</summary>
-    private async Task<SimulatedTestRepo> Held()
+    private async Task<SimulatedTestRepo> Held(string plan = Plan)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(Document, Plan);
+        repo.Write(Document, plan);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
@@ -80,15 +80,124 @@ public sealed class GateShowTests : IDisposable
         Assert.Contains("A landing waits at gate b", Show(repo));
     }
 
-    [Fact]
-    public async Task A_refused_choice_adds_nothing()
+    private static string? Add(SimulatedTestRepo repo, string choices) =>
+        GateShowing.Add(PlanLandings.Open(repo.Root, repo.Source), Log(repo), TimeProvider.System, "", "", choices);
+
+    private static string Added(SimulatedTestRepo repo) => Assert.Single(Assert.Single(Log(repo).State().Added).Choices).Letter;
+
+    [Theory]
+    [InlineData("""[{"question":"Keep it?","options":[{"label":"Yes"},{"label":"No"}],"waits":["a"]}]""", "is done")]
+    [InlineData("""[{"question":"Tick?","does":["TST-PL-1a"],"unawaited":true}]""", "which is ticked")]
+    [InlineData("""[{"question":"Keep it?","options":[{"label":"Yes"},{"label":"No"}],"recommended":"Yes","unawaited":true}]""", "letter of no option")]
+    public async Task A_refused_choice_says_why_and_adds_nothing(string choices, string why)
     {
         using var repo = await Held();
 
-        await Turn(repo, Adds("", Choice("a")));
+        Assert.Contains(why, Add(repo, choices));
+        Assert.Empty(Log(repo).State().Added);
+    }
+
+    [Fact]
+    public async Task A_step_that_waits_on_an_added_choice_is_not_started()
+    {
+        using var repo = await Held(Plan.Replace("- [ ] [[d]]", "- [ ] [[e]] {after a} Side.\n- [ ] [[d]]", StringComparison.Ordinal));
+        var repository = PlanLandings.Open(repo.Root, repo.Source);
+        Assert.Null(Add(repo, Choice("e")));
+
+        // Nothing starts while a gate is reached, so a change gives gate b a step to wait on again.
+        var (change, refusals) = PlanChanges.Propose(repository, One, "- [ ] [[g]] {after a} New.\n- [ ] [[b]] {after a, g; gate} Land.", null, 0, "More.", TimeProvider.System);
+        Assert.Empty(refusals);
+        PlanChanges.Approve(repository, One, change!.Number, TimeProvider.System);
+        var started = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks(), HoldsGates = true }.Next(Noon);
+
+        Assert.Equal(["TST-PL-1g"], started.Select(step => step.Step));
+    }
+
+    [Fact]
+    public async Task A_later_change_may_not_take_an_added_choices_letter()
+    {
+        using var repo = await Held();
+        Assert.Null(Add(repo, Choice("c")));
+
+        var (change, refusals) = PlanChanges.Propose(PlanLandings.Open(repo.Root, repo.Source), One, $"- [ ] [[{Added(repo)}]] {{after c}} Another.", null, 0, "More.", TimeProvider.System);
+
+        Assert.Null(change);
+        Assert.Contains(refusals, refusal => refusal.Contains("held by a choice", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task What_was_added_is_dropped_by_a_rejected_landing()
+    {
+        using var repo = await Held();
+        await Turn(repo, Adds("The log is noisy.", Choice("c")));
+
+        PlanLandings.Reject(PlanLandings.Open(repo.Root, repo.Source), One, "no", TimeProvider.System);
 
         Assert.Empty(Log(repo).State().Added);
-        Assert.DoesNotContain("Keep it?", Show(repo));
+    }
+
+    [Fact]
+    public async Task What_was_added_is_still_there_when_the_gate_is_shown_again()
+    {
+        using var repo = await Held();
+        await Turn(repo, Adds("The log is noisy.", ""));
+        var first = Log(repo).State().Landing!.Commit;
+        var repository = PlanLandings.Open(repo.Root, repo.Source);
+        // An approved change moves the plan's branch, so the gate's checks run again.
+        var (change, _) = PlanChanges.Propose(repository, One, "- [ ] [[c]] {after b} Three again.", null, 0, "More.", TimeProvider.System);
+        PlanChanges.Approve(repository, One, change!.Number, TimeProvider.System);
+        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks(), HoldsGates = true };
+
+        scheduler.Next(Noon);
+        Assert.Null(await scheduler.CheckAsync(One));
+        News(repo).ShowGates();
+        await Turn(repo, new FakeReply());
+
+        Assert.NotEqual(first, Log(repo).State().Landing!.Commit);
+        Assert.Contains("The owner found: The log is noisy.", Show(repo));
+    }
+
+    [Fact]
+    public async Task A_gate_is_shown_where_the_owners_conversation_cannot_be_written()
+    {
+        using var repo = await Held();
+        var unusable = Path.Combine(_data.Path, "a-file");
+        File.WriteAllText(unusable, "");
+
+        new OwnerNews(unusable, Key, repo.Root, repo.Source).ShowGates();
+
+        Assert.NotNull(Log(repo).State().Landing);
+    }
+
+    [Fact]
+    public async Task A_gate_is_shown_where_the_owners_turn_was_cut_off()
+    {
+        using var repo = await Held();
+        var log = Path.Combine(OwnerRoom.Folder(_data.Path, Key, One), ConversationHost.LogFile);
+        var store = new EventStore(log);
+        var told = ConversationState.Fold(store.ReadAll());
+        // A turn that began and never ended, with no process holding the conversation.
+        store.Append(new TurnStarted { Seq = told.LastSeq + 1, At = Noon, Turn = 1, SessionId = "s", Fresh = true, UpTo = told.Pending.Last().Seq });
+
+        News(repo).ShowGates();
+
+        Assert.NotNull(Log(repo).State().Landing);
+    }
+
+    [Fact]
+    public async Task A_held_gate_is_let_go_by_what_leaves_its_commit_behind()
+    {
+        using var repo = await Held();
+        var state = Log(repo).State();
+        PlanEvent[] left =
+        [
+            new TaskMerged { TaskId = "t", Commit = "c1" },
+            new StepMarkedDone { Step = "c", Branch = state.Branch!, From = "c0", Commit = "c1" },
+            new BranchConflicted { Tip = "c0", From = "c1", Paths = [] },
+            new PlanDeclined { Commit = "c0", Tag = "tag" },
+        ];
+
+        Assert.All(left, e => Assert.Null(state.Apply(e).HeldGate));
     }
 
     [Fact]

@@ -254,7 +254,7 @@ internal sealed class StepToolCalls
         [Description("Short findings in the owner's own words, each one line.")] string[]? findings = null,
         [Description("The choices, as an array of { \"question\", \"options\": [{ \"label\", \"leadsTo\", \"costToUndo\" }], \"recommended\", \"why\", \"does\", \"waits\", \"unawaited\" }.")] System.Text.Json.JsonElement? choices = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Owner.ShowAtGate, [string.Join("\n", quotes ?? []), string.Join("\n", findings ?? []), choices?.GetRawText() ?? ""], cancellationToken);
+        Call(accessor, Owner.ShowAtGate, [string.Join("\n", quotes ?? []), string.Join("\n", findings ?? []), Raw(choices) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Owner.RetryTask)]
     [Description("For a plan's owner: has a task of its plan that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]

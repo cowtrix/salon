@@ -4,6 +4,8 @@
   `account of <step address>` or ``added lines holding `<words>` ``. In `findings`, write short
   findings in your own words. The gate marks each finding as yours. `choices` is a JSON array of
   `{"question", "options": [{"label", "leadsTo", "costToUndo"}], "recommended", "why", "does",
-  "waits", "unawaited"}`. In `waits`, give the letters of the steps that wait on a choice. Where no
-  step waits on a choice, set `unawaited` to true. A choice asks only about what the work found or
+  "waits", "unawaited"}`. In `recommended`, give the letter of an option: `a` for the first. A choice
+  of ticks has `does` in place of `options`. Each item of `does` is a step's address, or
+  `` <id>, <id> of `<path>` ``. In `waits`, give the letters of the steps that wait on a choice. Where
+  no step waits on a choice, set `unawaited` to true. A choice asks only about what the work found or
   what the person can judge only by seeing the work.

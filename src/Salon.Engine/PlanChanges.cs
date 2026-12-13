@@ -78,13 +78,16 @@ public static class PlanChanges
         var before = Plans.AsApproved(plan, state.Steps);
         var root = repository.MainRootFolder;
         var after = PlanFiles.WithNamed(root, Plans.Read(plan, changedText) with { Approved = true });
+        // Checked as the plan will run, with what owners added at its gates, which the change's text does not hold.
+        var stood = Plans.Read(plan, state.WithAdded(text));
+        var checkedPlan = PlanFiles.WithNamed(root, Plans.Read(plan, state.WithAdded(changedText)) with { Approved = true });
         var current = CurrentPlans.Read(root, () => repository);
-        IReadOnlyList<PlanDocument> plans = [.. current.Documents.Where(other => other.Address != plan), after];
+        IReadOnlyList<PlanDocument> plans = [.. current.Documents.Where(other => other.Address != plan), checkedPlan];
         List<string> refusals =
         [
             // Against the document as it stood, not the approved steps, which hold nothing of what could not be read.
-            .. Plans.Brought(Plans.Read(plan, text), after).Select(p => p.Message),
-            .. Plans.DoesAdded(Plans.Read(plan, text), after, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
+            .. Plans.Brought(stood, checkedPlan).Select(p => p.Message),
+            .. Plans.DoesAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
             .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root))),
             .. current.Refusals(plan, plans),
         ];

@@ -109,7 +109,7 @@ public static class Owner
 
     /// <summary>What the owner is told when a gate's checks pass and the gate is held for it.</summary>
     public static string GateText(Address plan, string gate, string commit) =>
-        $"The checks of the landing at gate {plan}{gate} passed at {Short(commit)}. The person is shown the gate when this turn ends."
+        $"The checks of the landing at gate {plan}{gate} passed at {Short(commit)}. The person is shown the gate when this turn ends. "
         + $"Call `{ShowAtGate}` to add what the work found; where there is nothing to add, call nothing.";
 
     /// <summary>The key the owner is told under that its plan's budget is used up: once for each budget the plan has had.</summary>

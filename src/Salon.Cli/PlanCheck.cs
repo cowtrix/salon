@@ -221,7 +221,7 @@ public static class PlanCheck
 
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget. Without it the plan's tasks are counted and its owner's turns are not.</param>
-    public static int Show(string folder,string address, TextWriter output, ISourceControl sourceControl, SpendingLimit? spending = null)
+    public static int Show(string folder, string address, TextWriter output, ISourceControl sourceControl, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -240,7 +240,7 @@ public static class PlanCheck
 
         var tip = repository.ResolveBranch(branch);
         var document = repository.ReadFileAt(tip, state.Document!) is { } text
-            ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)),state, PlanMarksDone.OnInto(repository, plan, state))
+            ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)), state,PlanMarksDone.OnInto(repository, plan, state))
             : null;
         var steps = document?.Steps.Where(s => !s.Dropped && !s.Choice).ToList() ?? [];
         output.WriteLine(document is null
