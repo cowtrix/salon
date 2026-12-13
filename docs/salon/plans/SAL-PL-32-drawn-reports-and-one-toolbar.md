@@ -31,6 +31,10 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/manual/**, docs/sa
 - The toolbar is under the title. The main act is first and is the one prominent button. The act that ends the thing is last and apart. A note's field appears only once an act that takes a note is pressed. An act that ends or undoes something asks again and names what is lost.
 - **Choice 67 of SAL-TK-363: The name of Discard.** cowtrix, 2026-12-14, took none of the options offered: "None of these: call it "Revert…", behind a menu. The person chose the word on 2026-12-14. The command's word follows it."
 - A rule for every text on the page, from the same answer, 2026-12-14. Of the example "Revert 11 steps? The work is kept under a tag.", the person said: "This is an example of a dynamic/static message friction. We first give dynamic information - 11 steps. But then we tack on static information: the tag is always saved." The answer goes on: "So the confirmation says only what differs this time, such as "Revert 11 steps?". What is always true of an act goes in its tip or the manual, never beside the live facts. Put this rule in the styles with this plan, and hold the toolbar, confirmations, reports and suggested acts to it." SAL-PL-32b adds the rule to the styles.
+- **Choice 69 of SAL-TK-363: What an agent may suggest.** Option a (cowtrix, 2026-12-14): "Any act
+  the toolbar offers there that ends and undoes nothing, Approve included". Leads to: A passed
+  review can suggest Approve. Decline and Undo steps are never suggested; an agent can only say so
+  in words.
 
 ## The author's choices
 
@@ -52,7 +56,6 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/manual/**, docs/sa
 ## Open
 
 - **Choice 68 of SAL-TK-363: The old command words.** Written on option a. a: add `salon decline <task>` and `salon decide <task> decline`, and keep `abandon` and `reject` as older spellings. b: remove the old words. c: change the page's words only. SAL-PL-32e waits on the answer, and so does SAL-PL-32f, which keeps `reject` accepted beside `revert`.
-- **Choice 69 of SAL-TK-363: What an agent may suggest.** Written on option a. a: any act offered there that ends and undoes nothing, Approve included, so never Decline or Revert. b: only acts that neither land, merge, end nor undo. c: every act. The list in SAL-PL-32m waits on the answer.
 - **Choice 70 of SAL-TK-363: An author's verdict.** Written on option a. a: the agent chooses "Done", "Partly done" or "Needs you". b: salon shows only the state salon knows. The verdict in SAL-PL-32j and SAL-PL-32k waits on the answer.
 - **The steps of SAL-PL-30 and SAL-PL-31 to wait on.** Neither document was in the tree the plan was written from, so no step here names a step of either. The braces name the tasks SAL-TK-360 and SAL-TK-361, which may finish before the steps of those plans are built. Once SAL-PL-30 and SAL-PL-31 are committed, the owner proposes the exact `after` marks: on SAL-PL-32d, SAL-PL-32f and SAL-PL-32m for gates, and on SAL-PL-32a, SAL-PL-32j and SAL-PL-32k for the prompt's texts.
 
