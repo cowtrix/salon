@@ -35,6 +35,9 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/manual/**, docs/sa
   the toolbar offers there that ends and undoes nothing, Approve included". Leads to: A passed
   review can suggest Approve. Decline and Undo steps are never suggested; an agent can only say so
   in words.
+- **Choice 70 of SAL-TK-363: An author's verdict.** Option a (cowtrix, 2026-12-14): "One of "Done",
+  "Partly done" or "Needs you", chosen by the agent". Leads to: Each report leads with how it went,
+  which salon cannot know from its own data (a step that passed may have done only part).
 
 ## The author's choices
 
@@ -56,7 +59,6 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/manual/**, docs/sa
 ## Open
 
 - **Choice 68 of SAL-TK-363: The old command words.** Written on option a. a: add `salon decline <task>` and `salon decide <task> decline`, and keep `abandon` and `reject` as older spellings. b: remove the old words. c: change the page's words only. SAL-PL-32e waits on the answer, and so does SAL-PL-32f, which keeps `reject` accepted beside `revert`.
-- **Choice 70 of SAL-TK-363: An author's verdict.** Written on option a. a: the agent chooses "Done", "Partly done" or "Needs you". b: salon shows only the state salon knows. The verdict in SAL-PL-32j and SAL-PL-32k waits on the answer.
 - **The steps of SAL-PL-30 and SAL-PL-31 to wait on.** Neither document was in the tree the plan was written from, so no step here names a step of either. The braces name the tasks SAL-TK-360 and SAL-TK-361, which may finish before the steps of those plans are built. Once SAL-PL-30 and SAL-PL-31 are committed, the owner proposes the exact `after` marks: on SAL-PL-32d, SAL-PL-32f and SAL-PL-32m for gates, and on SAL-PL-32a, SAL-PL-32j and SAL-PL-32k for the prompt's texts.
 
 ## Steps
