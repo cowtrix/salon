@@ -767,6 +767,13 @@ salon did not stop it does the failure carry the end of the error stream, named 
 provider's error stream, since nothing else says why. The provider's usage limit is still found
 when only the error stream says it.
 
+**Source control is apart in the same way.** `Salon.Core` and `Salon.Engine` reference nothing
+specific to any source control. The engine reaches it only through
+`Salon.SourceControl.Abstractions`, is given it by the program that runs it, and has no default.
+Nor do the two start a process but through the command runner, with two exceptions in the
+engine: the page's server, which serves while the page is looked at, and the browser, which
+salon talks to while it runs.
+
 Two families of adapter:
 
 - **Agent harnesses** (Claude Code, Codex CLI, Gemini CLI and others), driven headless as
@@ -1768,9 +1775,11 @@ then several repositories, the logon start and tray, and the update flow, in any
 | Project | Kind | Holds |
 |---|---|---|
 | `Salon.Core` | Library, no I/O | Workflow model, invariants and validator, event types, state as a fold over events |
-| `Salon.Engine` | Library | Driver, event store, git and worktree handling, check runner, boards, spawn handling |
+| `Salon.Engine` | Library | Driver, event store, branches and working copies through the source control contract, check runner, boards, spawn handling |
 | `Salon.Providers.Abstractions` | Library | Adapter contract, normalised agent events, capability flags |
 | `Salon.Providers.<Name>` | Library each | One adapter per provider |
+| `Salon.SourceControl.Abstractions` | Library | The source control contract |
+| `Salon.SourceControl.<Name>` | Library each | One implementation of it: `Git`, which the programs reference and the engine does not, and `Simulated`, for tests |
 | `Salon.Host` | ASP.NET Core | HTTP API, SignalR hub for the event stream, MCP endpoint, serves the web UI |
 | `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
@@ -1786,8 +1795,13 @@ Notes on the engine:
   `IAsyncEnumerable<AgentEvent>`. Raw-API adapters call the vendor's HTTP API or SDK.
 - **One loop per task**, fed by a channel. Task state is rebuilt from `events.jsonl`, so a
   crashed or restarted host resumes from the log. No actor framework is needed at this size.
+- **The engine knows no source control.** It references the contract only. `Salon.Cli`, the
+  program, references `Salon.SourceControl.Git` and passes it in; a test project that needs
+  real git references it too.
+- **The engine starts a process through the command runner**, except the page's server and the
+  browser. `Salon.Core` starts none.
 - **Git through the `git` executable**, not a library, so worktree behaviour matches what the
-  agents themselves see.
+  agents themselves see. `Salon.SourceControl.Git` alone runs it for the engine's work.
 - **A scripted fake provider** is the first adapter. It lets the driver, loop limits, scope
   checks and escalation be tested deterministically and for free.
 
