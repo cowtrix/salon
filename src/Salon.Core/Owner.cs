@@ -238,7 +238,8 @@ public static class Owner
         if (state.Revising is { } revising)
         {
             events.Add(($"branch:revise:{revising.Gate}:{revising.Commit}", $"The user was shown the landing at gate {Step(revising.Gate)} and sent it back with this note: \"{OneLine(revising.Note).Replace('"', '\'')}\". "
-                + $"The work is kept, and the gate is shown again once a mend of the plan's branch is merged. Call `{Mend}` with what the mend's task is to be told to change, within the steps as approved. A note that needs other steps is the user's to approve as a change to the plan.", Core.Escalations.Branch));
+                + $"The work is kept, and the gate is shown again once a mend of the plan's branch is merged. Call `{Mend}` with what the mend's task is to be told to change, within the steps as approved. A note that needs other steps is the user's to approve as a change to the plan."
+                + Answers(state, revising.Gate), Core.Escalations.Branch));
         }
 
         foreach (var note in state.SentBack)
@@ -268,7 +269,7 @@ public static class Owner
 
         foreach (var landed in state.Landed)
         {
-            events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {Step(landed.Gate)}, and it is merged into the repository's branch.", null));
+            events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {Step(landed.Gate)}, and it is merged into the repository's branch.{Answers(state, landed.Gate)}", null));
         }
 
         foreach (var decided in state.Decided)
@@ -284,6 +285,13 @@ public static class Owner
         }
 
         return events;
+    }
+
+    private static string Answers(PlanState state, string gate)
+    {
+        var answers = state.AnswersAt(gate);
+        return answers.Count == 0 ? ""
+            : $" The user's answers to the gate's choices:\n\n{string.Join('\n', answers.Select(a => $"- {state.Plan}{a.Choice.Step}, {a.Choice.Title}: {a.Said()}"))}";
     }
 
     private static string Short(string commit) => commit.Length > 12 ? commit[..12] : commit;

@@ -29,7 +29,8 @@ declined, and is given no turn after.
 The server tells the owner, once each, of what happens to its plan: a step ready to start,
 a task merged or ended, a task that waits escalated or stopped, an escalation or a conflict
 of the plan's branch, a merged task sent back, a landing merged, sent back or rejected, a
-step that can no longer be met. It then gives the
+step that can no longer be met. A landing merged or sent back is told with the user's answers
+to its gate's choices. It then gives the
 owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
 Nothing else does, and no timer. What had happened before the owner was first told
 anything is not said to it.

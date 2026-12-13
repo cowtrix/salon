@@ -15,8 +15,25 @@ waits on, the gate is passed only once it is answered, and whatever waits on it 
 gate too. A gate may also name what is to be shown there, a line beneath it each:
 ``- Read: `<path>`, "<heading>"``, or the id of a list item in place of the heading;
 `- Read: account of <step address>`; and ``- Read: added lines holding `<words>` ``. The plan's
-check refuses a `Read:` line beneath a step that is not a gate. As built so far, a choice is
-not asked at a gate.
+check refuses a `Read:` line beneath a step that is not a gate.
+
+With the quotations (below), salon records each unticked choice written `at` the gate, one
+marked `unawaited` too. `salon plan show` prints each with its address, its whole question, its
+options and its answer. `salon plan answer SAL-PL-1c <letter or words>` answers one: an option's
+letter, words, or both, as `b but keep it small`. The letter is an argument of its own: the first
+argument is read as a letter only where it is one of the choice's, so a quoted sentence, as
+`"b but keep it small"`, is all words. An answer that is a single letter of no option is refused.
+An answer may be changed until the gate is approved, and a gate shown again keeps it, unless the
+choice's question, options or `Does:` lines have changed since. A choice of ticks is answered in
+words; its letters are not yet built.
+
+Approving is refused while a choice has no answer, and the refusal names those. Sending back and
+rejecting are not. Where an approval waits for the repository's branch to be taken in and the
+gate as then shown has a choice with no answer, nothing is merged: the approval is withdrawn and
+the gate stays shown. The landing's commit ticks each answered choice and writes its answer under
+"Decided" in the plan's document, headed with the choice's address and title, so that what waits
+on a choice starts after that. A rejected landing's answers are not kept. The page does not yet
+show or take answers.
 
 When a landing's checks pass, whether run as usual or again on asking, salon quotes each
 `Read:` line, as the plan's document at the commit that passed has it, and records the

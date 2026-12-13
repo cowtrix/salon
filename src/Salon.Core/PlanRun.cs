@@ -16,6 +16,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
 [JsonDerivedType(typeof(GateQuoted), "gateQuoted")]
+[JsonDerivedType(typeof(ChoiceAnswered), "choiceAnswered")]
 [JsonDerivedType(typeof(ChecksStopped), "checksStopped")]
 [JsonDerivedType(typeof(ChecksBegun), "checksBegun")]
 [JsonDerivedType(typeof(ChecksCutOff), "checksCutOff")]
@@ -486,6 +487,57 @@ public sealed record GateQuoted : PlanEvent
     public required string Commit { get; init; }
 
     public required IReadOnlyList<GateQuote> Quotes { get; init; }
+
+    /// <summary>The unticked choices written <c>at</c> the gate, as the document at the commit has them.</summary>
+    public IReadOnlyList<GateChoice> Choices { get; init; } = [];
+}
+
+/// <summary>A choice as a gate showed it.</summary>
+/// <param name="Step">Its letter.</param>
+/// <param name="Options">None for a choice of ticks.</param>
+public sealed record GateChoice(string Step, string Title, IReadOnlyList<PlanOption> Options)
+{
+    /// <summary>The whole question, its title among it.</summary>
+    public string Text { get; init; } = "";
+
+    public string Why { get; init; } = "";
+
+    /// <summary>The <c>Does:</c> lines of a choice of ticks.</summary>
+    public IReadOnlyList<string> Does { get; init; } = [];
+
+    /// <summary>
+    /// Whether an answer given to this one still answers <paramref name="other"/>: the question and what may be
+    /// picked are the same. Which option is recommended, and why, may differ.
+    /// </summary>
+    public bool Fits(GateChoice other) =>
+        Step == other.Step && Text == other.Text && Does.SequenceEqual(other.Does)
+        && Options.Select(o => o with { Recommended = false }).SequenceEqual(other.Options.Select(o => o with { Recommended = false }));
+}
+
+/// <summary>The person answered a choice at a gate, in place of what they had answered it before.</summary>
+public sealed record ChoiceAnswered : PlanEvent
+{
+    public required string Gate { get; init; }
+
+    /// <summary>The choice as it was shown when answered.</summary>
+    public required GateChoice Choice { get; init; }
+
+    /// <summary>The letter of the option taken; null where the answer is words alone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Option { get; init; }
+
+    public string Words { get; init; } = "";
+    public string By { get; init; } = "";
+
+    /// <summary>The answer in one line.</summary>
+    public string Said()
+    {
+        var words = string.Join(' ', Words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var taken = Choice.Options.FirstOrDefault(o => o.Letter == Option) is { } option ? $"option {option.Letter}, \"{option.Label}\"" : "";
+        return words.Length == 0 ? taken
+            : taken.Length == 0 ? $"\"{words}\""
+            : $"{taken}, in words \"{words}\"";
+    }
 }
 
 /// <summary>
@@ -579,6 +631,10 @@ public sealed record LandingWithdrawn : PlanEvent
 {
     public required string Gate { get; init; }
     public string Reason { get; init; } = "";
+
+    /// <summary>The gate stays shown, for the person to decide again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Shown { get; init; }
 }
 
 /// <summary>
@@ -904,9 +960,24 @@ public sealed record PlanState
     /// What the gate of a landing quotes. An approval is carried to what salon's taking in leaves, and until that
     /// commit's checks pass it says what its gate last quoted.
     /// </summary>
-    public IReadOnlyList<GateQuote> QuotesOf(PlanLanding landing) =>
-        (Quoted.LastOrDefault(q => q.Gate == landing.Gate && q.Commit == landing.Commit)
-            ?? (Landing == landing ? null : Quoted.LastOrDefault(q => q.Gate == landing.Gate)))?.Quotes ?? [];
+    public IReadOnlyList<GateQuote> QuotesOf(PlanLanding landing) => ShownAt(landing)?.Quotes ?? [];
+
+    /// <summary>The choices a landing's gate asks, under the same rule as <see cref="QuotesOf"/>.</summary>
+    public IReadOnlyList<GateChoice> ChoicesOf(PlanLanding landing) => ShownAt(landing)?.Choices ?? [];
+
+    private GateQuoted? ShownAt(PlanLanding landing) =>
+        Quoted.LastOrDefault(q => q.Gate == landing.Gate && q.Commit == landing.Commit)
+        ?? (Landing == landing ? null : Quoted.LastOrDefault(q => q.Gate == landing.Gate));
+
+    /// <summary>The last answer to each choice. A rejected landing's are not kept.</summary>
+    public IReadOnlyList<ChoiceAnswered> Answers { get; init; } = [];
+
+    /// <summary>The answer to a choice as shown; null where there is none, or the choice has changed since it was given.</summary>
+    public ChoiceAnswered? AnswerTo(GateChoice choice) => Answers.LastOrDefault(a => a.Choice.Step == choice.Step) is { } answer && answer.Choice.Fits(choice) ? answer : null;
+
+    /// <summary>The answers that stand to the choices a gate last showed, in their order.</summary>
+    public IReadOnlyList<ChoiceAnswered> AnswersAt(string gate) =>
+        [.. (Quoted.LastOrDefault(q => q.Gate == gate)?.Choices ?? []).Select(AnswerTo).OfType<ChoiceAnswered>()];
 
     /// <summary>
     /// Whether a landing's checks are to be run for a gate reached, the plan's branch being at
@@ -1040,6 +1111,7 @@ public sealed record PlanState
             },
             BranchRechecked x => Rechecked(x),
             GateQuoted x => this with { Quoted = [.. Quoted.Where(q => q.Gate != x.Gate || q.Commit != x.Commit), x] },
+            ChoiceAnswered x => this with { Answers = [.. Answers.Where(a => a.Choice.Step != x.Choice.Step), x] },
             CheckPassedUnchanged x => this with { PassedUnchanged = [.. PassedUnchanged, x] },
             BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             LandingChecked { Failed: null } x => this with
@@ -1058,7 +1130,7 @@ public sealed record PlanState
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
-            LandingWithdrawn => this with { Landing = null, Approving = null },
+            LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count },
             // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepMarkedDone x when x.Branch == Branch => this with
@@ -1078,6 +1150,7 @@ public sealed record PlanState
                 Revising = null,
                 Rejected = new LandingRejection(x.Gate, x.Commit, x.Tag, x.To, x.Reason, x.By),
                 Holds = x.To,
+                Answers = [.. Answers.Where(a => Landed.Any(l => l.Gate == a.Gate))],
                 // The branch was set back past the ticks made since the last landing.
                 Marked = [.. Marked.Take(LandedMarks)],
                 Owed = null,
