@@ -171,6 +171,11 @@ public sealed partial class PlanBranches
                 log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate }, cancellationToken,
                 name => FailedBefore(log, of, commit, name),
                 string.IsNullOrEmpty(taskId) ? null : taskId);
+            if (failed is null && gate is not null)
+            {
+                GateQuoting.Record(repository, log, _time, gate, commit);
+            }
+
             var made = log.Append(_time, plan =>
             {
                 if (plan.Declined is not null || plan.FailureOf(of)?.Commit != commit)

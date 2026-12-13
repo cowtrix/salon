@@ -230,7 +230,7 @@ Nothing.
   approved plan is not refused once the waits of an unanswered choice are ticked, or once a
   step that a `Does:` line names is ticked.
 
-- [ ] [[b]] {after a; large} **A gate quotes what it names.** When a landing's checks pass,
+- [x] [[b]] {after a; by SAL-TK-371; large} **A gate quotes what it names.** When a landing's checks pass,
   `Salon.Engine` quotes each `Read:` line of the gate from the commit that passed: the named
   section or list item with its indented lines, what the author of the named step said at the
   end of the step's task, or the lines the landing adds that hold the words. Salon records the

@@ -15,6 +15,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
+[JsonDerivedType(typeof(GateQuoted), "gateQuoted")]
 [JsonDerivedType(typeof(ChecksStopped), "checksStopped")]
 [JsonDerivedType(typeof(ChecksBegun), "checksBegun")]
 [JsonDerivedType(typeof(ChecksCutOff), "checksCutOff")]
@@ -475,6 +476,19 @@ public sealed record BranchRechecked : PlanEvent
 }
 
 /// <summary>
+/// What a gate quotes, taken from the commit its landing's checks passed on. It is recorded before the event that
+/// shows the gate, so that a gate is never read as shown without it.
+/// </summary>
+public sealed record GateQuoted : PlanEvent
+{
+    public required string Gate { get; init; }
+
+    public required string Commit { get; init; }
+
+    public required IReadOnlyList<GateQuote> Quotes { get; init; }
+}
+
+/// <summary>
 /// What the checks of a landing said of the plan's branch, each run there or carried, every step its gate waits on
 /// being done. Passing, the gate is shown; failing, none is, and it is an escalation about the branch.
 /// </summary>
@@ -883,6 +897,17 @@ public sealed record PlanState
     /// <summary>The commit of the repository's branch that the plan's branch last took in, or was cut at or landed in.</summary>
     public string? Holds { get; init; }
 
+    /// <summary>What each gate quotes at each commit it was quoted for, the last recorded of each.</summary>
+    public IReadOnlyList<GateQuoted> Quoted { get; init; } = [];
+
+    /// <summary>
+    /// What the gate of a landing quotes. An approval is carried to what salon's taking in leaves, and until that
+    /// commit's checks pass it says what its gate last quoted.
+    /// </summary>
+    public IReadOnlyList<GateQuote> QuotesOf(PlanLanding landing) =>
+        (Quoted.LastOrDefault(q => q.Gate == landing.Gate && q.Commit == landing.Commit)
+            ?? (Landing == landing ? null : Quoted.LastOrDefault(q => q.Gate == landing.Gate)))?.Quotes ?? [];
+
     /// <summary>
     /// Whether a landing's checks are to be run for a gate reached, the plan's branch being at
     /// <paramref name="tip"/>: not where they passed or failed there and that stands, nor while the branch waits
@@ -1014,6 +1039,7 @@ public sealed record PlanState
                 Approving = x.Failed is null ? Approving : null,
             },
             BranchRechecked x => Rechecked(x),
+            GateQuoted x => this with { Quoted = [.. Quoted.Where(q => q.Gate != x.Gate || q.Commit != x.Commit), x] },
             CheckPassedUnchanged x => this with { PassedUnchanged = [.. PassedUnchanged, x] },
             BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             LandingChecked { Failed: null } x => this with

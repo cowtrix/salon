@@ -15,8 +15,27 @@ waits on, the gate is passed only once it is answered, and whatever waits on it 
 gate too. A gate may also name what is to be shown there, a line beneath it each:
 ``- Read: `<path>`, "<heading>"``, or the id of a list item in place of the heading;
 `- Read: account of <step address>`; and ``- Read: added lines holding `<words>` ``. The plan's
-check refuses a `Read:` line beneath a step that is not a gate. As built so far, neither is
-shown or asked at a gate.
+check refuses a `Read:` line beneath a step that is not a gate. As built so far, a choice is
+not asked at a gate.
+
+When a landing's checks pass, whether run as usual or again on asking, salon quotes each
+`Read:` line, as the plan's document at the commit that passed has it, and records the
+quotations in the plan's log before it records the gate as shown. A gate shown again after the
+branch has moved is quoted again. `salon plan show` prints them under the gate; the page does
+not yet show them. What is quoted, from that commit and never from the checkout:
+
+- A heading: what stands under it, up to the next heading of its level or above.
+- An id: the list item labelled `R9.`, `**A1**` or `[[a]]`, or else numbered so, with the
+  lines indented beneath it.
+- An account: the last message of the author step of each merged task of the step, or of its
+  parts, each under its task's address where there is more than one.
+- Added lines: those holding the words, with their case, among what the landing adds to the
+  repository's branch, a block for each file. Salon's records under `docs/salon/tasks/` are
+  written last, and the gate's own line that asks is left out.
+
+A quotation keeps at most 4,000 characters, ends at a line and says how many were left out.
+A file, heading or item that is not there, a binary file, a step no merged task has done and a
+record that cannot be read are shown as not found.
 
 ## Rules
 

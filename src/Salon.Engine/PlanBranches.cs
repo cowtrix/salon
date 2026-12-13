@@ -310,6 +310,12 @@ public sealed partial class PlanBranches(IRepository repository, ISourceControl 
                 return;
             }
 
+            // Recorded before the event that shows the gate: stopped between them, no gate is shown.
+            if (ran.Failed is null)
+            {
+                GateQuoting.Record(repository, log, _time, gate, commit);
+            }
+
             var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });
             if (made is null)
             {

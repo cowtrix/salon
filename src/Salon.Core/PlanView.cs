@@ -92,9 +92,13 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the landing's checks carried to the commit; null where they carried none.</summary>
     public CarriedRun? Carried { get; init; }
 
-    /// <summary>Whether two say the same, what was carried compared check by check.</summary>
+    /// <summary>What the gate quotes, in the order it names them; none where it names nothing.</summary>
+    public IReadOnlyList<GateQuote> Quotes { get; init; } = [];
+
+    /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted one by one.</summary>
     public bool Same(PlanLandingView other) =>
-        this with { Carried = null } == other with { Carried = null }
+        this with { Carried = null, Quotes = [] } == other with { Carried = null, Quotes = [] }
+        && Quotes.SequenceEqual(other.Quotes)
         && (Carried is null
             ? other.Carried is null
             : other.Carried is { } theirs && Carried.NoneRan == theirs.NoneRan && Carried.Checks.SequenceEqual(theirs.Checks));
@@ -330,6 +334,7 @@ public sealed record PlanView
             ? new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
             {
                 Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
+                Quotes = state.QuotesOf(landing),
             }
             : null;
     }

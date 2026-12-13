@@ -404,6 +404,7 @@ public static class PlanCheck
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }
 
+            WriteQuotes(output, state.QuotesOf(landing));
             if (state.Approving == landing)
             {
                 output.WriteLine("  It is approved, and not yet merged.");
@@ -419,9 +420,31 @@ public static class PlanCheck
         {
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
             WriteCarried(output, state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
+            WriteQuotes(output, state.QuotesOf(approving));
         }
 
         return Program.Ok;
+    }
+
+    /// <summary>What a gate quotes, each under the name of what it is quoted from.</summary>
+    private static void WriteQuotes(TextWriter output, IReadOnlyList<GateQuote> quotes)
+    {
+        foreach (var quote in quotes)
+        {
+            output.WriteLine($"  {quote.Source}:{(quote.Found ? "" : " not found")}");
+            if (quote.Text.Length > 0)
+            {
+                foreach (var line in quote.Text.Split('\n'))
+                {
+                    output.WriteLine(line.TrimEnd('\r') is { Length: > 0 } written ? $"    {written}" : "");
+                }
+            }
+
+            if (quote.Left > 0)
+            {
+                output.WriteLine($"    (cut here: {quote.Left} more characters are not shown)");
+            }
+        }
     }
 
     /// <summary>How a task of a plan that is not over stands. One whose log cannot be read is taken to be under way.</summary>
