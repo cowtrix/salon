@@ -702,6 +702,7 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .plan-moves .gate-quote > p { margin: 0.3rem 0 0; }
 .column .plan-moves .quoted { border-left: 3px solid var(--line); margin-top: 0.3rem; padding-left: 0.7rem; }
 .column .plan-moves .quoted summary { color: var(--muted); cursor: pointer; }
+.column .plan-moves .widget.choose { margin: 0 0 1rem; overflow-wrap: anywhere; }
 .column .owner-note-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }

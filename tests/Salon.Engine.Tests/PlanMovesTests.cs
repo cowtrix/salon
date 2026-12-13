@@ -208,6 +208,26 @@ public class PlanMovesTests
     }
 
     [Fact]
+    public async Task A_choice_is_answered_from_the_page_by_option_and_answered_again_in_words()
+    {
+        using var repo = Committed("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[e]] {after a; choice} Which colour?\n"
+            + "  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n- [ ] [[c]] {after e} Paint.\n- [ ] [[b]] {after c; gate} Land.\n");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**"], TimeProvider.System);
+        var moves = Moves(repo);
+
+        Refused("not asked", await moves.AnswerChoiceAsync(Key, One, "e", "a", null));
+        await Start(repo, "t", "TST-PL-1a", Passing);
+
+        Done("TST-PL-1e is answered:", await moves.AnswerChoiceAsync(Key, One, "e", "b", null));
+        var answer = Assert.Single(State(repo).Answers);
+        Assert.Equal(("b", ""), (answer.Option, answer.Words));
+
+        Done("a pale green", await moves.AnswerChoiceAsync(Key, One, "e", null, "a pale green"));
+        answer = Assert.Single(State(repo).Answers);
+        Assert.Equal((null, "a pale green"), (answer.Option, answer.Words));
+    }
+
+    [Fact]
     public async Task A_change_that_waits_is_approved_or_rejected_by_its_number()
     {
         using var repo = Approved();
@@ -324,5 +344,6 @@ public class PlanMovesTests
         moves.RejectChangeAsync(repository, plan, 1, ""),
         moves.AddPlanBudgetAsync(repository, plan, 5),
         moves.DeclineAsync(repository, plan, ""),
+        moves.AnswerChoiceAsync(repository, plan, "e", "a", null),
     ];
 }

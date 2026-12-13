@@ -33,6 +33,24 @@ public static class QuestionWidgets
         _ => throw new ArgumentException($"A question of kind {thread.Put.GetType().Name} has no widget.", nameof(thread)),
     };
 
+    /// <summary>A plan's choice and its answer. It has no thread, and words given as an answer are not in the widget.</summary>
+    public static ChooseWidget Of(PlanChoiceView choice, Address plan)
+    {
+        var (asked, answer) = (choice.Choice, choice.Answer);
+        return new ChooseWidget(
+            $"{plan}{asked.Step}",
+            answer?.At ?? default,
+            StepTitles.Plain(asked.Text),
+            [.. asked.Options.Select(o => new ChoiceOption(o.Letter, o.Label, o.LeadsTo, o.CostToUndo))],
+            asked.Options.FirstOrDefault(o => o.Recommended)?.Letter,
+            asked.Why,
+            "",
+            ProceedsMeanwhile: false,
+            answer is null ? ChooseState.Open : answer.Option is null ? ChooseState.Answered : ChooseState.Chosen,
+            answer?.Option,
+            answer is null ? null : answer.By.Length > 0 ? answer.By : "you");
+    }
+
     private static WorldMessage Message(QuestionReplied reply) => new(Who(reply), reply.Text, reply.At, Mine: true);
 
     private static string Who(QuestionMove move) => move.By.Length > 0 ? move.By : "you";

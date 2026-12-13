@@ -82,6 +82,24 @@ public sealed record PlanStepView
         && Parts.Zip(other.Parts).All(p => p.First.Same(p.Second));
 }
 
+/// <summary>A choice a plan asks of the person: one of the gate that waits, or one asked away from any gate.</summary>
+/// <param name="Answer">The answer that still fits the choice; null where it has none.</param>
+/// <param name="MayAnswer">An answer may be given, or changed, as <c>salon plan answer</c> allows.</param>
+public sealed record PlanChoiceView(GateChoice Choice, ChoiceAnswered? Answer, bool MayAnswer)
+{
+    /// <summary>For a choice away from a gate: the letters of the unticked steps and parts that wait on it.</summary>
+    public IReadOnlyList<string> Holds { get; init; } = [];
+
+    /// <summary>Whether two show the same.</summary>
+    public bool Same(PlanChoiceView other) =>
+        MayAnswer == other.MayAnswer && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
+        && Choice.Options.SequenceEqual(other.Choice.Options) && Holds.SequenceEqual(other.Holds)
+        && Answer?.Option == other.Answer?.Option && Answer?.Words == other.Answer?.Words && Answer?.By == other.Answer?.By;
+
+    public static bool Same(IReadOnlyList<PlanChoiceView> one, IReadOnlyList<PlanChoiceView> other) =>
+        one.Count == other.Count && one.Zip(other).All(p => p.First.Same(p.Second));
+}
+
 /// <summary>A landing of a plan that the person has been asked about, or has approved and that is not merged.</summary>
 /// <param name="Text">The line of the gate's step.</param>
 /// <param name="Commit">The commit of the plan's branch it is of.</param>
@@ -95,10 +113,14 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the gate quotes, in the order it names them; none where it names nothing.</summary>
     public IReadOnlyList<GateQuote> Quotes { get; init; } = [];
 
-    /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted one by one.</summary>
+    /// <summary>The choices the gate asks, in the order written.</summary>
+    public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
+
+    /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
-        this with { Carried = null, Quotes = [] } == other with { Carried = null, Quotes = [] }
+        this with { Carried = null, Quotes = [], Choices = [] } == other with { Carried = null, Quotes = [], Choices = [] }
         && Quotes.SequenceEqual(other.Quotes)
+        && PlanChoiceView.Same(Choices, other.Choices)
         && (Carried is null
             ? other.Carried is null
             : other.Carried is { } theirs && Carried.NoneRan == theirs.NoneRan && Carried.Checks.SequenceEqual(theirs.Checks));
@@ -160,8 +182,11 @@ public sealed record PlanView
     /// <summary>For a landed plan that is not declined: the letters of the human steps and parts not yet marked done.</summary>
     public IReadOnlyList<string> LeftToYou { get; init; } = [];
 
+    /// <summary>The choices written away from a gate that are asked, answered or not, in the order written.</summary>
+    public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
+
     /// <summary>The letters of the choices written away from a gate that are asked and wait on the person's answer.</summary>
-    public IReadOnlyList<string> AskedOfYou { get; init; } = [];
+    public IReadOnlyList<string> AskedOfYou => [.. Choices.Where(choice => choice.Answer is null).Select(choice => choice.Choice.Step)];
 
     public bool Declined { get; init; }
 
@@ -288,7 +313,7 @@ public sealed record PlanView
             Landed = landed,
             Finished = finished,
             LeftToYou = [.. left.Select(step => step.Letter)],
-            AskedOfYou = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Where(choice => !PlanSchedule.Done(state, document, choice, met)).Select(choice => choice.Letter)],
+            Choices = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Select(choice => Asked(document, state, choice))],
             Declined = declined,
             Steps = steps,
             Landing = declined || landed ? null : LandingOf(document, state, tip),
@@ -331,16 +356,36 @@ public sealed record PlanView
         };
     }
 
+    /// <summary>An asked choice away from a gate: its answer may be changed until a task has begun on a step that waits on it.</summary>
+    private static PlanChoiceView Asked(PlanDocument document, PlanState state, PlanStep choice)
+    {
+        var asked = GateChoice.Of(choice);
+        var answer = state.AnswerTo(asked);
+        var held = document.Steps
+            .Where(step => step is { Choice: false, Dropped: false, Ticked: false } && document.ChoicesBefore(step).Contains(choice))
+            .ToList();
+        return new PlanChoiceView(asked, answer, answer is null || PlanSchedule.BegunAfter(state, document, choice.Letter) is null)
+        {
+            // A part is left out where its whole step is held.
+            Holds = [.. held.Where(step => held.All(whole => whole.Letter != step.Of)).Select(step => step.Letter)],
+        };
+    }
+
     private static PlanLandingView? LandingOf(PlanDocument document, PlanState state, string? tip)
     {
         var waits = state.Landing is { } shown && shown.Commit == tip;
-        return (waits ? state.Landing : state.Approving) is { } landing
-            ? new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
-            {
-                Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
-                Quotes = state.QuotesOf(landing),
-            }
-            : null;
+        if ((waits ? state.Landing : state.Approving) is not { } landing)
+        {
+            return null;
+        }
+
+        var open = waits && state.Approving?.Gate != landing.Gate;
+        return new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
+        {
+            Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
+            Quotes = state.QuotesOf(landing),
+            Choices = [.. state.ChoicesOf(landing).Select(choice => new PlanChoiceView(choice, state.AnswerTo(choice), open))],
+        };
     }
 
     private static PlanStepState StateOf(PlanStep step, PlanState state, HashSet<string> ready, HashSet<string> held, HashSet<string> stranded)

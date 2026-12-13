@@ -170,7 +170,7 @@ public static class Scenes
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
-        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found", false), GateAsks),
+        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and two choices, with a third choice asked away from it", false), GateAsks),
     ];
 
     private static readonly string[] Wanted =
@@ -878,18 +878,50 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
     }
 
-    /// <summary>A running plan at a gate that quotes one passage and names another that is not there.</summary>
+    /// <summary>
+    /// A running plan at a gate that quotes one passage, names another that is not there and asks two choices, and
+    /// that asks a third away from the gate.
+    /// </summary>
     private static void GateAsks(MockWorld world)
     {
         world.AddRepository("demo");
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
             Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
-            Step("b", "**First landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] });
+            Step("b", "**First landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] },
+            Step("f", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Waiting));
         world.Quoting(
             new GateQuote("`docs/export.md`, \"What a record holds\"",
                 "A record names the export and the last row written:\n\n- `export`: the export's id\n- `row`: the last row written, counted from **one**\n\nA record is written after each batch of 500 rows, so a broken export repeats at most one batch.",
                 true),
             new GateQuote("account of DEM-PL-1a", "", false));
+        world.AskingAtGate(
+            new GateChoice("c", "How long is a record kept?",
+            [
+                new("a", true, "A week", "Older records are cleared each night", "A setting"),
+                new("b", false, "For ever", "Nothing is cleared", "A clean-up to write"),
+            ])
+            {
+                Text = "**How long is a record kept?**",
+                Why = "An export is rarely taken up after a few days.",
+            },
+            new GateChoice("d", "Who may resume an export?",
+            [
+                new("a", false, "Its starter", "Others start over", "A check to remove"),
+                new("b", false, "Anyone", "A broken export is open to all", "A check to add, and a migration"),
+            ])
+            {
+                Text = "**Who may resume an export?**",
+            });
+        world.Asking(
+            new GateChoice("e", "Where is a resumed export written?",
+            [
+                new("a", false, "The same file", "The file grows", "A setting"),
+                new("b", false, "A new file", "Two files for one export", "A tool that joins them"),
+            ])
+            {
+                Text = "**Where is a resumed export written?**",
+            },
+            "f");
     }
 
     /// <summary>A running plan whose step b is split, with the task of its second part escalated, and c under way.</summary>

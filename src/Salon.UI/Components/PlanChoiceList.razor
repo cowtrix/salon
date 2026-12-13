@@ -1,0 +1,50 @@
+@using Salon.UI.World.Widgets
+
+@* The choices a plan asks, at a gate or away from one. None can be withdrawn. *@
+@foreach (var choice in Choices)
+{
+    var letter = choice.Choice.Step;
+    var held = Steps.SelectMany(step => step.Parts.Prepend(step)).Where(step => choice.Holds.Contains(step.Letter)).ToList();
+    <ChooseView @key="(Plan, letter)" Item="new ConversationItem(letter, Widget: QuestionWidgets.Of(choice, Plan))" Name="@($"Choice {letter}")"
+                CanAnswer="choice.MayAnswer" CanChange="true" Held="State.Busy" Said="@choice.Answer?.Words"
+                Refused="() => Refusal(letter)" Answer="(option, words) => SendAsync(letter, option, words)">
+        @foreach (var does in choice.Choice.Does)
+        {
+            <p class="muted">@does</p>
+        }
+
+        @if (held.Count > 0)
+        {
+            <p class="holds"><b>@(choice.Answer is null ? "Holds" : "Waited on by")</b> @string.Join(", ", held.Select(step => $"{step.Letter} {step.Title}".TrimEnd()))</p>
+        }
+    </ChooseView>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IPlanMoves Moves { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public PlanMoveState State { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Address Plan { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanChoiceView> Choices { get; set; } = default!;
+
+    /// <summary>The plan's steps, which name what a choice holds.</summary>
+    [Parameter]
+    public IReadOnlyList<PlanStepView> Steps { get; set; } = [];
+
+    private string? Refusal(string letter) => State.Choice == letter && State.Answer is { Done: false } refused ? refused.Message : null;
+
+    private async Task<string?> SendAsync(string letter, string? option, string? words)
+    {
+        await State.SendAsync(() => Moves.AnswerChoiceAsync(Repository, Plan, letter, option, words), $"answer {letter}", choice: letter);
+        return Refusal(letter);
+    }
+}

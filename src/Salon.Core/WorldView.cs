@@ -283,12 +283,13 @@ public sealed class WorldView
                 Label = plan.Title.Length > 0 ? $"{plan.Address} {plan.Title}" : plan.Address.ToString(),
                 State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
-                WaitsOnHuman = plan.Unapproved,
+                // A gate's choices mark the gate's own node; one asked away from a gate has none but the plan's.
+                WaitsOnHuman = plan.Unapproved || plan.AskedOfYou.Count > 0,
                 WaitsInside = stoppedPlans.Contains(planId) || plan.Steps.Any(Holds),
                 Live = !ended,
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
-                AsksYou = plan.Change is not null || plan.Escalations.Any(e => e.WaitsOnYou),
+                AsksYou = plan.Change is not null || plan.AskedOfYou.Count > 0 || plan.Escalations.Any(e => e.WaitsOnYou),
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,

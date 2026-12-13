@@ -5,10 +5,12 @@
     var open = choose.State == ChooseState.Open;
     var elevated = choose.Options.FirstOrDefault(o => o.Id == choose.Elevated);
     var followsUp = CanAnswer && CanFollowUp && choose.State is ChooseState.Chosen or ChooseState.Answered;
+    var answerable = CanAnswer && (open || (CanChange && choose.State != ChooseState.Withdrawn));
     var sent = _busy || Move is { AsSent: true };
-    <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="Choice from @choose.From: @choose.Fork">
+    var held = sent || Held;
+    <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="@(Name ?? $"Choice from {choose.From}"): @choose.Fork">
         <header>
-            <span class="tool">Choice</span>
+            <span class="tool">@(Name ?? "Choice")</span>
             <span @attributes='Tip.On(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")'><StatusBadge Kind="@(open ? "awaiting" : choose.State == ChooseState.Withdrawn ? "waiting" : "passed")" Text="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })" /></span>
             @if (open && CanAnswer && CanWithdraw)
             {
@@ -20,6 +22,7 @@
             }
         </header>
         <p class="fork">@choose.Fork</p>
+        @ChildContent
         <ul class="options">
             @foreach (var option in choose.Options)
             {
@@ -39,9 +42,9 @@
                     </div>
                     <p><span class="muted">Leads to</span> @option.LeadsTo</p>
                     <p><span class="muted">To undo</span> @option.CostToUndo</p>
-                    @if (open && CanAnswer)
+                    @if (answerable && !taken)
                     {
-                        <button type="button" class="@(option.Id == choose.Elevated ? "primary" : "")" disabled="@sent" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Choose</button>
+                        <button type="button" class="@(open && option.Id == choose.Elevated ? "primary" : "")" disabled="@held" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Choose</button>
                     }
                 </li>
             }
@@ -56,13 +59,18 @@
             <p class="stake"><b>Stake of @choose.From</b> @choose.Stake</p>
         }
 
-        @if (open && CanAnswer)
+        @if (Said is { Length: > 0 })
+        {
+            <p class="said-answer"><b>Answer</b> @Said</p>
+        }
+
+        @if (answerable)
         {
             <details class="something-else">
                 <summary>Something else</summary>
                 <form class="say" @onsubmit="SayAsync">
-                    <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="Your answer" @bind="_text" @bind:event="oninput" disabled="@sent"></textarea>
-                    <button type="submit" disabled="@(sent || string.IsNullOrWhiteSpace(_text))">Send</button>
+                    <textarea rows="2" aria-label="Answer the choice from @choose.From in your own words" placeholder="Your answer" @bind="_text" @bind:event="oninput" disabled="@held"></textarea>
+                    <button type="submit" disabled="@(held || string.IsNullOrWhiteSpace(_text))">Send</button>
                 </form>
             </details>
         }
@@ -99,7 +107,7 @@
             }
         }
 
-        @if ((_refusal ?? Move?.Refusal) is { } refusal)
+        @if ((Refused is null ? _refusal ?? Move?.Refusal : Refused()) is { } refusal)
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
@@ -134,6 +142,30 @@
     /// <summary>Open choices may be withdrawn, with <see cref="Widgets.Withdraw"/> as their option.</summary>
     [Parameter]
     public bool CanWithdraw { get; set; }
+
+    /// <summary>An answered choice may still be answered again, as a plan's may; a task's may not.</summary>
+    [Parameter]
+    public bool CanChange { get; set; }
+
+    /// <summary>What heads it and names it, in place of the agent it is from.</summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    /// <summary>An answer given in words, shown outside any thread.</summary>
+    [Parameter]
+    public string? Said { get; set; }
+
+    /// <summary>Another move is under way, so no answer can be sent now.</summary>
+    [Parameter]
+    public bool Held { get; set; }
+
+    /// <summary>Why the last answer was refused, where its sender holds that. What it gives is then all that is shown.</summary>
+    [Parameter]
+    public Func<string?>? Refused { get; set; }
+
+    /// <summary>What is said beneath the fork.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
 
     /// <summary>Answered choices take further replies.</summary>
     [Parameter]

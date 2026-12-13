@@ -24,6 +24,12 @@ public interface IPlanMoves
     /// </summary>
     Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Refused();
 
+    /// <summary>
+    /// Answers a choice that the plan asks, named by its letter, with an option's letter or else words, in place of
+    /// any answer given before.
+    /// </summary>
+    Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => Refused();
+
     /// <summary>Sends the landing that waits back with a note saying what is to change.</summary>
     Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => Refused();
 

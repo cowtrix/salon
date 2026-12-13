@@ -103,6 +103,13 @@ public sealed class PlanMoves(
             : new CommandOutcome(true, $"Approved, and not merged yet. Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
     });
 
+    public Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        IReadOnlyList<string> said = option is null ? [words ?? ""] : words is null ? [option] : [option, words];
+        var answer = PlanLandings.Answer(opened, sourceControl, plan, choice, said, _time);
+        return new CommandOutcome(true, $"{plan}{choice} is answered: {answer.Said()}");
+    });
+
     public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => MakeAsync(repository, plan, (opened, _) =>
     {
         var revised = PlanLandings.Revise(opened, plan, note, _time);

@@ -134,6 +134,49 @@ public class PlanChoiceWaitTests
     }
 
     [Fact]
+    public async Task The_page_is_given_what_a_choice_holds_and_whether_it_may_still_be_answered()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a");
+        PlanChoiceView Colour() => PlanView.Of(Plans.Read(One, repo.Show("tst/pl-1", Document)), State(repo), "A plan").Choices.Single(c => c.Choice.Step == "e");
+
+        Assert.Equal((null, true), (Colour().Answer, Colour().MayAnswer));
+        Assert.Contains("c", Colour().Holds);
+        Assert.DoesNotContain("f", Colour().Holds);
+
+        Answer(repo, "e", "b");
+        Assert.Equal(("b", true), (Colour().Answer?.Option, Colour().MayAnswer));
+
+        await Start(repo, "u", "TST-PL-1c");
+        Assert.False(Colour().MayAnswer);
+    }
+
+    [Fact]
+    public async Task The_page_is_given_a_gates_choice_and_may_change_its_answer_until_the_landing_is_approved()
+    {
+        using var repo = Approved(AtGate);
+        var scheduler = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Next(scheduler);
+        Assert.Null(await scheduler.CheckAsync(One));
+        PlanChoiceView Colour() => Assert.Single(PlanView.Of(
+            Plans.Read(One, repo.Show("tst/pl-1", Document)), State(repo), "A plan", tip: Source(repo).ResolveBranch("tst/pl-1")).Landing!.Choices);
+
+        Assert.Equal(("n", null, true), (Colour().Choice.Step, Colour().Answer, Colour().MayAnswer));
+
+        Answer(repo, "n", "b");
+        Assert.Equal(("b", true), (Colour().Answer?.Option, Colour().MayAnswer));
+
+        // The checkout's branch has moved, so the approval is recorded and nothing is merged yet.
+        repo.Write("notes.txt", "moved\n");
+        repo.CommitPath("notes.txt", "Change notes");
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+        Assert.Empty(State(repo).Landed);
+
+        Assert.Equal(("b", false), (Colour().Answer?.Option, Colour().MayAnswer));
+    }
+
+    [Fact]
     public async Task A_rejected_landing_drops_the_answers_given_since_the_last_and_the_choice_is_asked_again()
     {
         using var repo = Approved(TwoGates);
