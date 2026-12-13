@@ -181,8 +181,60 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
             return [];
         }
 
+        return ChoicesAmong(Before(step).Letters);
+    }
+
+    /// <summary>
+    /// <see cref="ChoicesBefore(PlanStep)"/>, and the choices of other plans waited on through what comes after
+    /// them, each with its plan. <paramref name="other"/> gives another plan's document; null where there is none.
+    /// </summary>
+    public IReadOnlyList<(PlanDocument Plan, PlanStep Choice)> ChoicesBefore(PlanStep step, Func<Address, PlanDocument?> other)
+    {
+        var plans = new Dictionary<Address, PlanDocument?> { [Address] = this };
+        var found = new List<(PlanDocument, PlanStep)>();
+        var choices = new HashSet<(Address, string)>();
+        var visited = new HashSet<(Address, string)>();
+        var next = new Queue<(PlanDocument Plan, PlanStep Step)>([(this, step)]);
+        while (next.TryDequeue(out var one))
+        {
+            var (letters, through) = one.Plan.Before(one.Step);
+            // What another plan's step or choice is waited on for counts it too.
+            if (one.Plan.Address != Address)
+            {
+                letters.Add(one.Step.Letter);
+                through.AddRange(one.Plan.PartsOf(one.Step.Letter));
+            }
+
+            found.AddRange(one.Plan.ChoicesAmong(letters).Where(choice => choices.Add((one.Plan.Address, choice.Letter))).Select(choice => (one.Plan, choice)));
+            foreach (var after in through.SelectMany(s => s.After).Where(a => a.Thing != one.Plan.Address && a.Thing.Kind == Addresses.Plan))
+            {
+                if (!plans.TryGetValue(after.Thing, out var plan))
+                {
+                    plans[after.Thing] = plan = other(after.Thing);
+                }
+
+                if (plan is not null && (after.Letter is { } letter ? plan.Find(letter) : plan.LastGate) is { } on && visited.Add((plan.Address, on.Letter)))
+                {
+                    next.Enqueue((plan, on));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private IReadOnlyList<PlanStep> ChoicesAmong(HashSet<string> letters) =>
+        [.. Steps.Where(s => s.Choice && !s.Dropped && letters.Contains(s.Letter))];
+
+    /// <summary>
+    /// The letters a step or part waits on in its own plan, and the steps whose own waits are therefore its too,
+    /// itself among them.
+    /// </summary>
+    private (HashSet<string> Letters, List<PlanStep> Through) Before(PlanStep step)
+    {
         var letters = new HashSet<string>();
         var visited = new HashSet<string>();
+        var through = new List<PlanStep>();
         var next = new Stack<PlanStep>();
         next.Push(step);
         while (next.TryPop(out var one))
@@ -192,6 +244,7 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
                 continue;
             }
 
+            through.Add(one);
             if (one.Of is { } of && Find(of) is { } whole)
             {
                 next.Push(whole);
@@ -211,7 +264,7 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
             }
         }
 
-        return [.. Steps.Where(s => s.Choice && !s.Dropped && letters.Contains(s.Letter))];
+        return (letters, through);
     }
 }
 
@@ -689,12 +742,14 @@ public static partial class Plans
     /// <summary>
     /// Reads the steps a task is started for, as they were given, and says why it may not be: each must be a step
     /// of one plan of the repository that salon is still to see done, and wait on no choice without an answer.
-    /// The steps come back written one way. <paramref name="answered"/> says of a choice whether it has an
-    /// answer; where not given, only a ticked one has.
+    /// The steps come back written one way. <paramref name="answered"/> says of a choice of the steps' plan whether
+    /// it has an answer; where not given, and of another plan's choice, only a ticked one has.
     /// </summary>
-    public static (IReadOnlyList<string> Steps, string? Refusal) ForTask(IReadOnlyList<string> given, string prefix, IReadOnlyList<PlanDocument> plans, Func<PlanStep, bool>? answered = null)
+    /// <remarks><paramref name="other"/> gives the document of a plan the steps' plan comes after; where not given, it is looked for in <paramref name="plans"/>.</remarks>
+    public static (IReadOnlyList<string> Steps, string? Refusal) ForTask(IReadOnlyList<string> given, string prefix, IReadOnlyList<PlanDocument> plans, Func<PlanStep, bool>? answered = null, Func<Address, PlanDocument?>? other = null)
     {
         answered ??= choice => choice.Ticked;
+        other ??= address => plans.FirstOrDefault(p => p.Address == address);
         var steps = new List<StepAddress>();
         foreach (var text in given)
         {
@@ -736,8 +791,9 @@ public static partial class Plans
                 { Gate: true } => $"{step} is a gate, which no task does.",
                 { Choice: true } => $"{step} is a choice, which no task does.",
                 _ when plan.PartsOf(step.Letter).Count > 0 => $"{step} is split into parts, and a task is for its parts.",
-                { } found when plan.ChoicesBefore(found).FirstOrDefault(choice => !answered(choice)) is { } open =>
-                    $"{step} waits on {at}{open.Letter}, a choice that has no answer.",
+                { } found when plan.ChoicesBefore(found, other)
+                    .FirstOrDefault(one => !(one.Plan.Address == at ? answered(one.Choice) : one.Choice.Ticked)) is { Choice: { } open } waited =>
+                    $"{step} waits on {waited.Plan.Address}{open.Letter}, a choice that has no answer.",
                 _ => null,
             };
             if (refusal is not null)

@@ -305,7 +305,7 @@ public sealed class PlanScheduler(string folder, ISourceControl sourceControl, T
         return ([.. ready.Select(step =>
         {
             var address = new StepAddress(plan, step.Letter).ToString();
-            var choices = Choices(state, document, text, step);
+            var choices = Choices(state, document, text, tip, step);
             if (step.Of is { } of && document.Find(of) is { } whole)
             {
                 return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is part {address} of step {new StepAddress(plan, of)} of the plan in {state.Document}. The step's line, as the user approved it: {whole.Text}{choices}") { Text = step.Text, Of = whole.Text };
@@ -317,20 +317,34 @@ public sealed class PlanScheduler(string folder, ISourceControl sourceControl, T
 
     /// <summary>
     /// What a step's task is told of the plan's choices: the question and answer of each it waits on, and of no
-    /// other. Empty for a plan with no choices.
+    /// other. Empty where neither its plan has a choice nor it waits on one of another.
     /// </summary>
-    private static string Choices(PlanState state, PlanDocument document, string text, PlanStep step)
+    private string Choices(PlanState state, PlanDocument document, string text, string tip, PlanStep step)
     {
-        if (!document.Steps.Any(s => s.Choice))
+        var texts = new Dictionary<Address, string> { [document.Address] = text };
+        var before = document.ChoicesBefore(step, plan =>
+        {
+            if (OutsideMet.TextAt(_repository!, tip, plan) is not { } other)
+            {
+                return null;
+            }
+
+            texts[plan] = other;
+            return Plans.Read(plan, other);
+        });
+        if (before.Count == 0 && !document.Steps.Any(s => s.Choice))
         {
             return "";
         }
 
-        // The log has an answer before any landing writes it; the document has it where the log no longer fits.
-        var told = document.ChoicesBefore(step)
-            .Select(choice => (choice, Answer: state.AnswerTo(GateChoice.Of(choice))?.Said() ?? PlanQuestions.AnswerIn(text, document.Address, choice.Letter)))
+        // The log has an answer before any landing writes it; the document has it where the log no longer fits, and
+        // another plan's is waited on only once landed, so written.
+        var told = before
+            .Select(one => (one.Plan.Address, one.Choice,
+                Answer: (one.Plan.Address == document.Address ? state.AnswerTo(GateChoice.Of(one.Choice))?.Said() : null)
+                    ?? PlanQuestions.AnswerIn(texts[one.Plan.Address], one.Plan.Address, one.Choice.Letter)))
             .Where(one => one.Answer is not null)
-            .Select(one => $"- {document.Address}{one.choice.Letter}: {one.choice.Text}\n  Answer: {one.Answer}")
+            .Select(one => $"- {one.Address}{one.Choice.Letter}: {one.Choice.Text}\n  Answer: {one.Answer}")
             .ToList();
         var given = told.Count == 0 ? "" : $"\n\n{Texts.Fill("step-choices", new Dictionary<string, string> { ["choices"] = string.Join('\n', told) }).TrimEnd()}";
         return $"{given}\n\n{Texts.Fill("step-no-guess", new Dictionary<string, string>()).TrimEnd()}";

@@ -122,7 +122,7 @@ public static partial class PlanQuestions
 
     /// <summary>
     /// The document with an entry under "Decided" for each answered choice, headed with the choice's
-    /// headed with the choice's address and title.
+    /// address and title.
     /// </summary>
     public static string Answered(string text, Address plan, IReadOnlyList<ChoiceAnswered> answers)
     {

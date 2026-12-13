@@ -32,7 +32,8 @@ rejecting are not. Where an approval waits for the repository's branch to be tak
 gate as then shown has a choice with no answer, nothing is merged: the approval is withdrawn and
 the gate stays shown. The landing's commit ticks each answered choice and writes its answer under
 "Decided" in the plan's document, headed with the choice's address and title, so that what waits
-on a choice starts after that. A rejected landing's answers are not kept. The page does not yet
+on a choice starts after that. A rejected landing's answers are not kept: those given at its
+gate, and those to choices not at a gate given since the last landing. The page does not yet
 show or take answers.
 
 When a landing's checks pass, whether run as usual or again on asking, salon quotes each

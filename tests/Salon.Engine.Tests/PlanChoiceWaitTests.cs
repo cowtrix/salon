@@ -21,14 +21,26 @@ public class PlanChoiceWaitTests
         + "- [ ] [[g]] {after d; choice} Which size?\n  - a) (recommended) Small | neat | low\n  - b) Large | plain | low\n  - Why: it is neat.\n"
         + "- [ ] [[c]] {after e} Paint.\n- [ ] [[d]] {after c} Dry.\n- [ ] [[f]] Sweep.\n- [ ] [[h]] {after g} Box.\n- [ ] [[b]] {after d, h, f; gate} Land.\n";
 
-    private static SimulatedTestRepo Approved()
+    private const string Colour = "Which colour?\n  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n";
+
+    // The gate k lands the sweeping alone, so a landing can be rejected with the colour answered and nothing of it landed.
+    private const string TwoGates = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[e]] {after a; choice} " + Colour
+        + "- [ ] [[c]] {after e} Paint.\n- [ ] [[f]] Sweep.\n- [ ] [[k]] {after f; gate} Look.\n- [ ] [[b]] {after c; gate} Land.\n";
+
+    private static SimulatedTestRepo Approved(string text = Text)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(Document, Text);
+        repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         return repo;
+    }
+
+    private static void Change(SimulatedTestRepo repo, string lines)
+    {
+        var (change, _) = PlanChanges.Propose(Source(repo), One, lines, null, 0, "Again.", TimeProvider.System);
+        PlanChanges.Approve(Source(repo), One, change!.Number, TimeProvider.System);
     }
 
     private static Salon.SourceControl.IRepository Source(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
@@ -40,7 +52,7 @@ public class PlanChoiceWaitTests
     private static string[] Next(PlanScheduler scheduler) => [.. scheduler.Next(Noon).Select(s => s.Step)];
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step) =>
-        repo.DriverWithChecks(new FakeProvider(Script(id == "t" ? Passing : Writes($"src/{id}.txt", "more"))))
+        repo.DriverWithChecks(new FakeProvider(Script(id.StartsWith('t') ? Passing : Writes($"src/{id}.txt", "more"))))
             .StartAsync(Direct, new TaskOptions { TaskId = id, Steps = [step] });
 
     private static void Answer(SimulatedTestRepo repo, string choice, params string[] said) =>
@@ -115,5 +127,73 @@ public class PlanChoiceWaitTests
         Assert.Contains("- [x] [[g]] {after d; choice} Which size?", document);
         Assert.Contains("**TST-PL-1e: Which colour?** Option b", document);
         Assert.Contains("landed", Refused(() => Answer(repo, "e", "a")));
+    }
+
+    [Fact]
+    public async Task A_rejected_landing_drops_the_answers_given_since_the_last_and_the_choice_is_asked_again()
+    {
+        using var repo = Approved(TwoGates);
+        var scheduler = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        await Start(repo, "w", "TST-PL-1f");
+        Answer(repo, "e", "b");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+
+        PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);
+        Change(repo, "");
+
+        Assert.Equal(["TST-PL-1a", "TST-PL-1f"], Next(scheduler));
+        // The branch was set back, so this task writes what the check looks for, as the first did.
+        await Start(repo, "t2", "TST-PL-1a");
+        Assert.Equal(["TST-PL-1f"], Next(scheduler));
+        Assert.Contains("Waits on you, the choice TST-PL-1e", Shown(repo));
+    }
+
+    [Fact]
+    public async Task An_answer_holds_nothing_up_to_date_while_its_choice_has_been_put_after_work_not_done()
+    {
+        using var repo = Approved(TwoGates);
+        var scheduler = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Answer(repo, "e", "b");
+
+        Change(repo, "- [ ] [[e]] {after a, f; choice} " + Colour);
+
+        Assert.Equal(["TST-PL-1f"], Next(scheduler));
+        await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-1c"));
+    }
+
+    [Fact]
+    public async Task A_step_that_waits_on_another_plans_choice_is_told_its_answer_once_it_has_landed()
+    {
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[e]] {after a; choice} " + Colour
+            + "- [ ] [[c]] {after e} Paint.\n- [ ] [[b]] {after c; gate} Land.\n");
+        const string Other = "docs/salon/plans/TST-PL-2-another.md";
+        repo.Write(Other, "# Another\n\n- [ ] [[z]] {after TST-PL-1c} Frame.\n- [ ] [[y]] {after z; gate} Hang.\n");
+        repo.CommitPath(Other, "Another plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 2), 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var scheduler = Scheduler(repo);
+        Assert.Contains("TST-PL-1e, a choice that has no answer", (await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-2z"))).Message);
+        await Start(repo, "t", "TST-PL-1a");
+        Answer(repo, "e", "b");
+        await Start(repo, "v", "TST-PL-1c");
+        // Plan 2's document was committed since, which plan 1's branch takes in before its gate is shown.
+        for (var round = 0; round < 2; round++)
+        {
+            Next(scheduler);
+            Assert.Null(await scheduler.CheckAsync(One));
+        }
+
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+
+        // The other plan's branch takes the landing in, and is checked, before its step starts.
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(new Address("TST", "PL", 2)));
+        var started = Assert.Single(scheduler.Next(Noon), s => s.Step == "TST-PL-2z");
+
+        Assert.Contains("- TST-PL-1e: Which colour?", started.Description);
+        Assert.Contains("\"Blue\"", started.Description);
+        Assert.Contains("Do not guess", started.Description);
     }
 }

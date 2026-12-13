@@ -11,6 +11,12 @@ namespace Salon.Engine;
 /// </summary>
 public static class OutsideMet
 {
+    /// <summary>The text of another plan's document as a commit has it; null where the commit has none.</summary>
+    public static string? TextAt(IRepository repository, string commit, Address plan) =>
+        (new PlanLog(repository.MainRootFolder, plan).State().Document ?? PlanFiles.PathsOf(repository.MainRootFolder, plan).FirstOrDefault()) is { } path
+            ? PlanFiles.ReadAt(repository, commit, path)
+            : null;
+
     /// <summary>
     /// Whether <paramref name="tip"/> holds <paramref name="after"/>. <paramref name="unmetPlan"/> is set when the
     /// thing is a plan's and is not held, or could not be read.

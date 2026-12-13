@@ -228,7 +228,7 @@ public sealed class Driver
         }
 
         var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
-            : options.Steps.Count > 0 ? PlanTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
+            : options.Steps.Count > 0 ? PlanTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), _sourceControl)
             : null;
         ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory);
         if (plan is not null)

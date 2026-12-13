@@ -22,7 +22,7 @@ public static class PlanTasks
     /// Reads the steps a task is started for against their plan as approved and as its document stands on the
     /// plan's branch. Throws <see cref="SalonSetupException"/> when the task may not be started for them.
     /// </summary>
-    public static PlanStart ForStart(IRepository repository, IReadOnlyList<string> given, string prefix)
+    public static PlanStart ForStart(IRepository repository, IReadOnlyList<string> given, string prefix, ISourceControl sourceControl)
     {
         if (given.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null) is not { } first)
         {
@@ -78,7 +78,10 @@ public static class PlanTasks
         }
 
         var onBranch = Plans.Read(address, text);
-        var (steps, refusal) = Plans.ForTask(given, prefix, [onBranch], choice => PlanSchedule.Done(state, onBranch, choice));
+        var unmet = false;
+        var (steps, refusal) = Plans.ForTask(given, prefix, [onBranch],
+            choice => PlanSchedule.Done(state, onBranch, choice, after => OutsideMet.Holds(repository, sourceControl, tip, after, ref unmet)),
+            OtherAt(repository, tip));
         if (refusal is not null)
         {
             throw Refused(refusal);
@@ -113,7 +116,7 @@ public static class PlanTasks
         }
 
         var (_, text) = Committed(repository, address, head);
-        var (steps, refusal) = Plans.ForTask(given, prefix, [Plans.Read(address, text)]);
+        var (steps, refusal) = Plans.ForTask(given, prefix, [Plans.Read(address, text)], other: OtherAt(repository, head));
         if (refusal is not null)
         {
             throw Refused(refusal);
@@ -208,6 +211,9 @@ public static class PlanTasks
             }
         }
     }
+
+    private static Func<Address, PlanDocument?> OtherAt(IRepository repository, string commit) =>
+        plan => OutsideMet.TextAt(repository, commit, plan) is { } text ? Plans.Read(plan, text) : null;
 
     private static bool IsApproved(IRepository repository, Address plan)
     {

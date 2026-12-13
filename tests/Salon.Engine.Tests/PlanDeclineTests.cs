@@ -79,7 +79,7 @@ public class PlanDeclineTests
         using var repo = Approved();
         var scheduler = Scheduler(repo);
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
-        var start = PlanTasks.ForStart(Source(repo), ["TST-PL-1a"], "TST");
+        var start = PlanTasks.ForStart(Source(repo), ["TST-PL-1a"], "TST", repo.Source);
         var open = Log(repo).State();
         var document = Plans.Read(One, repo.Show("tst/pl-1", Document));
         Assert.Equal(2, PlanSchedule.Ready(open, document, _ => true).Count);

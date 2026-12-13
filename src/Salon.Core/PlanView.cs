@@ -288,7 +288,7 @@ public sealed record PlanView
             Landed = landed,
             Finished = finished,
             LeftToYou = [.. left.Select(step => step.Letter)],
-            AskedOfYou = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Where(choice => !PlanSchedule.Done(state, document, choice)).Select(choice => choice.Letter)],
+            AskedOfYou = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Where(choice => !PlanSchedule.Done(state, document, choice, met)).Select(choice => choice.Letter)],
             Declined = declined,
             Steps = steps,
             Landing = declined || landed ? null : LandingOf(document, state, tip),

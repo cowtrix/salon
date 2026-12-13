@@ -150,7 +150,7 @@ public static class HumanSteps
 
         PlanStep[] held = step.Of is { } of && document.Find(of) is { } whole ? [step, whole] : [step];
         var undone = held.SelectMany(one =>
-                document.WaitsOn(one).Where(before => document.Find(before) is not { } on || !PlanSchedule.Done(state, document, on)).Select(before => $"{document.Address}{before}")
+                document.WaitsOn(one).Where(before => document.Find(before) is not { } on || !PlanSchedule.Done(state, document, on, met)).Select(before => $"{document.Address}{before}")
                     .Concat(one.After.Where(after => after.Thing != document.Address && !met(after)).Select(after => $"{after.Thing}{after.Letter}")))
             .Distinct()
             .ToList();
@@ -951,6 +951,9 @@ public sealed record PlanState
     /// <summary>How many of <see cref="Marked"/> had been made when the last landing was merged.</summary>
     public int LandedMarks { get; init; }
 
+    /// <summary>The number of the event that recorded the last landing merged. Zero while none was.</summary>
+    public long LandedSeq { get; init; }
+
     /// <summary>How the plan was declined; null while it is not.</summary>
     public PlanDecline? Declined { get; init; }
 
@@ -979,7 +982,10 @@ public sealed record PlanState
         Quoted.LastOrDefault(q => q.Gate == landing.Gate && q.Commit == landing.Commit)
         ?? (Landing == landing ? null : Quoted.LastOrDefault(q => q.Gate == landing.Gate));
 
-    /// <summary>The last answer to each choice. Those given at a rejected landing's gate are not kept.</summary>
+    /// <summary>
+    /// The last answer to each choice. A rejected landing's are not kept: those given at its gate, and those given
+    /// away from a gate since the last landing.
+    /// </summary>
     public IReadOnlyList<ChoiceAnswered> Answers { get; init; } = [];
 
     /// <summary>The answer to a choice as shown; null where there is none, or the choice has changed since it was given.</summary>
@@ -1141,7 +1147,7 @@ public sealed record PlanState
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
-            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count },
+            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq },
             // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepMarkedDone x when x.Branch == Branch => this with
             {
@@ -1160,7 +1166,7 @@ public sealed record PlanState
                 Revising = null,
                 Rejected = new LandingRejection(x.Gate, x.Commit, x.Tag, x.To, x.Reason, x.By),
                 Holds = x.To,
-                Answers = [.. Answers.Where(a => a.Gate is null || Landed.Any(l => l.Gate == a.Gate))],
+                Answers = [.. Answers.Where(a => a.Gate is null ? a.Seq < LandedSeq : Landed.Any(l => l.Gate == a.Gate))],
                 // The branch was set back past the ticks made since the last landing.
                 Marked = [.. Marked.Take(LandedMarks)],
                 Owed = null,
@@ -1295,15 +1301,20 @@ public static class PlanSchedule
 
     /// <summary>
     /// Whether what waits on a step or choice of the plan may go on: it is ticked, or it is a choice written away
-    /// from a gate whose answer still fits it, which the next landing ticks.
+    /// from a gate whose answer still fits it, which the next landing ticks. Such an answer counts only while all
+    /// the choice itself waits on is done: the work it was given on may since have been discarded, or a change may
+    /// have put the choice after more.
     /// </summary>
-    public static bool Done(PlanState state, PlanDocument onBranch, PlanStep step) =>
-        step.Ticked || (step.Choice && onBranch.GateOfChoice(step) is null && state.AnswerTo(GateChoice.Of(step)) is not null);
+    public static bool Done(PlanState state, PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
+        step.Ticked || (step.Choice && onBranch.GateOfChoice(step) is null && state.AnswerTo(GateChoice.Of(step)) is not null
+            // A choice written in a circle by hand is never done, and is not followed round it.
+            && !onBranch.ChoicesBefore(step).Contains(step)
+            && Met(state, onBranch, step, met));
 
     // A choice further back is asked for again where it has changed since what was built after it.
     private static bool Met(PlanState state, PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
-        onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { } on && Done(state, onBranch, on))
-        && onBranch.ChoicesBefore(step).All(choice => Done(state, onBranch, choice))
+        onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { } on && Done(state, onBranch, on, met))
+        && onBranch.ChoicesBefore(step).All(choice => Done(state, onBranch, choice, met))
         && step.After.Where(after => after.Thing != onBranch.Address).All(met);
 
     /// <summary>

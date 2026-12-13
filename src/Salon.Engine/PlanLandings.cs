@@ -341,7 +341,11 @@ public static class PlanLandings
 
             // With the gate's own go the choices answered away from a gate, which are only in the log until now.
             var onBranch = Plans.Read(log.Plan, text);
-            var away = onBranch.Steps.Where(step => step is { Choice: true, Ticked: false, Dropped: false } && onBranch.GateOfChoice(step) is null).Select(GateChoice.Of);
+            var unmet = false;
+            var away = onBranch.Steps
+                .Where(step => step is { Choice: true, Ticked: false, Dropped: false } && onBranch.GateOfChoice(step) is null
+                    && PlanSchedule.Done(state, onBranch, step, after => OutsideMet.Holds(repository, sourceControl, at, after, ref unmet)))
+                .Select(GateChoice.Of);
             var answers = state.ChoicesOf(approving).Concat(away).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
             var marked = PlanQuestions.Answered(Plans.Tick(log.Plan, text, [gate, .. answers.Select(a => a.Choice.Step)]), log.Plan, answers);
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
