@@ -17,7 +17,7 @@ public sealed class TaskLock : IDisposable
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    /// <summary>There while a driver drives the task, and left behind by one that did not finish.</summary>
+    /// <summary>There while a driver works on the task, and left behind by one that did not finish.</summary>
     private const string DrivingFile = "task.driving";
 
     private readonly FileStream _held;
@@ -31,12 +31,11 @@ public sealed class TaskLock : IDisposable
         _drivingPath = drivingPath;
     }
 
-    /// <summary>Whether a driver began to drive the task and did not finish.</summary>
+    /// <summary>Whether a driver began to work on the task and did not finish.</summary>
     public bool Unfinished => File.Exists(_drivingPath);
 
     public void BeginDriving() => File.WriteAllText(_drivingPath, "");
 
-    /// <summary>For a driver that has finished, and for one that has recorded that the last did not.</summary>
     public void EndDriving() => Delete(_drivingPath);
 
     public static TaskLock Take(string taskDirectory, string taskId)

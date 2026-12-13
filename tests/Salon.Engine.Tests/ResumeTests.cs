@@ -66,6 +66,22 @@ public class ResumeTests
     }
 
     [Fact]
+    public async Task A_refused_move_records_no_dead_driver()
+    {
+        using var repo = new SimulatedTestRepo();
+        var started = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "task" });
+        repo.RenameBranch(started.TaskBranch, "kept");
+        repo.CreateBranch(started.TaskBranch);
+
+        await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("task", approve: true));
+        repo.RenameBranch(started.TaskBranch, "moved");
+        repo.RenameBranch("kept", started.TaskBranch);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("task", approve: true);
+
+        Assert.Empty(repo.Events("task").OfType<DriverDied>());
+    }
+
+    [Fact]
     public async Task An_unknown_task_is_refused()
     {
         using var repo = new SimulatedTestRepo();
