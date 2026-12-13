@@ -111,10 +111,11 @@ public static class PlanLandings
         var picked = new List<string>();
         var taken = 0;
         var none = false;
+        bool Offered(string part) => part == "none" || letters.Contains(part);
         for (; taken < said.Count; taken++)
         {
             var parts = said[taken].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 0 || !parts.All(part => part == "none" || letters.Contains(part)))
+            if (parts.Length == 0 || !parts.All(Offered))
             {
                 break;
             }
@@ -124,7 +125,12 @@ public static class PlanLandings
         }
 
         var takes = $"Its options are {string.Join(", ", letters)}: give the letters of those that are done, or `none`.";
-        if (said.Skip(taken).FirstOrDefault()?.Trim() is { Length: 1 } stray && char.IsAsciiLetter(stray[0]))
+        // A list of letters with a wrong one in it is not words: kept as words, none of its letters would be ticked.
+        var longest = letters.Select(letter => letter.Length).DefaultIfEmpty(1).Max();
+        var next = said.Skip(taken).FirstOrDefault()?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+        if (!next.Any(part => part.Any(char.IsWhiteSpace))
+            && (next.Any(Offered) || next.All(part => part.Length <= longest && part.All(char.IsAsciiLetter)))
+            && next.FirstOrDefault(part => !Offered(part)) is { } stray)
         {
             throw Refused($"{address} has no option {stray}. {takes}");
         }

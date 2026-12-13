@@ -70,7 +70,7 @@ choice changed since it was answered is asked again. Until a landing writes it, 
 choice not at a gate counts only while all the choice waits on is done, and a rejected landing
 drops those given since the last.
 
-As built so far, a choice of ticks takes words only.
+A choice of ticks is answered with the letters of what is done, or `none` (SAL-CN-10).
 
 ## Finished
 

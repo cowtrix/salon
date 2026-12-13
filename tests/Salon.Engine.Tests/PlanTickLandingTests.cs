@@ -105,6 +105,7 @@ public class PlanTickLandingTests
 
         Assert.Contains("choice of ticks", Assert.Throws<SalonSetupException>(() => Answer(repo, "the mopping is done")).Message);
         Assert.Contains("no option d", Assert.Throws<SalonSetupException>(() => Answer(repo, "a", "d")).Message);
+        Assert.Contains("no option z", Assert.Throws<SalonSetupException>(() => Answer(repo, "a", "b,z")).Message);
         Assert.Contains("`none`", Assert.Throws<SalonSetupException>(() => Answer(repo, "none", "a")).Message);
         Assert.Equal("picked none, in words \"not yet\"", Answer(repo, "none", "not yet").Said());
         Assert.Equal("picked TST-PL-2a, A1 of `docs/hand.md`", Answer(repo, "c", "a").Said());

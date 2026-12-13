@@ -63,6 +63,7 @@ public static class Program
         salon plan recheck <address>
         salon plan done <step> [--note <text>]
         salon plan answer <choice address> <letter or words>
+        salon plan answer <choice address> <letters or none>
         salon plan decide <address> approve
         salon plan decide <address> revise --reason <text>
         salon plan decide <address> reject [--reason <text>]
