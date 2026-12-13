@@ -38,6 +38,73 @@ public class PlanColumnTests : PlaneContext
         public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => Take($"budget {plan} {tokens}");
         public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => Take($"decline {plan} '{reason}'");
         public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => Take($"done {plan}{letter} '{note}'");
+        public Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => Take($"answer {plan}{choice} {option} '{words}'");
+    }
+
+    private static PlanChoiceView Choice(string letter, string? taken = null, bool mayAnswer = true, params string[] holds)
+    {
+        var asked = new GateChoice(letter, "Which colour?", [new("a", true, "Red", "warm", "low"), new("b", false, "Blue", "cool", "low")]) { Text = "Which colour?" };
+        var answer = taken is null ? null : new ChoiceAnswered { Choice = asked, Option = taken, By = "you" };
+        return new PlanChoiceView(asked, answer, mayAnswer) { Holds = holds };
+    }
+
+    /// <summary>The page is told of the plan again, as it is after a move.</summary>
+    private async Task Told(IRenderedComponent<WorldColumn> cut, PlanView plan)
+    {
+        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, plan)];
+        await cut.InvokeAsync(() => Session.Show(WorldView.Of([new(FakeFeed.Demo)], [], _feed.Plans)));
+        cut.Render();
+    }
+
+    private static AngleSharp.Dom.IElement Approval(IRenderedComponent<WorldColumn> cut) =>
+        cut.FindAll(".plan-landing .commands button").Single(b => b.TextContent == "Approve" || b.TextContent.EndsWith("to answer", StringComparison.Ordinal));
+
+    [Fact]
+    public async Task A_gates_choice_is_answered_and_answered_again_on_the_page_and_approve_waits_for_it()
+    {
+        var cut = Column(true, Gated(Waiting with { Choices = [Choice("c")] }));
+        Assert.Equal("1 choice to answer", Approval(cut).TextContent);
+        Assert.True(Approval(cut).HasAttribute("disabled"));
+
+        Press(cut, ".widget.choose li:first-child", "Choose");
+        await Told(cut, Gated(Waiting with { Choices = [Choice("c", taken: "a")] }));
+
+        Assert.Equal("Approve", Approval(cut).TextContent);
+        Assert.False(Approval(cut).HasAttribute("disabled"));
+        Assert.Contains("Taken by you", cut.Find(".widget.choose li:first-child").TextContent);
+        // The option taken is not offered again; the other is.
+        Press(cut, ".widget.choose", "Choose");
+        Assert.Equal(["answer TST-PL-1c a ''", "answer TST-PL-1c b ''"], _moves.Asked);
+    }
+
+    [Fact]
+    public void A_refused_answer_is_said_in_its_choice()
+    {
+        var cut = Column(true, Gated(Waiting with { Choices = [Choice("c")] }));
+        _moves.Refuses = true;
+
+        Press(cut, ".widget.choose li:first-child", "Choose");
+
+        cut.WaitForAssertion(() => Assert.Contains("Answered: answer TST-PL-1c a ''", cut.Find(".widget.choose [role=alert]").TextContent));
+        Assert.Empty(cut.FindAll(".plan-answer"));
+    }
+
+    [Fact]
+    public void A_choice_that_can_no_longer_change_offers_no_answer()
+    {
+        var cut = Column(true, Running() with { Choices = [Choice("e", taken: "b", mayAnswer: false)] });
+
+        Assert.Contains("Taken by you", cut.Find(".widget.choose").TextContent);
+        Assert.Empty(cut.FindAll(".widget.choose button, .widget.choose textarea"));
+    }
+
+    [Fact]
+    public void A_choice_asked_away_from_a_gate_names_what_it_holds_and_its_plan_waits_on_the_person()
+    {
+        var cut = Column(true, Gated(null) with { Choices = [Choice("e", holds: "d")] });
+
+        Assert.Equal("Holds d The moves", cut.Find(".widget.choose .holds").TextContent);
+        Assert.True(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!.WaitsOnHuman);
     }
 
     [Fact]

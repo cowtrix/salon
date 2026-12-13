@@ -284,7 +284,7 @@ Nothing.
   the choice is answered, and is told no other choice. Tests on the simulated repository check
   which steps start before and after an answer, and which answers a started step is told.
 
-- [ ] [[e]] {after c, m} **The page offers the choices.** `PlanCommands.razor` draws each
+- [x] [[e]] {after c, m; by SAL-TK-375} **The page offers the choices.** `PlanCommands.razor` draws each
   choice of a gate, and each choice that SAL-PL-30m asks, with the widgets of
   `QuestionWidgets.cs` and `ChooseView.razor`, with no way to withdraw a choice, and sends an
   answer through `IPlanMoves`, carried out by `src/Salon.Host/PlanMoves.cs` with the functions

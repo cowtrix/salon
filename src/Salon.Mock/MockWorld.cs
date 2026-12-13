@@ -522,6 +522,39 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         };
     }
 
+    /// <summary>The waiting landing of the last plan added asks these.</summary>
+    internal void AskingAtGate(params GateChoice[] choices)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with { Plan = plan.Plan with { Landing = plan.Plan.Landing! with { Choices = [.. choices.Select(c => new PlanChoiceView(c, null, true))] } } };
+    }
+
+    /// <summary>The last plan added asks this away from a gate, and the steps of those letters wait on it.</summary>
+    internal void Asking(GateChoice choice, params string[] holds)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with { Plan = plan.Plan with { Choices = [.. plan.Plan.Choices, new PlanChoiceView(choice, null, true) { Holds = holds }] } };
+    }
+
+    public Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => Do(() =>
+    {
+        var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
+        var view = at < 0 ? null : _plans[at].Plan;
+        if (view?.Choices.Concat(view.Landing?.Choices ?? []).FirstOrDefault(c => c.Choice.Step == choice && c.MayAnswer) is not { } asked)
+        {
+            return new CommandOutcome(false, $"{plan}{choice} is not asked.");
+        }
+
+        var answer = new ChoiceAnswered { Choice = asked.Choice, Option = option, Words = words?.Trim() ?? "", By = "you", At = Now };
+        IReadOnlyList<PlanChoiceView> Answered(IReadOnlyList<PlanChoiceView> choices) =>
+            [.. choices.Select(c => c.Choice.Step == choice ? c with { Answer = answer } : c)];
+        _plans[at] = _plans[at] with
+        {
+            Plan = view with { Choices = Answered(view.Choices), Landing = view.Landing is { } landing ? landing with { Choices = Answered(landing.Choices) } : null },
+        };
+        return new CommandOutcome(true, $"{plan}{choice} is answered: {answer.Said()}");
+    });
+
     /// <summary>The waiting landing of the last plan added quotes these.</summary>
     internal void Quoting(params GateQuote[] quotes)
     {

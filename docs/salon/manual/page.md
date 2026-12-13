@@ -56,6 +56,13 @@
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.
+- **A plan's choices are answered on the page.** A gate's choices are in its section, and a
+  choice asked away from a gate is on the plan, with the steps that wait on it. Each is
+  answered by an option or in words, and answered again for as long as `salon plan answer`
+  allows. None can be withdrawn. Approve is disabled while a choice of the gate has no
+  answer. A plan with an unanswered choice away from a gate waits on you: it is counted and
+  listed as whatever else does. A choice of ticks shows its `Does:` lines and is answered in
+  words.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,

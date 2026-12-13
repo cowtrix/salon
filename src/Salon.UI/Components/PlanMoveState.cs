@@ -30,8 +30,11 @@ public sealed class PlanMoveState(SentMoves moves, string plan)
     /// <summary>The gate whose landing the last move decided, so that its answer outlasts the landing there; null after any other move.</summary>
     public string? LandingGate => (moves.On(_key)?.What as Move)?.LandingGate;
 
-    public Task SendAsync(Func<Task<CommandOutcome>> move, string button, bool decline = false, string? landingGate = null) =>
-        moves.SendAsync(_key, move, new Move(button, decline, landingGate));
+    /// <summary>The choice the last move answered, by its letter; null after any other move.</summary>
+    public string? Choice => (moves.On(_key)?.What as Move)?.Choice;
 
-    private sealed record Move(string Button, bool Decline, string? LandingGate);
+    public Task SendAsync(Func<Task<CommandOutcome>> move, string button, bool decline = false, string? landingGate = null, string? choice = null) =>
+        moves.SendAsync(_key, move, new Move(button, decline, landingGate, choice));
+
+    private sealed record Move(string Button, bool Decline, string? LandingGate, string? Choice);
 }

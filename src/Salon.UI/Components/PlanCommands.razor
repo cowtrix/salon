@@ -12,6 +12,15 @@
     var checks = runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
     var answered = whole || shownLanding is not null || State.LandingGate == Step ? State.Answer : null;
 
+    var asked = whole && runs ? plan.Choices : [];
+    // An answer to a choice that is drawn is shown by the choice itself.
+    if (State.Choice is { } choice && asked.Concat(shownLanding?.Choices ?? []).Any(one => one.Choice.Step == choice))
+    {
+        answered = null;
+    }
+
+    var unanswered = shownLanding?.Choices.Count(one => one.Answer is null) ?? 0;
+
     var yours = whole ? [] : plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.YourTurn).ToList();
     if (!whole && _marked == Step)
     {
@@ -136,6 +145,13 @@
         </section>
     }
 
+    @if (asked.Count > 0)
+    {
+        <section class="plan-choices" aria-label="Choices">
+            <PlanChoiceList Moves="Moves" State="State" Repository="@repository" Plan="address" Choices="asked" Steps="plan.Steps" />
+        </section>
+    }
+
     @if (shownLanding is { } landing)
     {
         <section class="plan-landing" aria-label="Landing">
@@ -153,6 +169,8 @@
             }
 
             <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' Quotes="landing.Quotes" />
+
+            <PlanChoiceList Moves="Moves" State="State" Repository="@repository" Plan="address" Choices="landing.Choices" />
 
             @if (landing.Carried is { } carried)
             {
@@ -189,7 +207,7 @@
             {
                 <div class="commands">
                     <input type="text" aria-label="Note or reason" placeholder="Note or reason" @bind="_note" />
-                    <button type="button" disabled="@busy" @attributes="Tip.On(ApproveTip)" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve</button>
+                    <button type="button" disabled="@(busy || unanswered > 0)" @attributes="Tip.On(ApproveTip)" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">@(unanswered == 0 ? "Approve" : unanswered == 1 ? "1 choice to answer" : $"{unanswered} choices to answer")</button>
                     @Beside("land")
                     <button type="button" disabled="@busy" @attributes="Tip.On(SendBackTip)" @onclick="() => SendBackAsync(repository, address, landing.Gate)">Send back</button>
                     @Beside("send back")
