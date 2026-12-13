@@ -13,7 +13,7 @@ public class ToolQueueGitTests
 {
     private static (StepTools Tools, List<TaskEvent> Log) Real(TestRepo repo, IResourceQueue queue, TimeSpan? timeout = null) =>
         ToolQueueTests.Tools(
-            new GitSourceControl().Open(repo.Root, new Signature(Git.AuthorName, Git.AuthorEmail)),
+            new GitSourceControl().Open(repo.Root, new Signature(SalonAuthor.Name, SalonAuthor.Email)),
             new WorkingCopy(repo.Root, Path.Combine(repo.Root, ".git")),
             DefaultConfig with { Tools = new ToolsConfig { Test = new ToolCommand { Command = "git --version", Claims = Small } } },
             queue,

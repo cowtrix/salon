@@ -74,6 +74,10 @@ public class CatalogueMarkTests : IDisposable
 
         public Salon.SourceControl.IRepository Open(string folder, Salon.SourceControl.Signature author) =>
             _opened.GetOrAdd(folder, f => _git.Open(f, author));
+
+        public bool BelongsToRepository(string folder) => _git.BelongsToRepository(folder);
+
+        public IReadOnlyList<string> RepositoryVariables => _git.RepositoryVariables;
     }
 
     private string Folder(string stem)

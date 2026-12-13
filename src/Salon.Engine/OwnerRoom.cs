@@ -89,7 +89,7 @@ public sealed class OwnerRoom
         try
         {
             // A turn that was cut off may have left its files, none of which belong to this one.
-            if (!Git.Discard(folder))
+            if (!Folders.Discard(folder))
             {
                 throw new IOException($"The folder '{folder}', left by an earlier turn, could not be removed.");
             }
@@ -100,7 +100,7 @@ public sealed class OwnerRoom
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException)
         {
-            Git.Discard(folder);
+            Folders.Discard(folder);
             throw new SalonSetupException(SetupError.NothingToActOn, $"The owner's turn could not be given: the plan's branch could not be checked out for it. {e.Message}");
         }
     }
@@ -108,7 +108,7 @@ public sealed class OwnerRoom
     /// <summary>A checkout made for one turn. One a process still holds a file in is left for the next turn to remove.</summary>
     private sealed class Checkout(string folder) : IDisposable
     {
-        public void Dispose() => Git.Discard(folder);
+        public void Dispose() => Folders.Discard(folder);
     }
 
     private sealed class OwnerTools(OwnerRoom room, ConversationHost host) : IStepTools

@@ -113,7 +113,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
     private string? Commit(Address given)
     {
         // A folder that is no repository has nothing to commit to.
-        if (!Path.Exists(Path.Combine(mainCheckout, ".git")) && !CanOpen())
+        if (!_sourceControl.BelongsToRepository(mainCheckout))
         {
             return null;
         }
@@ -156,19 +156,6 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         branch.Split('/') is [_, var rest]
         && Addresses.Parse($"{prefix}-{rest.ToUpperInvariant()}") is { Kind: Addresses.Task or Addresses.Plan } named
         && named.Branch == branch;
-
-    private bool CanOpen()
-    {
-        try
-        {
-            SourceRepositories.Open(_sourceControl, mainCheckout);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or InvalidOperationException or Salon.SourceControl.SourceControlException)
-        {
-            return false;
-        }
-    }
 
     private static bool SamePath(string left, string right) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
@@ -249,7 +236,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
 
         // In a repository the mark is the git directory's or nothing: one kept elsewhere for want of git
         // would not hold back a number the real one knows of.
-        if (folder is null && Path.Exists(Path.Combine(mainCheckout, ".git")))
+        if (folder is null && _sourceControl.BelongsToRepository(mainCheckout))
         {
             throw new CatalogueException($"Git could not say where the repository at {mainCheckout} keeps its own files, so no address can be given safely. Check that git 2.31 or later is on the path and that the repository is sound.");
         }

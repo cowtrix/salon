@@ -13,7 +13,7 @@ public class ToolProcessTests : IDisposable
     {
         try
         {
-            Git.DeleteDirectory(_directory);
+            Folders.DeleteDirectory(_directory);
         }
         catch (IOException)
         {

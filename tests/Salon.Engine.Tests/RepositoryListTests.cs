@@ -184,16 +184,6 @@ public sealed class RepositoryListTests : IDisposable
     }
 
     [Fact]
-    public void What_git_warns_of_after_its_answer_is_not_taken_for_part_of_it()
-    {
-        var root = OperatingSystem.IsWindows() ? "C:/work/thing" : "/work/thing";
-        var answer = $"{root}\n{root}/.git\n{root}/.git\nwarning: something git wanted to say\nand a second line of it\n";
-
-        Assert.Equal(Path.GetFullPath(root), RepositoryList.MainCheckout(root, answer));
-        Assert.Throws<RepositoryListException>(() => RepositoryList.MainCheckout(root, $"{root}\n{root}/.git\n"));
-    }
-
-    [Fact]
     public void A_repository_whose_git_folder_is_kept_elsewhere_is_present()
     {
         var folder = Path.Combine(_home, "work", "apart");

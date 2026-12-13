@@ -72,7 +72,7 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
             }
 
             var on = (port ?? FreePort)();
-            var info = Processes.ShellStartInfo(
+            var info = Shell.StartInfo(
                 job.Request.Serve.Replace(ToolCommands.PortPlaceholder, on.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal),
                 job.WorkingDirectory);
             foreach (var (key, value) in job.Request.Env)

@@ -51,6 +51,21 @@ public interface ISourceControlFixture : IDisposable
     /// </summary>
     void LeaveUnderWay(string repositoryFolder);
 
+    /// <summary>Damages the repository made in <paramref name="repositoryFolder"/> so that it cannot be opened.</summary>
+    void Break(string repositoryFolder);
+
+    /// <summary>
+    /// The environment variables, each with a value, that would point a command started elsewhere at the repository
+    /// made in <paramref name="repositoryFolder"/>. Empty where the implementation is found by no command.
+    /// </summary>
+    IReadOnlyDictionary<string, string> PointingAt(string repositoryFolder);
+
+    /// <summary>
+    /// What a command started in <paramref name="folder"/> with those environment variables says of the repository
+    /// and checkout it is in: the same text for the same ones.
+    /// </summary>
+    string AnswerIn(string folder, IReadOnlyDictionary<string, string> environment);
+
     /// <summary>
     /// Called after the suite moved the checked-out branch (<see cref="IRepository.AdvanceBranch"/>) and wrote the new commit's
     /// files into the main checkout by hand, so that an implementation that keeps its own record of what the checkout holds

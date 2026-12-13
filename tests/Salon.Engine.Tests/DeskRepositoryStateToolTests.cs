@@ -12,6 +12,10 @@ internal sealed class FailingAfterOpen(ISourceControl inner) : ISourceControl
 
     public IRepository Open(string folder, Signature author) =>
         Fail ? throw new SourceControlException("the repository is unreadable") : inner.Open(folder, author);
+
+    public bool BelongsToRepository(string folder) => inner.BelongsToRepository(folder);
+
+    public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
 }
 
 public class DeskRepositoryStateToolTests

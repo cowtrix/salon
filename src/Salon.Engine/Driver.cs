@@ -180,7 +180,7 @@ public sealed class Driver
     {
         try
         {
-            return (sourceControl ?? new GitSourceControl()).Open(folder, new Signature(Git.AuthorName, Git.AuthorEmail));
+            return (sourceControl ?? new GitSourceControl()).Open(folder, new Signature(SalonAuthor.Name, SalonAuthor.Email));
         }
         catch (SourceControlException e)
         {
@@ -2425,7 +2425,7 @@ public sealed class Driver
                 if (!crashed)
                 {
                     Repo.RemoveWorkingCopy(worktree.Folder);
-                    Engine.Git.Discard(scratch);
+                    Folders.Discard(scratch);
                 }
             }
         }

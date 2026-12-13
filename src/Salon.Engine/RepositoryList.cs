@@ -176,28 +176,6 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
             : throw new RepositoryListException($"'{root}' is a worktree of the repository at {main}. Add that one.");
     }
 
-    /// <summary>Reads what git said of a folder: its top level, its git directory and the one its worktrees share.</summary>
-    internal static string MainCheckout(string folder, string output)
-    {
-        if (Lines(output) is not [var top, var gitDirectory, var commonDirectory, ..])
-        {
-            throw new RepositoryListException($"'{folder}' is not inside a git repository.");
-        }
-
-        var (root, own, shared) = (Normalise(top), Normalise(gitDirectory), Normalise(commonDirectory));
-        if (!SamePath(own, shared))
-        {
-            var main = Path.GetFileName(shared) == ".git" ? Path.GetDirectoryName(shared) : shared;
-            throw new RepositoryListException($"'{root}' is a worktree of the repository at {main}. Add that one.");
-        }
-
-        return root;
-    }
-
-    // Anything git wrote as a warning comes after what was asked for.
-    private static string[] Lines(string output) =>
-        output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
     private static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     private static bool SamePath(string left, string right) => string.Equals(left, right, PathComparison);

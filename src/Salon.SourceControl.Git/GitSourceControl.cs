@@ -11,6 +11,29 @@ public sealed class GitSourceControl : ISourceControl
 
     internal GitSourceControl(Func<IReadOnlyList<string>, GitResult?> intercept) => _git = new GitProcess(intercept);
 
+    internal static readonly IReadOnlyList<string> Variables = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"];
+
+    public IReadOnlyList<string> RepositoryVariables => Variables;
+
+    // Looked for and not asked of git, which cannot say it of a repository it cannot read, or where it is not there to ask.
+    public bool BelongsToRepository(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return false;
+        }
+
+        for (var at = new DirectoryInfo(Path.GetFullPath(folder)); at is not null; at = at.Parent)
+        {
+            if (Path.Exists(Path.Combine(at.FullName, ".git")))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public IRepository Open(string folder, Signature author)
     {
         if (!Directory.Exists(folder))

@@ -160,10 +160,8 @@ public sealed class CatalogueSimulatedTests : IDisposable
     [Fact]
     public void A_repository_that_cannot_say_where_its_files_are_stops_the_catalogue()
     {
-        Directory.CreateDirectory(Path.Combine(_world.Outside(), ".git"));
+        _world.Source.Break(_world.Root);
 
-        var catalogue = new Catalogue(_world.Outside(), "SAL", _world.Source);
-
-        Assert.Throws<CatalogueException>(() => catalogue.Mint(Addresses.Task));
+        Assert.Throws<CatalogueException>(() => Fresh().Mint(Addresses.Task));
     }
 }

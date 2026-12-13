@@ -55,6 +55,12 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
     /// </summary>
     public void MarkUnderWay(string folder, string what) => Locate(folder).Store.UnderWay = what;
 
+    /// <summary>
+    /// Makes the repository that holds <paramref name="folder"/> one that cannot be opened, as a damaged one could not.
+    /// The folder still belongs to it.
+    /// </summary>
+    public void Break(string folder) => Locate(folder).Store.Broken = true;
+
     // What the contract does not offer and a test of salon wants to ask: listings, and a commit in the main checkout.
 
     /// <summary>The names of every branch of the repository the folder is in, in order.</summary>
@@ -125,8 +131,15 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
     public IRepository Open(string folder, Signature author)
     {
         var (store, root) = Locate(folder);
-        return new SimulatedRepository(store, root, author);
+        return store.Broken
+            ? throw new SourceControlException($"The repository at '{root}' cannot be read.")
+            : new SimulatedRepository(store, root, author);
     }
+
+    public bool BelongsToRepository(string folder) => Directory.Exists(folder) && Holding(Store.Full(folder)) is not null;
+
+    // No command finds a repository held in memory, so no variable points one elsewhere.
+    public IReadOnlyList<string> RepositoryVariables => [];
 
     public void Dispose()
     {
@@ -153,16 +166,20 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
             throw new SourceControlException($"The folder '{folder}' does not exist.");
         }
 
-        // The working copy or main checkout whose folder holds this one, the innermost first.
+        return Holding(full) ?? throw new SourceControlException($"The folder '{folder}' is in no repository.");
+    }
+
+    // The working copy or main checkout whose folder holds this one, the innermost first.
+    private (Store Store, string Root)? Holding(string full)
+    {
         lock (_stores)
         {
-            var found = _stores
+            return _stores
                 .SelectMany(s => s.Copies.Values.Select(c => (Store: s, Root: c.Folder)).Append((Store: s, Root: s.MainRoot)))
                 .Where(e => Store.Within(full, e.Root))
                 .OrderByDescending(e => e.Root.Length)
                 .Cast<(Store Store, string Root)?>()
                 .FirstOrDefault();
-            return found ?? throw new SourceControlException($"The folder '{folder}' is in no repository.");
         }
     }
 }
