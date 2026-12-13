@@ -27,6 +27,10 @@ public class PlanChoiceWaitTests
     private const string TwoGates = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[e]] {after a; choice} " + Colour
         + "- [ ] [[c]] {after e} Paint.\n- [ ] [[f]] Sweep.\n- [ ] [[k]] {after f; gate} Look.\n- [ ] [[b]] {after c; gate} Land.\n";
 
+    // c comes after the gate k and not after the colour asked there; s comes after the colour.
+    private const string AtGate = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[n]] {at k; choice} " + Colour
+        + "- [ ] [[k]] {after a; gate} Look.\n- [ ] [[s]] {after n} Stain.\n- [ ] [[c]] {after k} Paint.\n- [ ] [[f]] Sweep.\n- [ ] [[b]] {after s, c, f; gate} Land.\n";
+
     private static SimulatedTestRepo Approved(string text = Text)
     {
         var repo = new SimulatedTestRepo();
@@ -162,6 +166,39 @@ public class PlanChoiceWaitTests
 
         Assert.Equal(["TST-PL-1f"], Next(scheduler));
         await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-1c"));
+    }
+
+    [Fact]
+    public async Task A_step_after_a_gate_is_told_the_answer_to_the_choice_asked_there()
+    {
+        using var repo = Approved(AtGate);
+        var scheduler = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Answer(repo, "n", "b");
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+
+        var started = scheduler.Next(Noon);
+
+        Assert.Equal(["TST-PL-1s", "TST-PL-1c", "TST-PL-1f"], started.Select(s => s.Step));
+        Assert.Contains("- TST-PL-1n: Which colour?", started[1].Description);
+        Assert.Contains("\"Blue\"", started[1].Description);
+        Assert.DoesNotContain("Which colour?", started[2].Description);
+    }
+
+    [Fact]
+    public async Task A_step_after_another_plans_gate_waits_on_the_choice_asked_there()
+    {
+        using var repo = Approved(AtGate);
+        const string Other = "docs/salon/plans/TST-PL-2-another.md";
+        repo.Write(Other, "# Another\n\n- [ ] [[z]] {after TST-PL-1k} Frame.\n- [ ] [[y]] {after z; gate} Hang.\n");
+        repo.CommitPath(Other, "Another plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 2), 1000, ["src/**", "tests/**"], TimeProvider.System);
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-2z"));
+
+        Assert.Contains("TST-PL-1n, a choice that has no answer", refused.Message);
     }
 
     [Fact]

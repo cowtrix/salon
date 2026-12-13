@@ -172,7 +172,7 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
 
     /// <summary>
     /// The choices a step or part waits on, a part's step's among them, directly or through other steps, their
-    /// steps and their parts, in the order written.
+    /// steps and their parts, in the order written. Those written at a gate it comes after are among them.
     /// </summary>
     public IReadOnlyList<PlanStep> ChoicesBefore(PlanStep step)
     {
@@ -186,7 +186,8 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
 
     /// <summary>
     /// <see cref="ChoicesBefore(PlanStep)"/>, and the choices of other plans waited on through what comes after
-    /// them, each with its plan. <paramref name="other"/> gives another plan's document; null where there is none.
+    /// them, each with its plan. What comes after another plan's step waits for the gate that lands it, and so for
+    /// what that gate waits on. <paramref name="other"/> gives another plan's document; null where there is none.
     /// </summary>
     public IReadOnlyList<(PlanDocument Plan, PlanStep Choice)> ChoicesBefore(PlanStep step, Func<Address, PlanDocument?> other)
     {
@@ -199,7 +200,7 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
         {
             var (letters, through) = one.Plan.Before(one.Step);
             // What another plan's step or choice is waited on for counts it too.
-            if (one.Plan.Address != Address)
+            if (!ReferenceEquals(one.Step, step))
             {
                 letters.Add(one.Step.Letter);
                 through.AddRange(one.Plan.PartsOf(one.Step.Letter));
@@ -213,9 +214,16 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
                     plans[after.Thing] = plan = other(after.Thing);
                 }
 
-                if (plan is not null && (after.Letter is { } letter ? plan.Find(letter) : plan.LastGate) is { } on && visited.Add((plan.Address, on.Letter)))
+                if (plan is null || (after.Letter is { } letter ? plan.Find(letter) : plan.LastGate) is not { } on)
                 {
-                    next.Enqueue((plan, on));
+                    continue;
+                }
+
+                // What was done without its gate's landing does not wait for one.
+                var gate = plan.GateCarrying(on.Letter) is { } carrying && (carrying.Ticked || !on.Ticked) ? carrying : null;
+                foreach (var waited in new[] { on, gate }.OfType<PlanStep>().Where(s => visited.Add((plan.Address, s.Letter))))
+                {
+                    next.Enqueue((plan, waited));
                 }
             }
         }
@@ -223,8 +231,11 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
         return found;
     }
 
+    // A gate waited on brings the choices written at it. One added at a gate already passed is never asked, and so
+    // holds nothing.
     private IReadOnlyList<PlanStep> ChoicesAmong(HashSet<string> letters) =>
-        [.. Steps.Where(s => s.Choice && !s.Dropped && letters.Contains(s.Letter))];
+        [.. Steps.Where(s => s.Choice && !s.Dropped
+            && (letters.Contains(s.Letter) || (GateOfChoice(s) is { } gate && letters.Contains(gate.Letter) && (s.Ticked || !gate.Ticked))))];
 
     /// <summary>
     /// The letters a step or part waits on in its own plan, and the steps whose own waits are therefore its too,

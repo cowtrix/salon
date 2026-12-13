@@ -62,7 +62,9 @@ until a task has begun on a step that waits on it.
 
 No step that waits on an unanswered choice, directly or through other steps, is started, by
 the server or by `salon task`. The rest of the plan goes on. A step's task is told the question
-and answer of each choice it waits on, of its plan or another, and of no other. Answering writes
+and answer of each choice it waits on, of its plan or another, and of no other. What comes after
+a gate waits on the choices asked there, and what comes after another plan's step on those of the
+gate that lands it. Answering writes
 the plan's log alone: the next landing ticks the choice and writes the answer under "Decided". A
 choice changed since it was answered is asked again. Until a landing writes it, an answer to a
 choice not at a gate counts only while all the choice waits on is done, and a rejected landing
