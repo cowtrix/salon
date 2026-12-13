@@ -20,6 +20,16 @@ public class SendBackTests : BunitContext
     private IRenderedComponent<DecideCommands> Open() =>
         Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.Step, "approve"));
 
+    [Fact]
+    public void A_gate_with_an_open_question_of_the_plan_names_it_in_place_of_approval()
+    {
+        var gate = Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.Open, [4L, 9L]).Add(x => x.NotInPlan, [2L]));
+
+        var label = gate.Find("span[data-tip]");
+        Assert.Equal(("Questions unanswered", "Questions 4, 9"), (label.TextContent, label.GetAttribute("data-tip")));
+        Assert.DoesNotContain("approve", gate.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static IElement Button(IRenderedComponent<DecideCommands> gate, string label) =>
         gate.FindAll("button").Single(b => b.TextContent == label);
 

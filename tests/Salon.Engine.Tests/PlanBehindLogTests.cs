@@ -33,7 +33,7 @@ public class PlanBehindLogTests
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
         var bare = new FakeAttempt { Files = { [Document] = "# A plan\n" } };
-        var call = new FakeToolCall { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", "", meanwhile ? "true" : ""] };
+        var call = new FakeToolCall { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", ""] };
         List<FakeAttempt> attempts = [bare with { ToolCalls = [call] }];
         if (meanwhile)
         {
@@ -42,6 +42,12 @@ public class PlanBehindLogTests
 
         var provider = new FakeProvider(new FakeScript { Steps = { ["plan"] = attempts } });
         await repo.DriverWithChecks(provider).StartAsync(Templates.Load(Plans.Workflow), new TaskOptions { TaskId = "asking" });
+        if (meanwhile)
+        {
+            repo.WentOnPastItsChoices("asking");
+            await repo.DriverWithChecks(provider).ResumeAsync("asking");
+        }
+
         var events = repo.Events("asking");
         return new Asking(repo, provider, attempts, "asking", Addresses.Parse(TaskState.Fold(events).Address)!.Value, events.OfType<QuestionPut>().Single().Seq);
     }

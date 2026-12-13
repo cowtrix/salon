@@ -189,12 +189,12 @@ public sealed class ServerTests : IAsyncLifetime
         var plain = await client.CallToolAsync("choose", new Dictionary<string, object?> { ["fork"] = "Which", ["options"] = options });
         var full = await client.CallToolAsync("choose", new Dictionary<string, object?>
         {
-            ["fork"] = "Which", ["options"] = options, ["elevated"] = "a", ["why"] = "smaller", ["stake"] = "mine", ["meanwhile"] = true,
+            ["fork"] = "Which", ["options"] = options, ["elevated"] = "a", ["why"] = "smaller", ["stake"] = "mine",
         });
 
         Assert.Equal("ran ask Why?,,Step c", Text(asked));
-        Assert.Equal("""ran choose Which,[{"label":"One","leadsTo":"here","costToUndo":"little"}],,,,""", Text(plain));
-        Assert.Equal("""ran choose Which,[{"label":"One","leadsTo":"here","costToUndo":"little"}],a,smaller,mine,true""", Text(full));
+        Assert.Equal("""ran choose Which,[{"label":"One","leadsTo":"here","costToUndo":"little"}],,,""", Text(plain));
+        Assert.Equal("""ran choose Which,[{"label":"One","leadsTo":"here","costToUndo":"little"}],a,smaller,mine""", Text(full));
         IEnumerable<string> Required(string tool) => tools[tool].JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order();
         Assert.Equal(["background", "blocks", "question"], Required("ask"));
         Assert.Equal(["fork", "options"], Required("choose"));

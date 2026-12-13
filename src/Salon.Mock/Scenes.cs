@@ -162,6 +162,7 @@ public static class Scenes
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("kept-reply", "a planning task under way with an option taken that is not yet recorded", false), KeptReply),
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
+        (new("planner-asks", "a planning task that waits on two choices, and one task under way", false), PlannerAsks),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
@@ -677,9 +678,48 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
+    /// <summary>A planning task whose author asked two choices, and waits for both before anything else runs.</summary>
+    private static void PlannerAsks(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var write = MockWorkflows.Planning.FindStep("write")!;
+        List<Beat> script =
+        [
+            task => task.Begin("DEM-PL-1"),
+            task => task.Start(write),
+            task =>
+            {
+                task.Offer(
+                    write,
+                    "Where should an export record how far it got?",
+                    [
+                        new("a", "Beside the export", "A progress file is written next to each export", "A move"),
+                        new("b", "In the database", "Progress is a row that is updated as the export runs", "A migration"),
+                    ],
+                    "a",
+                    meanwhile: false);
+                task.Offer(
+                    write,
+                    "How long should a broken export stay resumable?",
+                    [
+                        new("a", "A day", "Older ones start over", "A setting"),
+                        new("b", "For ever", "Nothing is cleared away", "A clean-up to write"),
+                    ],
+                    "a",
+                    meanwhile: false);
+                task.Use(write, 2400, 600);
+                task.Finish(write, true, "Two choices are yours before the plan can be finished.", asking: true);
+            },
+        ];
+        world.AddTask("demo", MockWorkflows.Planning, "Plan how a broken export is resumed", script, 100, Minutes(30));
+
+        // A second task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
     /// <summary>
-    /// A planning task wrote its plan on two choices and is at its gate. The person has taken the other option of
-    /// one, which only the planner can write into the plan, and has not answered the other.
+    /// A planning task wrote its plan on a choice, as an earlier log has it, and is at its gate. The person has
+    /// taken the other option, which only the planner can write into the plan.
     /// </summary>
     private static void AnswerNotInPlan(MockWorld world)
     {
@@ -707,16 +747,8 @@ public static class Scenes
                         new("b", "In the database", "Progress is a row that is updated as the export runs", "A migration"),
                     ],
                     "a");
-                task.Offer(
-                    write,
-                    "How long should a broken export stay resumable?",
-                    [
-                        new("a", "A day", "Older ones start over", "A setting"),
-                        new("b", "For ever", "Nothing is cleared away", "A clean-up to write"),
-                    ],
-                    "a");
                 task.Use(write, 2400, 600);
-                task.Finish(write, true, "The plan is written on option a of both choices.");
+                task.Finish(write, true, "The plan is written on option a.");
             },
             task =>
             {

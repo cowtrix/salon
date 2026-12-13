@@ -53,7 +53,7 @@ public class QuestionsTests
     {
         var given = """[{"label":" One ","leadsTo":"here","costToUndo":"little"},{"label":"Two","leadsTo":"there","costToUndo":"much"}]""";
 
-        var (options, refusal) = Questions.Fork("Which", given, "a", "It is smaller.", "", meanwhile: true);
+        var (options, refusal) = Questions.Fork("Which", given, "a", "It is smaller.", "");
 
         Assert.Null(refusal);
         Assert.Equal([new ForkOption("a", "One", "here", "little"), new ForkOption("b", "Two", "there", "much")], options);
@@ -64,18 +64,17 @@ public class QuestionsTests
     [InlineData(7, "Give 2 to 6 options")]
     public void A_fork_with_too_few_or_too_many_options_is_refused(int count, string said)
     {
-        Assert.Contains(said, Questions.Fork("Which", Options(count), null, "", "", false).Refusal, StringComparison.Ordinal);
+        Assert.Contains(said, Questions.Fork("Which", Options(count), null, "", "").Refusal, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("", null, "", false, "Give the fork")]
-    [InlineData("Which", "z", "why", false, "'z' is not an option")]
-    [InlineData("Which", "a", "", false, "Say why the elevated option")]
-    [InlineData("Which", null, "a reason", false, "no option is elevated")]
-    [InlineData("Which", null, "", true, "only on an elevated option")]
-    public void A_fork_whose_elevation_does_not_hold_together_is_refused(string fork, string? elevated, string why, bool meanwhile, string said)
+    [InlineData("", null, "", "Give the fork")]
+    [InlineData("Which", "z", "why", "'z' is not an option")]
+    [InlineData("Which", "a", "", "Say why the elevated option")]
+    [InlineData("Which", null, "a reason", "no option is elevated")]
+    public void A_fork_whose_elevation_does_not_hold_together_is_refused(string fork, string? elevated, string why, string said)
     {
-        Assert.Contains(said, Questions.Fork(fork, Options(2), elevated, why, "", meanwhile).Refusal, StringComparison.Ordinal);
+        Assert.Contains(said, Questions.Fork(fork, Options(2), elevated, why, "").Refusal, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -85,13 +84,13 @@ public class QuestionsTests
     [InlineData("""[{"label":"One","leadsTo":"here","costToUndo":"x"},{"label":"one","leadsTo":"there","costToUndo":"much"}]""", "same label")]
     public void Options_that_are_not_well_formed_are_refused(string given, string said)
     {
-        Assert.Contains(said, Questions.Fork("Which", given, null, "", "", false).Refusal, StringComparison.Ordinal);
+        Assert.Contains(said, Questions.Fork("Which", given, null, "", "").Refusal, StringComparison.Ordinal);
     }
 
     [Fact]
     public void A_fork_with_no_option_elevated_is_taken()
     {
-        Assert.NotNull(Questions.Fork("Which", Options(3), null, "", "I wrote option 2.", false).Options);
+        Assert.NotNull(Questions.Fork("Which", Options(3), null, "", "I wrote option 2.").Options);
     }
 
     [Fact]
