@@ -271,6 +271,17 @@ public sealed class PlanChangeTests : IDisposable
         Assert.NotNull(Propose(repo, "", budget: 10).Change);
     }
 
+    // Beside the Core test of the rule: the change's refusals are gathered here.
+    [Fact]
+    public void A_change_that_adds_a_Does_line_for_a_step_that_is_not_there_is_refused()
+    {
+        using var repo = Approved();
+
+        var refusals = Propose(repo, "- [ ] [[m]] {after a; choice} Do it?\n  - Does: TST-PL-9a\n- [ ] [[d]] {after c, m; gate} Land.").Refusals;
+
+        Assert.Contains(refusals, r => r.Contains("TST-PL-9a in a `Does:` line, which does not exist", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task The_owner_proposes_a_change_and_is_told_what_the_user_decides()
     {

@@ -72,6 +72,17 @@ public class PlanChoiceTests
         Assert.Contains(problems, p => p.Message.Contains(why, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("TST-PL-2y", "Step a on line 1 comes after TST-PL-2y, which is not a step of TST-PL-2")]
+    [InlineData("TST-PL-2m", "Step a on line 1 comes after TST-PL-2m, a choice on line 1 of TST-PL-2, which is dropped")]
+    public void A_wait_on_another_plans_missing_or_dropped_choice_is_refused(string after, string why)
+    {
+        var plan = Read($"- [ ] [[a]] {{after {after}}} Do.\n- [ ] [[k]] {{after a; gate}} Land.");
+        var other = Read("- [ ] [[m]] {choice, dropped} Which?\n- [ ] [[k]] {gate} Land.", Two);
+
+        Assert.Contains(Plans.CheckTogether([plan, other]).Problems, p => p.Message.StartsWith(why, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_choice_that_nothing_waits_on_is_refused_unless_another_plan_waits_on_it()
     {
@@ -149,15 +160,70 @@ public class PlanChoiceTests
         Assert.All(problems, p => Assert.Contains(why!, p.Message, StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void A_step_that_waits_on_a_step_a_Does_line_names_is_refused()
+    [Theory]
+    [InlineData("{after a}", null)]
+    [InlineData("{after TST-PL-2a}", "b")]
+    [InlineData("{after TST-PL-2b}", "b")]
+    [InlineData("{after TST-PL-2k}", "b")]
+    [InlineData("{after TST-PL-2}", "b")]
+    public void A_step_of_the_choices_plan_that_waits_on_a_step_a_Does_line_names_is_refused(string marks, string? refused)
     {
-        var chooser = Read("- [ ] [[a]] Look.\n- [ ] [[m]] {after a; choice} Do it?\n  - Does: TST-PL-2a\n- [ ] [[k]] {after m; gate} Land.");
-        var other = Read("- [ ] [[a]] Do.\n- [ ] [[b]] {after a} Then.\n- [ ] [[k]] {gate} Land.", Two);
+        var chooser = Read($"- [ ] [[a]] Look.\n- [ ] [[m]] {{after a; choice}} Do it?\n  - Does: TST-PL-2a\n- [ ] [[b]] {marks} Then.\n- [ ] [[k]] {{after m, b; gate}} Land.");
+        var other = Read("- [ ] [[a]] Do.\n- [ ] [[b]] {after a} Then.\n- [ ] [[k]] {after b; gate} Land.", Two);
 
-        var problem = Assert.Single(Plans.CheckTogether([chooser, other]).Problems);
+        var problems = Plans.CheckTogether([chooser, other]).Problems.Where(p => p.Code == PlanProblemCode.WaitsOnDoes).ToList();
 
-        Assert.Equal((PlanProblemCode.WaitsOnDoes, Two, "b"), (problem.Code, problem.Plan, problem.Letter));
+        // The gate waits on b, so it is held with it.
+        Assert.Equal(refused is null ? [] : [(One, "b"), (One, "k")], problems.Select(p => (p.Plan, p.Letter!)));
+        Assert.All(problems, p => Assert.Contains("choice m on line 2", p.Message, StringComparison.Ordinal));
+        var done = Read("- [x] [[a]] Do.\n- [ ] [[b]] {after a} Then.\n- [ ] [[k]] {after b; gate} Land.", Two);
+        Assert.Empty(Plans.CheckTogether([chooser with { Approved = true }, done]).Problems);
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[b]] {after a} Keep them as [[m]] says.\n  - [ ] [[b.1]] Do.", true)]
+    [InlineData("- [ ] [[b]] {after m} Build.\n  - [ ] [[b.1]] Keep them as [[m]] says.", false)]
+    [InlineData("- [ ] [[b]] Build.\n  - [ ] [[b.1]] {after m} Do.\n- [ ] [[c]] {after b} Keep them as [[m]] says.", false)]
+    public void A_part_waits_on_what_its_step_does_and_a_split_step_on_what_its_parts_do(string steps, bool refused)
+    {
+        var plan = Read($$"""
+            - [ ] [[a]] Look.
+            - [ ] [[m]] {after a; choice} Which?
+            {{Options}}
+            {{steps}}
+            - [ ] [[k]] {after m; gate} Land.
+            """);
+
+        Assert.Equal(refused, Refused(plan).Any(p => p.Code == PlanProblemCode.NotWaitedOn));
+    }
+
+    [Theory]
+    [InlineData("{after a; choice}")]
+    [InlineData("{at g; choice}")]
+    public void A_task_ticks_the_last_step_a_choice_waits_on(string marks)
+    {
+        var text = $"- [ ] [[a]] Look.\n- [ ] [[g]] {{after a; gate}} Show.\n- [ ] [[m]] {marks} Which?\n  - a) Files | Each is a file | A day\n  - b) Rows | Each is a row | A week\n- [ ] [[k]] {{after m; gate}} Land.";
+
+        var write = PlanStepTool.Ticking(One, text, "a", ["a"], new Address("TST", Addresses.Task, 1));
+
+        Assert.NotNull(write.Text);
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[c]] Do.", "which does not exist")]
+    [InlineData("- [x] [[a]] Do.", "which is ticked")]
+    [InlineData("- [ ] [[a]] Do.", null)]
+    public void A_change_is_held_to_each_Does_line_it_adds(string step, string? why)
+    {
+        const string Before = "- [ ] [[a]] Look.\n- [ ] [[k]] {after a; gate} Land.";
+        var added = Read("- [ ] [[a]] Look.\n- [ ] [[m]] {after a; choice} Do them?\n  - Does: TST-PL-2a\n- [ ] [[k]] {after m; gate} Land.") with { Approved = true };
+        var other = Read($"{step}\n- [ ] [[k]] {{gate}} Land.", Two);
+
+        var problems = Plans.DoesAdded(Read(Before), added, [other]);
+
+        Assert.Equal(why is null ? 0 : 1, problems.Count);
+        Assert.All(problems, p => Assert.Contains(why!, p.Message, StringComparison.Ordinal));
+        Assert.Empty(Plans.DoesAdded(added, added, [other]));
     }
 
     [Fact]

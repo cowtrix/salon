@@ -40,7 +40,7 @@ public sealed class PlanCheckTests : IDisposable
         var (code, said) = Run();
 
         Assert.Equal(Program.Invalid, code);
-        Assert.Contains("SAL-PL-1: Step a comes after c", said);
+        Assert.Contains("SAL-PL-1: Step a on line 1 comes after c", said);
         Assert.Contains("there is no plan SAL-PL-7", said);
         Assert.Contains("must be a gate", said);
         Assert.Contains("1 plan read, 3 refused.", said);

@@ -225,7 +225,8 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       them, so neither `Plans.Check` nor `Plans.CheckTogether` holds them against a plan that is
       approved or finished: a choice whose waits are all ticked or are only other such choices,
       and a `Does:` step that does not exist, is ticked or is of an approved plan. A change to an
-      approved plan is still held to the second for each `Does:` line it adds.
+      approved plan is still held to the second for each `Does:` line it adds. Nor is the first
+      held against what a task or a change writes into a plan, or a tick could be refused.
     - A change to an approved plan is refused for what it adds under today's rules, told
       apart by the kind of problem and the step's letter, against the plan's document as it
       stood on its branch. A document that holds the change already adds nothing.

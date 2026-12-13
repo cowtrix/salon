@@ -752,11 +752,14 @@ public static partial class Plans
     /// </summary>
     public static IReadOnlyList<PlanProblem> Binding(PlanDocument plan) => plan.Approved || plan.Finished ? [] : Check(plan);
 
-    /// <summary>What <see cref="Check"/> says of a plan as changed that it did not say before, told apart by code and letter.</summary>
+    /// <summary>
+    /// What <see cref="Check"/> says of a plan as changed that it did not say before, told apart by code and letter.
+    /// Both are held as of an approved plan: the change is to work under way, whose ticks settle what choices wait on.
+    /// </summary>
     public static IReadOnlyList<PlanProblem> Brought(PlanDocument was, PlanDocument now)
     {
-        var stood = Check(was).Select(p => (p.Code, p.Letter)).ToHashSet();
-        return [.. Check(now).Where(p => !stood.Contains((p.Code, p.Letter)))];
+        var stood = Check(was with { Approved = true }).Select(p => (p.Code, p.Letter)).ToHashSet();
+        return [.. Check(now with { Approved = true }).Where(p => !stood.Contains((p.Code, p.Letter)))];
     }
 
     /// <summary>What one plan is refused for, by itself: what could not be read, and what its steps say that cannot hold.</summary>
@@ -817,7 +820,7 @@ public static partial class Plans
                 else if (named.Dropped && !step.Dropped)
                 {
                     problems.Add(new(PlanProblemCode.DroppedStep, at, step.Letter, step.Line, named.Choice
-                        ? $"{Called(step)} on line {step.Line} comes after {letter}, a choice on line {named.Line}, which is dropped."
+                        ? $"{Called(step)} comes after {letter}, a choice on line {named.Line}, which is dropped."
                         : $"{Called(step)} comes after {letter}, which is dropped."));
                 }
             }
@@ -883,17 +886,19 @@ public static partial class Plans
 
                     if (!byAddress.TryGetValue(after.Thing, out var other))
                     {
-                        problems.Add(new(PlanProblemCode.UnknownPlan, plan.Address, step.Letter, step.Line, $"Step {step.Letter} comes after {after}, and there is no plan {after.Thing}."));
+                        problems.Add(new(PlanProblemCode.UnknownPlan, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, and there is no plan {after.Thing}."));
                         continue;
                     }
 
                     if (after.Letter is { } letter && other.Find(letter) is null)
                     {
-                        problems.Add(new(PlanProblemCode.UnknownStep, plan.Address, step.Letter, step.Line, $"Step {step.Letter} comes after {after}, which is not a step of {other.Address}."));
+                        problems.Add(new(PlanProblemCode.UnknownStep, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, which is not a step of {other.Address}."));
                     }
-                    else if (after.Letter is not null && other.Find(after.Letter)!.Dropped)
+                    else if (after.Letter is not null && other.Find(after.Letter) is { Dropped: true } gone)
                     {
-                        problems.Add(new(PlanProblemCode.DroppedStep, plan.Address, step.Letter, step.Line, $"Step {step.Letter} comes after {after}, which is dropped."));
+                        problems.Add(new(PlanProblemCode.DroppedStep, plan.Address, step.Letter, step.Line, gone.Choice
+                            ? $"{Called(step)} comes after {after}, a choice on line {gone.Line} of {other.Address}, which is dropped."
+                            : $"{Called(step)} comes after {after}, which is dropped."));
                     }
                     else if ((after.Letter is null ? other.LastGate : other.GateCarrying(after.Letter)) is not { } gate)
                     {

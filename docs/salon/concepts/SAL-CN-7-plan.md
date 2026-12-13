@@ -49,7 +49,9 @@ The plan's check refuses, naming the line and the choice:
 - a choice, not `unawaited`, that no gate of its plan lands
 - a step whose words give a choice's address, or `[[x]]` of one, and that does not wait on it
 - options that a question put to the user would be refused for
-- a step that waits on a step a `Does:` line names
+- a step of the choice's plan that waits, directly or through other steps, on a step one of
+  its `Does:` lines names and that is not ticked; the last gate's wait on every step of its own
+  plan does not count
 - against a plan neither approved nor finished, a choice whose waits are all ticked or are only
   other such choices, and a `Does:` step that does not exist, is ticked or is of an approved plan
 

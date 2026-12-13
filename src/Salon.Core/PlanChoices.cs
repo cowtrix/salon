@@ -149,7 +149,7 @@ public static partial class Plans
         return found;
     }
 
-    private static string Called(PlanStep step) => step.Choice ? $"Choice {step.Letter} on line {step.Line}" : $"Step {step.Letter}";
+    private static string Called(PlanStep step) => $"{(step.Choice ? "Choice" : "Step")} {step.Letter} on line {step.Line}";
 
     private static PlanProblem Refused(PlanProblemCode code, PlanDocument plan, PlanStep step, string message) =>
         new(code, plan.Address, step.Letter, step.Line, message);
@@ -162,8 +162,7 @@ public static partial class Plans
         {
             if (!step.Gate && step.Reads.Count > 0)
             {
-                problems.Add(Refused(PlanProblemCode.BadRead, plan, step,
-                    $"{Called(step)}{(step.Choice ? "" : $" on line {step.Line}")} has a `Read:` line beneath it, and is not a gate."));
+                problems.Add(Refused(PlanProblemCode.BadRead, plan, step, $"{Called(step)} has a `Read:` line beneath it, and is not a gate."));
             }
 
             if (!step.Choice)
@@ -171,7 +170,7 @@ public static partial class Plans
                 if (step.At is not null || step.Unawaited)
                 {
                     problems.Add(Refused(PlanProblemCode.BadChoice, plan, step,
-                        $"Step {step.Letter} on line {step.Line} is marked `{(step.At is null ? "unawaited" : "at")}`, which only a choice is."));
+                        $"{Called(step)} is marked `{(step.At is null ? "unawaited" : "at")}`, which only a choice is."));
                 }
 
                 continue;
@@ -222,10 +221,9 @@ public static partial class Plans
             CheckOptions(plan, step, problems);
             foreach (var does in step.Does)
             {
-                if (does.Step is { } named && named.Plan == plan.Address && Waiting(plan, named) is { } waiting)
+                if (does.Step is { } named && named.Plan == plan.Address)
                 {
-                    problems.Add(Refused(PlanProblemCode.WaitsOnDoes, plan, waiting,
-                        $"{Called(waiting)} waits on {named}, which choice {step.Letter} on line {step.Line} names in a `Does:` line. It waits on the choice instead."));
+                    problems.AddRange(HeldByDoes(plan, step, named, alone));
                 }
 
                 if (!plan.Approved && !plan.Finished && (does.Path is not null || does.Step?.Plan == plan.Address))
@@ -298,16 +296,7 @@ public static partial class Plans
 
                 foreach (var does in step.Does.Where(d => d.Step is { } s && s.Plan != plan.Address))
                 {
-                    var named = does.Step!.Value;
-                    foreach (var other in plans.Values)
-                    {
-                        if (Waiting(other, named) is { } waiting)
-                        {
-                            problems.Add(Refused(PlanProblemCode.WaitsOnDoes, other, waiting,
-                                $"{Called(waiting)} waits on {named}, which choice {step.Letter} of {plan.Address} on line {step.Line} names in a `Does:` line. It waits on the choice instead."));
-                        }
-                    }
-
+                    problems.AddRange(HeldByDoes(plan, step, does.Step!.Value, plans));
                     if (held)
                     {
                         problems.AddRange(DoesRefusals(plan, step, does, plans));
@@ -333,9 +322,45 @@ public static partial class Plans
             && !(plan.Address == of.Address && (s.Letter == choice.At || s.Letter == choice.Letter))
             && s.After.Contains(new After(of.Address, choice.Letter)));
 
-    /// <summary>The first step of <paramref name="plan"/> written after a step.</summary>
-    private static PlanStep? Waiting(PlanDocument plan, StepAddress named) =>
-        plan.Steps.FirstOrDefault(s => !s.Dropped && s.After.Contains(new After(named.Plan, named.Letter)));
+    /// <summary>
+    /// The steps of a choice's plan that wait on a step one of its <c>Does:</c> lines names, directly or through
+    /// others: answered with none, the choice would leave them waiting. The last gate's wait on every step of its
+    /// plan is not counted as its own, or no such line could name a step of that plan.
+    /// </summary>
+    private static IEnumerable<PlanProblem> HeldByDoes(PlanDocument plan, PlanStep choice, StepAddress named, Dictionary<Address, PlanDocument> plans)
+    {
+        // Once the step is ticked, every wait on it is met.
+        if (plans.GetValueOrDefault(named.Plan)?.Find(named.Letter) is { Ticked: true })
+        {
+            return [];
+        }
+
+        bool Reaches(After after)
+        {
+            var other = after.Thing.Kind == Addresses.Plan ? plans.GetValueOrDefault(after.Thing) : null;
+            if ((after.Letter is null ? other?.LastGate?.Letter : after.Letter) is not { } letter)
+            {
+                return false;
+            }
+
+            return WithParts(new StepAddress(after.Thing, letter), plans).Any(target =>
+            {
+                var cross = false;
+                return target == named || WaitedOn(target, plans, ref cross).Contains(named);
+            });
+        }
+
+        return plan.Steps
+            .Where(step => !step.Dropped && !step.Ticked && step.Letter != choice.Letter)
+            .Where(step => new[] { plan.GateOfChoice(step) ?? step, step.Of is null ? null : plan.Find(step.Of) }
+                .OfType<PlanStep>().SelectMany(s => s.After).Any(Reaches))
+            .Select(step => Refused(PlanProblemCode.WaitsOnDoes, plan, step,
+                $"{Called(step)} waits on {named}, which choice {choice.Letter} on line {choice.Line} names in a `Does:` line. It waits on the choice instead."));
+    }
+
+    /// <summary>A step, and its parts: what waits on a split step waits on each.</summary>
+    private static IEnumerable<StepAddress> WithParts(StepAddress at, Dictionary<Address, PlanDocument> plans) =>
+        [at, .. plans.GetValueOrDefault(at.Plan)?.PartsOf(at.Letter).Where(p => !p.Dropped).Select(p => new StepAddress(at.Plan, p.Letter)) ?? []];
 
     private static void CheckOptions(PlanDocument plan, PlanStep step, List<PlanProblem> problems)
     {
@@ -441,25 +466,29 @@ public static partial class Plans
             yield break;
         }
 
-        foreach (var letter in plan.WaitsOn(step))
+        // A part comes after what its step does as well as its own.
+        foreach (var waiting in new[] { step, step.Of is null ? null : plan.Find(step.Of) }.OfType<PlanStep>())
         {
-            yield return new StepAddress(at.Plan, letter);
-        }
-
-        foreach (var after in (plan.GateOfChoice(step) ?? step).After.Where(a => a.Thing != at.Plan))
-        {
-            var other = after.Thing.Kind == Addresses.Plan ? plans.GetValueOrDefault(after.Thing) : null;
-            var target = after.Letter is null ? other?.LastGate : other?.Find(after.Letter);
-            if (target is null)
+            foreach (var letter in plan.WaitsOn(waiting))
             {
-                unmet.Add(after);
-                continue;
+                yield return new StepAddress(at.Plan, letter);
             }
 
-            yield return new StepAddress(after.Thing, target.Letter);
-            if (other!.GateOfChoice(target) is { } gate)
+            foreach (var after in (plan.GateOfChoice(waiting) ?? waiting).After.Where(a => a.Thing != at.Plan))
             {
-                yield return new StepAddress(after.Thing, gate.Letter);
+                var other = after.Thing.Kind == Addresses.Plan ? plans.GetValueOrDefault(after.Thing) : null;
+                var target = after.Letter is null ? other?.LastGate : other?.Find(after.Letter);
+                if (target is null)
+                {
+                    unmet.Add(after);
+                    continue;
+                }
+
+                yield return new StepAddress(after.Thing, target.Letter);
+                if (other!.GateOfChoice(target) is { } gate)
+                {
+                    yield return new StepAddress(after.Thing, gate.Letter);
+                }
             }
         }
     }
@@ -478,7 +507,7 @@ public static partial class Plans
                 found.UnionWith(plan.Steps.Where(s => s.Choice && s.At == at.Letter).Select(s => new StepAddress(at.Plan, s.Letter)));
             }
 
-            foreach (var next in Next(at, plans, unmet))
+            foreach (var next in Next(at, plans, unmet).SelectMany(n => WithParts(n, plans)))
             {
                 if (found.Add(next))
                 {
@@ -531,5 +560,5 @@ public static partial class Plans
             .Where(name => plans.GetValueOrDefault(name.Plan)?.Find(name.Letter) is { Choice: true, Dropped: false })];
 
     private static PlanProblem NotWaitedOn(PlanDocument plan, PlanStep step, StepAddress name) => Refused(PlanProblemCode.NotWaitedOn, plan, step,
-        $"Step {step.Letter} on line {step.Line} names choice {(name.Plan == plan.Address ? name.Letter : name.ToString())} in its words, and does not wait on it.");
+        $"{Called(step)} names choice {(name.Plan == plan.Address ? name.Letter : name.ToString())} in its words, and does not wait on it.");
 }
