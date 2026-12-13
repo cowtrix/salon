@@ -140,6 +140,21 @@ public sealed class PlanNoteTests : IDisposable
     }
 
     [Fact]
+    public async Task The_note_of_a_finished_plan_is_refused()
+    {
+        var repo = new SimulatedTestRepo();
+        const string done = "docs/salon/plans/done/TST-PL-1-a-plan.md";
+        repo.Write(done, Plan);
+        repo.CommitPath(done, "A finished plan");
+
+        using (await Run(repo, Docs, "write", listed: true, Writing("docs/notes.md", "x", Leaves("TST-PL-1", "Too late."))))
+        {
+            Assert.Contains("is finished", Assert.Single(Refusals(repo)));
+            Assert.Null(Note(repo).Read());
+        }
+    }
+
+    [Fact]
     public async Task A_repository_not_on_the_machines_list_has_nowhere_to_keep_a_note_and_the_call_says_so()
     {
         using var repo = await Run(new SimulatedTestRepo(), Docs, "write", listed: false, Writing(Document, Plan, Leaves("TST-PL-1", "x")));
