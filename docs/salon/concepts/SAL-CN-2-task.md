@@ -33,3 +33,8 @@ merge. Work that must not come back is tagged where the task ended: `salon/rejec
 when the work was rejected at a gate, `salon/declined/<branch>` when the task was declined
 with `salon abandon` or on the page. Declining is not archiving: archiving only hides a task
 on this machine, and asks to decline first when the task still waits.
+
+A declined task's branch is never merged, so salon commits its `summary.md`, that one file, in
+the main checkout. It commits nothing where the main checkout has no branch checked out, is on
+a task's or a plan's branch, or has a merge or a like operation under way; the file is left
+written. A rejected task's records are left for a person to commit.

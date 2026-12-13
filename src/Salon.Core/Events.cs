@@ -645,6 +645,9 @@ public sealed record SummaryRecorded : TaskEvent
 {
     /// <summary>Set when the summary was committed to the task branch; null when it was left in the task folder.</summary>
     public string? Commit { get; init; }
+
+    /// <summary>Set when a declined task's summary was committed in the main checkout. It does not move the task's branch.</summary>
+    public string? MainCommit { get; init; }
 }
 
 public sealed record OutcomeRecorded : TaskEvent

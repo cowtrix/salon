@@ -1214,7 +1214,7 @@ written by the driver when the human decides.
   a main-tree task, it is written beside the change in the main tree. For a rejected
   task, it is written to the main checkout for the human to commit. A task that is given up
   after it escalated or stopped for budget has no outcome file: its summary says what the
-  human did.
+  human did, and salon commits it in the main checkout (below).
 - A task that never reaches a human decision (escalated and left, budget exceeded) has no
   outcome file. Since 2026-11-26 such a task waits on the human, and its summary is written
   when it ends: when it is given up, or when it goes on and finishes.
@@ -1250,7 +1250,14 @@ written by the driver when the human decides.
   most useful for tuning. One that is still waiting on the human after escalating has none
   yet. What the human did to a waiting task (sent back, tried again, raised the budget, gave
   up) is listed in it. A task that stops short of the final gate has no change to travel with; its
-  summary is written to the main checkout for the human to commit.
+  summary is written to the main checkout.
+- **A declined task's summary is committed by salon.** Its branch is never merged, so when a
+  task is declined, wherever it waited (at its final gate, or approved and not merged), the
+  summary is written in the main checkout and that one file is committed there. Salon commits
+  nothing where the main checkout has no branch checked out, is on a task's or a plan's
+  branch, or is in the middle of a merge or a like operation, and where a commit fails: the
+  file is left written, and the decline stands. A rejected task's records are still left for
+  the human to commit.
 - **Never edited after the fact.** If a merged change is later reverted, that is a new event in
   git history, not a rewrite of the summary.
 - Transcripts, diffs and prompts stay ignored, so the summary contains nothing lifted from
