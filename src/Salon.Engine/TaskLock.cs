@@ -17,14 +17,27 @@ public sealed class TaskLock : IDisposable
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    /// <summary>There while a driver drives the task, and left behind by one that did not finish.</summary>
+    private const string DrivingFile = "task.driving";
+
     private readonly FileStream _held;
     private readonly string _ownerPath;
+    private readonly string _drivingPath;
 
-    private TaskLock(FileStream held, string ownerPath)
+    private TaskLock(FileStream held, string ownerPath, string drivingPath)
     {
         _held = held;
         _ownerPath = ownerPath;
+        _drivingPath = drivingPath;
     }
+
+    /// <summary>Whether a driver began to drive the task and did not finish.</summary>
+    public bool Unfinished => File.Exists(_drivingPath);
+
+    public void BeginDriving() => File.WriteAllText(_drivingPath, "");
+
+    /// <summary>For a driver that has finished, and for one that has recorded that the last did not.</summary>
+    public void EndDriving() => Delete(_drivingPath);
 
     public static TaskLock Take(string taskDirectory, string taskId)
     {
@@ -65,7 +78,7 @@ public sealed class TaskLock : IDisposable
             throw;
         }
 
-        return new TaskLock(held, ownerPath);
+        return new TaskLock(held, ownerPath, Path.Combine(taskDirectory, DrivingFile));
     }
 
     /// <summary>The process that holds the task, or null when the one written down is gone or nothing is written.</summary>
@@ -90,17 +103,22 @@ public sealed class TaskLock : IDisposable
         }
 
         Released = true;
-        try
-        {
-            File.Delete(_ownerPath);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // A reader has it open; the next holder writes over it.
-        }
+        Delete(_ownerPath);
 
         // The lock file stays: deleting it would let two later drivers each hold a different file of that name.
         _held.Dispose();
+    }
+
+    private static void Delete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Something has it open. The next holder writes over an owner; a mark left says once too often that a driver died.
+        }
     }
 
     private static TaskOwner? ReadOwner(string taskDirectory)

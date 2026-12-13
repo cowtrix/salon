@@ -961,6 +961,12 @@ public sealed class Driver
         var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
         task.Holding(held);
         task.Replay();
+        if (held.Unfinished)
+        {
+            task.Append(new DriverDied());
+            held.EndDriving();
+        }
+
         task.TakeUpRecord();
         task.TakeIn();
         return task;
@@ -1043,6 +1049,7 @@ public sealed class Driver
                     return false;
                 }
 
+                _held?.EndDriving();
                 _held?.Dispose();
                 return true;
             }
@@ -1201,6 +1208,7 @@ public sealed class Driver
 
         public async Task<TaskResult> LoopAsync(CancellationToken cancellationToken)
         {
+            _held!.BeginDriving();
             try
             {
                 return await DriveAsync(cancellationToken);

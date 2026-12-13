@@ -48,6 +48,24 @@ public class ResumeTests
     }
 
     [Fact]
+    public async Task Only_a_driver_that_did_not_finish_is_recorded_and_before_the_task_goes_on()
+    {
+        using var repo = new SimulatedTestRepo();
+        var first = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        first.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == "implement";
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "task" }));
+        var stopped = repo.Events("task").Count;
+
+        var resumed = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync("task");
+        Assert.Equal(TaskOutcome.AwaitingGate, resumed.Outcome);
+        Assert.IsType<DriverDied>(repo.Events("task")[stopped]);
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync("task");
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("task", approve: true);
+        Assert.Single(repo.Events("task").OfType<DriverDied>());
+    }
+
+    [Fact]
     public async Task An_unknown_task_is_refused()
     {
         using var repo = new SimulatedTestRepo();
