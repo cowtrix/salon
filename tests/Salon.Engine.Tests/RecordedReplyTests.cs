@@ -211,6 +211,8 @@ public class RecordedReplyTests
         Assert.Equal(TaskOutcome.AwaitingGate, resumed.Outcome);
         Assert.Equal(tip, Assert.Single(planning.Events.OfType<QuestionRecorded>()).Commit);
         Assert.Equal(tip, planning.Repo.Rev(planning.Branch));
+        // The driver was stopped before it drove anything, and is recorded all the same.
+        Assert.Single(planning.Events.OfType<DriverDied>());
         Assert.Equal(TaskOutcome.Approved, (await planning.Driver.DecideAsync(Id, approve: true)).Outcome);
     }
 

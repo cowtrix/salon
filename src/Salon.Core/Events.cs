@@ -50,6 +50,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
 [JsonDerivedType(typeof(ProviderLimitReached), "providerLimitReached")]
 [JsonDerivedType(typeof(ProviderLimitResumed), "providerLimitResumed")]
+[JsonDerivedType(typeof(DriverDied), "driverDied")]
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
@@ -627,6 +628,12 @@ public sealed record ProviderLimitResumed : TaskEvent
     /// <summary>The repository's user name, whichever of the two resumed it.</summary>
     public string By { get; init; } = "";
 }
+
+/// <summary>
+/// The driver before this one ended without finishing: it was killed, or ended by an error. The next driver of the
+/// task records it before it does anything else.
+/// </summary>
+public sealed record DriverDied : TaskEvent;
 
 public sealed record TaskFinished : TaskEvent
 {

@@ -3,8 +3,8 @@ using Salon.Core;
 namespace Salon.Core.Tests;
 
 /// <summary>
-/// The outputs are realistic captures of <c>dotnet test</c> and <c>dotnet build</c>, written out here:
-/// the recorded logs of SAL-TK-4 and SAL-TK-5 were not readable from this step.
+/// The outputs are written by hand, one for each shape a reader must take; <see cref="RecordedOutputTests"/>
+/// reads recorded ones.
 /// </summary>
 public class CommandReaderTests
 {
