@@ -39,9 +39,10 @@ public interface ISourceControlFixture : IDisposable
 
     /// <summary>
     /// Makes a commit on top of <paramref name="parent"/> with the files it has, the message as given and that author,
-    /// as no member of the contract can. No branch moves. Returns its id.
+    /// as no member of the contract can. No branch moves. Returns its id. The commit is made at <paramref name="at"/>,
+    /// or now where none is given.
     /// </summary>
-    string CommitByHand(string repositoryFolder, string parent, string message, Signature author);
+    string CommitByHand(string repositoryFolder, string parent, string message, Signature author, DateTimeOffset? at = null);
 
     /// <summary>
     /// Leaves the main checkout of the repository made in <paramref name="repositoryFolder"/> in the middle of something

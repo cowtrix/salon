@@ -387,7 +387,7 @@ internal sealed class StepToolCalls
         }, cancellationToken);
 
     [McpServerTool(Name = Desk.RepositoryState)]
-    [Description("For a repository's Desk: the state of source control: the branch checked out, the last commit, what the checkout is in the middle of, and which paths are not committed. A task starts from the last commit, so what is not committed is not in it. Reads only. Refused from anything else.")]
+    [Description("For a repository's Desk: the state of source control: the branch checked out, the last commit and when it was made, with its offset, what the checkout is in the middle of, and which paths are not committed. A task starts from the last commit, so what is not committed is not in it. Reads only. Refused from anything else.")]
     public static Task<string> RepositoryState(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.RepositoryState, [], cancellationToken);
 
