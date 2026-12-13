@@ -162,6 +162,7 @@ public static class PromptBuilder
             if (Questions.Earlier(state, step, attempt) is { Count: > 0 } asked)
             {
                 sb.Append('\n').Append(Texts.Fill("answers", new Dictionary<string, string> { ["threads"] = Threads(asked, "You") })).Append('\n');
+                WentOnPast(sb, asked);
             }
         }
 
@@ -244,6 +245,7 @@ public static class PromptBuilder
             if (state.Threads.Count > 0)
             {
                 sb.Append('\n').Append(Texts.Fill("asked", new Dictionary<string, string> { ["threads"] = Threads(state.Threads, "The planner") })).Append('\n');
+                WentOnPast(sb, state.Threads);
             }
 
             EarlierReviews(sb, step, state);
@@ -501,6 +503,16 @@ public static class PromptBuilder
 
     /// <summary>Each question as it was put, then what the person said to it, each line of theirs with who and the date.</summary>
     /// <param name="asker">Who put them, as the reader is to be told: "You" to the step that asked.</param>
+    /// <summary>Only an earlier log holds an open choice that blocks nothing, and the plan check still asks its "Open" entry.</summary>
+    private static void WentOnPast(StringBuilder sb, IReadOnlyList<QuestionThread> threads)
+    {
+        var past = threads.Where(t => t.Open && !Questions.Blocks(t.Put)).Select(t => $"Question {t.Number}").ToList();
+        if (past.Count > 0)
+        {
+            sb.Append('\n').Append(Texts.Fill("went-on-past", new Dictionary<string, string> { ["choices"] = string.Join(", ", past) })).Append('\n');
+        }
+    }
+
     private static string Threads(IReadOnlyList<QuestionThread> threads, string asker)
     {
         var sb = new StringBuilder();

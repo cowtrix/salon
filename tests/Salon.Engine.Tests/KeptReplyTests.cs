@@ -100,15 +100,10 @@ public class KeptReplyTests
         var put = repo.Events(Id).OfType<QuestionPut>().Single();
         new KeptReplies(started.TaskDirectory).Keep(new QuestionReplied { Question = put.Seq, Option = "b", By = "test", At = DateTimeOffset.UnixEpoch, KeptAs = "kept" });
 
-        try
-        {
-            await repo.DriverWithChecks(provider).DecideAsync(Id, approve: true);
-        }
-        catch (SalonSetupException)
-        {
-            // Refused or not, no decision may come before the reply.
-        }
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => repo.DriverWithChecks(provider).DecideAsync(Id, approve: true));
 
+        Assert.Contains($"question {put.Seq} has a reply that is not in the plan", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"salon decide {Id} revise", refused.Message, StringComparison.Ordinal);
         var reply = Assert.Single(repo.Events(Id).OfType<QuestionReplied>());
         Assert.Equal(DateTimeOffset.UnixEpoch, reply.At);
         Assert.All(repo.Events(Id).OfType<GateDecided>(), decided => Assert.True(decided.Seq > reply.Seq));
