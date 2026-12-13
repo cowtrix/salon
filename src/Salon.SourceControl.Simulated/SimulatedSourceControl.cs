@@ -12,6 +12,9 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
 
     private readonly List<Store> _stores = [];
 
+    /// <summary>What dates a commit when it is made: its local time and that zone's offset.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
     /// <summary>A simulation holding one repository made in <paramref name="folder"/>.</summary>
     public static SimulatedSourceControl Create(string folder, IReadOnlyDictionary<string, string> files, Signature author)
     {
@@ -29,7 +32,7 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
         var root = Store.Full(folder);
         var shared = Path.Combine(Path.GetTempPath(), "salon-simulated-shared", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(shared);
-        var store = new Store(root, shared);
+        var store = new Store(root, shared, () => Clock.GetLocalNow());
         var tree = files.ToDictionary(e => e.Key.Replace('\\', '/'), e => e.Value, StringComparer.Ordinal);
         Store.WriteTree(root, tree);
         var first = store.Make([], author, "First commit", tree);

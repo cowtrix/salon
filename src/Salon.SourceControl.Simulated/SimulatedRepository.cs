@@ -97,7 +97,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     public CommitInfo Describe(string commit) => Locked(() =>
     {
         var found = store.Find(commit);
-        return new CommitInfo(found.Parents, found.Author, found.Subject, found.Author == author && found.Subject.StartsWith(SalonStart, StringComparison.Ordinal));
+        return new CommitInfo(found.Parents, found.Author, found.Subject, found.Author == author && found.Subject.StartsWith(SalonStart, StringComparison.Ordinal), found.Time);
     });
 
     public bool Carries(string commit, CommitMessage message)

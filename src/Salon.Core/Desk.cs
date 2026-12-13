@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Salon.Core;
@@ -96,21 +97,27 @@ public static class Desk
     public const int PathsLimit = 50;
 
     /// <summary>
-    /// What <c>repository_state</c> tells: the branch checked out, the last commit, what the checkout is in the middle
+    /// What <c>repository_state</c> tells: the branch checked out, the last commit and when it was made, what the checkout is in the middle
     /// of, and the uncommitted paths. Pure: the caller reads source control and gives the facts.
     /// </summary>
     /// <param name="branch">The branch checked out, or null when HEAD is detached.</param>
     /// <param name="head">The last commit's short id, or null when there is none yet.</param>
     /// <param name="subject">The last commit's subject.</param>
+    /// <param name="made">When the last commit was made, said with the offset it has.</param>
     /// <param name="underWay">What the checkout is in the middle of, or null.</param>
     /// <param name="uncommitted">The uncommitted paths, sorted.</param>
-    public static string RepositoryStateText(string? branch, string? head, string subject, string? underWay, IReadOnlyList<string> uncommitted)
+    public static string RepositoryStateText(string? branch, string? head, string subject, DateTimeOffset? made, string? underWay, IReadOnlyList<string> uncommitted)
     {
         var lines = new List<string>
         {
             branch is { Length: > 0 } ? $"Branch checked out: {branch}." : "HEAD is detached: no branch is checked out.",
             head is { Length: > 0 } ? $"Last commit: {head} {subject}".TrimEnd() : "There is no commit yet.",
         };
+        if (head is { Length: > 0 } && made is { } at)
+        {
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"It was made at {at:yyyy-MM-dd HH:mm:ss zzz}."));
+        }
+
         if (!string.IsNullOrWhiteSpace(underWay))
         {
             lines.Add($"The checkout is in the middle of: {underWay.Trim()}.");

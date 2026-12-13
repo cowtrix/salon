@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Salon.SourceControl;
 
 namespace Salon.Core.Tests.SourceControl;
@@ -114,8 +115,16 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     }
 
     /// <summary>Moving a branch leaves git's index as it was; the files were written by hand, so the index is made to match the commit.</summary>
-    public string CommitByHand(string repositoryFolder, string parent, string message, Signature author) =>
-        Git(repositoryFolder, Identity(author), "commit-tree", $"{parent}^{{tree}}", "-p", parent, "-m", message).Trim();
+    public string CommitByHand(string repositoryFolder, string parent, string message, Signature author, DateTimeOffset? at = null)
+    {
+        var environment = Identity(author);
+        if (at is { } made)
+        {
+            environment["GIT_COMMITTER_DATE"] = made.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+        }
+
+        return Git(repositoryFolder, environment, "commit-tree", $"{parent}^{{tree}}", "-p", parent, "-m", message).Trim();
+    }
 
     public void SettleCheckout(string repositoryFolder) => Git(repositoryFolder, null, "reset", "--quiet");
 
