@@ -269,7 +269,7 @@ public sealed record PlanView
         };
 
         var steps = document.Steps
-            .Where(step => step.Of is null)
+            .Where(step => step.Of is null && !step.Choice)
             .Select(step => View(step, [.. document.PartsOf(step.Letter).Select(part => View(part, []))]))
             .ToList();
 

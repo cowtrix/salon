@@ -59,10 +59,11 @@ public static class TaskPlanChanges
             {
                 Letter = Numbered(step.Letter),
                 After = [.. step.After.Select(a => a.Thing == plan && a.Letter is { } letter ? new After(plan, Numbered(letter)) : a)],
+                At = step.At is { } at ? Numbered(at) : null,
             };
             return Same(step, renamed)
                 ? [.. after.Split('\n')[(step.Line - 1)..step.Last].Select(line => line.TrimEnd('\r') + eol)]
-                : [Plans.Render(plan, renamed) + eol];
+                : [.. Plans.Render(plan, renamed).Split('\n').Select(line => line + eol)];
         }
 
         void Replace(PlanStep old, IEnumerable<string> by)
@@ -338,7 +339,8 @@ public static class TaskPlanChanges
         one.Letter == other.Letter && one.Of == other.Of && one.Ticked == other.Ticked && one.By == other.By
         && one.After.SequenceEqual(other.After) && one.Human == other.Human && one.Spends == other.Spends
         && one.Gate == other.Gate && one.Planning == other.Planning && one.Dropped == other.Dropped
-        && one.Small == other.Small && one.Large == other.Large && one.Text == other.Text;
+        && one.Small == other.Small && one.Large == other.Large && one.Text == other.Text
+        && one.Choice == other.Choice && one.At == other.At && one.Unawaited == other.Unawaited && one.Beneath.SequenceEqual(other.Beneath);
 
     private static string And(IEnumerable<string> items)
     {

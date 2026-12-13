@@ -8,6 +8,16 @@ A **gate** is a step of a plan, marked `gate`, where the plan stops until the us
 what its branch holds. A **landing** is what a gate carries to the repository's branch when the
 user approves it.
 
+## Choices and Read lines
+
+A choice written `{at k; choice}` (SAL-CN-7) is put at the gate `k`: it waits on what the gate
+waits on, the gate is passed only once it is answered, and whatever waits on it waits on the
+gate too. A gate may also name what is to be shown there, a line beneath it each:
+``- Read: `<path>`, "<heading>"``, or the id of a list item in place of the heading;
+`- Read: account of <step address>`; and ``- Read: added lines holding `<words>` ``. The plan's
+check refuses a `Read:` line beneath a step that is not a gate. As built so far, neither is
+shown or asked at a gate.
+
 ## Rules
 
 A plan at a gate starts no step. A gate is reached when every step it waits on is ticked on

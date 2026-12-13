@@ -44,7 +44,15 @@ public static class PlanFiles
         [.. Documents(checkout)
             .Select(path => (path, address: Plans.AddressOf(Path.GetFileName(path))!.Value))
             .OrderBy(file => file.address.Prefix, StringComparer.Ordinal).ThenBy(file => file.address.Number).ThenBy(file => file.path, StringComparer.Ordinal)
-            .Select(file => Plans.Read(file.address, File.ReadAllText(Path.Combine(checkout, file.path))) with { Finished = IsFinished(file.path) })];
+            .Select(file => WithNamed(checkout, Plans.Read(file.address, File.ReadAllText(Path.Combine(checkout, file.path))) with { Finished = IsFinished(file.path) }))];
+
+    /// <summary>A plan with the text of the files its <c>Does:</c> lines name, as a checkout has them. None is read from outside it.</summary>
+    public static PlanDocument WithNamed(string checkout, PlanDocument plan) => Plans.WithNamed(plan, path =>
+    {
+        var file = Path.GetFullPath(Path.Combine(checkout, path));
+        var from = Path.GetRelativePath(checkout, file);
+        return !from.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(from) && File.Exists(file) ? File.ReadAllText(file) : null;
+    });
 
     /// <summary>Whether a document's path is of one in <c>done/</c>.</summary>
     public static bool IsFinished(string path) => path.StartsWith($"{DoneFolder}/", StringComparison.Ordinal);

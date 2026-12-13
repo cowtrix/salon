@@ -45,7 +45,7 @@ public static class PlanSummary
             : "Still running.\n\n");
 
         sb.Append("## Steps\n\n");
-        foreach (var step in steps)
+        foreach (var step in steps.Where(step => !step.Choice))
         {
             sb.Append($"- **{step.Letter}** {OneLine(step.Text)}\n  {Became(state, step, events, used)}\n");
         }

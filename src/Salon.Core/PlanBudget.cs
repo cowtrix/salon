@@ -87,7 +87,7 @@ public sealed record PlanBudget(IReadOnlyList<SizeFigure> Sizes, long? Summed, l
             .Select(t => (Task: t, Size: SizeBuilt(t, plans)))
             .Where(t => t.Size is not null)
             .ToLookup(t => t.Size!.Value, t => t.Task);
-        var summed = plan.Steps.Where(s => s is { Of: null, Human: false, Gate: false, Planning: false, Dropped: false, Ticked: false }).ToList();
+        var summed = plan.Steps.Where(s => s is { Of: null, Human: false, Gate: false, Planning: false, Choice: false, Dropped: false, Ticked: false }).ToList();
         List<SizeFigure> sizes = [.. Enum.GetValues<StepSize>().Select(size => Figure(size, [.. sized[size]], reviewed, summed.Count(s => s.Size == size)))];
 
         if (summed.Count == 0)

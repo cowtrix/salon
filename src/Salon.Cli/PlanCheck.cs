@@ -179,7 +179,7 @@ public static class PlanCheck
 
         var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time ?? TimeProvider.System);
         var approved = written.Approved;
-        var steps = approved.Steps.Count(s => !s.Dropped);
+        var steps = approved.Steps.Count(s => !s.Dropped && !s.Choice);
         output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch} from {approved.Into}.");
         output.WriteLine($"Its tasks may write: {string.Join(", ", approved.Territory)}");
         foreach (var line in written.BudgetAccount())
@@ -242,7 +242,7 @@ public static class PlanCheck
         var document = repository.ReadFileAt(tip, state.Document!) is { } text
             ? HumanSteps.Ticked(Plans.Read(plan, text), state, PlanMarksDone.OnInto(repository, plan, state))
             : null;
-        var steps = document?.Steps.Where(s => !s.Dropped).ToList() ?? [];
+        var steps = document?.Steps.Where(s => !s.Dropped && !s.Choice).ToList() ?? [];
         output.WriteLine(document is null
             ? $"{plan} on {branch}, landing in {into}: {state.Document} is not on {branch}."
             : $"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");

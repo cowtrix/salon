@@ -13,7 +13,7 @@ A plan written without an address, `<feature>_plan.md`, is followed by hand.
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is
 `SAL-PL-1a`. A step is one line, `- [ ] [[a]] {after b, SAL-PL-2c; human} text`, its label in
 `[[ ]]` and its marks in `{ }`, which are `after`, `human`, `spends`, `gate`, `plan`, `dropped`,
-`small` and `large`. `small` and `large` give the size of a step that a task does; a step with
+`small` and `large`, and for a choice (below) `choice`, `at` and `unawaited`. `small` and `large` give the size of a step that a task does; a step with
 neither is the size between. The plan's check refuses a size on a gate, a `human`, `plan` or
 `dropped` step or a part, and both sizes on one step. A step may be split into parts, written beneath it one level only:
 `  - [x] [[c.1]] {by SAL-TK-7} text`, a part being `SAL-PL-1c.1`. Together the parts say what
@@ -25,6 +25,35 @@ tokens. A plan that names no territory is not approved, and `salon plan check` s
 Approving the plan as committed is the grant, and the approval prints the territory. An
 approved change of territory is written into that line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
+
+## Choices
+
+A **choice** is something the user decides, written in a plan as a step is, with a letter and
+the mark `choice`. It is never run and takes no size, and `after` names it by its letter or
+address as it names a step, from its own plan or another. It is written `{after c; choice}`,
+or `{at k; choice}` where `k` is a gate: it then waits on what `k` waits on, `k` is passed
+only once it is answered, and whatever waits on it also waits on `k`. `unawaited` says that
+nothing waits on it.
+
+Beneath it are its 2 to 6 options, `- a) <label> | <what it leads to> | <cost to undo>`. At
+most one is written `- a) (recommended) ...`, with a line `- Why: <reason>`. A choice of ticks
+has in place of options lines `- Does: <step address>` or
+``- Does: <id>, <id> of `<path>` ``, the second for steps of a plan with no address.
+
+The plan's check refuses, naming the line and the choice:
+
+- an `after` naming a choice that does not exist or is dropped, and a circle through a choice
+- a choice with no `after` and no `at`, or with both
+- a choice that nothing waits on and is not `unawaited`; the gate it is written at does not count
+- an `unawaited` choice that something waits on, or that is not written `at` a gate
+- a choice, not `unawaited`, that no gate of its plan lands
+- a step whose words give a choice's address, or `[[x]]` of one, and that does not wait on it
+- options that a question put to the user would be refused for
+- a step that waits on a step a `Does:` line names
+- against a plan neither approved nor finished, a choice whose waits are all ticked or are only
+  other such choices, and a `Does:` step that does not exist, is ticked or is of an approved plan
+
+As built so far, choices are read and checked: nothing asks them of the user or ticks them.
 
 ## Finished
 

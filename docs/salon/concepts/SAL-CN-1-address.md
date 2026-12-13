@@ -41,7 +41,8 @@ A step of a plan is the one exception, decided 2026-11-30: it is written after t
 address with no slash, `SAL-PL-1a`, because it is put where a slash is awkward (`after`, a
 command, a commit message) and must not be mistaken for a stage of a task's workflow. It
 is written with a small letter and read in either case. The letters `i`, `l` and `o` are
-never given, and after `z` comes `aa`.
+never given, and after `z` comes `aa`. A choice in a plan (SAL-CN-7) is addressed as a plan's
+step is, `SAL-PL-1m`.
 
 Files and symbols keep their paths and names, which are already single.
 

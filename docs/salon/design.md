@@ -158,7 +158,10 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
    multi-session) is a ready-made triage rule.
 8. **A step's structure is written apart from its text.** A step of a plan with an address
    is written `- [ ] [[a]] {after b, SAL-PL-2c; gate} text`, and may run on over indented
-   lines beneath, which salon reads joined as one: its label in double square brackets, its
+   lines beneath, which salon reads joined as one. A few kinds of indented item are read apart
+   instead, each on a line beginning `- ` with any lines indented further than it: a choice's
+   options, `Why:` and `Does:` lines, and `Read:` lines in their three forms (SAL-CN-7,
+   SAL-CN-10). An item in any other form is part of the text, as before. A step has its label in double square brackets, its
    marks in braces, and no Markdown that dresses text, such as bold, carries any of that
    structure. The human, 2026-12-02: "just not using bold markdown to delimit structured data
    in the text". Plans written in the bold form were rewritten once, and salon refuses that
@@ -218,6 +221,11 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       repository's root, since a worktree's are not current.
     - What plans are refused for together (`Plans.CheckTogether`), such as a circle through
       two of them, binds approved plans too.
+    - Two rules are about how a plan stands before approval, and ticks made later would break
+      them, so neither `Plans.Check` nor `Plans.CheckTogether` holds them against a plan that is
+      approved or finished: a choice whose waits are all ticked or are only other such choices,
+      and a `Does:` step that does not exist, is ticked or is of an approved plan. A change to an
+      approved plan is still held to the second for each `Does:` line it adds.
     - A change to an approved plan is refused for what it adds under today's rules, told
       apart by the kind of problem and the step's letter, against the plan's document as it
       stood on its branch. A document that holds the change already adds nothing.

@@ -84,6 +84,8 @@ public static class CurrentPlans
             }
         }
 
+        // A file a Does: line names has no address, so it is the checkout's even for a plan read from its branch.
+        plans = [.. plans.Select(p => p with { Document = PlanFiles.WithNamed(checkout, p.Document) })];
         return new(
             [.. plans.OrderBy(p => p.Document.Address.Prefix, StringComparer.Ordinal).ThenBy(p => p.Document.Address.Number).ThenBy(p => p.Path, StringComparer.Ordinal)],
             unread);

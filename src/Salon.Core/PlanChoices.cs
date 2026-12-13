@@ -1,0 +1,535 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Salon.Core;
+
+/// <summary>One option of a choice, as its line gives it.</summary>
+public sealed record PlanOption(string Letter, bool Recommended, string Label, string LeadsTo, string CostToUndo);
+
+/// <summary>What a <c>Does:</c> line names: a step by its address, or steps by their ids in a plan that has no address.</summary>
+public sealed record DoesLine(StepAddress? Step, IReadOnlyList<string> Ids, string? Path);
+
+public sealed partial record PlanStep
+{
+    /// <summary>Something the person decides, which no task does.</summary>
+    public bool Choice { get; init; }
+
+    /// <summary>The letter of the gate a choice is written at.</summary>
+    public string? At { get; init; }
+
+    /// <summary>Marked <c>unawaited</c>: nothing waits on the choice.</summary>
+    public bool Unawaited { get; init; }
+
+    /// <summary>
+    /// The indented lines beneath it that are not words of its text: a choice's options, <c>Why:</c> and <c>Does:</c>
+    /// lines, and <c>Read:</c> lines. Each is as written, without its <c>- </c>, and they are written back as they are.
+    /// </summary>
+    public IReadOnlyList<string> Beneath { get; init; } = [];
+
+    public IReadOnlyList<PlanOption> Options => [.. Beneath.Select(Plans.OptionOf).OfType<PlanOption>()];
+
+    /// <summary>Why the recommended option is recommended; null where no line says.</summary>
+    public string? Why => Beneath.FirstOrDefault(l => l.StartsWith("Why:", StringComparison.Ordinal))?[4..].Trim();
+
+    public IReadOnlyList<DoesLine> Does => [.. Beneath.Select(Plans.DoesOf).OfType<DoesLine>()];
+
+    public IReadOnlyList<GateRead> Reads => [.. Beneath.Select(GateLines.Parse).OfType<GateRead>()];
+}
+
+public static partial class Plans
+{
+    [GeneratedRegex(@"^([a-z])\)\s*(\(recommended\))?\s*(.*)$")]
+    private static partial Regex OptionLine();
+
+    [GeneratedRegex(@"^Does:\s+(.+?)\s+of\s+`([^`]+)`\.?$")]
+    private static partial Regex DoesInFile();
+
+    [GeneratedRegex(@"^Does:\s+(\S+?)\.?$")]
+    private static partial Regex DoesStep();
+
+    [GeneratedRegex(@"\[\[([a-z][a-z0-9]*(?:\.[0-9]+)?)\]\]")]
+    private static partial Regex LinkedStep();
+
+    [GeneratedRegex(@"\b[A-Z0-9]{3}-PL-[0-9]+[a-z][a-z0-9]*(?:\.[0-9]+)?\b")]
+    private static partial Regex StepNamed();
+
+    internal static PlanOption? OptionOf(string line)
+    {
+        if (OptionLine().Match(line) is not { Success: true } option)
+        {
+            return null;
+        }
+
+        var cells = option.Groups[3].Value.Split('|', 3, StringSplitOptions.TrimEntries);
+        return new PlanOption(option.Groups[1].Value, option.Groups[2].Success, cells[0], cells.ElementAtOrDefault(1) ?? "", cells.ElementAtOrDefault(2) ?? "");
+    }
+
+    internal static DoesLine? DoesOf(string line)
+    {
+        if (DoesInFile().Match(line) is { Success: true } inFile)
+        {
+            var ids = inFile.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            return new DoesLine(null, ids, inFile.Groups[2].Value);
+        }
+
+        return DoesStep().Match(line) is { Success: true } one && Addresses.ParseStep(one.Groups[1].Value) is { } step
+            ? new DoesLine(step, [], null)
+            : null;
+    }
+
+    /// <summary>Whether an indented line beneath a step, given without its <c>- </c>, is one salon reads apart from the step's words.</summary>
+    private static bool ReadApart(string line, bool choice) =>
+        GateLines.Parse(line) is not null
+        || (choice && (OptionLine().IsMatch(line) || line.StartsWith("Why:", StringComparison.Ordinal) || line.StartsWith("Does:", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// The step written with an id in a plan that has no address, <c>- [ ] R9.</c> or <c>- [ ] **A1**</c>: its line
+    /// from 1 and whether it is ticked. Null where the text has no such step. None is read inside a fenced block.
+    /// </summary>
+    public static (int Line, bool Ticked)? StepById(string text, string id)
+    {
+        var written = new Regex($@"^\s*[-*] \[([ xX])\]\s+(?:\*\*{Regex.Escape(id)}\.?\*\*|{Regex.Escape(id)}\.)(?=\s|$)");
+        var lines = text.Split('\n');
+        string? fence = null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimEnd('\r');
+            if (Fence().Match(line) is { Success: true } marks && (fence is not null || marks.Groups[1].Value[0] != '`' || !marks.Groups[2].Value.Contains('`')))
+            {
+                var mark = marks.Groups[1].Value;
+                fence = fence is null ? mark
+                    : mark[0] == fence[0] && mark.Length >= fence.Length && marks.Groups[2].Value.Trim().Length == 0 ? null
+                    : fence;
+            }
+            else if (fence is null && written.Match(line) is { Success: true } found)
+            {
+                return (i + 1, found.Groups[1].Value != " ");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The plan with the text of each file its <c>Does:</c> lines name, as <paramref name="text"/> gives it, which
+    /// gives null for a file that is not there. Without it the steps those lines name by id are not checked.
+    /// </summary>
+    public static PlanDocument WithNamed(PlanDocument plan, Func<string, string?> text)
+    {
+        var paths = plan.Steps.SelectMany(s => s.Does).Select(d => d.Path).OfType<string>().Distinct().ToList();
+        return paths.Count == 0 ? plan : plan with { Named = paths.ToDictionary(p => p, text) };
+    }
+
+    /// <summary>
+    /// What is refused of the <c>Does:</c> lines a change adds, whether or not the plan is approved: each must name
+    /// steps that are there, unticked and of a plan not approved. <paramref name="plans"/> is the other plans.
+    /// </summary>
+    public static IReadOnlyList<PlanProblem> DoesAdded(PlanDocument was, PlanDocument now, IReadOnlyList<PlanDocument> plans)
+    {
+        var all = ByAddress([now, .. plans]);
+        return
+        [
+            .. now.Steps.Where(s => s is { Choice: true, Dropped: false }).SelectMany(choice =>
+            {
+                var stood = was.Find(choice.Letter)?.Beneath ?? [];
+                return choice.Beneath.Except(stood).Select(DoesOf).OfType<DoesLine>()
+                    .SelectMany(does => DoesRefusals(now, choice, does, all));
+            }),
+        ];
+    }
+
+    private static Dictionary<Address, PlanDocument> ByAddress(IEnumerable<PlanDocument> plans)
+    {
+        var found = new Dictionary<Address, PlanDocument>();
+        foreach (var plan in plans)
+        {
+            found.TryAdd(plan.Address, plan);
+        }
+
+        return found;
+    }
+
+    private static string Called(PlanStep step) => step.Choice ? $"Choice {step.Letter} on line {step.Line}" : $"Step {step.Letter}";
+
+    private static PlanProblem Refused(PlanProblemCode code, PlanDocument plan, PlanStep step, string message) =>
+        new(code, plan.Address, step.Letter, step.Line, message);
+
+    /// <summary>What one plan's choices and <c>Read:</c> lines are refused for, as far as the plan alone can tell.</summary>
+    private static void CheckChoices(PlanDocument plan, List<PlanProblem> problems)
+    {
+        var alone = ByAddress([plan]);
+        foreach (var step in plan.Steps)
+        {
+            if (!step.Gate && step.Reads.Count > 0)
+            {
+                problems.Add(Refused(PlanProblemCode.BadRead, plan, step,
+                    $"{Called(step)}{(step.Choice ? "" : $" on line {step.Line}")} has a `Read:` line beneath it, and is not a gate."));
+            }
+
+            if (!step.Choice)
+            {
+                if (step.At is not null || step.Unawaited)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadChoice, plan, step,
+                        $"Step {step.Letter} on line {step.Line} is marked `{(step.At is null ? "unawaited" : "at")}`, which only a choice is."));
+                }
+
+                continue;
+            }
+
+            if (step.Human || step.Spends || step.Gate || step.Planning || step.Small || step.Large || step.Of is not null || plan.PartsOf(step.Letter).Count > 0)
+            {
+                problems.Add(Refused(PlanProblemCode.BadChoice, plan, step,
+                    $"{Called(step)} is marked as a step is, or has parts. A choice is never run and takes no size: its marks are `after`, `at`, `choice`, `unawaited` and `dropped`."));
+            }
+
+            if (step.Dropped)
+            {
+                continue;
+            }
+
+            if (step.After.Count == 0 && step.At is null)
+            {
+                problems.Add(Refused(PlanProblemCode.BadChoice, plan, step, $"{Called(step)} has no `after` and no `at`."));
+            }
+            else if (step.After.Count > 0 && step.At is not null)
+            {
+                problems.Add(Refused(PlanProblemCode.BadChoice, plan, step, $"{Called(step)} has both `after` and `at`. A choice at a gate waits on what the gate waits on."));
+            }
+
+            if (step.At is { } at && plan.Find(at) is not { Gate: true, Choice: false, Dropped: false })
+            {
+                problems.Add(Refused(PlanProblemCode.BadChoice, plan, step, $"{Called(step)} is written at {at}, which is not a gate of this plan."));
+            }
+
+            if (step.Unawaited)
+            {
+                if (step.At is null)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadChoice, plan, step, $"{Called(step)} is marked `unawaited` and is not written `at` a gate."));
+                }
+
+                if (Waiter(plan, step, plan) is { } waiter)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadChoice, plan, step, $"{Called(step)} is marked `unawaited`, and {waiter.Letter} waits on it."));
+                }
+            }
+            else if (plan.GateCarrying(step.Letter) is null)
+            {
+                problems.Add(Refused(PlanProblemCode.NoGateLands, plan, step, $"{Called(step)} is landed by no gate of its plan, and is not marked `unawaited`."));
+            }
+
+            CheckOptions(plan, step, problems);
+            foreach (var does in step.Does)
+            {
+                if (does.Step is { } named && named.Plan == plan.Address && Waiting(plan, named) is { } waiting)
+                {
+                    problems.Add(Refused(PlanProblemCode.WaitsOnDoes, plan, waiting,
+                        $"{Called(waiting)} waits on {named}, which choice {step.Letter} on line {step.Line} names in a `Does:` line. It waits on the choice instead."));
+                }
+
+                if (!plan.Approved && !plan.Finished && (does.Path is not null || does.Step?.Plan == plan.Address))
+                {
+                    problems.AddRange(DoesRefusals(plan, step, does, alone));
+                }
+            }
+
+            if (!plan.Approved && !plan.Finished && !step.Ticked && (step.After.Count > 0 || step.At is not null))
+            {
+                var cross = false;
+                if (Stands(new StepAddress(plan.Address, step.Letter), alone, [], ref cross) && !cross)
+                {
+                    problems.Add(Settled(plan, step));
+                }
+            }
+        }
+
+        foreach (var step in plan.Steps.Where(s => s is { Choice: false, Dropped: false }))
+        {
+            // Walking what a step waits on is costly, so it is done only for one that names a choice.
+            if (Named(plan, step, alone) is not { Count: > 0 } named)
+            {
+                continue;
+            }
+
+            var cross = false;
+            var waits = WaitedOn(new StepAddress(plan.Address, step.Letter), alone, ref cross);
+            if (!cross)
+            {
+                problems.AddRange(named.Where(n => !waits.Contains(n)).Select(n => NotWaitedOn(plan, step, n)));
+            }
+        }
+    }
+
+    /// <summary>What choices are refused for that only the plans together can tell.</summary>
+    private static void CheckChoicesTogether(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems)
+    {
+        foreach (var plan in plans.Values)
+        {
+            var held = !plan.Approved && !plan.Finished;
+            foreach (var step in plan.Steps.Where(s => !s.Dropped))
+            {
+                var at = new StepAddress(plan.Address, step.Letter);
+                var cross = false;
+                if (!step.Choice)
+                {
+                    if (Named(plan, step, plans) is { Count: > 0 } named)
+                    {
+                        var waits = WaitedOn(at, plans, ref cross);
+
+                        // Check has said this of its own choices where the step's waits stay in its plan.
+                        problems.AddRange(named.Where(n => !waits.Contains(n) && (cross || n.Plan != plan.Address)).Select(n => NotWaitedOn(plan, step, n)));
+                    }
+
+                    continue;
+                }
+
+                var others = plans.Values.Where(p => p.Address != plan.Address).ToList();
+                var elsewhere = others.Select(p => (p.Address, Step: Waiter(p, step, plan))).FirstOrDefault(w => w.Step is not null);
+                if (step.Unawaited && elsewhere.Step is not null)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadChoice, plan, step,
+                        $"{Called(step)} is marked `unawaited`, and {elsewhere.Address}{elsewhere.Step.Letter} waits on it."));
+                }
+                else if (!step.Unawaited && elsewhere.Step is null && Waiter(plan, step, plan) is null)
+                {
+                    problems.Add(Refused(PlanProblemCode.NothingWaits, plan, step, $"Nothing waits on {Lower(Called(step))}, and it is not marked `unawaited`."));
+                }
+
+                foreach (var does in step.Does.Where(d => d.Step is { } s && s.Plan != plan.Address))
+                {
+                    var named = does.Step!.Value;
+                    foreach (var other in plans.Values)
+                    {
+                        if (Waiting(other, named) is { } waiting)
+                        {
+                            problems.Add(Refused(PlanProblemCode.WaitsOnDoes, other, waiting,
+                                $"{Called(waiting)} waits on {named}, which choice {step.Letter} of {plan.Address} on line {step.Line} names in a `Does:` line. It waits on the choice instead."));
+                        }
+                    }
+
+                    if (held)
+                    {
+                        problems.AddRange(DoesRefusals(plan, step, does, plans));
+                    }
+                }
+
+                if (held && !step.Ticked && (step.After.Count > 0 || step.At is not null) && Stands(at, plans, [], ref cross) && cross)
+                {
+                    problems.Add(Settled(plan, step));
+                }
+            }
+        }
+    }
+
+    private static string Lower(string called) => char.ToLowerInvariant(called[0]) + called[1..];
+
+    private static PlanProblem Settled(PlanDocument plan, PlanStep step) => Refused(PlanProblemCode.SettledChoice, plan, step,
+        $"{Called(step)} waits on nothing still to be done: what it comes after is ticked, or is a choice that waits on nothing still to be done.");
+
+    /// <summary>The first step or choice of <paramref name="plan"/> written after a choice, not counting the gate the choice is written at.</summary>
+    private static PlanStep? Waiter(PlanDocument plan, PlanStep choice, PlanDocument of) =>
+        plan.Steps.FirstOrDefault(s => !s.Dropped
+            && !(plan.Address == of.Address && (s.Letter == choice.At || s.Letter == choice.Letter))
+            && s.After.Contains(new After(of.Address, choice.Letter)));
+
+    /// <summary>The first step of <paramref name="plan"/> written after a step.</summary>
+    private static PlanStep? Waiting(PlanDocument plan, StepAddress named) =>
+        plan.Steps.FirstOrDefault(s => !s.Dropped && s.After.Contains(new After(named.Plan, named.Letter)));
+
+    private static void CheckOptions(PlanDocument plan, PlanStep step, List<PlanProblem> problems)
+    {
+        void Refuse(PlanProblemCode code, string why) => problems.Add(Refused(code, plan, step, $"{Called(step)}: {why}"));
+
+        var options = step.Options;
+        if (step.Beneath.Where(l => l.StartsWith("Does:", StringComparison.Ordinal)).ToList() is { Count: > 0 } ticks)
+        {
+            if (options.Count > 0 || step.Why is not null)
+            {
+                Refuse(PlanProblemCode.BadDoes, "a choice of ticks has `Does:` lines in place of options, and no `Why:` line.");
+            }
+
+            foreach (var line in ticks.Where(l => DoesOf(l) is null))
+            {
+                Refuse(PlanProblemCode.BadDoes, $"'{line}' is neither `Does: <step address>` nor ``Does: <id>, <id> of `<path>` ``.");
+            }
+
+            return;
+        }
+
+        if (options.Count is < Questions.FewestOptions or > Questions.MostOptions)
+        {
+            Refuse(PlanProblemCode.BadOptions, $"it needs {Questions.FewestOptions} to {Questions.MostOptions} options, each `- a) <label> | <what it leads to> | <cost to undo>`, or `Does:` lines.");
+            return;
+        }
+
+        if (options.Where((o, i) => o.Letter != ((char)('a' + i)).ToString()).Any())
+        {
+            Refuse(PlanProblemCode.BadOptions, "its options are lettered a, b and on, in order.");
+            return;
+        }
+
+        if (options.Count(o => o.Recommended) > 1 || step.Beneath.Count(l => l.StartsWith("Why:", StringComparison.Ordinal)) > 1)
+        {
+            Refuse(PlanProblemCode.BadOptions, "at most one option is `(recommended)`, with one `Why:` line.");
+            return;
+        }
+
+        var json = JsonSerializer.Serialize(options.Select(o => new { label = o.Label, leadsTo = o.LeadsTo, costToUndo = o.CostToUndo }));
+        if (Questions.Fork(step.Letter, json, options.FirstOrDefault(o => o.Recommended)?.Letter, step.Why ?? "", "", meanwhile: false).Refusal is { } refusal)
+        {
+            Refuse(PlanProblemCode.BadOptions, refusal);
+        }
+    }
+
+    /// <summary>Why a <c>Does:</c> line may not name what it names.</summary>
+    private static IEnumerable<PlanProblem> DoesRefusals(PlanDocument plan, PlanStep choice, DoesLine does, Dictionary<Address, PlanDocument> plans)
+    {
+        PlanProblem Refuse(string why) => Refused(PlanProblemCode.BadDoes, plan, choice, $"{Called(choice)} names {why}");
+
+        if (does.Step is { } named)
+        {
+            var other = plans.GetValueOrDefault(named.Plan);
+            var found = other?.Find(named.Letter);
+            if (other is null || found is null)
+            {
+                yield return Refuse($"{named} in a `Does:` line, which does not exist.");
+            }
+            else if (found.Dropped || found.Choice)
+            {
+                yield return Refuse($"{named} in a `Does:` line, which is {(found.Dropped ? "dropped" : "a choice")}.");
+            }
+            else if (found.Ticked)
+            {
+                yield return Refuse($"{named} in a `Does:` line, which is ticked.");
+            }
+            else if (other.Approved)
+            {
+                yield return Refuse($"{named} in a `Does:` line, which is of an approved plan.");
+            }
+        }
+        else if (plan.Named.TryGetValue(does.Path!, out var text))
+        {
+            if (text is null)
+            {
+                yield return Refuse($"steps of `{does.Path}`, and there is no such file.");
+                yield break;
+            }
+
+            foreach (var id in does.Ids)
+            {
+                if (StepById(text, id) is not { } step)
+                {
+                    yield return Refuse($"{id} of `{does.Path}`, which does not exist.");
+                }
+                else if (step.Ticked)
+                {
+                    yield return Refuse($"{id} of `{does.Path}`, which is ticked.");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a step or choice comes after directly, across the plans given. <paramref name="cross"/> is set where
+    /// that leads into another plan.
+    /// </summary>
+    private static IEnumerable<StepAddress> Next(StepAddress at, Dictionary<Address, PlanDocument> plans, List<After> unmet)
+    {
+        if (!plans.TryGetValue(at.Plan, out var plan) || plan.Find(at.Letter) is not { } step)
+        {
+            yield break;
+        }
+
+        foreach (var letter in plan.WaitsOn(step))
+        {
+            yield return new StepAddress(at.Plan, letter);
+        }
+
+        foreach (var after in (plan.GateOfChoice(step) ?? step).After.Where(a => a.Thing != at.Plan))
+        {
+            var other = after.Thing.Kind == Addresses.Plan ? plans.GetValueOrDefault(after.Thing) : null;
+            var target = after.Letter is null ? other?.LastGate : other?.Find(after.Letter);
+            if (target is null)
+            {
+                unmet.Add(after);
+                continue;
+            }
+
+            yield return new StepAddress(after.Thing, target.Letter);
+            if (other!.GateOfChoice(target) is { } gate)
+            {
+                yield return new StepAddress(after.Thing, gate.Letter);
+            }
+        }
+    }
+
+    /// <summary>Everything a step waits on, the choices written at a gate it waits on among them.</summary>
+    private static HashSet<StepAddress> WaitedOn(StepAddress from, Dictionary<Address, PlanDocument> plans, ref bool cross)
+    {
+        var found = new HashSet<StepAddress>();
+        var unmet = new List<After>();
+        var open = new Stack<StepAddress>([from]);
+        while (open.TryPop(out var at))
+        {
+            // A gate is passed only once the choices written at it are answered.
+            if (plans.GetValueOrDefault(at.Plan) is { } plan)
+            {
+                found.UnionWith(plan.Steps.Where(s => s.Choice && s.At == at.Letter).Select(s => new StepAddress(at.Plan, s.Letter)));
+            }
+
+            foreach (var next in Next(at, plans, unmet))
+            {
+                if (found.Add(next))
+                {
+                    open.Push(next);
+                }
+            }
+        }
+
+        cross = found.Any(s => s.Plan != from.Plan) || unmet.Any(a => a.Thing.Kind == Addresses.Plan);
+        return found;
+    }
+
+    /// <summary>Whether everything a choice comes after is ticked, or is a choice of which the same holds.</summary>
+    private static bool Stands(StepAddress choice, Dictionary<Address, PlanDocument> plans, HashSet<StepAddress> path, ref bool cross)
+    {
+        if (!path.Add(choice))
+        {
+            return false;
+        }
+
+        var unmet = new List<After>();
+        var waits = Next(choice, plans, unmet).ToList();
+        cross |= waits.Any(s => s.Plan != choice.Plan) || unmet.Any(a => a.Thing.Kind == Addresses.Plan);
+        var stands = unmet.Count == 0;
+        var from = plans.GetValueOrDefault(choice.Plan) is { } own && own.Find(choice.Letter) is { } self ? own.GateOfChoice(self) ?? self : null;
+        foreach (var next in waits)
+        {
+            var step = plans.GetValueOrDefault(next.Plan)?.Find(next.Letter);
+
+            // A gate waited on only because a choice is written at it is that choice's to answer for.
+            if (step is { Choice: false, Gate: true }
+                && from?.After.Contains(new After(next.Plan, next.Letter)) != true
+                && waits.Any(w => w.Plan == next.Plan && plans[w.Plan].Find(w.Letter) is { Choice: true, At: { } at } && at == next.Letter))
+            {
+                continue;
+            }
+
+            stands &= step is { Ticked: true } || (step is { Choice: true, Dropped: false } && Stands(next, plans, path, ref cross));
+        }
+
+        path.Remove(choice);
+        return stands;
+    }
+
+    /// <summary>The choices, among the plans given, that a step's words name.</summary>
+    private static List<StepAddress> Named(PlanDocument plan, PlanStep step, Dictionary<Address, PlanDocument> plans) =>
+        [.. LinkedStep().Matches(step.Text).Select(m => new StepAddress(plan.Address, m.Groups[1].Value))
+            .Concat(StepNamed().Matches(step.Text).Select(m => Addresses.ParseStep(m.Value)).OfType<StepAddress>())
+            .Distinct()
+            .Where(name => plans.GetValueOrDefault(name.Plan)?.Find(name.Letter) is { Choice: true, Dropped: false })];
+
+    private static PlanProblem NotWaitedOn(PlanDocument plan, PlanStep step, StepAddress name) => Refused(PlanProblemCode.NotWaitedOn, plan, step,
+        $"Step {step.Letter} on line {step.Line} names choice {(name.Plan == plan.Address ? name.Letter : name.ToString())} in its words, and does not wait on it.");
+}

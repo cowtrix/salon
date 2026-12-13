@@ -185,7 +185,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {large} **Choices are read and checked.** `Salon.Core` reads a choice as a node of
+- [x] [[a]] {by SAL-TK-370; large} **Choices are read and checked.** `Salon.Core` reads a choice as a node of
   a plan: a line marked `choice`, written `{after c; choice}` or `{at k; choice}`, where `k` is
   a gate, with 2 to 6 indented lines `- a) <label> | <what it leads to> | <cost to undo>`.
   `(recommended)` after the letter marks at most one option, which then has a line

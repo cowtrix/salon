@@ -175,6 +175,19 @@ public sealed record ApprovedStep
     public bool Small { get; init; }
     public bool Large { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Choice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? At { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Unawaited { get; init; }
+
+    /// <summary>The lines beneath it that are read apart from its text, as <see cref="PlanStep.Beneath"/> gives them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Beneath { get; init; }
+
     /// <summary>It was ticked in the document when the plan was approved.</summary>
     public bool Ticked { get; init; }
 
@@ -190,6 +203,10 @@ public sealed record ApprovedStep
         Dropped = step.Dropped,
         Small = step.Small,
         Large = step.Large,
+        Choice = step.Choice,
+        At = step.At,
+        Unawaited = step.Unawaited,
+        Beneath = step.Beneath.Count == 0 ? null : step.Beneath,
         Ticked = step.Ticked,
     };
 }

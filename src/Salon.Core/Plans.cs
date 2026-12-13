@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Salon.Core;
 
 /// <summary>One step of a plan, as its line in the plan's document gives it.</summary>
-public sealed record PlanStep
+public sealed partial record PlanStep
 {
     public required string Letter { get; init; }
 
@@ -53,8 +53,8 @@ public sealed record PlanStep
     /// <summary>The last line it runs on, from 1.</summary>
     public int Last { get; init; }
 
-    /// <summary>Whether salon is to see it done: not the person's, and not dropped.</summary>
-    public bool Runs => !Human && !Dropped;
+    /// <summary>Whether salon is to see it done: not the person's, not a choice and not dropped.</summary>
+    public bool Runs => !Human && !Dropped && !Choice;
 }
 
 public enum PlanProblemCode
@@ -83,6 +83,15 @@ public enum PlanProblemCode
     BadSize,
     TwoSizes,
     BadTitle,
+    BadChoice,
+    NothingWaits,
+    NoGateLands,
+    NotWaitedOn,
+    BadOptions,
+    BadDoes,
+    WaitsOnDoes,
+    SettledChoice,
+    BadRead,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -106,6 +115,12 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>Whether its document is in <c>done/</c>, where <see cref="Plans.Binding"/> holds nothing against it either.</summary>
     public bool Finished { get; init; }
 
+    /// <summary>
+    /// The text of each file a <c>Does:</c> line names, null for one that is not there: see <see cref="Plans.WithNamed"/>.
+    /// A path that is not a key was not looked for.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> Named { get; init; } = new Dictionary<string, string?>();
+
     public PlanStep? Find(string letter) => Steps.FirstOrDefault(s => s.Letter == letter);
 
     public IReadOnlyList<PlanStep> PartsOf(string letter) => [.. Steps.Where(s => s.Of == letter)];
@@ -113,26 +128,46 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>The gate the plan finishes at: the last that is not dropped.</summary>
     public PlanStep? LastGate => Steps.LastOrDefault(s => s.Gate && !s.Dropped);
 
+    /// <summary>The gate a choice is written at; null for a step, and for a choice not written at a gate of the plan.</summary>
+    public PlanStep? GateOfChoice(PlanStep step) =>
+        step is { Choice: true, At: { } at } && Find(at) is { Gate: true, Choice: false, Dropped: false } gate ? gate : null;
+
     /// <summary>
     /// The gate whose landing carries a step: the first written that is the step or waits on it, by what it is
-    /// written after or through other steps. Null when no gate waits on it.
+    /// written after or through other steps. A choice written at a gate is that gate's. Null when no gate waits on it.
     /// </summary>
-    public PlanStep? GateCarrying(string letter) =>
-        Find(letter) is null ? null : Steps.FirstOrDefault(gate => gate.Gate && !gate.Dropped && Reaches(gate, letter, []));
+    public PlanStep? GateCarrying(string letter) => Find(letter) switch
+    {
+        null => null,
+        { Choice: true, At: not null } choice => GateOfChoice(choice),
+        _ => Steps.FirstOrDefault(gate => gate.Gate && !gate.Choice && !gate.Dropped && Reaches(gate, letter, [])),
+    };
 
     private bool Reaches(PlanStep from, string letter, HashSet<string> seen) =>
         from.Letter == letter
         || (seen.Add(from.Letter) && WaitsOn(from).Select(Find).Any(next => next is not null && Reaches(next, letter, seen)));
 
     /// <summary>
-    /// The steps of its own plan a step waits on: those it is written after, and for the plan's last gate every
-    /// other step salon is to see done, so that the plan does not finish with work unrun.
+    /// The steps and choices of its own plan a step waits on: those it is written after, and for the plan's last gate
+    /// every other step salon is to see done, so that the plan does not finish with work unrun. A choice written at a
+    /// gate waits on what the gate waits on, and whatever waits on such a choice waits on its gate too.
     /// </summary>
     public IReadOnlyList<string> WaitsOn(PlanStep step)
     {
-        var written = step.After.Where(a => a.Thing == Address && a.Letter is not null).Select(a => a.Letter!);
-        var all = ReferenceEquals(step, LastGate) ? Steps.Where(s => s.Runs && !ReferenceEquals(s, step)).Select(s => s.Letter) : [];
-        return [.. written.Concat(all).Distinct()];
+        var from = GateOfChoice(step) ?? step;
+        var written = from.After.Where(a => a.Thing == Address && a.Letter is not null).Select(a => a.Letter!);
+        var all = ReferenceEquals(from, LastGate) ? Steps.Where(s => s.Runs && !ReferenceEquals(s, from)).Select(s => s.Letter) : [];
+
+        if (!Steps.Any(s => s.Choice))
+        {
+            return [.. written.Concat(all).Distinct()];
+        }
+
+        // The gate a choice is written at does not wait on it: it is passed once the choice is answered.
+        var on = written.Concat(all).Where(letter => Find(letter) is not { Choice: true } choice || choice.At != from.Letter).ToList();
+        var gates = on.Select(Find).OfType<PlanStep>().Select(GateOfChoice).OfType<PlanStep>()
+            .Where(gate => gate.Letter != from.Letter).Select(gate => gate.Letter);
+        return [.. on.Concat(gates).Distinct()];
     }
 }
 
@@ -162,7 +197,7 @@ public static partial class Plans
     /// <summary>Salon's own check, which a check step may name with no command in <c>salon.json</c>: what <c>salon plan check</c> says of a worktree's plans.</summary>
     public const string CheckName = "plans";
 
-    public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped", "small", "large"];
+    public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped", "small", "large", "choice", "unawaited"];
 
     [GeneratedRegex(@"^([A-Z0-9]{3}-PL-[0-9]+)(?:-.+)?\.md$")]
     private static partial Regex FileName();
@@ -181,7 +216,7 @@ public static partial class Plans
     private static partial Regex AnyBox();
 
     /// <summary>Marks written at the end of a step's text, where they are not read.</summary>
-    [GeneratedRegex(@"\{(?:after [^{}]*|by [^{}]*|(?:human|spends|gate|plan|dropped|small|large)(?:\s*[,;]\s*(?:human|spends|gate|plan|dropped|small|large))*)\}[.\s]*$")]
+    [GeneratedRegex(@"\{(?:after [^{}]*|by [^{}]*|at [a-z][a-z0-9]*(?:\s*;[^{}]*)?|(?:human|spends|gate|plan|dropped|small|large|choice|unawaited)(?:\s*[,;]\s*(?:human|spends|gate|plan|dropped|small|large|choice|unawaited))*)\}[.\s]*$")]
     private static partial Regex TrailingMarks();
 
     /// <summary>The line that opens or closes a fenced block: up to three spaces, then three or more of one mark.</summary>
@@ -248,7 +283,7 @@ public static partial class Plans
         var fenceLine = 0;
 
         // The checkbox being read: a step's marks and text may run on over the indented lines beneath it.
-        (int Line, int Last, bool Ticked, string Content)? item = null;
+        (int Line, int Last, bool Ticked, string Content, List<(int Indent, string Text)> More)? item = null;
         IReadOnlyList<string>? territory = null;
         long? budget = null;
         for (var i = 0; i < lines.Length; i++)
@@ -282,7 +317,7 @@ public static partial class Plans
             if (Checkbox().Match(line) is { Success: true } box)
             {
                 End();
-                item = (i + 1, i + 1, box.Groups[1].Value != " ", box.Groups[2].Value.Trim());
+                item = (i + 1, i + 1, box.Groups[1].Value != " ", box.Groups[2].Value.Trim(), []);
             }
             else if (AnyBox().IsMatch(line))
             {
@@ -291,7 +326,8 @@ public static partial class Plans
             }
             else if (item is { } begun && line.Length > 0 && char.IsWhiteSpace(line[0]) && line.Trim().Length > 0)
             {
-                item = begun with { Last = i + 1, Content = $"{begun.Content} {line.Trim()}" };
+                begun.More.Add((line.Length - line.TrimStart().Length, line.Trim()));
+                item = begun with { Last = i + 1 };
             }
             else
             {
@@ -372,9 +408,10 @@ public static partial class Plans
             }
 
             item = null;
-            if (StepLine().Match(read.Content) is not { Success: true } written)
+            var (content, beneath) = Apart(read.Content, read.More);
+            if (StepLine().Match(content) is not { Success: true } written)
             {
-                NotAStep(read.Line, BoldStep().IsMatch(read.Content));
+                NotAStep(read.Line, BoldStep().IsMatch(content));
                 return;
             }
 
@@ -394,7 +431,7 @@ public static partial class Plans
                 return;
             }
 
-            var step = new PlanStep { Letter = letter, Of = of, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line, Last = read.Last };
+            var step = new PlanStep { Letter = letter, Of = of, Ticked = read.Ticked, Text = written.Groups[3].Value.Trim(), Line = read.Line, Last = read.Last, Beneath = beneath };
             if (!written.Groups[2].Success && step.Text.StartsWith('{'))
             {
                 problems.Add(new(PlanProblemCode.UnknownMark, address, letter, read.Line,
@@ -415,6 +452,46 @@ public static partial class Plans
 
             steps.Add(step);
         }
+    }
+
+    /// <summary>
+    /// A step's words, from the lines beneath its box, and the items among them that are read apart. An item runs
+    /// over the lines indented further than it.
+    /// </summary>
+    private static (string Content, IReadOnlyList<string> Beneath) Apart(string first, List<(int Indent, string Text)> more)
+    {
+        var words = new List<string> { first };
+        var beneath = new List<string>();
+        var head = string.Join(' ', words.Concat(more.TakeWhile(l => !l.Text.StartsWith("- ", StringComparison.Ordinal)).Select(l => l.Text)));
+        var choice = StepLine().Match(head) is { Success: true } marked
+            && marked.Groups[2].Value.Split([';', ','], StringSplitOptions.TrimEntries).Contains("choice");
+        for (var i = 0; i < more.Count; i++)
+        {
+            var (indent, text) = more[i];
+            if (!text.StartsWith("- ", StringComparison.Ordinal))
+            {
+                words.Add(text);
+                continue;
+            }
+
+            var lines = new List<string> { text };
+            while (i + 1 < more.Count && more[i + 1].Indent > indent && !more[i + 1].Text.StartsWith("- ", StringComparison.Ordinal))
+            {
+                lines.Add(more[++i].Text);
+            }
+
+            var item = string.Join(' ', lines)[2..].Trim();
+            if (ReadApart(item, choice))
+            {
+                beneath.Add(item);
+            }
+            else
+            {
+                words.AddRange(lines);
+            }
+        }
+
+        return (string.Join(' ', words), beneath.Count == 0 ? [] : beneath);
     }
 
     /// <summary>
@@ -468,7 +545,7 @@ public static partial class Plans
             {
                 // Its marks are on a line beneath its label, so the step is written again whole.
                 lines.RemoveRange(step.Line - 1, step.Last - step.Line + 1);
-                lines.Insert(step.Line - 1, Render(address, ticked) + eol);
+                lines.InsertRange(step.Line - 1, Render(address, ticked).Split('\n').Select(written => written + eol));
             }
         }
 
@@ -525,10 +602,28 @@ public static partial class Plans
                 continue;
             }
 
+            if (part.StartsWith("at ", StringComparison.Ordinal))
+            {
+                var gate = part[3..].Trim();
+                if (StepLetters.IsStepOrPart(gate) && step.At is null)
+                {
+                    step = step with { At = gate };
+                }
+                else
+                {
+                    problems.Add(new(PlanProblemCode.UnknownMark, plan, step.Letter, step.Line,
+                        $"Step {step.Letter} is marked '{part}'. `at` names once the gate a choice is written at, by its letter: `{{at k; choice}}`."));
+                }
+
+                continue;
+            }
+
             foreach (var mark in part.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 switch (mark)
                 {
+                    case "choice": step = step with { Choice = true }; break;
+                    case "unawaited": step = step with { Unawaited = true }; break;
                     case "human": step = step with { Human = true }; break;
                     case "spends": step = step with { Spends = true }; break;
                     case "gate": step = step with { Gate = true }; break;
@@ -592,6 +687,7 @@ public static partial class Plans
                 { Ticked: true } => $"{step} is done already.",
                 { Human: true } => $"{step} is the person's to do.",
                 { Gate: true } => $"{step} is a gate, which no task does.",
+                { Choice: true } => $"{step} is a choice, which no task does.",
                 _ when plan.PartsOf(step.Letter).Count > 0 => $"{step} is split into parts, and a task is for its parts.",
                 _ => null,
             };
@@ -716,11 +812,13 @@ public static partial class Plans
                 }
                 else if (plan.Find(letter) is not { } named)
                 {
-                    problems.Add(new(PlanProblemCode.UnknownStep, at, step.Letter, step.Line, $"Step {step.Letter} comes after {letter}, which is not a step of this plan."));
+                    problems.Add(new(PlanProblemCode.UnknownStep, at, step.Letter, step.Line, $"{Called(step)} comes after {letter}, which is not a step of this plan."));
                 }
                 else if (named.Dropped && !step.Dropped)
                 {
-                    problems.Add(new(PlanProblemCode.DroppedStep, at, step.Letter, step.Line, $"Step {step.Letter} comes after {letter}, which is dropped."));
+                    problems.Add(new(PlanProblemCode.DroppedStep, at, step.Letter, step.Line, named.Choice
+                        ? $"{Called(step)} on line {step.Line} comes after {letter}, a choice on line {named.Line}, which is dropped."
+                        : $"{Called(step)} comes after {letter}, which is dropped."));
                 }
             }
         }
@@ -735,9 +833,10 @@ public static partial class Plans
         foreach (var circle in Circles(steps.Keys, s => plan.WaitsOn(steps[s]).Select(l => new StepAddress(at, l)).Where(n => n != s && steps.ContainsKey(n))))
         {
             problems.Add(new(PlanProblemCode.Circle, at, circle[0].Letter, steps[circle[0]].Line,
-                $"These steps come after one another in a circle: {string.Join(", ", circle.Select(s => s.Letter))}."));
+                $"These steps come after one another in a circle: {string.Join(", ", circle.Select(s => steps[s].Choice ? $"{s.Letter} (a choice on line {steps[s].Line})" : s.Letter))}."));
         }
 
+        CheckChoices(plan, problems);
         return problems;
     }
 
@@ -816,13 +915,25 @@ public static partial class Plans
             }
         }
 
+        // A choice written at a gate waits on what the gate waits on, in other plans too.
+        foreach (var (at, on) in waits)
+        {
+            var plan = byAddress[at.Plan];
+            if (plan.GateOfChoice(plan.Find(at.Letter)!) is { } gate && waits.TryGetValue(new StepAddress(at.Plan, gate.Letter), out var gated))
+            {
+                on.AddRange(gated.Where(n => n.Plan != at.Plan));
+            }
+        }
+
         foreach (var circle in Circles(waits.Keys, s => waits[s].Where(waits.ContainsKey)).Where(c => c.Select(s => s.Plan).Distinct().Count() > 1))
         {
             var first = circle[0];
+            var round = circle.Select(s => byAddress[s.Plan].Find(s.Letter) is { Choice: true } choice ? $"{s} (a choice on line {choice.Line})" : s.ToString());
             problems.Add(new(PlanProblemCode.Circle, first.Plan, first.Letter, byAddress[first.Plan].Find(first.Letter)!.Line,
-                $"These steps come after one another in a circle through more than one plan: {string.Join(", ", circle)}."));
+                $"These steps come after one another in a circle through more than one plan: {string.Join(", ", round)}."));
         }
 
+        CheckChoicesTogether(byAddress, problems);
         return new PlansChecked(problems, [.. edges.OrderBy(e => e.Key.Item1.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item1.Number).ThenBy(e => e.Key.Item2.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item2.Number).Select(e => new PlanEdges(e.Key.Item1, e.Key.Item2, e.Value))]);
     }
 

@@ -8,14 +8,26 @@ public sealed record PlanChanged(string? Text, IReadOnlyList<string> Touched, IR
 
 public static partial class Plans
 {
-    /// <summary>A step or a part as one line of a plan's document; a part is indented beneath its step.</summary>
-    public static string Render(Address plan, PlanStep step) =>
-        $"{(step.Of is null ? "" : "  ")}- [{(step.Ticked ? 'x' : ' ')}] [[{step.Letter}]] {(MarksOf(plan, step) is { Length: > 0 } marks ? $"{{{marks}}} " : "")}{step.Text}".TrimEnd();
+    /// <summary>
+    /// A step or a part as a plan's document writes it: one line, and beneath it a line for each of
+    /// <see cref="PlanStep.Beneath"/>, joined with <c>\n</c>. A part is indented beneath its step.
+    /// </summary>
+    public static string Render(Address plan, PlanStep step)
+    {
+        var indent = step.Of is null ? "" : "  ";
+        var line = $"{indent}- [{(step.Ticked ? 'x' : ' ')}] [[{step.Letter}]] {(MarksOf(plan, step) is { Length: > 0 } marks ? $"{{{marks}}} " : "")}{step.Text}".TrimEnd();
+        return string.Join('\n', [line, .. step.Beneath.Select(beneath => $"{indent}  - {beneath}")]);
+    }
 
     /// <summary>What a step's braces hold, as <see cref="Render"/> writes them; empty where it has no mark.</summary>
     public static string MarksOf(Address plan, PlanStep step)
     {
         var marks = new List<string>();
+        if (step.At is { } at)
+        {
+            marks.Add($"at {at}");
+        }
+
         if (step.After.Count > 0)
         {
             marks.Add($"after {string.Join(", ", step.After.Select(a => a.Thing == plan && a.Letter is { } letter ? letter : a.ToString()))}");
@@ -29,7 +41,7 @@ public static partial class Plans
         string?[] flags =
         [
             step.Human ? "human" : null, step.Spends ? "spends" : null, step.Gate ? "gate" : null, step.Planning ? "plan" : null, step.Dropped ? "dropped" : null,
-            step.Small ? "small" : null, step.Large ? "large" : null,
+            step.Small ? "small" : null, step.Large ? "large" : null, step.Choice ? "choice" : null, step.Unawaited ? "unawaited" : null,
         ];
         if (flags.Any(flag => flag is not null))
         {
@@ -114,10 +126,10 @@ public static partial class Plans
         string? before = null;
         foreach (var step in proposed.Steps)
         {
-            var line = Render(plan, step) + ending;
+            List<string> written = [.. Render(plan, step).Split('\n').Select(line => line + ending)];
             if (touched.Contains(step.Letter))
             {
-                chunks[chunks.FindIndex(chunk => chunk.Letter == step.Letter)] = (step.Letter, [line]);
+                chunks[chunks.FindIndex(chunk => chunk.Letter == step.Letter)] = (step.Letter, written);
             }
             else if (added.Contains(step.Letter))
             {
@@ -125,7 +137,7 @@ public static partial class Plans
                 var index = before is not null ? chunks.FindIndex(chunk => chunk.Letter == before) + 1
                     : last is not null ? chunks.FindIndex(chunk => chunk.Letter == last)
                     : chunks.FindLastIndex(chunk => chunk.Letter is not null);
-                chunks.Insert(index < 0 ? chunks.Count : index, (step.Letter, [line]));
+                chunks.Insert(index < 0 ? chunks.Count : index, (step.Letter, written));
             }
 
             before = step.Letter;
@@ -154,6 +166,10 @@ public static partial class Plans
             Dropped = step.Dropped,
             Small = step.Small,
             Large = step.Large,
+            Choice = step.Choice,
+            At = step.At,
+            Unawaited = step.Unawaited,
+            Beneath = step.Beneath ?? [],
         })],
         []);
 
@@ -161,14 +177,16 @@ public static partial class Plans
     public static IReadOnlyList<string> Difference(PlanDocument before, PlanDocument after)
     {
         var lines = new List<string>();
+        static string OneLine(Address plan, PlanStep step) =>
+            string.Join(' ', Render(plan, step with { Ticked = false }).Split('\n').Select((line, i) => i == 0 ? line : line.Trim()));
         foreach (var step in after.Steps)
         {
-            var now = Render(after.Address, step with { Ticked = false });
+            var now = OneLine(after.Address, step);
             if (before.Find(step.Letter) is not { } was)
             {
                 lines.Add($"Added: {now}");
             }
-            else if (Render(before.Address, was with { Ticked = false }) is var then && then != now)
+            else if (OneLine(before.Address, was) is var then && then != now)
             {
                 lines.Add(step.Dropped && !was.Dropped ? $"Dropped: {then}" : $"Changed {step.Letter}, which was: {then}");
                 if (!step.Dropped || was.Dropped)

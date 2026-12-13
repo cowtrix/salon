@@ -42,16 +42,16 @@ public static class PlanAddressing
         var catalogue = new Catalogue(main, prefix, sourceControl);
         var inUse = new[] { new TaskArchive(main, sourceControl).HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(main, prefix), PlanFiles.HighestNumber(checkout, prefix) }.Max();
         var text = File.ReadAllText(path);
-        var others = PlanFiles.Read(checkout);
+        var others = CurrentPlans.Marked(main, PlanFiles.Read(checkout));
 
         // The address the catalogue will most likely give; what the plan says is read against the one it does.
-        if (Problems(new Address(prefix, Addresses.Plan, inUse + 1), text, others) is { Count: > 0 } before)
+        if (Problems(checkout, new Address(prefix, Addresses.Plan, inUse + 1), text, others) is { Count: > 0 } before)
         {
             return Refused([.. before]);
         }
 
         var plan = catalogue.Mint(Addresses.Plan, inUse);
-        if (plan.Number != inUse + 1 && Problems(plan, text, others) is { Count: > 0 } after)
+        if (plan.Number != inUse + 1 && Problems(checkout, plan, text, others) is { Count: > 0 } after)
         {
             return Refused([$"{plan} is used, and {name} is not renamed:", .. after]);
         }
@@ -69,9 +69,9 @@ public static class PlanAddressing
     }
 
     /// <summary>What a plan's check would refuse the document for as the plan at an address, among the others.</summary>
-    private static List<string> Problems(Address plan, string text, IReadOnlyList<PlanDocument> others)
+    private static List<string> Problems(string checkout, Address plan, string text, IReadOnlyList<PlanDocument> others)
     {
-        var read = Plans.Read(plan, text);
+        var read = PlanFiles.WithNamed(checkout, Plans.Read(plan, text));
         return [.. Plans.Check(read).Concat(Plans.CheckTogether([.. others, read]).Problems.Where(p => p.Plan == plan)).Select(p => p.Message)];
     }
 

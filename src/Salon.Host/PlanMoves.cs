@@ -66,7 +66,7 @@ public sealed class PlanMoves(
     {
         var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, _time);
         var approved = written.Approved;
-        var steps = approved.Steps.Count(s => !s.Dropped);
+        var steps = approved.Steps.Count(s => !s.Dropped && !s.Choice);
         return new CommandOutcome(true, string.Join("\n", [
             $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
             .. written.BudgetAccount()]));

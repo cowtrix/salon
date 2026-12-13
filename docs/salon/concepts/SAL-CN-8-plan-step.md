@@ -7,6 +7,10 @@ Kind `CN`: a project term with an agreed meaning.
 A **plan step** is one line of a plan: a checkbox with a label and marks, `SAL-PL-1a`, which a
 task builds or a person does. Its form is in SAL-CN-7.
 
+A **choice** is written in a plan as a step is and is not one: no task does it, it is not the
+user's step to mark, and it has no size or parts. A step may wait on it, and one whose words
+name it must. The check refuses that, and the rest of what SAL-CN-7 lists under Choices.
+
 ## Tasks of a plan
 
 A task of a plan is started with `salon task <workflow> --steps SAL-PL-1b`, and only for an
