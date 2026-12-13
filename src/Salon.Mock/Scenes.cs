@@ -170,6 +170,7 @@ public static class Scenes
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
+        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found", false), GateAsks),
     ];
 
     private static readonly string[] Wanted =
@@ -875,6 +876,20 @@ public static class Scenes
             Step("f", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["d", "e"] });
         // A task of no plan, under way, so that the scene moves.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
+    }
+
+    /// <summary>A running plan at a gate that quotes one passage and names another that is not there.</summary>
+    private static void GateAsks(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**First landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] });
+        world.Quoting(
+            new GateQuote("`docs/export.md`, \"What a record holds\"",
+                "A record names the export and the last row written:\n\n- `export`: the export's id\n- `row`: the last row written, counted from **one**\n\nA record is written after each batch of 500 rows, so a broken export repeats at most one batch.",
+                true),
+            new GateQuote("account of DEM-PL-1a", "", false));
     }
 
     /// <summary>A running plan whose step b is split, with the task of its second part escalated, and c under way.</summary>

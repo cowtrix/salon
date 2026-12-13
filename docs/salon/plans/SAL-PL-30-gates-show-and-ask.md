@@ -241,7 +241,7 @@ Nothing.
   SAL-CN-10 says so. Tests on the simulated repository reach a gate and read what
   `salon plan show` prints, including after the branch moves and the gate is shown again.
 
-- [ ] [[c]] {after b} **The page shows what to read.** The landing section of
+- [x] [[c]] {after b; by SAL-TK-372} **The page shows what to read.** The landing section of
   `src/Salon.UI/Components/PlanCommands.razor` shows each quotation of `PlanLandingView` under
   a heading that names the quotation's source and says nothing more, with markdown drawn as
   long text is, and a long quotation folded. `src/Salon.Mock/Scenes.cs` gains a scene

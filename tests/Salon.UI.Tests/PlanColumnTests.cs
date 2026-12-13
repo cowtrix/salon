@@ -491,6 +491,47 @@ public class PlanColumnTests : PlaneContext
         Assert.Empty(cut.FindAll(".plan-landing button"));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_gate_shows_each_quotation_under_what_it_is_quoted_from(bool atStep, bool approved)
+    {
+        var cut = Column(true, Gated(Waiting with
+        {
+            Approved = approved,
+            Quotes =
+            [
+                new("`docs/a.md`, \"Why\"", $"Read **this** first.\n\n{Samples.Markup}", true),
+                new("account of TST-PL-1c", "", false),
+            ],
+        }));
+        if (atStep)
+        {
+            await SelectStep(cut, "d");
+        }
+
+        var quotes = cut.FindAll(".plan-landing .gate-quote");
+        Assert.Equal(["docs/a.md, \"Why\"", "account of TST-PL-1c"], quotes.Select(q => q.QuerySelector("[role=heading]")!.TextContent.Trim()));
+        Assert.Equal("this", quotes[0].QuerySelector("strong")!.TextContent);
+        Assert.Contains(Samples.Markup, quotes[0].TextContent);
+        Assert.Empty(quotes[0].QuerySelectorAll("script, b, details, button"));
+        Assert.Contains("Not found", quotes[1].TextContent);
+    }
+
+    [Fact]
+    public void A_long_quotation_is_folded_and_a_cut_one_says_so_outside_the_fold()
+    {
+        var text = string.Join("\n\n", Enumerable.Range(1, 30).Select(n => $"Paragraph {n}."));
+        var cut = Column(true, Running() with { Landing = Waiting with { Quotes = [new("account of TST-PL-1c", text, true, 1_234)] } });
+
+        var folded = cut.Find(".plan-landing details");
+        Assert.False(folded.HasAttribute("open"));
+        Assert.Contains("Paragraph 30.", folded.TextContent);
+        Assert.DoesNotContain("1,234", folded.TextContent);
+        Assert.Contains("1,234 more characters", cut.Find(".gate-quote").TextContent);
+    }
+
     [Fact]
     public void A_waiting_change_shows_its_line_and_difference_and_is_decided_by_its_number()
     {

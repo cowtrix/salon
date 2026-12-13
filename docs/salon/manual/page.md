@@ -29,6 +29,11 @@
   the step's tip names the gate under "Waits on". A split step is held where no part of it
   runs or is ready. A step with an unmet after, a gate, a human step and a `{plan}` step are
   not shown as held (SAL-CN-10 has the hold itself).
+- **A gate shows what to read.** While a landing waits at a gate, or is approved and not
+  yet merged, its section, on the plan and on the gate's step, shows each thing the gate's
+  `Read:` lines name, under a heading saying what it is quoted from (SAL-CN-10). The words
+  are drawn as Markdown where they stand. A long quotation is folded under its first line.
+  One not found says "Not found", and one cut says how many characters were left out.
 - **A plan shows that something inside it waits.** While a task of a plan is escalated, over
   budget or at its provider's limit, and the person has not ended it, the plan and each step
   and part the task covers show "waiting inside" beside their state. On the plane the plan
@@ -54,6 +59,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`. Scenes with a Desk or a board show proposals, and say so.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`. Scenes with a Desk or a board show proposals, and say so.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

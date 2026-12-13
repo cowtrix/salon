@@ -1,0 +1,40 @@
+@* What a gate names to be read, each under what it is quoted from. Read where it stands, a long one folded. The words
+   are from files and agents, so they are drawn only as Markdown. *@
+@foreach (var quote in Quotes)
+{
+    <div class="gate-quote">
+        <div class="quote-source" role="heading" aria-level="4"><MarkdownText Text="@quote.Source" /></div>
+        @if (!quote.Found)
+        {
+            <p class="muted">Not found</p>
+        }
+        else if (IsLong(quote.Text))
+        {
+            <details class="quoted">
+                <summary>@LongText.FirstWords(quote.Text)</summary>
+                <MarkdownText Text="@quote.Text" />
+            </details>
+        }
+        else
+        {
+            <div class="quoted"><MarkdownText Text="@quote.Text" /></div>
+        }
+
+        @if (quote.Left > 0)
+        {
+            <p class="muted">Cut: @quote.Left.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) more characters</p>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>A quotation over either of these is folded.</summary>
+    internal const int LongChars = 1_200;
+
+    internal const int LongLines = 20;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<GateQuote> Quotes { get; set; } = [];
+
+    private static bool IsLong(string text) => text.Length > LongChars || text.AsSpan().Count('\n') >= LongLines;
+}

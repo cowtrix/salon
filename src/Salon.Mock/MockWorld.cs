@@ -522,6 +522,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         };
     }
 
+    /// <summary>The waiting landing of the last plan added quotes these.</summary>
+    internal void Quoting(params GateQuote[] quotes)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with { Plan = plan.Plan with { Landing = plan.Plan.Landing! with { Quotes = quotes } } };
+    }
+
     /// <summary>The checks of the last plan added are under way at a gate, its landing having gone round again.</summary>
     internal void CheckingLanding(string gate, bool awaitsTurn)
     {

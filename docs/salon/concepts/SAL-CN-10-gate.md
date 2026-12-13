@@ -21,8 +21,9 @@ not asked at a gate.
 When a landing's checks pass, whether run as usual or again on asking, salon quotes each
 `Read:` line, as the plan's document at the commit that passed has it, and records the
 quotations in the plan's log before it records the gate as shown. A gate shown again after the
-branch has moved is quoted again. `salon plan show` prints them under the gate; the page does
-not yet show them. What is quoted, from that commit and never from the checkout:
+branch has moved is quoted again. `salon plan show` prints them under the gate, and the page
+shows them in the landing's section. What is quoted, from that commit and never from the
+checkout:
 
 - A heading: what stands under it, up to the next heading of its level or above.
 - An id: the list item labelled `R9.`, `**A1**`, `**N1. A title.**` or `[[a]]`, or else
