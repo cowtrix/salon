@@ -515,8 +515,8 @@ public sealed class DeskRoom
                 var branch = repository.CheckedOutBranch();
                 var id = repository.Head();
                 var head = id.Length > 12 ? id[..12] : id;
-                var subject = repository.Describe(id).Subject;
-                return new ToolCallResult(Desk.RepositoryStateText(branch, head, subject, repository.UnderWay(), repository.UncommittedPaths()), 0);
+                var last = repository.Describe(id);
+                return new ToolCallResult(Desk.RepositoryStateText(branch, head, last.Subject, last.Time, repository.UnderWay(), repository.UncommittedPaths()), 0);
             }
             catch (Salon.SourceControl.SourceControlException e)
             {

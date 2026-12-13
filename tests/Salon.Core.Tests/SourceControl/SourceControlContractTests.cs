@@ -334,6 +334,21 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("salon: [merge] The subject", info.Subject);
     }
 
+    [Theory]
+    [InlineData(330)]
+    [InlineData(-180)]
+    public void Describe_gives_the_time_a_commit_was_made_with_its_offset(int offsetMinutes)
+    {
+        var repo = Make();
+        var at = new DateTimeOffset(2024, 3, 5, 6, 7, 8, TimeSpan.FromMinutes(offsetMinutes));
+
+        var made = Fixture.CommitByHand(repo.Folder, repo.Base, "Dated", Author, at);
+
+        var time = repo.R.Describe(made).Time;
+        Assert.Equal(at, time);
+        Assert.Equal(at.Offset, time.Offset);
+    }
+
     [Fact]
     public void Every_member_that_commits_writes_the_whole_message_with_salons_mark()
     {

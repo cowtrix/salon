@@ -80,6 +80,9 @@ internal sealed partial class SimulatedTestRepo : IDisposable
     /// <summary>The simulation, to give to anything that takes an <see cref="ISourceControl"/>.</summary>
     public ISourceControl Source => _source;
 
+    /// <summary>What dates the commits made from now on.</summary>
+    public TimeProvider Clock { set => _source.Clock = value; }
+
     public void WriteConfig(SalonConfig config) => Write(SalonConfig.RelativePath, SalonJson.Serialize(config));
 
     public void Write(string relative, string content)
