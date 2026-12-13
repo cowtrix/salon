@@ -604,13 +604,25 @@ public class FolderTaskFeedTests
         Assert.Equal(PlanStepState.Waiting, first.Steps.Single(s => s.Letter == "b").State);
     }
 
-    [Fact]
-    public void A_plan_that_cannot_be_read_is_warned_of_once_and_left_off()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_plan_whose_branch_is_gone_is_shown_where_finished_and_else_warned_of_once_and_left_off(bool finished)
     {
         using var repo = new SimulatedTestRepo();
-        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        const string Open = "docs/salon/plans/TST-PL-1-first.md";
+        repo.Write(Open, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+        if (finished)
+        {
+            new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new LandingMerged { Gate = "b", Commit = "c", From = "c" });
+            File.Delete(Path.Combine(repo.Root, Open));
+            repo.Write("docs/salon/plans/done/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [x] [[b]] {after a; gate} Land.\n");
+            repo.Commit("Finished");
+        }
+
         repo.DeleteBranch("tst/pl-1");
         var logger = new Capture();
         var feed = Feed(repo, logger);
@@ -619,10 +631,20 @@ public class FolderTaskFeedTests
         feed.Refresh();
         feed.Refresh();
 
-        Assert.Empty(feed.Plans);
-        var warning = Assert.Single(logger.Warnings);
-        Assert.Contains("TST-PL-1", warning);
-        Assert.Contains("left off the page", warning);
+        if (finished)
+        {
+            var shown = Assert.Single(feed.Plans).Plan;
+            Assert.True(shown.Finished);
+            Assert.Equal(["a", "b"], shown.Steps.Select(s => s.Letter));
+            Assert.Empty(logger.Warnings);
+        }
+        else
+        {
+            Assert.Empty(feed.Plans);
+            var warning = Assert.Single(logger.Warnings);
+            Assert.Contains("TST-PL-1", warning);
+            Assert.Contains("left off the page", warning);
+        }
     }
 
     [Fact]

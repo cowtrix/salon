@@ -558,7 +558,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     _repository ??= ReadingRepository.Over(PlanLandings.Open(path, sourceControl));
                     var resolveAt = Stopwatch.GetTimestamp();
                     var opened = _repository;
-                    var tip = Ask("ResolveBranch", branch, () => opened.ResolveBranch(branch));
+                    // A finished plan has landed, so where its branch has been deleted the repository's branch holds all it did.
+                    var landedIn = state.Into is { } target && PlanFiles.PathsOf(path, plan).Any(PlanFiles.IsFinished)
+                        && !Ask("BranchExists", branch, () => opened.BranchExists(branch)) ? target : null;
+                    var readFrom = landedIn ?? branch;
+                    var tip = Ask("ResolveBranch", readFrom, () => opened.ResolveBranch(readFrom));
                     clock.Open += resolveAt - openAt;
                     clock.Resolves += Stopwatch.GetTimestamp() - resolveAt;
                     var now = Environment.TickCount64;
@@ -582,10 +586,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         continue;
                     }
 
-                    var text = _repository.ReadFileAt(tip, document);
+                    var text = landedIn is null ? _repository.ReadFileAt(tip, document) : PlanFiles.ReadAt(_repository, tip, document);
                     if (text is null)
                     {
-                        Warn(name, $"{stamp}|{tip}|document", () => logger.LogWarning("Plan {Plan} of {Path} is left off the page: its document {Document} is not on branch {Branch}.", name, path, document, branch));
+                        Warn(name, $"{stamp}|{tip}|document", () => logger.LogWarning("Plan {Plan} of {Path} is left off the page: its document {Document} is not on branch {Branch}.", name, path, document, readFrom));
                         changed |= _read.Remove(name);
                         continue;
                     }
@@ -612,7 +616,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var unread = $"{name} document";
                     if (read.Problems is [var first, ..])
                     {
-                        Warn(unread, first.Message, () => logger.LogWarning("{Plan} on {Branch} ({Path}), errors: {Count}. {Error}", name, branch, path, read.Problems.Count, first.Message));
+                        Warn(unread, first.Message, () => logger.LogWarning("{Plan} on {Branch} ({Path}), errors: {Count}. {Error}", name, readFrom, path, read.Problems.Count, first.Message));
                     }
                     else
                     {
