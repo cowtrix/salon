@@ -157,4 +157,20 @@ public class PlanWorkflowTests
         Assert.True(prompt.IndexOf("## What the planner asked", StringComparison.Ordinal) < prompt.IndexOf("## Your verdict", StringComparison.Ordinal));
         Assert.DoesNotContain("What the planner asked", PromptBuilder.Build(review, 1, TaskState.Fold([started]), [], diffPath: "change.diff"), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_reviewer_is_excused_an_open_entry_only_for_a_choice_an_earlier_salon_went_on_past(bool wentOnPast)
+    {
+        var review = new Step { Id = "review", Kind = StepKind.Verify, Role = StepLibrary.Find("review-plan")!.Role, Verifies = ["plan"] };
+        var state = TaskState.Fold([
+            new TaskStarted { TaskId = "t", WorkflowId = Plans.Workflow, BaseCommit = "c", TaskBranch = "sal/tk-1", Seq = 1 },
+            new ChoicesOffered { Seq = 2, StepId = "plan", Attempt = 1, Fork = "Which tables?", Options = [new("a", "One", "here", "little"), new("b", "Two", "there", "much")], Elevated = "a", Why = "smaller", ProceedsMeanwhile = wentOnPast },
+        ]);
+
+        var prompt = PromptBuilder.Build(review, 1, state, [], diffPath: "change.diff");
+
+        Assert.Equal(wentOnPast, prompt.Contains("## Choices that salon went on past", StringComparison.Ordinal));
+    }
 }

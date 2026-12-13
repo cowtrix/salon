@@ -7,6 +7,7 @@
       "model": "strong",
       "writeScope": [
         "docs/salon/concepts/**",
+        "docs/salon/manual/**",
         "docs/salon/plans/**",
         "docs/salon/design.md",
         "docs/salon/README.md"

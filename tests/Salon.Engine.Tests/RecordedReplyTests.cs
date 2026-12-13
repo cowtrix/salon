@@ -10,7 +10,7 @@ public class RecordedReplyTests
     private const string Id = "asking";
     private const string Options = """[{"label":"One","leadsTo":"here","costToUndo":"little"},{"label":"Two","leadsTo":"there","costToUndo":"much"}]""";
 
-    private static FakeToolCall Choice(string fork) => new() { Tool = Questions.Choose, Select = [fork, Options, "a", "smaller", "", "true"] };
+    private static FakeToolCall Choice(string fork) => new() { Tool = Questions.Choose, Select = [fork, Options, "a", "smaller", ""] };
 
     private static string Plan(params string[] sections) =>
         $"# A plan\n\nTerritory: src/**\nBudget: 5\n\n{string.Concat(sections)}## Steps\n\n- [ ] [[a]] Do a thing.\n- [ ] [[b]] {{after a; gate}} It lands.\n";
@@ -56,7 +56,9 @@ public class RecordedReplyTests
         var bare = new FakeAttempt { Files = { [Document] = "# A plan\n" } };
         List<FakeAttempt> attempts = [bare with { ToolCalls = [.. Enumerable.Range(0, choices).Select(i => Choice($"Which {i}"))] }, bare];
         var provider = new FakeProvider(new FakeScript { Steps = { ["plan"] = attempts } });
-        var result = await repo.DriverWithChecks(provider).StartAsync(Templates.Load(Plans.Workflow), new TaskOptions { TaskId = Id });
+        await repo.DriverWithChecks(provider).StartAsync(Templates.Load(Plans.Workflow), new TaskOptions { TaskId = Id });
+        repo.WentOnPastItsChoices(Id);
+        var result = await repo.DriverWithChecks(provider).ResumeAsync(Id);
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         var events = repo.Events(Id);
         return new Planning(repo, provider, attempts, Addresses.Parse(TaskState.Fold(events).Address)!.Value, [.. events.OfType<QuestionPut>().Select(q => q.Seq)]);
@@ -154,9 +156,8 @@ public class RecordedReplyTests
         Assert.Empty(planning.Events.OfType<GateSentBack>());
         Assert.Equal(runs, planning.AuthorRuns);
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => planning.Driver.DecideAsync(Id, approve: true));
-        Assert.Equal(
-            $"Not approved: question {planning.Numbers[0]} has a reply that is not in the plan. To send the work back now: salon decide {Id} revise --reason \"...\"",
-            refused.Message);
+        // The open choice is named first.
+        Assert.StartsWith($"Not approved: question {planning.Numbers[1]} is unanswered.", refused.Message, StringComparison.Ordinal);
         Assert.Empty(planning.Events.OfType<GateDecided>());
 
         planning.Attempts.Add(new FakeAttempt { Files = { [Document] = Plan(Section("Decided", planning.DecidedEntry(0), planning.DecidedEntry(1))) } });

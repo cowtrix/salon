@@ -328,9 +328,16 @@ Desk, and detail follows selection.** The human: "a more elastic and conneceted 
 model (i.e. each task has a link to the desk, the hierarchy is shown)", and "this more
 detailed view should be gated on selection, not on zoom distance."
 
-- Every task is joined by a line to its repository's centre, an opened task's parts to the
-  task, an agent's attempts to the agent. The lines are the skin's, drawn from what sits
-  inside what; they are not links of the world.
+- At the plane's top no line runs from a repository's centre to what belongs to it, since the
+  repository's circle says so. Lines at the top link one thing to another. Lines inside a
+  scene are as they were. A scene draws the links between its parts, and the scene of a
+  step, or of a step's task, its links to the steps before and after it. Besides those, the
+  skin draws lines of its own between what holds a scene and what is in it: in a task's
+  scene, into the first part of its flow and back from the last; in a plan's, into each step
+  that comes after none and out from each gate. These are drawn from what sits inside what,
+  and are not links of the world. (Changed 2026-12-14, SAL-TK-362; the person: "we should
+  drop the lines between the desk and its plans/steps in the plane view, as the repo circle
+  already relates that relationship.")
 - There are no kept slots and no limit on live tasks. Each thing takes a share of the
   circle, tasks step out over as many rings as it takes, and a region is as large as what
   is in it and the largest fan its tasks could open to. An opened task's parts are drawn over

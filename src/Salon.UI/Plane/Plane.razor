@@ -28,9 +28,8 @@
                         <circle class="region-box @(world.Find(region.Repository) is { State: NodeState.Failed } ? "missing" : "") @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
                         <path class="region-arc" id="@NameArcId(region.Repository)" d="@NameArc(region.Box)" aria-hidden="true" />
                         <PlaneText Class="region-name" Along="@NameArcId(region.Repository)" Hidden="true" Text="@Format.Cut(region.Repository, 16)" />
-                        @if (region.Earlier is { } earlier && layout.Find(region.Repository) is { } centre)
+                        @if (region.Earlier is { } earlier)
                         {
-                            <path class="spoke small" d="@PlaneLayout.Straight(centre, earlier)" style="d: path('@PlaneLayout.Straight(centre, earlier)')" aria-hidden="true" />
                             <g class="rest earlier" style="transform: translate(@(PlaneIcons.N(earlier.X))px, @(PlaneIcons.N(earlier.Y))px)" role="link" aria-label="@region.EarlierCount earlier @(region.EarlierCount == 1 ? "task" : "tasks") in @region.Repository, in the list"
                                @onclick="() => OpenList(region.Repository)" @onclick:stopPropagation="true">
                                 <circle r="@PlaneIcons.N(earlier.R)" />
@@ -71,17 +70,7 @@
                     }
                 }
 
-                @* At the top, a line from each thing to what it sits inside; then the links; then the marks. *@
-                @foreach (var node in world.Nodes)
-                {
-                    if (node.Parent is { } parent && !Centre(node) && shown.Contains(node.Id) && layout.Find(node.Id) is { } to && layout.Find(parent) is { } from)
-                    {
-                        var line = PlaneLayout.Straight(from, to);
-                        <path @key="@((node.Id, "spoke"))" class="spoke @(to.R < PlaneLayout.TaskRadius ? "small" : "")"
-                              data-of="@node.Id" d="@line" style="d: path('@line')" aria-hidden="true" />
-                    }
-                }
-
+                @* The links, then the marks. A region's circle says what belongs to it, so no line does. *@
                 @foreach (var (link, path, style) in Links(world, layout, shown))
                 {
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"

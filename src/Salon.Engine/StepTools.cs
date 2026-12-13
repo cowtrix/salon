@@ -67,9 +67,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly TimeSpan _callWait;
     private readonly WaitingPlaces _places;
 
-    /// <summary>Why a question put by this attempt is refused though the step may ask; null while it may.</summary>
-    private readonly string? _noMoreQuestions;
-
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
     /// <param name="naming">Whether this attempt may name the task.</param>
@@ -102,7 +99,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         IPageLooker? looker = null,
         string? scratch = null,
         bool asking = false,
-        string? noMoreQuestions = null,
         PlanDocumentChange? planDocument = null,
         TimeSpan? callWait = null,
         TimeSpan? keptGrace = null,
@@ -114,7 +110,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _callWait = callWait ?? ResourceQueue.CallWait;
         _places = new WaitingPlaces(keptGrace ?? ResourceQueue.KeptGrace);
         _planDocument = planDocument;
-        _noMoreQuestions = noMoreQuestions;
         _looker = looker ?? new PageLooker(sourceControl);
         _scratch = scratch;
         _planNotes = planNotes;
@@ -1014,11 +1009,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(tool, given, "Only the author of a planning task puts questions to the person.");
         }
 
-        if (_noMoreQuestions is not null)
-        {
-            return Refuse(tool, given, _noMoreQuestions);
-        }
-
         static string Clean(string? text) => (text ?? "").ReplaceLineEndings("\n").Trim();
         QuestionPut put;
         if (tool == Questions.Ask)
@@ -1038,15 +1028,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
         else
         {
-            if (given is not [var fork, var options, var elevated, var why, var stake, var meanwhile])
+            if (given is not [var fork, var options, var elevated, var why, var stake])
             {
-                return Refuse(tool, given, "Give the fork, its options, the option elevated or none, why, any stake, and whether the plan may be written meanwhile.");
+                return Refuse(tool, given, "Give the fork, its options, the option elevated or none, why, and any stake.");
             }
 
             (fork, why, stake) = (Clean(fork), Clean(why), Clean(stake));
             var lifted = Clean(elevated).ToLowerInvariant() is { Length: > 0 } letter ? letter : null;
-            var goesOn = meanwhile == "true";
-            var (taken, refusal) = Questions.Fork(fork, options ?? "", lifted, why, stake, goesOn);
+            var (taken, refusal) = Questions.Fork(fork, options ?? "", lifted, why, stake);
             if (taken is null)
             {
                 return Refuse(tool, given, refusal!);
@@ -1061,7 +1050,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 Elevated = lifted,
                 Why = why,
                 Stake = stake,
-                ProceedsMeanwhile = goesOn,
             });
         }
 
@@ -1071,9 +1059,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var listed = "";
         if (TaskAddress() is { } task)
         {
-            var writtenOn = put is ChoicesOffered { ProceedsMeanwhile: true, Elevated: { } option } ? $" Written on option {option}." : "";
             of = $" of {task}";
-            listed = $" Its entry in the plan is headed `{PlanQuestions.Heading(put, task, "<title>")}{writtenOn}`, with a title of your own.";
+            listed = $" Once it is answered, its entry under \"Decided\" in the plan is headed `{PlanQuestions.Heading(put, task, "<title>")}`, with a title of your own.";
         }
 
         return new ToolCallResult($"Put to the person as {what} {number}{of}.{listed} Go on with the plan as far as it does not depend on the answer.", 0);

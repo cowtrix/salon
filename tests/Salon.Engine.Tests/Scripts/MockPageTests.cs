@@ -120,6 +120,10 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
         }
     });
 
+    [Fact]
+    public Task The_page_with_the_plane_is_no_taller_than_the_window() => RunAsync(async tab =>
+        Assert.Equal("0", await ValueAsync(tab, "document.documentElement.scrollHeight - innerHeight")));
+
     /// <summary>Opens the plane and waits for the server to have made it live and both scripts to have started.</summary>
     private Task RunAsync(Func<BrowserTab, Task> test) => scripts.VisitAsync(
         server.Origin + "/plane",

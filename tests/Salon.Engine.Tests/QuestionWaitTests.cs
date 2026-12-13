@@ -13,9 +13,7 @@ public class QuestionWaitTests
 
     private static FakeToolCall Ask => new() { Tool = Questions.Ask, Select = ["Who reads it?", "", "Step b"] };
 
-    private static FakeToolCall Meanwhile => new() { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", "", "true"] };
-
-    private static FakeToolCall Blocking => new() { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", "", ""] };
+    private static FakeToolCall Choice => new() { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", ""] };
 
     private static async Task<(SimulatedTestRepo Repo, TaskResult Result, FakeProvider Provider)> Start(FakeAttempt attempt)
     {
@@ -49,7 +47,44 @@ public class QuestionWaitTests
         Assert.Equal(finished.Commit, repo.Rev(result.TaskBranch));
     }
 
-    public static TheoryData<FakeToolCall[]> Waiting => new() { new[] { Ask }, new[] { Blocking }, new[] { Meanwhile, Ask } };
+    public static TheoryData<FakeToolCall[]> Waiting => new() { new[] { Ask }, new[] { Choice }, new[] { Choice, Ask } };
+
+    [Fact]
+    public async Task A_task_whose_planner_asks_nothing_goes_on_to_its_checks_and_review()
+    {
+        var (repo, result, provider) = await Start(SimulatedTestRepo.Passing);
+        using var _ = repo;
+
+        var events = repo.Events(result.TaskId);
+        Assert.NotEmpty(events.OfType<CheckResult>());
+        Assert.Contains(provider.Requests, r => r.Kind == AgentStepKind.Verify);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+    }
+
+    [Fact]
+    public async Task A_log_holding_a_choice_gone_on_past_is_carried_to_its_gate_which_is_not_approved_while_the_choice_is_open()
+    {
+        using var repo = new SimulatedTestRepo();
+        var provider = new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { ToolCalls = [Choice] }, SimulatedTestRepo.Passing));
+        var result = await repo.DriverWithChecks(provider).StartAsync(Planning, new TaskOptions { TaskId = "asking" });
+        repo.WentOnPastItsChoices(result.TaskId);
+        var driver = repo.DriverWithChecks(provider);
+
+        var resumed = await driver.ResumeAsync(result.TaskId);
+
+        Assert.Equal(TaskOutcome.AwaitingGate, resumed.Outcome);
+        var question = Assert.Single(repo.Events(result.TaskId).OfType<QuestionPut>()).Seq;
+        Assert.Equal([question], TaskState.Fold(repo.Events(result.TaskId)).OpenForPlan);
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(result.TaskId, approve: true));
+        Assert.Contains($"question {question} is unanswered", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"salon answer {result.TaskId}", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(repo.Events(result.TaskId).OfType<GateDecided>());
+
+        await driver.AnswerAsync(result.TaskId, question, "", withdraw: true);
+        var approved = await driver.DecideAsync(result.TaskId, approve: true);
+
+        Assert.Equal(TaskOutcome.Approved, approved.Outcome);
+    }
 
     [Fact]
     public async Task A_step_that_asks_and_writes_nothing_waits_and_has_not_failed_for_changing_nothing()
@@ -61,19 +96,6 @@ public class QuestionWaitTests
         Assert.True(finished.Asking);
         Assert.Null(finished.Commit);
         Assert.DoesNotContain("changed nothing", finished.Result, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_fork_the_plan_may_go_on_past_holds_nothing_and_the_task_goes_on_to_its_checks_and_review()
-    {
-        var (repo, result, provider) = await Start(SimulatedTestRepo.Passing with { ToolCalls = [Meanwhile] });
-        using var _ = repo;
-
-        var events = repo.Events(result.TaskId);
-        Assert.False(events.OfType<StepFinished>().First().Asking);
-        Assert.NotEmpty(events.OfType<CheckResult>());
-        Assert.Contains(provider.Requests, r => r.Kind == AgentStepKind.Verify);
-        Assert.False(TaskState.Fold(events).WaitsOnAnswers);
     }
 
     [Fact]

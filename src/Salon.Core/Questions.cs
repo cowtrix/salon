@@ -29,21 +29,6 @@ public static class Questions
     /// <summary>The longest any one text of a question may be, in characters. A longer one is refused, never cut.</summary>
     public const int Longest = 2000;
 
-    /// <summary>In how many rounds a step may ask where it sets no <see cref="Step.Limit"/>. A round is an attempt that put something to the person.</summary>
-    public const int Rounds = 2;
-
-    public static int LimitOf(Step step) => step.Limit ?? Rounds;
-
-    /// <summary>The round attempt <paramref name="attempt"/> of the step would ask in: one more than the earlier attempts that asked.</summary>
-    public static int Round(TaskState state, Step step, int attempt) =>
-        1 + state.Questions.Where(q => q.StepId == step.Id && q.Attempt < attempt).Select(q => q.Attempt).Distinct().Count();
-
-    /// <summary>Why attempt <paramref name="attempt"/> of the step may put nothing more to the person, or null while it may.</summary>
-    public static string? NoMore(TaskState state, Step step, int attempt) =>
-        Round(state, step, attempt) <= LimitOf(step)
-            ? null
-            : $"This step has asked in {LimitOf(step)} rounds, which is as many as it may. Write the plan, with what is still undecided under \"Open\".";
-
     /// <summary>What the step put to the person at its earlier attempts, each with its thread, in the order put.</summary>
     public static IReadOnlyList<QuestionThread> Earlier(TaskState state, Step step, int attempt) =>
         [.. state.Threads.Where(t => t.Put.StepId == step.Id && t.Put.Attempt < attempt)];
@@ -51,7 +36,10 @@ public static class Questions
     public const int FewestOptions = 2;
     public const int MostOptions = 6;
 
-    /// <summary>Whether the work waits on the answer: every question does, and a fork the plan may not go on past meanwhile.</summary>
+    /// <summary>
+    /// Whether the work waits on the answer: every question and fork does, save a fork an earlier salon recorded as one
+    /// the plan may go on past meanwhile.
+    /// </summary>
     public static bool Blocks(QuestionPut put) => put is not ChoicesOffered { ProceedsMeanwhile: true };
 
     /// <summary>Whether a step may put questions to the person: the author of a <see cref="Plans.Workflow"/> task.</summary>
@@ -67,7 +55,7 @@ public static class Questions
     /// The options of a fork, given as a JSON array of objects with <c>label</c>, <c>leadsTo</c> and <c>costToUndo</c>,
     /// lettered a, b and on; or why they and the rest of the fork are not taken.
     /// </summary>
-    public static (IReadOnlyList<ForkOption>? Options, string? Refusal) Fork(string fork, string options, string? elevated, string why, string stake, bool meanwhile)
+    public static (IReadOnlyList<ForkOption>? Options, string? Refusal) Fork(string fork, string options, string? elevated, string why, string stake)
     {
         if (fork.Length == 0)
         {
@@ -115,11 +103,6 @@ public static class Questions
         if (elevated is null && why.Length > 0)
         {
             return (null, "A reason is given for elevating, and no option is elevated.");
-        }
-
-        if (meanwhile && elevated is null)
-        {
-            return (null, "The plan may be written meanwhile only on an elevated option. Elevate one, or let the fork block.");
         }
 
         return TextRefusal(("fork", fork), ("why", why), ("stake", stake)) is { } refusal ? (null, refusal) : (parsed, null);
