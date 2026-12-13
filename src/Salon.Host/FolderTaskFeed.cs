@@ -650,8 +650,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private bool _unpriced;
 
         /// <summary>
-        /// The plans with an address in the checkout that have no log, so were never approved, judged among the plans as
-        /// <see cref="CurrentPlans"/> reads them. Read again only when a plan's
+        /// The plans with an address in the checkout that have no log, so were never approved, and are not finished,
+        /// judged among the plans as <see cref="CurrentPlans"/> reads them. Read again only when a plan's
         /// document, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
         /// branch or whether that plan has ended has changed, or <c>salon.json</c> can be read again; with no plan's
         /// document, git is not asked.

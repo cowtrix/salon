@@ -33,6 +33,27 @@ public class DeskRepositoryStateToolTests
     }
 
     [Fact]
+    public async Task When_the_last_commit_was_made_is_told_with_its_offset()
+    {
+        using var desk = new NoteDesk();
+        desk.Repo.Clock = new IndiaTime();
+        desk.Repo.Write("src/new.txt", "x");
+        desk.Repo.Commit("Add a file");
+
+        var result = await desk.Result(Desk.RepositoryState);
+
+        Assert.Contains("2024-03-05 06:07:08 +05:30", result.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>A clock stopped at 06:07:08 on 5 March 2024, five and a half hours ahead of UTC.</summary>
+    private sealed class IndiaTime : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("ahead", new TimeSpan(5, 30, 0), null, null);
+
+        public override DateTimeOffset GetUtcNow() => new(2024, 3, 5, 0, 37, 8, TimeSpan.Zero);
+    }
+
+    [Fact]
     public async Task Uncommitted_files_are_listed()
     {
         using var desk = new NoteDesk();

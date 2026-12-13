@@ -902,9 +902,15 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(PlanNotes.Tool, given, $"'{Short(address.Trim())}' is not the address of a plan. A plan's address is like SAL-PL-1.");
         }
 
-        if (PlanFiles.PathsOf(_worktree.Folder, plan).Count == 0)
+        var documents = PlanFiles.PathsOf(_worktree.Folder, plan);
+        if (documents.Count == 0)
         {
             return Refuse(PlanNotes.Tool, given, $"There is no document of plan {plan} in {Plans.Folder} here. Write the plan before its note.");
+        }
+
+        if (documents.Any(PlanFiles.IsFinished))
+        {
+            return Refuse(PlanNotes.Tool, given, $"Plan {plan} is finished, and a finished plan takes no note.");
         }
 
         try

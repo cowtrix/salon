@@ -13,9 +13,10 @@ public sealed record Signature(string Name, string Email);
 /// <summary>
 /// What a commit says of itself. <see cref="Parents"/> are commit ids, none for a first commit.
 /// <see cref="BySalon"/> is whether salon made it: its author is the one the repository was opened with, and its
-/// subject begins as the implementation begins salon's.
+/// subject begins as the implementation begins salon's. <see cref="Time"/> is when the commit was made, to the second or
+/// finer, with the offset it was made at.
 /// </summary>
-public sealed record CommitInfo(IReadOnlyList<string> Parents, Signature Author, string Subject, bool BySalon);
+public sealed record CommitInfo(IReadOnlyList<string> Parents, Signature Author, string Subject, bool BySalon, DateTimeOffset Time);
 
 /// <summary>
 /// A working copy of a commit in a folder of its own, made by <see cref="IRepository.AddWorkingCopy"/>.
