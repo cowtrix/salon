@@ -228,6 +228,24 @@ public class PlanMovesTests
     }
 
     [Fact]
+    public async Task Ticks_picked_on_the_page_are_kept_and_the_note_with_them_is_not_read_as_picks()
+    {
+        using var repo = Committed("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[e]] {after a; choice} Which are done?\n"
+            + "  - Does: R1, R2 of `docs/hand.md`\n- [ ] [[c]] {after e} Paint.\n- [ ] [[b]] {after c; gate} Land.\n");
+        repo.Write("docs/hand.md", "- [ ] R1. Sweep.\n- [ ] R2. Mop.\n");
+        repo.CommitPath("docs/hand.md", "By hand");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**"], TimeProvider.System);
+        var moves = Moves(repo);
+        await Start(repo, "t", "TST-PL-1a", Passing);
+
+        Done("TST-PL-1e is answered:", await moves.AnswerChoiceAsync(Key, One, "e", "b", "a"));
+        var answer = Assert.Single(State(repo).Answers);
+        Assert.Equal("b", string.Join(',', answer.Picked!));
+        Assert.Equal("a", answer.Words);
+        Refused("choice of ticks", await moves.AnswerChoiceAsync(Key, One, "e", null, "a"));
+    }
+
+    [Fact]
     public async Task A_change_that_waits_is_approved_or_rejected_by_its_number()
     {
         using var repo = Approved();

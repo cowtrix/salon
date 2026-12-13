@@ -170,7 +170,7 @@ public static class Scenes
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
-        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and two choices, with a third choice asked away from it", false), GateAsks),
+        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with a fourth choice asked away from it", false), GateAsks),
     ];
 
     private static readonly string[] Wanted =
@@ -879,8 +879,8 @@ public static class Scenes
     }
 
     /// <summary>
-    /// A running plan at a gate that quotes one passage, names another that is not there and asks two choices, and
-    /// that asks a third away from the gate.
+    /// A running plan at a gate that quotes one passage, names another that is not there and asks three choices, the
+    /// last of them of ticks, and that asks a fourth away from the gate.
     /// </summary>
     private static void GateAsks(MockWorld world)
     {
@@ -911,6 +911,21 @@ public static class Scenes
             ])
             {
                 Text = "**Who may resume an export?**",
+            },
+            new GateChoice("g", "Which of these are done by this plan?", [])
+            {
+                Text = "**Which of these are done by this plan?**",
+                Does = ["Does: DEM-PL-2a, DEM-PL-2b", "Does: R1, R2, R3, R4, R9 of `docs/hand.md`"],
+                Ticks =
+                [
+                    new("a", new(new("DEM", "PL", 2), "a"), null, null) { Line = "- [ ] [[a]] **Exports resume.** A broken export is taken up again." },
+                    new("b", new(new("DEM", "PL", 2), "b"), null, null) { Line = "- [ ] [[b]] {after a} **Records are cleared.** Old records go each night." },
+                    new("c", null, "R1", "docs/hand.md") { Line = "- [ ] R1. An export says how far it got." },
+                    new("d", null, "R2", "docs/hand.md") { Line = "- [x] R2. A record names its export." },
+                    new("e", null, "R3", "docs/hand.md") { Line = "- [ ] R3. A person may stop an export, and start it again from the page or the command line." },
+                    new("f", null, "R4", "docs/hand.md"),
+                    new("g", null, "R9", "docs/hand.md") { Line = "- [ ] R9. Nothing is written twice.", LastOpen = true },
+                ],
             });
         world.Asking(
             new GateChoice("e", "Where is a resumed export written?",

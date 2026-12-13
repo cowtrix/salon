@@ -786,6 +786,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .tag.recommended { border-color: var(--accent); color: var(--accent); }
 .tag.taken { border-color: var(--passed); color: var(--passed); }
 .widget .something-else summary { color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+.widget label.option-head input { margin: 0; }
+.widget .send-ticks { align-self: flex-start; }
 .widget .say { margin-top: 0.4rem; }
 
 /* The outline */

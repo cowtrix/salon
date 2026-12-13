@@ -78,6 +78,34 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public async Task Ticks_are_picked_and_sent_together_and_the_set_sent_can_be_changed_to_none()
+    {
+        var asked = new GateChoice("e", "Which are done?", [])
+        {
+            Text = "Which are done?",
+            Does = ["Does: R1, R2, R3 of `docs/hand.md`"],
+            Ticks = [.. new[] { "a", "b", "c" }.Select((letter, at) => new PlanTick(letter, null, $"R{at + 1}", "docs/hand.md") { Line = $"- [ ] R{at + 1}. Sweep." })],
+        };
+        var cut = Column(true, Gated(Waiting with { Choices = [new PlanChoiceView(asked, null, true)] }));
+
+        cut.FindAll(".widget.choose input[type=checkbox]")[2].Change(true);
+        cut.FindAll(".widget.choose input[type=checkbox]")[0].Change(true);
+        Press(cut, ".widget.choose", "Send");
+        var answer = new ChoiceAnswered { Choice = asked, Picked = ["a", "c"], By = "you" };
+        await Told(cut, Gated(Waiting with { Choices = [new PlanChoiceView(asked, answer, true)] }));
+
+        Assert.Equal([true, false, true], cut.FindAll(".widget.choose input[type=checkbox]").Select(box => box.HasAttribute("checked")));
+        Assert.True(cut.Find(".widget.choose .send-ticks").HasAttribute("disabled"));
+
+        cut.FindAll(".widget.choose input[type=checkbox]")[0].Change(false);
+        cut.FindAll(".widget.choose input[type=checkbox]")[2].Change(false);
+        cut.Find(".widget.choose textarea").Input("a b");
+        Press(cut, ".widget.choose", "Send none");
+
+        Assert.Equal(["answer TST-PL-1e a,c ''", "answer TST-PL-1e none 'a b'"], _moves.Asked);
+    }
+
+    [Fact]
     public void A_refused_answer_is_said_in_its_choice()
     {
         var cut = Column(true, Gated(Waiting with { Choices = [Choice("c")] }));

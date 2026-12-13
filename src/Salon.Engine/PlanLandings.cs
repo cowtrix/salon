@@ -67,9 +67,10 @@ public static class PlanLandings
     /// <see cref="SalonSetupException"/> when the choice is not asked, its gate's landing is approved, a task began
     /// on a step that waits on an answered choice away from a gate, or the answer is empty, too long or a letter of
     /// no option. A choice of ticks takes several options' letters, or <c>none</c>, before any words, and not words
-    /// alone.
+    /// alone. Words given as <paramref name="apart"/> follow <paramref name="said"/>, and are never read as picks
+    /// of a choice of ticks.
     /// </summary>
-    public static ChoiceAnswered Answer(IRepository repository, ISourceControl sourceControl, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time)
+    public static ChoiceAnswered Answer(IRepository repository, ISourceControl sourceControl, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time, string? apart = null)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -79,8 +80,9 @@ public static class PlanLandings
                 : AtGate(repository, plan, state, choice);
             var ticks = asked.Does.Count > 0;
             var (picked, taken) = ticks ? PickedOf($"{plan}{choice}", asked, said) : (null, 0);
-            var option = !ticks && said.Count > 0 ? asked.Options.FirstOrDefault(o => o.Letter == said[0].Trim())?.Letter : null;
-            var words = string.Join(' ', said.Skip(option is null ? taken : 1)).ReplaceLineEndings("\n").Trim();
+            IReadOnlyList<string> all = apart is null ? said : [.. said, apart];
+            var option = !ticks && all.Count > 0 ? asked.Options.FirstOrDefault(o => o.Letter == all[0].Trim())?.Letter : null;
+            var words = string.Join(' ', all.Skip(option is null ? taken : 1)).ReplaceLineEndings("\n").Trim();
             if (option is null && picked is null && words.Length == 0)
             {
                 throw Refused("An answer is an option's letter, words, or both.");
@@ -158,6 +160,22 @@ public static class PlanLandings
         var unmet = false;
         return PlanSchedule.Asked(state, onBranch, after => OutsideMet.Holds(repository, sourceControl, tip, after, ref unmet)
             || OutsideMet.Holds(repository, sourceControl, from, after, ref unmet));
+    }
+
+    /// <summary>
+    /// A plan's view with what each choice of ticks offers: as the landing's commit has it at a gate, and as
+    /// <paramref name="tip"/> has it away from one. A choice quoted already is left as it was.
+    /// </summary>
+    public static PlanView WithTicks(IRepository repository, string tip, PlanView view)
+    {
+        IReadOnlyList<PlanChoiceView> Quoted(string commit, IReadOnlyList<PlanChoiceView> choices) =>
+            [.. choices.Select(shown => shown with { Choice = OtherPlansTicks.Quoted(repository, commit, shown.Choice) })];
+
+        return view with
+        {
+            Choices = Quoted(tip, view.Choices),
+            Landing = view.Landing is { } landing ? landing with { Choices = Quoted(landing.Commit, landing.Choices) } : null,
+        };
     }
 
     /// <summary>A choice written away from a gate as it is asked at a commit.</summary>

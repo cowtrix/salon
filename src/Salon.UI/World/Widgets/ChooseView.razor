@@ -24,6 +24,36 @@
         <p class="fork">@choose.Fork</p>
         @ChildContent
         <ul class="options">
+            @foreach (var tick in choose.Ticks ?? [])
+            {
+                var letter = tick.Letter;
+                var (ticked, line) = QuestionWidgets.Quoted(tick.Line);
+                <li class="option">
+                    <label class="option-head">
+                        <input type="checkbox" checked="@_picked.Contains(letter)" disabled="@(!answerable || held)" @onchange="e => Pick(letter, e.Value is true)" />
+                        @if (tick.Step is { } step)
+                        {
+                            <b>@step</b>
+                        }
+                        else
+                        {
+                            <span><b>@tick.Id</b> of <code>@tick.Path</code></span>
+                        }
+
+                        @if (ticked)
+                        {
+                            <span class="tag">Ticked</span>
+                        }
+
+                        @if (tick.LastOpen)
+                        {
+                            <span class="tag" tabindex="0" @attributes='Tip.On($"{tick.Path} has no address, and stays where it is")'>Last open step</span>
+                        }
+                    </label>
+                    <p>@(line.Length > 0 ? line : "Not found")</p>
+                </li>
+            }
+
             @foreach (var option in choose.Options)
             {
                 var taken = choose.Taken == option.Id;
@@ -64,7 +94,18 @@
             <p class="said-answer"><b>Answer</b> @Said</p>
         }
 
-        @if (answerable)
+        @if (answerable && choose.Ticks is not null)
+        {
+            <details class="something-else">
+                <summary>Note</summary>
+                <div class="say">
+                    <textarea rows="2" aria-label="Note with the ticks" placeholder="Note" @bind="_text" @bind:event="oninput" disabled="@held"></textarea>
+                </div>
+            </details>
+            var changed = open || !_picked.SetEquals(choose.Picked ?? []) || _text.Trim() != (Said ?? "");
+            <button type="button" class="send-ticks primary" disabled="@(held || !changed)" @onclick="SendTicksAsync">@(_picked.Count == 0 ? "Send none" : "Send")</button>
+        }
+        else if (answerable)
         {
             <details class="something-else">
                 <summary>Something else</summary>
@@ -119,6 +160,8 @@
     private string? _refusal;
     private bool _busy;
     private SentMove? _restored;
+    private HashSet<string> _picked = [];
+    private (DateTimeOffset, string?, string?) _answered;
 
     /// <summary>The answer sent to this, where one is held; null where this is drawn with nothing that holds them.</summary>
     [CascadingParameter]
@@ -131,7 +174,35 @@
             _restored = move;
             _text = move.Answer is { Done: true } ? (_text == text ? "" : _text) : _text.Length == 0 ? text : _text;
         }
+
+        // The boxes and the note hold what is being picked until the answer given changes.
+        if (Item.Widget is ChooseWidget { Ticks: not null } ticks)
+        {
+            var answered = (ticks.At, ticks.Picked is null ? null : string.Join(',', ticks.Picked), Said);
+            if (answered != _answered)
+            {
+                _answered = answered;
+                _picked = [.. ticks.Picked ?? []];
+                _text = Said ?? "";
+            }
+        }
     }
+
+    private void Pick(string letter, bool picked)
+    {
+        if (picked)
+        {
+            _picked.Add(letter);
+        }
+        else
+        {
+            _picked.Remove(letter);
+        }
+    }
+
+    private Task SendTicksAsync() => AnswerAsync(
+        _picked.Count == 0 ? "none" : string.Join(',', ((ChooseWidget)Item.Widget!).Ticks!.Select(t => t.Letter).Where(_picked.Contains)),
+        string.IsNullOrWhiteSpace(_text) ? null : _text.Trim());
 
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
@@ -196,7 +267,7 @@
         try
         {
             _refusal = await Answer(option, text);
-            if (_refusal is null)
+            if (_refusal is null && Item.Widget is not ChooseWidget { Ticks: not null })
             {
                 _text = "";
             }

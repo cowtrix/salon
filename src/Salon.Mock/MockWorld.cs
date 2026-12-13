@@ -545,7 +545,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             return new CommandOutcome(false, $"{plan}{choice} is not asked.");
         }
 
-        var answer = new ChoiceAnswered { Choice = asked.Choice, Option = option, Words = words?.Trim() ?? "", By = "you", At = Now };
+        var ticks = asked.Choice.Does.Count > 0;
+        IReadOnlyList<string>? picked = ticks ? [.. (option ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(letter => letter != "none")] : null;
+        var answer = new ChoiceAnswered { Choice = asked.Choice, Option = ticks ? null : option, Picked = picked, Words = words?.Trim() ?? "", By = "you", At = Now };
         IReadOnlyList<PlanChoiceView> Answered(IReadOnlyList<PlanChoiceView> choices) =>
             [.. choices.Select(c => c.Choice.Step == choice ? c with { Answer = answer } : c)];
         _plans[at] = _plans[at] with

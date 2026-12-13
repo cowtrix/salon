@@ -61,8 +61,10 @@
   answered by an option or in words, and answered again for as long as `salon plan answer`
   allows. None can be withdrawn. Approve is disabled while a choice of the gate has no
   answer. A plan with an unanswered choice away from a gate waits on you: it is counted and
-  listed as whatever else does. A choice of ticks shows its `Does:` lines and is answered in
-  words.
+  listed as whatever else does. A choice of ticks has a box for each step it offers, with
+  the step's line, and one button that sends the boxes ticked, with a note where one is
+  written. No box ticked is an answer. The boxes show what was sent, and may be changed and
+  sent again like any answer.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,

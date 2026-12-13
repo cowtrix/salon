@@ -610,6 +610,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var read = ReadPlan(plan, text);
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
                     var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
+                    view = PlanLandings.WithTicks(repository, tip, view);
                     // A tick by hand on the repository's branch moves neither the log nor the plan's tip.
                     unmet |= view.LeftToYou.Count > 0;
                     _warned.Remove(name);

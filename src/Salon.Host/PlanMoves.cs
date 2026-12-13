@@ -105,8 +105,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => MakeAsync(repository, plan, (opened, _) =>
     {
-        IReadOnlyList<string> said = option is null ? [words ?? ""] : words is null ? [option] : [option, words];
-        var answer = PlanLandings.Answer(opened, sourceControl, plan, choice, said, _time);
+        var answer = PlanLandings.Answer(opened, sourceControl, plan, choice, option is null ? [] : [option], _time, words);
         return new CommandOutcome(true, $"{plan}{choice} is answered: {answer.Said()}");
     });
 

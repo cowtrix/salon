@@ -93,8 +93,11 @@ public sealed record PlanChoiceView(GateChoice Choice, ChoiceAnswered? Answer, b
     /// <summary>Whether two show the same.</summary>
     public bool Same(PlanChoiceView other) =>
         MayAnswer == other.MayAnswer && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
-        && Choice.Options.SequenceEqual(other.Choice.Options) && Holds.SequenceEqual(other.Holds)
-        && Answer?.Option == other.Answer?.Option && Answer?.Words == other.Answer?.Words && Answer?.By == other.Answer?.By;
+        && Choice.Options.SequenceEqual(other.Choice.Options) && Choice.Ticks.SequenceEqual(other.Choice.Ticks) && Holds.SequenceEqual(other.Holds)
+        && Answer?.Option == other.Answer?.Option && Answer?.Words == other.Answer?.Words && Answer?.By == other.Answer?.By
+        && PickedOf(Answer) == PickedOf(other.Answer);
+
+    private static string? PickedOf(ChoiceAnswered? answer) => answer?.Picked is { } picked ? string.Join(',', picked) : null;
 
     public static bool Same(IReadOnlyList<PlanChoiceView> one, IReadOnlyList<PlanChoiceView> other) =>
         one.Count == other.Count && one.Zip(other).All(p => p.First.Same(p.Second));

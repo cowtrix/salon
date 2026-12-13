@@ -311,7 +311,7 @@ Nothing.
   `docs/salon/manual/commands.md` say so. Tests on the simulated repository check the documents
   on the repository's branch after approving with some, all and none picked.
 
-- [ ] [[g]] {after e, f; small} **The page ticks several at once.** The choice that
+- [x] [[g]] {after e, f; by SAL-TK-377; small} **The page ticks several at once.** The choice that
   SAL-PL-30f defines is drawn by `ChooseView.razor` with a box for each option and one button
   that sends the set, an empty set being an answer. A set already sent can be changed until the
   gate is decided. Words follow "Words on the page" under "Decided". The scene `gate-asks`

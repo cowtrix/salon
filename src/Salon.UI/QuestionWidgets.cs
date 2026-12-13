@@ -1,10 +1,21 @@
+using System.Text.RegularExpressions;
 using Salon.Core;
 
 namespace Salon.UI;
 
 /// <summary>A task's question and its thread, as the widget that draws it.</summary>
-public static class QuestionWidgets
+public static partial class QuestionWidgets
 {
+    [GeneratedRegex(@"^(?:[-*]\s+)?(?:\[([ xX])\]\s+)?(?:\[\[[^\]]+\]\]\s+)?(?:\{[^}]*\}\s+)?")]
+    private static partial Regex Marks();
+
+    /// <summary>A quoted step's words, without its list mark, box, letter and marks, and whether its box is ticked.</summary>
+    public static (bool Ticked, string Words) Quoted(string line)
+    {
+        var marks = Marks().Match(line);
+        return (marks.Groups[1].Value is "x" or "X", StepTitles.Plain(line[marks.Length..]));
+    }
+
     public static Widget Of(QuestionThread thread) => thread.Put switch
     {
         QuestionAsked q => new AskWidget(
@@ -48,7 +59,11 @@ public static class QuestionWidgets
             ProceedsMeanwhile: false,
             answer is null ? ChooseState.Open : answer.Option is null ? ChooseState.Answered : ChooseState.Chosen,
             answer?.Option,
-            answer is null ? null : answer.By.Length > 0 ? answer.By : "you");
+            answer is null ? null : answer.By.Length > 0 ? answer.By : "you")
+        {
+            Ticks = asked.Does.Count > 0 ? asked.Ticks : null,
+            Picked = answer?.Picked,
+        };
     }
 
     private static WorldMessage Message(QuestionReplied reply) => new(Who(reply), reply.Text, reply.At, Mine: true);

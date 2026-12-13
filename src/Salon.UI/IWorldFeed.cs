@@ -84,6 +84,12 @@ public sealed record ChooseWidget(
 
     public IReadOnlyList<WorldMessage> Replies { get; init; } = [];
 
+    /// <summary>What a choice of ticks offers, in place of options: several are picked, or none. Null for any other choice.</summary>
+    public IReadOnlyList<PlanTick>? Ticks { get; init; }
+
+    /// <summary>The letters of <see cref="Ticks"/> in the answer; null where there is none.</summary>
+    public IReadOnlyList<string>? Picked { get; init; }
+
     public override string Label => "Choice";
 
     public override string Summary => Fork;
