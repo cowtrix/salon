@@ -4,7 +4,7 @@ This plan stops salon wasting a step's time: on selected tests that run into the
 
 Territory: src/**, tests/**, docs/salon/design.md, docs/salon/concepts/**, docs/salon/manual/**
 
-**Beside SAL-PL-30.** SAL-PL-30 (task SAL-TK-360) waits for the person and also changes salon's texts and the page. The document of SAL-PL-30 was not in the working copy this plan was written from, so no step below waits on a step of SAL-PL-30. SAL-PL-31a, SAL-PL-31d and SAL-PL-31h change what `PromptBuilder` tells agents, and SAL-PL-31f changes `src/Salon.UI/**`. The fewest conflicts come from approving this plan once SAL-PL-30 has landed.
+**After SAL-PL-30.** This plan starts once SAL-PL-30 has landed. SAL-PL-31a waits on SAL-PL-30k, the gate of SAL-PL-30, and every other step of this plan waits on SAL-PL-31a, directly or through other steps. Both plans change `src/Salon.Core`, `src/Salon.Engine`, `src/Salon.UI`, the concepts, the manual and `docs/salon/design.md`, so each step of this plan begins from the code that SAL-PL-30 leaves. "What is there already" was written before SAL-PL-30 landed.
 
 ## What is there already
 
@@ -28,6 +28,16 @@ The person agreed on 2026-12-14 to each of these, as put to them:
 - "A failure that the base commit has too is named as the base's, so that it is not charged to the task." (2026-12-14)
 - "A step can read the log of a task or plan run that its task cites, read-only." Logs may hold secrets, so this is bounded (2026-12-14).
 
+The request of 2026-12-14 on the order of the plans:
+
+- **After SAL-PL-30.** "SAL-PL-31 is to start once SAL-PL-30 has landed, at SAL-PL-30k".
+
+The person answered the choices of SAL-TK-361 on 2026-12-14, each with the option that the plan was written on:
+
+- **Choice 59 of SAL-TK-361: the tier filter of a selection.** Option a (the person, 2026-12-14). A new setting `tools.test.within` in `salon.json` holds the filter a selection is put inside, and `everyTier: true` on `test` leaves the filter out.
+- **Choice 60 of SAL-TK-361: a task whose base fails.** Option a (the person, 2026-12-14). The task stops at once and waits, naming the base commit, with no further attempt and no turn of a loop used.
+- **Choice 61 of SAL-TK-361: where a slowdown is shown.** Option a (the person, 2026-12-14). One line beside the check on the task's page, and the same line in the Desk's `task_status`.
+
 ## The author's choices
 
 - **One plan.** None of the seven points is so much larger than the others as to need a plan of its own. The base's failures (SAL-PL-31g) is the largest.
@@ -40,15 +50,11 @@ The person agreed on 2026-12-14 to each of these, as put to them:
 
 ## Open
 
-The plan is written on option a of each. The steps named under each would change if the person chose otherwise.
-
-- **Choice 59 of SAL-TK-361: the tier filter of a selection.** Written on option a. A new setting `tools.test.within` in `salon.json` holds the filter a selection is put inside, and `everyTier: true` on `test` leaves the filter out. Waits: SAL-PL-31a, SAL-PL-31k.
-- **Choice 60 of SAL-TK-361: a task whose base fails.** Written on option a. The task stops at once and waits, naming the base commit, with no further attempt and no turn of a loop used. Waits: SAL-PL-31g.
-- **Choice 61 of SAL-TK-361: where a slowdown is shown.** Written on option a. One line beside the check on the task's page, and the same line in the Desk's `task_status`. Waits: SAL-PL-31e, SAL-PL-31f.
+Nothing.
 
 ## Steps
 
-- [ ] [[a]] **Selections stay in the first tier.** `ToolCommand` in `src/Salon.Core/ToolCommands.cs` defines `within`, a filter for `test` that holds `{selection}` once and otherwise only the characters `join` may hold. Where `within` is set, a selection is put inside `within` before salon quotes the whole. The `test` tool gains `everyTier`, which leaves `within` out, in `StepTools.cs`, `McpToolServer.cs` and the tool's text in `PromptBuilder.cs`. The answer to a selected run without `everyTier` says that the filter applied, so that a process test which did not run is not taken as passed. `CheckReruns` always runs failed tests with every tier. A project without `within` behaves as today. Section 5 of `docs/salon/design.md` says all this. Tests catch a selected name that pulls in another tier, and a rerun of a process test that is filtered to nothing.
+- [ ] [[a]] {after SAL-PL-30k} **Selections stay in the first tier.** `ToolCommand` in `src/Salon.Core/ToolCommands.cs` defines `within`, a filter for `test` that holds `{selection}` once and otherwise only the characters `join` may hold. Where `within` is set, a selection is put inside `within` before salon quotes the whole. The `test` tool gains `everyTier`, which leaves `within` out, in `StepTools.cs`, `McpToolServer.cs` and the tool's text in `PromptBuilder.cs`. The answer to a selected run without `everyTier` says that the filter applied, so that a process test which did not run is not taken as passed. `CheckReruns` always runs failed tests with every tier. A project without `within` behaves as today. Section 5 of `docs/salon/design.md` says all this. Tests catch a selected name that pulls in another tier, and a rerun of a process test that is filtered to nothing.
 
 - [ ] [[b]] {after SAL-PL-31a} **Stopped test calls say what finished.** A `build` or `test` call stopped at its time ends with a footer that says what had finished. `CheckOutput.Stopped` in `src/Salon.Core/CheckOutput.cs` writes such a footer for a check today, but the footer names only the projects that gave a result: the footer has no failed tests and no counts. The step adds to the footer each finished project's counts and each failed test's name, up to a bound that says how many names were left out. `StoppedRun`, `CheckOutput.StopOf` and `DotnetTestReader.cs` read the new lines into the report. In `StepTools.cs`, a `build` or `test` call keeps the whole output, as a check does, reads what finished from the whole output, and only then cuts the middle out with `CutText` of `ToolProcess.cs` and appends the footer. A failed test whose message was cut out is still listed by name. A project whose runner has no reader gets the start and end of the output, as today. `docs/salon/manual/workflows.md`, section "Check reports", says this. A test catches a finished project or a failed test that is lost because a lot of output followed its lines.
 
