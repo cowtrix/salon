@@ -11,7 +11,7 @@ public class KeptReplyTests
 
     private static FakeProvider Asking(string step = "plan")
     {
-        var choice = new FakeToolCall { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", "", "true"] };
+        var choice = new FakeToolCall { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", ""] };
         var bare = new FakeAttempt { Files = { [Document] = "# A plan\n" } };
         foreach (var (path, text) in SimulatedTestRepo.Passing.Files)
         {
@@ -93,20 +93,17 @@ public class KeptReplyTests
         using var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
         var provider = Asking("implement");
-        var started = await StartGatedAsync(repo.DriverWithChecks(provider));
+        await StartGatedAsync(repo.DriverWithChecks(provider));
+        repo.WentOnPastItsChoices(Id);
+        var started = await repo.DriverWithChecks(provider).ResumeAsync(Id);
         Assert.Equal(TaskOutcome.AwaitingGate, started.Outcome);
         var put = repo.Events(Id).OfType<QuestionPut>().Single();
         new KeptReplies(started.TaskDirectory).Keep(new QuestionReplied { Question = put.Seq, Option = "b", By = "test", At = DateTimeOffset.UnixEpoch, KeptAs = "kept" });
 
-        try
-        {
-            await repo.DriverWithChecks(provider).DecideAsync(Id, approve: true);
-        }
-        catch (SalonSetupException)
-        {
-            // Refused or not, no decision may come before the reply.
-        }
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => repo.DriverWithChecks(provider).DecideAsync(Id, approve: true));
 
+        Assert.Contains($"question {put.Seq} has a reply that is not in the plan", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"salon decide {Id} revise", refused.Message, StringComparison.Ordinal);
         var reply = Assert.Single(repo.Events(Id).OfType<QuestionReplied>());
         Assert.Equal(DateTimeOffset.UnixEpoch, reply.At);
         Assert.All(repo.Events(Id).OfType<GateDecided>(), decided => Assert.True(decided.Seq > reply.Seq));

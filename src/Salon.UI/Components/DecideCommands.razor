@@ -13,7 +13,7 @@
 {
     <div class="commands">
         <span class="muted">Decide in a terminal in @(Feed.Repositories.FirstOrDefault(r => r.Key == Repository)?.Path ?? Repository):</span>
-        @if (NotInPlan.Count > 0)
+        @if (Held)
         {
             @Waits
         }
@@ -41,7 +41,7 @@ else
 {
     <div class="commands">
         <input type="text" aria-label="Note" placeholder="Note, if any" disabled="@busy" @bind="_reason" />
-        @if (NotInPlan.Count > 0)
+        @if (Held)
         {
             @Waits
         }
@@ -98,7 +98,17 @@ else
     [Parameter, EditorRequired]
     public IReadOnlyList<long> NotInPlan { get; set; } = [];
 
-    private RenderFragment Waits => @<span @attributes='Tip.On($"{(NotInPlan.Count == 1 ? "Question" : "Questions")} {string.Join(", ", NotInPlan)}")'>Answers not in the plan</span>;
+    /// <summary>The questions of the plan the task writes that are not answered. Approval is not offered while there is one.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<long> Open { get; set; } = [];
+
+    private bool Held => Open.Count > 0 || NotInPlan.Count > 0;
+
+    // An open question comes first: once it is answered, the work goes back for the replies not in the plan.
+    private RenderFragment Waits => Open.Count > 0 ? Said("Questions unanswered", Open) : Said("Answers not in the plan", NotInPlan);
+
+    private static RenderFragment Said(string label, IReadOnlyList<long> questions) =>
+        @<span @attributes='Tip.On($"{(questions.Count == 1 ? "Question" : "Questions")} {string.Join(", ", questions)}")'>@label</span>;
 
     private string Key => $"decide {Repository} {TaskId}";
 

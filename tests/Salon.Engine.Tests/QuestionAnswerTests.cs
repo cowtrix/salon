@@ -14,9 +14,7 @@ public class QuestionAnswerTests
 
     private static FakeToolCall Ask => new() { Tool = Questions.Ask, Select = ["Who reads it?", "", "Step b"] };
 
-    private static FakeToolCall Blocking => new() { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", "", ""] };
-
-    private static FakeToolCall Meanwhile => new() { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", "", "true"] };
+    private static FakeToolCall Blocking => new() { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", ""] };
 
     /// <summary>A planning task whose first attempt asks what is given and whose later attempts pass.</summary>
     private static async Task<(SimulatedTestRepo Repo, TaskResult Result, FakeProvider Provider, IReadOnlyList<long> Questions)> Asked(params FakeToolCall[] calls)
@@ -161,8 +159,10 @@ public class QuestionAnswerTests
     [Fact]
     public async Task Taking_another_option_of_a_fork_the_plan_went_on_past_sends_the_work_back_from_the_gate()
     {
-        var (repo, result, provider, questions) = await Asked(Meanwhile);
+        var (repo, result, provider, questions) = await Asked(Blocking);
         using var _ = repo;
+        repo.WentOnPastItsChoices(result.TaskId);
+        await repo.DriverWithChecks(provider).ResumeAsync(result.TaskId);
         var before = AuthorRuns(provider);
 
         var answered = await repo.DriverWithChecks(provider).AnswerAsync(result.TaskId, questions[0], "", option: "b");
@@ -193,7 +193,7 @@ public class QuestionAnswerTests
     }
 
     [Fact]
-    public async Task The_step_runs_again_from_its_draft_told_the_answers_and_after_two_rounds_is_refused_more_and_told_so()
+    public async Task The_step_runs_again_from_its_draft_told_the_answers_and_may_ask_a_third_time()
     {
         var repo = new SimulatedTestRepo();
         using var _ = repo;
@@ -208,19 +208,16 @@ public class QuestionAnswerTests
 
         var authors = provider.Requests.Where(r => r.Kind == AgentStepKind.Author).ToList();
         Assert.Equal(3, authors.Count);
-        Assert.Contains("This attempt is round 1.", authors[0].Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("## What you asked", authors[0].Prompt, StringComparison.Ordinal);
-        Assert.Contains("This attempt is round 2.", authors[1].Prompt, StringComparison.Ordinal);
         Assert.Contains($", said:\n~~~\nThe team.\n~~~", authors[1].Prompt, StringComparison.Ordinal);
-        Assert.Contains("## No more questions", authors[2].Prompt, StringComparison.Ordinal);
         Assert.Contains("withdrew it", authors[2].Prompt, StringComparison.Ordinal);
 
         var events = repo.Events(result.TaskId);
-        var refused = Assert.Single(events.OfType<ToolCallRefused>());
-        Assert.Equal((Questions.Ask, 3), (refused.Tool, refused.Attempt));
-        Assert.Contains("asked in 2 rounds", refused.Reason, StringComparison.Ordinal);
-        Assert.Equal(2, events.OfType<QuestionAsked>().Count());
-        Assert.Equal(TaskOutcome.AwaitingGate, second.Outcome);
+        Assert.Empty(events.OfType<ToolCallRefused>());
+        Assert.Equal(3, events.OfType<QuestionAsked>().Count());
+        Assert.Equal(TaskOutcome.Running, second.Outcome);
+        Assert.True(TaskState.Fold(events).WaitsOnAnswers);
+        Assert.Empty(events.OfType<CheckResult>());
 
         var first = events.OfType<StepFinished>().First(f => f is { StepId: "implement", Attempt: 1 });
         Assert.Equal(first.Commit, events.OfType<StepStarted>().Single(s => s is { StepId: "implement", Attempt: 2 }).BaseCommit);

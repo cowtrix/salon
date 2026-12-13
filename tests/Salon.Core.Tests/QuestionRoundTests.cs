@@ -35,39 +35,9 @@ public class QuestionRoundTests
     }
 
     [Fact]
-    public void A_round_is_an_attempt_that_asked_and_a_step_asks_in_two_unless_its_limit_says_otherwise()
+    public void A_step_that_has_asked_in_two_attempts_is_still_told_it_may_ask()
     {
-        var state = State(Asked(2, 1), Asked(3, 1), Asked(4, 3));
-
-        Assert.Equal([1, 2, 2, 3], new[] { 1, 2, 3, 4 }.Select(a => Questions.Round(state, Plan, a)));
-        Assert.Null(Questions.NoMore(state, Plan, 2));
-        Assert.Null(Questions.NoMore(state, Plan, 3));
-        Assert.Contains("asked in 2 rounds", Questions.NoMore(state, Plan, 4), StringComparison.Ordinal);
-        Assert.Contains("\"Open\"", Questions.NoMore(state, Plan, 4), StringComparison.Ordinal);
-        Assert.NotNull(Questions.NoMore(state, Plan with { Limit = 1 }, 2));
-        Assert.Null(Questions.NoMore(state, Plan with { Limit = 3 }, 4));
-        Assert.Null(Questions.NoMore(State(Asked(2, 1, step: "other"), Asked(3, 2, step: "other")), Plan, 3));
-    }
-
-    [Fact]
-    public void The_text_on_asking_says_which_round_this_is_and_how_many_there_are()
-    {
-        string Told(string round) => Texts.Fill("questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = "2", ["round"] = round });
-
-        Assert.Contains(Told("1"), Prompt(State(), 1), StringComparison.Ordinal);
-        Assert.Contains(Told("2"), Prompt(State(Asked(2, 1)), 2), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Once_its_rounds_are_used_the_step_is_told_to_ask_nothing_more_and_put_what_is_undecided_under_open()
-    {
-        var prompt = Prompt(State(Asked(2, 1), Asked(3, 2)), 3);
-
-        Assert.Contains("## No more questions", prompt, StringComparison.Ordinal);
-        Assert.Contains("2 rounds", prompt, StringComparison.Ordinal);
-        // The heading of the plan's document an undecided thing goes under.
-        Assert.Contains("\"Open\"", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("## Asking the person", prompt, StringComparison.Ordinal);
+        Assert.Contains("## Asking the person", Prompt(State(Asked(2, 1), Asked(3, 2)), 3), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -137,22 +107,5 @@ public class QuestionRoundTests
     {
         Assert.DoesNotContain("## What you asked", Prompt(State(), 1), StringComparison.Ordinal);
         Assert.DoesNotContain("## What you asked", Prompt(State(Asked(2, 2)), 2), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_limit_of_rounds_is_for_an_author_and_is_at_least_one()
-    {
-        Workflow Of(Step step) => new()
-        {
-            Id = Plans.Workflow,
-            Steps = [step, new Step { Id = "review", Kind = StepKind.Verify, Role = "r", Model = "other", Verifies = [step.Id] }, new Step { Id = "approve", Kind = StepKind.HumanGate }],
-        };
-
-        Assert.DoesNotContain(Validator.Validate(Of(Plan with { Limit = 3 })), v => v.Message.Contains("limit", StringComparison.Ordinal));
-        Assert.Contains(Validator.Validate(Of(Plan with { Limit = 0 })), v => v.Code == Validator.Structure && v.Message.Contains("at least 1", StringComparison.Ordinal));
-        Assert.Contains(Validator.Validate(Of(Plan) with { Steps = [Plan, new Step { Id = "review", Kind = StepKind.Verify, Role = "r", Verifies = ["plan"], Limit = 2 }, new Step { Id = "approve", Kind = StepKind.HumanGate }] }),
-            v => v.Code == Validator.Structure && v.Message.Contains("only an author may", StringComparison.Ordinal));
-        Assert.Equal(3, SalonJson.ParseWorkflow(SalonJson.Serialize(Of(Plan with { Limit = 3 }))).Steps[0].Limit);
-        Assert.DoesNotContain("limit", SalonJson.Serialize(Of(Plan)), StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -1431,12 +1431,18 @@ public sealed class Driver
                     && Repo.FileExistsAt(commit, path))
                 : null);
 
-        /// <summary>Refuses to go on while a reply is not in the plan the task writes.</summary>
+        /// <summary>Refuses to go on while a question of the plan the task writes is open, or a reply is not in it.</summary>
         public void RequireRepliesInPlan()
         {
             if (RecordReplies() is { } failure)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Not approved: a reply could not be committed to the plan. {failure}");
+            }
+
+            if (State.OpenForPlan is { Count: > 0 } open)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn,
+                    $"Not approved: {(open.Count == 1 ? "question" : "questions")} {string.Join(", ", open)} {(open.Count == 1 ? "is" : "are")} unanswered. Answer with: salon answer {taskId} <question> <text>, or --option <letter> for a choice, or --withdraw.");
             }
 
             if (State.NotInPlan is [var first, ..])
@@ -2596,7 +2602,6 @@ public sealed class Driver
                 looker: driver.Looker,
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
-                noMoreQuestions: Questions.NoMore(State, step, action.Attempt),
                 planDocument: PlanDocumentIn(worktree),
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)));

@@ -18,7 +18,7 @@ public class QuestionToolTests
         ToolCalls =
         [
             new FakeToolCall { Tool = Questions.Ask, Select = ["Should a withdrawn question stay on the page?", "The design says nothing of it.", "Step c"] },
-            new FakeToolCall { Tool = Questions.Choose, Select = ["How many documents", Options, "B", "A concept outlives the plan.", "", "true"] },
+            new FakeToolCall { Tool = Questions.Choose, Select = ["How many documents", Options, "B", "A concept outlives the plan.", ""] },
         ],
     };
 
@@ -60,7 +60,7 @@ public class QuestionToolTests
         Assert.Equal("a rename", offered.Options[1].CostToUndo);
         Assert.Equal("b", offered.Elevated);
         Assert.Equal("A concept outlives the plan.", offered.Why);
-        Assert.True(offered.ProceedsMeanwhile);
+        Assert.False(offered.ProceedsMeanwhile);
         Assert.True(offered.Seq > asked.Seq);
 
         Assert.Equal([asked.Seq, offered.Seq], TaskState.Fold(events).Questions.Select(q => q.Seq));
@@ -68,10 +68,9 @@ public class QuestionToolTests
     }
 
     [Theory]
-    [InlineData(Questions.Ask, new[] { "What is it for?", "", "Step c" }, "question", "Question", "")]
-    [InlineData(Questions.Choose, new[] { "Which", Options, "b", "why", "", "" }, "choice", "Choice", "")]
-    [InlineData(Questions.Choose, new[] { "Which", Options, "b", "why", "", "true" }, "choice", "Choice", " Written on option b.")]
-    public async Task The_answer_to_a_question_put_names_it_and_the_task_and_gives_the_heading_of_its_entry(string tool, string[] select, string what, string headed, string writtenOn)
+    [InlineData(Questions.Ask, new[] { "What is it for?", "", "Step c" }, "question", "Question")]
+    [InlineData(Questions.Choose, new[] { "Which", Options, "b", "why", "" }, "choice", "Choice")]
+    public async Task The_answer_to_a_question_put_names_it_and_the_task_and_gives_the_heading_of_its_entry(string tool, string[] select, string what, string headed)
     {
         using var repo = new SimulatedTestRepo();
         var provider = new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { ToolCalls = [new FakeToolCall { Tool = tool, Select = [.. select] }] }));
@@ -82,15 +81,14 @@ public class QuestionToolTests
         var state = TaskState.Fold(events);
         var number = Assert.Single(state.Questions).Seq;
         var address = Addresses.Parse(state.Address)!.Value;
-        var heading = $"**{headed} {number} of {address}: <title>.**{writtenOn}";
+        var heading = $"**{headed} {number} of {address}: <title>.**";
         var answer = Assert.Single(events.OfType<AgentOutput>(), o => o.Text.StartsWith($"fake: {tool} said: ", StringComparison.Ordinal)).Text;
         Assert.Contains($"{what} {number} of {address}", answer, StringComparison.Ordinal);
         Assert.Contains($"`{heading}`", answer, StringComparison.Ordinal);
 
-        var entry = Assert.Single(PlanQuestions.Read($"## Open\n\n- {heading.Replace("<title>", "How many")} Holds up step c.\n"));
+        var entry = Assert.Single(PlanQuestions.Read($"## Decided\n\n- {heading.Replace("<title>", "How many")} One file.\n"));
         Assert.True(entry.Of(address, number));
         Assert.Equal("How many", entry.Title);
-        Assert.Equal(writtenOn.Length > 0, entry.WrittenOn("b"));
     }
 
     [Fact]
@@ -120,10 +118,9 @@ public class QuestionToolTests
     [Theory]
     [InlineData(Questions.Ask, new[] { "What is it for?", "", "" }, "what the question blocks")]
     [InlineData(Questions.Ask, new[] { "What is it for?" }, "Give the question, its background")]
-    [InlineData(Questions.Choose, new[] { "Which", "[]", "", "", "", "" }, "Give 2 to 6 options")]
-    [InlineData(Questions.Choose, new[] { "Which", "not json", "", "", "", "" }, "as an array")]
-    [InlineData(Questions.Choose, new[] { "Which", Options, "c", "why", "", "" }, "'c' is not an option")]
-    [InlineData(Questions.Choose, new[] { "Which", Options, "", "", "", "true" }, "only on an elevated option")]
+    [InlineData(Questions.Choose, new[] { "Which", "[]", "", "", "" }, "Give 2 to 6 options")]
+    [InlineData(Questions.Choose, new[] { "Which", "not json", "", "", "" }, "as an array")]
+    [InlineData(Questions.Choose, new[] { "Which", Options, "c", "why", "" }, "'c' is not an option")]
     public async Task A_call_that_is_not_well_formed_is_refused_and_records_no_question(string tool, string[] select, string said)
     {
         using var repo = new SimulatedTestRepo();

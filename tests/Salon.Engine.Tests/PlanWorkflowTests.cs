@@ -24,7 +24,6 @@ public class PlanWorkflowTests
         Assert.Equal(["docs/salon/plans/**", "docs/salon/concepts/**"], Plan.FindStep("plan")!.WriteScope);
         Assert.Equal([Plans.CheckName], Plan.FindStep("check")!.Checks);
         Assert.Equal(StepLibrary.Find("review-plan")!.Role, Plan.FindStep("review")!.Role);
-        Assert.Null(Plan.FindStep("plan")!.Limit);
     }
 
     [Fact]

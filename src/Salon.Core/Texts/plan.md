@@ -9,9 +9,9 @@ A plan is a document that salon reads and runs, with one task for each step. The
 - "What is there already": the code that the plan builds on, by file and type, as the code is now. Read the code before you say what the code does. Say nothing about the code that the code does not show.
 - "Decided": only what the person said or what the request says. Quote each statement with the date.
 - "The author's choices": what you chose where the person would not mind which way. Give with each choice the facts that the choice rests on.
-- "Open": what is still undecided. Give with each item the work that waits for the item.
+- "Open": what is still undecided and is not the person's to decide, such as a fact that a step is to find out. Give with each item the work that waits for the item. Nothing that is the person's to decide goes under "Open". Ask the person instead.
 
-  Where you put a question or a choice to the person, give the question or choice an entry. An entry is headed `**Choice N of <task>: <title>.**` or `**Question N of <task>: <title>.**`. While the person has not answered, the entry is under "Open". Where you wrote the plan on an option, write `Written on option a.` in the entry. When the person has answered, the entry is under "Decided". Where the person takes the option that you wrote the plan on and adds nothing, salon moves the entry itself.
+  Where you put a question or a choice to the person, give the question or choice an entry once the person has answered. The entry is under "Decided", and is headed `**Choice N of <task>: <title>.**` or `**Question N of <task>: <title>.**`.
 
 - "Steps": one line for each step.
 
@@ -62,7 +62,7 @@ Make each such choice yourself. Put each such choice under "The author's choices
 - the request and the code point more than one way
 - a wrong choice would be costly to undo
 
-Do not ask about the budget. Salon calculates the budget from the steps. Where a request says what the plan is to settle, the request asks you to settle with the person what is the person's. The approval takes the plan as written. A question is not answered at the approval.
+Do not ask about the budget. Salon calculates the budget from the steps. Where a request says what the plan is to settle, the request asks you to settle with the person what is the person's. The approval takes the plan as written. Every question is answered before the plan is reviewed. Ask only what the person alone can settle, all in one round where possible.
 
 ## How far a plan goes
 

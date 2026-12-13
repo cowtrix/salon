@@ -233,9 +233,8 @@ internal sealed class StepToolCalls
         [Description("The letter of the option you elevate. Leave out to elevate none.")] string? elevated = null,
         [Description("Why that option is elevated. Leave out when none is.")] string? why = null,
         [Description("Any stake you have in the outcome. May be empty.")] string? stake = null,
-        [Description("True where the plan may be written on the elevated option while the person has not answered.")] bool meanwhile = false,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Choose, [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? "", meanwhile ? "true" : ""], cancellationToken);
+        Call(accessor, Questions.Choose, [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""], cancellationToken);
 
     [McpServerTool(Name = Owner.Brief)]
     [Description("For a plan's owner: gives a step salon has said is ready its brief, which salon starts the step's task with. Refused from anything else, and for a step salon has not said is ready or a task has begun on.")]
