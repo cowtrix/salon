@@ -107,8 +107,8 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**, docs/
   owner can brief the steps after the gate or propose a change to them. Salon starts no mend
   for an answer.
 - **A gate shown again keeps its answers.** An answered choice is not asked again, and its
-  answer may be changed until the gate is decided. A rejected landing's answers are not kept
-  for the next one, because the work they were about is discarded.
+  answer may be changed until the gate is decided, on the page as with `salon plan answer`.
+  A rejected landing's answers are not kept for the next one, because the work they were about is discarded.
 - **Plans already written with a choice open** are left as they are. No gate offers their
   "Open" entries.
 - **The other task.** No step waits on the task 20261214-0114-reviewed, because no step uses
@@ -201,12 +201,15 @@ Nothing.
   `PlanCommands.razor` draws each choice of the gate with the widgets of `QuestionWidgets.cs`
   and `ChooseView.razor`, with no way to withdraw a choice, and sends an answer through
   `IPlanMoves`, carried out by `src/Salon.Host/PlanMoves.cs` with the function SAL-PL-30d
-  defines. Approve is disabled while a choice is unanswered, under a short label such as
-  "2 choices to answer", with what is always true in a tip, as "Words on the page" under
-  "Decided" asks. Send back stays as today. The scene `gate-asks` gains a choice with a
+  defines. An answered choice of a gate can be changed on the page until the gate is decided:
+  `ChooseView.razor` today shows the Choose buttons and "Something else" only while a choice
+  is open, so the step shows both for an answered choice of a gate as well, and a choice of a
+  task stays as it is. Approve is disabled while a choice is unanswered, under a short label
+  such as "2 choices to answer", with what is always true in a tip, as "Words on the page"
+  under "Decided" asks. Send back stays as today. The scene `gate-asks` gains a choice with a
   recommended option and a choice without one. `docs/salon/manual/page.md` says so. Tests
-  answer on the page and check what the page then shows and offers. The step looks at the
-  scene with `look`.
+  answer on the page, change an answer, and check what the page then shows and offers. The
+  step looks at the scene with `look`.
 
 - [ ] [[f]] {after d} **The gate offers other plans' ticks.** A gate with `Does:` lines holds
   one choice that takes several answers, or none, with an option for every step named,
@@ -224,10 +227,11 @@ Nothing.
 
 - [ ] [[g]] {after e, f; small} **The page ticks several at once.** The choice that
   SAL-PL-30f defines is drawn by `ChooseView.razor` with a box for each option and one button
-  that sends the set, an empty set being an answer. The words the step adds to the page follow
-  "Words on the page" under "Decided". The scene `gate-asks` gains such a choice with seven
-  options. `docs/salon/manual/page.md` says so. A test picks two boxes and checks the answer
-  the page sends. The step looks at the scene with `look`.
+  that sends the set, an empty set being an answer. A set already sent can be changed on the
+  page until the gate is decided, as SAL-PL-30e does for a choice of one option. The words the
+  step adds to the page follow "Words on the page" under "Decided". The scene `gate-asks`
+  gains such a choice with seven options. `docs/salon/manual/page.md` says so. A test picks
+  two boxes and checks the answer the page sends. The step looks at the scene with `look`.
 
 - [ ] [[h]] {after g; large} **The owner adds what the work found.** When a gate's checks
   pass in a plan that has an owner, the owner is told, and is given a tool `show_at_gate` with
@@ -263,8 +267,11 @@ Nothing.
   depends on the answer comes after the gate. `review-plan.md` tells a plan's reviewer two
   findings: a step that does not come after a gate and would be built differently by another
   answer to a `Choose:` of that gate, and a `Choose:` whose answer the person could have given
-  when the plan was written. The changed texts pass `TextRulesTests` and
-  `docs/salon/styles/language.md`. No new test.
+  when the plan was written. The step updates section 3 of `docs/salon/design.md`, whose
+  bullets on the `plan` workflow and on SAL-TK-211 say what the planner is told and what the
+  reviewer holds a plan to and fails it for, to add the planner's new rule and the two
+  findings. The changed texts pass `TextRulesTests` and `docs/salon/styles/language.md`. No
+  new test.
 
 - [ ] [[k]] {after g, h, j; gate} **The person looks it over.** The person reads what is
   quoted here and answers what is asked here.
