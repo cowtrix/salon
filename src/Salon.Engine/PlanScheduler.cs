@@ -103,7 +103,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         try
         {
             var repository = _repository ?? SourceRepositories.Open(sourceControl ?? SourceRepositories.Default(), folder);
-            var branches = new PlanBranches(repository, time) { Resources = Resources?.Invoke(), DataFolder = DataFolder };
+            var branches = new PlanBranches(repository, time, sourceControl) { Resources = Resources?.Invoke(), DataFolder = DataFolder };
             if (Commands is not null)
             {
                 branches.Commands = Commands;
@@ -238,7 +238,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
         {
-            new PlanBranches(_repository, time).TakeIn(log);
+            new PlanBranches(_repository, time, sourceControl).TakeIn(log);
             return ([], false, null);
         }
 
@@ -315,7 +315,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     }
 
     // Kept from look to look for what it has read of the repository.
-    private PlanBranches Branches() => _branches ??= new PlanBranches(_repository!, time);
+    private PlanBranches Branches() => _branches ??= new PlanBranches(_repository!, time, sourceControl);
 
     /// <summary>
     /// Merges the landing the person approved, where it can be. Whether the plan's log moved: where it did not,
@@ -325,7 +325,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     {
         try
         {
-            PlanLandings.Land(_repository!, log, time ?? TimeProvider.System, Spending);
+            PlanLandings.Land(_repository!, log, time ?? TimeProvider.System, Spending, sourceControl);
         }
         catch (SourceControlException)
         {

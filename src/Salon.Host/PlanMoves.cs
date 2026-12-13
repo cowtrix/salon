@@ -29,7 +29,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var branches = new PlanBranches(opened, _time) { Resources = resources?.Invoke(), DataFolder = dataFolder };
+        var branches = new PlanBranches(opened, _time, sourceControl) { Resources = resources?.Invoke(), DataFolder = dataFolder };
         var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
 
         // The checks take far longer than a page is to wait for an answer.
@@ -83,7 +83,7 @@ public sealed class PlanMoves(
         Landed landed;
         try
         {
-            landed = PlanLandings.Approve(opened, plan, _time, Spending(folder));
+            landed = PlanLandings.Approve(opened, plan, _time, Spending(folder), sourceControl);
         }
         catch (Exception e) when (new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
         {
@@ -159,7 +159,8 @@ public sealed class PlanMoves(
                 opened, plan, reason, (task, why) => ending.EndTaskAsync(repository, task, why), _time, Spending(folder),
                 declined => said = string.Concat(
                     [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.",
-                    .. declined.Stranded.Select(s => $" {s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")]));
+                    .. declined.Stranded.Select(s => $" {s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")]),
+                sourceControl);
             if (done.Left is { Count: > 0 } left)
             {
                 return new CommandOutcome(false, $"{said} Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}.");

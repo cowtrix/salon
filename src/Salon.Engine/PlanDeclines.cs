@@ -28,7 +28,7 @@ public static class PlanDeclines
     /// <param name="declined">Told as soon as the plan is recorded declined, before any task is ended.</param>
     public static async Task<PlanDeclineEnd> DeclineAndEndAsync(
         IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end, TimeProvider time,
-        SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null)
+        SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null, ISourceControl? sourceControl = null)
     {
         var result = Decline(repository, plan, reason, time);
         declined?.Invoke(result);
@@ -47,7 +47,7 @@ public static class PlanDeclines
         }
 
         PlanTasks.DropEnded(new PlanLog(repository.MainRootFolder, plan), time, Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks"));
-        var (commit, inFolder) = PlanSummaries.Declined(repository, plan, spending, time);
+        var (commit, inFolder) = PlanSummaries.Declined(repository, plan, spending, time, sourceControl);
         return new PlanDeclineEnd(result, left, commit, inFolder);
     }
 

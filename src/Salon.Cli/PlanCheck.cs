@@ -399,7 +399,7 @@ public static class PlanCheck
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
             output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
             WriteCarried(output, carried);
-            if (!new PlanBranches(repository).HoldsAllOf(tip, repository.ResolveBranch(into)))
+            if (!new PlanBranches(repository, sourceControl: sourceControl).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }
@@ -453,7 +453,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        using var recheck = new PlanBranches(repository, time) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        using var recheck = new PlanBranches(repository, time, sourceControl) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
         foreach (var failed in recheck.Failed)
         {
             output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
@@ -532,7 +532,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var landed = PlanLandings.Approve(repository, plan, time ?? TimeProvider.System, spending);
+        var landed = PlanLandings.Approve(repository, plan, time ?? TimeProvider.System, spending, sourceControl);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         if (landed.Commit is { } commit)
         {
@@ -646,7 +646,7 @@ public static class PlanCheck
             {
                 output.WriteLine($"{other}: {(steps.Count == 1 ? "step" : "steps")} {string.Join(", ", steps)} can no longer be met.");
             }
-        });
+        }, sourceControl);
 
         if (ended.Left is { Count: > 0 } left)
         {

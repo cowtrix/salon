@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -20,10 +21,10 @@ internal interface ICommandRunner
 }
 
 /// <summary>Runs a command line in a shell, as a process.</summary>
-internal sealed class ShellCommandRunner : ICommandRunner
+internal sealed class ShellCommandRunner(ISourceControl? sourceControl = null) : ICommandRunner
 {
     public static ShellCommandRunner Instance { get; } = new();
 
     public Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken) =>
-        ToolProcess.RunShellAsync(request.CommandLine, request.WorkingDirectory, request.Timeout, cancellationToken, request.Started, request.OutputLimit, request.JobName);
+        ToolProcess.RunShellAsync(request.CommandLine, request.WorkingDirectory, request.Timeout, cancellationToken, request.Started, request.OutputLimit, request.JobName, sourceControl);
 }

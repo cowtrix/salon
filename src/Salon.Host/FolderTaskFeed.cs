@@ -53,7 +53,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         _source = source;
         _logger = logger;
         _time = time ?? TimeProvider.System;
-        _open = open ?? (path => RepositoryList.IsPresent(path) ? new TaskArchive(path) : null);
+        _open = open ?? (path => RepositoryList.IsPresent(path, sourceControl) ? new TaskArchive(path, sourceControl) : null);
     }
 
     public event Action? Changed;
@@ -598,7 +598,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var ignored = false;
                     bool Met(After after)
                     {
-                        var held = OutsideMet.Holds(repository, null, tip, after, ref ignored) || OutsideMet.Holds(repository, null, from, after, ref ignored);
+                        var held = OutsideMet.Holds(repository, sourceControl, tip, after, ref ignored) || OutsideMet.Holds(repository, sourceControl, from, after, ref ignored);
                         unmet |= !held;
                         return held;
                     }
@@ -744,7 +744,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             {
                 var root = _repository!.MainRootFolder;
                 _tasks ??= new TaskArchive(root, sourceControl);
-                _spending ??= SpendingLimit.ForPlans(root, dataFolder, key);
+                _spending ??= SpendingLimit.ForPlans(root, dataFolder, key, sourceControl);
                 IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile];
 
                 // Looked at before the files are read, so that what is written meanwhile is seen next time.

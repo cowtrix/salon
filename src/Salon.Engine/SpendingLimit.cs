@@ -79,8 +79,8 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     /// For counting a repository's plans over and over: their tasks and, given salon's data folder, their owners.
     /// It remembers what each log came to.
     /// </summary>
-    public static SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key) =>
-        new(repositoryRoot, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
+    public static SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key, Salon.SourceControl.ISourceControl? sourceControl = null) =>
+        new(repositoryRoot, sourceControl: sourceControl, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
 
     /// <summary>Each log's size and last write, as one text: it differs once any of them has been written to.</summary>
     public static string Stamps(IReadOnlyList<string> logs) => string.Join('|', logs.Select(log =>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -7,7 +8,8 @@ namespace Salon.Engine;
 internal static class Shell
 {
     /// <summary>The shell's start information: its streams redirected, and salon's own environment not passed on.</summary>
-    public static ProcessStartInfo StartInfo(string commandLine, string workingDirectory)
+    /// <param name="sourceControl">Whose variables are not passed on; git's when none is given.</param>
+    public static ProcessStartInfo StartInfo(string commandLine, string workingDirectory, ISourceControl? sourceControl = null)
     {
         var windows = OperatingSystem.IsWindows();
         var info = new ProcessStartInfo(windows ? "cmd.exe" : "/bin/sh")
@@ -32,7 +34,7 @@ internal static class Shell
         }
 
         // Inherited values would point the command at some other repository or index.
-        foreach (var name in SourceRepositories.Default().RepositoryVariables)
+        foreach (var name in (sourceControl ?? SourceRepositories.Default()).RepositoryVariables)
         {
             info.Environment.Remove(name);
         }

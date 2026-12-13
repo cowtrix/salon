@@ -133,6 +133,8 @@ public sealed class Driver
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
         Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl) { MainRoot = _repo.MainRootFolder };
+        Commands = new ShellCommandRunner(sourceControl);
+        Looker = new PageLooker(sourceControl: sourceControl);
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -148,9 +150,9 @@ public sealed class Driver
     public IResourceQueue? Resources { get; set; }
 
     /// <summary>What runs checks and an agent's tool commands. Tests give one that answers from a table and starts no process.</summary>
-    internal ICommandRunner Commands { get; set; } = ShellCommandRunner.Instance;
+    internal ICommandRunner Commands { get; set; }
 
-    internal IPageLooker Looker { get; set; } = new PageLooker();
+    internal IPageLooker Looker { get; set; }
 
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }

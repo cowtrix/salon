@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
+using Salon.SourceControl;
 
 namespace Salon.Eval;
 
@@ -28,6 +29,9 @@ public sealed record TaskSettings
     public ToolServing? Serving { get; init; }
 
     public string BuildVersion { get; init; } = "";
+
+    /// <summary>What salon reaches a fixture's repository through; git when none is given.</summary>
+    public ISourceControl? SourceControl { get; init; }
 
     /// <summary>How long one task may take.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromHours(1);
@@ -134,7 +138,7 @@ public static class TaskEvals
                 var serving = settings.Provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is { } served
                     ? new Served(served)
                     : null;
-                var driver = new Driver(repository, settings.Provider, toolServer: serving)
+                var driver = new Driver(repository, settings.Provider, toolServer: serving, sourceControl: settings.SourceControl)
                 {
                     DataFolder = Path.Combine(root, "data"),
                     BuildVersion = settings.BuildVersion,
@@ -153,7 +157,7 @@ public static class TaskEvals
                 broke = deadline.IsCancellationRequested ? "the task ran past its time" : $"the task broke: {e.Message}";
             }
 
-            var archive = new TaskArchive(repository);
+            var archive = new TaskArchive(repository, settings.SourceControl);
             worktrees = archive.Worktree(TaskId);
             var log = Path.Combine(Driver.TasksDirectory(repository), TaskId, "events.jsonl");
             IReadOnlyList<TaskEvent> events = File.Exists(log) ? archive.Events(TaskId).ReadAll() : [];

@@ -103,13 +103,9 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
         });
 
     /// <summary>Whether the folder is still there and still the root of a repository.</summary>
-    public static bool IsPresent(string path) => IsPresent(path, SourceRepositories.Default());
-
-    /// <summary>Whether the folder is still there and still the root of a repository, as this list's source control sees it.</summary>
-    public bool Present(string path) => IsPresent(path, _sourceControl);
-
-    private static bool IsPresent(string path, Salon.SourceControl.ISourceControl sourceControl)
+    public static bool IsPresent(string path, Salon.SourceControl.ISourceControl? sourceControl = null)
     {
+        sourceControl ??= SourceRepositories.Default();
         if (!Directory.Exists(path))
         {
             return false;
@@ -124,6 +120,9 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
             return false;
         }
     }
+
+    /// <summary>Whether the folder is still there and still the root of a repository, as this list's source control sees it.</summary>
+    public bool Present(string path) => IsPresent(path, _sourceControl);
 
     /// <summary>A key made of a-z, 0-9 and hyphens that none of <paramref name="taken"/> has.</summary>
     public static string KeyFor(string folderName, IEnumerable<string> taken)
