@@ -119,7 +119,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
     {
         if (end.TimedOutAfter is { } limit)
         {
-            return Failed($"claude was stopped after {limit.TotalMinutes:0.##} minutes without finishing.", end);
+            return Failed($"claude was stopped after {limit.TotalMinutes:0.##} minutes without finishing.", timedOut: true);
         }
 
         var succeeded = end.ExitCode == 0 && _result is { } said
@@ -131,17 +131,18 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
 
         if (_result is not { } result)
         {
-            return Failed($"claude ended without a result (exit code {end.ExitCode}).", end);
+            // With no result and no stop of salon's, only the error stream says why.
+            return Failed($"claude ended without a result (exit code {end.ExitCode}).{ErrorStreamEnd(end.ErrorOutput)}");
         }
 
         if (end.ExitCode != 0)
         {
-            return Failed($"claude exited with code {end.ExitCode}. {Text(result, "result")}".Trim(), end);
+            return Failed($"claude exited with code {end.ExitCode}. {Text(result, "result")}".Trim());
         }
 
         if (!result.TryGetProperty("is_error", out var isError) || isError.ValueKind != JsonValueKind.False)
         {
-            return Failed($"claude reported an error ({Text(result, "subtype")}). {Text(result, "result")}".Trim(), end);
+            return Failed($"claude reported an error ({Text(result, "subtype")}). {Text(result, "result")}".Trim());
         }
 
         return verdict ? Verdict(result) : new AgentFinished(Text(result, "result"), Succeeded: true);
@@ -221,16 +222,19 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
         return new AgentFinished(findings.Count > 0 ? string.Join('\n', findings) : passed ? "pass" : "fail, with no findings given", passed);
     }
 
-    private static AgentFinished Failed(string reason, ProcessEnd end)
+    private static string ErrorStreamEnd(string errorOutput)
     {
-        var error = end.ErrorOutput.Trim();
+        var error = errorOutput.Trim();
         if (error.Length > ErrorTail)
         {
             error = error[^ErrorTail..];
         }
 
-        return new AgentFinished(error.Length == 0 ? reason : $"{reason}\n{error}", Succeeded: false, TimedOut: end.TimedOutAfter is not null, NoAnswer: true);
+        return error.Length == 0 ? "" : $"\nThe provider's error stream ended:\n{error}";
     }
+
+    private static AgentFinished Failed(string reason, bool timedOut = false) =>
+        new(reason, Succeeded: false, TimedOut: timedOut, NoAnswer: true);
 
     private IReadOnlyList<AgentEvent> Assistant(JsonElement root)
     {

@@ -759,6 +759,14 @@ finished event, and for a provider's step stopped by the person while it ran. A 
 reads as unset. The engine counts such a step as failed all the same. A step ended by the usage
 limit is not finished, so it records nothing there.
 
+**The error stream is no result.** What a provider's process writes to its error stream may be a
+harmless warning, so it is no part of what a step said. A step that salon stopped at its time
+takes nothing from it, and neither does a step whose provider gave a result of its own, an error
+result or a non-zero exit with a result included. Only where the process ended with no result and
+salon did not stop it does the failure carry the end of the error stream, named as the
+provider's error stream, since nothing else says why. The provider's usage limit is still found
+when only the error stream says it.
+
 Two families of adapter:
 
 - **Agent harnesses** (Claude Code, Codex CLI, Gemini CLI and others), driven headless as
