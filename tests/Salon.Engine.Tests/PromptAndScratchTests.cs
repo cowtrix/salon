@@ -350,7 +350,7 @@ public class PromptAndScratchTests
 
         try
         {
-            Git.DeleteDirectory(scratch);
+            Folders.DeleteDirectory(scratch);
 
             Assert.False(Directory.Exists(scratch));
             Assert.Equal(FileAttributes.ReadOnly | FileAttributes.Hidden, File.GetAttributes(kept) & (FileAttributes.ReadOnly | FileAttributes.Hidden));

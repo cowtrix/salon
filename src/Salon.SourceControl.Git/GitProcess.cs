@@ -38,7 +38,7 @@ internal sealed class GitProcess(Func<IReadOnlyList<string>, GitResult?>? interc
         }
 
         // Inherited values would point git at some other repository or index.
-        foreach (var name in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE" })
+        foreach (var name in GitSourceControl.Variables)
         {
             info.Environment.Remove(name);
         }

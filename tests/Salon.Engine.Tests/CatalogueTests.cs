@@ -41,6 +41,10 @@ public class CatalogueTests : IDisposable
     {
         public Salon.SourceControl.IRepository Open(string folder, Salon.SourceControl.Signature author) =>
             throw new Salon.SourceControl.SourceControlException($"'{folder}' is not inside a git repository.");
+
+        public bool BelongsToRepository(string folder) => false;
+
+        public IReadOnlyList<string> RepositoryVariables => [];
     }
 
     private void Put(string text)

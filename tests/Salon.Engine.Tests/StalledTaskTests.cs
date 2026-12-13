@@ -14,10 +14,10 @@ public class StalledTaskTests
         bool whileHeld;
         using (new FileStream(held, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
         {
-            whileHeld = Git.Discard(directory, TimeSpan.FromMilliseconds(300));
+            whileHeld = Folders.Discard(directory, TimeSpan.FromMilliseconds(300));
         }
 
-        var after = Git.Discard(directory);
+        var after = Folders.Discard(directory);
 
         if (OperatingSystem.IsWindows())
         {
@@ -40,7 +40,7 @@ public class StalledTaskTests
             stream.Dispose();
         });
 
-        Assert.True(Git.Discard(directory, TimeSpan.FromSeconds(30)));
+        Assert.True(Folders.Discard(directory, TimeSpan.FromSeconds(30)));
         Assert.False(Directory.Exists(directory));
         await letGo;
     }

@@ -132,6 +132,41 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void BelongsToRepository_is_true_in_every_checkout_from_the_top_or_below_and_false_outside_them()
+    {
+        var repo = Make();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        var plain = Fixture.NewFolder("plain");
+        Directory.CreateDirectory(plain);
+
+        Assert.True(Fixture.SourceControl.BelongsToRepository(repo.Folder));
+        Assert.True(Fixture.SourceControl.BelongsToRepository(Path.Combine(repo.Folder, "dir")));
+        Assert.True(Fixture.SourceControl.BelongsToRepository(copy.Folder));
+        Assert.True(Fixture.SourceControl.BelongsToRepository(Path.Combine(copy.Folder, "dir")));
+        Assert.False(Fixture.SourceControl.BelongsToRepository(plain));
+        Assert.False(Fixture.SourceControl.BelongsToRepository(Path.Combine(repo.Folder, "missing")));
+    }
+
+    [Fact]
+    public void A_folder_of_a_repository_that_cannot_be_opened_still_belongs_to_it()
+    {
+        var repo = Make();
+
+        Fixture.Break(repo.Folder);
+
+        Fails(() => Fixture.SourceControl.Open(repo.Folder, Author));
+        Assert.True(Fixture.SourceControl.BelongsToRepository(repo.Folder));
+    }
+
+    [Fact]
+    public void RepositoryVariables_names_every_variable_that_would_point_a_command_elsewhere()
+    {
+        var repo = Make();
+
+        Assert.Subset(Fixture.SourceControl.RepositoryVariables.ToHashSet(), Fixture.PointingAt(repo.Folder).Keys.ToHashSet());
+    }
+
+    [Fact]
     public void RootFolder_is_the_top_of_the_checkout_opened_and_MainRootFolder_of_the_main_one_from_the_top_or_below()
     {
         var repo = Make();

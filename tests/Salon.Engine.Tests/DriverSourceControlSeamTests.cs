@@ -46,6 +46,10 @@ internal sealed class RecordingSourceControl(ISourceControl inner) : ISourceCont
         return proxy;
     }
 
+    public bool BelongsToRepository(string folder) => inner.BelongsToRepository(folder);
+
+    public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
+
     public class Recorder : DispatchProxy
     {
         public IRepository Target { get; set; } = null!;

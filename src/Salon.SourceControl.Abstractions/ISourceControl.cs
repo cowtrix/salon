@@ -13,6 +13,20 @@ public interface ISourceControl
     /// Nothing in the repository is changed.
     /// </summary>
     IRepository Open(string folder, Signature author);
+
+    /// <summary>
+    /// Whether a folder belongs to a repository: it, or a folder above it, is marked as a checkout of one. True also
+    /// where that repository is broken or cannot be reached, so that <see cref="Open"/> throws for the folder; true
+    /// wherever <see cref="Open"/> does not throw. False for a folder that is not there. Never throws, and changes
+    /// nothing.
+    /// </summary>
+    bool BelongsToRepository(string folder);
+
+    /// <summary>
+    /// The names of the environment variables that point a command at another repository than that of the folder it
+    /// is started in. Empty where there are none.
+    /// </summary>
+    IReadOnlyList<string> RepositoryVariables { get; }
 }
 
 /// <summary>

@@ -59,6 +59,10 @@ public sealed class SimulatedSourceControlTests : SourceControlContractTests
 
         public void LeaveUnderWay(string repositoryFolder) => _simulation.MarkUnderWay(repositoryFolder, "a merge is under way");
 
+        public void Break(string repositoryFolder) => _simulation.Break(repositoryFolder);
+
+        public IReadOnlyDictionary<string, string> PointingAt(string repositoryFolder) => new Dictionary<string, string>();
+
         public void Dispose()
         {
             _simulation.Dispose();

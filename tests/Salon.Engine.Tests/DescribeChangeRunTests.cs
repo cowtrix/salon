@@ -16,7 +16,7 @@ public class DescribeChangeRunTests
     /// <summary>Whether the task branch's last commit is that attempt's, with that body and no other.</summary>
     private static bool Committed(SimulatedTestRepo repo, int attempt, string? body, string at = "")
     {
-        var salon = repo.Source.Open(repo.Root, new Signature(Engine.Git.AuthorName, Engine.Git.AuthorEmail));
+        var salon = repo.Source.Open(repo.Root, new Signature(SalonAuthor.Name, SalonAuthor.Email));
         var commit = salon.ResolveBranch(repo.Branch("task"));
         while (salon.Describe(commit).Subject.Contains(" summary]", StringComparison.Ordinal))
         {

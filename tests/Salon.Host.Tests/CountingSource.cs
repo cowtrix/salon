@@ -18,6 +18,10 @@ internal sealed class CountingSource(ISourceControl inner, Dictionary<string, in
         ((CountingRepository)(object)proxy).Set(inner.Open(folder, author), calls);
         return proxy;
     }
+
+    public bool BelongsToRepository(string folder) => inner.BelongsToRepository(folder);
+
+    public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
 }
 
 public class CountingRepository : DispatchProxy

@@ -24,7 +24,7 @@ internal static class ToolProcess
 
     public static async Task<ToolProcessResult> RunShellAsync(string commandLine, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken, Action<Process>? started = null, int? outputLimit = null, string? jobName = null)
     {
-        var info = Processes.ShellStartInfo(commandLine, workingDirectory);
+        var info = Shell.StartInfo(commandLine, workingDirectory);
         var clock = Stopwatch.StartNew();
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{info.FileName}'.");
         using var measure = CommandMeasure.Of(process, jobName);

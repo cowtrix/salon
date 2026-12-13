@@ -91,6 +91,15 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
         }
     }
 
+    public void Break(string repositoryFolder) => File.Delete(Path.Combine(repositoryFolder, ".git", "HEAD"));
+
+    public IReadOnlyDictionary<string, string> PointingAt(string repositoryFolder) => new Dictionary<string, string>
+    {
+        ["GIT_DIR"] = Path.Combine(repositoryFolder, ".git"),
+        ["GIT_WORK_TREE"] = repositoryFolder,
+        ["GIT_INDEX_FILE"] = Path.Combine(repositoryFolder, ".git", "index"),
+    };
+
     /// <summary>Sets a configuration value of a repository the fixture made.</summary>
     public void Configure(string repositoryFolder, string name, string value) => Git(repositoryFolder, null, "config", name, value);
 
