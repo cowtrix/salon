@@ -31,9 +31,9 @@ internal static class LongTexts
         """.ReplaceLineEndings("\n");
 
     public static readonly string Role = """
-        # Implementer
+        You are the implementer: change the code so that the task is done, and **only** so far as the task asks, then say what you did.
 
-        You change the code so that the task is done, and **only** so far as the task asks. Another agent reviews what you write, and a person reads it after that.
+        Another agent reviews what you write, and a person reads it after that.
 
         ## Before you write
 

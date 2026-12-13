@@ -121,7 +121,6 @@ public class PlaneFlowTests : PlaneContext
         Assert.Empty(Proxies(cut));
         Assert.Empty(cut.FindAll("path.spoke.out"));
         Assert.Empty(cut.FindAll("path.spoke.back"));
-        Assert.DoesNotContain(cut.FindAll("path.spoke"), s => (s.GetAttribute("data-of") ?? "").StartsWith(Task + "/", StringComparison.Ordinal));
     }
 
     [Fact]

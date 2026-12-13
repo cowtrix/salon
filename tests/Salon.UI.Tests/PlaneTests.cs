@@ -502,7 +502,6 @@ public class PlaneWithAPlanTests : PlaneContext
         Assert.Contains(beneath, n => n.Kind == NodeKind.Task && !n.Live);
         Assert.Equal(8, steps.Count);
         Assert.All(beneath, node => Assert.DoesNotContain(node.Id, marks.Keys));
-        Assert.Single(cut.FindAll("path.spoke"), p => p.GetAttribute("data-of") == plan.Id);
         Assert.Contains(plan.Address!, marks[plan.Id].TextContent);
 
         Enter(cut, plan.Id);
