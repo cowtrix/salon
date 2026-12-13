@@ -160,7 +160,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         try
         {
             // The room gives no turn here, so it needs no model: the turn is taken by a process of its own.
-            var room = new OwnerRoom(dataFolder, repository, launcher.Root, plan, "");
+            var room = new OwnerRoom(dataFolder, repository, launcher.Root, plan, "", sourceControl: Program.SourceControl);
             if (room.Ended() is { } ended)
             {
                 return new CommandOutcome(false, ended);
@@ -271,7 +271,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     {
         try
         {
-            return Driver.ReadTaskInfo(root, taskId).Address ?? taskId;
+            return Driver.ReadTaskInfo(root, taskId, Program.SourceControl).Address ?? taskId;
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

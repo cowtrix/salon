@@ -150,7 +150,7 @@ public class PlanRewritingTests
         var data = Path.Combine(Path.GetTempPath(), "salon-tests", "rewrite-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var room = new DeskRoom(data, "atlas", repo.Root, ["direct", Plans.Workflow], "model-a", config, sourceControl: repo.Source);
+            var room = new DeskRoom(data, "atlas", repo.Root, ["direct", Plans.Workflow], "model-a", repo.Source, config);
             var tools = room.Tools(new ConversationHost());
             Task<ToolCallResult> Propose(string workflow, string steps, string plan) =>
                 tools.CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", workflow, "0", "", steps, "", plan], CancellationToken.None);

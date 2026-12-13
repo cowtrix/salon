@@ -138,7 +138,8 @@ public static class SummaryWriter
         }
 
         var events = (recorded < 0 ? log : log.Take(recorded)).ToList();
-        if (TaskState.Fold(events).Outcome is TaskOutcome.Approved or TaskOutcome.Rejected && events.FindLastIndex(e => e is GateDecided) is >= 0 and var decided && decided > events.FindLastIndex(e => e is StepFinished))
+        // A task declined after it was approved is covered whole: its summary says who declined it.
+        if (TaskState.Fold(events) is { Outcome: TaskOutcome.Approved or TaskOutcome.Rejected, GivenUp: false } && events.FindLastIndex(e => e is GateDecided) is >= 0 and var decided && decided > events.FindLastIndex(e => e is StepFinished))
         {
             events = events[..decided];
         }

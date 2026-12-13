@@ -247,7 +247,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.NotNull(Propose(repo, "", budget: 10).Change);
         PlanChanges.Approve(Source(repo), One, 3, TimeProvider.System);
         Assert.Equal(shown, State(repo).Landing);
-        PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
         Log(repo).Append(TimeProvider.System, _ => new LandingMerged { Gate = "d", Commit = Tip(repo), From = Tip(repo) });
 
         Assert.Contains(Propose(repo, "- [ ] [[e]] Five.").Refusals, r => r.Contains("has landed its last gate", StringComparison.Ordinal));

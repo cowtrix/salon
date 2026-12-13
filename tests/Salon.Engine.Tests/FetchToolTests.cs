@@ -76,6 +76,7 @@ public sealed class FetchToolTests
                 log.Add(stamped);
                 return stamped;
             },
+            repo.Source,
             fetcher: new WebFetcher(transport, new FakeResolver()),
             fetched: fetched);
         return (tools, log, transport);

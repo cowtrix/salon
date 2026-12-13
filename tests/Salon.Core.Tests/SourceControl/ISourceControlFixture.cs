@@ -39,9 +39,10 @@ public interface ISourceControlFixture : IDisposable
 
     /// <summary>
     /// Makes a commit on top of <paramref name="parent"/> with the files it has, the message as given and that author,
-    /// as no member of the contract can. No branch moves. Returns its id.
+    /// as no member of the contract can. No branch moves. Returns its id. The commit is made at <paramref name="at"/>,
+    /// or now where none is given.
     /// </summary>
-    string CommitByHand(string repositoryFolder, string parent, string message, Signature author);
+    string CommitByHand(string repositoryFolder, string parent, string message, Signature author, DateTimeOffset? at = null);
 
     /// <summary>
     /// Leaves the main checkout of the repository made in <paramref name="repositoryFolder"/> in the middle of something
@@ -49,6 +50,21 @@ public interface ISourceControlFixture : IDisposable
     /// The contract has no way to do it.
     /// </summary>
     void LeaveUnderWay(string repositoryFolder);
+
+    /// <summary>Damages the repository made in <paramref name="repositoryFolder"/> so that it cannot be opened.</summary>
+    void Break(string repositoryFolder);
+
+    /// <summary>
+    /// The environment variables, each with a value, that would point a command started elsewhere at the repository
+    /// made in <paramref name="repositoryFolder"/>. Empty where the implementation is found by no command.
+    /// </summary>
+    IReadOnlyDictionary<string, string> PointingAt(string repositoryFolder);
+
+    /// <summary>
+    /// What a command started in <paramref name="folder"/> with those environment variables says of the repository
+    /// and checkout it is in: the same text for the same ones.
+    /// </summary>
+    string AnswerIn(string folder, IReadOnlyDictionary<string, string> environment);
 
     /// <summary>
     /// Called after the suite moved the checked-out branch (<see cref="IRepository.AdvanceBranch"/>) and wrote the new commit's

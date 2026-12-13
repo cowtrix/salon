@@ -185,7 +185,7 @@ public partial class ReviewCaseTests
                 ["review"] = [new FakeAttempt { Succeeded = true }],
             },
         });
-        Driver driver = new(root, provider, new DayOfProbes(), sourceControl: source);
+        Driver driver = new(root, provider, source, new DayOfProbes());
 
         await driver.StartAsync(Templates.Resolve(probe.Workflow), new TaskOptions { Description = probe.Description });
 

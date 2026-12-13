@@ -185,7 +185,7 @@ public class PlanSummaryTests
         var summary = repo.Show(Main, Summary);
         Assert.Contains("plan: TST-PL-1\noutcome: finished\n", summary);
         Assert.Contains($"Finished: its last gate, d, landed in {Main}.", summary);
-        var each = new SpendingLimit(repo.Root).EachTask(Log(repo).State());
+        var each = new SpendingLimit(repo.Root, repo.Source).EachTask(Log(repo).State());
         Assert.Contains($"- **a** One.\n  Size: unmarked. TST-TK-1 ({each["t"]:N0} weighted tokens): merged.", summary);
         Assert.Contains($"- **c** Three.\n  Size: unmarked. TST-TK-2 ({each["u"]:N0} weighted tokens): merged.", summary);
         Assert.Contains($"{each["t"] + each["u"]:N0} by its tasks", summary);
@@ -256,7 +256,7 @@ public class PlanSummaryTests
 
         Assert.Equal(stood, Source(repo).ResolveBranch("tst/pl-1"));
         Assert.False(File.Exists(Path.Combine(repo.Root, Summary)));
-        Assert.Equal((null, false), PlanSummaries.Declined(Source(repo), new Address("TST", "PL", 2), null, TimeProvider.System));
+        Assert.Equal((null, false), PlanSummaries.Declined(Source(repo), new Address("TST", "PL", 2), null, TimeProvider.System, repo.Source));
     }
 
     [Fact]

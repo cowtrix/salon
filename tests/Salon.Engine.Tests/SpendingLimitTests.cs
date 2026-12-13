@@ -19,6 +19,7 @@ public sealed class SpendingLimitTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);
 
+    private static readonly Salon.SourceControl.Simulated.SimulatedSourceControl Source = new();
     private readonly TestClock _clock = new(Noon);
 
     public void Dispose()
@@ -46,7 +47,7 @@ public sealed class SpendingLimitTests : IDisposable
     };
 
     private SpendingLimit Limit(bool desk = false, bool allowed = true, string? repository = null) =>
-        new(repository ?? Repository, _clock, desk ? Desk : null, allowed ? AllowedFile : null);
+        new(repository ?? Repository, Source, _clock, desk ? Desk : null, allowed ? AllowedFile : null);
 
     private static void Write(string log, params TaskEvent[] events)
     {
@@ -126,7 +127,7 @@ public sealed class SpendingLimitTests : IDisposable
             new TurnStarted { Turn = 1, SessionId = "s", Provider = "fake", Model = "model-a" },
             new TurnUsage { Turn = 1, InputTokens = 10, OutputTokens = 0, At = Noon });
 
-        var spent = new SpendingLimit(Repository, _clock, plansFolder: plans).Plan(One, Tasks("one", "two"));
+        var spent = new SpendingLimit(Repository, Source, _clock, plansFolder: plans).Plan(One, Tasks("one", "two"));
 
         Assert.Equal((1L, 0L, 1L), (spent.Tasks, spent.Owner, spent.Used));
     }
@@ -136,7 +137,7 @@ public sealed class SpendingLimitTests : IDisposable
     {
         WriteConfig(Config());
         TaskLog("one", "model-a", 100, 0, Noon);
-        var limit = new SpendingLimit(Repository, _clock) { Remembers = true };
+        var limit = new SpendingLimit(Repository, Source, _clock) { Remembers = true };
         Assert.Equal(100, limit.Plan(One, Tasks("one")).Used);
 
         WriteConfig(Config(weights: new() { ["cheap"] = 3 }));

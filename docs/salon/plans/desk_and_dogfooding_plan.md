@@ -559,6 +559,42 @@ bears on every review loop.
   and E1 of `done/budget_plan.md`; each is ticked there.
 - [ ] R9. Each test named in point 9 no longer fails under load, or is marked `process`.
   Why each one waits, and on what, is found first and written here.
+
+  Looked at on 2026-12-13. Four of the five tests of point 9 still exist, all in
+  `Salon.UI.Tests`. `OneChatBarTests` (in `OneChatTests.cs`) has no test named
+  `A_send_that_fails_in_the_host_frees_the_bar_for_another` now.
+
+  What each waits on, read from the code. Each waits with bUnit's `WaitForAssertion` or the
+  like, and none gives its own time limit.
+  - `PlaneModuleTests.Disposing_the_plane_stops_the_module` and
+    `.The_module_is_imported_once_whatever_happens_to_the_plane_afterwards`: the test ends
+    the fake script's held import of `plane.js`. `Plane` then starts the module and draws
+    again, and the test waits for a mark to be there.
+  - `HomePageTests.It_does_not_lead_anywhere_until_it_has_read_the_choice`: the test releases
+    the fake script's held reading of the stored skin. `HomePage` then navigates, and the
+    test waits to be led to the list. Nothing is drawn again: `HomePage` navigates from
+    `OnAfterRenderAsync` and asks for no redraw. So the wait checks once, when its turn on
+    the renderer's dispatcher comes. Seen: with the release put off by half a second, in a
+    change that was not kept, the wait failed at its limit after that one check.
+  - `FolderPickerTests.While_a_listing_is_awaited_nothing_more_is_asked_or_sent`: three
+    waits. The first, in the `Open` helper, is for the dialog to ask for its first listing.
+    The second is for that listing to enable the button. The third follows the release of a
+    held listing, and is for the box to show the folder.
+
+  Why they timed out (inferred: no failing run was seen). bUnit gave a wait one second. On a
+  loaded machine, with the thread pool busy with other tests, what a wait needs could take
+  longer to be scheduled: a redraw, or for `HomePageTests` the wait's one check. A longer
+  limit helps that check only where the dispatcher is late to run it. A check that came
+  before the navigation would fail under any limit; it is inferred that none does, since the
+  release queues its work on the dispatcher ahead of the check. Which of the three waits of
+  the folder test ran out is not known. `ThreadPoolSetup.cs` now gives every wait of
+  `Salon.UI.Tests` 10 seconds and raises the pool's minimum of threads.
+
+  What the runs showed (seen). `Salon.UI.Tests` was run whole five times, one after another:
+  each time 2917 passed, none failed and none was skipped, in 56 to 59 seconds. Nothing was
+  mended and no test was marked. The load on the machine was not measured or forced, so this
+  does not show that the four cannot fail under a heavier one. That the 10 seconds and the
+  threads are what settled them is inferred.
 - [ ] R10. A `docs` review after a send-back is given what changed since the review before
   it and that review's findings, and is asked first whether each is mended. To settle
   first: whether it still reads the whole once more before it passes. Bears on point 6.

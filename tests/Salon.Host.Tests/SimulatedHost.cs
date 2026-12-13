@@ -46,7 +46,7 @@ internal static class SimulatedListing
 
     /// <summary>A feed over the simulation, which alone knows the folders to be repositories.</summary>
     public static FolderTaskFeed FeedOf(this ISourceControl source, IRepositorySource list, ArchivedTasks? archive = null, string? dataFolder = null, ILogger<FolderTaskFeed>? logger = null) =>
-        new(list, logger ?? NullLogger<FolderTaskFeed>.Instance, new NothingHeld(), source.ArchiveAt, archive, dataFolder, source, Directory.Exists);
+        new(list, logger ?? NullLogger<FolderTaskFeed>.Instance, source, new NothingHeld(), source.ArchiveAt, archive, dataFolder, Directory.Exists);
 }
 
 /// <summary>

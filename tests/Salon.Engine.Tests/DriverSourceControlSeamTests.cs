@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Salon.Core;
 using Salon.Providers.Fake;
 using Salon.SourceControl;
@@ -45,6 +46,10 @@ internal sealed class RecordingSourceControl(ISourceControl inner) : ISourceCont
         };
         return proxy;
     }
+
+    public bool BelongsToRepository(string folder) => inner.BelongsToRepository(folder);
+
+    public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
 
     public class Recorder : DispatchProxy
     {
@@ -106,12 +111,10 @@ public class DriverSourceControlSeamTests
     }
 }
 
-public class DriverSourceControlSourceTests
+/// <summary>The source of salon's projects, for the scans that read it.</summary>
+internal static class SalonSources
 {
-    private static readonly string[] Forbidden =
-        ["new Git(", "Git.FindRoot", "Git.CommitAll", "Git.ChangedPaths", "Git.IgnoredFiles", "Git.CommitFile", "AddWorktree", "RemoveWorktree"];
-
-    private static string Sources()
+    public static string Folder()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
@@ -122,12 +125,33 @@ public class DriverSourceControlSourceTests
         return Path.Combine(directory.FullName, "src");
     }
 
-    private static string EngineSource(string file) => File.ReadAllText(Path.Combine(Sources(), "Salon.Engine", file));
+    /// <summary>Where a source file or the project file of the engine matches one of the patterns, as "file: match".</summary>
+    public static IReadOnlyList<string> InTheEngine(IReadOnlyList<Regex> patterns, params string[] except)
+    {
+        var engine = Path.Combine(Folder(), "Salon.Engine");
+        var files = Directory.EnumerateFiles(engine, "*", SearchOption.AllDirectories)
+            .Where(file => Path.GetExtension(file) is ".cs" or ".csproj")
+            .Select(file => Path.GetRelativePath(engine, file).Replace('\\', '/'))
+            .Where(file => !file.Split('/').Any(part => part is "bin" or "obj"))
+            .ToList();
+        Assert.Contains("Driver.cs", files);
+        Assert.Contains("Salon.Engine.csproj", files);
+
+        return [.. files.Except(except)
+            .SelectMany(file => patterns.SelectMany(pattern => pattern.Matches(File.ReadAllText(Path.Combine(engine, file))))
+                .Select(match => $"{file}: {match.Value}"))];
+    }
+}
+
+public class DriverSourceControlSourceTests
+{
+    private static readonly string[] Forbidden =
+        ["new Git(", "Git.FindRoot", "Git.CommitAll", "Git.ChangedPaths", "Git.IgnoredFiles", "Git.CommitFile", "AddWorktree", "RemoveWorktree"];
 
     [Fact]
     public void Only_the_source_control_implementations_write_salons_mark_on_a_commit()
     {
-        var sources = Sources();
+        var sources = SalonSources.Folder();
         var written = Directory.EnumerateFiles(sources, "*", SearchOption.AllDirectories)
             .Where(file => Path.GetExtension(file) is ".cs" or ".razor")
             .Select(file => (File: file, Parts: Path.GetRelativePath(sources, file).Split(Path.DirectorySeparatorChar)))
@@ -139,13 +163,21 @@ public class DriverSourceControlSourceTests
         Assert.Empty(written);
     }
 
-    [Theory]
-    [InlineData("Driver.cs")]
-    [InlineData("StepTools.cs")]
-    public void The_driver_and_the_step_tools_reach_source_control_only_through_the_contract(string file)
+    [Fact]
+    public void The_engine_reaches_source_control_only_through_the_contract()
     {
-        var text = EngineSource(file);
+        Regex[] patterns =
+        [
+            .. Forbidden.Select(text => new Regex(Regex.Escape(text))),
+            // The git implementation: its project and namespace, and its type.
+            new(@"\bSalon\.SourceControl\.Git\b|\bGitSourceControl\b"),
+            // Git's own folder and variables.
+            new(@"\.git\b|\bGIT_\w*"),
+            // Git as a program's name, or at the head of a command line that is started.
+            new("\"git(\\.exe)?\""),
+            new("(?:\\b(?:ProcessStartInfo|Start|CommandRequest|RunShellAsync)\\s*\\(|\\b(?:FileName|CommandLine)\\s*[:=])\\s*[$@]*\"+git\\b[^\"\r\n]*"),
+        ];
 
-        Assert.All(Forbidden, forbidden => Assert.DoesNotContain(forbidden, text));
+        Assert.Empty(SalonSources.InTheEngine(patterns));
     }
 }

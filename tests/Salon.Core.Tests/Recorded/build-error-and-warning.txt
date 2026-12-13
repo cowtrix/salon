@@ -1,0 +1,29 @@
+
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Salon.Launcher -> C:\salon\src\Salon.Launcher\bin\Debug\net10.0\salon-launcher.dll
+  StubClaude -> C:\salon\tests\StubClaude\bin\Debug\net10.0\stub-claude.dll
+  StubSalon -> C:\salon\tests\StubSalon\bin\Debug\net10.0\stub-salon.dll
+C:\salon\src\Salon.Core\RecordedWarning.cs(7,13): warning CS0168: The variable 'unused' is declared but never used [C:\salon\src\Salon.Core\Salon.Core.csproj]
+  Salon.Core -> C:\salon\src\Salon.Core\bin\Debug\net10.0\Salon.Core.dll
+  Salon.Providers.Abstractions -> C:\salon\src\Salon.Providers.Abstractions\bin\Debug\net10.0\Salon.Providers.Abstractions.dll
+  Salon.SourceControl.Abstractions -> C:\salon\src\Salon.SourceControl.Abstractions\bin\Debug\net10.0\Salon.SourceControl.Abstractions.dll
+  Salon.Providers.Fake -> C:\salon\src\Salon.Providers.Fake\bin\Debug\net10.0\Salon.Providers.Fake.dll
+  Salon.SourceControl.Git -> C:\salon\src\Salon.SourceControl.Git\bin\Debug\net10.0\Salon.SourceControl.Git.dll
+  Salon.SourceControl.Simulated -> C:\salon\src\Salon.SourceControl.Simulated\bin\Debug\net10.0\Salon.SourceControl.Simulated.dll
+C:\salon\src\Salon.Engine\RecordedError.cs(5,34): error CS0103: The name 'missing' does not exist in the current context [C:\salon\src\Salon.Engine\Salon.Engine.csproj]
+  Salon.Core.Tests -> C:\salon\tests\Salon.Core.Tests\bin\Debug\net10.0\Salon.Core.Tests.dll
+  Salon.Providers.ClaudeCode -> C:\salon\src\Salon.Providers.ClaudeCode\bin\Debug\net10.0\Salon.Providers.ClaudeCode.dll
+  Salon.UI -> C:\salon\src\Salon.UI\bin\Debug\net10.0\Salon.UI.dll
+  Salon.Mock -> C:\salon\src\Salon.Mock\bin\Debug\net10.0\Salon.Mock.dll
+  Salon.Providers.ClaudeCode.Tests -> C:\salon\tests\Salon.Providers.ClaudeCode.Tests\bin\Debug\net10.0\Salon.Providers.ClaudeCode.Tests.dll
+  Salon.UI.Tests -> C:\salon\tests\Salon.UI.Tests\bin\Debug\net10.0\Salon.UI.Tests.dll
+
+Build FAILED.
+
+C:\salon\src\Salon.Core\RecordedWarning.cs(7,13): warning CS0168: The variable 'unused' is declared but never used [C:\salon\src\Salon.Core\Salon.Core.csproj]
+C:\salon\src\Salon.Engine\RecordedError.cs(5,34): error CS0103: The name 'missing' does not exist in the current context [C:\salon\src\Salon.Engine\Salon.Engine.csproj]
+    1 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:22.99

@@ -120,19 +120,21 @@ internal sealed class DriverInterruptedException() : Exception("The driver was i
 public sealed class Driver
 {
     private readonly IRepository _repo;
-    private readonly ISourceControl? _sourceControl;
+    private readonly ISourceControl _sourceControl;
     private readonly IAgentProvider _provider;
     private readonly TimeProvider _time;
     private readonly IToolServer? _toolServer;
 
-    public Driver(string repositoryPath, IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null, ISourceControl? sourceControl = null)
+    public Driver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null)
     {
         _repo = Open(sourceControl, repositoryPath);
         _sourceControl = sourceControl;
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl) { MainRoot = _repo.MainRootFolder };
+        Limit = new SpendingLimit(_repo.RootFolder, sourceControl, _time) { MainRoot = _repo.MainRootFolder };
+        Commands = new ShellCommandRunner(sourceControl);
+        Looker = new PageLooker(sourceControl);
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -148,9 +150,9 @@ public sealed class Driver
     public IResourceQueue? Resources { get; set; }
 
     /// <summary>What runs checks and an agent's tool commands. Tests give one that answers from a table and starts no process.</summary>
-    internal ICommandRunner Commands { get; set; } = ShellCommandRunner.Instance;
+    internal ICommandRunner Commands { get; set; }
 
-    internal IPageLooker Looker { get; set; } = new PageLooker();
+    internal IPageLooker Looker { get; set; }
 
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
@@ -176,11 +178,11 @@ public sealed class Driver
     public static string RecordPath(string taskId, string fileName) => $"docs/salon/tasks/{taskId}/{fileName}";
 
     /// <summary>Opens the repository a folder is in. A folder in none throws <see cref="GitException"/>, as it always did.</summary>
-    private static IRepository Open(ISourceControl? sourceControl, string folder)
+    private static IRepository Open(ISourceControl sourceControl, string folder)
     {
         try
         {
-            return (sourceControl ?? new GitSourceControl()).Open(folder, new Signature(Git.AuthorName, Git.AuthorEmail));
+            return sourceControl.Open(folder, new Signature(SalonAuthor.Name, SalonAuthor.Email));
         }
         catch (SourceControlException e)
         {
@@ -201,7 +203,7 @@ public sealed class Driver
         }
     }
 
-    public static TaskInfo ReadTaskInfo(string repositoryPath, string taskId, ISourceControl? sourceControl = null)
+    public static TaskInfo ReadTaskInfo(string repositoryPath, string taskId, ISourceControl sourceControl)
     {
         var path = Path.Combine(TasksDirectory(Open(sourceControl, repositoryPath).RootFolder), taskId, "task.json");
         if (!File.Exists(path))
@@ -376,6 +378,7 @@ public sealed class Driver
             throw;
         }
 
+        held.BeginDriving();
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
@@ -384,75 +387,79 @@ public sealed class Driver
     public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default)
     {
         using var held = Hold(taskId);
-        await using var task = Open(taskId, held);
-        if (task.State is { Outcome: TaskOutcome.BudgetExceeded, LimitUntil: not null, Finished: false, GivenUp: false })
+        return await OnAsync(taskId, held, async task =>
         {
-            if (Limit.Refusal(ConfigLoader.Load(_repo.RootFolder)) is { } refusal)
+            if (task.State is { Outcome: TaskOutcome.BudgetExceeded, LimitUntil: not null, Finished: false, GivenUp: false })
             {
-                throw new SalonSetupException(SetupError.LimitReached, refusal);
+                if (Limit.Refusal(ConfigLoader.Load(_repo.RootFolder)) is { } refusal)
+                {
+                    throw new SalonSetupException(SetupError.LimitReached, refusal);
+                }
+
+                task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
+            }
+            else if (task.State is { Outcome: TaskOutcome.BudgetExceeded, PlanStop: true, Finished: false, GivenUp: false })
+            {
+                // Where the weights cannot be read nothing is held to a plan's budget, and the task goes on.
+                var spent = task.PlanSpent(out var unweighed);
+                if (spent is null && !unweighed)
+                {
+                    throw new SalonSetupException(SetupError.LimitReached,
+                        $"What plan {task.State.Plan} has used of its budget could not be read just now, and task '{taskId}' stopped at that budget. Resume it again.");
+                }
+
+                if (spent is { Out: true })
+                {
+                    throw new SalonSetupException(SetupError.LimitReached,
+                        $"Plan {task.State.Plan} has used {spent.Used} weighted tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <weighted tokens>");
+                }
+
+                task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
+            }
+            else if (task.State is { Outcome: TaskOutcome.ProviderLimit, Finished: false, GivenUp: false })
+            {
+                // Allowed before the reset too: the provider is the judge of that, and a step still refused stops here again.
+                task.Append(new ProviderLimitResumed { By = _repo.UserName() });
             }
 
-            task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
-        }
-        else if (task.State is { Outcome: TaskOutcome.BudgetExceeded, PlanStop: true, Finished: false, GivenUp: false })
-        {
-            // Where the weights cannot be read nothing is held to a plan's budget, and the task goes on.
-            var spent = task.PlanSpent(out var unweighed);
-            if (spent is null && !unweighed)
-            {
-                throw new SalonSetupException(SetupError.LimitReached,
-                    $"What plan {task.State.Plan} has used of its budget could not be read just now, and task '{taskId}' stopped at that budget. Resume it again.");
-            }
-
-            if (spent is { Out: true })
-            {
-                throw new SalonSetupException(SetupError.LimitReached,
-                    $"Plan {task.State.Plan} has used {spent.Used} weighted tokens of its budget of {spent.Budget}. Its tasks go on once it has more: salon plan budget {task.State.Plan} <weighted tokens>");
-            }
-
-            task.Append(new BudgetRaised { Tokens = 0, By = _repo.UserName() });
-        }
-        else if (task.State is { Outcome: TaskOutcome.ProviderLimit, Finished: false, GivenUp: false })
-        {
-            // Allowed before the reset too: the provider is the judge of that, and a step still refused stops here again.
-            task.Append(new ProviderLimitResumed { By = _repo.UserName() });
-        }
-
-        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        Driving?.Invoke(taskId, task.Directory);
-        return await task.LoopAsync(cancellationToken);
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            Driving?.Invoke(taskId, task.Directory);
+            return await task.LoopAsync(cancellationToken);
+        });
     }
 
     public async Task<TaskResult> DecideAsync(string taskId, bool approve, string? reason = null, CancellationToken cancellationToken = default)
     {
         using var held = Hold(taskId);
-        await using var task = Open(taskId, held);
-        if (task.State.Outcome != TaskOutcome.AwaitingGate)
+        return await OnAsync(taskId, held, async task =>
         {
-            throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
-        }
-
-        // A decision is recorded only against the branch the task produced, so a refusal here can be retried.
-        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        while (true)
-        {
-            task.Settle();
-            task.RequireBranchAtHead();
-            if (approve)
+            if (task.State.Outcome != TaskOutcome.AwaitingGate)
             {
-                task.RequireRepliesInPlan();
+                throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
             }
 
-            if (task.AppendPastKept(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _repo.UserName(), Reason = reason ?? "" }))
+            // A decision is recorded only against the branch the task produced, so a refusal here can be retried.
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            while (true)
             {
-                break;
+                task.Settle();
+                task.RequireBranchAtHead();
+                if (approve)
+                {
+                    task.RequireRepliesInPlan();
+                }
+
+                if (task.AppendPastKept(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _repo.UserName(), Reason = reason ?? "" }))
+                {
+                    break;
+                }
+
+                task.TakeIn();
             }
 
-            task.TakeIn();
-        }
-
-        Driving?.Invoke(taskId, task.Directory);
-        return await task.LoopAsync(cancellationToken);
+            Driving?.Invoke(taskId, task.Directory);
+            return await task.LoopAsync(cancellationToken);
+        });
     }
 
     /// <summary>
@@ -503,11 +510,13 @@ public sealed class Driver
         }
 
         using var held = taken!;
-        await using var task = Open(taskId, held);
-        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        // What cannot be committed stays in the log, and approving the gate says why.
-        task.WriteTakenIn();
-        return await task.LeaveAsync(cancellationToken);
+        return await OnAsync(taskId, held, async task =>
+        {
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            // What cannot be committed stays in the log, and approving the gate says why.
+            task.WriteTakenIn();
+            return await task.LeaveAsync(cancellationToken);
+        });
     }
 
     /// <summary>
@@ -518,34 +527,36 @@ public sealed class Driver
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var held = Hold(taskId);
-        await using var task = Open(taskId, held);
-        if (task.State is not { Finished: true, Outcome: TaskOutcome.Approved })
+        return await OnAsync(taskId, held, async task =>
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not approved, and only an approved task is merged.");
-        }
+            if (task.State is not { Finished: true, Outcome: TaskOutcome.Approved })
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not approved, and only an approved task is merged.");
+            }
 
-        if (task.State.GivenUp)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' was declined after it was approved, and is not merged.");
-        }
+            if (task.State.GivenUp)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' was declined after it was approved, and is not merged.");
+            }
 
-        var tried = task.State.Merge;
-        task.Settle();
-        if (!task.State.OutcomeRecorded)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no outcome on its branch yet, and is not merged without it.");
-        }
+            var tried = task.State.Merge;
+            task.Settle();
+            if (!task.State.OutcomeRecorded)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no outcome on its branch yet, and is not merged without it.");
+            }
 
-        Driving?.Invoke(taskId, task.Directory);
+            Driving?.Invoke(taskId, task.Directory);
 
-        // Settling merges a task whose outcome it has just committed; anything else is tried here.
-        if (task.State.Merge is not { Done: true } && ReferenceEquals(task.State.Merge, tried))
-        {
-            task.MergeBack();
-        }
+            // Settling merges a task whose outcome it has just committed; anything else is tried here.
+            if (task.State.Merge is not { Done: true } && ReferenceEquals(task.State.Merge, tried))
+            {
+                task.MergeBack();
+            }
 
-        await task.CheckPlanBranchAsync(cancellationToken);
-        return task.Result();
+            await task.CheckPlanBranchAsync(cancellationToken);
+            return task.Result();
+        });
     }
 
     /// <summary>
@@ -603,35 +614,37 @@ public sealed class Driver
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var held = Hold(taskId);
-        await using var task = Open(taskId, held);
-        if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
+        return await OnAsync(taskId, held, task =>
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
-        }
+            if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
+            }
 
-        if (Addresses.Parse(after) is not { Kind: Addresses.Task } address)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"'{after}' is not the address of a task. Only a task's address can be waited on, such as SAL-TK-7.");
-        }
+            if (Addresses.Parse(after) is not { Kind: Addresses.Task } address)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"'{after}' is not the address of a task. Only a task's address can be waited on, such as SAL-TK-7.");
+            }
 
-        var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
-        if (archive.TaskIdOf(address) is not { } otherId)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
-        }
+            var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+            if (archive.TaskIdOf(address) is not { } otherId)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
+            }
 
-        if (otherId == taskId)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' cannot wait on itself, {address}.");
-        }
+            if (otherId == taskId)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' cannot wait on itself, {address}.");
+            }
 
-        if (TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events).EndedUnmerged)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task {address} ended without being merged, so nothing waits on it.");
-        }
+            if (TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events).EndedUnmerged)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task {address} ended without being merged, so nothing waits on it.");
+            }
 
-        task.Append(new WaitSet { Address = address.ToString(), Note = (note ?? "").Trim(), By = _repo.UserName() });
-        return task.Result();
+            task.Append(new WaitSet { Address = address.ToString(), Note = (note ?? "").Trim(), By = _repo.UserName() });
+            return Task.FromResult(task.Result());
+        });
     }
 
     /// <summary>
@@ -644,19 +657,21 @@ public sealed class Driver
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var held = Hold(taskId);
-        await using var task = Open(taskId, held);
-        if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
+        return await OnAsync(taskId, held, task =>
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
-        }
+            if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false })
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
+            }
 
-        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        if (task.BringUpToDate() is { } nothing)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, nothing.Why);
-        }
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            if (task.BringUpToDate() is { } nothing)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, nothing.Why);
+            }
 
-        return task.Result();
+            return Task.FromResult(task.Result());
+        });
     }
 
     /// <summary>
@@ -668,49 +683,51 @@ public sealed class Driver
     public async Task<TaskResult> FollowWaitAsync(string taskId, string after, CancellationToken cancellationToken = default)
     {
         using var held = Hold(taskId);
-        await using var task = Open(taskId, held);
-        if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false, Plan: null, CurrentStep: { } failed }
-            || Addresses.Parse(after) is not { } address || Addresses.Parse(task.State.WaitsOn) != address)
+        return await OnAsync(taskId, held, async task =>
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not a task of no plan that waits for {after}.");
-        }
+            if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false, Plan: null, CurrentStep: { } failed }
+                || Addresses.Parse(after) is not { } address || Addresses.Parse(task.State.WaitsOn) != address)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not a task of no plan that waits for {after}.");
+            }
 
-        var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
-        if (archive.TaskIdOf(address) is not { } otherId)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
-        }
+            var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+            if (archive.TaskIdOf(address) is not { } otherId)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
+            }
 
-        var awaited = TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events);
-        if (awaited.EndedUnmerged)
-        {
-            return End($"Task {address} ended without being merged.");
-        }
+            var awaited = TaskState.Fold(archive.Events(otherId).ReadFrom(0).Events);
+            if (awaited.EndedUnmerged)
+            {
+                return End($"Task {address} ended without being merged.");
+            }
 
-        if (!awaited.IsMerged)
-        {
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Task {address} is not merged yet.");
-        }
+            if (!awaited.IsMerged)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task {address} is not merged yet.");
+            }
 
-        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
 
-        // Having everything already is no obstacle: the person, or a follow cut off before the retry, brought it up.
-        var why = task.BringUpToDate() is { } nothing ? nothing.HasAll ? null : nothing.Why : task.State.NotUpToDate;
-        if (why is not null)
-        {
-            return End($"Task {address} was merged, but this task could not be brought up to date: {why}");
-        }
+            // Having everything already is no obstacle: the person, or a follow cut off before the retry, brought it up.
+            var why = task.BringUpToDate() is { } nothing ? nothing.HasAll ? null : nothing.Why : task.State.NotUpToDate;
+            if (why is not null)
+            {
+                return End($"Task {address} was merged, but this task could not be brought up to date: {why}");
+            }
 
-        var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
-        task.Append(task.Retry(failed, note, _repo.UserName()));
-        Driving?.Invoke(taskId, task.Directory);
-        return await task.LoopAsync(cancellationToken);
+            var note = new EventStore(Path.Combine(task.Directory, "events.jsonl")).ReadAll().OfType<WaitSet>().Last().Note;
+            task.Append(task.Retry(failed, note, _repo.UserName()));
+            Driving?.Invoke(taskId, task.Directory);
+            return await task.LoopAsync(cancellationToken);
 
-        TaskResult End(string reason)
-        {
-            task.Append(new WaitEnded { Address = address.ToString(), Reason = reason });
-            return task.Result();
-        }
+            TaskResult End(string reason)
+            {
+                task.Append(new WaitEnded { Address = address.ToString(), Reason = reason });
+                return task.Result();
+            }
+        });
     }
 
     /// <summary>Adds to the budget of a task that stopped for it, and has it go on.</summary>
@@ -821,22 +838,43 @@ public sealed class Driver
     private async Task<TaskResult> ActAsync(string taskId, bool atGate, CancellationToken cancellationToken, Func<Work, TaskEvent> move)
     {
         using var held = Hold(taskId);
+        return await OnAsync(taskId, held, async task =>
+        {
+            var made = move(task);
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            if (atGate)
+            {
+                task.Settle();
+                task.RequireBranchAtHead();
+            }
+
+            while (!task.AppendPastKept(made))
+            {
+                task.TakeIn();
+            }
+
+            Driving?.Invoke(taskId, task.Directory);
+            return await task.LoopAsync(cancellationToken);
+        });
+    }
+
+    /// <summary>
+    /// Opens a task that is held and does <paramref name="move"/> on it. A move that ends by an error leaves the task
+    /// marked as one whose driver did not finish. A refusal does not: salon refuses with these two exceptions, and
+    /// what git itself fails at is a <see cref="SourceControlException"/>.
+    /// </summary>
+    private async Task<TaskResult> OnAsync(string taskId, TaskLock held, Func<Work, Task<TaskResult>> move)
+    {
         await using var task = Open(taskId, held);
-        var made = move(task);
-        _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-        if (atGate)
+        try
         {
-            task.Settle();
-            task.RequireBranchAtHead();
+            return await move(task);
         }
-
-        while (!task.AppendPastKept(made))
+        catch (Exception e) when (e is not (SalonSetupException or GitException))
         {
-            task.TakeIn();
+            task.Failed();
+            throw;
         }
-
-        Driving?.Invoke(taskId, task.Directory);
-        return await task.LoopAsync(cancellationToken);
     }
 
     /// <summary>A step's own time, and the longest wait where it is offered a command that may wait in the queue.</summary>
@@ -961,6 +999,12 @@ public sealed class Driver
         var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
         task.Holding(held);
         task.Replay();
+        if (held.Unfinished)
+        {
+            task.Append(new DriverDied());
+        }
+
+        held.BeginDriving();
         task.TakeUpRecord();
         task.TakeIn();
         return task;
@@ -986,11 +1030,16 @@ public sealed class Driver
         /// <summary>The driver stopped short, as a crash would: what is kept waits for the next holder.</summary>
         private bool _broken;
 
+        /// <summary>A move ended by an error: the task is let go with its mark left for the next holder.</summary>
+        private bool _failed;
+
         private bool _unwritten;
         private bool _took;
         private bool _answered;
 
         public void Holding(TaskLock held) => _held = held;
+
+        public void Failed() => _failed = true;
 
         /// <summary>Records what has been kept since the log was last added to.</summary>
         public void TakeIn()
@@ -1041,6 +1090,11 @@ public sealed class Driver
                 if (_kept.Pending(State).Count > 0)
                 {
                     return false;
+                }
+
+                if (!_failed)
+                {
+                    _held?.EndDriving();
                 }
 
                 _held?.Dispose();
@@ -2373,7 +2427,7 @@ public sealed class Driver
                 if (!crashed)
                 {
                     Repo.RemoveWorkingCopy(worktree.Folder);
-                    Engine.Git.Discard(scratch);
+                    Folders.Discard(scratch);
                 }
             }
         }
@@ -2531,6 +2585,7 @@ public sealed class Driver
                 toolTimeout,
                 paths => OutsideScope(step, _protectedPaths, paths, State.Territory, PlanDocumentIn(worktree)),
                 Append,
+                driver._sourceControl,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
                 Rights.ChecksOffered(step, workflow),
@@ -2772,7 +2827,14 @@ public sealed class Driver
             {
                 var text = SummaryWriter.Write(_store.ReadAll(), workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
                 string? commit = null;
-                if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
+                string? mainCommit = null;
+                if (State.GivenUp)
+                {
+                    // A declined task's branch is never merged, so what is committed there is lost to the project.
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), text);
+                    mainCommit = CommitDeclinedSummary();
+                }
+                else if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
                     commit = CommitRecord("summary.md", text);
                 }
@@ -2781,7 +2843,7 @@ public sealed class Driver
                     File.WriteAllText(Path.Combine(Directory, "summary.md"), text);
                 }
 
-                Append(new SummaryRecorded { Commit = commit });
+                Append(new SummaryRecorded { Commit = commit, MainCommit = mainCommit });
             }
 
             var events = _store.ReadAll();
@@ -2828,6 +2890,21 @@ public sealed class Driver
                 {
                     // Left untagged and unrecorded: the next time the task is settled tries again.
                 }
+            }
+        }
+
+        /// <summary>The commit of the summary in the main checkout; null where none is made, which leaves the file written.</summary>
+        private string? CommitDeclinedSummary()
+        {
+            try
+            {
+                return Catalogue.MayCommitIn(Repo, Addresses.PrefixFor(config.Prefix, Path.GetFileName(Repo.RootFolder)))
+                    ? Repo.CommitMainFile(RecordPath(taskId, "summary.md"), TaskMessage(CommitKind.Summary, TitleText()))
+                    : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or GitException or SourceControlException)
+            {
+                return null;
             }
         }
 

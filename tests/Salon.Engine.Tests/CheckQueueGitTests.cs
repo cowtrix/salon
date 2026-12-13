@@ -66,7 +66,7 @@ public class CheckQueueGitTests
         Assert.True(output.Length > 30_000, $"{output.Length} characters");
         Assert.DoesNotContain("characters removed", output);
 
-        var clipped = await ToolProcess.RunShellAsync(Lines, repo.Root, TimeSpan.FromMinutes(1), CancellationToken.None);
+        var clipped = await ToolProcess.RunShellAsync(Lines, repo.Root, TimeSpan.FromMinutes(1), CancellationToken.None, new Salon.SourceControl.GitSourceControl());
         Assert.Contains("characters removed", clipped.Output);
         Assert.True(clipped.Output.Length < 21_000);
     }

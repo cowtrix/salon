@@ -33,7 +33,7 @@ public class RecordsTests
 
     private static Driver FixedClockDriver(SimulatedTestRepo repo)
     {
-        Driver driver = new(repo.Root, new FakeProvider(Script(Passing)), new HardeningTests.FixedTime(new DateTimeOffset(2026, 11, 25, 10, 0, 0, TimeSpan.Zero)), sourceControl: repo.Source);
+        Driver driver = new(repo.Root, new FakeProvider(Script(Passing)), repo.Source, new HardeningTests.FixedTime(new DateTimeOffset(2026, 11, 25, 10, 0, 0, TimeSpan.Zero)));
         driver.Commands = new SimulatedChecks();
         return driver;
     }
@@ -104,7 +104,7 @@ public class RecordsTests
     }
 
     [Fact]
-    public async Task An_escalated_task_keeps_its_summary_in_the_task_folder_only()
+    public async Task An_escalated_task_that_is_declined_has_a_summary_and_no_outcome_and_neither_is_on_its_branch()
     {
         using var repo = RepoWithIgnoreRules();
 
@@ -117,12 +117,11 @@ public class RecordsTests
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
         Assert.Contains("stopped: escalated", File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md")));
         Assert.False(repo.BranchHas(task.TaskBranch, Summary(task.TaskId)));
-        Assert.Equal([$"?? {Summary(task.TaskId)}"], repo.StatusBesidesCatalogue());
         Assert.Empty(repo.Events(task.TaskId).OfType<OutcomeRecorded>());
     }
 
     [Fact]
-    public async Task A_task_over_budget_keeps_its_summary_in_the_task_folder_only()
+    public async Task A_task_over_budget_that_is_declined_has_a_summary_that_is_not_on_its_branch()
     {
         using var repo = NewRepo(DefaultConfig with { Budget = 10 });
 

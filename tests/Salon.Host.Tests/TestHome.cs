@@ -86,7 +86,7 @@ internal class DataFolder : IDisposable
 {
     public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
 
-    public RepositoryList List => new(Path);
+    public RepositoryList List => new(Path, RealGit.Source);
 
     public string OwnerFile => System.IO.Path.Combine(Path, "serve.owner");
 

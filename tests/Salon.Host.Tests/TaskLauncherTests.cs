@@ -198,7 +198,7 @@ public class TaskLauncherTests
         launch.WaitUntilAtRest(outcome.TaskId!);
         var started = Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]);
         Assert.Equal(("assembled", Desk.Dispatcher), (started.WorkflowId, started.DispatchedBy));
-        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(launch.Repo.Root).Workflow(outcome.TaskId!)));
+        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(launch.Repo.Root, RealGit.Source).Workflow(outcome.TaskId!)));
         Assert.Contains(launch.Repo.Events(outcome.TaskId!), e => e is GateOpened);
         var given = System.Text.RegularExpressions.Regex.Match(launch.DriverOutput(outcome.TaskId!), @": task (?<path>.+?workflow.json) --provider").Groups["path"].Value.Trim();
         Assert.StartsWith("salon-start-", Path.GetFileName(Path.GetDirectoryName(given)!));

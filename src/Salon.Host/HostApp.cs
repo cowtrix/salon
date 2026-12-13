@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Engine;
 using Salon.Host.Components;
+using Salon.SourceControl;
 using Salon.UI;
 
 namespace Salon.Host;
@@ -28,6 +29,7 @@ public static class HostApp
         IRepositorySource repositories,
         int port,
         TextWriter output,
+        ISourceControl sourceControl,
         ITaskCommands? commands = null,
         Action<string>? listening = null,
         IFolders? folders = null,
@@ -36,7 +38,7 @@ public static class HostApp
         string? desks = null,
         string? build = null)
     {
-        await using var app = Build(repositories, port, commands, folders, archive, desks, build);
+        await using var app = Build(repositories, port, sourceControl, commands, folders, archive, desks, build);
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 
@@ -59,16 +61,16 @@ public static class HostApp
     }
 
     /// <summary>The app, with the tasks already read once. Port 0 takes any free port. Without commands the pages only show.</summary>
-    public static WebApplication Build(string repositoryPath, int port, ITaskCommands? commands = null) =>
-        Build(FixedRepositories.Of(repositoryPath), port, commands);
+    public static WebApplication Build(string repositoryPath, int port, ISourceControl sourceControl, ITaskCommands? commands = null) =>
+        Build(FixedRepositories.Of(repositoryPath, sourceControl), port, sourceControl, commands);
 
     /// <param name="desks">Salon's data folder, where each repository's Desk keeps its conversation. Without it no Desk can be talked to.</param>
     /// <param name="build">What the page's header calls the build serving it. Without it the header names none.</param>
-    public static WebApplication Build(IRepositorySource repositories, int port, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null)
+    public static WebApplication Build(IRepositorySource repositories, int port, ISourceControl sourceControl, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null)
     {
         var app = Build(port, build, services =>
         {
-            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), archive: archive, dataFolder: desks));
+            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), sourceControl, archive: archive, dataFolder: desks));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
             if (desks is null)
             {
@@ -84,12 +86,12 @@ public static class HostApp
                 services.AddHostedService(provider => provider.GetRequiredService<MachineFeed>());
             }
 
-            AddHeld(services, provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System, desks, provider.GetRequiredService<ILogger<UsageFeed>>()));
+            AddHeld(services, provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System, sourceControl, desks, provider.GetRequiredService<ILogger<UsageFeed>>()));
             services.AddSingleton<IUsageFeed>(provider => provider.GetRequiredService<UsageFeed>());
-            services.AddSingleton<IFrictionFeed>(provider => new FrictionFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<IUsageFeed>(), provider.GetRequiredService<ILogger<FrictionFeed>>()));
+            services.AddSingleton<IFrictionFeed>(provider => new FrictionFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<IUsageFeed>(), provider.GetRequiredService<ILogger<FrictionFeed>>(), sourceControl));
             if (desks is not null)
             {
-                services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(provider.GetRequiredService<ITaskFeed>(), desks, provider.GetRequiredService<UsageFeed>().RequestRefresh));
+                services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(provider.GetRequiredService<ITaskFeed>(), desks, sourceControl, provider.GetRequiredService<UsageFeed>().RequestRefresh));
                 AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), desks, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
                 services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
             }
@@ -98,9 +100,9 @@ public static class HostApp
             if (commands is IPlanCommands plans)
             {
                 services.AddHostedService(provider => new PlanRunner(
-                    repositories, plans, provider.GetRequiredService<ILogger<PlanRunner>>(),
+                    repositories, plans, sourceControl, provider.GetRequiredService<ILogger<PlanRunner>>(),
                     resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks), readings: MachineReadings.Live),
-                    owners: desks is null ? null : repository => new OwnerNews(desks, repository.Key, repository.Path),
+                    owners: desks is null ? null : repository => new OwnerNews(desks, repository.Key, repository.Path, sourceControl),
                     dataFolder: desks));
             }
 
@@ -109,7 +111,7 @@ public static class HostApp
                 AddHeld(services, provider => new WorkflowFeed(provider.GetRequiredService<ITaskFeed>(), commands, provider.GetRequiredService<ILogger<WorkflowFeed>>()));
                 services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>(), provider.GetRequiredService<WorkflowFeed>()));
                 services.AddSingleton<IPlanMoves>(provider => commands is IPlanTaskEnding ending
-                    ?new PlanMoves(repositories, ending, desks, () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh(),
+                    ?new PlanMoves(repositories, ending, sourceControl, desks, () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh(),
                         resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks), readings: MachineReadings.Live),
                         broke: e => provider.GetRequiredService<ILogger<PlanMoves>>().LogError(e, "Failed checks of a plan could not be run again."),
                         stopping: provider.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping)

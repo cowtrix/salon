@@ -47,7 +47,7 @@ public class PlanMovesHostTests
     public async Task A_host_whose_commands_make_no_plan_moves_refuses_each()
     {
         using var repo = new TestRepo();
-        await using var app = HostApp.Build(FixedRepositories.Of(repo.Root), port: 0, new InnerCommands());
+        await using var app = HostApp.Build(FixedRepositories.Of(repo.Root, RealGit.Source), port: 0, RealGit.Source, new InnerCommands());
 
         await RefusesEach(app.Services.GetRequiredService<IPlanMoves>());
     }
@@ -60,14 +60,14 @@ public class PlanMovesHostTests
         using var launch = new LaunchRepo(fake: TestRepo.Script(TestRepo.Failing));
         launch.Repo.Write(Document, Text);
         launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(launch.Repo.Root, null, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         var listed = new FixedRepositories(new ListedRepository("repo", launch.Repo.Root));
         var commands = new MachineCommands(listed, null, "dotnet", [HeldTask.Cli]);
         var started = await launch.Launcher.StartAsync("Do it.", "direct", null, steps: ["TST-PL-1a"]);
         Assert.True(started.Done, started.Message);
         launch.WaitUntilAtRest(started.TaskId!);
 
-        await using var app = HostApp.Build(listed, port: 0, commands);
+        await using var app = HostApp.Build(listed, port: 0, RealGit.Source, commands);
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         Assert.IsType<PlanMoves>(moves);
         var outcome = await moves.DeclineAsync("repo", One, "not wanted");

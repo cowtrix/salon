@@ -42,7 +42,7 @@ public static class PlanBudgets
     }
 
     /// <summary>The plan's tasks that wait because its budget was used up, by id.</summary>
-    public static IReadOnlyList<string> Stopped(IRepository repository, PlanState state, ISourceControl? sourceControl = null)
+    public static IReadOnlyList<string> Stopped(IRepository repository, PlanState state, ISourceControl sourceControl)
     {
         var archive = new TaskArchive(repository.MainRootFolder, sourceControl);
         var stopped = new List<string>();

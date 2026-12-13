@@ -28,7 +28,7 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// A plan whose landing was sent back waits for a mend's merge, and one whose landing was rejected starts nothing.
 /// A landing the person approved is merged here where the approval could not merge it at once.
 /// </summary>
-public sealed class PlanScheduler(string folder, ISourceControl? sourceControl = null, TimeProvider? time = null)
+public sealed class PlanScheduler(string folder, ISourceControl sourceControl, TimeProvider? time = null)
 {
     /// <summary>The workflow a step's task runs, which has a review of its own.</summary>
     public const string Workflow = "reviewed";
@@ -102,8 +102,8 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     {
         try
         {
-            var repository = _repository ?? SourceRepositories.Open(sourceControl ?? SourceRepositories.Default(), folder);
-            var branches = new PlanBranches(repository, time) { Resources = Resources?.Invoke(), DataFolder = DataFolder };
+            var repository = _repository ?? SourceRepositories.Open(sourceControl, folder);
+            var branches = new PlanBranches(repository, sourceControl, time) { Resources = Resources?.Invoke(), DataFolder = DataFolder };
             if (Commands is not null)
             {
                 branches.Commands = Commands;
@@ -137,7 +137,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
             return [];
         }
 
-        _repository ??= SourceRepositories.Open(sourceControl ?? SourceRepositories.Default(), folder);
+        _repository ??= SourceRepositories.Open(sourceControl, folder);
         var root = _repository.MainRootFolder;
 
         // A task of a plan is started only in the main checkout, where the plans' logs are.
@@ -174,7 +174,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
 
                 // A plan that has used its budget starts nothing; what it has used moves with no branch or log moving.
                 // Where the weights it is counted with cannot be read, a budget stops nothing.
-                var spentOut = (Spending ??= new SpendingLimit(root, time, sourceControl: sourceControl)).TryPlan(plan, state) is { Out: true };
+                var spentOut = (Spending ??= new SpendingLimit(root, sourceControl, time)).TryPlan(plan, state) is { Out: true };
                 if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
                 {
                     _unmetPlan = false;
@@ -238,7 +238,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
         {
-            new PlanBranches(_repository, time).TakeIn(log);
+            new PlanBranches(_repository, sourceControl, time).TakeIn(log);
             return ([], false, null);
         }
 
@@ -315,7 +315,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     }
 
     // Kept from look to look for what it has read of the repository.
-    private PlanBranches Branches() => _branches ??= new PlanBranches(_repository!, time);
+    private PlanBranches Branches() => _branches ??= new PlanBranches(_repository!, sourceControl, time);
 
     /// <summary>
     /// Merges the landing the person approved, where it can be. Whether the plan's log moved: where it did not,
@@ -325,7 +325,7 @@ public sealed class PlanScheduler(string folder, ISourceControl? sourceControl =
     {
         try
         {
-            PlanLandings.Land(_repository!, log, time ?? TimeProvider.System, Spending);
+            PlanLandings.Land(_repository!, log, time ?? TimeProvider.System, sourceControl, Spending);
         }
         catch (SourceControlException)
         {

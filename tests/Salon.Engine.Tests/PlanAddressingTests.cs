@@ -31,7 +31,7 @@ public sealed class PlanAddressingTests : IDisposable
         Assert.Equal(["TST-PL-3-earlier.md", "TST-PL-4-ideation-and-suggestions.md"], Names());
         Assert.Equal(Steps, File.ReadAllText(Plans("TST-PL-4-ideation-and-suggestions.md")));
         Assert.Contains("\"PL\": 5", File.ReadAllText(Path.Combine(_repo.Root, Catalogue.RelativePath)));
-        Assert.Equal(Program.Ok, PlanCheck.Run(_repo.Root, new StringWriter()));
+        Assert.Equal(Program.Ok, PlanCheck.Run(_repo.Root, new StringWriter(), _repo.Source));
     }
 
     [Theory]

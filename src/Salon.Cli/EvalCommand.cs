@@ -37,7 +37,7 @@ internal sealed record EvalWorld
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
 
     /// <summary>The tasks of the repository at a root.</summary>
-    public Func<string, TaskArchive> Archive { get; init; } = root => new TaskArchive(root);
+    public Func<string, TaskArchive> Archive { get; init; } = root => new TaskArchive(root, Program.SourceControl);
 }
 
 /// <summary>
@@ -259,6 +259,7 @@ internal static class EvalCommand
                 Changed = changed,
                 Serving = serving,
                 BuildVersion = world.BuildVersion,
+                SourceControl = Program.SourceControl,
             };
             model = settings.Model;
             var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);

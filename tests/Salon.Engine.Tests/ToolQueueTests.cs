@@ -111,6 +111,7 @@ public class ToolQueueTests
                     return stamped;
                 }
             },
+            new Salon.SourceControl.Simulated.SimulatedSourceControl(),
             null,
             false,
             true,

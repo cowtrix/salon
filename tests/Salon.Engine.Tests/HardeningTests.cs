@@ -142,7 +142,7 @@ public class HardeningTests
         var expected = $"{time.GetLocalNow():yyyyMMdd-HHmm}-direct";
         repo.CreateBranch($"salon/{expected}");
 
-        Driver driver = new(repo.Root, new FakeProvider(Script(Passing)), time, sourceControl: repo.Source);
+        Driver driver = new(repo.Root, new FakeProvider(Script(Passing)), repo.Source, time);
         driver.Commands = new SimulatedChecks();
         var result = await driver.StartAsync(Direct, new TaskOptions());
 

@@ -20,7 +20,7 @@ public static class PlanAddressing
     /// are given none, and no number is used for them.
     /// </summary>
     /// <param name="folder">A folder of the checkout, which <paramref name="file"/> is read from where it is relative.</param>
-    public static PlanAddressed Give(string folder, string file, ISourceControl? sourceControl = null)
+    public static PlanAddressed Give(string folder, string file, ISourceControl sourceControl)
     {
         var repository = PlanLandings.Open(folder, sourceControl);
         var checkout = repository.RootFolder;

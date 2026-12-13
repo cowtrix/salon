@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using Salon.Core;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -37,7 +38,7 @@ internal interface IPageLooker
 /// </summary>
 /// <param name="port">Gives the port the page is to be served on. Null takes one that is free.</param>
 /// <param name="browserStarted">Called with the browser's process once it has started.</param>
-internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browserStarted = null) : IPageLooker
+internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port = null, Action<Process>? browserStarted = null) : IPageLooker
 {
     internal static readonly TimeSpan ServeWait = TimeSpan.FromSeconds(120);
     internal static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(30);
@@ -72,9 +73,10 @@ internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browse
             }
 
             var on = (port ?? FreePort)();
-            var info = Processes.ShellStartInfo(
+            var info = Shell.StartInfo(
                 job.Request.Serve.Replace(ToolCommands.PortPlaceholder, on.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal),
-                job.WorkingDirectory);
+                job.WorkingDirectory,
+                sourceControl);
             foreach (var (key, value) in job.Request.Env)
             {
                 info.Environment[key] = value.Replace(ToolCommands.HomePlaceholder, home, StringComparison.Ordinal);

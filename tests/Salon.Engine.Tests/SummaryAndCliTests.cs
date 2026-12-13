@@ -742,7 +742,7 @@ public class CliTests
 
         var task = Salon(repo, "task", workflow, "--provider", "claude-code", "--claude-path", StubPath(), "--description", "Make it pass.");
         var taskId = TaskIdFrom(task.Output);
-        var info = Driver.ReadTaskInfo(repo.Root, taskId);
+        var info = Driver.ReadTaskInfo(repo.Root, taskId, new Salon.SourceControl.GitSourceControl());
         var resume = Salon(repo, "resume", taskId);
         var decide = Salon(repo, "decide", taskId, "approve");
 

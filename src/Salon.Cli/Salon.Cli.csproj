@@ -24,5 +24,6 @@
     <ProjectReference Include="..\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
     <ProjectReference Include="..\Salon.Tools.Mcp\Salon.Tools.Mcp.csproj" />
     <ProjectReference Include="..\Salon.Providers.ClaudeCode\Salon.Providers.ClaudeCode.csproj" />
+    <ProjectReference Include="..\Salon.SourceControl.Git\Salon.SourceControl.Git.csproj" />
   </ItemGroup>
 </Project>

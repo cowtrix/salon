@@ -76,6 +76,7 @@ public sealed class LookToolTests
                 log.Add(stamped);
                 return stamped;
             },
+            repo.Source,
             commands: commands,
             resources: resources,
             taskId: "task-1",

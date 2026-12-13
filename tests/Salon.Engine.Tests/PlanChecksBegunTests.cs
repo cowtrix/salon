@@ -28,7 +28,7 @@ public class PlanChecksBegunTests
     private static PlanLog Log(SimulatedTestRepo repo) => new(repo.Root, One);
 
     private static PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands) =>
-        new(repo.Source.Open(repo.Root, new("test", "test@localhost"))) { Commands = commands };
+        new(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = commands };
 
     [Fact]
     public async Task A_begin_is_recorded_with_why_and_reads_as_under_way_until_the_run_is_cut_off()

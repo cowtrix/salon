@@ -573,7 +573,7 @@ public sealed record TaskView
                     Again(x.BackTo, x.StepId);
                     break;
                 case SummaryRecorded x:
-                    summaryCommit = x.Commit;
+                    summaryCommit = x.Commit ?? x.MainCommit;
                     break;
                 case OutcomeRecorded x:
                     outcomeCommit = x.Commit;

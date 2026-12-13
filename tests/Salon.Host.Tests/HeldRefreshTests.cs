@@ -227,7 +227,7 @@ public class HeldRefreshHostTests
         await RunIn(added, "b-run");
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, new AddingCommands(list, added.Root));
+        await using var app = HostApp.Build(list, port: 0, RealGit.Source, new AddingCommands(list, added.Root));
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var commands = app.Services.GetRequiredService<ITaskCommands>();
         HeldTask.WaitFor(() => { feed.Refresh(); return feed.Find("one", "a-run") is not null; }, "the task to be read");
@@ -265,10 +265,10 @@ public class HeldRefreshHostTests
         using var repo = new TestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, null, plan, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, RealGit.Source, plan,100_000, ["src/**", "tests/**"], TimeProvider.System);
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, new MachineCommands(list, null, "dotnet", [HeldTask.Cli]));
+        await using var app = HostApp.Build(list, port: 0, RealGit.Source, new MachineCommands(list, null, "dotnet", [HeldTask.Cli]));
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         long? Budget() => feed.Plans.SingleOrDefault()?.Plan.Spent?.Budget;

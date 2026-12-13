@@ -54,7 +54,7 @@ public class PlanRecheckTests
         return checks;
     }
 
-    private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) => new(Opened(repo)) { Commands = checks };
+    private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) => new(Opened(repo), repo.Source) { Commands = checks };
 
     private static async Task<IReadOnlyList<BranchRechecked>> Recheck(SimulatedTestRepo repo, SimulatedChecks checks)
     {

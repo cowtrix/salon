@@ -333,7 +333,7 @@ public static class PlanTasks
     /// and nothing of the plan waits. Null where the task is of no plan or is not merged into one. Throws
     /// <see cref="SalonSetupException"/> where the plan has ended or holds, or the note is empty or too long.
     /// </summary>
-    public static (Address Plan, TaskNote Note)? SendBack(IRepository repository, string taskId, string note, TimeProvider time, ISourceControl? sourceControl = null)
+    public static (Address Plan, TaskNote Note)? SendBack(IRepository repository, string taskId, string note, TimeProvider time, ISourceControl sourceControl)
     {
         // Whatever is not plainly a task merged into a plan is left to the task's own command.
         Address plan;

@@ -12,6 +12,9 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
 
     private readonly List<Store> _stores = [];
 
+    /// <summary>What dates a commit when it is made: its local time and that zone's offset.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
     /// <summary>A simulation holding one repository made in <paramref name="folder"/>.</summary>
     public static SimulatedSourceControl Create(string folder, IReadOnlyDictionary<string, string> files, Signature author)
     {
@@ -29,7 +32,7 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
         var root = Store.Full(folder);
         var shared = Path.Combine(Path.GetTempPath(), "salon-simulated-shared", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(shared);
-        var store = new Store(root, shared);
+        var store = new Store(root, shared, () => Clock.GetLocalNow());
         var tree = files.ToDictionary(e => e.Key.Replace('\\', '/'), e => e.Value, StringComparer.Ordinal);
         Store.WriteTree(root, tree);
         var first = store.Make([], author, "First commit", tree);
@@ -51,6 +54,12 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
     /// never does so itself; this is for a test of what is refused while it is so.
     /// </summary>
     public void MarkUnderWay(string folder, string what) => Locate(folder).Store.UnderWay = what;
+
+    /// <summary>
+    /// Makes the repository that holds <paramref name="folder"/> one that cannot be opened, as a damaged one could not.
+    /// The folder still belongs to it.
+    /// </summary>
+    public void Break(string folder) => Locate(folder).Store.Broken = true;
 
     // What the contract does not offer and a test of salon wants to ask: listings, and a commit in the main checkout.
 
@@ -122,8 +131,15 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
     public IRepository Open(string folder, Signature author)
     {
         var (store, root) = Locate(folder);
-        return new SimulatedRepository(store, root, author);
+        return store.Broken
+            ? throw new SourceControlException($"The repository at '{root}' cannot be read.")
+            : new SimulatedRepository(store, root, author);
     }
+
+    public bool BelongsToRepository(string folder) => Directory.Exists(folder) && Holding(Store.Full(folder)) is not null;
+
+    // No command finds a repository held in memory, so no variable points one elsewhere.
+    public IReadOnlyList<string> RepositoryVariables => [];
 
     public void Dispose()
     {
@@ -150,16 +166,20 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
             throw new SourceControlException($"The folder '{folder}' does not exist.");
         }
 
-        // The working copy or main checkout whose folder holds this one, the innermost first.
+        return Holding(full) ?? throw new SourceControlException($"The folder '{folder}' is in no repository.");
+    }
+
+    // The working copy or main checkout whose folder holds this one, the innermost first.
+    private (Store Store, string Root)? Holding(string full)
+    {
         lock (_stores)
         {
-            var found = _stores
+            return _stores
                 .SelectMany(s => s.Copies.Values.Select(c => (Store: s, Root: c.Folder)).Append((Store: s, Root: s.MainRoot)))
                 .Where(e => Store.Within(full, e.Root))
                 .OrderByDescending(e => e.Root.Length)
                 .Cast<(Store Store, string Root)?>()
                 .FirstOrDefault();
-            return found ?? throw new SourceControlException($"The folder '{folder}' is in no repository.");
         }
     }
 }

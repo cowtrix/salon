@@ -37,7 +37,7 @@ public class QuestionAnswerTests
     }
 
     private static Driver DriverAt(SimulatedTestRepo repo, FakeProvider provider, TimeProvider time) =>
-        new(repo.Root, provider, time, sourceControl: repo.Source) { Commands = new SimulatedChecks() };
+        new(repo.Root, provider, repo.Source, time) { Commands = new SimulatedChecks() };
 
     private static void RecordedAt(DateTimeOffset utc, int hours, params TaskEvent[] events) =>
         Assert.All(events, e => Assert.Equal((utc, TimeSpan.FromHours(hours)), (e.At, e.At.Offset)));

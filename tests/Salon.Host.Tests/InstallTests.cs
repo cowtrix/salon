@@ -352,7 +352,7 @@ public class InstallTests(InstalledSalon salon)
         var (exitCode, output) = InstalledIn(repo, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "r", "--wait");
 
         Assert.True(exitCode == 0, output);
-        Assert.Equal(salon.Version, Driver.ReadTaskInfo(repo.Root, "r").Version);
+        Assert.Equal(salon.Version, Driver.ReadTaskInfo(repo.Root, "r", RealGit.Source).Version);
     }
 
     [Theory]

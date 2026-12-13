@@ -18,9 +18,9 @@ public interface IRepositorySource
 public sealed class FixedRepositories(params ListedRepository[] repositories) : IRepositorySource
 {
     /// <summary>The one repository that holds <paramref name="folder"/>, under the key a list would give it.</summary>
-    public static FixedRepositories Of(string folder, Salon.SourceControl.ISourceControl? sourceControl = null)
+    public static FixedRepositories Of(string folder, Salon.SourceControl.ISourceControl sourceControl)
     {
-        var root = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder).RootFolder;
+        var root = SourceRepositories.OpenOrThrow(sourceControl, folder).RootFolder;
         return new FixedRepositories(new ListedRepository(RepositoryList.KeyFor(Path.GetFileName(root), []), root));
     }
 
@@ -28,10 +28,10 @@ public sealed class FixedRepositories(params ListedRepository[] repositories) : 
 }
 
 /// <summary>The repositories of this machine that salon watches, kept in one file in salon's data folder.</summary>
-/// <param name="sourceControl">How a repository is reached; git when none is given.</param>
-public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourceControl? sourceControl = null) : IRepositorySource
+/// <param name="sourceControl">How a repository is reached.</param>
+public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourceControl sourceControl) : IRepositorySource
 {
-    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl;
 
     public const string FileName = "repositories.json";
 
@@ -103,12 +103,7 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
         });
 
     /// <summary>Whether the folder is still there and still the root of a repository.</summary>
-    public static bool IsPresent(string path) => IsPresent(path, SourceRepositories.Default());
-
-    /// <summary>Whether the folder is still there and still the root of a repository, as this list's source control sees it.</summary>
-    public bool Present(string path) => IsPresent(path, _sourceControl);
-
-    private static bool IsPresent(string path, Salon.SourceControl.ISourceControl sourceControl)
+    public static bool IsPresent(string path, Salon.SourceControl.ISourceControl sourceControl)
     {
         if (!Directory.Exists(path))
         {
@@ -124,6 +119,9 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
             return false;
         }
     }
+
+    /// <summary>Whether the folder is still there and still the root of a repository, as this list's source control sees it.</summary>
+    public bool Present(string path) => IsPresent(path, _sourceControl);
 
     /// <summary>A key made of a-z, 0-9 and hyphens that none of <paramref name="taken"/> has.</summary>
     public static string KeyFor(string folderName, IEnumerable<string> taken)
@@ -175,28 +173,6 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
             ? root
             : throw new RepositoryListException($"'{root}' is a worktree of the repository at {main}. Add that one.");
     }
-
-    /// <summary>Reads what git said of a folder: its top level, its git directory and the one its worktrees share.</summary>
-    internal static string MainCheckout(string folder, string output)
-    {
-        if (Lines(output) is not [var top, var gitDirectory, var commonDirectory, ..])
-        {
-            throw new RepositoryListException($"'{folder}' is not inside a git repository.");
-        }
-
-        var (root, own, shared) = (Normalise(top), Normalise(gitDirectory), Normalise(commonDirectory));
-        if (!SamePath(own, shared))
-        {
-            var main = Path.GetFileName(shared) == ".git" ? Path.GetDirectoryName(shared) : shared;
-            throw new RepositoryListException($"'{root}' is a worktree of the repository at {main}. Add that one.");
-        }
-
-        return root;
-    }
-
-    // Anything git wrote as a warning comes after what was asked for.
-    private static string[] Lines(string output) =>
-        output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 

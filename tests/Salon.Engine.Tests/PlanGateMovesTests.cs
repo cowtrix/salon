@@ -106,7 +106,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Empty(Next(scheduler));
         Assert.Empty(scheduler.Owed(Noon));
         Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
-        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System)).Message);
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source)).Message);
         Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Revise(Source(repo), One, "Again.", TimeProvider.System)).Message);
         Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Reject(Source(repo), One, null, TimeProvider.System)).Message);
 
@@ -252,7 +252,7 @@ public sealed class PlanGateMovesTests : IDisposable
 
         Assert.Contains("was rejected, and the plan starts nothing", (await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-1c"))).Message);
         Assert.Contains("was rejected, and the plan starts nothing", (await Assert.ThrowsAsync<SalonSetupException>(() => StartMend(repo, "m"))).Message);
-        Assert.Contains("was rejected", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System)).Message);
+        Assert.Contains("was rejected", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source)).Message);
         Assert.Contains("was rejected", Assert.Throws<SalonSetupException>(() => PlanLandings.Revise(Source(repo), One, "x", TimeProvider.System)).Message);
 
         Assert.Equal(rejected, PlanLandings.Reject(Source(repo), One, "Again.", TimeProvider.System));
@@ -507,7 +507,7 @@ public sealed class PlanGateMovesTests : IDisposable
         var pass = Assert.Single(State(repo).Passes);
         Assert.Equal((Escalations.Branch, Escalations.Owner, Escalations.Unanswered), (pass.About, pass.From, pass.How));
         Assert.Equal(shown, State(repo).Landing);
-        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
         Assert.Single(State(repo).SentBack);
     }
 
@@ -581,7 +581,7 @@ public sealed class PlanGateMovesTests : IDisposable
     {
         var (repo, scheduler, _, _) = await Shown();
         using var _1 = repo;
-        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "u", "TST-PL-1c")).Outcome);
         Assert.Empty(Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(One));
@@ -612,7 +612,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
         Assert.Empty(Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(One));
-        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
 
         Assert.Contains("which no longer runs", Assert.Throws<SalonSetupException>(() => PlanTasks.SendBack(Source(repo), "t", "A note.", TimeProvider.System, repo.Source)).Message);
 

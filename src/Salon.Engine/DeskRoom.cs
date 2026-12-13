@@ -21,13 +21,13 @@ public sealed class DeskRoom
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
-    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null, Salon.SourceControl.ISourceControl? sourceControl = null)
+    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl, SalonConfig? config = null)
     {
         _config = config;
         _dataFolder = dataFolder;
         Repository = repository;
         Workflows = workflows;
-        _sourceControl = sourceControl ?? SourceRepositories.Default();
+        _sourceControl = sourceControl;
         _archive = new TaskArchive(repositoryRoot, _sourceControl);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
@@ -346,7 +346,7 @@ public sealed class DeskRoom
             {
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
-                var spent = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, sourceControl: room._sourceControl).TryPlan(plan, state);
+                var spent = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, room._sourceControl).TryPlan(plan, state);
                 var mine = PlanEscalations.Named(room._archive, state, spent, parts[1])
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
                     .Select(e => Escalations.DeskKey(plan, e.Key))
@@ -381,7 +381,7 @@ public sealed class DeskRoom
             {
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
-                var spending = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, sourceControl: room._sourceControl);
+                var spending = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, room._sourceControl);
                 var spent = spending.Plan(plan, state);
                 var key = PlanEscalations.Named(room._archive, state, spent, Escalations.Budget)
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
@@ -515,8 +515,8 @@ public sealed class DeskRoom
                 var branch = repository.CheckedOutBranch();
                 var id = repository.Head();
                 var head = id.Length > 12 ? id[..12] : id;
-                var subject = repository.Describe(id).Subject;
-                return new ToolCallResult(Desk.RepositoryStateText(branch, head, subject, repository.UnderWay(), repository.UncommittedPaths()), 0);
+                var last = repository.Describe(id);
+                return new ToolCallResult(Desk.RepositoryStateText(branch, head, last.Subject, last.Time, repository.UnderWay(), repository.UncommittedPaths()), 0);
             }
             catch (Salon.SourceControl.SourceControlException e)
             {

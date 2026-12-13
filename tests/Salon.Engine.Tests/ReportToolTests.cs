@@ -161,6 +161,19 @@ public class ReportToolTests
     }
 
     [Fact]
+    public async Task Report_with_a_name_answers_from_the_latest_call_that_has_a_report()
+    {
+        using var repo = Repo();
+        var table = new TableCommandRunner().AnswersOnce(Command, 0, Failed).Answers(Command, 0, Plain);
+
+        var (results, _, _) = await Run(repo, table, ("test", []), ("test", []), ("report", ["Some.Tests.A_test"]));
+
+        Assert.False(results[2].Refused);
+        Assert.Contains("From call 1", results[2].Text);
+        Assert.Contains("Expected: 1", results[2].Text);
+    }
+
+    [Fact]
     public async Task Report_with_a_name_that_is_not_in_the_report_refuses_and_lists_names()
     {
         using var repo = Repo();

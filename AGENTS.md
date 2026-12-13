@@ -125,6 +125,13 @@ Each says the test that holds it. One held by no test is held by these words alo
   with `ForbiddenApiScanner`.
 - `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
   reached only through `Salon.Providers.Abstractions`. `ConversationArchitectureTests`.
+- `Salon.Core` and `Salon.Engine` reference nothing specific to any source control. The engine
+  reaches it only through `Salon.SourceControl.Abstractions`; the programs, not the engine,
+  reference `Salon.SourceControl.Git`. `DriverSourceControlSourceTests` in
+  `tests/Salon.Engine.Tests/`; for Core, `ConversationArchitectureTests`.
+- `Salon.Core` and `Salon.Engine` start no process but through the command runner, except the
+  page's server (`PageLooker.cs`) and the browser (`BrowserProcess.cs`). `ProcessSourceTests`;
+  for Core, `ArchitectureTests`.
 - `Salon.Host` writes no file, starts no process and appends to no task's log: it reads
   and acts through `Salon.Engine`. `HostSourceTests` scans its source for `File.`,
   `FileInfo`, `Process`, `Driver` and the like.

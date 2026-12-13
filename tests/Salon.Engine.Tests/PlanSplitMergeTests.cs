@@ -21,7 +21,7 @@ public class PlanSplitMergeTests
         var repo = new TestRepo();
         repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n" + string.Concat(Enumerable.Range(1, 6).Select(n => $"  - [ ] [[a.{n}]] Part {n}.\n")) + "- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, null, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source,new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
         return repo;
     }
 

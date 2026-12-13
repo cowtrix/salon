@@ -56,7 +56,7 @@ public static class PlanSummaries
     /// was made: the plan is not declined, had finished before it was declined, or its branch is gone or checked
     /// out. Asked again, it commits only a summary that has changed.
     /// </summary>
-    public static (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit? spending, TimeProvider time)
+    public static (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit? spending, TimeProvider time, ISourceControl sourceControl)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         string? commit = null;
@@ -78,7 +78,7 @@ public static class PlanSummaries
             }
 
             var path = PlanSummary.PathOf(plan);
-            var text = Text(repository, log, state, written, spending ?? new SpendingLimit(repository.MainRootFolder, time));
+            var text = Text(repository, log, state, written, spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, time));
             if (repository.ReadFileAt(at, path) == text)
             {
                 commit = at;

@@ -17,7 +17,7 @@ internal static class SimulatedTestRepoDrivers
     public static Driver Driver(
         this SimulatedTestRepo repo, IAgentProvider provider, TimeProvider? time = null, ISourceControl? sourceControl = null,
         IToolServer? toolServer = null) =>
-        new(repo.Root, provider, time, toolServer: toolServer, sourceControl: sourceControl ?? repo.Source);
+        new(repo.Root, provider, sourceControl ?? repo.Source, time, toolServer: toolServer);
 }
 
 /// <summary>
@@ -79,6 +79,9 @@ internal sealed partial class SimulatedTestRepo : IDisposable
 
     /// <summary>The simulation, to give to anything that takes an <see cref="ISourceControl"/>.</summary>
     public ISourceControl Source => _source;
+
+    /// <summary>What dates the commits made from now on.</summary>
+    public TimeProvider Clock { set => _source.Clock = value; }
 
     public void WriteConfig(SalonConfig config) => Write(SalonConfig.RelativePath, SalonJson.Serialize(config));
 

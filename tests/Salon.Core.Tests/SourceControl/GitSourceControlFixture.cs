@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Salon.SourceControl;
 
 namespace Salon.Core.Tests.SourceControl;
@@ -90,6 +91,21 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
         }
     }
 
+    public void Break(string repositoryFolder) => File.Delete(Path.Combine(repositoryFolder, ".git", "HEAD"));
+
+    public IReadOnlyDictionary<string, string> PointingAt(string repositoryFolder) => new Dictionary<string, string>
+    {
+        ["GIT_DIR"] = Path.Combine(repositoryFolder, ".git"),
+        ["GIT_WORK_TREE"] = repositoryFolder,
+        ["GIT_INDEX_FILE"] = Path.Combine(repositoryFolder, ".git", "index"),
+    };
+
+    public string AnswerIn(string folder, IReadOnlyDictionary<string, string> environment)
+    {
+        var variables = new Dictionary<string, string>(environment);
+        return Git(folder, variables, "rev-parse", "--absolute-git-dir", "--show-toplevel") + Git(folder, variables, "ls-files");
+    }
+
     /// <summary>Sets a configuration value of a repository the fixture made.</summary>
     public void Configure(string repositoryFolder, string name, string value) => Git(repositoryFolder, null, "config", name, value);
 
@@ -114,8 +130,16 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     }
 
     /// <summary>Moving a branch leaves git's index as it was; the files were written by hand, so the index is made to match the commit.</summary>
-    public string CommitByHand(string repositoryFolder, string parent, string message, Signature author) =>
-        Git(repositoryFolder, Identity(author), "commit-tree", $"{parent}^{{tree}}", "-p", parent, "-m", message).Trim();
+    public string CommitByHand(string repositoryFolder, string parent, string message, Signature author, DateTimeOffset? at = null)
+    {
+        var environment = Identity(author);
+        if (at is { } made)
+        {
+            environment["GIT_COMMITTER_DATE"] = made.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+        }
+
+        return Git(repositoryFolder, environment, "commit-tree", $"{parent}^{{tree}}", "-p", parent, "-m", message).Trim();
+    }
 
     public void SettleCheckout(string repositoryFolder) => Git(repositoryFolder, null, "reset", "--quiet");
 

@@ -60,7 +60,7 @@ public class PlanDeclineTests
         Assert.Equal(new PlanDecline("test", "not wanted", tip, Tag), state.Declined);
         Assert.Null(state.Landing);
 
-        Assert.Contains("was declined", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System)).Message);
+        Assert.Contains("was declined", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source)).Message);
         Assert.Contains("was declined", (await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-1c"))).Message);
         Assert.Contains("was declined", Assert.Throws<SalonSetupException>(() => PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System)).Message);
 
@@ -68,7 +68,7 @@ public class PlanDeclineTests
         repo.CommitPath("notes.txt", "Change notes");
         Assert.Empty(Next(scheduler));
         Assert.Empty(scheduler.Owed(Noon));
-        Assert.Null(new PlanBranches(Source(repo)).TakeIn(Log(repo)));
+        Assert.Null(new PlanBranches(Source(repo), repo.Source).TakeIn(Log(repo)));
         Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
         Assert.Equal(tip, Source(repo).ResolveBranch("tst/pl-1"));
     }
@@ -181,7 +181,7 @@ public class PlanDeclineTests
         await Start(repo, "t", "TST-PL-2a");
         Next(scheduler);
         Assert.Null(await scheduler.CheckAsync(Two));
-        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System, repo.Source).Commit);
 
         var declined = PlanDeclines.Decline(Source(repo), Two, null, TimeProvider.System);
 

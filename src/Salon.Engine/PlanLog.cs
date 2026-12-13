@@ -163,17 +163,17 @@ public static class PlanApprovals
     /// Records the plan as approved, as its document is committed where the repository stands, and cuts its branch
     /// there. Throws <see cref="SalonSetupException"/>, with nothing changed, when the plan may not be approved.
     /// </summary>
-    public static PlanApproved Approve(string folder, ISourceControl? sourceControl, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time) =>
-        Approve(SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder), plan, budget, territory, time, sourceControl);
+    public static PlanApproved Approve(string folder, ISourceControl sourceControl, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time) =>
+        Approve(SourceRepositories.OpenOrThrow(sourceControl, folder), plan, budget, territory, time, sourceControl);
 
     /// <summary>
     /// Approves the plan with the territory its document names, and with the budget given, else the one the
     /// document names, else the one worked out from its steps. Throws where the document names no territory, or
     /// there is none of the three budgets.
     /// </summary>
-    public static ApprovalAsWritten AsWritten(string folder, ISourceControl? sourceControl, Address plan, long? budget, TimeProvider time)
+    public static ApprovalAsWritten AsWritten(string folder, ISourceControl sourceControl, Address plan, long? budget, TimeProvider time)
     {
-        var repository = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder);
+        var repository = SourceRepositories.OpenOrThrow(sourceControl, folder);
         RefuseFinished(repository.MainRootFolder, plan);
         var document = PlanFiles.PathsOf(repository.MainRootFolder, plan) is [var path] && repository.ReadFileAt(repository.Head(), path) is { } committed
             ? Plans.Read(plan, committed)
@@ -200,10 +200,10 @@ public static class PlanApprovals
         return new(Approve(repository, plan, used, document.Territory, time, sourceControl), from, worked);
     }
 
-    /// <inheritdoc cref="Approve(string, ISourceControl?, Address, long, IReadOnlyList{string}, TimeProvider)"/>
+    /// <inheritdoc cref="Approve(string, ISourceControl, Address, long, IReadOnlyList{string}, TimeProvider)"/>
     /// <remarks>The plans it needs are read as <see cref="CurrentPlans"/> reads them.</remarks>
-    /// <param name="sourceControl">What <paramref name="repository"/> was opened with, by which the logs of its tasks are read; git when none is given.</param>
-    public static PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time, ISourceControl? sourceControl = null)
+    /// <param name="sourceControl">What <paramref name="repository"/> was opened with, by which the logs of its tasks are read.</param>
+    public static PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time, ISourceControl sourceControl)
     {
         var into = repository.CheckedOutBranch() ?? throw Refused("The repository is on no branch, so a plan has nowhere to land.");
         var head = repository.Head();

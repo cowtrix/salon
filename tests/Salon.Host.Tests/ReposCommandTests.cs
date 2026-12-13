@@ -69,7 +69,7 @@ public sealed class ReposCommandTests : IDisposable
 
         Assert.Equal(Program.SetupFailed, exitCode);
         Assert.Contains("is not inside a git repository", output);
-        Assert.Empty(new RepositoryList(_home).Read());
+        Assert.Empty(new RepositoryList(_home, RealGit.Source).Read());
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed class ReposCommandTests : IDisposable
         var results = await Task.WhenAll(repos.Select(repo => Task.Run(() => Salon(repo.Root, "repos", "add"))));
 
         Assert.All(results, r => Assert.Equal(Program.Ok, r.ExitCode));
-        Assert.Equal(repos.Select(r => r.Root).Order(), new RepositoryList(_home).Read().Select(r => r.Path).Order());
+        Assert.Equal(repos.Select(r => r.Root).Order(), new RepositoryList(_home, RealGit.Source).Read().Select(r => r.Path).Order());
     }
 
     private static string Key(TestRepo repo) => RepositoryList.KeyFor(Path.GetFileName(repo.Root), []);

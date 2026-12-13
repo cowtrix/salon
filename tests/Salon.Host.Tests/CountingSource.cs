@@ -18,6 +18,10 @@ internal sealed class CountingSource(ISourceControl inner, Dictionary<string, in
         ((CountingRepository)(object)proxy).Set(inner.Open(folder, author), calls);
         return proxy;
     }
+
+    public bool BelongsToRepository(string folder) => inner.BelongsToRepository(folder);
+
+    public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
 }
 
 public class CountingRepository : DispatchProxy
@@ -58,9 +62,9 @@ internal static class SimulatedFeeds
     public static FolderTaskFeed Feed(SimulatedTestRepo repo, ISourceControl source, TimeProvider? time = null) => new(
         new FixedRepositories(new ListedRepository("sim", repo.Root)),
         NullLogger<FolderTaskFeed>.Instance,
+        source,
         time,
         open: source.ArchiveAt,
-        sourceControl: source,
         isRepository: Directory.Exists);
 
     public static void Approved(SimulatedTestRepo repo)

@@ -7,14 +7,14 @@ namespace Salon.Cli;
 public static class FrictionCommand
 {
     /// <param name="folder">A folder in the repository.</param>
-    /// <param name="sourceControl">How the repository is reached; git when none is given.</param>
-    public static int Run(string folder, TextWriter output, Salon.SourceControl.ISourceControl? sourceControl = null)
+    /// <param name="sourceControl">How the repository is reached.</param>
+    public static int Run(string folder, TextWriter output, Salon.SourceControl.ISourceControl sourceControl)
     {
         var archive = new TaskArchive(folder, sourceControl);
         var friction = FrictionReader.All(archive);
 
         // A salon.json that cannot be read leaves tokens unsaid and failed tests unnamed, and lists everything else.
-        var weights = ConfigLoader.TryWeights(SpendingLimit.Of(folder, null, sourceControl: sourceControl).MainRoot);
+        var weights = ConfigLoader.TryWeights(SpendingLimit.Of(folder, null, sourceControl).MainRoot);
         SalonConfig? config = null;
         try
         {

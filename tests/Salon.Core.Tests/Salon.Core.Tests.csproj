@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="TextsFixture\*.md" LogicalName="Salon.Core.Tests.TextsFixture.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Recorded\*.txt" LogicalName="Salon.Core.Tests.Recorded.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Salon.Core\Salon.Core.csproj" />

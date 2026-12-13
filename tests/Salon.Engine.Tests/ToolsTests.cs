@@ -508,6 +508,7 @@ public class ToolsTests
                     return stamped;
                 }
             },
+            repo.Source,
             afterStarted,
             runner: checks);
         return (tools, log);

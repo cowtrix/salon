@@ -20,14 +20,13 @@ public sealed class OwnerRoom
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
-    public OwnerRoom(string dataFolder, string repository, string repositoryRoot, Address plan, string model, SalonConfig? config = null, ISourceControl? sourceControl = null)
+    public OwnerRoom(string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl, SalonConfig? config = null)
     {
-        sourceControl ??= SourceRepositories.Default();
         _repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
         _archive = new TaskArchive(repositoryRoot, sourceControl);
         _log = new PlanLog(_repository.MainRootFolder, plan);
         _note = new PlanNoteFile(PlanNoteFile.Folder(dataFolder, repository), plan);
-        _spending = SpendingLimit.Listed(dataFolder, repository, _repository.MainRootFolder, sourceControl: sourceControl);
+        _spending = SpendingLimit.Listed(dataFolder, repository, _repository.MainRootFolder, sourceControl);
         _acts = config?.EscalationActs ?? EscalationConfig.DefaultActs;
         Plan = plan;
         if (_log.State() is not { Approved: true, Branch: { } branch, Document: { } document })
@@ -89,7 +88,7 @@ public sealed class OwnerRoom
         try
         {
             // A turn that was cut off may have left its files, none of which belong to this one.
-            if (!Git.Discard(folder))
+            if (!Folders.Discard(folder))
             {
                 throw new IOException($"The folder '{folder}', left by an earlier turn, could not be removed.");
             }
@@ -100,7 +99,7 @@ public sealed class OwnerRoom
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException)
         {
-            Git.Discard(folder);
+            Folders.Discard(folder);
             throw new SalonSetupException(SetupError.NothingToActOn, $"The owner's turn could not be given: the plan's branch could not be checked out for it. {e.Message}");
         }
     }
@@ -108,7 +107,7 @@ public sealed class OwnerRoom
     /// <summary>A checkout made for one turn. One a process still holds a file in is left for the next turn to remove.</summary>
     private sealed class Checkout(string folder) : IDisposable
     {
-        public void Dispose() => Git.Discard(folder);
+        public void Dispose() => Folders.Discard(folder);
     }
 
     private sealed class OwnerTools(OwnerRoom room, ConversationHost host) : IStepTools

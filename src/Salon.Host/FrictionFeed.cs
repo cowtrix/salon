@@ -1,20 +1,21 @@
 using System.Collections.Concurrent;
 using Salon.Core;
 using Salon.Engine;
+using Salon.SourceControl;
 using Salon.UI;
 
 namespace Salon.Host;
 
 /// <summary>Gives the pages the friction of the listed repositories' tasks, worked out from their logs. It writes nothing.</summary>
 /// <param name="open">Opens the repository at a path.</param>
-internal sealed class FrictionFeed(ITaskFeed tasks, IUsageFeed usage, ILogger<FrictionFeed> logger, Func<string, TaskArchive>? open = null) : IFrictionFeed
+internal sealed class FrictionFeed(ITaskFeed tasks, IUsageFeed usage, ILogger<FrictionFeed> logger, ISourceControl sourceControl, Func<string, TaskArchive>? open = null) : IFrictionFeed
 {
     private readonly FrictionMemory _memory = new();
 
     // Opening a repository asks source control, and the pages ask at every change of a task.
     private readonly ConcurrentDictionary<string, TaskArchive> _archives = new();
     private readonly ConcurrentDictionary<string, string> _warned = new();
-    private readonly Func<string, TaskArchive> _open = open ?? (path => new TaskArchive(path));
+    private readonly Func<string, TaskArchive> _open = open ?? (path => new TaskArchive(path, sourceControl));
 
     public TimeZoneInfo Zone => usage.Zone;
 

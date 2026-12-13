@@ -232,6 +232,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
                 return null;
             case Intervention.GiveUp when view.MergeWaits:
                 Add(new GivenUp { By = by, Reason = note });
+                Add(new SummaryRecorded());
                 return null;
             case Intervention.GiveUp when view.Outcome == TaskOutcome.AwaitingGate && view.CurrentStep is { } declined:
                 Add(new Escalated { StepId = declined, Reason = $"Declined at the gate, by {by}." });

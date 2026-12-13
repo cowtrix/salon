@@ -121,6 +121,8 @@ public class PlanSchedulerTests
         Assert.Equal(TaskOutcome.Escalated, escalated.Outcome);
         Assert.Equal(["TST-PL-1d"], Next(scheduler));
 
+        // With no branch checked out the summary is not committed, so the plan's branch has nothing to take in first.
+        repo.DetachHead();
         await driver.GiveUpAsync("t");
 
         Assert.Null(new PlanLog(repo.Root, One).State().TaskOf("b"));

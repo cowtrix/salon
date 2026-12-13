@@ -191,15 +191,33 @@ public class StreamTests
     private const string Success = """{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"verdict":"pass","findings":[]}}""";
 
     [Fact]
-    public void No_result_line_is_a_failure_that_carries_the_end_of_standard_error()
+    public void No_result_line_is_a_failure_that_carries_the_end_of_the_error_stream_and_names_it()
     {
-        var finished = End(Requests.Author(), new ProcessEnd(0, "warning\nthe last words\n"));
+        var finished = End(Requests.Author(), new ProcessEnd(0, new string('x', 5_000) + "\nthe last words\n"));
 
         Assert.False(finished.Succeeded);
         Assert.True(finished.NoAnswer);
         Assert.Contains("exit code 0", finished.Result);
-        Assert.EndsWith("\nwarning\nthe last words", finished.Result);
+        Assert.Contains("error stream", finished.Result);
+        Assert.EndsWith("\nthe last words", finished.Result);
+        Assert.True(finished.Result.Length < 3_000);
         Assert.Empty(new ClaudeStream(Requests.Author()).Finish(new ProcessEnd(0)).OfType<AgentUsage>());
+    }
+
+    [Theory]
+    [InlineData(-1, true, null)]
+    [InlineData(-1, true, Success)]
+    [InlineData(1, false, Success)]
+    [InlineData(0, false, """{"type":"result","subtype":"error_max_turns","is_error":true,"result":"ran out of turns"}""")]
+    public void A_stopped_step_or_one_with_a_result_takes_nothing_from_the_error_stream(int exitCode, bool stopped, string? line)
+    {
+        var finished = End(
+            Requests.Author(),
+            new ProcessEnd(exitCode, "a harmless warning\n", stopped ? TimeSpan.FromMinutes(30) : null),
+            line is null ? [] : [line]);
+
+        Assert.False(finished.Succeeded);
+        Assert.DoesNotContain("harmless", finished.Result);
     }
 
     [Fact]

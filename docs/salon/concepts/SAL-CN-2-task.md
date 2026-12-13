@@ -21,8 +21,20 @@ is not begun; the task then shows "Not merged" with the reason
 and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
 and `salon merge` is told.
 
+A **driver** is the process that carries a task on. One that took up a task, to drive it or to
+make a move on it, and did not finish, because it was killed or ended by an error, is recorded by
+the next driver of the task, before it goes on, as a `driverDied` event in the task's log. A move
+that salon refuses is no such error. A task that waits, at a gate, on an escalation, a budget,
+the provider's limit or an answer, was let go by a driver that finished, and records nothing of
+the kind.
+
 A task's branch is named from its address: `sal/tk-5` for SAL-TK-5. It is kept after the
 merge. Work that must not come back is tagged where the task ended: `salon/rejected/<branch>`
 when the work was rejected at a gate, `salon/declined/<branch>` when the task was declined
 with `salon abandon` or on the page. Declining is not archiving: archiving only hides a task
 on this machine, and asks to decline first when the task still waits.
+
+A declined task's branch is never merged, so salon commits its `summary.md`, that one file, in
+the main checkout. It commits nothing where the main checkout has no branch checked out, is on
+a task's or a plan's branch, or has a merge or a like operation under way; the file is left
+written. A rejected task's records are left for a person to commit.

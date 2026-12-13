@@ -304,7 +304,7 @@ public sealed class OwnerRoomTests : IDisposable
         Assert.Null(room.Ended());
         Assert.True(await Say(room, provider, "before"));
 
-        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
 
         Assert.Equal("Plan TST-PL-1 has landed its last gate, which ended its owner.", room.Ended());
         Assert.False(await Say(room, provider, "after"));

@@ -10,7 +10,9 @@ public sealed class RepositoryListTests : IDisposable
     private readonly string _home = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
     private readonly List<TestRepo> _repos = [];
 
-    private RepositoryList List => new(_home);
+    private static readonly Salon.SourceControl.GitSourceControl Source = new();
+
+    private RepositoryList List => new(_home, Source);
 
     private TestRepo Repo()
     {
@@ -163,7 +165,7 @@ public sealed class RepositoryListTests : IDisposable
         List.Add(repo.Root);
         var shouted = repo.Root.ToUpperInvariant();
 
-        Assert.True(RepositoryList.IsPresent(shouted));
+        Assert.True(RepositoryList.IsPresent(shouted, Source));
         Assert.NotNull(List.Remove(shouted));
         Assert.Empty(List.Read());
     }
@@ -184,16 +186,6 @@ public sealed class RepositoryListTests : IDisposable
     }
 
     [Fact]
-    public void What_git_warns_of_after_its_answer_is_not_taken_for_part_of_it()
-    {
-        var root = OperatingSystem.IsWindows() ? "C:/work/thing" : "/work/thing";
-        var answer = $"{root}\n{root}/.git\n{root}/.git\nwarning: something git wanted to say\nand a second line of it\n";
-
-        Assert.Equal(Path.GetFullPath(root), RepositoryList.MainCheckout(root, answer));
-        Assert.Throws<RepositoryListException>(() => RepositoryList.MainCheckout(root, $"{root}\n{root}/.git\n"));
-    }
-
-    [Fact]
     public void A_repository_whose_git_folder_is_kept_elsewhere_is_present()
     {
         var folder = Path.Combine(_home, "work", "apart");
@@ -201,7 +193,7 @@ public sealed class RepositoryListTests : IDisposable
         Git(folder, "init", "--quiet", "--separate-git-dir", Path.Combine(_home, "apart.git"));
 
         Assert.True(File.Exists(Path.Combine(folder, ".git")));
-        Assert.True(RepositoryList.IsPresent(List.Add(folder).Path));
+        Assert.True(RepositoryList.IsPresent(List.Add(folder).Path, Source));
     }
 
     [Fact]
@@ -243,10 +235,10 @@ public sealed class RepositoryListTests : IDisposable
     {
         var folder = Named("gone");
         var key = List.Add(folder).Key;
-        Assert.True(RepositoryList.IsPresent(folder));
+        Assert.True(RepositoryList.IsPresent(folder, Source));
         ForceDelete(folder);
 
-        Assert.False(RepositoryList.IsPresent(folder));
+        Assert.False(RepositoryList.IsPresent(folder, Source));
         Assert.NotNull(List.Remove(folder));
         Assert.DoesNotContain(List.Read(), r => r.Key == key);
     }

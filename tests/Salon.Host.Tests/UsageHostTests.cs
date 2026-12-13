@@ -22,7 +22,7 @@ public sealed class UsageHostTests : IAsyncLifetime
     {
         var attempt = Passing with { InputTokens = 1200, OutputTokens = 34 };
         await _repo.Driver(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "spent" });
-        _app = HostApp.Build(FixedRepositories.Of(_repo.Root), port: 0, desks: _data);
+        _app = HostApp.Build(FixedRepositories.Of(_repo.Root, RealGit.Source), port: 0, RealGit.Source, desks: _data);
         await _app.StartAsync();
         var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
         HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, "the task to be read");

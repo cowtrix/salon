@@ -200,16 +200,16 @@ public sealed class FolderHostTests
     public async Task A_host_given_commands_and_folders_offers_to_add_a_repository_and_one_without_either_does_not()
     {
         using var repo = new TestRepo();
-        var source = FixedRepositories.Of(repo.Root);
+        var source = FixedRepositories.Of(repo.Root, RealGit.Source);
         var commands = new MachineCommands(source, null, "dotnet", [HeldTask.Cli]);
         var folders = new MachineFolders(source);
 
-        var both = await PageAsync(HostApp.Build(source, port: 0, commands, folders));
+        var both = await PageAsync(HostApp.Build(source, port: 0, RealGit.Source, commands, folders));
         Assert.Contains("class=\"side-add\"", both);
         Assert.Contains("Add repository</button>", both);
         Assert.DoesNotContain("role=\"dialog\"", both);
-        Assert.DoesNotContain("Add repository", await PageAsync(HostApp.Build(source, port: 0, commands)));
-        Assert.DoesNotContain("Add repository", await PageAsync(HostApp.Build(source, port: 0, folders: folders)));
+        Assert.DoesNotContain("Add repository", await PageAsync(HostApp.Build(source, port: 0, RealGit.Source, commands)));
+        Assert.DoesNotContain("Add repository", await PageAsync(HostApp.Build(source, port: 0, RealGit.Source, folders: folders)));
     }
 
     [Fact]
@@ -220,9 +220,9 @@ public sealed class FolderHostTests
         pictured.Write("docs/salon/icon.svg", "<svg/>");
         var icon = $"<img class=\"repo-icon\" src=\"data:image/svg+xml;base64,{Convert.ToBase64String("<svg/>"u8)}\"".Replace("+", "&#x2B;");
 
-        Assert.Contains(icon, await PageAsync(HostApp.Build(FixedRepositories.Of(pictured.Root), port: 0), r => r.Icon is not null));
+        Assert.Contains(icon, await PageAsync(HostApp.Build(FixedRepositories.Of(pictured.Root, RealGit.Source), port: 0, RealGit.Source), r => r.Icon is not null));
 
-        var letter = await PageAsync(HostApp.Build(FixedRepositories.Of(plain.Root), port: 0));
+        var letter = await PageAsync(HostApp.Build(FixedRepositories.Of(plain.Root, RealGit.Source), port: 0, RealGit.Source));
         Assert.DoesNotContain("<img", letter);
         Assert.Matches("<span class=\"repo-icon\" style=\"background: hsl\\(\\d+ 42% 42%\\)\" aria-hidden=\"true\">[A-Z0-9]</span>", letter);
     }

@@ -738,7 +738,7 @@ public class FolderTaskFeedTests
         try
         {
             var feed = repo.Source.FeedOf(Listed(repo), dataFolder: data);
-            PlanSpent Counted() => SpendingLimit.ForPlans(repo.Root, data, repo.Key()).Plan(plan, log.State());
+            PlanSpent Counted() => SpendingLimit.ForPlans(repo.Root, data, repo.Key(), repo.Source).Plan(plan, log.State());
             PlanSpent Shown() => Assert.Single(feed.Plans).Plan.Spent!;
             feed.Open();
             Assert.Equal(new PlanSpent(0, 0, 1_000), Shown());

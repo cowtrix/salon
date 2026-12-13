@@ -209,7 +209,7 @@ public class PlanLandingTests
         await Start(repo, "t", "TST-PL-1a");
         var was = Tip(repo);
         await Start(repo, "u", "TST-PL-1c");
-        var branches = new PlanBranches(repo.Source.Open(repo.Root, new("test", "test@localhost"))) { Commands = new SimulatedChecks() };
+        var branches = new PlanBranches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = new SimulatedChecks() };
 
         await branches.CheckLandingAsync(Log(repo), "b", was);
 
@@ -294,7 +294,7 @@ public class PlanLandingTests
         var status = repo.Status();
         var before = repo.Head();
 
-        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
         var state = Log(repo).State();
         Assert.Equal((repo.Head(), null, false), (landed.Commit, landed.Held, landed.Waits));
@@ -328,15 +328,15 @@ public class PlanLandingTests
         using var repo = Approved();
         var (scheduler, _) = Scheduler(repo);
 
-        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System)).Message);
-        Assert.Contains("not approved", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), new Address("TST", "PL", 2), TimeProvider.System)).Message);
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source)).Message);
+        Assert.Contains("not approved", Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), new Address("TST", "PL", 2), TimeProvider.System, repo.Source)).Message);
 
         await Start(repo, "t", "TST-PL-1a");
         Assert.Empty(Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(One));
         await Start(repo, "u", "TST-PL-1c");
 
-        Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System));
+        Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source));
         Assert.Empty(Log(repo).Read().OfType<LandingApproved>());
     }
 
@@ -348,7 +348,7 @@ public class PlanLandingTests
         MoveMain(repo);
         var moved = repo.Head();
 
-        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
         Assert.Equal((null, null, true), (landed.Commit, landed.Held, landed.Waits));
         Assert.Equal(shown, Log(repo).State().Approving);
@@ -385,7 +385,7 @@ public class PlanLandingTests
         using var _1 = repo;
         MoveMain(repo);
         var moved = repo.Head();
-        PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
         var (failing, _) = Scheduler(repo, process: 1);
 
         Assert.Empty(Next(failing));
@@ -402,7 +402,7 @@ public class PlanLandingTests
         Assert.Equal(moved, repo.Head());
         Assert.Empty(state.Landed);
         Assert.Contains("- [ ] [[b]]", repo.Show("tst/pl-1", Document));
-        Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System));
+        Assert.Throws<SalonSetupException>(() => PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source));
     }
 
     [Fact]
@@ -413,7 +413,7 @@ public class PlanLandingTests
         MoveMain(repo, "src/ok.txt", "the repository's\n");
         var moved = repo.Head();
 
-        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Waits);
         var next = scheduler.Next(Noon);
 
         Assert.True(Assert.Single(next).Mend);
@@ -433,7 +433,7 @@ public class PlanLandingTests
         var was = repo.Head();
         repo.Write("src/ok.txt", "mine\n");
 
-        var held = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        var held = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
         Assert.Null(held.Commit);
         Assert.Contains("not merged", held.Held);
@@ -447,7 +447,7 @@ public class PlanLandingTests
         Assert.Equal(0, repo.WorkingCopyCount());
 
         File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
-        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
         Assert.Equal(repo.Head(), landed.Commit);
         Assert.Single(Log(repo).Read().OfType<LandingApproved>());
@@ -464,7 +464,7 @@ public class PlanLandingTests
         repo.CheckOutBranch("elsewhere");
         var here = repo.Head();
 
-        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
         Assert.Equal(Source(repo).ResolveBranch(main), landed.Commit);
         Assert.Equal(Tip(repo), landed.Commit);
@@ -481,7 +481,7 @@ public class PlanLandingTests
         var was = repo.Head();
         repo.CheckOutBranch("tst/pl-1");
 
-        var held = PlanLandings.Approve(Source(repo), One, TimeProvider.System);
+        var held = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
         Assert.Contains("is checked out", held.Held);
         Assert.Equal((was, shown.Commit), (Source(repo).ResolveBranch(main), Tip(repo)));
@@ -532,7 +532,7 @@ public class PlanLandingTests
         using var _1 = repo;
         var was = repo.Head();
         repo.Write("src/ok.txt", "mine\n");
-        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Held);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Held);
         File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
         var byHand = CommitOnPlan(repo);
 
@@ -557,7 +557,7 @@ public class PlanLandingTests
         using var _1 = repo;
         MoveMain(repo);
         var moved = repo.Head();
-        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Waits);
         var byHand = CommitOnPlan(repo);
 
         Assert.Empty(Next(scheduler));
@@ -567,7 +567,7 @@ public class PlanLandingTests
         Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
         Assert.Equal((moved, byHand), (repo.Head(), Tip(repo)));
 
-        var held = PlanLandings.Land(Source(repo), Log(repo), TimeProvider.System);
+        var held = PlanLandings.Land(Source(repo), Log(repo), TimeProvider.System, repo.Source);
         Assert.Equal((null, null, true), (held.Commit, held.Held, held.Waits));
         Assert.Equal(moved, repo.Head());
     }
@@ -579,7 +579,7 @@ public class PlanLandingTests
         using var _1 = repo;
         MoveMain(repo);
         var moved = repo.Head();
-        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Waits);
         Assert.Empty(Next(scheduler));
         var took = Assert.Single(Log(repo).Read().OfType<BranchTookIn>());
         Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = took.Commit, Failed = "test", Output = "boom" });
@@ -600,10 +600,10 @@ public class PlanLandingTests
         var (repo, _, _) = await Shown();
         using var _1 = repo;
         MoveMain(repo);
-        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Waits);
+        Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Waits);
         var byHand = CommitOnPlan(repo);
 
-        Assert.Null(new PlanBranches(Source(repo)).TakeIn(Log(repo)));
+        Assert.Null(new PlanBranches(Source(repo), repo.Source).TakeIn(Log(repo)));
 
         Assert.Null(Log(repo).State().Approving);
         Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
@@ -618,7 +618,7 @@ public class PlanLandingTests
         using var _1 = repo;
         var was = repo.Head();
         repo.Write("src/ok.txt", "mine\n");
-        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System).Held);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Held);
         File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
         var main = repo.CheckedOutBranch()!;
         repo.CheckOutBranch("tst/pl-1");
@@ -662,7 +662,7 @@ public class PlanLandingTests
         Assert.Equal(["TST-PL-1c"], Next(scheduler));
         Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
 
-        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System, repo.Source).Commit);
 
         Assert.Equal(["TST-PL-2c"], Next(scheduler));
         var took = Assert.Single(Log(repo).Read().OfType<BranchTookIn>());
@@ -674,7 +674,7 @@ public class PlanLandingTests
         await Start(repo, "u", "TST-PL-2c");
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(Two));
-        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System, repo.Source).Commit);
 
         Assert.Empty(Next(scheduler));
         Assert.Equal(2, Log(repo).Read().OfType<BranchTookIn>().Count());
@@ -703,7 +703,7 @@ public class PlanLandingTests
         Assert.Equal(["TST-PL-1b"], Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(Two));
         Assert.Equal(["TST-PL-1b"], Next(scheduler));
-        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), Two, TimeProvider.System, repo.Source).Commit);
 
         Assert.Empty(Next(scheduler));
         Assert.Single(Log(repo).Read().OfType<BranchTookIn>());

@@ -15,10 +15,10 @@ public sealed class CatalogueException(string message) : Exception(message);
 /// or where its things live.
 /// </summary>
 /// <param name="mainCheckout">The root of the repository's main checkout, not of a worktree.</param>
-/// <param name="sourceControl">How the repository is reached; git when none is given.</param>
-public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceControl.ISourceControl? sourceControl = null)
+/// <param name="sourceControl">How the repository is reached.</param>
+public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceControl.ISourceControl sourceControl)
 {
-    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl;
 
     public const string RelativePath = "docs/salon/catalogue.json";
 
@@ -113,7 +113,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
     private string? Commit(Address given)
     {
         // A folder that is no repository has nothing to commit to.
-        if (!Path.Exists(Path.Combine(mainCheckout, ".git")) && !CanOpen())
+        if (!_sourceControl.BelongsToRepository(mainCheckout))
         {
             return null;
         }
@@ -121,7 +121,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         try
         {
             var repository = SourceRepositories.Open(_sourceControl, mainCheckout);
-            if (!SamePath(repository.RootFolder, repository.MainRootFolder) || repository.CheckedOutBranch() is not { } branch || IsOfAnAddress(branch) || repository.UnderWay() is not null)
+            if (!MayCommitIn(repository, prefix))
             {
                 return null;
             }
@@ -140,25 +140,22 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         }
     }
 
+    /// <summary>
+    /// Whether salon may commit a file of its own in the checkout <paramref name="repository"/> was opened at: it
+    /// is the main one, has a branch checked out, other than a task's or a plan's, and nothing under way.
+    /// </summary>
+    internal static bool MayCommitIn(Salon.SourceControl.IRepository repository, string prefix) =>
+        SamePath(repository.RootFolder, repository.MainRootFolder)
+        && repository.CheckedOutBranch() is { } branch
+        && !IsOfAnAddress(prefix, branch)
+        && repository.UnderWay() is null;
+
     // A task's or a plan's branch. A commit would move it from where salon left it, and the task would be
     // refused as moved outside salon, or a landing's approval withdrawn.
-    private bool IsOfAnAddress(string branch) =>
+    private static bool IsOfAnAddress(string prefix, string branch) =>
         branch.Split('/') is [_, var rest]
         && Addresses.Parse($"{prefix}-{rest.ToUpperInvariant()}") is { Kind: Addresses.Task or Addresses.Plan } named
         && named.Branch == branch;
-
-    private bool CanOpen()
-    {
-        try
-        {
-            SourceRepositories.Open(_sourceControl, mainCheckout);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or InvalidOperationException or Salon.SourceControl.SourceControlException)
-        {
-            return false;
-        }
-    }
 
     private static bool SamePath(string left, string right) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
@@ -239,7 +236,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
 
         // In a repository the mark is the git directory's or nothing: one kept elsewhere for want of git
         // would not hold back a number the real one knows of.
-        if (folder is null && Path.Exists(Path.Combine(mainCheckout, ".git")))
+        if (folder is null && _sourceControl.BelongsToRepository(mainCheckout))
         {
             throw new CatalogueException($"Git could not say where the repository at {mainCheckout} keeps its own files, so no address can be given safely. Check that git 2.31 or later is on the path and that the repository is sound.");
         }

@@ -4,7 +4,7 @@ using System.Text;
 namespace Salon.SourceControl.Simulated;
 
 /// <summary>A commit held in memory: its tree is every file's text, by path from the top with forward slashes.</summary>
-internal sealed record Commit(string Id, int Sequence, IReadOnlyList<string> Parents, Signature Author, string Message, IReadOnlyDictionary<string, string> Tree)
+internal sealed record Commit(string Id, int Sequence, IReadOnlyList<string> Parents, Signature Author, string Message, IReadOnlyDictionary<string, string> Tree, DateTimeOffset Time)
 {
     /// <summary>The first line of the message.</summary>
     public string Subject => Message.Split('\n')[0].TrimEnd('\r');
@@ -43,7 +43,7 @@ internal sealed class CheckoutIndex
 /// One repository in memory: commits, branches, tags and the working copies it knows. The main checkout and each
 /// working copy are folders on disk; what is changed in one is the folder set against its commit's tree.
 /// </summary>
-internal sealed class Store(string mainRoot, string sharedFolder)
+internal sealed class Store(string mainRoot, string sharedFolder, Func<DateTimeOffset> now)
 {
     public static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -58,6 +58,7 @@ internal sealed class Store(string mainRoot, string sharedFolder)
     public string UserName { get; set; } = "";
     public string UserEmail { get; set; } = "";
     public string? UnderWay { get; set; }
+    public bool Broken { get; set; }
     public CheckoutIndex MainIndex { get; } = new();
 
     /// <summary>The commit the head is at when no branch is checked out; null while a branch is.</summary>
@@ -88,7 +89,7 @@ internal sealed class Store(string mainRoot, string sharedFolder)
         }
 
         var id = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
-        var commit = new Commit(id, sequence, parents, author, message, new Dictionary<string, string>(tree));
+        var commit = new Commit(id, sequence, parents, author, message, new Dictionary<string, string>(tree), now());
         Commits[id] = commit;
         return commit;
     }

@@ -572,7 +572,7 @@ public sealed class EscalationTests : IDisposable
     {
         var (repo, news) = await OneEscalated();
         using var _ = repo;
-        OwnerRoom With(int acts) => new(_data.Path, Key, repo.Root, One, "model-a", SalonJson.ParseConfig($$"""{ "escalation": { "acts": {{acts}} } }"""), repo.Source);
+        OwnerRoom With(int acts) => new(_data.Path, Key, repo.Root, One, "model-a", repo.Source, SalonJson.ParseConfig($$"""{ "escalation": { "acts": {{acts}} } }"""));
 
         await With(0).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
 

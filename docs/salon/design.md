@@ -759,6 +759,21 @@ finished event, and for a provider's step stopped by the person while it ran. A 
 reads as unset. The engine counts such a step as failed all the same. A step ended by the usage
 limit is not finished, so it records nothing there.
 
+**The error stream is no result.** What a provider's process writes to its error stream may be a
+harmless warning, so it is no part of what a step said. A step that salon stopped at its time
+takes nothing from it, and neither does a step whose provider gave a result of its own, an error
+result or a non-zero exit with a result included. Only where the process ended with no result and
+salon did not stop it does the failure carry the end of the error stream, named as the
+provider's error stream, since nothing else says why. The provider's usage limit is still found
+when only the error stream says it.
+
+**Source control is apart in the same way.** `Salon.Core` and `Salon.Engine` reference nothing
+specific to any source control. The engine reaches it only through
+`Salon.SourceControl.Abstractions`, is given it by the program that runs it, and has no default.
+Nor do the two start a process but through the command runner, with two exceptions in the
+engine: the page's server, which serves while the page is looked at, and the browser, which
+salon talks to while it runs.
+
 Two families of adapter:
 
 - **Agent harnesses** (Claude Code, Codex CLI, Gemini CLI and others), driven headless as
@@ -1214,7 +1229,7 @@ written by the driver when the human decides.
   a main-tree task, it is written beside the change in the main tree. For a rejected
   task, it is written to the main checkout for the human to commit. A task that is given up
   after it escalated or stopped for budget has no outcome file: its summary says what the
-  human did.
+  human did, and salon commits it in the main checkout (below).
 - A task that never reaches a human decision (escalated and left, budget exceeded) has no
   outcome file. Since 2026-11-26 such a task waits on the human, and its summary is written
   when it ends: when it is given up, or when it goes on and finishes.
@@ -1250,7 +1265,14 @@ written by the driver when the human decides.
   most useful for tuning. One that is still waiting on the human after escalating has none
   yet. What the human did to a waiting task (sent back, tried again, raised the budget, gave
   up) is listed in it. A task that stops short of the final gate has no change to travel with; its
-  summary is written to the main checkout for the human to commit.
+  summary is written to the main checkout.
+- **A declined task's summary is committed by salon.** Its branch is never merged, so when a
+  task is declined, wherever it waited (at its final gate, or approved and not merged), the
+  summary is written in the main checkout and that one file is committed there. Salon commits
+  nothing where the main checkout has no branch checked out, is on a task's or a plan's
+  branch, or is in the middle of a merge or a like operation, and where a commit fails: the
+  file is left written, and the decline stands. A rejected task's records are still left for
+  the human to commit.
 - **Never edited after the fact.** If a merged change is later reverted, that is a new event in
   git history, not a rewrite of the summary.
 - Transcripts, diffs and prompts stay ignored, so the summary contains nothing lifted from
@@ -1753,9 +1775,11 @@ then several repositories, the logon start and tray, and the update flow, in any
 | Project | Kind | Holds |
 |---|---|---|
 | `Salon.Core` | Library, no I/O | Workflow model, invariants and validator, event types, state as a fold over events |
-| `Salon.Engine` | Library | Driver, event store, git and worktree handling, check runner, boards, spawn handling |
+| `Salon.Engine` | Library | Driver, event store, branches and working copies through the source control contract, check runner, boards, spawn handling |
 | `Salon.Providers.Abstractions` | Library | Adapter contract, normalised agent events, capability flags |
 | `Salon.Providers.<Name>` | Library each | One adapter per provider |
+| `Salon.SourceControl.Abstractions` | Library | The source control contract |
+| `Salon.SourceControl.<Name>` | Library each | One implementation of it: `Git`, which the programs reference and the engine does not, and `Simulated`, for tests |
 | `Salon.Host` | ASP.NET Core | HTTP API, SignalR hub for the event stream, MCP endpoint, serves the web UI |
 | `Salon.Cli` | .NET tool | `salon task`, `salon serve`, `salon status`; starts the host if none is running |
 | `Salon.UI` | Razor class library | Every screen and component |
@@ -1771,8 +1795,13 @@ Notes on the engine:
   `IAsyncEnumerable<AgentEvent>`. Raw-API adapters call the vendor's HTTP API or SDK.
 - **One loop per task**, fed by a channel. Task state is rebuilt from `events.jsonl`, so a
   crashed or restarted host resumes from the log. No actor framework is needed at this size.
+- **The engine knows no source control.** It references the contract only. `Salon.Cli`, the
+  program, references `Salon.SourceControl.Git` and passes it in; a test project that needs
+  real git references it too.
+- **The engine starts a process through the command runner**, except the page's server and the
+  browser. `Salon.Core` starts none.
 - **Git through the `git` executable**, not a library, so worktree behaviour matches what the
-  agents themselves see.
+  agents themselves see. `Salon.SourceControl.Git` alone runs it for the engine's work.
 - **A scripted fake provider** is the first adapter. It lets the driver, loop limits, scope
   checks and escalation be tested deterministically and for free.
 

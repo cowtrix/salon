@@ -56,8 +56,8 @@ public interface IPlanCommands
 public sealed class PlanRunner(
     IRepositorySource repositories,
     IPlanCommands commands,
+    ISourceControl sourceControl,
     ILogger<PlanRunner>? logger = null,
-    ISourceControl? sourceControl = null,
     TimeSpan? interval = null,
     TimeProvider? time = null,
     Func<IResourceQueue?>? resources = null,
