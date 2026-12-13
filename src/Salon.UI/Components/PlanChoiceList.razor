@@ -7,7 +7,7 @@
     var held = Steps.SelectMany(step => step.Parts.Prepend(step)).Where(step => choice.Holds.Contains(step.Letter)).ToList();
     <ChooseView @key="(Plan, letter)" Item="new ConversationItem(letter, Widget: QuestionWidgets.Of(choice, Plan))" Name="@($"Choice {letter}")"
                 CanAnswer="choice.MayAnswer" CanChange="true" Held="State.Busy" Said="@choice.Answer?.Words"
-                Refused="@Refusal(letter)" Answer="(option, words) => SendAsync(letter, option, words)">
+                Refused="() => Refusal(letter)" Answer="(option, words) => SendAsync(letter, option, words)">
         @foreach (var does in choice.Choice.Does)
         {
             <p class="muted">@does</p>

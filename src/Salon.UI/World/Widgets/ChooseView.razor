@@ -107,7 +107,7 @@
             }
         }
 
-        @if ((Refused ?? _refusal ?? Move?.Refusal) is { } refusal)
+        @if ((Refused is null ? _refusal ?? Move?.Refusal : Refused()) is { } refusal)
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
@@ -159,9 +159,9 @@
     [Parameter]
     public bool Held { get; set; }
 
-    /// <summary>Why the last answer was refused, where its sender holds that.</summary>
+    /// <summary>Why the last answer was refused, where its sender holds that. What it gives is then all that is shown.</summary>
     [Parameter]
-    public string? Refused { get; set; }
+    public Func<string?>? Refused { get; set; }
 
     /// <summary>What is said beneath the fork.</summary>
     [Parameter]

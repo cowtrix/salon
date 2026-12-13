@@ -289,7 +289,7 @@ public sealed class WorldView
                 Live = !ended,
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
-                AsksYou = plan.Change is not null || plan.AskedOfYou.Count > 0 ||plan.Escalations.Any(e => e.WaitsOnYou),
+                AsksYou = plan.Change is not null || plan.AskedOfYou.Count > 0 || plan.Escalations.Any(e => e.WaitsOnYou),
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,
