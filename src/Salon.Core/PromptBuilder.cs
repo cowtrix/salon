@@ -315,16 +315,7 @@ public static class PromptBuilder
 
             if (tools.Contains(Questions.Ask))
             {
-                var rounds = Questions.LimitOf(step).ToString(CultureInfo.InvariantCulture);
-                sb.Append('\n').Append(Questions.NoMore(state, step, attempt) is null
-                    ? Texts.Fill("questions", new Dictionary<string, string>
-                    {
-                        ["ask"] = Questions.Ask,
-                        ["choose"] = Questions.Choose,
-                        ["rounds"] = rounds,
-                        ["round"] = Questions.Round(state, step, attempt).ToString(CultureInfo.InvariantCulture),
-                    })
-                    : Texts.Fill("no-more-questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose, ["rounds"] = rounds })).Append('\n');
+                sb.Append('\n').Append(Texts.Fill("questions", new Dictionary<string, string> { ["ask"] = Questions.Ask, ["choose"] = Questions.Choose })).Append('\n');
             }
 
             if (tools.Contains(ReportFriction.Tool))

@@ -263,6 +263,9 @@ public sealed record TaskView
     /// <summary>The numbers of the questions with a reply or withdrawal that is not in the plan the task writes. Its gate is not approved while there is one.</summary>
     public IReadOnlyList<long> QuestionsNotInPlan { get; init; } = [];
 
+    /// <summary><see cref="TaskState.OpenForPlan"/>. The task's gate is not approved while there is one.</summary>
+    public IReadOnlyList<long> QuestionsOpenForPlan { get; init; } = [];
+
     /// <summary>The numbers of the questions with a recorded reply or withdrawal that no attempt of the asking step has begun after.</summary>
     public IReadOnlyList<long> QuestionsNotSeen { get; init; } = [];
 
@@ -614,6 +617,7 @@ public sealed record TaskView
             RunningStepAsks = state.RunningStepAsks,
             Questions = state.Threads,
             QuestionsNotInPlan = [.. state.NotInPlan.Select(move => move.Question).Distinct().Order()],
+            QuestionsOpenForPlan = state.OpenForPlan,
             QuestionsNotSeen = state.Finished ? [] : state.NotSeen,
             BudgetStop = budgetStop,
             ProviderStop = providerStop,

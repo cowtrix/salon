@@ -11,7 +11,7 @@ public class KeptReplyTests
 
     private static FakeProvider Asking(string step = "plan")
     {
-        var choice = new FakeToolCall { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", "", "true"] };
+        var choice = new FakeToolCall { Tool = Questions.Choose, Select = ["Which", Options, "a", "smaller", ""] };
         var bare = new FakeAttempt { Files = { [Document] = "# A plan\n" } };
         foreach (var (path, text) in SimulatedTestRepo.Passing.Files)
         {
@@ -93,7 +93,9 @@ public class KeptReplyTests
         using var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
         var provider = Asking("implement");
-        var started = await StartGatedAsync(repo.DriverWithChecks(provider));
+        await StartGatedAsync(repo.DriverWithChecks(provider));
+        repo.WentOnPastItsChoices(Id);
+        var started = await repo.DriverWithChecks(provider).ResumeAsync(Id);
         Assert.Equal(TaskOutcome.AwaitingGate, started.Outcome);
         var put = repo.Events(Id).OfType<QuestionPut>().Single();
         new KeptReplies(started.TaskDirectory).Keep(new QuestionReplied { Question = put.Seq, Option = "b", By = "test", At = DateTimeOffset.UnixEpoch, KeptAs = "kept" });

@@ -130,10 +130,12 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         WaitedMs = (long)Math.Max(0, (_now - _queuedAt).TotalMilliseconds),
     });
 
-    public void Finish(Step step, bool succeeded, string result) => Add(new StepFinished
+    /// <param name="asking">True where the attempt ends to wait for the answers to what it asked.</param>
+    public void Finish(Step step, bool succeeded, string result, bool asking = false) => Add(new StepFinished
     {
         StepId = step.Id,
         Attempt = _attempts[step.Id],
+        Asking = asking,
         Succeeded = succeeded,
         Commit = succeeded && step.Kind == StepKind.Author ? Commit(_events.Count) : null,
         Result = result,
@@ -151,10 +153,11 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         Add(new SummaryRecorded { Commit = Commit(_events.Count) });
     }
 
-    /// <summary>The step puts a choice it goes on with, on the option it elevates. Returns the choice's number.</summary>
-    public long Offer(Step step, string fork, IReadOnlyList<ForkOption> options, string elevated)
+    /// <summary>The step puts a choice, elevating one of its options. Returns the choice's number.</summary>
+    /// <param name="meanwhile">True for a choice as earlier logs hold it, which the step went on past.</param>
+    public long Offer(Step step, string fork, IReadOnlyList<ForkOption> options, string elevated, bool meanwhile = true)
     {
-        Add(new ChoicesOffered { StepId = step.Id, Attempt = _attempts[step.Id], Fork = fork, Options = options, Elevated = elevated, ProceedsMeanwhile = true });
+        Add(new ChoicesOffered { StepId = step.Id, Attempt = _attempts[step.Id], Fork = fork, Options = options, Elevated = elevated, ProceedsMeanwhile = meanwhile });
         return _events.Count;
     }
 

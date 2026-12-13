@@ -127,6 +127,12 @@ public sealed record TaskState
         (Recorded.Contains(move.Question) && Answers.First(a => a.Question == move.Question).Seq == move.Seq)
         || (Questions.FirstOrDefault(q => q.Seq == move.Question) is { } put && PassedFrom.TryGetValue(put.StepId, out var from) && from > move.Seq);
 
+    /// <summary>
+    /// The numbers of the questions neither answered nor withdrawn, of a task that writes a plan: the plan is not
+    /// approved while there is one. Empty for a task that writes no plan.
+    /// </summary>
+    public IReadOnlyList<long> OpenForPlan => WritesPlan is null ? [] : [.. Threads.Where(t => t.Open).Select(t => t.Number)];
+
     /// <summary>The questions put that the work waits on: those that block, neither answered nor withdrawn.</summary>
     public IReadOnlyList<QuestionPut> Unanswered => [.. Questions.Where(q => Salon.Core.Questions.Blocks(q) && Answers.All(a => a.Question != q.Seq))];
 

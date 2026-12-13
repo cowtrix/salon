@@ -173,7 +173,7 @@ public sealed record ChoicesOffered : QuestionPut
     /// <summary>Any stake the agent has in the outcome.</summary>
     public string Stake { get; init; } = "";
 
-    /// <summary>The work may go on on the elevated option meanwhile, so the fork blocks nothing.</summary>
+    /// <summary>The work may go on on the elevated option meanwhile, so the fork blocks nothing. No step puts one now; earlier logs hold them.</summary>
     public bool ProceedsMeanwhile { get; init; }
 }
 
