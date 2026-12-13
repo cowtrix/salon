@@ -64,12 +64,12 @@ public abstract class ArchiveHostContext : IDisposable
     }
 
     internal FolderTaskFeed Feed(bool archive = true) =>
-        new(List, NullLogger<FolderTaskFeed>.Instance, null, null, archive ? Archive : null);
+        new(List, NullLogger<FolderTaskFeed>.Instance, RealGit.Source, archive: archive ? Archive : null);
 
     /// <summary>The host as the server builds it: its feed, and the commands a page is given, over this folder's archive.</summary>
     internal (FolderTaskFeed Feed, ITaskCommands Commands) Host(ITaskCommands inner)
     {
-        var app = HostApp.Build(List, port: 0, inner, archive: Archive);
+        var app = HostApp.Build(List, port: 0, RealGit.Source, inner, archive: Archive);
         _apps.Add(app);
         return (app.Services.GetRequiredService<FolderTaskFeed>(), app.Services.GetRequiredService<ITaskCommands>());
     }

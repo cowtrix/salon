@@ -8,7 +8,7 @@ namespace Salon.Engine;
 /// The states of one repository's tasks, read from their logs alone. It writes nothing. What it keeps only saves
 /// reading a log's start again.
 /// </summary>
-internal sealed class TaskStates(string repositoryRoot, ISourceControl? sourceControl)
+internal sealed class TaskStates(string repositoryRoot, ISourceControl sourceControl)
 {
     private readonly Dictionary<string, (long Offset, TaskState State)> _read = new(StringComparer.Ordinal);
     private TaskArchive? _archive;

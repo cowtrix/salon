@@ -32,6 +32,7 @@ public class TaskCaseTests
             CasesFolder = CaseReader.BesideTheBuild,
             Commit = "abc",
             Changed = false,
+            SourceControl = new Salon.SourceControl.Simulated.SimulatedSourceControl(),
         };
 
         Assert.InRange(cases.Count, 5, 8);

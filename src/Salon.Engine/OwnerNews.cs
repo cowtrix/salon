@@ -15,10 +15,10 @@ public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limit
 /// </summary>
 /// <param name="dataFolder">Salon's data folder on this machine.</param>
 /// <param name="repository">The repository's key on the machine's list.</param>
-public sealed class OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl? sourceControl = null, TimeProvider? time = null)
+public sealed class OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null)
 {
     private readonly ConversationHost _host = new(time: time);
-    private readonly ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+    private readonly ISourceControl _sourceControl = sourceControl;
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private IRepository? _repository;
     private TaskArchive? _archive;
@@ -28,7 +28,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 
     /// <summary>What the repository and its plans have spent, the owners' turns counted.</summary>
-    public SpendingLimit Spending { get; } = SpendingLimit.Listed(dataFolder, repository, repositoryRoot, time, sourceControl);
+    public SpendingLimit Spending { get; } = SpendingLimit.Listed(dataFolder, repository, repositoryRoot, sourceControl, time);
 
     private ConversationSettings Settings(Address plan) => new(OwnerRoom.Folder(dataFolder, repository, plan), repositoryRoot, "", "");
 

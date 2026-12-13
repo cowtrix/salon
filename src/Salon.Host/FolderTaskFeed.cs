@@ -25,7 +25,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly Func<string, TaskArchive?> _open;
     private readonly ArchivedTasks? _archive;
     private readonly string? _dataFolder;
-    private readonly Salon.SourceControl.ISourceControl? _sourceControl;
+    private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly Func<string, bool> _isRepository;
     private IReadOnlyList<ArchivedTask> _archived = [];
     private readonly Lock _gate = new();
@@ -41,10 +41,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="open">Opens the repository at a path, or gives null when it is not there. Asked outside the feed's lock.</param>
     /// <param name="archive">Which tasks are archived. Without it none are.</param>
     /// <param name="dataFolder">Salon's data folder, where plans' owners keep their conversations. Without it a plan's spending counts its tasks alone.</param>
-    /// <param name="sourceControl">The source control the plans are read through. Without it, git.</param>
+    /// <param name="sourceControl">The source control the plans are read through.</param>
     /// <param name="isRepository">Whether a folder is a repository. Without it, whether it holds a <c>.git</c>.</param>
-    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null,
-        Salon.SourceControl.ISourceControl? sourceControl = null, Func<string, bool>? isRepository = null)
+    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null,
+        Func<string, bool>? isRepository = null)
     {
         _sourceControl = sourceControl;
         _isRepository = isRepository ?? (folder => System.IO.Path.Exists(System.IO.Path.Combine(folder, ".git")));
@@ -437,7 +437,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// also move with the logs of the plan's tasks and of its owner, which is what its spending is counted from: when
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
-    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl? sourceControl, FeedReads reads, TimeProvider time, RepositoryTasks tasks)
+    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, FeedReads reads, TimeProvider time, RepositoryTasks tasks)
     {
         private readonly Dictionary<string, Read> _read = [];
 

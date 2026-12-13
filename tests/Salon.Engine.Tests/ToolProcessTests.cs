@@ -6,6 +6,7 @@ namespace Salon.Engine.Tests;
 public class ToolProcessTests : IDisposable
 {
     private static readonly TimeSpan Long = TimeSpan.FromMinutes(2);
+    private static readonly Salon.SourceControl.Simulated.SimulatedSourceControl Source = new();
 
     private readonly string _directory = Directory.CreateTempSubdirectory("salon-tool-").FullName;
 
@@ -26,7 +27,7 @@ public class ToolProcessTests : IDisposable
         OperatingSystem.IsWindows() ? $"ping -n {seconds + 1} 127.0.0.1 > nul" : $"sleep {seconds}";
 
     private Task<ToolProcessResult> Run(string commandLine, TimeSpan? timeout = null, CancellationToken cancellationToken = default) =>
-        ToolProcess.RunShellAsync(commandLine, _directory, timeout ?? Long, cancellationToken);
+        ToolProcess.RunShellAsync(commandLine, _directory, timeout ?? Long, cancellationToken, Source);
 
     [Fact]
     public async Task A_command_is_measured_with_what_a_process_it_started_took_on_windows_and_not_elsewhere()
@@ -56,7 +57,7 @@ public class ToolProcessTests : IDisposable
             OperatingSystem.IsWindows()
                 ? $"powershell -NoProfile -Command \"$a = [byte[]]::new(300MB); $a[0] = 1; while (-not (Test-Path '{release}')) {{ Start-Sleep -Milliseconds 50 }}\""
                 : "true",
-            _directory, Long, CancellationToken.None, jobName: name);
+            _directory, Long, CancellationToken.None, Source, jobName: name);
 
         if (!OperatingSystem.IsWindows())
         {

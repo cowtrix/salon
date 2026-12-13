@@ -15,7 +15,7 @@ public static class OutsideMet
     /// Whether <paramref name="tip"/> holds <paramref name="after"/>. <paramref name="unmetPlan"/> is set when the
     /// thing is a plan's and is not held, or could not be read.
     /// </summary>
-    public static bool Holds(IRepository repository, ISourceControl? sourceControl, string tip, After after, ref bool unmetPlan)
+    public static bool Holds(IRepository repository, ISourceControl sourceControl, string tip, After after, ref bool unmetPlan)
     {
         try
         {

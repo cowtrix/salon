@@ -23,7 +23,7 @@ public sealed class PlanOwnerHostTests : IDisposable
     {
         _world.Launch.Repo.Write(Document, Text);
         _world.Launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(_world.Launch.Repo.Root, null, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(_world.Launch.Repo.Root, RealGit.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
     }
 
     public void Dispose()
@@ -51,7 +51,7 @@ public sealed class PlanOwnerHostTests : IDisposable
 
     private DeskFeed Feed()
     {
-        var tasks = new FolderTaskFeed(_world.List, NullLogger<FolderTaskFeed>.Instance);
+        var tasks = new FolderTaskFeed(_world.List, NullLogger<FolderTaskFeed>.Instance, RealGit.Source);
         HeldTask.WaitFor(
             () =>
             {
@@ -109,7 +109,7 @@ public sealed class PlanOwnerHostTests : IDisposable
     [Fact]
     public async Task A_declined_plan_may_not_be_talked_to_and_refuses_with_its_reason()
     {
-        var moves = new PlanMoves(_world.List, _world.Machine, _world.Home, () => { });
+        var moves = new PlanMoves(_world.List, _world.Machine, RealGit.Source, _world.Home, () => { });
         var declined = await moves.DeclineAsync(_world.Key, One, "not wanted");
         Assert.True(declined.Done, declined.Message);
         WaitUntilNoTurn();

@@ -45,6 +45,7 @@ public sealed class PageLookerTests : IDisposable
         </body></html>
         """;
 
+    private static readonly Salon.SourceControl.Simulated.SimulatedSourceControl Source = new();
     private readonly string _folder = Directory.CreateTempSubdirectory("salon-looker-").FullName;
     private readonly HttpListener _listener = new();
     private readonly int _port;
@@ -122,7 +123,7 @@ public sealed class PageLookerTests : IDisposable
         int? browser = null;
         var job = Job(StaysUp, "/one", "/two?at=x") with { Started = p => served = p.Id };
 
-        var result = await new PageLooker(() => _port, p => browser = p.Id).LookAsync(job, CancellationToken.None);
+        var result = await new PageLooker(Source, () => _port, p =>browser = p.Id).LookAsync(job, CancellationToken.None);
 
         Assert.Null(result.Failure);
         Assert.Equal(ToolProcessEnd.Completed, result.End);
@@ -143,7 +144,7 @@ public sealed class PageLookerTests : IDisposable
         var job = Job(OperatingSystem.IsWindows() ? "echo [%LOOK_TRIAL%] {port}" : "echo [$LOOK_TRIAL] {port}", "/");
         var env = new Dictionary<string, string> { ["LOOK_TRIAL"] = "at {home} end" };
 
-        var result = await new PageLooker().LookAsync(job with { Request = job.Request with { Env = env } }, CancellationToken.None);
+        var result = await new PageLooker(Source).LookAsync(job with { Request = job.Request with { Env = env } }, CancellationToken.None);
 
         Assert.Contains($"[at {Path.Combine(_folder, "look-7-home")} end]", result.Served);
     }
@@ -160,7 +161,7 @@ public sealed class PageLookerTests : IDisposable
             new Dictionary<string, string> { ["SALON_HOME"] = "{home}" },
             ["/plane", "/list"], 1200, 800, false, 5, null);
 
-        var result = await new PageLooker().LookAsync(new LookJob(request, root, _folder, 3, TimeSpan.FromMinutes(3)), CancellationToken.None);
+        var result = await new PageLooker(Source).LookAsync(new LookJob(request, root, _folder, 3, TimeSpan.FromMinutes(3)), CancellationToken.None);
 
         Assert.Null(result.Failure);
         Assert.Contains("scene plans", result.Served);
@@ -179,7 +180,7 @@ public sealed class PageLookerTests : IDisposable
     {
         var job = Job(StaysUp, "/noisy");
 
-        var result = await new PageLooker(() => _port).LookAsync(job with { Request = job.Request with { Dark = true } }, CancellationToken.None);
+        var result = await new PageLooker(Source, () => _port).LookAsync(job with { Request = job.Request with { Dark = true } }, CancellationToken.None);
 
         var page = Assert.Single(result.Pages);
         Assert.StartsWith("dark 800x600", page.Title, StringComparison.Ordinal);
@@ -199,7 +200,7 @@ public sealed class PageLookerTests : IDisposable
             """,
             "/act", "/act?again");
 
-        var result = await new PageLooker(() => _port).LookAsync(request, CancellationToken.None);
+        var result = await new PageLooker(Source, () => _port).LookAsync(request, CancellationToken.None);
 
         Assert.Null(result.Failure);
         Assert.All(result.Pages, p => Assert.Null(p.Undone));
@@ -220,7 +221,7 @@ public sealed class PageLookerTests : IDisposable
             """[{"do":"picture"},{"do":"click","name":"Go"},{"do":"picture"}]""",
             "/act?gone", "/act");
 
-        var result = await new PageLooker(() => _port).LookAsync(request, CancellationToken.None);
+        var result = await new PageLooker(Source, () => _port).LookAsync(request, CancellationToken.None);
 
         Assert.Equal("Step 2 (click): nothing is named \"Go\". Buttons on the page: \"Other\".", result.Pages[0].Undone);
         Assert.Single(result.Pages[0].Files);
@@ -233,7 +234,7 @@ public sealed class PageLookerTests : IDisposable
     [InlineData("""{"do":"press","key":"Nothing"}""", "Step 1 (press): \"Nothing\" is not a key.")]
     public async Task A_step_the_browser_cannot_carry_out_is_one_that_cannot_be_done(string step, string said)
     {
-        var result = await new PageLooker(() => _port).LookAsync(Stepping($"[{step}]", "/act"), CancellationToken.None);
+        var result = await new PageLooker(Source, () => _port).LookAsync(Stepping($"[{step}]", "/act"), CancellationToken.None);
 
         Assert.Null(result.Failure);
         var page = Assert.Single(result.Pages);
@@ -244,7 +245,7 @@ public sealed class PageLookerTests : IDisposable
     [Fact]
     public async Task A_step_does_not_act_once_the_tab_has_left_what_the_command_serves()
     {
-        var result = await new PageLooker(() => _port).LookAsync(
+        var result = await new PageLooker(Source, () => _port).LookAsync(
             Stepping("""[{"do":"click","name":"Away"},{"do":"wait","ms":1000},{"do":"press","key":"Enter"}]""", "/act"), CancellationToken.None);
 
         var page = Assert.Single(result.Pages);
@@ -264,7 +265,7 @@ public sealed class PageLookerTests : IDisposable
     [Fact]
     public async Task A_command_that_ends_before_its_port_answers_is_said_with_what_it_printed()
     {
-        var unused = new PageLooker();
+        var unused = new PageLooker(Source);
 
         var result = await unused.LookAsync(Job("echo could not start on {port}", "/"), CancellationToken.None);
 
@@ -281,7 +282,7 @@ public sealed class PageLookerTests : IDisposable
     {
         int? served = null;
         using var stop = new CancellationTokenSource();
-        var silent = new PageLooker();
+        var silent = new PageLooker(Source);
         var job = Job(StaysUp, "/") with { Started = p => { served = p.Id; stop.CancelAfter(TimeSpan.FromSeconds(1)); } };
 
         var result = await silent.LookAsync(job, stop.Token);
@@ -296,7 +297,7 @@ public sealed class PageLookerTests : IDisposable
     {
         var job = Job(StaysUp, "/");
 
-        var result = await new PageLooker(() => _port).LookAsync(job with { Request = job.Request with { Browser = Path.Combine(_folder, "no-browser") } }, CancellationToken.None);
+        var result = await new PageLooker(Source, () => _port).LookAsync(job with { Request = job.Request with { Browser = Path.Combine(_folder, "no-browser") } }, CancellationToken.None);
 
         Assert.Contains("tools.look.browser", result.Failure);
         Assert.Empty(result.Pages);

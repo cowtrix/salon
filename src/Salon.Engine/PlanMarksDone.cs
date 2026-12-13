@@ -35,7 +35,7 @@ public static class PlanMarksDone
     /// repository's branch after, and records the mark. Throws <see cref="SalonSetupException"/>, with nothing
     /// recorded, where it cannot be marked.
     /// </summary>
-    public static StepMarkedDone Mark(IRepository repository, ISourceControl? sourceControl, Address plan, string letter, string how, string note, TimeProvider time)
+    public static StepMarkedDone Mark(IRepository repository, ISourceControl sourceControl, Address plan, string letter, string how, string note, TimeProvider time)
     {
         StepMarkedDone? marked = null;
         new PlanLog(repository.MainRootFolder, plan).Append(time, state =>

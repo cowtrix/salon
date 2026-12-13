@@ -10,7 +10,7 @@ public class StepMarkTests
     {
         var line = OperatingSystem.IsWindows() ? $"echo %{StepMark.Variable}%" : $"echo ${StepMark.Variable}";
 
-        var result = await ShellCommandRunner.Instance.RunAsync(new CommandRequest(line, Path.GetTempPath(), TimeSpan.FromMinutes(1)), CancellationToken.None);
+        var result = await new ShellCommandRunner(new Salon.SourceControl.Simulated.SimulatedSourceControl()).RunAsync(new CommandRequest(line, Path.GetTempPath(), TimeSpan.FromMinutes(1)), CancellationToken.None);
 
         Assert.Equal(StepMark.Value, result.Output.Trim());
     }

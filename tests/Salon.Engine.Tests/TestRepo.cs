@@ -73,7 +73,9 @@ internal sealed class TestRepo : IDisposable
 
     public static FakeAttempt Failing => Writes("src/ok.txt", "nope");
 
-    public Driver Driver(FakeProvider provider) => new(Root, provider);
+    public Salon.SourceControl.ISourceControl Source { get; } = new Salon.SourceControl.GitSourceControl();
+
+    public Driver Driver(FakeProvider provider) => new(Root, provider, Source);
 
     public void WriteConfig(SalonConfig config) => Write(SalonConfig.RelativePath, SalonJson.Serialize(config));
 

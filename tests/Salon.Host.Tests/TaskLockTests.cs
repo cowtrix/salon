@@ -125,7 +125,7 @@ public class TaskLockTests
     public async Task The_monitor_shows_whether_a_task_in_progress_has_a_driver()
     {
         using var held = new HeldTask();
-        await using var app = HostApp.Build(held.Repo.Root, port: 0);
+        await using var app = HostApp.Build(held.Repo.Root, port: 0, RealGit.Source);
         await app.StartAsync();
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, "the task to be read");
@@ -140,7 +140,7 @@ public class TaskLockTests
         Assert.Contains($"<dt>Process</dt><dd><code>{held.Driver.Id}</code></dd>", driven);
         Assert.DoesNotContain("No driving process", driven);
         Assert.DoesNotContain("<dt>Process</dt>", abandoned);
-        Assert.Contains($"<dt>Worktree</dt><dd><code>{new TaskArchive(held.Repo.Root).Worktree(HeldTask.Id)}</code></dd>", driven);
+        Assert.Contains($"<dt>Worktree</dt><dd><code>{new TaskArchive(held.Repo.Root, RealGit.Source).Worktree(HeldTask.Id)}</code></dd>", driven);
         Assert.DoesNotContain("<dt>Worktree</dt>", abandoned);
     }
 

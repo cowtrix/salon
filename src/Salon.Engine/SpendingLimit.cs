@@ -11,12 +11,12 @@ namespace Salon.Engine;
 /// </summary>
 /// <param name="deskFolder">Where the repository's Desk keeps its conversation. Without it only tasks are counted.</param>
 /// <param name="allowedFile">The machine's record of what was allowed beyond limits. Without it nothing can be.</param>
-/// <param name="sourceControl">How the repository is reached; git when none is given.</param>
+/// <param name="sourceControl">How the repository is reached.</param>
 /// <param name="plansFolder">Where the owners of the repository's plans keep their conversations, a folder for each plan. Without it no owner is counted.</param>
-public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = null, string? deskFolder = null, string? allowedFile = null, Salon.SourceControl.ISourceControl? sourceControl = null, string? plansFolder = null)
+public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null, string? deskFolder = null, string? allowedFile = null, string? plansFolder = null)
 {
-    /// <summary>The source control this limit was given, or git.</summary>
-    internal Salon.SourceControl.ISourceControl SourceControl { get; } = sourceControl ?? SourceRepositories.Default();
+    /// <summary>The source control this limit was given.</summary>
+    internal Salon.SourceControl.ISourceControl SourceControl { get; } = sourceControl;
 
     public const string AllowedFileName = "allowed.json";
 
@@ -45,14 +45,13 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
     private sealed record Allowance(string Repository, DateTimeOffset From, long Tokens);
 
     /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
-    public static SpendingLimit Of(string folder, string? dataFolder, TimeProvider? time = null, Salon.SourceControl.ISourceControl? sourceControl = null)
+    public static SpendingLimit Of(string folder, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null)
     {
-        sourceControl ??= SourceRepositories.Default();
         var repository = SourceRepositories.OpenOrThrow(sourceControl, folder);
         var (repositoryRoot, mainRoot) = (repository.RootFolder, repository.MainRootFolder);
         if (dataFolder is null)
         {
-            return new SpendingLimit(repositoryRoot, time, sourceControl: sourceControl) { MainRoot = mainRoot };
+            return new SpendingLimit(repositoryRoot, sourceControl, time) { MainRoot = mainRoot };
         }
 
         string? key = null;
@@ -67,20 +66,20 @@ public sealed class SpendingLimit(string repositoryRoot, TimeProvider? time = nu
 
         // A listed repository is its own main checkout: the list takes no worktree.
         return key is null
-            ? new SpendingLimit(repositoryRoot, time, allowedFile: Path.Combine(dataFolder, AllowedFileName), sourceControl: sourceControl) { MainRoot = mainRoot }
-            : Listed(dataFolder, key, repositoryRoot, time, sourceControl);
+            ? new SpendingLimit(repositoryRoot, sourceControl, time, allowedFile: Path.Combine(dataFolder, AllowedFileName)) { MainRoot = mainRoot }
+            : Listed(dataFolder, key, repositoryRoot, sourceControl, time);
     }
 
     /// <summary>The limit of a repository on the machine's list, by its key there.</summary>
-    public static SpendingLimit Listed(string dataFolder, string key, string repositoryRoot, TimeProvider? time = null, Salon.SourceControl.ISourceControl? sourceControl = null) =>
-        new(repositoryRoot, time, DeskRoom.Folder(dataFolder, key), Path.Combine(dataFolder, AllowedFileName), sourceControl, PlanNoteFile.Folder(dataFolder, key));
+    public static SpendingLimit Listed(string dataFolder, string key, string repositoryRoot, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null) =>
+        new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, key), Path.Combine(dataFolder, AllowedFileName), PlanNoteFile.Folder(dataFolder, key));
 
     /// <summary>
     /// For counting a repository's plans over and over: their tasks and, given salon's data folder, their owners.
     /// It remembers what each log came to.
     /// </summary>
-    public static SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key, Salon.SourceControl.ISourceControl? sourceControl = null) =>
-        new(repositoryRoot, sourceControl: sourceControl, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
+    public static SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key, Salon.SourceControl.ISourceControl sourceControl) =>
+        new(repositoryRoot, sourceControl, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
 
     /// <summary>Each log's size and last write, as one text: it differs once any of them has been written to.</summary>
     public static string Stamps(IReadOnlyList<string> logs) => string.Join('|', logs.Select(log =>

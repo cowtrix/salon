@@ -22,7 +22,7 @@ public sealed class PlanNoteFile(string repositoryFolder, Address plan)
     /// That folder for the repository whose main checkout is <paramref name="repositoryRoot"/>, or null when the
     /// repository is not on the machine's list or the list cannot be read.
     /// </summary>
-    public static string? FolderFor(string dataFolder, string repositoryRoot, ISourceControl? sourceControl = null)
+    public static string? FolderFor(string dataFolder, string repositoryRoot, ISourceControl sourceControl)
     {
         try
         {

@@ -12,7 +12,7 @@ public sealed record RunningStanding(int Running, IReadOnlyList<(DateTimeOffset 
 /// Which of a repository's tasks are running, read from their logs and locks. A task counts while a process
 /// drives it and it waits on no person; one whose process is gone counts for nothing and holds no place.
 /// </summary>
-public sealed class RunningTasks(string repositoryRoot, ISourceControl? sourceControl = null)
+public sealed class RunningTasks(string repositoryRoot, ISourceControl sourceControl)
 {
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
 
@@ -83,7 +83,7 @@ public sealed class RunningTasks(string repositoryRoot, ISourceControl? sourceCo
         if (_lockPath is null)
         {
             // Beside the repository's own records, where no checkout sees it as a new file.
-            var folder = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), repositoryRoot).SharedFolder;
+            var folder = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot).SharedFolder;
             Directory.CreateDirectory(folder);
             _lockPath = Path.Combine(folder, "salon-running.lock");
         }

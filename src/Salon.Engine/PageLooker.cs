@@ -38,7 +38,7 @@ internal interface IPageLooker
 /// </summary>
 /// <param name="port">Gives the port the page is to be served on. Null takes one that is free.</param>
 /// <param name="browserStarted">Called with the browser's process once it has started.</param>
-internal sealed class PageLooker(Func<int>? port = null, Action<Process>? browserStarted = null, ISourceControl? sourceControl = null) : IPageLooker
+internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port = null, Action<Process>? browserStarted = null) : IPageLooker
 {
     internal static readonly TimeSpan ServeWait = TimeSpan.FromSeconds(120);
     internal static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(30);

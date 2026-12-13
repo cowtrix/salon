@@ -23,9 +23,9 @@ public sealed record PlanPricing(IReadOnlyList<PlanDocument> Plans, IReadOnlyLis
     /// As a folder holds it, whose repository is opened only where it holds a summary. In a folder of no repository
     /// nothing is committed, so no task is past.
     /// </summary>
-    /// <param name="sourceControl">How the repository is reached; git when none is given.</param>
-    public static PlanPricing Read(string checkout, ISourceControl? sourceControl) =>
-        Read(checkout, () => SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), checkout));
+    /// <param name="sourceControl">How the repository is reached.</param>
+    public static PlanPricing Read(string checkout, ISourceControl sourceControl) =>
+        Read(checkout, () => SourceRepositories.OpenOrThrow(sourceControl, checkout));
 
     private static PlanPricing Read(string checkout, Func<IRepository> repository)
     {

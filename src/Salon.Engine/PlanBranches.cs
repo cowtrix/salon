@@ -119,8 +119,8 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// Keeps a plan's branch up with the branch the plan lands in. Nothing is checked out, and the repository's
 /// branch does not move.
 /// </summary>
-/// <param name="sourceControl">What <paramref name="repository"/> was opened with, whose variables the checks run without; git when none is given.</param>
-public sealed partial class PlanBranches(IRepository repository, TimeProvider? time = null, ISourceControl? sourceControl = null)
+/// <param name="sourceControl">What <paramref name="repository"/> was opened with, whose variables the checks run without.</param>
+public sealed partial class PlanBranches(IRepository repository, ISourceControl sourceControl, TimeProvider? time = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 

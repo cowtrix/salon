@@ -43,7 +43,7 @@ public class PlanChecksStoppedTests
     private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
 
     private static PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands, IResourceQueue queue) =>
-        new(repo.Source.Open(repo.Root, new("test", "test@localhost"))) { Commands = commands, Resources = queue, WatchEvery = TimeSpan.FromMilliseconds(5) };
+        new(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = commands, Resources = queue, WatchEvery = TimeSpan.FromMilliseconds(5) };
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step) =>
         repo.DriverWithChecks(new FakeProvider(Script(id == "t" ? Passing : Writes($"src/{id}.txt", "more"))))
@@ -173,7 +173,7 @@ public class PlanChecksStoppedTests
         await Start(repo, "t", "TST-PL-1a");
         var was = Tip(repo);
         var (checks, held) = Holding();
-        var branches = new PlanBranches(repo.Source.Open(repo.Root, new("test", "test@localhost"))) { Commands = checks, WatchEvery = TimeSpan.FromHours(1) };
+        var branches = new PlanBranches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromHours(1) };
 
         var run = branches.CheckLandingAsync(Log(repo), "b", was);
         await checks.Table.ArrivedAsync(Soon);

@@ -120,21 +120,21 @@ internal sealed class DriverInterruptedException() : Exception("The driver was i
 public sealed class Driver
 {
     private readonly IRepository _repo;
-    private readonly ISourceControl? _sourceControl;
+    private readonly ISourceControl _sourceControl;
     private readonly IAgentProvider _provider;
     private readonly TimeProvider _time;
     private readonly IToolServer? _toolServer;
 
-    public Driver(string repositoryPath, IAgentProvider provider, TimeProvider? time = null, IToolServer? toolServer = null, ISourceControl? sourceControl = null)
+    public Driver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null)
     {
         _repo = Open(sourceControl, repositoryPath);
         _sourceControl = sourceControl;
         _provider = provider;
         _time = time ?? TimeProvider.System;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_repo.RootFolder, _time, sourceControl: sourceControl) { MainRoot = _repo.MainRootFolder };
+        Limit = new SpendingLimit(_repo.RootFolder, sourceControl, _time) { MainRoot = _repo.MainRootFolder };
         Commands = new ShellCommandRunner(sourceControl);
-        Looker = new PageLooker(sourceControl: sourceControl);
+        Looker = new PageLooker(sourceControl);
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -178,11 +178,11 @@ public sealed class Driver
     public static string RecordPath(string taskId, string fileName) => $"docs/salon/tasks/{taskId}/{fileName}";
 
     /// <summary>Opens the repository a folder is in. A folder in none throws <see cref="GitException"/>, as it always did.</summary>
-    private static IRepository Open(ISourceControl? sourceControl, string folder)
+    private static IRepository Open(ISourceControl sourceControl, string folder)
     {
         try
         {
-            return (sourceControl ?? new GitSourceControl()).Open(folder, new Signature(SalonAuthor.Name, SalonAuthor.Email));
+            return sourceControl.Open(folder, new Signature(SalonAuthor.Name, SalonAuthor.Email));
         }
         catch (SourceControlException e)
         {
@@ -203,7 +203,7 @@ public sealed class Driver
         }
     }
 
-    public static TaskInfo ReadTaskInfo(string repositoryPath, string taskId, ISourceControl? sourceControl = null)
+    public static TaskInfo ReadTaskInfo(string repositoryPath, string taskId, ISourceControl sourceControl)
     {
         var path = Path.Combine(TasksDirectory(Open(sourceControl, repositoryPath).RootFolder), taskId, "task.json");
         if (!File.Exists(path))
@@ -2585,6 +2585,7 @@ public sealed class Driver
                 toolTimeout,
                 paths => OutsideScope(step, _protectedPaths, paths, State.Territory, PlanDocumentIn(worktree)),
                 Append,
+                driver._sourceControl,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
                 Rights.ChecksOffered(step, workflow),

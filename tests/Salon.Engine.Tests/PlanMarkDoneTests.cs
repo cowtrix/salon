@@ -49,7 +49,7 @@ public class PlanMarkDoneTests
         var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
         scheduler.Next(DateTimeOffset.UtcNow);
         Assert.Null(await scheduler.CheckAsync(One));
-        Assert.NotNull(PlanLandings.Approve(PlanLandings.Open(repo.Root, repo.Source), One, TimeProvider.System).Commit);
+        Assert.NotNull(PlanLandings.Approve(PlanLandings.Open(repo.Root, repo.Source), One, TimeProvider.System, repo.Source).Commit);
     }
 
     [Fact]

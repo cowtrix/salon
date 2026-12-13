@@ -15,10 +15,10 @@ public sealed class CatalogueException(string message) : Exception(message);
 /// or where its things live.
 /// </summary>
 /// <param name="mainCheckout">The root of the repository's main checkout, not of a worktree.</param>
-/// <param name="sourceControl">How the repository is reached; git when none is given.</param>
-public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceControl.ISourceControl? sourceControl = null)
+/// <param name="sourceControl">How the repository is reached.</param>
+public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceControl.ISourceControl sourceControl)
 {
-    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl;
 
     public const string RelativePath = "docs/salon/catalogue.json";
 

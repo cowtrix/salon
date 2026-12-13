@@ -18,9 +18,9 @@ public interface IRepositorySource
 public sealed class FixedRepositories(params ListedRepository[] repositories) : IRepositorySource
 {
     /// <summary>The one repository that holds <paramref name="folder"/>, under the key a list would give it.</summary>
-    public static FixedRepositories Of(string folder, Salon.SourceControl.ISourceControl? sourceControl = null)
+    public static FixedRepositories Of(string folder, Salon.SourceControl.ISourceControl sourceControl)
     {
-        var root = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder).RootFolder;
+        var root = SourceRepositories.OpenOrThrow(sourceControl, folder).RootFolder;
         return new FixedRepositories(new ListedRepository(RepositoryList.KeyFor(Path.GetFileName(root), []), root));
     }
 
@@ -28,10 +28,10 @@ public sealed class FixedRepositories(params ListedRepository[] repositories) : 
 }
 
 /// <summary>The repositories of this machine that salon watches, kept in one file in salon's data folder.</summary>
-/// <param name="sourceControl">How a repository is reached; git when none is given.</param>
-public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourceControl? sourceControl = null) : IRepositorySource
+/// <param name="sourceControl">How a repository is reached.</param>
+public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourceControl sourceControl) : IRepositorySource
 {
-    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl ?? SourceRepositories.Default();
+    private readonly Salon.SourceControl.ISourceControl _sourceControl = sourceControl;
 
     public const string FileName = "repositories.json";
 
@@ -103,9 +103,8 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
         });
 
     /// <summary>Whether the folder is still there and still the root of a repository.</summary>
-    public static bool IsPresent(string path, Salon.SourceControl.ISourceControl? sourceControl = null)
+    public static bool IsPresent(string path, Salon.SourceControl.ISourceControl sourceControl)
     {
-        sourceControl ??= SourceRepositories.Default();
         if (!Directory.Exists(path))
         {
             return false;

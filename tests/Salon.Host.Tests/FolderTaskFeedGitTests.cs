@@ -18,7 +18,7 @@ public class FolderTaskFeedGitTests
         using var repo = new TestRepo();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
-        var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance);
+        var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root, RealGit.Source), NullLogger<FolderTaskFeed>.Instance, RealGit.Source);
         feed.Open();
 
         var change = await feed.ChangeAsync(task.TaskId);

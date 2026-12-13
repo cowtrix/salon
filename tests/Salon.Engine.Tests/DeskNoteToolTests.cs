@@ -140,7 +140,7 @@ public class DeskNoteToolTests
         var folder = Directory.CreateTempSubdirectory("salon-desk-note-").FullName;
         await using var tools = new StepTools(
             SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
-            source, TimeSpan.FromMinutes(1), _ => [], e => e, commands: false);
+            source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, commands: false);
 
         var result = await tools.CallAsync(Desk.Note, ["add", DeskNotes.Rules, "A rule."], CancellationToken.None);
 

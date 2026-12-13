@@ -22,7 +22,7 @@ public class PlanRunnerTests
         var launch = new LaunchRepo();
         launch.Repo.Write(Document, Text);
         launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(launch.Repo.Root, null, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One,1000, ["src/**", "tests/**"], TimeProvider.System);
         return launch;
     }
 
@@ -62,7 +62,7 @@ public class PlanRunnerTests
     {
         using var launch = Approved();
         var commands = new Recording(new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
-        var runner = new PlanRunner(Listed(launch), commands);
+        var runner = new PlanRunner(Listed(launch), commands, RealGit.Source);
 
         Assert.Equal(1, await runner.RunOnceAsync());
 
@@ -70,7 +70,7 @@ public class PlanRunnerTests
         Assert.Equal(("repo", "TST-PL-1b", "reviewed"), (repository, step.Step, step.Workflow));
         Assert.True(outcome.Done, outcome.Message);
         Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Equal(0, await new PlanRunner(Listed(launch), commands).RunOnceAsync());
+        Assert.Equal(0, await new PlanRunner(Listed(launch), commands, RealGit.Source).RunOnceAsync());
         Assert.Single(commands.Asked);
 
         launch.WaitUntilAtRest(outcome.TaskId!);
@@ -98,13 +98,13 @@ public class PlanRunnerTests
         var main = launch.Repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim();
         var was = launch.Repo.Git("rev-parse", "HEAD").Trim();
         var shown = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Show(launch.Repo.Root, "TST-PL-1", shown));
+        Assert.Equal(Program.Ok, PlanCheck.Show(launch.Repo.Root, "TST-PL-1", shown, RealGit.Source));
         Assert.Contains("A landing waits at gate c: Land.", shown.ToString());
         Assert.Contains("salon plan decide TST-PL-1 approve", shown.ToString());
         Assert.Contains("diff --git", File.ReadAllText(PlanLandings.DiffOf(log, "c")));
 
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Decide(launch.Repo.Root, "TST-PL-1", said));
+        Assert.Equal(Program.Ok, PlanCheck.Decide(launch.Repo.Root, "TST-PL-1", said, RealGit.Source));
 
         var head = launch.Repo.Git("rev-parse", "HEAD").Trim();
         Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {head[..12]}.", said.ToString());
@@ -120,10 +120,10 @@ public class PlanRunnerTests
         Assert.Single(log.Read().OfType<LandingChecked>());
 
         var again = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Show(launch.Repo.Root, "TST-PL-1", again));
+        Assert.Equal(Program.Ok, PlanCheck.Show(launch.Repo.Root, "TST-PL-1", again, RealGit.Source));
         Assert.Contains("3 of 3 steps done.", again.ToString());
         Assert.Contains("Landed at gate c", again.ToString());
-        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanCheck.Decide(launch.Repo.Root, "TST-PL-1", new StringWriter())).Message);
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanCheck.Decide(launch.Repo.Root, "TST-PL-1", new StringWriter(), RealGit.Source)).Message);
     }
 
     [Fact]
@@ -132,12 +132,12 @@ public class PlanRunnerTests
         using var launch = new LaunchRepo();
         var clock = new Clock(new DateTimeOffset(2100, 1, 1, 12, 0, 0, TimeSpan.Zero));
         var limited = Salon.Engine.Tests.TestRepo.Passing with { Limit = new FakeLimit { ResetsAt = clock.Now.AddHours(1) } };
-        var driver = new Driver(launch.Repo.Root, new FakeProvider(Salon.Engine.Tests.TestRepo.Script(limited)), clock);
+        var driver = new Driver(launch.Repo.Root, new FakeProvider(Salon.Engine.Tests.TestRepo.Script(limited)), RealGit.Source, clock);
         // What salon resume makes its provider from, which passes where the one that started the task stopped.
         var provider = ConfigLoader.Load(launch.Repo.Root);
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r", ProviderName = provider.Provider, ProviderOptions = provider.ProviderOptions });
         var commands = new Recording(new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
-        var runner = new PlanRunner(Listed(launch), commands, time: clock);
+        var runner = new PlanRunner(Listed(launch), commands, RealGit.Source, time: clock);
 
         await runner.RunOnceAsync();
         Assert.Empty(commands.Resumed);
@@ -158,8 +158,8 @@ public class PlanRunnerTests
     public async Task A_server_that_can_start_tasks_runs_the_plans_and_one_that_only_shows_does_not()
     {
         using var launch = new LaunchRepo();
-        await using var starts = HostApp.Build(Listed(launch), 0, new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
-        await using var shows = HostApp.Build(Listed(launch), 0);
+        await using var starts = HostApp.Build(Listed(launch), 0, RealGit.Source, new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
+        await using var shows = HostApp.Build(Listed(launch), 0, RealGit.Source);
 
         Assert.Single(starts.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
         Assert.Empty(shows.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
@@ -172,7 +172,7 @@ public class PlanRunnerTests
         using var launch = new LaunchRepo(fake: Salon.Engine.Tests.TestRepo.Script(resolving));
         launch.Repo.Write(Document, Text);
         launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(launch.Repo.Root, null, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One,1000, ["src/**", "tests/**"], TimeProvider.System);
         var branch = launch.Repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim();
         launch.Repo.Git("checkout", "-q", "tst/pl-1");
 
@@ -185,7 +185,7 @@ public class PlanRunnerTests
         launch.Repo.Git("commit", "--quiet", "--message", "The repository's change", "--", "src/existing.txt");
         var main = launch.Repo.Git("rev-parse", "HEAD").Trim();
         var commands = new Recording(new MachineCommands(Listed(launch), null, "dotnet", [HeldTask.Cli]));
-        var runner = new PlanRunner(Listed(launch), commands);
+        var runner = new PlanRunner(Listed(launch), commands, RealGit.Source);
 
         Assert.Equal(1, await runner.RunOnceAsync());
 

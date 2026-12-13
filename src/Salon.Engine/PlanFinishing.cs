@@ -11,7 +11,7 @@ public sealed record PlansFinished(IReadOnlyList<string> Documents, string? Comm
 /// <summary><c>salon plan finish</c>: moves the documents of plans with no step left into <c>done/</c>, in one commit.</summary>
 public static class PlanFinishing
 {
-    public static PlansFinished Finish(string folder, IReadOnlyList<Address> plans, ISourceControl? sourceControl = null)
+    public static PlansFinished Finish(string folder, IReadOnlyList<Address> plans, ISourceControl sourceControl)
     {
         var opened = PlanLandings.Open(folder, sourceControl);
         var main = opened.MainRootFolder;

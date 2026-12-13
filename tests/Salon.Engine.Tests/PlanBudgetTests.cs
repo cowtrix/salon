@@ -418,7 +418,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Empty(Conversation.Asks);
     }
 
-    private DeskRoom Desk(SimulatedTestRepo repo, SalonConfig? config = null) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", config, repo.Source);
+    private DeskRoom Desk(SimulatedTestRepo repo, SalonConfig? config = null) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", repo.Source, config);
 
     private ConversationState DeskConversation => ConversationHost.Read(DeskRoom.Folder(_data.Path, Key));
 
@@ -696,7 +696,7 @@ public sealed class PlanBudgetTests : IDisposable
         await Start(repo, "t", "TST-PL-1a", Costly);
         Break(repo);
 
-        var done = await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System);
+        var done = await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System, repo.Source);
 
         Assert.NotNull(done.SummaryCommit);
         var summary = repo.Show("tst/pl-1", PlanSummary.PathOf(One)).ReplaceLineEndings("\n");
@@ -712,7 +712,7 @@ public sealed class PlanBudgetTests : IDisposable
         await Start(repo, "t", "TST-PL-1a", Costly);
         Weigh(repo, 2);
 
-        await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System);
+        await PlanDeclines.DeclineAndEndAsync(PlanLandings.Open(repo.Root, repo.Source), One, null, (_, _) => Task.FromResult(true), TimeProvider.System, repo.Source);
 
         var summary = repo.Show("tst/pl-1", PlanSummary.PathOf(One)).ReplaceLineEndings("\n");
         Assert.Contains("\ntokens: 1100\n", summary);

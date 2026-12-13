@@ -28,7 +28,7 @@ public static class PlanDeclines
     /// <param name="declined">Told as soon as the plan is recorded declined, before any task is ended.</param>
     public static async Task<PlanDeclineEnd> DeclineAndEndAsync(
         IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end, TimeProvider time,
-        SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null, ISourceControl? sourceControl = null)
+        ISourceControl sourceControl, SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null)
     {
         var result = Decline(repository, plan, reason, time);
         declined?.Invoke(result);

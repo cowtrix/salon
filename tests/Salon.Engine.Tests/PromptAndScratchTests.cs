@@ -134,7 +134,7 @@ public class PromptAndScratchTests
             }
         });
 
-        var task = await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var task = await new Driver(repo.Root, provider, repo.Source).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var expected = Path.Combine(repo.Root, ".git", "expected.diff");
         repo.Git("diff", $"--output={expected}", "main", $"{task.TaskBranch}~1");
@@ -308,7 +308,7 @@ public class PromptAndScratchTests
 
         try
         {
-            var result = await new Driver(repo.Root, provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+            var result = await new Driver(repo.Root, provider, repo.Source).StartAsync(Templates.Load("direct"), new TaskOptions());
 
             Assert.NotEmpty(worktrees);
             Assert.All(worktrees, w => Assert.False(Directory.Exists(w)));

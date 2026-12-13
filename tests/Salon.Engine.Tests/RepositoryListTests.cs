@@ -10,7 +10,9 @@ public sealed class RepositoryListTests : IDisposable
     private readonly string _home = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
     private readonly List<TestRepo> _repos = [];
 
-    private RepositoryList List => new(_home);
+    private static readonly Salon.SourceControl.GitSourceControl Source = new();
+
+    private RepositoryList List => new(_home, Source);
 
     private TestRepo Repo()
     {
@@ -163,7 +165,7 @@ public sealed class RepositoryListTests : IDisposable
         List.Add(repo.Root);
         var shouted = repo.Root.ToUpperInvariant();
 
-        Assert.True(RepositoryList.IsPresent(shouted));
+        Assert.True(RepositoryList.IsPresent(shouted, Source));
         Assert.NotNull(List.Remove(shouted));
         Assert.Empty(List.Read());
     }
@@ -191,7 +193,7 @@ public sealed class RepositoryListTests : IDisposable
         Git(folder, "init", "--quiet", "--separate-git-dir", Path.Combine(_home, "apart.git"));
 
         Assert.True(File.Exists(Path.Combine(folder, ".git")));
-        Assert.True(RepositoryList.IsPresent(List.Add(folder).Path));
+        Assert.True(RepositoryList.IsPresent(List.Add(folder).Path, Source));
     }
 
     [Fact]
@@ -233,10 +235,10 @@ public sealed class RepositoryListTests : IDisposable
     {
         var folder = Named("gone");
         var key = List.Add(folder).Key;
-        Assert.True(RepositoryList.IsPresent(folder));
+        Assert.True(RepositoryList.IsPresent(folder, Source));
         ForceDelete(folder);
 
-        Assert.False(RepositoryList.IsPresent(folder));
+        Assert.False(RepositoryList.IsPresent(folder, Source));
         Assert.NotNull(List.Remove(folder));
         Assert.DoesNotContain(List.Read(), r => r.Key == key);
     }

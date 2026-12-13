@@ -17,7 +17,7 @@ public class ShellTests
                 Environment.SetEnvironmentVariable(name, "elsewhere");
             }
 
-            var environment = Shell.StartInfo("echo", Path.GetTempPath()).Environment;
+            var environment = Shell.StartInfo("echo", Path.GetTempPath(), new Salon.SourceControl.GitSourceControl()).Environment;
 
             Assert.All(names, name => Assert.False(environment.ContainsKey(name), name));
         }

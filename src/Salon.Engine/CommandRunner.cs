@@ -21,10 +21,8 @@ internal interface ICommandRunner
 }
 
 /// <summary>Runs a command line in a shell, as a process.</summary>
-internal sealed class ShellCommandRunner(ISourceControl? sourceControl = null) : ICommandRunner
+internal sealed class ShellCommandRunner(ISourceControl sourceControl) : ICommandRunner
 {
-    public static ShellCommandRunner Instance { get; } = new();
-
     public Task<ToolProcessResult> RunAsync(CommandRequest request, CancellationToken cancellationToken) =>
-        ToolProcess.RunShellAsync(request.CommandLine, request.WorkingDirectory, request.Timeout, cancellationToken, request.Started, request.OutputLimit, request.JobName, sourceControl);
+        ToolProcess.RunShellAsync(request.CommandLine, request.WorkingDirectory, request.Timeout, cancellationToken, sourceControl, request.Started, request.OutputLimit, request.JobName);
 }

@@ -65,7 +65,7 @@ public class CatalogueMarkTests : IDisposable
 
     public void Dispose() => _folders.ForEach(CatalogueFixtures.Delete);
 
-    private static Catalogue Over(string root, string prefix = "SAL") => new(root, prefix);
+    private static Catalogue Over(string root, string prefix = "SAL") => new(root, prefix, new Salon.SourceControl.GitSourceControl());
 
     private sealed class OpenedOnce : Salon.SourceControl.ISourceControl
     {

@@ -40,7 +40,7 @@ public class PageTimingTests(ITestOutputHelper output)
         try
         {
             var bytes = Build(repo, locks);
-            var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root), NullLogger<FolderTaskFeed>.Instance);
+            var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root, RealGit.Source), NullLogger<FolderTaskFeed>.Instance, RealGit.Source);
 
             var calls = 1;
             bool Held() => feed.Tasks.Count >= Tasks && feed.Plans.Count > 0;
@@ -157,7 +157,7 @@ public class PageTimingTests(ITestOutputHelper output)
         (path, text) => repo.Write(path, text),
         message => repo.Commit(message),
         () => repo.Git("rev-parse", "HEAD"),
-        () => PlanApprovals.Approve(repo.Root, null, Plan, 1_000_000_000, ["src/**"], TimeProvider.System),
+        () => PlanApprovals.Approve(repo.Root, RealGit.Source, Plan, 1_000_000_000, ["src/**"], TimeProvider.System),
         TestRepo.DefaultConfig.Models,
         i =>
         {

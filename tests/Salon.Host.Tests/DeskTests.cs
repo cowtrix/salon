@@ -23,7 +23,7 @@ internal sealed class DeskWorld : IDisposable
     {
         Home = Environment.GetEnvironmentVariable(TestHome.Variable)!;
         Launch = new LaunchRepo(fake: Script(Passing) with { Sessions = _sessions, Replies = [.. replies] });
-        List = new RepositoryList(Home);
+        List = new RepositoryList(Home, RealGit.Source);
         Listed = List.Add(Launch.Repo.Root);
     }
 
@@ -533,7 +533,7 @@ public class DeskMachineCommandsTests
         Assert.Equal((id, true, outcome.TaskId, null, ""), (decided.Id, decided.Approved, decided.TaskId, decided.Description, decided.Note));
         var told = world.State.Lines.Last();
         Assert.Equal(ConversationState.Salon, told.From);
-        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId).Address;
+        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId, RealGit.Source).Address;
         Assert.NotNull(address);
         Assert.Contains($"approved proposal {id}", told.Text);
         Assert.Contains($"`{address}`", told.Text);
@@ -662,7 +662,7 @@ public class DeskMachineCommandsTests
         world.Launch.WaitUntilAtRest(outcome.TaskId!);
         var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]);
         Assert.Equal(("assembled", "desk", asked), (started.WorkflowId, started.DispatchedBy, started.Description));
-        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(world.Launch.Repo.Root).Workflow(outcome.TaskId!)));
+        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(world.Launch.Repo.Root, RealGit.Source).Workflow(outcome.TaskId!)));
         Assert.Equal(outcome.TaskId, Assert.Single(world.State.Proposals).Decided!.TaskId);
     }
 
@@ -679,7 +679,7 @@ public class DeskMachineCommandsTests
         Assert.Equal("Do a smaller thing", Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]).Description);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal("Do a smaller thing", decided.Description);
-        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId!).Address;
+        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId!, RealGit.Source).Address;
         Assert.NotNull(address);
         Assert.Contains($"approved proposal {id}, after changing", world.State.Lines.Last().Text);
         Assert.Contains($"`{address}`", world.State.Lines.Last().Text);
@@ -1322,9 +1322,9 @@ public sealed class DeskHostBuildTests : IDisposable
     [Fact]
     public async Task The_built_host_without_desks_does_not_let_a_desk_be_talked_to_and_with_them_does()
     {
-        var list = FixedRepositories.Of(_repo.Root);
-        await using var without = HostApp.Build(list, 0);
-        await using var with = HostApp.Build(list, 0, desks: _data);
+        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
+        await using var without = HostApp.Build(list, 0, RealGit.Source);
+        await using var with = HostApp.Build(list, 0, RealGit.Source, desks: _data);
 
         var key = list.Read()[0].Key;
         Assert.False(without.Services.GetRequiredService<IWorldFeed>().World.Find(WorldView.DeskNodeId(key))!.MayBeTalkedTo);
@@ -1352,14 +1352,14 @@ public sealed class DeskPageTests : IDisposable
     [Fact]
     public async Task The_desks_column_shows_its_conversation_a_proposal_and_a_box_to_write_in()
     {
-        var list = FixedRepositories.Of(_repo.Root);
+        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
         var key = list.Read()[0].Key;
         var settings = new ConversationSettings(DeskRoom.Folder(_data, key), _repo.Root, "m", "s");
         var host = new ConversationHost();
         host.Say(settings, ConversationState.Human, "What is going on <b>here</b>?");
         new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile)).Append(new Said { From = ConversationState.Agent, Text = "Nothing much.", Seq = 2, At = DateTimeOffset.UnixEpoch });
         host.Record(settings, new TaskProposed { Id = "P1", Name = "Tidy <i>up</i>", Description = "Tidy the place", Workflow = "direct", Where = "main", Why = "small" });
-        await using var app = HostApp.Build(list, 0, new NoCommands(), desks: _data);
+        await using var app = HostApp.Build(list, 0, RealGit.Source, new NoCommands(), desks: _data);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
@@ -1378,9 +1378,9 @@ public sealed class DeskPageTests : IDisposable
     [Fact]
     public async Task Without_desks_the_desks_column_says_it_cannot_be_talked_to()
     {
-        var list = FixedRepositories.Of(_repo.Root);
+        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
         var key = list.Read()[0].Key;
-        await using var app = HostApp.Build(list, 0, new NoCommands());
+        await using var app = HostApp.Build(list, 0, RealGit.Source, new NoCommands());
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 

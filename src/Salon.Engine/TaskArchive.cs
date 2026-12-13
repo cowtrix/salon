@@ -15,10 +15,10 @@ public sealed class TaskArchive
     private readonly string? _root;
 
     /// <param name="repositoryPath">A folder in the repository.</param>
-    /// <param name="sourceControl">How the repository is reached; git when none is given.</param>
-    public TaskArchive(string repositoryPath, Salon.SourceControl.ISourceControl? sourceControl = null)
+    /// <param name="sourceControl">How the repository is reached.</param>
+    public TaskArchive(string repositoryPath, Salon.SourceControl.ISourceControl sourceControl)
     {
-        _source = SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), repositoryPath);
+        _source = SourceRepositories.OpenOrThrow(sourceControl, repositoryPath);
     }
 
     private TaskArchive(Salon.SourceControl.IRepository source, string root)

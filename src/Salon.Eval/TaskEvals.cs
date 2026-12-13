@@ -30,8 +30,8 @@ public sealed record TaskSettings
 
     public string BuildVersion { get; init; } = "";
 
-    /// <summary>What salon reaches a fixture's repository through; git when none is given.</summary>
-    public ISourceControl? SourceControl { get; init; }
+    /// <summary>What salon reaches a fixture's repository through.</summary>
+    public required ISourceControl SourceControl { get; init; }
 
     /// <summary>How long one task may take.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromHours(1);

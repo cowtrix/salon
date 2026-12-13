@@ -8,7 +8,7 @@ namespace Salon.Host;
 
 /// <summary>Gives the pages the friction of the listed repositories' tasks, worked out from their logs. It writes nothing.</summary>
 /// <param name="open">Opens the repository at a path.</param>
-internal sealed class FrictionFeed(ITaskFeed tasks, IUsageFeed usage, ILogger<FrictionFeed> logger, Func<string, TaskArchive>? open = null, ISourceControl? sourceControl = null) : IFrictionFeed
+internal sealed class FrictionFeed(ITaskFeed tasks, IUsageFeed usage, ILogger<FrictionFeed> logger, ISourceControl sourceControl, Func<string, TaskArchive>? open = null) : IFrictionFeed
 {
     private readonly FrictionMemory _memory = new();
 

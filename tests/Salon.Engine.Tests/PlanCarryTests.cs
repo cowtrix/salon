@@ -51,7 +51,7 @@ public class PlanCarryTests
     private static string Tip(SimulatedTestRepo repo) => Opened(repo).ResolveBranch("tst/pl-1");
 
     private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
-        new(Opened(repo)) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
+        new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
 
     private static SimulatedChecks Checks(string? failing = null)
     {
@@ -348,7 +348,7 @@ public class PlanCarryTests
         Assert.Null(await scheduler.CheckAsync(One));
         var ran = checks.Table.CommandLines.Count;
         MoveMain(repo, Ignored);
-        Assert.True(PlanLandings.Approve(Opened(repo), One, TimeProvider.System).Waits);
+        Assert.True(PlanLandings.Approve(Opened(repo), One, TimeProvider.System, repo.Source).Waits);
 
         scheduler.Next(Noon);
         var blocked = NoWorktrees(repo);

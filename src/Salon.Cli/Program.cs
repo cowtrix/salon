@@ -249,7 +249,7 @@ public static class Program
     private static TaskArchive ArchiveHere() => new(Directory.GetCurrentDirectory(), SourceControl);
 
     /// <summary>The spending limit of the current folder's repository.</summary>
-    private static SpendingLimit SpendingHere() => SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root, sourceControl: SourceControl);
+    private static SpendingLimit SpendingHere() => SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root, SourceControl);
 
     private static EvalWorld EvalHere() => new()
     {
@@ -306,7 +306,7 @@ public static class Program
     private static async Task<int> RecheckAsync(string plan)
     {
         ChildProcesses.EndWithThisProcess();
-        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, NewQueue(SalonHome.Root), SourceControl, dataFolder: SalonHome.Root);
+        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, NewQueue(SalonHome.Root), dataFolder: SalonHome.Root);
     }
 
     /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>
@@ -351,13 +351,13 @@ public static class Program
                 repositories,
                 port,
                 Console.Out,
+                SourceControl,
                 new MachineCommands(repositories, repositories, fileName, leading, archive, SalonHome.Root),
                 address => held.Announce(address, Version),
                 new MachineFolders(repositories),
                 archive: archive,
                 desks: SalonHome.Root,
-                build: BuildLabel(Version, Revision),
-                sourceControl: SourceControl);
+                build: BuildLabel(Version, Revision));
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -796,7 +796,7 @@ public static class Program
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
 
-        var room = new OwnerRoom(SalonHome.Root, listed.Key, listed.Path, plan, model, config, SourceControl);
+        var room = new OwnerRoom(SalonHome.Root, listed.Key, listed.Path, plan, model, SourceControl, config);
         if (room.Ended() is { } ended)
         {
             return Fail(SetupFailed, ended);
@@ -860,7 +860,7 @@ public static class Program
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
 
-        var room = new DeskRoom(SalonHome.Root, repository, listed.Path, new TaskLauncher(listed.Path, fileName, leading).Workflows, model, config, SourceControl);
+        var room = new DeskRoom(SalonHome.Root, repository, listed.Path, new TaskLauncher(listed.Path, fileName, leading).Workflows, model, SourceControl, config);
         var provider = CreateProvider(config.Provider, config.ProviderOptions.ToDictionary());
         ChildProcesses.EndWithThisProcess();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))

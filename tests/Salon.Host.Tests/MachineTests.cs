@@ -75,7 +75,7 @@ public sealed class MachineFeedTests : IDisposable
     }
 
     private FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
-        new(list, NullLogger<FolderTaskFeed>.Instance, clock ?? new NothingHeld(), open ?? Source.ArchiveAt, sourceControl: Source, isRepository: Directory.Exists);
+        new(list, NullLogger<FolderTaskFeed>.Instance, Source, clock ?? new NothingHeld(), open ?? Source.ArchiveAt, isRepository: Directory.Exists);
 
     private static void LookFor(FolderTaskFeed feed, int tasks) =>
         Until.True(() => { feed.Refresh(); return feed.Tasks.Count >= tasks; }, "the feed to find the tasks");
@@ -389,7 +389,7 @@ public sealed class MachineFeedTests : IDisposable
 [Trait("Tier", "process")]
 public class MachineFeedGitTests
 {
-    private static FolderTaskFeed Feed(IRepositorySource list) => new(list, NullLogger<FolderTaskFeed>.Instance);
+    private static FolderTaskFeed Feed(IRepositorySource list) => new(list, NullLogger<FolderTaskFeed>.Instance, RealGit.Source);
 
     [Fact]
     public async Task A_repository_whose_git_folder_is_kept_elsewhere_is_followed_like_any_other()
@@ -586,7 +586,7 @@ public class MachineCommandsTests
     public async Task A_server_given_its_repositories_cannot_have_them_changed()
     {
         using var repo = new TestRepo();
-        var commands = For(FixedRepositories.Of(repo.Root));
+        var commands = For(FixedRepositories.Of(repo.Root, RealGit.Source));
 
         var added = await commands.AddRepositoryAsync(repo.Root);
         var removed = await commands.RemoveRepositoryAsync(repo.Key());

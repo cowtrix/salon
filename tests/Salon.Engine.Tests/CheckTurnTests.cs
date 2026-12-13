@@ -130,7 +130,7 @@ public sealed class CheckTurnTests : IDisposable
     }
 
     private PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands, IResourceQueue queue) =>
-        new(repo.Source.Open(repo.Root, new("test", "test@localhost"))) { Commands = commands, Resources = queue, WatchEvery = TimeSpan.FromMilliseconds(5), DataFolder = _data };
+        new(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = commands, Resources = queue, WatchEvery = TimeSpan.FromMilliseconds(5), DataFolder = _data };
 
     private static async Task Until(Func<bool> holds)
     {

@@ -12,7 +12,7 @@ public static class CommitCommand
     private const string Forms = "Name a task as in `SAL-TK-136`, a plan as in `SAL-PL-13`, or a step as in `SAL-PL-13a`.";
     private const string OneOfEach = "Give --for at most one task, and either one plan or steps of one plan, as in `--for SAL-TK-136 --for SAL-PL-13a --for SAL-PL-13b`.";
 
-    public static int Run(string folder, IReadOnlyList<string> arguments, TextWriter output, ISourceControl? sourceControl = null)
+    public static int Run(string folder, IReadOnlyList<string> arguments, TextWriter output, ISourceControl sourceControl)
     {
         CommitMessage message;
         try
@@ -142,7 +142,7 @@ public static class CommitCommand
     }
 
     /// <summary>The refusal of the first address of the message that names nothing here, or null where every one does.</summary>
-    private static string? NotGiven(IRepository repository, CommitMessage message, ISourceControl? sourceControl)
+    private static string? NotGiven(IRepository repository, CommitMessage message, ISourceControl sourceControl)
     {
         if (message.Task is null && message.Plan is null && message.Steps.Count == 0)
         {

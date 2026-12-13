@@ -87,7 +87,7 @@ public sealed class UnchangedPassStoreTests : IDisposable
     private static IRepository Opened(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
 
     private PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
-        new(Opened(repo)) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5), DataFolder = _data };
+        new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5), DataFolder = _data };
 
     private static void MoveMain(SimulatedTestRepo repo)
     {

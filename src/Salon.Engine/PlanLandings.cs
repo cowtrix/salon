@@ -13,8 +13,8 @@ public sealed record Landed(string? Commit, string? Held, bool Waits);
 public static class PlanLandings
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
-    public static IRepository Open(string folder, ISourceControl? sourceControl = null) =>
-        SourceRepositories.OpenOrThrow(sourceControl ?? SourceRepositories.Default(), folder);
+    public static IRepository Open(string folder, ISourceControl sourceControl) =>
+        SourceRepositories.OpenOrThrow(sourceControl, folder);
 
     /// <summary>The difference a landing shows, in the plan's folder.</summary>
     public static string DiffOf(PlanLog log, string gate) => Path.Combine(log.Directory, $"landing-{gate}.diff");
@@ -23,7 +23,7 @@ public static class PlanLandings
     /// Records that the person approves the landing that waits, and merges it where the repository's branch has
     /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits.
     /// </summary>
-    public static Landed Approve(IRepository repository, Address plan, TimeProvider time, SpendingLimit? spending = null, ISourceControl? sourceControl = null)
+    public static Landed Approve(IRepository repository, Address plan, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -32,7 +32,7 @@ public static class PlanLandings
             return state.Approving == landing ? null : new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
         });
 
-        return Land(repository, log, time, spending, sourceControl);
+        return Land(repository, log, time, sourceControl, spending);
     }
 
     /// <summary>The longest a note or a reason at a plan's gate may be, in characters.</summary>
@@ -162,8 +162,8 @@ public static class PlanLandings
     /// lands with the plan's summary in a commit of its own.
     /// </summary>
     /// <param name="spending">What counts what the plan has used, for its summary. Without it its owner's turns are not counted.</param>
-    /// <param name="sourceControl">What <paramref name="repository"/> was opened with; git when none is given.</param>
-    public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, SpendingLimit? spending = null, ISourceControl? sourceControl = null)
+    /// <param name="sourceControl">What <paramref name="repository"/> was opened with.</param>
+    public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null)
     {
         var landed = new Landed(null, null, true);
         log.Append(time, state =>
@@ -202,7 +202,7 @@ public static class PlanLandings
                 return new LandingWithdrawn { Gate = gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
             }
 
-            if (state.Landing != approving || !new PlanBranches(repository, time, sourceControl).HoldsAllOf(at, from))
+            if (state.Landing != approving || !new PlanBranches(repository, sourceControl, time).HoldsAllOf(at, from))
             {
                 return null;
             }
@@ -217,7 +217,7 @@ public static class PlanLandings
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
-                var summary = PlanSummaries.Text(repository, log, state, marked,spending ?? new SpendingLimit(repository.MainRootFolder, time, sourceControl: sourceControl),
+                var summary = PlanSummaries.Text(repository, log, state, marked,spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, time),
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
                 tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, PlanSummaries.Message(log.Plan, marked));
             }

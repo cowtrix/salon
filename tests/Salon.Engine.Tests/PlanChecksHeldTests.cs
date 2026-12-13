@@ -49,7 +49,7 @@ public class PlanChecksHeldTests
     private static string Tip(SimulatedTestRepo repo) => Opened(repo).ResolveBranch("tst/pl-1");
 
     private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
-        new(Opened(repo)) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
+        new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
 
     private static PlanScheduler Scheduler(SimulatedTestRepo repo, SimulatedChecks checks) => new(repo.Root, repo.Source) { Commands = checks };
 
@@ -111,7 +111,7 @@ public class PlanChecksHeldTests
         // A gate shown stands until the landing is approved.
         scheduler.Next(Noon);
         Assert.Equal(was, Tip(repo));
-        Assert.True(PlanLandings.Approve(Opened(repo), One, TimeProvider.System).Waits);
+        Assert.True(PlanLandings.Approve(Opened(repo), One, TimeProvider.System, repo.Source).Waits);
         scheduler.Next(Noon);
         Assert.NotEqual(was, Tip(repo));
         Assert.Null(await scheduler.CheckAsync(One));

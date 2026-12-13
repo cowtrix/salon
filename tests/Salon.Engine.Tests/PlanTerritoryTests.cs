@@ -120,7 +120,7 @@ public class PlanTerritoryTests
         Assert.False(Source(none).BranchExists("tst/pl-1"));
 
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Run(none.Root, said));
+        Assert.Equal(Program.Ok, PlanCheck.Run(none.Root, said, none.Source));
         Assert.Contains("TST-PL-1 names no territory, and cannot be approved until", said.ToString());
         Assert.Contains("1 plan read, nothing refused.", said.ToString());
 
@@ -128,14 +128,14 @@ public class PlanTerritoryTests
         Assert.Contains("TST-PL-1 has no budget", Assert.Throws<SalonSetupException>(() => PlanCheck.Approve(unpriced.Root, "TST-PL-1", [], new StringWriter(), unpriced.Source)).Message);
         Assert.False(State(unpriced).Approved);
         said = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Run(unpriced.Root, said));
+        Assert.Equal(Program.Ok, PlanCheck.Run(unpriced.Root, said, unpriced.Source));
         Assert.DoesNotContain("names no territory", said.ToString());
 
         using var twice = Written("Territory: src/**\nTerritory: tests/**\nBudget: 5\n\n" + Steps);
         Assert.Contains("gives the plan's territory a second time", Assert.Throws<SalonSetupException>(() => PlanCheck.Approve(twice.Root, "TST-PL-1", [], new StringWriter(), twice.Source)).Message);
         Assert.False(State(twice).Approved);
         said = new StringWriter();
-        Assert.Equal(Program.Invalid, PlanCheck.Run(twice.Root, said));
+        Assert.Equal(Program.Invalid, PlanCheck.Run(twice.Root, said, twice.Source));
         Assert.Contains("1 plan read, 1 refused.", said.ToString());
 
         using var guarded = Written("Territory: docs/salon/salon.json\nBudget: 5\n\n" + Steps);

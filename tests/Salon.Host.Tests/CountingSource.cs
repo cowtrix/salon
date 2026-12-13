@@ -62,9 +62,9 @@ internal static class SimulatedFeeds
     public static FolderTaskFeed Feed(SimulatedTestRepo repo, ISourceControl source, TimeProvider? time = null) => new(
         new FixedRepositories(new ListedRepository("sim", repo.Root)),
         NullLogger<FolderTaskFeed>.Instance,
+        source,
         time,
         open: source.ArchiveAt,
-        sourceControl: source,
         isRepository: Directory.Exists);
 
     public static void Approved(SimulatedTestRepo repo)

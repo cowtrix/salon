@@ -42,7 +42,7 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
             Gate = await Repo.Driver(new FakeProvider(Script(attempt))).StartAsync(reviewed, new TaskOptions { TaskId = "at-gate", Description = "Add a page <script>alert(1)</script>" });
             await Repo.Driver(new FakeProvider(Script(Failing))).StartAsync(reviewed, new TaskOptions { TaskId = "gave-up", Description = "Never passes" });
 
-            _app = HostApp.Build(Repo.Root, port: 0);
+            _app = HostApp.Build(Repo.Root, port: 0, RealGit.Source);
             await _app.StartAsync();
             var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
             HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");

@@ -9,7 +9,7 @@ namespace Salon.Host;
 /// Gives the page of spending each Desk's spending and each repository's configuration and allowance, as last read.
 /// It writes nothing.
 /// </summary>
-internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider time, string? dataFolder = null, ILogger<UsageFeed>? logger = null, ISourceControl? sourceControl = null)
+internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider time, ISourceControl sourceControl, string? dataFolder = null, ILogger<UsageFeed>? logger = null)
     : HeldFeed(tasks, logger), IUsageFeed
 {
     private volatile IReadOnlyDictionary<string, Held> _held = new Dictionary<string, Held>();
@@ -66,7 +66,7 @@ internal sealed class UsageFeed(ITaskFeed tasks, DeskFeed? desks, TimeProvider t
         {
             // Taken before the record is read: a period that ends meanwhile then counts for nothing until read again.
             period = Period.Of(time.GetUtcNow(), limit.Hours, time.LocalTimeZone);
-            allowed = new SpendingLimit(path, time, allowedFile: Path.Combine(dataFolder, SpendingLimit.AllowedFileName), sourceControl: sourceControl).Allowed(config);
+            allowed = new SpendingLimit(path, sourceControl, time, allowedFile: Path.Combine(dataFolder, SpendingLimit.AllowedFileName)).Allowed(config);
         }
 
         return new Held(config, SalonJson.Serialize(config), period, allowed);

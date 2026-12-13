@@ -90,6 +90,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         TimeSpan timeout,
         Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
         Func<TaskEvent, TaskEvent> append,
+        SourceControl.ISourceControl sourceControl,
         Action? afterStarted = null,
         bool naming = false,
         bool commands = true,
@@ -114,11 +115,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _places = new WaitingPlaces(keptGrace ?? ResourceQueue.KeptGrace);
         _planDocument = planDocument;
         _noMoreQuestions = noMoreQuestions;
-        _looker = looker ?? new PageLooker();
+        _looker = looker ?? new PageLooker(sourceControl);
         _scratch = scratch;
         _planNotes = planNotes;
         _fetcher = fetcher;
-        _runner = runner ?? ShellCommandRunner.Instance;
+        _runner = runner ?? new ShellCommandRunner(sourceControl);
         _resources = resources;
         _taskId = taskId;
         _naming = naming;
