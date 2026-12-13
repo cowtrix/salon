@@ -201,22 +201,34 @@ Nothing.
   by letter or address, from its own plan or another. `Plans.Check` and `Plans.CheckTogether`
   refuse, naming the line and the choice:
   - an `after` naming a choice that does not exist or is dropped, and a circle through a choice
-  - a choice with no `after` and no `at`, or whose waits are all ticked already, or are only
-    other such choices
+  - a choice with no `after` and no `at`
   - a choice that nothing waits on and is not marked `unawaited`
   - a choice marked `unawaited` that something waits on, or that is not written `at` a gate
   - a choice that no gate of its plan lands, unless the choice is marked `unawaited`
   - a step whose words give the address of a choice, or `[[x]]` of a choice, that the step
     does not wait on
   - options that the rules of `Questions.cs` refuse
-  - a `Does:` step that does not exist, is ticked, or is of an approved plan, and a step that
-    waits on a step that a `Does:` line names
+  - a step that waits on a step that a `Does:` line names
   - a `Read:` line beneath a step that is not a gate
 
+  Two further rules are about how a plan stands before approval, and ticks made later would
+  break them. So the two rules are held only against a plan that is neither approved nor
+  finished (`PlanDocument.Approved` and `Finished`), in `Plans.Check` and in
+  `Plans.CheckTogether` alike:
+  - a choice whose waits are all ticked already, or are only other such choices
+  - a `Does:` step that does not exist, is ticked, or is of an approved plan
+
+  `PlanChanges.cs` also holds the `Does:` rule against a `Does:` line that a change to an
+  approved plan adds.
+
   A plan without these lines reads as it does today. SAL-CN-7, SAL-CN-8 and SAL-CN-10 say what
-  a choice is and what is refused, and section 2, point 8 of `docs/salon/design.md` says how
-  the indented lines are read. Tests feed plan texts and check each refusal, and that a plan
-  with a choice of its own and a choice at a gate passes.
+  a choice is and what is refused, and SAL-CN-1 says that a choice's address is written as a
+  plan's step's address is. In `docs/salon/design.md`, section 2, point 8 says how the
+  indented lines are read, and section 2, point 12 says that the two rules above are not held
+  against an approved plan. Tests feed plan texts and check each refusal, and that a plan
+  with a choice of its own and a choice at a gate passes. A further test checks that an
+  approved plan is not refused once the waits of an unanswered choice are ticked, or once a
+  step that a `Does:` line names is ticked.
 
 - [ ] [[b]] {after a; large} **A gate quotes what it names.** When a landing's checks pass,
   `Salon.Engine` quotes each `Read:` line of the gate from the commit that passed: the named
@@ -267,9 +279,10 @@ Nothing.
   no other choice, and tells the task to stop and say so where its work needs a choice it was
   not given. The owner is told of each answer. `Plans.ForTask` refuses a task for a step that
   waits on an unanswered choice. SAL-CN-7, SAL-CN-8, SAL-CN-12 and
-  `docs/salon/manual/commands.md` say so, and the step updates `docs/salon/design.md` where it
-  says when a plan's step starts. Tests on the simulated repository check which steps start
-  before and after an answer, and which answers a started step is told.
+  `docs/salon/manual/commands.md` say so. The step adds a point at the end of section 2,
+  "Plan documents", of `docs/salon/design.md`: a step that waits on a choice starts only once
+  the choice is answered, and is told no other choice. Tests on the simulated repository check
+  which steps start before and after an answer, and which answers a started step is told.
 
 - [ ] [[e]] {after c, m} **The page offers the choices.** `PlanCommands.razor` draws each
   choice of a gate, and each choice that SAL-PL-30m asks, with the widgets of
@@ -292,8 +305,9 @@ Nothing.
   an answer. On approve, `PlanLandings.cs` commits the picked ticks to the other plans'
   documents on the plan's branch, in a commit of their own, merged with the landing. A step
   written `- [ ] R9.` or `- [ ] **A1**` is found by that id; a new function in `Salon.Core`
-  ticks the step, and nothing else in the file changes. A step ticked meanwhile, or no longer
-  found, is said in the output and does not stop the landing. SAL-CN-10, SAL-CN-8 and
+  ticks the step, and nothing else in the file changes. A step ticked meanwhile, no longer
+  found, or of a plan approved meanwhile, is not ticked, is said in the output and does not
+  stop the landing. SAL-CN-10, SAL-CN-8 and
   `docs/salon/manual/commands.md` say so. Tests on the simulated repository check the documents
   on the repository's branch after approving with some, all and none picked.
 
@@ -310,8 +324,10 @@ Nothing.
   owner's own words, marked on the page as the owner's, and choices at the gate. With each
   choice the owner names the steps that wait on it, or says that the choice is `unawaited`.
   Salon gives the choice the next free letter, and refuses the call, saying why, where the
-  plan's graph with the choice and the new waits added fails a rule of SAL-PL-30a, or where a
-  named step is ticked or has a task. The added choice and waits are kept in the plan's log,
+  plan's graph with the choice and the new waits added fails a rule that SAL-PL-30a holds
+  against an approved plan, or where a named step is ticked or has a task. The two rules that
+  SAL-PL-30a keeps to a plan not yet approved do not apply, because everything that a gate
+  waits on is ticked by the time the owner adds a choice at the gate. The added choice and waits are kept in the plan's log,
   are shown at the gate with the steps they hold, hold the scheduler at once, and are written
   into the plan's document by the landing's commit. A rejected landing drops them. The tool's
   text says that a choice asks only about what the work found or what the person can judge
