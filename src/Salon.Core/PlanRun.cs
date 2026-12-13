@@ -505,6 +505,12 @@ public sealed record GateChoice(string Step, string Title, IReadOnlyList<PlanOpt
     /// <summary>The <c>Does:</c> lines of a choice of ticks.</summary>
     public IReadOnlyList<string> Does { get; init; } = [];
 
+    /// <summary>
+    /// What <see cref="Does"/> offers, each step as it stood when quoted. <see cref="Fits"/> leaves it out, so that
+    /// an answer is kept when a named step changes or is ticked.
+    /// </summary>
+    public IReadOnlyList<PlanTick> Ticks { get; init; } = [];
+
     /// <summary>A choice as the plan's document writes it.</summary>
     public static GateChoice Of(PlanStep choice) => new(choice.Letter, choice.Title, choice.Options)
     {
@@ -536,14 +542,23 @@ public sealed record ChoiceAnswered : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Option { get; init; }
 
+    /// <summary>The letters picked of a choice of ticks, none of them being an answer; null for any other choice.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Picked { get; init; }
+
     public string Words { get; init; } = "";
     public string By { get; init; } = "";
+
+    /// <summary>The steps picked of a choice of ticks.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<PlanTick> PickedTicks => [.. Choice.Ticks.Where(tick => Picked?.Contains(tick.Letter) == true)];
 
     /// <summary>The answer in one line.</summary>
     public string Said()
     {
         var words = string.Join(' ', Words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        var taken = Choice.Options.FirstOrDefault(o => o.Letter == Option) is { } option ? $"option {option.Letter}, \"{option.Label}\"" : "";
+        var taken = Picked is not null ? $"picked {(Picked.Count == 0 ? "none" : string.Join(", ", PickedTicks.Select(t => t.Name)))}"
+            : Choice.Options.FirstOrDefault(o => o.Letter == Option) is { } option ? $"option {option.Letter}, \"{option.Label}\"" : "";
         return words.Length == 0 ? taken
             : taken.Length == 0 ? $"\"{words}\""
             : $"{taken}, in words \"{words}\"";
@@ -634,6 +649,10 @@ public sealed record LandingMerged : PlanEvent
 
     /// <summary>The commit the repository's branch was at before the merge; where the merge was found made already, the commit it was at then.</summary>
     public required string From { get; init; }
+
+    /// <summary>Why each step picked to be ticked in another plan was not; null where each was.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? NotTicked { get; init; }
 }
 
 /// <summary>An approved landing was not merged, and the person is to look again: the plan's branch is not what they approved.</summary>
@@ -960,6 +979,9 @@ public sealed record PlanState
     /// <summary>The steps that can no longer be met, each with the declined plan it comes after.</summary>
     public IReadOnlyList<StrandedStep> Stranded { get; init; } = [];
 
+    /// <summary>Why each step of another plan picked at a landing was not ticked.</summary>
+    public IReadOnlyList<string> NotTicked { get; init; } = [];
+
     /// <summary>The landings merged, each with the commit the repository's branch was left at.</summary>
     public IReadOnlyList<PlanLanding> Landed { get; init; } = [];
 
@@ -1147,7 +1169,7 @@ public sealed record PlanState
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
-            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq },
+            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
             // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepMarkedDone x when x.Branch == Branch => this with
             {

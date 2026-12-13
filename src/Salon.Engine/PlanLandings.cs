@@ -7,7 +7,11 @@ namespace Salon.Engine;
 /// <param name="Commit">Where the repository's branch stands with the landing in it; null when it was not merged.</param>
 /// <param name="Held">Why it was not merged though it could be tried again as things stand; null otherwise.</param>
 /// <param name="Waits">It was not merged because the repository's branch has moved, or the landing's checks are not yet recorded: the server sees to both.</param>
-public sealed record Landed(string? Commit, string? Held, bool Waits);
+public sealed record Landed(string? Commit, string? Held, bool Waits)
+{
+    /// <summary>Why each step of another plan picked at this landing was not ticked.</summary>
+    public IReadOnlyList<string> NotTicked { get; init; } = [];
+}
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public static class PlanLandings
@@ -49,9 +53,11 @@ public static class PlanLandings
     /// <summary>What says which choices of a landing's gate have no answer; null where each has one.</summary>
     private static string? Unanswered(PlanState state, Address plan, PlanLanding landing)
     {
-        var open = state.ChoicesOf(landing).Where(choice => state.AnswerTo(choice) is null).Select(choice => $"{plan}{choice.Step} ({choice.Title})").ToList();
+        var unanswered = state.ChoicesOf(landing).Where(choice => state.AnswerTo(choice) is null).ToList();
+        var open = unanswered.Select(choice => $"{plan}{choice.Step} ({choice.Title})").ToList();
         return open.Count == 0 ? null
-            : $"{(open.Count == 1 ? "A choice has" : "Choices have")} no answer: {string.Join(", ", open)}. Answer each with `salon plan answer <choice address> <letter or words>`.";
+            : $"{(open.Count == 1 ? "A choice has" : "Choices have")} no answer: {string.Join(", ", open)}. Answer each with `salon plan answer <choice address> <letter or words>`."
+                + (unanswered.Any(choice => choice.Does.Count > 0) ? " A choice of ticks takes the letters of what is done, or `none`." : "");
     }
 
     /// <summary>
@@ -60,7 +66,8 @@ public static class PlanLandings
     /// is one's letter, and the rest as words. Only the plan's log is written. Throws
     /// <see cref="SalonSetupException"/> when the choice is not asked, its gate's landing is approved, a task began
     /// on a step that waits on an answered choice away from a gate, or the answer is empty, too long or a letter of
-    /// no option.
+    /// no option. A choice of ticks takes several options' letters, or <c>none</c>, before any words, and not words
+    /// alone.
     /// </summary>
     public static ChoiceAnswered Answer(IRepository repository, ISourceControl sourceControl, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time)
     {
@@ -70,18 +77,18 @@ public static class PlanLandings
             var (asked, gate) = AwayFromGate(repository, sourceControl, plan, state, choice) is { } away
                 ? (away, (string?)null)
                 : AtGate(repository, plan, state, choice);
-            var option = said.Count > 0 ? asked.Options.FirstOrDefault(o => o.Letter == said[0].Trim())?.Letter : null;
-            var words = string.Join(' ', said.Skip(option is null ? 0 : 1)).ReplaceLineEndings("\n").Trim();
-            if (option is null && words.Length == 0)
+            var ticks = asked.Does.Count > 0;
+            var (picked, taken) = ticks ? PickedOf($"{plan}{choice}", asked, said) : (null, 0);
+            var option = !ticks && said.Count > 0 ? asked.Options.FirstOrDefault(o => o.Letter == said[0].Trim())?.Letter : null;
+            var words = string.Join(' ', said.Skip(option is null ? taken : 1)).ReplaceLineEndings("\n").Trim();
+            if (option is null && picked is null && words.Length == 0)
             {
                 throw Refused("An answer is an option's letter, words, or both.");
             }
 
-            if (option is null && words.Length == 1 && char.IsAsciiLetter(words[0]))
+            if (option is null && picked is null && words.Length == 1 && char.IsAsciiLetter(words[0]))
             {
-                throw Refused(asked.Options.Count == 0
-                    ? $"{plan}{choice} has no lettered options. Answer it in words."
-                    : $"{plan}{choice} has no option {words}. Its options are {string.Join(", ", asked.Options.Select(o => o.Letter))}.");
+                throw Refused($"{plan}{choice} has no option {words}. Its options are {string.Join(", ", asked.Options.Select(o => o.Letter))}.");
             }
 
             if (words.Length > NoteLimit)
@@ -89,9 +96,47 @@ public static class PlanLandings
                 throw Refused($"The answer is {words.Length} characters, and may be at most {NoteLimit}.");
             }
 
-            return new ChoiceAnswered { Gate = gate, Choice = asked, Option = option, Words = words, By = repository.UserName() };
+            return new ChoiceAnswered { Gate = gate, Choice = asked, Option = option, Picked = picked, Words = words, By = repository.UserName() };
         });
         return log.State().Answers.Single(a => a.Choice.Step == choice);
+    }
+
+    /// <summary>
+    /// What is picked of a choice of ticks, and how many of <paramref name="said"/> say it: letters, apart or with
+    /// commas between, or <c>none</c>. What follows them is words.
+    /// </summary>
+    private static (IReadOnlyList<string> Picked, int Taken) PickedOf(string address, GateChoice asked, IReadOnlyList<string> said)
+    {
+        var letters = asked.Ticks.Select(t => t.Letter).ToList();
+        var picked = new List<string>();
+        var taken = 0;
+        var none = false;
+        for (; taken < said.Count; taken++)
+        {
+            var parts = said[taken].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0 || !parts.All(part => part == "none" || letters.Contains(part)))
+            {
+                break;
+            }
+
+            none |= parts.Contains("none");
+            picked.AddRange(parts.Where(part => part != "none"));
+        }
+
+        var takes = $"Its options are {string.Join(", ", letters)}: give the letters of those that are done, or `none`.";
+        if (said.Skip(taken).FirstOrDefault()?.Trim() is { Length: 1 } stray && char.IsAsciiLetter(stray[0]))
+        {
+            throw Refused($"{address} has no option {stray}. {takes}");
+        }
+
+        if (none && picked.Count > 0)
+        {
+            throw Refused($"`none` is given with no letter. {takes}");
+        }
+
+        return none || picked.Count > 0
+            ? ([.. letters.Where(picked.Contains)], taken)
+            : throw Refused($"{address} is a choice of ticks. {takes}");
     }
 
     /// <summary>The choices written away from a gate that a plan asks, as its branch stands.</summary>
@@ -108,6 +153,10 @@ public static class PlanLandings
         return PlanSchedule.Asked(state, onBranch, after => OutsideMet.Holds(repository, sourceControl, tip, after, ref unmet)
             || OutsideMet.Holds(repository, sourceControl, from, after, ref unmet));
     }
+
+    /// <summary>A choice written away from a gate as it is asked at a commit.</summary>
+    public static GateChoice AsAsked(IRepository repository, string commit, PlanStep choice) =>
+        OtherPlansTicks.Quoted(repository, commit, GateChoice.Of(choice));
 
     /// <summary>A choice written away from a gate, where it may be answered; null where the choice is not such a one.</summary>
     private static GateChoice? AwayFromGate(IRepository repository, ISourceControl sourceControl, Address plan, PlanState state, string choice)
@@ -129,7 +178,7 @@ public static class PlanLandings
             throw Refused($"{plan}{choice} is answered and has landed, and can no longer be changed.");
         }
 
-        var asked = GateChoice.Of(written);
+        var asked = OtherPlansTicks.Quoted(repository, repository.ResolveBranch(branch), GateChoice.Of(written));
         // A choice changed since it was answered has no answer, so it is answered again whatever began.
         if (state.AnswerTo(asked) is not null && PlanSchedule.BegunAfter(state, onBranch, choice) is { } begun)
         {
@@ -150,7 +199,8 @@ public static class PlanLandings
         }
 
         return state.ChoicesOf(landing).FirstOrDefault(c => c.Step == choice) is { } asked
-            ? (asked, landing.Gate)
+            // A gate shown before its ticks were quoted has them quoted now.
+            ? (OtherPlansTicks.Quoted(repository, landing.Commit, asked), landing.Gate)
             : throw Refused($"Gate {landing.Gate} of {plan} does not ask a choice {plan}{choice}.");
     }
 
@@ -349,6 +399,7 @@ public static class PlanLandings
             var answers = state.ChoicesOf(approving).Concat(away).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
             var marked = PlanQuestions.Answered(Plans.Tick(log.Plan, text, [gate, .. answers.Select(a => a.Choice.Step)]), log.Plan, answers);
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
+            (tick, var notTicked) = OtherPlansTicks.Tick(repository, log.Plan, tick, [.. answers.SelectMany(a => a.PickedTicks)]);
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
                 var summary = PlanSummaries.Text(repository, log, state, marked,spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, time),
@@ -384,8 +435,8 @@ public static class PlanLandings
             // A checkout set never to move a branch up makes a commit of the merge, and both branches stand there.
             var stands = repository.ResolveBranch(into);
             repository.AdvanceBranch(branch, stands, at);
-            landed = new Landed(stands, null, false);
-            return new LandingMerged { Gate = gate, Commit = stands, From = from };
+            landed = new Landed(stands, null, false) { NotTicked = notTicked };
+            return new LandingMerged { Gate = gate, Commit = stands, From = from, NotTicked = notTicked.Count > 0 ? notTicked : null };
         });
 
         return landed;

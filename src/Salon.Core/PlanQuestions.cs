@@ -145,12 +145,14 @@ public static partial class PlanQuestions
             var heading = $"**{plan}{answer.Choice.Step}: {title}{(title.EndsWith('.') || title.EndsWith('?') || title.EndsWith('!') ? "" : ".")}**";
             var option = answer.Choice.Options.FirstOrDefault(o => o.Letter == answer.Option);
             var who = $"({Person(answer.By)}, {Date(answer.At)})";
-            var said = option is null
+            var said = answer.Picked is not null
+                ? $"{who}: Picked {(answer.Picked.Count == 0 ? "none" : string.Join(", ", answer.PickedTicks.Select(t => t.Name)))}."
+                : option is null
                 ? $"{who}:"
                 : $"Option {option.Letter} {who}: \"{OneLine(option.Label)}\". Leads to: {OneLine(option.LeadsTo)}";
             if (OneLine(answer.Words) is { Length: > 0 } words)
             {
-                said += option is null ? $" \"{words}\"" : $"{(said.EndsWith('.') ? "" : ".")} In words: \"{words}\"";
+                said += option is null && answer.Picked is null ? $" \"{words}\"" : $"{(said.EndsWith('.') ? "" : ".")} In words: \"{words}\"";
             }
 
             Add(lines, QuestionSection.Decided, Wrapped($"- {heading} {said}"), newline);

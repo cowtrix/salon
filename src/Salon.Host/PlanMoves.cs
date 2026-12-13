@@ -94,7 +94,8 @@ public sealed class PlanMoves(
         if (landed.Commit is { } commit)
         {
             var summary = opened.FileExistsAt(commit, PlanSummary.PathOf(plan)) ? $" That was its last gate. Its summary: {PlanSummary.PathOf(plan)}" : "";
-            return new CommandOutcome(true, $"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {commit[..Math.Min(12, commit.Length)]}.{summary}");
+            var left = string.Concat(landed.NotTicked.Select(why => $" {why}"));
+            return new CommandOutcome(true, $"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {commit[..Math.Min(12, commit.Length)]}.{summary}{left}");
         }
 
         return landed.Held is { } held

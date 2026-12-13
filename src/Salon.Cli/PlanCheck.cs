@@ -262,6 +262,11 @@ public static class PlanCheck
             output.WriteLine($"Landed at gate {landed.Gate}: {Short(landed.Commit)}.");
         }
 
+        foreach (var why in state.NotTicked)
+        {
+            output.WriteLine($"  {why}");
+        }
+
         if (document is not null && state.Declined is null && HumanSteps.HasLanded(document, state)
             && HumanSteps.Unticked(document, state) is { Count: > 0 } left)
         {
@@ -283,7 +288,7 @@ public static class PlanCheck
         {
             foreach (var step in PlanLandings.Asked(repository, sourceControl, state, document))
             {
-                var choice = GateChoice.Of(step);
+                var choice = PlanLandings.AsAsked(repository, tip, step);
                 var answered = state.AnswerTo(choice) is not null;
                 output.WriteLine($"{(answered ? "Choice" : "Waits on you, the choice")} {plan}{choice.Step}: {choice.Text}");
                 WriteChoice(output, plan, state, choice, open: !answered || PlanSchedule.BegunAfter(state, document, choice.Step) is null);
@@ -479,9 +484,13 @@ public static class PlanCheck
             output.WriteLine($"    {option.Letter}) {(option.Recommended ? "(recommended) " : "")}{option.Label} | {option.LeadsTo} | {option.CostToUndo}");
         }
 
-        foreach (var does in choice.Does)
+        foreach (var tick in choice.Ticks)
         {
-            output.WriteLine($"    {does}");
+            output.WriteLine($"    {tick.Letter}) {tick.Name}: {(tick.Line.Length > 0 ? tick.Line : "not found")}");
+            if (tick.LastOpen)
+            {
+                output.WriteLine($"       This is the last open step of `{tick.Path}`, which has no address. Salon leaves the file where it is.");
+            }
         }
 
         if (choice.Why.Length > 0)
@@ -492,7 +501,7 @@ public static class PlanCheck
         output.WriteLine($"    Answer: {state.AnswerTo(choice)?.Said() ?? "none yet"}");
         if (open)
         {
-            output.WriteLine($"    salon plan answer {plan}{choice.Step} <letter or words>");
+            output.WriteLine($"    salon plan answer {plan}{choice.Step} {(choice.Does.Count > 0 ? "<letters or none>" : "<letter or words>")}");
         }
     }
 
@@ -624,6 +633,11 @@ public static class PlanCheck
         if (landed.Commit is { } commit)
         {
             output.WriteLine($"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {Short(commit)}.");
+            foreach (var left in landed.NotTicked)
+            {
+                output.WriteLine(left);
+            }
+
             if (repository.FileExistsAt(commit, PlanSummary.PathOf(plan)))
             {
                 output.WriteLine($"That was its last gate. Its summary: {PlanSummary.PathOf(plan)}");

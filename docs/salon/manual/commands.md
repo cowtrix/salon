@@ -30,6 +30,7 @@ salon plan approve <address> [--budget <tokens>]              approves a plan as
 salon plan show <address>                                     where an approved plan stands, the landing that waits, and each choice that is asked with its answer
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan answer <choice address> <letter or words>          answers a choice that is asked; the answer may be changed until its gate is approved, or, away from a gate, until a task begins on a step that waits on it
+salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds; refused while a choice there has no answer
 salon plan decide <address> revise --reason <text>            at a plan's gate: sends the landing back with a note, the work kept
 salon plan decide <address> reject [--reason <text>]          at a plan's gate: discards the stretch and holds the plan

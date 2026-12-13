@@ -30,7 +30,7 @@ internal static class GateQuoting
 
         var choices = document.Steps
             .Where(s => s is { Choice: true, Ticked: false, Dropped: false } && document.GateOfChoice(s)?.Letter == gate)
-            .Select(GateChoice.Of)
+            .Select(s => OtherPlansTicks.Quoted(repository, commit, GateChoice.Of(s)))
             .ToList();
         var reads = step.Reads ?? [];
 

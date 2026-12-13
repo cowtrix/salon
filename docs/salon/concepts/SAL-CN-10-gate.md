@@ -24,8 +24,19 @@ letter, words, or both, as `b but keep it small`. The letter is an argument of i
 argument is read as a letter only where it is one of the choice's, so a quoted sentence, as
 `"b but keep it small"`, is all words. An answer that is a single letter of no option is refused.
 An answer may be changed until the gate is approved, and a gate shown again keeps it, unless the
-choice's question, options or `Does:` lines have changed since. A choice of ticks is answered in
-words; its letters are not yet built.
+choice's question, options or `Does:` lines have changed since.
+
+A choice of ticks, one with `Does:` lines, offers every step those lines name, lettered `a` to `z`
+and then `aa` and on, however many there are. Each option quotes the step's line as the commit has
+it, or says it is not found, and says where the step is the only one left unticked in a file that
+is not a plan with an address; salon leaves such a file where it is. It takes several letters,
+apart or with commas, as `a c`, or `none`, and any words after them; `none` is an answer, and words
+alone are not. The answer is kept where a named step's line changes or is ticked. The landing ticks
+the steps picked in their documents, in a commit of its own on the plan's branch that is merged
+with the landing; a step written `- [ ] R9.` or `- [ ] **A1**` is found by that id, and nothing
+else in the file changes. A step ticked meanwhile, no longer found, or of a plan that is approved,
+which ticks its own steps, is not ticked: `salon plan decide` and `salon plan show` say so, and the
+plan lands all the same.
 
 Approving is refused while a choice has no answer, and the refusal names those. Sending back and
 rejecting are not. Where an approval waits for the repository's branch to be taken in and the

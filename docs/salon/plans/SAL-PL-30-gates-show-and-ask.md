@@ -298,7 +298,7 @@ Nothing.
   `docs/salon/manual/page.md` says so. Tests answer on the page, change an answer, and check
   what the page then shows and offers. The step looks at the scene with `look`.
 
-- [ ] [[f]] {after m} **The gate offers other plans' ticks.** A choice with `Does:` lines takes
+- [x] [[f]] {after m; by SAL-TK-376} **The gate offers other plans' ticks.** A choice with `Does:` lines takes
   several answers, or none, with an option for every step named, however many there are. Each
   option quotes the named step's line, and says where the named step is the last open step of a
   plan without an address. `salon plan answer` takes several letters, or `none`, and `none` is
