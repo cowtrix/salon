@@ -564,23 +564,30 @@ bears on every review loop.
   `Salon.UI.Tests`. `OneChatBarTests` (in `OneChatTests.cs`) has no test named
   `A_send_that_fails_in_the_host_frees_the_bar_for_another` now.
 
-  What each waits on, read from the code. Every wait is for bUnit's renderer to draw again,
-  and none gives its own time limit.
+  What each waits on, read from the code. Each waits with bUnit's `WaitForAssertion` or the
+  like, and none gives its own time limit.
   - `PlaneModuleTests.Disposing_the_plane_stops_the_module` and
     `.The_module_is_imported_once_whatever_happens_to_the_plane_afterwards`: the test ends
     the fake script's held import of `plane.js`. `Plane` then starts the module and draws
     again, and the test waits for a mark to be there.
   - `HomePageTests.It_does_not_lead_anywhere_until_it_has_read_the_choice`: the test releases
     the fake script's held reading of the stored skin. `HomePage` then navigates, and the
-    test waits to be led to the list.
-  - `FolderPickerTests.While_a_listing_is_awaited_nothing_more_is_asked_or_sent`: two waits.
-    One is for the first listing to enable the button. The other follows the release of a
+    test waits to be led to the list. Nothing is drawn again: `HomePage` navigates from
+    `OnAfterRenderAsync` and asks for no redraw. So the wait checks once, when its turn on
+    the renderer's dispatcher comes. Seen: with the release put off by half a second, in a
+    change that was not kept, the wait failed at its limit after that one check.
+  - `FolderPickerTests.While_a_listing_is_awaited_nothing_more_is_asked_or_sent`: three
+    waits. The first, in the `Open` helper, is for the dialog to ask for its first listing.
+    The second is for that listing to enable the button. The third follows the release of a
     held listing, and is for the box to show the folder.
 
-  Why they timed out (inferred: no failing run was seen). bUnit gave a wait one second. What
-  follows a released task has to be scheduled and drawn within it, and on a loaded machine,
-  with the thread pool busy with other tests, that could take longer. Which of the two waits
-  of the folder test ran out is not known. `ThreadPoolSetup.cs` now gives every wait of
+  Why they timed out (inferred: no failing run was seen). bUnit gave a wait one second. On a
+  loaded machine, with the thread pool busy with other tests, what a wait needs could take
+  longer to be scheduled: a redraw, or for `HomePageTests` the wait's one check. A longer
+  limit helps that check only where the dispatcher is late to run it. A check that came
+  before the navigation would fail under any limit; it is inferred that none does, since the
+  release queues its work on the dispatcher ahead of the check. Which of the three waits of
+  the folder test ran out is not known. `ThreadPoolSetup.cs` now gives every wait of
   `Salon.UI.Tests` 10 seconds and raises the pool's minimum of threads.
 
   What the runs showed (seen). `Salon.UI.Tests` was run whole five times, one after another:
