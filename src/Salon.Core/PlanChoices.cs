@@ -404,7 +404,7 @@ public static partial class Plans
         }
 
         var json = JsonSerializer.Serialize(options.Select(o => new { label = o.Label, leadsTo = o.LeadsTo, costToUndo = o.CostToUndo }));
-        if (Questions.Fork(step.Letter, json, options.FirstOrDefault(o => o.Recommended)?.Letter, step.Why ?? "", "", meanwhile: false).Refusal is { } refusal)
+        if (Questions.Fork(step.Letter, json, options.FirstOrDefault(o => o.Recommended)?.Letter, step.Why ?? "", "").Refusal is { } refusal)
         {
             Refuse(PlanProblemCode.BadOptions, refusal);
         }
