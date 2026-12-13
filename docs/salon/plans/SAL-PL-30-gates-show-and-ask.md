@@ -6,7 +6,7 @@ which has a 'please read' note presents said information to the user in that one
 decisions offerred should really be through our choice flow." And, of the plan that answers
 it: "Yes please."
 
-Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
+Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**, docs/salon/design.md
 
 ## What is there already
 
@@ -23,8 +23,12 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
 - **Choices.** `choose` records a fork in the asking task's log. `ForkOption` and
   `QuestionThread` (`Questions.cs`) take one option, of 2 to 6. `ChooseWidget` and
   `ChooseView.razor` draw it. Once the task has ended its questions are closed.
-- **Entries in a plan.** `PlanQuestions.cs` reads `Choice N of <task>` entries and moves one
-  as it is answered. `AnsweredOpen.cs` refuses a plan that lists an answered one as open.
+- **Entries in a plan.** `PlanQuestions.cs` reads `Choice N of <task>` and
+  `Question N of <task>` entries. `PlanQuestions.Move` moves an entry from "Open" to
+  "Decided" only where the first reply takes the option the plan was written on and adds no
+  words, and to "The author's choices" where such a choice is withdrawn. For another option,
+  a reply with words or an open question, `Move` returns the text unchanged.
+  `AnsweredOpen.cs` refuses a plan that lists an answered entry as open.
 - **Ticks.** `Plans.Tick` ticks a step written `[[x]]`. A plan without an address writes
   `- [ ] R9.` or `- [ ] **A1**`, which it does not read. `salon plan finish`
   (`PlanFinishing.cs`) moves only plans with an address.
@@ -53,8 +57,11 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
 ## The author's choices
 
 - **What a gate's lines say.** Indented lines beneath a gate step, of four kinds:
-  `- Read:`, `- Does:`, `- Choose:` and the options beneath a `Choose:`. SAL-PL-30a defines
-  them. They are approved with the plan, and salon quotes them without a model turn.
+  `- Read:`, `- Does:`, `- Choose:`, and beneath a `Choose:` its options and its `- Why:`.
+  SAL-PL-30a defines them. They are approved with the plan, and salon quotes them without a
+  model turn.
+- **A recommended option has a reason.** `Questions.Fork` refuses an elevated option without
+  one, and a `Choose:` line is held to the same rules as `choose`.
 - **Which gate puts the open choices.** The first gate the plan reaches puts every entry
   still under "Open" that is written on an option. This is never later than asked, and salon
   need not work out which work rests on which choice.
@@ -105,12 +112,17 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
   `- Read: account of <step address>`; ``- Read: added lines holding `<words>` ``;
   ``- Does: <step address>`` or ``- Does: <id>, <id> of `<path>` ``; `- Choose: <question>`
   with 2 to 6 indented lines `- a) <label> | <what it leads to> | <cost to undo>`, where
-  `(recommended)` after the letter marks one option. Reading a plan refuses, naming the line:
-  one of these beneath a step that is not a gate, a form that cannot be read, a `Choose:`
-  that the rules of `Questions.cs` refuse, and a `Does:` step that does not exist, that is
-  ticked, or that is of an approved plan. A plan without these lines reads as it does today.
-  SAL-CN-7 and SAL-CN-10 in `docs/salon/concepts/` say what the lines are. Tests feed plan
-  texts and check each refusal and what is read.
+  `(recommended)` after the letter marks at most one option. A `Choose:` with a marked option
+  has one more indented line, `- Why: <reason>`, which is the reason `Questions.Fork` asks of
+  an elevated option. Reading a plan refuses, naming the line: one of these beneath a step
+  that is not a gate, a form that cannot be read, a `Choose:` that the rules of
+  `Questions.cs` refuse (a marked option without a `Why:`, and a `Why:` without a marked
+  option, among them), and a `Does:` step that does not exist, that is ticked, or that is of
+  an approved plan. A plan without these lines reads as it does today. SAL-CN-7 and SAL-CN-10
+  in `docs/salon/concepts/` say what the lines are. The step updates section 2, point 8 of
+  `docs/salon/design.md`, which says how a step's indented lines are read, to say that these
+  lines beneath a gate carry structure of their own. Tests feed plan texts and check each
+  refusal and what is read.
 
 - [ ] [[b]] {after a; large} **A gate quotes what it names.** When a landing's checks pass,
   `Salon.Engine` quotes each `Read:` line of the gate from the commit that passed: the named
@@ -142,10 +154,14 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
   answer. Approve is also refused where an open choice is answered otherwise than the plan was
   written; Send back then carries those answers to the owner in its note, and salon first
   commits them to the plan's document on the plan's branch. On approve the other answers go
-  into the landing's commit. Either way `PlanQuestions.cs` moves each answered entry to
-  "Decided", and writes a `Choose:` answer there as `Choice N of <gate address>`. An answered
-  choice is not asked again. SAL-CN-10 and SAL-CN-7 say so. Tests on the simulated repository
-  check what each kind of answer does to the document, the branch and what approve says.
+  into the landing's commit. Either way each answered entry is moved to "Decided", whatever
+  the answer: the step builds in `PlanQuestions.cs` the moves that `PlanQuestions.Move` does
+  not make today, for another option, a reply with words and an open question. A `Choose:`
+  answer is written under "Decided" as a new entry, `Choice N of <gate address>`. An answered
+  choice is not asked again. SAL-CN-10, SAL-CN-7 and `docs/salon/manual/commands.md` say so,
+  the manual with `salon plan answer` and when approve is refused. Tests on the simulated
+  repository check what each kind of answer does to the document, the branch and what approve
+  says.
 
 - [ ] [[e]] {after c, d; large} **The page offers the choices.** The landing section of
   `PlanCommands.razor` draws each choice and open question of the gate with the widgets of
@@ -164,7 +180,8 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
   documents on the plan's branch, in a commit of their own, merged with the landing. A step
   written `- [ ] R9.` or `- [ ] **A1**` is found by that id; a new function in `Salon.Core`
   ticks it, and nothing else in the file changes. A step ticked meanwhile, or no longer
-  found, is said in the output and does not stop the landing. SAL-CN-10 and SAL-CN-8 say so.
+  found, is said in the output and does not stop the landing. SAL-CN-10, SAL-CN-8 and
+  `docs/salon/manual/commands.md` say so, the manual with the several letters and `none`.
   Tests on the simulated repository check the documents on the repository's branch after
   approving with some, all and none picked.
 
@@ -174,7 +191,7 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
   with seven options. `docs/salon/manual/page.md` says so. A test picks two boxes and checks
   the answer the page sends. The step looks at the scene with `look`.
 
-- [ ] [[h]] {after f; large} **The owner adds what the work found.** When a gate's checks
+- [ ] [[h]] {after g; large} **The owner adds what the work found.** When a gate's checks
   pass in a plan that has an owner, the owner is told, and is given a tool `show_at_gate` with
   which it adds quotations, by the references of SAL-PL-30a, short findings in its own words,
   marked on the page as the owner's, and choices, which are answered as SAL-PL-30d defines.
@@ -182,9 +199,12 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
   brief: where the turn ends without a call, fails or cannot be given, the gate is shown with
   what the plan's lines name. The tool is refused for a gate already decided. Changes
   `src/Salon.Core/Owner.cs`, the owner's tools and `PlanScheduler.cs` in `src/Salon.Engine`,
-  `src/Salon.Core/Texts/owner.md` and a new `owner-tool-show-at-gate.md`. SAL-CN-12 and
-  SAL-CN-10 say so. Tests on the simulated repository check what `salon plan show` shows
-  after a turn with a call, without one and failed.
+  `src/Salon.Core/Texts/owner.md` and a new `owner-tool-show-at-gate.md`. The mark on the
+  page is drawn in the landing section of `src/Salon.UI/Components/PlanCommands.razor`, and
+  the scene `gate-asks` in `src/Salon.Mock/Scenes.cs` gains a finding of the owner's.
+  SAL-CN-12, SAL-CN-10 and `docs/salon/manual/page.md` say so. Tests on the simulated
+  repository check what `salon plan show` shows after a turn with a call, without one and
+  failed. The step looks at the scene with `look`.
 
 - [ ] [[j]] {after h; small} **The texts ask for gates that show.** The texts in
   `src/Salon.Core/Texts/` that tell an agent about gates, `plan.md`, `owner.md`,
@@ -202,3 +222,4 @@ Territory: src/**, tests/**, docs/salon/concepts/**, docs/salon/manual/**
   - Choose: Should a task's final gate show and ask in the same way, in a plan of its own?
     - a) (recommended) Plan it | A later plan brings quotations and choices to task gates. | Low: the plan can be turned down.
     - b) Leave task gates | They stay as they are. | None.
+    - Why: An approval given unread is as likely at a task's gate as at a plan's.
