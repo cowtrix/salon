@@ -190,6 +190,36 @@ public class PlanChoiceTests
         Assert.Contains(Plans.CheckTogether([chooser, other]).Problems, p => p.Code == PlanProblemCode.WaitsOnDoes && p.Letter == "b");
     }
 
+    // What a Does line or a wait names may not be there, and the walk between them must pass it over.
+    [Theory]
+    [InlineData("TST-PL-9a", "TST-PL-2a", "there is no plan TST-PL-9")]
+    [InlineData("TST-PL-9", "TST-PL-1b", "there is no plan TST-PL-9")]
+    [InlineData("TST-PL-2y", "TST-PL-1b", "which is not a step of TST-PL-2")]
+    [InlineData("TST-PL-2m", "TST-PL-1b", "which is dropped")]
+    [InlineData("TST-PL-3a", "TST-PL-1b", "has no gate that waits on it")]
+    [InlineData("TST-PL-3", "TST-PL-1b", "has no gate that waits on it")]
+    [InlineData("y", "TST-PL-1b", "comes after y, which is not a step")]
+    [InlineData("a", "TST-PL-9a", "TST-PL-9a in a `Does:` line, which does not exist")]
+    [InlineData("a", "TST-PL-2y", "TST-PL-2y in a `Does:` line, which does not exist")]
+    [InlineData("a", "TST-PL-1y", "TST-PL-1y in a `Does:` line, which does not exist")]
+    public void A_plan_naming_what_is_not_there_is_refused_beside_a_Does_line(string after, string does, string why)
+    {
+        var chooser = Read($"- [ ] [[a]] Look.\n- [ ] [[m]] {{after a; choice}} Do it?\n  - Does: {does}\n- [ ] [[b]] Build.\n- [ ] [[c]] {{after {after}}} Then.\n- [ ] [[k]] {{after m, c; gate}} Land.");
+        var other = Read("- [ ] [[a]] Do.\n- [ ] [[m]] {choice, dropped} Which?\n- [ ] [[k]] {after a; gate} Land.", Two);
+        var ungated = Read("- [ ] [[a]] Do.", new Address("TST", Addresses.Plan, 3));
+
+        Assert.Contains(Refused(chooser, other, ungated), p => p.Message.Contains(why, StringComparison.Ordinal));
+    }
+
+    // Check is given one plan, so the other plan a step waits on is not there for it.
+    [Fact]
+    public void A_plan_with_a_Does_line_on_its_own_step_and_a_wait_on_another_plan_passes_alone()
+    {
+        var plan = Read("- [ ] [[a]] Look.\n- [ ] [[m]] {after a; choice} Do it?\n  - Does: TST-PL-1b\n- [ ] [[b]] Build.\n- [ ] [[c]] {after TST-PL-2a} Then.\n- [ ] [[k]] {after m, c; gate} Land.");
+
+        Assert.Empty(Plans.Check(plan));
+    }
+
     [Fact]
     public void A_step_waits_on_a_choice_the_gate_landing_another_plans_step_waits_on()
     {

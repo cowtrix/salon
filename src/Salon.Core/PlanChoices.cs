@@ -343,7 +343,8 @@ public static partial class Plans
                 return false;
             }
 
-            var gate = after.Thing != plan.Address && other!.Find(letter) is { } waited ? Landing(other, waited) : null;
+            // A plan that is not given is CheckTogether's to refuse, and Check is given none but the choice's own.
+            var gate = other is not null && after.Thing != plan.Address && other.Find(letter) is { } waited ? Landing(other, waited) : null;
             var targets = WithParts(new StepAddress(after.Thing, letter), plans);
             return (gate is null ? targets : targets.Append(new StepAddress(after.Thing, gate.Letter))).Any(target =>
             {
