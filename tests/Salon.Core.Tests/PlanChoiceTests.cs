@@ -180,6 +180,31 @@ public class PlanChoiceTests
         Assert.Empty(Plans.CheckTogether([chooser with { Approved = true }, done]).Problems);
     }
 
+    // A step of another plan is had only once the gate carrying it lands, so what that gate waits on is waited on.
+    [Fact]
+    public void A_step_that_shares_a_gate_with_a_step_a_Does_line_names_is_refused()
+    {
+        var chooser = Read("- [ ] [[a]] Look.\n- [ ] [[m]] {after a; choice} Do it?\n  - Does: TST-PL-2a\n- [ ] [[b]] {after TST-PL-2c} Then.\n- [ ] [[k]] {after m, b; gate} Land.");
+        var other = Read("- [ ] [[a]] Do.\n- [ ] [[c]] Do more.\n- [ ] [[k]] {after a, c; gate} Land.", Two);
+
+        Assert.Contains(Plans.CheckTogether([chooser, other]).Problems, p => p.Code == PlanProblemCode.WaitsOnDoes && p.Letter == "b");
+    }
+
+    [Fact]
+    public void A_step_waits_on_a_choice_the_gate_landing_another_plans_step_waits_on()
+    {
+        var plan = Read($$"""
+            - [ ] [[a]] Look.
+            - [ ] [[m]] {after a; choice} Which?
+            {{Options}}
+            - [ ] [[x]] {after a} Build.
+            - [ ] [[k]] {after m, x; gate} Land.
+            """);
+        var other = Read("- [ ] [[b]] {after TST-PL-1x} Do as TST-PL-1m says.\n- [ ] [[k]] {after b; gate} Land.", Two);
+
+        Assert.Empty(Refused(plan, other));
+    }
+
     [Theory]
     [InlineData("- [ ] [[b]] {after a} Keep them as [[m]] says.\n  - [ ] [[b.1]] Do.", true)]
     [InlineData("- [ ] [[b]] {after m} Build.\n  - [ ] [[b.1]] Keep them as [[m]] says.", false)]

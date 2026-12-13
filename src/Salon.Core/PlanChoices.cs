@@ -343,7 +343,9 @@ public static partial class Plans
                 return false;
             }
 
-            return WithParts(new StepAddress(after.Thing, letter), plans).Any(target =>
+            var gate = after.Thing != plan.Address && other!.Find(letter) is { } waited ? Landing(other, waited) : null;
+            var targets = WithParts(new StepAddress(after.Thing, letter), plans);
+            return (gate is null ? targets : targets.Append(new StepAddress(after.Thing, gate.Letter))).Any(target =>
             {
                 var cross = false;
                 return target == named || WaitedOn(target, plans, ref cross).Contains(named);
@@ -456,10 +458,18 @@ public static partial class Plans
     }
 
     /// <summary>
-    /// What a step or choice comes after directly, across the plans given. <paramref name="cross"/> is set where
-    /// that leads into another plan.
+    /// The gate of another plan that must have landed before what waits on one of its steps starts: the one that
+    /// carries the step, unless it is ticked. A choice written at a gate is that gate's.
     /// </summary>
-    private static IEnumerable<StepAddress> Next(StepAddress at, Dictionary<Address, PlanDocument> plans, List<After> unmet)
+    private static PlanStep? Landing(PlanDocument other, PlanStep target) =>
+        target.Ticked ? null : other.GateCarrying(target.Letter);
+
+    /// <summary>
+    /// What a step or choice comes after directly, across the plans given. What names a plan that is not among them,
+    /// or nothing in one, is added to <paramref name="unmet"/>. With <paramref name="landing"/>, a step of another
+    /// plan brings the gate that lands it.
+    /// </summary>
+    private static IEnumerable<StepAddress> Next(StepAddress at, Dictionary<Address, PlanDocument> plans, List<After> unmet, bool landing)
     {
         if (!plans.TryGetValue(at.Plan, out var plan) || plan.Find(at.Letter) is not { } step)
         {
@@ -485,7 +495,7 @@ public static partial class Plans
                 }
 
                 yield return new StepAddress(after.Thing, target.Letter);
-                if (other!.GateOfChoice(target) is { } gate)
+                if ((landing ? Landing(other!, target) : other!.GateOfChoice(target)) is { } gate)
                 {
                     yield return new StepAddress(after.Thing, gate.Letter);
                 }
@@ -507,7 +517,7 @@ public static partial class Plans
                 found.UnionWith(plan.Steps.Where(s => s.Choice && s.At == at.Letter).Select(s => new StepAddress(at.Plan, s.Letter)));
             }
 
-            foreach (var next in Next(at, plans, unmet).SelectMany(n => WithParts(n, plans)))
+            foreach (var next in Next(at, plans, unmet, landing: true).SelectMany(n => WithParts(n, plans)))
             {
                 if (found.Add(next))
                 {
@@ -529,7 +539,7 @@ public static partial class Plans
         }
 
         var unmet = new List<After>();
-        var waits = Next(choice, plans, unmet).ToList();
+        var waits = Next(choice, plans, unmet, landing: false).ToList();
         cross |= waits.Any(s => s.Plan != choice.Plan) || unmet.Any(a => a.Thing.Kind == Addresses.Plan);
         var stands = unmet.Count == 0;
         var from = plans.GetValueOrDefault(choice.Plan) is { } own && own.Find(choice.Letter) is { } self ? own.GateOfChoice(self) ?? self : null;

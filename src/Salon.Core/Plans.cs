@@ -811,7 +811,7 @@ public static partial class Plans
             {
                 if (letter == step.Letter || letter == step.Of)
                 {
-                    problems.Add(new(PlanProblemCode.Itself, at, step.Letter, step.Line, letter == step.Letter ? $"Step {step.Letter} comes after itself." : $"Part {step.Letter} comes after its own step."));
+                    problems.Add(new(PlanProblemCode.Itself, at, step.Letter, step.Line, letter == step.Letter ? $"{Called(step)} comes after itself." :$"Part {step.Letter} comes after its own step."));
                 }
                 else if (plan.Find(letter) is not { } named)
                 {
