@@ -74,7 +74,7 @@ public sealed class PlanShowTests
         Push(built);
         await Reach(repo, plan);
         Assert.Contains("    Answer: none yet", Shown(repo));
-        PlanLandings.Answer(repo.Source.Open(repo.Root, new("test", "test@localhost")), plan, "c", ["b"], TimeProvider.System);
+        PlanLandings.Answer(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source, plan, "c", ["b"], TimeProvider.System);
 
         Push(built + "\nA note by hand.\n");
         await Reach(repo, plan);

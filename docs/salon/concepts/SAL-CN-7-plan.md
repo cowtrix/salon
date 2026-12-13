@@ -55,10 +55,18 @@ The plan's check refuses, naming the line and the choice:
 - against a plan neither approved nor finished, a choice whose waits are all ticked or are only
   other such choices, and a `Does:` step that does not exist, is ticked or is of an approved plan
 
-As built so far, a choice written `at` a gate is asked there (SAL-CN-10): the user answers it
-with `salon plan answer`, the gate is not approved without the answer, and the landing ticks the
-choice and writes the answer under "Decided". A choice of ticks takes words only, and a choice
-not written `at` a gate is not asked.
+A choice written `at` a gate is asked there (SAL-CN-10), and the gate is not approved without
+the answer. A choice written `after` steps is asked once everything it waits on is done. The
+user answers either with `salon plan answer`. The answer of one not at a gate may be changed
+until a task has begun on a step that waits on it.
+
+No step that waits on an unanswered choice, directly or through other steps, is started, by
+the server or by `salon task`. The rest of the plan goes on. A step's task is told the question
+and answer of each choice it waits on, and of no other. Answering writes the plan's log alone:
+the next landing ticks the choice and writes the answer under "Decided". A choice changed
+since it was answered is asked again.
+
+As built so far, a choice of ticks takes words only.
 
 ## Finished
 

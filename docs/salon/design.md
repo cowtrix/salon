@@ -268,6 +268,14 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       offered "End plan".
     - The summary written at the landing has the outcome `landed` and names the steps that
       waited then. It is not rewritten when they are marked.
+16. **A step waits for its choices.** 2026-12-14, SAL-TK-374. A step that waits on a choice,
+    directly or through other steps, starts only once the choice is answered, and is told no
+    other choice.
+    - A choice not written at a gate is asked once everything it waits on is done. It is
+      answered with `salon plan answer`, and the answer may be changed until a task has begun
+      on a step that waits on it. A choice changed since it was answered has no answer.
+    - The answer is written to the plan's log alone. The next landing's commit ticks the
+      choice and writes the answer into the plan's document.
 
 Where plans and task state live is proposed in section 8.
 

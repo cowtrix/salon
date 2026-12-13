@@ -279,6 +279,17 @@ public static class PlanCheck
             output.WriteLine($"{Standing(waiting.FirstOrDefault(view => view.TaskId == task.TaskId))}: {(task.Address.Length > 0 ? task.Address : task.TaskId)}, for {(task.Steps.Count == 0 ? "a mend of the branch" : $"{(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}")}.");
         }
 
+        if (document is not null)
+        {
+            foreach (var step in PlanLandings.Asked(repository, sourceControl, state, document))
+            {
+                var choice = GateChoice.Of(step);
+                var answered = state.AnswerTo(choice) is not null;
+                output.WriteLine($"{(answered ? "Choice" : "Waits on you, the choice")} {plan}{choice.Step}: {choice.Text}");
+                WriteChoice(output, plan, state, choice, open: !answered || PlanSchedule.BegunAfter(state, document, choice.Step) is null);
+            }
+        }
+
         foreach (var after in state.Stranded.GroupBy(s => s.After))
         {
             output.WriteLine($"{after.Key} was declined, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
@@ -456,30 +467,36 @@ public static class PlanCheck
         foreach (var choice in state.ChoicesOf(landing))
         {
             output.WriteLine($"  Choice {plan}{choice.Step}: {choice.Text}");
-            foreach (var option in choice.Options)
-            {
-                output.WriteLine($"    {option.Letter}) {(option.Recommended ? "(recommended) " : "")}{option.Label} | {option.LeadsTo} | {option.CostToUndo}");
-            }
-
-            foreach (var does in choice.Does)
-            {
-                output.WriteLine($"    {does}");
-            }
-
-            if (choice.Why.Length > 0)
-            {
-                output.WriteLine($"    Why: {choice.Why}");
-            }
-
-            output.WriteLine($"    Answer: {state.AnswerTo(choice)?.Said() ?? "none yet"}");
-            if (open)
-            {
-                output.WriteLine($"    salon plan answer {plan}{choice.Step} <letter or words>");
-            }
+            WriteChoice(output, plan, state, choice, open);
         }
     }
 
-    /// <summary><c>salon plan answer &lt;choice address&gt; &lt;letter or words&gt;</c>: the person answers a choice of the gate that waits.</summary>
+    /// <summary>What stands under a choice's line: its options, its answer, and how it is given where it may be.</summary>
+    private static void WriteChoice(TextWriter output, Address plan, PlanState state, GateChoice choice, bool open)
+    {
+        foreach (var option in choice.Options)
+        {
+            output.WriteLine($"    {option.Letter}) {(option.Recommended ? "(recommended) " : "")}{option.Label} | {option.LeadsTo} | {option.CostToUndo}");
+        }
+
+        foreach (var does in choice.Does)
+        {
+            output.WriteLine($"    {does}");
+        }
+
+        if (choice.Why.Length > 0)
+        {
+            output.WriteLine($"    Why: {choice.Why}");
+        }
+
+        output.WriteLine($"    Answer: {state.AnswerTo(choice)?.Said() ?? "none yet"}");
+        if (open)
+        {
+            output.WriteLine($"    salon plan answer {plan}{choice.Step} <letter or words>");
+        }
+    }
+
+    /// <summary><c>salon plan answer &lt;choice address&gt; &lt;letter or words&gt;</c>: the person answers a choice that is asked.</summary>
     public static int Answer(string folder, string address, IReadOnlyList<string> said, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
     {
         if (Addresses.ParseStep(address) is not { } choice)
@@ -489,7 +506,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var answer = PlanLandings.Answer(repository, choice.Plan, choice.Letter, said, time ?? TimeProvider.System);
+        var answer = PlanLandings.Answer(repository, sourceControl, choice.Plan, choice.Letter, said, time ?? TimeProvider.System);
         output.WriteLine($"{address} is answered: {answer.Said()}");
         return Program.Ok;
     }

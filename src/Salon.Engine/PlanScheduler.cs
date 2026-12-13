@@ -305,13 +305,35 @@ public sealed class PlanScheduler(string folder, ISourceControl sourceControl, T
         return ([.. ready.Select(step =>
         {
             var address = new StepAddress(plan, step.Letter).ToString();
+            var choices = Choices(state, document, text, step);
             if (step.Of is { } of && document.Find(of) is { } whole)
             {
-                return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is part {address} of step {new StepAddress(plan, of)} of the plan in {state.Document}. The step's line, as the user approved it: {whole.Text}") { Text = step.Text, Of = whole.Text };
+                return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is part {address} of step {new StepAddress(plan, of)} of the plan in {state.Document}. The step's line, as the user approved it: {whole.Text}{choices}") { Text = step.Text, Of = whole.Text };
             }
 
-            return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.") { Text = step.Text };
+            return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.{choices}") { Text = step.Text };
         })], true, null);
+    }
+
+    /// <summary>
+    /// What a step's task is told of the plan's choices: the question and answer of each it waits on, and of no
+    /// other. Empty for a plan with no choices.
+    /// </summary>
+    private static string Choices(PlanState state, PlanDocument document, string text, PlanStep step)
+    {
+        if (!document.Steps.Any(s => s.Choice))
+        {
+            return "";
+        }
+
+        // The log has an answer before any landing writes it; the document has it where the log no longer fits.
+        var told = document.ChoicesBefore(step)
+            .Select(choice => (choice, Answer: state.AnswerTo(GateChoice.Of(choice))?.Said() ?? PlanQuestions.AnswerIn(text, document.Address, choice.Letter)))
+            .Where(one => one.Answer is not null)
+            .Select(one => $"- {document.Address}{one.choice.Letter}: {one.choice.Text}\n  Answer: {one.Answer}")
+            .ToList();
+        var given = told.Count == 0 ? "" : $"\n\n{Texts.Fill("step-choices", new Dictionary<string, string> { ["choices"] = string.Join('\n', told) }).TrimEnd()}";
+        return $"{given}\n\n{Texts.Fill("step-no-guess", new Dictionary<string, string>()).TrimEnd()}";
     }
 
     // Kept from look to look for what it has read of the repository.

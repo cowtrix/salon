@@ -55,27 +55,21 @@ public static class PlanLandings
     }
 
     /// <summary>
-    /// Records the person's answer to a choice of the gate that waits, in place of any given before. The first of
-    /// <paramref name="said"/> is taken as an option where it is one's letter, and the rest as words. Throws
-    /// <see cref="SalonSetupException"/> when no landing waits, it is approved, its gate does not ask the choice, or
-    /// the answer is empty, too long or a letter of no option.
+    /// Records the person's answer to a choice, in place of any given before: one of the gate that waits, or one
+    /// written away from a gate that is asked. The first of <paramref name="said"/> is taken as an option where it
+    /// is one's letter, and the rest as words. Only the plan's log is written. Throws
+    /// <see cref="SalonSetupException"/> when the choice is not asked, its gate's landing is approved, a task began
+    /// on a step that waits on an answered choice away from a gate, or the answer is empty, too long or a letter of
+    /// no option.
     /// </summary>
-    public static ChoiceAnswered Answer(IRepository repository, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time)
+    public static ChoiceAnswered Answer(IRepository repository, ISourceControl sourceControl, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
         {
-            var landing = Waiting(repository, plan, state);
-            if (state.Approving?.Gate == landing.Gate)
-            {
-                throw Refused($"The landing of {plan} at gate {landing.Gate} is approved, and its answers can no longer be changed.");
-            }
-
-            if (state.ChoicesOf(landing).FirstOrDefault(c => c.Step == choice) is not { } asked)
-            {
-                throw Refused($"Gate {landing.Gate} of {plan} does not ask a choice {plan}{choice}.");
-            }
-
+            var (asked, gate) = AwayFromGate(repository, sourceControl, plan, state, choice) is { } away
+                ? (away, (string?)null)
+                : AtGate(repository, plan, state, choice);
             var option = said.Count > 0 ? asked.Options.FirstOrDefault(o => o.Letter == said[0].Trim())?.Letter : null;
             var words = string.Join(' ', said.Skip(option is null ? 0 : 1)).ReplaceLineEndings("\n").Trim();
             if (option is null && words.Length == 0)
@@ -95,9 +89,69 @@ public static class PlanLandings
                 throw Refused($"The answer is {words.Length} characters, and may be at most {NoteLimit}.");
             }
 
-            return new ChoiceAnswered { Gate = landing.Gate, Choice = asked, Option = option, Words = words, By = repository.UserName() };
+            return new ChoiceAnswered { Gate = gate, Choice = asked, Option = option, Words = words, By = repository.UserName() };
         });
         return log.State().Answers.Single(a => a.Choice.Step == choice);
+    }
+
+    /// <summary>The choices written away from a gate that a plan asks, as its branch stands.</summary>
+    public static IReadOnlyList<PlanStep> Asked(IRepository repository, ISourceControl sourceControl, PlanState state, PlanDocument onBranch)
+    {
+        if (state is not { Approved: true, Branch: { } branch, Into: { } into } || !onBranch.Steps.Any(step => step.Choice))
+        {
+            return [];
+        }
+
+        var tip = repository.ResolveBranch(branch);
+        var from = repository.ResolveBranch(into);
+        var unmet = false;
+        return PlanSchedule.Asked(state, onBranch, after => OutsideMet.Holds(repository, sourceControl, tip, after, ref unmet)
+            || OutsideMet.Holds(repository, sourceControl, from, after, ref unmet));
+    }
+
+    /// <summary>A choice written away from a gate, where it may be answered; null where the choice is not such a one.</summary>
+    private static GateChoice? AwayFromGate(IRepository repository, ISourceControl sourceControl, Address plan, PlanState state, string choice)
+    {
+        if (state is not { Approved: true, Declined: null, Rejected: null, Branch: { } branch, Document: { } document }
+            || repository.ReadFileAt(repository.ResolveBranch(branch), document) is not { } text)
+        {
+            return null;
+        }
+
+        var onBranch = Plans.Read(plan, text);
+        if (onBranch.Find(choice) is not { Choice: true } written || onBranch.GateOfChoice(written) is not null)
+        {
+            return null;
+        }
+
+        if (written.Ticked)
+        {
+            throw Refused($"{plan}{choice} is answered and has landed, and can no longer be changed.");
+        }
+
+        var asked = GateChoice.Of(written);
+        // A choice changed since it was answered has no answer, so it is answered again whatever began.
+        if (state.AnswerTo(asked) is not null && PlanSchedule.BegunAfter(state, onBranch, choice) is { } begun)
+        {
+            throw Refused($"Task {(begun.Address.Length > 0 ? begun.Address : begun.TaskId)} has begun on a step that waits on {plan}{choice}, so its answer can no longer be changed.");
+        }
+
+        return Asked(repository, sourceControl, state, onBranch).Any(step => step.Letter == choice)
+            ? asked
+            : throw Refused($"{plan}{choice} is not asked. A choice is asked once everything it waits on is done.");
+    }
+
+    private static (GateChoice Choice, string? Gate) AtGate(IRepository repository, Address plan, PlanState state, string choice)
+    {
+        var landing = Waiting(repository, plan, state);
+        if (state.Approving?.Gate == landing.Gate)
+        {
+            throw Refused($"The landing of {plan} at gate {landing.Gate} is approved, and its answers can no longer be changed.");
+        }
+
+        return state.ChoicesOf(landing).FirstOrDefault(c => c.Step == choice) is { } asked
+            ? (asked, landing.Gate)
+            : throw Refused($"Gate {landing.Gate} of {plan} does not ask a choice {plan}{choice}.");
     }
 
     /// <summary>The longest a note or a reason at a plan's gate may be, in characters.</summary>
@@ -285,7 +339,10 @@ public static class PlanLandings
                 return new LandingWithdrawn { Gate = gate, Reason = open, Shown = true };
             }
 
-            var answers = state.ChoicesOf(approving).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
+            // With the gate's own go the choices answered away from a gate, which are only in the log until now.
+            var onBranch = Plans.Read(log.Plan, text);
+            var away = onBranch.Steps.Where(step => step is { Choice: true, Ticked: false, Dropped: false } && onBranch.GateOfChoice(step) is null).Select(GateChoice.Of);
+            var answers = state.ChoicesOf(approving).Concat(away).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
             var marked = PlanQuestions.Answered(Plans.Tick(log.Plan, text, [gate, .. answers.Select(a => a.Choice.Step)]), log.Plan, answers);
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)

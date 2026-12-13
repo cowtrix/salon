@@ -267,6 +267,12 @@ public static class Owner
             }
         }
 
+        // A gate's answers are told with what the person decides there.
+        foreach (var answer in state.Answers.Where(answer => answer.Gate is null))
+        {
+            events.Add(($"answered:{answer.Choice.Step}:{answer.Seq}", $"The user answered choice {Step(answer.Choice.Step)}, {answer.Choice.Title}: {answer.Said()}. The steps that wait on it are told this answer.", null));
+        }
+
         foreach (var landed in state.Landed)
         {
             events.Add(($"landed:{landed.Gate}", $"The user approved the landing at gate {Step(landed.Gate)}, and it is merged into the repository's branch.{Answers(state, landed.Gate)}", null));

@@ -105,9 +105,24 @@ public static partial class PlanQuestions
         return unended ? moved.TrimEnd('\r', '\n') : moved;
     }
 
+    /// <summary>What a document's entry for an answered choice says after its heading; null where it has none.</summary>
+    public static string? AnswerIn(string text, Address plan, string letter)
+    {
+        var lines = text.ReplaceLineEndings("\n").Split('\n');
+        var at = Array.FindLastIndex(lines, line => line.StartsWith($"- **{plan}{letter}:", StringComparison.Ordinal));
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var entry = string.Join(' ', lines.Skip(at).TakeWhile((line, index) => index == 0 || line.StartsWith("  ", StringComparison.Ordinal)).Select(line => line.Trim()));
+        var heading = entry.IndexOf("** ", StringComparison.Ordinal);
+        return heading < 0 ? null : entry[(heading + 3)..];
+    }
+
     /// <summary>
-    /// The document with an entry under "Decided" for each answered choice of a gate, headed with the choice's
-    /// address and title.
+    /// The document with an entry under "Decided" for each answered choice, headed with the choice's
+    /// headed with the choice's address and title.
     /// </summary>
     public static string Answered(string text, Address plan, IReadOnlyList<ChoiceAnswered> answers)
     {

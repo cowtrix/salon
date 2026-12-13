@@ -160,6 +160,9 @@ public sealed record PlanView
     /// <summary>For a landed plan that is not declined: the letters of the human steps and parts not yet marked done.</summary>
     public IReadOnlyList<string> LeftToYou { get; init; } = [];
 
+    /// <summary>The letters of the choices written away from a gate that are asked and wait on the person's answer.</summary>
+    public IReadOnlyList<string> AskedOfYou { get; init; } = [];
+
     public bool Declined { get; init; }
 
     /// <summary>A plan with an address that has never been approved, read from the checkout.</summary>
@@ -285,6 +288,7 @@ public sealed record PlanView
             Landed = landed,
             Finished = finished,
             LeftToYou = [.. left.Select(step => step.Letter)],
+            AskedOfYou = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Where(choice => !PlanSchedule.Done(state, document, choice)).Select(choice => choice.Letter)],
             Declined = declined,
             Steps = steps,
             Landing = declined || landed ? null : LandingOf(document, state, tip),

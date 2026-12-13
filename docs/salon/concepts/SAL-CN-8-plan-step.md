@@ -9,7 +9,9 @@ task builds or a person does. Its form is in SAL-CN-7.
 
 A **choice** is written in a plan as a step is and is not one: no task does it, it is not the
 user's step to mark, and it has no size or parts. A step may wait on it, and one whose words
-name it must. The check refuses that, and the rest of what SAL-CN-7 lists under Choices.
+name it must. The check refuses that, and the rest of what SAL-CN-7 lists under Choices. A
+step that waits on a choice, directly or through other steps, is not ready until the choice is
+answered, `salon task --steps` is refused for it, and its task is told that answer (SAL-CN-7).
 
 ## Tasks of a plan
 

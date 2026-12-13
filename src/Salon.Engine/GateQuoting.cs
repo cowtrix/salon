@@ -30,12 +30,7 @@ internal static class GateQuoting
 
         var choices = document.Steps
             .Where(s => s is { Choice: true, Ticked: false, Dropped: false } && document.GateOfChoice(s)?.Letter == gate)
-            .Select(s => new GateChoice(s.Letter, s.Title, s.Options)
-            {
-                Text = s.Text,
-                Why = s.Why ?? "",
-                Does = [.. s.Beneath.Where(line => line.StartsWith("Does:", StringComparison.Ordinal))],
-            })
+            .Select(GateChoice.Of)
             .ToList();
         var reads = step.Reads ?? [];
 

@@ -303,7 +303,7 @@ public class PlanLandingTests
         return (repo, scheduler);
     }
 
-    private static void Answer(SimulatedTestRepo repo, params string[] said) => PlanLandings.Answer(Source(repo), One, "e", said, TimeProvider.System);
+    private static void Answer(SimulatedTestRepo repo, params string[] said) => PlanLandings.Answer(Source(repo), repo.Source, One, "e", said, TimeProvider.System);
 
     [Fact]
     public async Task A_gate_is_approved_only_once_its_choices_are_answered_and_the_answers_are_written_and_told()
@@ -353,7 +353,7 @@ public class PlanLandingTests
         await Start(repo, "u", "TST-PL-1c");
         Assert.Empty(Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(One));
-        PlanLandings.Answer(Source(repo), One, "f", ["b"], TimeProvider.System);
+        PlanLandings.Answer(Source(repo), repo.Source, One, "f", ["b"], TimeProvider.System);
 
         PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);
 

@@ -267,7 +267,7 @@ Nothing.
   after an approval, that a step waiting on a choice starts only after that approval, and what
   `salon plan show` prints after a gate is shown again.
 
-- [ ] [[m]] {after d} **Work waits on a choice.** A choice written `{after ...; choice}` is
+- [x] [[m]] {after d; by SAL-TK-374} **Work waits on a choice.** A choice written `{after ...; choice}` is
   asked once everything it waits on is done. `PlanSchedule.Ready` (`PlanRun.cs`) starts no step
   that waits on an unanswered choice, directly or through other steps, and goes on with every
   other step. `salon plan answer`, which SAL-PL-30d defines, answers such a choice without a

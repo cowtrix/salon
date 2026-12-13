@@ -169,6 +169,50 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
             .Where(gate => gate.Letter != from.Letter).Select(gate => gate.Letter);
         return [.. on.Concat(gates).Distinct()];
     }
+
+    /// <summary>
+    /// The choices a step or part waits on, a part's step's among them, directly or through other steps, their
+    /// steps and their parts, in the order written.
+    /// </summary>
+    public IReadOnlyList<PlanStep> ChoicesBefore(PlanStep step)
+    {
+        if (!Steps.Any(s => s.Choice))
+        {
+            return [];
+        }
+
+        var letters = new HashSet<string>();
+        var visited = new HashSet<string>();
+        var next = new Stack<PlanStep>();
+        next.Push(step);
+        while (next.TryPop(out var one))
+        {
+            if (!visited.Add(one.Letter))
+            {
+                continue;
+            }
+
+            if (one.Of is { } of && Find(of) is { } whole)
+            {
+                next.Push(whole);
+            }
+
+            foreach (var letter in WaitsOn(one))
+            {
+                if (Find(letter) is { } on)
+                {
+                    letters.Add(letter);
+                    next.Push(on);
+                    foreach (var part in PartsOf(letter))
+                    {
+                        next.Push(part);
+                    }
+                }
+            }
+        }
+
+        return [.. Steps.Where(s => s.Choice && !s.Dropped && letters.Contains(s.Letter))];
+    }
 }
 
 /// <summary>How many times the steps of two plans come after one another's.</summary>
@@ -644,10 +688,13 @@ public static partial class Plans
 
     /// <summary>
     /// Reads the steps a task is started for, as they were given, and says why it may not be: each must be a step
-    /// of one plan of the repository that salon is still to see done. The steps come back written one way.
+    /// of one plan of the repository that salon is still to see done, and wait on no choice without an answer.
+    /// The steps come back written one way. <paramref name="answered"/> says of a choice whether it has an
+    /// answer; where not given, only a ticked one has.
     /// </summary>
-    public static (IReadOnlyList<string> Steps, string? Refusal) ForTask(IReadOnlyList<string> given, string prefix, IReadOnlyList<PlanDocument> plans)
+    public static (IReadOnlyList<string> Steps, string? Refusal) ForTask(IReadOnlyList<string> given, string prefix, IReadOnlyList<PlanDocument> plans, Func<PlanStep, bool>? answered = null)
     {
+        answered ??= choice => choice.Ticked;
         var steps = new List<StepAddress>();
         foreach (var text in given)
         {
@@ -689,6 +736,8 @@ public static partial class Plans
                 { Gate: true } => $"{step} is a gate, which no task does.",
                 { Choice: true } => $"{step} is a choice, which no task does.",
                 _ when plan.PartsOf(step.Letter).Count > 0 => $"{step} is split into parts, and a task is for its parts.",
+                { } found when plan.ChoicesBefore(found).FirstOrDefault(choice => !answered(choice)) is { } open =>
+                    $"{step} waits on {at}{open.Letter}, a choice that has no answer.",
                 _ => null,
             };
             if (refusal is not null)

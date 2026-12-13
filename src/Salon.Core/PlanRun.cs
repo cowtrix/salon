@@ -150,7 +150,7 @@ public static class HumanSteps
 
         PlanStep[] held = step.Of is { } of && document.Find(of) is { } whole ? [step, whole] : [step];
         var undone = held.SelectMany(one =>
-                document.WaitsOn(one).Where(before => document.Find(before) is not { Ticked: true }).Select(before => $"{document.Address}{before}")
+                document.WaitsOn(one).Where(before => document.Find(before) is not { } on || !PlanSchedule.Done(state, document, on)).Select(before => $"{document.Address}{before}")
                     .Concat(one.After.Where(after => after.Thing != document.Address && !met(after)).Select(after => $"{after.Thing}{after.Letter}")))
             .Distinct()
             .ToList();
@@ -505,6 +505,14 @@ public sealed record GateChoice(string Step, string Title, IReadOnlyList<PlanOpt
     /// <summary>The <c>Does:</c> lines of a choice of ticks.</summary>
     public IReadOnlyList<string> Does { get; init; } = [];
 
+    /// <summary>A choice as the plan's document writes it.</summary>
+    public static GateChoice Of(PlanStep choice) => new(choice.Letter, choice.Title, choice.Options)
+    {
+        Text = choice.Text,
+        Why = choice.Why ?? "",
+        Does = [.. choice.Beneath.Where(line => line.StartsWith("Does:", StringComparison.Ordinal))],
+    };
+
     /// <summary>
     /// Whether an answer given to this one still answers <paramref name="other"/>: the question and what may be
     /// picked are the same. Which option is recommended, and why, may differ.
@@ -514,12 +522,14 @@ public sealed record GateChoice(string Step, string Title, IReadOnlyList<PlanOpt
         && Options.Select(o => o with { Recommended = false }).SequenceEqual(other.Options.Select(o => o with { Recommended = false }));
 }
 
-/// <summary>The person answered a choice at a gate, in place of what they had answered it before.</summary>
+/// <summary>The person answered a choice, in place of what they had answered it before.</summary>
 public sealed record ChoiceAnswered : PlanEvent
 {
-    public required string Gate { get; init; }
+    /// <summary>The gate that asked it; null for a choice written away from a gate.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Gate { get; init; }
 
-    /// <summary>The choice as it was shown when answered.</summary>
+    /// <summary>The choice as it was when answered.</summary>
     public required GateChoice Choice { get; init; }
 
     /// <summary>The letter of the option taken; null where the answer is words alone.</summary>
@@ -969,7 +979,7 @@ public sealed record PlanState
         Quoted.LastOrDefault(q => q.Gate == landing.Gate && q.Commit == landing.Commit)
         ?? (Landing == landing ? null : Quoted.LastOrDefault(q => q.Gate == landing.Gate));
 
-    /// <summary>The last answer to each choice. A rejected landing's are not kept.</summary>
+    /// <summary>The last answer to each choice. Those given at a rejected landing's gate are not kept.</summary>
     public IReadOnlyList<ChoiceAnswered> Answers { get; init; } = [];
 
     /// <summary>The answer to a choice as shown; null where there is none, or the choice has changed since it was given.</summary>
@@ -1150,7 +1160,7 @@ public sealed record PlanState
                 Revising = null,
                 Rejected = new LandingRejection(x.Gate, x.Commit, x.Tag, x.To, x.Reason, x.By),
                 Holds = x.To,
-                Answers = [.. Answers.Where(a => Landed.Any(l => l.Gate == a.Gate))],
+                Answers = [.. Answers.Where(a => a.Gate is null || Landed.Any(l => l.Gate == a.Gate))],
                 // The branch was set back past the ticks made since the last landing.
                 Marked = [.. Marked.Take(LandedMarks)],
                 Owed = null,
@@ -1243,7 +1253,7 @@ public static class PlanSchedule
     /// own; a step with parts is started only by its parts. Each is started once: one a task began on is not ready
     /// again, however that task ended, and a part is not ready while a task of its step is under way.
     /// <paramref name="onBranch"/> is the plan's document as it stands on the plan's branch, where a step of the
-    /// plan is met once ticked. <paramref name="met"/> says of anything else a step comes after whether the plan's
+    /// plan is met once ticked, and a choice as <see cref="Done"/> says. <paramref name="met"/> says of anything else a step comes after whether the plan's
     /// branch holds it. None while the branch has an escalation of a task's merge or of taking in, a conflict with the repository's branch, or
     /// checks owed since it took that in, none while a gate is reached, since what a landing shows does not grow,
     /// and none of a plan that was declined or whose landing was rejected. A step that a change which waits on
@@ -1281,11 +1291,36 @@ public static class PlanSchedule
         && state.Change?.Touches.Contains(whole.Letter) != true
         && state.Tasks.All(task => task.NeverBegan || task.Discarded
             || (!task.Steps.Contains(step.Letter) && (step.Of is null || task.Merged is not null || task.Dropped || !task.Steps.Contains(step.Of))))
-        && Met(onBranch, step, met) && (step.Of is null || Met(onBranch, whole, met));
+        && Met(state, onBranch, step, met) && (step.Of is null || Met(state, onBranch, whole, met));
 
-    private static bool Met(PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
-        onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { Ticked: true })
+    /// <summary>
+    /// Whether what waits on a step or choice of the plan may go on: it is ticked, or it is a choice written away
+    /// from a gate whose answer still fits it, which the next landing ticks.
+    /// </summary>
+    public static bool Done(PlanState state, PlanDocument onBranch, PlanStep step) =>
+        step.Ticked || (step.Choice && onBranch.GateOfChoice(step) is null && state.AnswerTo(GateChoice.Of(step)) is not null);
+
+    // A choice further back is asked for again where it has changed since what was built after it.
+    private static bool Met(PlanState state, PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
+        onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { } on && Done(state, onBranch, on))
+        && onBranch.ChoicesBefore(step).All(choice => Done(state, onBranch, choice))
         && step.After.Where(after => after.Thing != onBranch.Address).All(met);
+
+    /// <summary>
+    /// The choices written away from a gate that are asked, answered or not, in the order written: each approved,
+    /// unticked, and everything it waits on done.
+    /// </summary>
+    public static IReadOnlyList<PlanStep> Asked(PlanState state, PlanDocument onBranch, Func<After, bool> met) =>
+        !state.Approved || state.Declined is not null || state.Rejected is not null ? [] : [.. onBranch.Steps.Where(step =>
+            step is { Choice: true, Ticked: false, Dropped: false }
+            && onBranch.GateOfChoice(step) is null
+            && state.Steps.Any(approved => approved.Letter == step.Letter && !approved.Dropped)
+            && Met(state, onBranch, step, met))];
+
+    /// <summary>A task that began on a step which waits on a choice; null where none has.</summary>
+    public static PlanTask? BegunAfter(PlanState state, PlanDocument onBranch, string choice) =>
+        state.Tasks.FirstOrDefault(task => !task.NeverBegan && !task.Discarded && task.Steps.Any(letter =>
+            onBranch.Find(letter) is { } step && onBranch.ChoicesBefore(step).Any(before => before.Letter == choice)));
 
     /// <summary>
     /// The first gate, as written, whose landing is next: approved, unticked, and everything it waits on done.
@@ -1295,7 +1330,7 @@ public static class PlanSchedule
         !state.Approved || state.Declined is not null || state.Rejected is not null ? null : onBranch.Steps.FirstOrDefault(step =>
             step is { Gate: true, Ticked: false, Dropped: false }
             && state.Steps.Any(approved => approved.Letter == step.Letter && !approved.Dropped)
-            && Met(onBranch, step, met));
+            && Met(state, onBranch, step, met));
 }
 
 /// <summary>Where a repository keeps what happened to its plans.</summary>

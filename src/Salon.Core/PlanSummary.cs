@@ -182,7 +182,7 @@ public static class PlanSummary
     {
         LandingChecked { Carried.Count: > 0 } x =>
             $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}",
-        ChoiceAnswered x => $"- {Stamp(x.At)} gate {x.Gate}: choice {x.Choice.Step} answered{By(x.By)}: {x.Said()}",
+        ChoiceAnswered x => $"- {Stamp(x.At)} {(x.Gate is null ? "" : $"gate {x.Gate}: ")}choice {x.Choice.Step} answered{By(x.By)}: {x.Said()}",
         LandingApproved x => $"- {Stamp(x.At)} gate {x.Gate}: approved{By(x.By)}.",
         LandingRevised x => $"- {Stamp(x.At)} gate {x.Gate}: sent back{By(x.By)}: {OneLine(x.Note)}",
         LandingRejected x => $"- {Stamp(x.At)} gate {x.Gate}: rejected{By(x.By)}{Why(x.Reason)} The plan's branch as it stood is tagged {x.Tag}.",
