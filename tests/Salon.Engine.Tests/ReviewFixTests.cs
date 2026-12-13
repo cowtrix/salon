@@ -127,17 +127,20 @@ public class ReviewFixTests
     }
 
     [Fact]
-    public async Task Declining_a_held_merge_moves_nothing_and_writes_no_summary_commit()
+    public async Task Declining_a_held_merge_leaves_the_branch_and_commits_the_summary_in_the_main_checkout()
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await ApprovedHeld(repo);
         var head = repo.Rev(task.TaskBranch);
-        var summaries = repo.Events(task.TaskId).OfType<SummaryRecorded>().Count();
 
         await driver.GiveUpAsync(task.TaskId, "not wanted");
 
         Assert.Equal(head, repo.Rev(task.TaskBranch));
-        Assert.Equal(summaries, repo.Events(task.TaskId).OfType<SummaryRecorded>().Count());
+        var committed = repo.Events(task.TaskId).OfType<SummaryRecorded>().Last().MainCommit;
+        Assert.Equal(Head(repo), committed);
+        var summary = Path.Combine(task.TaskDirectory, "summary.md");
+        Assert.Contains("declined the task: not wanted", File.ReadAllText(summary));
+        Assert.DoesNotContain(repo.ChangedPaths(), path => path.EndsWith("summary.md", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -411,8 +411,8 @@ public sealed record TaskState
             },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
             BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
-            // A summary written at a gate says the task waits there, so one declined there is summed up again.
-            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = SummaryRecorded && Outcome == TaskOutcome.Approved },
+            // A summary written before the task was declined does not say so, and is committed where nothing merges it.
+            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },

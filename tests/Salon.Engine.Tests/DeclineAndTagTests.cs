@@ -128,8 +128,78 @@ public class DeclineAndTagTests
         Assert.Equal(head, repo.TagId($"salon/declined/{task.TaskBranch}"));
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
         Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
+        AssertSummaryAloneCommittedOn(repo, task.TaskId, main);
+    }
+
+    private static string SummaryOf(string taskId) => $"docs/salon/tasks/{taskId}/summary.md";
+
+    /// <summary>One commit on <paramref name="main"/> that holds the declined task's summary and nothing else.</summary>
+    private static void AssertSummaryAloneCommittedOn(SimulatedTestRepo repo, string taskId, string main)
+    {
+        Assert.Equal(main, repo.Before("main"));
+        Assert.Equal([SummaryOf(taskId)], repo.ChangedIn("main"));
+        Assert.Contains("declined the task: not wanted", repo.Show("main", SummaryOf(taskId)));
+        Assert.DoesNotContain(repo.ChangedPaths(), path => path.EndsWith("summary.md", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_task_declined_where_it_escalated_has_its_summary_committed_once()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
+        var task = await driver.StartAsync(Reviewed, new TaskOptions());
+        var main = repo.Head();
+
+        await driver.GiveUpAsync(task.TaskId, "not wanted");
+        await driver.ResumeAsync(task.TaskId);
+
+        AssertSummaryAloneCommittedOn(repo, task.TaskId, main);
+    }
+
+    [Theory]
+    [InlineData("a task's branch")]
+    [InlineData("a plan's branch")]
+    [InlineData("a merge")]
+    public async Task A_declined_summary_is_written_and_not_committed_where_salon_may_not_commit(string where)
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await AtGate(repo);
+        switch (where)
+        {
+            // Its own branch checked out refuses the move altogether, so this is another task's.
+            case "a task's branch":
+                repo.StartBranch("tst/tk-9");
+                break;
+            case "a plan's branch":
+                repo.StartBranch("tst/pl-1");
+                break;
+            default:
+                repo.MarkUnderWay(where);
+                break;
+        }
+
+        var head = repo.Head();
+
+        await driver.GiveUpAsync(task.TaskId, "not wanted");
+
+        Assert.Equal(head, repo.Head());
+        Assert.Contains("declined the task: not wanted", File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md")));
+        Assert.True(TaskState.Fold(repo.Events(task.TaskId)).Finished);
+    }
+
+    [Fact]
+    public async Task A_summary_that_cannot_be_committed_does_not_stop_the_decline()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await AtGate(repo);
+        var main = repo.Head();
+        File.AppendAllText(Path.Combine(repo.Root, ".gitignore"), "docs/salon/tasks/*/summary.md\n");
+
+        await driver.GiveUpAsync(task.TaskId, "not wanted");
+
         Assert.Equal(main, repo.Head());
-        Assert.Equal(main, repo.Rev("main"));
+        Assert.True(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
+        Assert.Equal($"salon/declined/{task.TaskBranch}", TaskState.Fold(repo.Events(task.TaskId)).Tag);
     }
 
     [Fact]
@@ -145,19 +215,20 @@ public class DeclineAndTagTests
 
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
         var added = repo.Events(task.TaskId).Skip(before).Select(e => e.GetType()).ToList();
-        Assert.Equal([typeof(GivenUp), typeof(BranchTagged)], added);
+        Assert.Equal([typeof(GivenUp), typeof(SummaryRecorded), typeof(BranchTagged)], added);
         var state = TaskState.Fold(repo.Events(task.TaskId));
         Assert.True(state.GivenUp);
         Assert.True(state.Finished);
         Assert.Equal(TaskOutcome.Approved, state.Outcome);
         Assert.Equal(head, repo.TagId($"salon/declined/{task.TaskBranch}"));
-        Assert.Equal(main, repo.Head());
+        AssertSummaryAloneCommittedOn(repo, task.TaskId, main);
+        var declined = repo.Head();
 
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => driver.MergeAsync(task.TaskId));
 
         Assert.Equal(SetupError.NothingToActOn, refused.Error);
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
-        Assert.Equal(main, repo.Head());
+        Assert.Equal(declined, repo.Head());
     }
 
     [Fact]

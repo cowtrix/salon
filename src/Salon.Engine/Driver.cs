@@ -2824,7 +2824,14 @@ public sealed class Driver
             {
                 var text = SummaryWriter.Write(_store.ReadAll(), workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot), config);
                 string? commit = null;
-                if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
+                string? mainCommit = null;
+                if (State.GivenUp)
+                {
+                    // A declined task's branch is never merged, so what is committed there is lost to the project.
+                    File.WriteAllText(Path.Combine(Directory, "summary.md"), text);
+                    mainCommit = CommitDeclinedSummary();
+                }
+                else if (State.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Approved)
                 {
                     commit = CommitRecord("summary.md", text);
                 }
@@ -2833,7 +2840,7 @@ public sealed class Driver
                     File.WriteAllText(Path.Combine(Directory, "summary.md"), text);
                 }
 
-                Append(new SummaryRecorded { Commit = commit });
+                Append(new SummaryRecorded { Commit = commit, MainCommit = mainCommit });
             }
 
             var events = _store.ReadAll();
@@ -2880,6 +2887,21 @@ public sealed class Driver
                 {
                     // Left untagged and unrecorded: the next time the task is settled tries again.
                 }
+            }
+        }
+
+        /// <summary>The commit of the summary in the main checkout; null where none is made, which leaves the file written.</summary>
+        private string? CommitDeclinedSummary()
+        {
+            try
+            {
+                return Catalogue.MayCommitIn(Repo, Addresses.PrefixFor(config.Prefix, Path.GetFileName(Repo.RootFolder)))
+                    ? Repo.CommitMainFile(RecordPath(taskId, "summary.md"), TaskMessage(CommitKind.Summary, TitleText()))
+                    : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or GitException or SourceControlException)
+            {
+                return null;
             }
         }
 

@@ -121,7 +121,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         try
         {
             var repository = SourceRepositories.Open(_sourceControl, mainCheckout);
-            if (!SamePath(repository.RootFolder, repository.MainRootFolder) || repository.CheckedOutBranch() is not { } branch || IsOfAnAddress(branch) || repository.UnderWay() is not null)
+            if (!MayCommitIn(repository, prefix))
             {
                 return null;
             }
@@ -140,9 +140,19 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         }
     }
 
+    /// <summary>
+    /// Whether salon may commit a file of its own in the checkout <paramref name="repository"/> was opened at: it
+    /// is the main one, has a branch checked out, other than a task's or a plan's, and nothing under way.
+    /// </summary>
+    internal static bool MayCommitIn(Salon.SourceControl.IRepository repository, string prefix) =>
+        SamePath(repository.RootFolder, repository.MainRootFolder)
+        && repository.CheckedOutBranch() is { } branch
+        && !IsOfAnAddress(prefix, branch)
+        && repository.UnderWay() is null;
+
     // A task's or a plan's branch. A commit would move it from where salon left it, and the task would be
     // refused as moved outside salon, or a landing's approval withdrawn.
-    private bool IsOfAnAddress(string branch) =>
+    private static bool IsOfAnAddress(string prefix, string branch) =>
         branch.Split('/') is [_, var rest]
         && Addresses.Parse($"{prefix}-{rest.ToUpperInvariant()}") is { Kind: Addresses.Task or Addresses.Plan } named
         && named.Branch == branch;
