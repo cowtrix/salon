@@ -132,7 +132,11 @@ public sealed class OwnerRoom
                 Owner.Mend when select is [{ } text] => Mend(text),
                 Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens),
                 Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Escalations.Tool => Refused("That is not how this tool is called."),
+                Owner.ShowAtGate when select is [{ } quotes, { } findings, { } choices] =>
+                    GateShowing.Add(room._repository, room._log, TimeProvider.System, quotes, findings, choices) is { } why
+                        ? Refused(why)
+                        : new ToolCallResult("Recorded. The user sees it with the gate when this turn ends.", 0),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }

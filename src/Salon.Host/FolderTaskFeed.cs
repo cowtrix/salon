@@ -594,6 +594,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         continue;
                     }
 
+                    text = state.WithAdded(text);
                     var fromAt = Stopwatch.GetTimestamp();
                     var repository = opened;
                     var from = state.Into is { } into && Ask("BranchExists", into, () => repository.BranchExists(into)) ? Ask("ResolveBranch", into, () => repository.ResolveBranch(into)) : tip;

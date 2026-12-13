@@ -200,14 +200,14 @@ public sealed partial class PlanBranches
 
                 // The gate is shown only where it would be due with the failure ended: never for a commit the branch has left.
                 return failed is null && gate is not null && repository.ResolveBranch(plan.Branch!) == commit && plan.Apply(result).LandingDue(gate, commit)
-                    ? result with { Gate = gate }
+                    ? result with { Gate = gate, Held = HoldsGates && plan.Approving?.Gate != gate }
                     : result;
             });
 
             if (made is BranchRechecked rechecked)
             {
                 recorded.Add(rechecked);
-                if (rechecked.Gate is not null)
+                if (rechecked is { Gate: not null, Held: false })
                 {
                     PlanLandings.WriteDiff(repository, log);
                 }

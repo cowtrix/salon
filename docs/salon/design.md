@@ -238,6 +238,9 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       (`ignores` in `salon.json`; a check with none reads everything). The run ends, and a
       later taking in carries what passed. Where the landing passed, its gate is shown and
       the taking in waits for the approval.
+    - Changed 2026-12-14, SAL-TK-378. Where the server gives the plan an owner, a gate that
+      passed is first held for one turn of the owner, who may add to it (`show_at_gate`). It
+      is shown when that turn ends, fails or cannot be given. Nothing is taken in meanwhile.
     - A path that any one of them reads is taken in at once, which stops the run. A run of
       a failed one again is not stopped, but passing then shows no gate. Nothing is held
       back where the paths or the configuration cannot be read, or the two branches

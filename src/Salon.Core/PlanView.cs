@@ -119,9 +119,13 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>The choices the gate asks, in the order written.</summary>
     public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
 
-    /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted and asked one by one.</summary>
+    /// <summary>What the plan's owner found, in the owner's own words.</summary>
+    public IReadOnlyList<string> Findings { get; init; } = [];
+
+    /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
-        this with { Carried = null, Quotes = [], Choices = [] } == other with { Carried = null, Quotes = [], Choices = [] }
+        this with { Carried = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, Quotes = [], Choices = [], Findings = [] }
+        && Findings.SequenceEqual(other.Findings)
         && Quotes.SequenceEqual(other.Quotes)
         && PlanChoiceView.Same(Choices, other.Choices)
         && (Carried is null
@@ -387,7 +391,13 @@ public sealed record PlanView
         {
             Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
             Quotes = state.QuotesOf(landing),
-            Choices = [.. state.ChoicesOf(landing).Select(choice => new PlanChoiceView(choice, state.AnswerTo(choice), open))],
+            Findings = state.FindingsOf(landing),
+            Choices = [.. state.ChoicesOf(landing).Select(choice => new PlanChoiceView(choice, state.AnswerTo(choice), open)
+            {
+                Holds = [.. document.Steps
+                    .Where(step => step is { Choice: false, Dropped: false, Ticked: false } && document.Find(choice.Step) is { } asked && document.ChoicesBefore(step).Contains(asked))
+                    .Select(step => step.Letter)],
+            })],
         };
     }
 

@@ -529,6 +529,17 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _plans[^1] = plan with { Plan = plan.Plan with { Landing = plan.Plan.Landing! with { Choices = [.. choices.Select(c => new PlanChoiceView(c, null, true))] } } };
     }
 
+    /// <summary>The waiting landing of the last plan added carries these findings of its owner, and this choice, which holds the steps of those letters.</summary>
+    internal void Found(IReadOnlyList<string> findings, GateChoice choice, params string[] holds)
+    {
+        var plan = _plans[^1];
+        var landing = plan.Plan.Landing!;
+        _plans[^1] = plan with
+        {
+            Plan = plan.Plan with { Landing = landing with { Findings = findings, Choices = [.. landing.Choices, new PlanChoiceView(choice, null, true) { Holds = holds }] } },
+        };
+    }
+
     /// <summary>The last plan added asks this away from a gate, and the steps of those letters wait on it.</summary>
     internal void Asking(GateChoice choice, params string[] holds)
     {

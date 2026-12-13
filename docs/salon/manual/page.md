@@ -34,6 +34,9 @@
   `Read:` lines name, under a heading saying what it is quoted from (SAL-CN-10). The words
   are drawn as Markdown where they stand. A long quotation is folded under its first line.
   One not found says "Not found", and one cut says how many characters were left out.
+  What the plan's owner found is listed there, each finding marked "Owner". A choice the owner
+  added stands with the gate's choices and names the steps it holds (SAL-CN-12). The gate is
+  not shown until the owner's turn about it has ended.
 - **A plan shows that something inside it waits.** While a task of a plan is escalated, over
   budget or at its provider's limit, and the person has not ended it, the plan and each step
   and part the task covers show "waiting inside" beside their state. On the plane the plan

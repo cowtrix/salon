@@ -240,7 +240,7 @@ public static class PlanCheck
 
         var tip = repository.ResolveBranch(branch);
         var document = repository.ReadFileAt(tip, state.Document!) is { } text
-            ? HumanSteps.Ticked(Plans.Read(plan, text), state, PlanMarksDone.OnInto(repository, plan, state))
+            ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)),state, PlanMarksDone.OnInto(repository, plan, state))
             : null;
         var steps = document?.Steps.Where(s => !s.Dropped && !s.Choice).ToList() ?? [];
         output.WriteLine(document is null
@@ -469,10 +469,19 @@ public static class PlanCheck
     /// <param name="open">The answers may still be given and changed.</param>
     private static void WriteChoices(TextWriter output, Address plan, PlanState state, PlanLanding landing, bool open)
     {
+        foreach (var finding in state.FindingsOf(landing))
+        {
+            output.WriteLine($"  The owner found: {finding}");
+        }
+
         foreach (var choice in state.ChoicesOf(landing))
         {
             output.WriteLine($"  Choice {plan}{choice.Step}: {choice.Text}");
             WriteChoice(output, plan, state, choice, open);
+            if (state.Added.SelectMany(added => added.Choices).FirstOrDefault(added => added.Letter == choice.Step) is { Waits.Count: > 0 } held)
+            {
+                output.WriteLine($"    Holds: {string.Join(", ", held.Waits.Select(letter => $"{plan}{letter}"))}");
+            }
         }
     }
 

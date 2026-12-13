@@ -77,7 +77,7 @@ public static class PlanTasks
             throw Refused($"The document of plan {address}, {document}, is not on its branch, {branch}.");
         }
 
-        var onBranch = Plans.Read(address, text);
+        var onBranch = Plans.Read(address, state.WithAdded(text));
         var unmet = false;
         var (steps, refusal) = Plans.ForTask(given, prefix, [onBranch],
             choice => PlanSchedule.Done(state, onBranch, choice, after => OutsideMet.Holds(repository, sourceControl, tip, after, ref unmet)),

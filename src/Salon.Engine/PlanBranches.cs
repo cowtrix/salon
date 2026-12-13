@@ -133,6 +133,9 @@ public sealed partial class PlanBranches(IRepository repository, ISourceControl 
     /// <summary>Salon's data folder, where the tests that passed unchanged are kept and checks take turns. Without it none is kept, and no turn is taken.</summary>
     public string? DataFolder { get; set; }
 
+    /// <summary>A gate whose checks pass is held for the plan's owner: set where owners are given turns, which show it after.</summary>
+    public bool HoldsGates { get; init; }
+
     /// <summary>How often a run of checks looks whether the plan's branch is still at the commit it checks.</summary>
     internal TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
 
@@ -316,12 +319,12 @@ public sealed partial class PlanBranches(IRepository repository, ISourceControl 
                 GateQuoting.Record(repository, log, _time, gate, commit);
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed,Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
             }
-            else if (made is LandingChecked { Failed: null })
+            else if (made is LandingChecked { Failed: null, Held: false })
             {
                 PlanLandings.WriteDiff(repository, log);
             }

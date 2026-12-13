@@ -318,7 +318,7 @@ Nothing.
   gains such a choice with seven options. `docs/salon/manual/page.md` says so. A test picks two
   boxes and checks the answer the page sends. The step looks at the scene with `look`.
 
-- [ ] [[h]] {after g; large} **The owner adds what the work found.** When a gate's checks
+- [x] [[h]] {after g; by SAL-TK-378; large} **The owner adds what the work found.** When a gate's checks
   pass in a plan that has an owner, the owner is told, and is given a tool `show_at_gate` with
   which the owner adds quotations, by the references of SAL-PL-30a, short findings in the
   owner's own words, marked on the page as the owner's, and choices at the gate. With each

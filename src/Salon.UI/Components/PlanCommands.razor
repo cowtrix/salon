@@ -170,7 +170,17 @@
 
             <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' Quotes="landing.Quotes" />
 
-            <PlanChoiceList Moves="Moves" State="State" Repository="@repository" Plan="address" Choices="landing.Choices" />
+            @if (landing.Findings.Count > 0)
+            {
+                <ul aria-label="Owner's findings">
+                    @foreach (var finding in landing.Findings)
+                    {
+                        <li><span class="muted">Owner:</span> @finding</li>
+                    }
+                </ul>
+            }
+
+            <PlanChoiceList Moves="Moves" State="State" Repository="@repository" Plan="address" Choices="landing.Choices" Steps="plan.Steps" />
 
             @if (landing.Carried is { } carried)
             {

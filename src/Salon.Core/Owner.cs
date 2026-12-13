@@ -55,7 +55,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, Core.Escalations.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -101,6 +101,16 @@ public static class Owner
     public const string BegunKey = "begun";
 
     public static string ReadyKey(string step) => $"ready:{step}";
+
+    /// <summary>The tool that adds what the work found to a gate held for the owner.</summary>
+    public const string ShowAtGate = "show_at_gate";
+
+    public static string GateKey(string gate, string commit) => $"gate:{gate}:{commit}";
+
+    /// <summary>What the owner is told when a gate's checks pass and the gate is held for it.</summary>
+    public static string GateText(Address plan, string gate, string commit) =>
+        $"The checks of the landing at gate {plan}{gate} passed at {Short(commit)}. The person is shown the gate when this turn ends."
+        + $"Call `{ShowAtGate}` to add what the work found; where there is nothing to add, call nothing.";
 
     /// <summary>The key the owner is told under that its plan's budget is used up: once for each budget the plan has had.</summary>
     public static string BudgetKey(long budget) => $"budget:{budget}";
@@ -343,6 +353,9 @@ public static class Owner
                 break;
             case ProposeChange:
                 template = "owner-tool-propose-change";
+                break;
+            case ShowAtGate:
+                template = "owner-tool-show-at-gate";
                 break;
             case Core.Escalations.Tool:
                 template = "owner-tool-pass-up";

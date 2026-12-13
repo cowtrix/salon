@@ -16,6 +16,8 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
 [JsonDerivedType(typeof(GateQuoted), "gateQuoted")]
+[JsonDerivedType(typeof(GateAdded), "gateAdded")]
+[JsonDerivedType(typeof(GateShown), "gateShown")]
 [JsonDerivedType(typeof(ChoiceAnswered), "choiceAnswered")]
 [JsonDerivedType(typeof(ChecksStopped), "checksStopped")]
 [JsonDerivedType(typeof(ChecksBegun), "checksBegun")]
@@ -434,6 +436,9 @@ public enum BranchFailure
 /// </summary>
 public sealed record BranchRechecked : PlanEvent
 {
+    /// <summary>The gate is not shown yet: the plan's owner is first given a turn.</summary>
+    public bool Held { get; init; }
+
     public required BranchFailure Of { get; init; }
     public required string Commit { get; init; }
 
@@ -490,6 +495,9 @@ public sealed record GateQuoted : PlanEvent
 
     /// <summary>The unticked choices written <c>at</c> the gate, as the document at the commit has them.</summary>
     public IReadOnlyList<GateChoice> Choices { get; init; } = [];
+
+    /// <summary>What the plan's owner found, in its own words.</summary>
+    public IReadOnlyList<string> Findings { get; init; } = [];
 }
 
 /// <summary>A choice as a gate showed it.</summary>
@@ -578,6 +586,9 @@ public sealed record LandingChecked : PlanEvent
 
     /// <summary>The check that failed; null when none that ran did.</summary>
     public string? Failed { get; init; }
+
+    /// <summary>The gate is not shown yet: the plan's owner is first given a turn.</summary>
+    public bool Held { get; init; }
 
     /// <summary>The checks that were run on the commit and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
@@ -1000,6 +1011,17 @@ public sealed record PlanState
     /// <summary>The choices a landing's gate asks, under the same rule as <see cref="QuotesOf"/>.</summary>
     public IReadOnlyList<GateChoice> ChoicesOf(PlanLanding landing) => ShownAt(landing)?.Choices ?? [];
 
+    public IReadOnlyList<string> FindingsOf(PlanLanding landing) => ShownAt(landing)?.Findings ?? [];
+
+    /// <summary>The landing whose checks passed and that is kept from being shown for one turn of the plan's owner.</summary>
+    public PlanLanding? HeldGate { get; init; }
+
+    /// <summary>What the plan's owner added at its gates. A rejected landing's is not kept.</summary>
+    public IReadOnlyList<GateAdded> Added { get; init; } = [];
+
+    /// <summary>The plan's document, as its branch has it, with what the owner added.</summary>
+    public string WithAdded(string document) => Added.Count == 0 || Plan is null || Addresses.Parse(Plan) is not { } plan ? document : Plans.WithAdded(plan, document, Added);
+
     private GateQuoted? ShownAt(PlanLanding landing) =>
         Quoted.LastOrDefault(q => q.Gate == landing.Gate && q.Commit == landing.Commit)
         ?? (Landing == landing ? null : Quoted.LastOrDefault(q => q.Gate == landing.Gate));
@@ -1026,7 +1048,7 @@ public sealed record PlanState
         Approved && Declined is null && Revising is null && Rejected is null && Owed is null && Conflict is null && TookInEscalation is null && TaskEscalation is null
         && Tasks.All(task => task.Dropped || task.Merged is not null)
         && Change?.Touches.Contains(gate) != true
-        && Landing != new PlanLanding(gate, tip) && LandingEscalation?.Commit != tip;
+        && Landing != new PlanLanding(gate, tip) && HeldGate != new PlanLanding(gate, tip) && LandingEscalation?.Commit != tip;
 
     /// <summary>The conflict that keeps the repository's branch from being taken in; null once the plan's branch holds it.</summary>
     public BranchConflict? Conflict { get; init; }
@@ -1089,7 +1111,12 @@ public sealed record PlanState
         {
             BranchFailure.AfterTask => this with { TaskEscalation = still },
             BranchFailure.AfterTakingIn => this with { TookInEscalation = still, TaskEscalation = still is null && !x.Overtaken ? null : TaskEscalation },
-            _ => this with { LandingEscalation = still, Landing = still is null && x.Gate is { } gate ? new PlanLanding(gate, x.Commit) : Landing },
+            _ => this with
+            {
+                LandingEscalation = still,
+                Landing = still is null && !x.Held && x.Gate is { } gate ? new PlanLanding(gate, x.Commit) : Landing,
+                HeldGate = still is null && x.Held && x.Gate is { } held ? new PlanLanding(held, x.Commit) : HeldGate,
+            },
         };
     }
 
@@ -1151,16 +1178,20 @@ public sealed record PlanState
             GateQuoted x => this with { Quoted = [.. Quoted.Where(q => q.Gate != x.Gate || q.Commit != x.Commit), x] },
             ChoiceAnswered x => this with { Answers = [.. Answers.Where(a => a.Choice.Step != x.Choice.Step), x] },
             CheckPassedUnchanged x => this with { PassedUnchanged = [.. PassedUnchanged, x] },
-            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
+            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, HeldGate = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
+            GateAdded x => this with { Added = [.. Added, x] },
+            GateShown x when HeldGate == new PlanLanding(x.Gate, x.Commit) => this with { Landing = HeldGate, HeldGate = null },
             LandingChecked { Failed: null } x => this with
             {
-                Landing = new PlanLanding(x.Gate, x.Commit),
+                Landing = x.Held ? null : new PlanLanding(x.Gate, x.Commit),
+                HeldGate = x.Held ? new PlanLanding(x.Gate, x.Commit) : null,
                 LandingEscalation = null,
                 LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, x.Passed.Count == 0),
             },
             LandingChecked x => this with
             {
                 Landing = null,
+                HeldGate = null,
                 Approving = null,
                 LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, false),
@@ -1169,7 +1200,8 @@ public sealed record PlanState
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
-            LandingMerged x => this with { Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
+            // The landing's commit wrote what was added into the plan's document.
+            LandingMerged x => this with { Added = [], Landing = null,Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
             // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepMarkedDone x when x.Branch == Branch => this with
             {
@@ -1183,6 +1215,8 @@ public sealed record PlanState
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
             {
+                HeldGate = null,
+                Added = [],
                 Landing = null,
                 Approving = null,
                 Revising = null,
@@ -1206,6 +1240,7 @@ public sealed record PlanState
                 Changes = x.Change,
                 Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference),
                 Landing = Landing is { } shown && x.Touches.Contains(shown.Gate) ? null : Landing,
+                HeldGate = HeldGate is { } kept && x.Touches.Contains(kept.Gate) ? null : HeldGate,
                 Approving = Approving is { } approving && x.Touches.Contains(approving.Gate) ? null : Approving,
             },
             ChangeApproved x => this with

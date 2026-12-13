@@ -29,7 +29,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var branches = new PlanBranches(opened, sourceControl, _time) { Resources = resources?.Invoke(), DataFolder = dataFolder };
+        var branches = new PlanBranches(opened, sourceControl, _time) { Resources = resources?.Invoke(), DataFolder = dataFolder, HoldsGates = dataFolder is not null };
         var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
 
         // The checks take far longer than a page is to wait for an answer.

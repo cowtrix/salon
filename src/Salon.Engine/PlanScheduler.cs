@@ -56,6 +56,9 @@ public sealed class PlanScheduler(string folder, ISourceControl sourceControl, T
     /// <summary><see cref="PlanBranches.DataFolder"/>.</summary>
     public string? DataFolder { get; set; }
 
+    /// <summary><see cref="PlanBranches.HoldsGates"/>.</summary>
+    public bool HoldsGates { get; set; }
+
     /// <summary>What counts what a plan has used of its budget. Where none is given, a plan's tasks are counted and its owner's turns are not.</summary>
     public SpendingLimit? Spending { get; set; }
 
@@ -103,7 +106,7 @@ public sealed class PlanScheduler(string folder, ISourceControl sourceControl, T
         try
         {
             var repository = _repository ?? SourceRepositories.Open(sourceControl, folder);
-            var branches = new PlanBranches(repository, sourceControl, time) { Resources = Resources?.Invoke(), DataFolder = DataFolder };
+            var branches = new PlanBranches(repository, sourceControl, time) { Resources = Resources?.Invoke(), DataFolder = DataFolder, HoldsGates = HoldsGates };
             if (Commands is not null)
             {
                 branches.Commands = Commands;
@@ -248,7 +251,7 @@ public sealed class PlanScheduler(string folder, ISourceControl sourceControl, T
         }
 
         var asked = behind ? state with { TookInEscalation = null, Conflict = null } : state;
-        var document = Plans.Read(plan, text);
+        var document = Plans.Read(plan, state.WithAdded(text));
 
         // A landing's merge cut off before it was recorded left the gate ticked; a branch moved by hand ends the approval.
         if (state.Approving is { } approved && (approved.Commit != tip || document.Find(approved.Gate) is { Ticked: true }))
@@ -269,6 +272,12 @@ public sealed class PlanScheduler(string folder, ISourceControl sourceControl, T
         {
             // A landing is of a branch no task is still to be merged into, and one sent back waits on a mend.
             if (state.Tasks.Any(task => !task.Dropped && task.Merged is null) || state.Revising is not null)
+            {
+                return ([], true, null);
+            }
+
+            // Nothing is taken in under a gate held for the owner, so that it is shown for the commit that passed.
+            if (state.HeldGate == new PlanLanding(gate.Letter, tip))
             {
                 return ([], true, null);
             }

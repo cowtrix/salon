@@ -69,6 +69,16 @@ A quotation keeps at most 4,000 characters, ends at a line and says how many wer
 A file, heading or item that is not there, a binary file, a step with no such task (as one
 ticked by hand, or the person's) and a record that cannot be read are shown as not found.
 
+## What the owner adds
+
+Where the server gives a plan an owner, a gate whose checks passed is held for one turn of the
+owner before it is shown, and the repository's branch is not taken in meanwhile. The owner adds
+with `show_at_gate` (SAL-CN-12): references as `Read:` lines write them, findings, marked as
+the owner's, and choices. An added choice takes the next free letter and holds the steps it
+names. It is kept in the plan's log until the landing's commit writes it into the plan's
+document. A rejected landing drops it. `salon plan recheck` run from the command line holds
+no gate.
+
 ## Rules
 
 A plan at a gate starts no step. A gate is reached when every step it waits on is ticked on

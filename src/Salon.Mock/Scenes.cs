@@ -170,7 +170,7 @@ public static class Scenes
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
-        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with a fourth choice asked away from it", false), GateAsks),
+        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
     ];
 
     private static readonly string[] Wanted =
@@ -927,6 +927,17 @@ public static class Scenes
                     new("g", null, "R9", "docs/hand.md") { Line = "- [ ] R9. Nothing is written twice.", LastOpen = true },
                 ],
             });
+        world.Found(
+            ["A resumed export of 40,000 rows took as long as a new one."],
+            new GateChoice("h", "Is a resume worth keeping for small exports?",
+            [
+                new("a", false, "Keep it", "One way for every export", "Nothing"),
+                new("b", false, "Large ones only", "Small exports start over", "A limit to set"),
+            ])
+            {
+                Text = "**Is a resume worth keeping for small exports?**",
+            },
+            "f");
         world.Asking(
             new GateChoice("e", "Where is a resumed export written?",
             [

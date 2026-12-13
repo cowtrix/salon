@@ -43,3 +43,13 @@ A brief is refused for a step the owner was not told is ready, one that is ticke
 one a task has begun on, ended or not. A step is held for that turn only: where the turn
 ends with no brief for it, fails, is refused or cannot be given, the server starts the
 step with its line, as it does where the server has no data folder.
+
+## At a gate
+
+When a gate's checks pass, the owner is told and the gate is held for that turn. With
+`show_at_gate` the owner adds quotations, findings and choices. A choice asks only about what
+the work found, or what the user can judge only by seeing the work. With each choice the owner
+names the steps that wait on it, or says it is `unawaited`. The call is refused where a named
+step is ticked or has a task, or where the plan's graph would then break a rule held against
+an approved plan. Where the turn ends without a call, fails or cannot be given, the gate is
+shown with what the plan's lines name.

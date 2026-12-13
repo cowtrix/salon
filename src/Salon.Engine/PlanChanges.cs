@@ -49,6 +49,16 @@ public static class PlanChanges
             return new(null, changed.Touched, [], changed.Refusals);
         }
 
+        var taken = state.Added
+            .SelectMany(added => added.Choices.Select(choice => (choice.Letter, added.Gate)))
+            .Where(choice => Plans.Read(plan, changedText).Find(choice.Letter) is not null)
+            .Select(choice => $"Letter {choice.Letter} is held by a choice added at gate {choice.Gate}.")
+            .ToList();
+        if (taken.Count > 0)
+        {
+            return new(null, changed.Touched, [], taken);
+        }
+
         if (budget < 0)
         {
             return new(null, changed.Touched, [], ["A change adds to the plan's budget or leaves it: it takes nothing from it."]);

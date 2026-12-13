@@ -374,6 +374,9 @@ public static class PlanLandings
                 return null;
             }
 
+            // What the owner added at gates is written by this landing's commit.
+            text = state.WithAdded(text);
+
             // Ticked and in the repository's branch: the merge was made and cut off before it was recorded.
             var ticked = Plans.Read(log.Plan, text).Find(gate) is { Ticked: true };
             if (ticked && repository.IsAncestor(at, from))

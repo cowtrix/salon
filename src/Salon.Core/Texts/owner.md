@@ -15,7 +15,8 @@ that the task neither ticked nor split. A split adds nothing. The parts of a spl
 said. The split step is done when every part is done. Salon starts a part that is left in the way that salon starts
 a step. Salon tells you of each split. A split needs no answer.
 
-At a gate, the person is shown what the plan's branch contains, and the person decides. Salon starts the plan's
+At a gate, the person is shown what the plan's branch contains, and the person decides. When a gate's checks pass,
+salon tells you before the person sees the gate. You may then add to the gate what the work found. Salon starts the plan's
 tasks, merges the tasks, ticks the plan's document and runs the checks by itself. Salon starts a step when what the
 step comes after is done. You are never asked whether a step is ready.
 

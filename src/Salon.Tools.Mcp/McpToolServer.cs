@@ -246,6 +246,16 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Owner.Brief, [step, text], cancellationToken);
 
+    [McpServerTool(Name = Owner.ShowAtGate)]
+    [Description("For a plan's owner: adds what the work found to a gate salon has said passed its checks, before the user sees it. A choice asks only about what the work found or what the user can judge only by seeing the work. Refused from anything else.")]
+    public static Task<string> ShowAtGate(
+        IHttpContextAccessor accessor,
+        [Description("References as a gate's Read: lines write them, without the 'Read:'.")] string[]? quotes = null,
+        [Description("Short findings in the owner's own words, each one line.")] string[]? findings = null,
+        [Description("The choices, as an array of { \"question\", \"options\": [{ \"label\", \"leadsTo\", \"costToUndo\" }], \"recommended\", \"why\", \"does\", \"waits\", \"unawaited\" }.")] System.Text.Json.JsonElement? choices = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.ShowAtGate, [string.Join("\n", quotes ?? []), string.Join("\n", findings ?? []), choices?.GetRawText() ?? ""], cancellationToken);
+
     [McpServerTool(Name = Owner.RetryTask)]
     [Description("For a plan's owner: has a task of its plan that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]
     public static Task<string> RetryTask(

@@ -56,6 +56,52 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         return !conversation.Briefs.ContainsKey(step.Step) && Owner.Waits(conversation, key);
     }
 
+    /// <summary>
+    /// Puts each gate held for its plan's owner to that owner, and shows the gate once the turn told of it has
+    /// ended, well or not, or been cut off, or where none can be given.
+    /// </summary>
+    public void ShowGates()
+    {
+        foreach (var plan in Approved())
+        {
+            try
+            {
+                var log = new PlanLog(repositoryRoot, plan);
+                if (log.State() is not { HeldGate: { } held } state)
+                {
+                    continue;
+                }
+
+                if (Live(plan) is not null && Spending.TryPlan(plan, state) is not { Out: true })
+                {
+                    var settings = Settings(plan);
+                    var conversation = Begun(plan, settings);
+                    var key = Owner.GateKey(held.Gate, held.Commit);
+                    if (!conversation.HeldAtLimit(_time.GetUtcNow()))
+                    {
+                        if (!conversation.Told.ContainsKey(key))
+                        {
+                            Tell(settings, key, Owner.GateText(plan, held.Gate, held.Commit));
+                            continue;
+                        }
+
+                        if (Owner.Waits(conversation, key) && (conversation.OpenTurn is null || TaskLock.Driver(settings.Directory) is not null))
+                        {
+                            continue;
+                        }
+                    }
+                }
+
+                log.Append(_time, now => now.HeldGate == held ? new GateShown { Gate = held.Gate, Commit = held.Commit } : null);
+                _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
+                PlanLandings.WriteDiff(_repository, log);
+            }
+            catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+            {
+            }
+        }
+    }
+
     /// <summary>The step as it is to be started: with the owner's brief before its line where the owner gave one.</summary>
     public StepToStart Briefed(StepToStart step) =>
         !step.Mend && Live(step.Plan) is not null && ConversationHost.Read(Settings(step.Plan).Directory).Briefs.TryGetValue(step.Step, out var brief)

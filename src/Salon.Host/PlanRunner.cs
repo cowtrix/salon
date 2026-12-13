@@ -104,6 +104,16 @@ public sealed class PlanRunner(
             {
                 _news[repository.Path] = news = owners?.Invoke(repository);
                 scheduler.Spending ??= news?.Spending;
+                scheduler.HoldsGates = news is not null;
+            }
+
+            try
+            {
+                news?.ShowGates();
+            }
+            catch (Exception e)
+            {
+                logger?.LogWarning(e, "A held gate of {Repository} could not be shown.", repository.Key);
             }
 
             IReadOnlyList<StepToStart> next;

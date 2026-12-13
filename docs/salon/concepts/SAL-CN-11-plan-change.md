@@ -15,7 +15,8 @@ territory and tokens to add to the budget. A line with a step's letter takes tha
 place, one with a new letter adds a step after the one given before it, a line the same as
 its step only says where the next goes, and the mark `dropped` drops one. A step that is ticked or dropped is not changed, nor one a task is
 doing. Salon runs the plan's check on what the change would leave and refuses one that does
-not pass. The server records it in the plan's log as waiting, in the place of one that
+not pass. A letter held by a choice that the owner added at a gate (SAL-CN-10) is refused. The
+server records it in the plan's log as waiting, in the place of one that
 waited, and `salon plan show` gives its number, the owner's line and its difference from
 what was approved. While it waits the steps it alters do not start, a gate it alters is not
 shown, one shown already being withdrawn, and the rest go on. No change is made to a plan

@@ -22,7 +22,9 @@ internal static class GateQuoting
             return;
         }
 
-        var document = Plans.Read(log.Plan, text);
+        var document = Plans.Read(log.Plan, state.WithAdded(text));
+        var added = state.Added.Where(a => a.Gate == gate).ToList();
+        var findings = added.SelectMany(a => a.Findings).ToList();
         if (document.Find(gate) is not { } step)
         {
             return;
@@ -32,16 +34,16 @@ internal static class GateQuoting
             .Where(s => s is { Choice: true, Ticked: false, Dropped: false } && document.GateOfChoice(s)?.Letter == gate)
             .Select(s => OtherPlansTicks.Quoted(repository, commit, GateChoice.Of(s)))
             .ToList();
-        var reads = step.Reads ?? [];
+        List<GateRead> reads = [.. step.Reads ?? [], .. added.SelectMany(a => a.Reads).Select(GateLines.Parse).OfType<GateRead>()];
 
         // Recorded with nothing in it where the gate asked before, so that what it no longer asks is not read back.
-        if (reads.Count == 0 && choices.Count == 0 && !state.Quoted.Any(q => q.Gate == gate && q.Choices.Count > 0))
+        if (reads.Count == 0 && choices.Count == 0 && findings.Count == 0 && !state.Quoted.Any(q => q.Gate == gate && q.Choices.Count > 0))
         {
             return;
         }
 
         var quotes = Quote(repository, log.Plan, state, reads, step, commit);
-        log.Append(time, _ => new GateQuoted { Gate = gate, Commit = commit, Quotes = quotes, Choices = choices });
+        log.Append(time, _ => new GateQuoted { Gate = gate, Commit = commit, Quotes = quotes, Choices = choices, Findings = findings });
     }
 
     /// <param name="gate">The gate as its document has it: its own <c>Read:</c> lines are not quoted as holding their words.</param>
