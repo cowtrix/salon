@@ -313,11 +313,46 @@ public class ServeCommandTests
             Assert.Contains("class=\"primary\">Add repository</button>", html);
             Assert.Contains("class=\"side-add\">&#x2B; Add repository</button>", html);
             Assert.DoesNotContain("New task", html);
+            var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"");
+            Assert.True(stylesheet.Success, html);
+            Assert.Contains("--passed:", await http.GetStringAsync(new Uri(new Uri(address), stylesheet.Groups[1].Value)));
         }
         finally
         {
             await TestHome.StopAsync(server);
         }
+    }
+
+    // On git: the whole of it is real, from the server through the `salon` it starts to the branch the task lands on.
+    [Fact]
+    public async Task A_server_starts_the_ready_step_of_an_approved_plan_and_its_task_lands_on_the_plans_branch()
+    {
+        var one = new Address("TST", "PL", 1);
+        using var launch = new LaunchRepo();
+        launch.Repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
+        launch.Repo.Commit("A plan");
+        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, one, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        using var home = new TestHome();
+        home.List.Add(launch.Repo.Root);
+
+        using var server = home.Serve();
+        try
+        {
+            await TestHome.ListeningAsync(server);
+            var waited = Stopwatch.StartNew();
+            while (new PlanLog(launch.Repo.Root, one).State() is var state && state.Landing is null)
+            {
+                Assert.True(waited.Elapsed < TimeSpan.FromMinutes(3), "no task of the plan was landed");
+                await Task.Delay(200);
+            }
+        }
+        finally
+        {
+            await TestHome.StopAsync(server);
+        }
+
+        var task = Assert.Single(new PlanLog(launch.Repo.Root, one).State().Tasks);
+        Assert.Equal(launch.Repo.Git("rev-parse", "tst/pl-1").Trim(), task.Merged);
     }
 
     [Fact]

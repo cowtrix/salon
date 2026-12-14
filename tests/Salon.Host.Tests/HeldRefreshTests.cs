@@ -264,7 +264,7 @@ public class HeldRefreshHostTests
         PlanApprovals.Approve(repo.Root, RealGit.Source, plan, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, RealGit.Source, new MachineCommands(list, null, RealGit.Source, "dotnet", [HeldTask.Cli]));
+        await using var app = HostApp.Build(list, port: 0, RealGit.Source, new MachineCommands(list, null, RealGit.Source, "no-such-salon", []));
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         long? Budget() => feed.Plans.SingleOrDefault()?.Plan.Spent?.Budget;

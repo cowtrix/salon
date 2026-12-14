@@ -431,30 +431,42 @@ public class MachineFeedGitTests
     }
 }
 
-// On git: the commands can be given no other source control, and they start `salon` for what they carry out.
+// A command that carries something out starts the stand-in; the tests of the list are of folders that git knows.
 [Trait("Tier", "process")]
 public class MachineCommandsTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "dotnet", [HeldTask.Cli]);
+    /// <summary>Commands for what starts nothing: the list of repositories, on git.</summary>
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "no-such-salon", []);
 
-    private static async Task TaskToTheGate(LaunchRepo launch, string taskId)
+    private static MachineCommands For(SimulatedLaunch launch, params ListedRepository[] listed) =>
+        new(new FixedRepositories(listed), null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
+
+    private static async Task TaskToTheGate(SimulatedLaunch launch, string taskId)
     {
-        var script = ConfigLoader.Load(launch.Repo.Root).ProviderOptions["script"];
-        var (_, output) = await InProcessSalon.RunAsync(launch.Repo.Root, Environment.GetEnvironmentVariable(TestHome.Variable)!, RealGit.Source,
-            "task", "direct", "--provider", "fake", "--script", script, "--task-id", taskId, "--wait");
+        var (_, output) = await InProcessSalon.RunAsync(launch.Repo.Root, launch.Home.Path, launch.Repo.Source,
+            "task", "direct", "--provider", "fake", "--script", launch.Script, "--task-id", taskId, "--wait");
         Assert.True(Directory.Exists(launch.Folder(taskId)), output);
         Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(launch, taskId));
     }
 
-    private static TaskOutcome OutcomeOf(LaunchRepo launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.LiveEvents(taskId)).Outcome;
+    private static TaskOutcome OutcomeOf(SimulatedLaunch launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.Repo.Events(taskId)).Outcome;
+
+    /// <summary>Does the latest start of a task, which `by` recorded, under the id the stand-in said was driven.</summary>
+    private static async Task StartAsAsked(SimulatedLaunch by, SimulatedLaunch of, string taskId)
+    {
+        var asked = by.StandIn.Launches[^1];
+        var (_, output) = await by.StandIn.RunAsync(asked with { Arguments = [.. asked.Arguments, "--task-id", taskId] }, by.Home.Path, of.Repo.Source);
+        Assert.Equal(taskId, SimulatedLaunch.Driven(output));
+    }
 
     [Fact]
     public async Task A_task_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
     {
-        using var one = new LaunchRepo();
-        using var two = new LaunchRepo();
+        using var one = new SimulatedLaunch();
+        using var two = new SimulatedLaunch(beside: one);
         two.Repo.Write("docs/salon/workflows/mine.json", SalonJson.Serialize(Templates.Load("direct")));
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+        var commands = For(one, new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root));
+        one.StandIn.Says("driving t\n");
 
         Assert.DoesNotContain("mine.json", commands.Workflows("one"));
         Assert.Contains("mine.json", commands.Workflows("two"));
@@ -463,8 +475,8 @@ public class MachineCommandsTests
         var started = await commands.StartAsync("two", "Do it in two", "mine.json", null);
 
         Assert.True(started.Done, started.Message);
-        two.WaitUntilAtRest(started.TaskId!);
-        Assert.Equal("Do it in two", two.LiveEvents(started.TaskId!).OfType<TaskStarted>().Single().Description);
+        await StartAsAsked(one, two, started.TaskId!);
+        Assert.Equal("Do it in two", two.Repo.Events(started.TaskId!).OfType<TaskStarted>().Single().Description);
         Assert.False(Directory.Exists(one.Folder(started.TaskId!)));
 
         var refused = await commands.StartAsync("one", "Do it", "mine.json", null);
@@ -475,16 +487,17 @@ public class MachineCommandsTests
     [Fact]
     public async Task A_decision_reaches_the_task_of_the_repository_named_when_another_has_a_task_of_the_same_id()
     {
-        using var one = new LaunchRepo();
-        using var two = new LaunchRepo();
+        using var one = new SimulatedLaunch();
+        using var two = new SimulatedLaunch(beside: one);
         await TaskToTheGate(one, "same");
         await TaskToTheGate(two, "same");
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+        var commands = For(one, new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root));
+        one.StandIn.Says("driving same\n");
 
         var decided = await commands.DecideAsync("two", "same", approve: false, "not in two");
 
         Assert.True(decided.Done, decided.Message);
-        two.WaitUntilAtRest("same");
+        await one.RunLastAsync();
         Assert.Equal(TaskOutcome.Rejected, OutcomeOf(two, "same"));
         Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(one, "same"));
     }
@@ -492,46 +505,48 @@ public class MachineCommandsTests
     [Fact]
     public async Task A_move_reaches_the_task_of_the_repository_named_when_another_has_a_task_of_the_same_id()
     {
-        using var one = new LaunchRepo();
-        using var two = new LaunchRepo();
+        using var one = new SimulatedLaunch();
+        using var two = new SimulatedLaunch(beside: one);
         await TaskToTheGate(one, "same");
         await TaskToTheGate(two, "same");
         var log = Path.Combine(two.Folder("same"), "events.jsonl");
         File.WriteAllLines(log, File.ReadAllLines(log)[..^2]);
-        var before = one.LiveEvents("same").Count;
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+        var before = one.Repo.Events("same").Count;
+        var commands = For(one, new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root));
+        one.StandIn.Says("driving same\n");
 
         var moved = await commands.InterveneAsync("two", "same", Salon.UI.Intervention.Resume);
 
         Assert.True(moved.Done, moved.Message);
-        two.WaitUntilAtRest("same");
-        HeldTask.WaitFor(() => two.LiveEvents("same").Any(e => e is GateOpened), "the task of two to reach its gate");
-        Assert.Equal(before, one.LiveEvents("same").Count);
+        await one.RunLastAsync();
+        Assert.Contains(two.Repo.Events("same"), e => e is GateOpened);
+        Assert.Equal(before, one.Repo.Events("same").Count);
     }
 
     [Fact]
     public async Task A_send_back_reaches_the_task_of_the_repository_named_with_its_note()
     {
-        using var one = new LaunchRepo();
+        using var one = new SimulatedLaunch();
         var direct = Templates.Load("direct");
         one.Repo.Write("docs/salon/workflows/late.json", SalonJson.Serialize(direct with { Id = "late", Steps = [.. direct.Steps.Take(3), new Step { Id = "mid", Kind = StepKind.HumanGate }, new Step { Id = "late", Kind = StepKind.Check, Checks = ["build"] }, direct.Steps[3]] }));
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
+        var commands = For(one, new ListedRepository("one", one.Repo.Root));
+        one.StandIn.Says("driving t\n");
         var started = await commands.StartAsync("one", "Do it", "late.json", null);
         Assert.True(started.Done, started.Message);
-        one.WaitUntilAtRest(started.TaskId!);
+        await StartAsAsked(one, one, started.TaskId!);
 
         var moved = await commands.InterveneAsync("one", started.TaskId!, Salon.UI.Intervention.SendBack, "make it smaller");
 
         Assert.True(moved.Done, moved.Message);
-        one.WaitUntilAtRest(started.TaskId!);
-        Assert.Equal("make it smaller", Assert.Single(one.LiveEvents(started.TaskId!).OfType<GateSentBack>()).Note);
+        await one.RunLastAsync();
+        Assert.Equal("make it smaller", Assert.Single(one.Repo.Events(started.TaskId!).OfType<GateSentBack>()).Note);
     }
 
     [Fact]
     public async Task A_repository_that_is_not_listed_gets_no_command()
     {
-        using var one = new LaunchRepo();
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
+        using var one = new SimulatedLaunch();
+        var commands = For(one, new ListedRepository("one", one.Repo.Root));
 
         var started = await commands.StartAsync("One", "Do it", "direct", null);
         var decided = await commands.DecideAsync(one.Repo.Root, "same", approve: true, "");
@@ -540,7 +555,7 @@ public class MachineCommandsTests
         Assert.Equal((false, "No repository 'One' is listed."), (moved.Done, moved.Message));
         Assert.Equal((false, "No repository 'One' is listed."), (started.Done, started.Message));
         Assert.False(decided.Done);
-        Assert.False(Directory.Exists(one.Repo.TasksDirectory) && Directory.EnumerateDirectories(one.Repo.TasksDirectory).Any());
+        Assert.Empty(one.StandIn.Launches);
     }
 
     [Fact]

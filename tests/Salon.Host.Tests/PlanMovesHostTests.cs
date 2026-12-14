@@ -51,30 +51,35 @@ public class PlanMovesHostTests
         await RefusesEach(app.Services.GetRequiredService<IPlanMoves>());
     }
 
-    // On git: a task of the plan is driven by a started `salon`, which is given git.
+    // Starts the stand-in for the task of the plan, which is then driven inside the test.
     [Trait("Tier", "process")]
     [Fact]
     public async Task The_server_offers_the_moves_and_declining_there_ends_a_task_of_the_plan()
     {
-        using var launch = new LaunchRepo(fake: TestRepo.Script(TestRepo.Failing));
+        using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(SimulatedTestRepo.Failing));
         launch.Repo.Write(Document, Text);
         launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(launch.Repo.Root, launch.Repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         var listed = new FixedRepositories(new ListedRepository("repo", launch.Repo.Root));
-        var commands = new MachineCommands(listed, null, RealGit.Source, "dotnet", [HeldTask.Cli]);
+        var commands = new MachineCommands(listed, null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
         var started = await launch.Launcher.StartAsync("Do it.", "direct", null, steps: ["TST-PL-1a"]);
         Assert.True(started.Done, started.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
+        var taskId = SimulatedLaunch.Driven((await launch.RunLastAsync()).Output);
 
-        await using var app = HostApp.Build(listed, port: 0, RealGit.Source, commands);
+        await using var app = HostApp.Build(listed, port: 0, launch.Repo.Source, commands, isRepository: Directory.Exists);
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         Assert.IsType<PlanMoves>(moves);
         var outcome = await moves.DeclineAsync("repo", One, "not wanted");
 
         Assert.True(outcome.Done, outcome.Message);
-        Assert.Contains(launch.Repo.Events(started.TaskId!), e => e is GivenUp { Reason: "Plan TST-PL-1 was declined." });
+        var abandon = Assert.Single(launch.StandIn.Launches, l => l.Arguments.Contains("abandon"));
+        Assert.Equal(["abandon",taskId, "--reason", "Plan TST-PL-1 was declined."], abandon.Arguments);
+        await launch.StandIn.RunAsync(abandon, launch.Home.Path, launch.Repo.Source);
+        Assert.Contains(launch.Repo.Events(taskId), e => e is GivenUp { Reason: "Plan TST-PL-1 was declined." });
         Assert.True(Assert.Single(new PlanLog(launch.Repo.Root, One).State().Tasks).Dropped);
-        Assert.False(await commands.EndTaskAsync("repo", started.TaskId!, "again"));
-        Assert.False(await commands.EndTaskAsync("other", started.TaskId!, "unlisted"));
+        launch.StandIn.Says("", exitCode: Program.SetupFailed, complains: "The task has ended.\n");
+        Assert.False(await commands.EndTaskAsync("repo", taskId, "again"));
+        Assert.NotEqual(Program.Ok, (await launch.RunLastAsync()).ExitCode);
+        Assert.False(await commands.EndTaskAsync("other", taskId, "unlisted"));
     }
 }

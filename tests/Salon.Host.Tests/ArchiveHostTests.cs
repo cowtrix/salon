@@ -310,7 +310,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
 {
     private readonly InnerCommands _inner = new();
 
-    private MachineCommands Real() => new(List, null, RealGit.Source, "dotnet", [HeldTask.Cli], Archive);
+    private MachineCommands Real() => new(List, null, RealGit.Source, "no-such-salon", [], Archive);
 
     private async Task<(FolderTaskFeed Feed, ITaskCommands Commands)> Fresh(ITaskCommands? inner = null, params string[] tasks)
     {
@@ -411,7 +411,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
 [Trait("Tier", "process")]
 public sealed class MachineArchiveCommandTests : ArchiveHostContext
 {
-    private MachineCommands Commands(bool archive = true) => new(List, null, RealGit.Source, "dotnet", [HeldTask.Cli], archive ? Archive : null);
+    private MachineCommands Commands(bool archive = true) => new(List, null, RealGit.Source, "no-such-salon", [], archive ? Archive : null);
 
     private static string[] Everything(string folder) => [.. Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order()];
 

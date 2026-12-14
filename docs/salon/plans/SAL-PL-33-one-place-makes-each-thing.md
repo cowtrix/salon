@@ -258,7 +258,7 @@ Nothing.
   - [x] [[c.2]] {by SAL-TK-391} **Plan, validate and desk commands.** Each test of the plan commands, `validate` and the turns of `salon desk` with the fake provider that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, and in `HandOffTests` the test of a command that drives nothing and the test of where `--wait` is refused, runs inside the test on the simulation, in the first tier where it starts nothing. The step's account names each command that no real run covers afterwards.
   - [x] [[c.3]] {by SAL-TK-392} **Every other command's tests.** Each other test of a command that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, runs the command inside the test on the simulation, in the first tier where the test starts nothing. The step's account names each command that no real run covers afterwards.
 
-- [ ] [[d]] {after c; large} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
+- [x] [[d]] {after c; by SAL-TK-394; large} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
   what `StubSalon` was started with, the description file included, and can say that a task is
   being driven. Tests of `TaskLauncher`, `MachineCommands`, the Desk's proposals and approvals, a
   plan's runner and owner, intervening and handing over give the stand-in as the started program,

@@ -58,7 +58,7 @@ public class DeskFailedTurnTests
     }
 }
 
-// On git: the turns are taken by a started `salon desk`, which opens the repository with git.
+// The approval here starts the stand-in; every command is run inside the test.
 [Trait("Tier", "process")]
 public class DeskReportsAtTurnTests
 {
@@ -66,44 +66,43 @@ public class DeskReportsAtTurnTests
     private static async Task<(DeskWorld World, string TaskId)> WithFinishedTask(params FakeReply[] replies)
     {
         var world = new DeskWorld([SimulatedDesk.Proposes(), .. replies]);
-        Assert.Equal(Program.Ok, world.Salon("desk", "say", world.Key, "please propose something").ExitCode);
+        Assert.Equal(Program.Ok, (await world.RunAsync("desk", "say", world.Key, "please propose something")).ExitCode);
         var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
-        world.Launch.WaitUntilAtRest(approved.TaskId!);
-        Assert.Equal(Program.Ok, world.Salon("decide", approved.TaskId!, "approve", "--wait").ExitCode);
-        return (world, approved.TaskId!);
+        var taskId = await world.DoAsAskedAsync(approved.TaskId!);
+        Assert.Equal(Program.Ok, (await world.RunAsync("decide", taskId, "approve", "--wait")).ExitCode);
+        return (world, taskId);
     }
 
     [Fact]
-    public async Task Turns_taken_by_several_processes_at_once_never_write_the_same_report_twice()
+    public async Task Turns_asked_for_at_once_never_write_the_same_report_twice()
     {
         var (world, taskId) = await WithFinishedTask();
         using var _ = world;
 
         var runs = await Task.WhenAll(
-            Task.Run(() => world.Salon("desk", "say", world.Key, "one")),
-            Task.Run(() => world.Salon("desk", "say", world.Key, "two")),
-            Task.Run(() => world.Salon("desk", "turn", world.Key)),
-            Task.Run(() => world.Salon("desk", "say", world.Key, "three")));
+            Task.Run(() => world.RunAsync("desk", "say", world.Key, "one")),
+            Task.Run(() => world.RunAsync("desk", "say", world.Key, "two")),
+            Task.Run(() => world.RunAsync("desk", "turn", world.Key)),
+            Task.Run(() => world.RunAsync("desk", "say", world.Key, "three")));
 
         Assert.Contains(runs, r => r.ExitCode == Program.Ok);
         var reports = world.Log.OfType<TaskReported>().Where(r => r.TaskId == taskId).ToList();
         Assert.Single(reports);
-        var address = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(taskId)[0]).Address;
+        var address = Assert.IsType<TaskStarted>(world.Repo.Events(taskId)[0]).Address;
         Assert.Single(world.State.Lines, l => l.Text.StartsWith($"Task `{address}`", StringComparison.Ordinal));
     }
 }
 
-// On git: the answers go through the commands, which take no other source control and start `salon` for the tasks.
+// An approval here starts the stand-in.
 [Trait("Tier", "process")]
 public class DeskAnswerRaceTests
 {
     private static async Task<DeskWorld> WithOpenProposal()
     {
         var world = new DeskWorld(SimulatedDesk.Proposes());
-        Assert.Equal(Program.Ok, world.Salon("desk", "say", world.Key, "please propose something").ExitCode);
+        Assert.Equal(Program.Ok, (await world.RunAsync("desk", "say", world.Key, "please propose something")).ExitCode);
         Assert.True(Assert.Single(world.State.Proposals).Open);
-        await Task.CompletedTask;
         return world;
     }
 
@@ -121,8 +120,8 @@ public class DeskAnswerRaceTests
         var done = Assert.Single(outcomes, o => o.Done);
         var refused = Assert.Single(outcomes, o => !o.Done);
         Assert.Equal(NotWaiting, refused.Message);
-        world.Launch.WaitUntilAtRest(done.TaskId!);
-        Assert.Equal([done.TaskId], Directory.GetDirectories(world.Launch.Repo.TasksDirectory).Select(Path.GetFileName));
+        Assert.Equal("asked", done.TaskId);
+        Assert.Single(world.StandIn.Launches);
         Assert.Single(world.Log.OfType<ProposalDecided>());
         Assert.Single(world.Log.OfType<Said>(), s => s.From == ConversationState.Salon);
     }
@@ -139,14 +138,11 @@ public class DeskAnswerRaceTests
         Assert.Single(outcomes, o => o.Done);
         Assert.Equal(NotWaiting, Assert.Single(outcomes, o => !o.Done).Message);
         Assert.Single(world.Log.OfType<ProposalDecided>());
-        if (outcomes.FirstOrDefault(o => o.TaskId is not null)?.TaskId is { } taskId)
-        {
-            world.Launch.WaitUntilAtRest(taskId);
-        }
+        Assert.Equal(outcomes.Count(o => o.TaskId is not null), world.StandIn.Launches.Count);
     }
 }
 
-// On git: the commands can be given no other source control.
+// An approval here starts the stand-in.
 [Trait("Tier", "process")]
 public class DeskCorruptConversationTests
 {
@@ -193,14 +189,7 @@ public class DeskCorruptConversationTests
         Assert.NotNull(outcome.TaskId);
         Assert.Contains("was started", outcome.Message);
         Assert.Contains("Do not approve it again", outcome.Message);
-        Assert.Single(Directory.GetDirectories(world.Launch.Repo.TasksDirectory));
-        if (Directory.Exists(world.Launch.Repo.TasksDirectory))
-        {
-            foreach (var started in Directory.GetDirectories(world.Launch.Repo.TasksDirectory))
-            {
-                world.Launch.WaitUntilAtRest(Path.GetFileName(started));
-            }
-        }
+        Assert.Single(world.StandIn.Launches);
     }
 }
 
