@@ -59,6 +59,17 @@ public class CheckRerunTests
         Assert.Contains("Passed!", outcome.Rerun.Second);
     }
 
+    [Fact]
+    public async Task A_failed_test_the_project_would_filter_out_of_a_selection_is_still_run_again()
+    {
+        var config = Named with { Tools = new ToolsConfig { Test = Named.Tools.Test with { Within = "T!=slow&({selection})" } } };
+        var table = new TableCommandRunner().Answers(Whole, 1, Failure()).AnswersMatching(Selected, 0, OnePassed);
+
+        await Run(table, config);
+
+        Assert.DoesNotContain("T!=slow", table.CommandLines[1]);
+    }
+
     [Theory]
     [InlineData(1, "still failing")]
     [InlineData(0, "No test matches the given testcase filter.")]

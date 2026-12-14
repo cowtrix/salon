@@ -51,6 +51,33 @@ public class ToolCommandTests
             ToolCommands.Plan(config, "test", ["HostTests"], windowsShell: false).CommandLine);
     }
 
+    private const string Within = """
+        {
+          "checks": { "test": "dotnet test --filter \"Tier!=process\"" },
+          "tools": { "test": { "selected": "dotnet test --filter {selection}", "each": "FullyQualifiedName~{name}", "join": "|", "within": "Tier!=process&({selection})" } }
+        }
+        """;
+
+    [Fact]
+    public void Where_the_project_filters_selections_every_name_is_inside_the_filter_unless_every_tier_is_asked_for()
+    {
+        var config = Config(Within);
+
+        Assert.Equal(
+            "dotnet test --filter \"Tier!=process&(FullyQualifiedName~A|FullyQualifiedName~B)\"",
+            Plan(config, "test", "A", "B").CommandLine);
+        Assert.Equal(
+            "dotnet test --filter \"FullyQualifiedName~A|FullyQualifiedName~B\"",
+            Plan(config, "test", "A", "B", ToolCommands.EveryTier).CommandLine);
+    }
+
+    [Fact]
+    public void Every_tier_without_a_selection_is_refused_only_where_the_project_filters_selections()
+    {
+        Assert.Contains("applies to a selection", Plan(Config(Within), "test", ToolCommands.EveryTier).Refusal);
+        Assert.Equal("dotnet test", Plan(Config(), "test", ToolCommands.EveryTier).CommandLine);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("a b")]
@@ -120,6 +147,10 @@ public class ToolCommandTests
     [InlineData("""{ "tools": { "test": { "selected": "t --filter={selection}" } } }""", "space before")]
     [InlineData("""{ "tools": { "test": { "selected": "t\u0000 {selection}" } } }""", "control character")]
     [InlineData("""{ "tools": { "build": { "command": "a\u0000b" } } }""", "control character")]
+    [InlineData("""{ "tools": { "test": { "within": "Tier!=process" } } }""", "exactly once")]
+    [InlineData("""{ "tools": { "test": { "within": "({selection})&({selection})" } } }""", "exactly once")]
+    [InlineData("""{ "tools": { "test": { "within": "a\"&{selection}" } } }""", "may not be used")]
+    [InlineData("""{ "tools": { "build": { "within": "({selection})" } } }""", "Only tools.test")]
     [InlineData("""{ "tools": { "test": { "join": null } } }""", "null")]
     [InlineData("""{ "tools": { "test": null } }""", "null")]
     [InlineData("""{ "tools": null }""", "null")]

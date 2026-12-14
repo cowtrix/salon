@@ -941,6 +941,15 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
 - **Parameters are salon's, not the build tool's.** Test selection is a named parameter that
   salon validates and translates. A project on another build system configures a different
   translation and the agent's call does not change.
+- **A selection stays inside the project's filter.** `tools.test.within` in `salon.json` is a
+  filter that holds `{selection}` once, and otherwise only the characters `each` and `join`
+  may hold. Salon puts the joined selection inside it, then quotes the whole, so a selected
+  name cannot run a test the filter leaves out. Where `join` is an "or", the project writes
+  parentheses around `{selection}`, or every name after the first escapes the filter. The
+  `test` tool's `everyTier` leaves `within` out, and is refused without `select`, since the
+  whole command keeps its own filter. The answer to a filtered selection says that the
+  filter applied, so a test that did not run is not taken as passed. The rerun of a check's
+  failed tests always leaves `within` out. Without `within`, a selection is not filtered.
 - **Every call is an event** in the task log, with its result, so the GUI can show an agent
   building and testing as it works.
 - **These calls inform the agent; they do not judge it.** The driver's own Check step still

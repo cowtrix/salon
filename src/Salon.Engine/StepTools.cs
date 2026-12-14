@@ -279,7 +279,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     : $"These files are outside where this step may write: {string.Join(", ", outside)}. Undo that before calling {tool}.");
             }
 
-            var kind = CommandKinds.Tool(tool, selected: tool == ToolCommands.Test && select.Count > 0);
+            var kind = CommandKinds.Tool(tool, selected: tool == ToolCommands.Test && ToolCommands.Selection(select).Names.Count > 0);
             var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, ToolCommands.DeclaredClaims(_config, tool));
             var queued = _resources is not null && claim.Count > 0;
             if (queued && _resources!.Budget.Refusal(claim) is { } tooBig)
@@ -370,7 +370,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     _calls.Add(new RecordedCall(number, tool, result.Output, report));
                 }
 
-                return new ToolCallResult(Describe(tool, result, changed, report, number), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
+                return new ToolCallResult(Describe(tool, result, changed, report, number, ToolCommands.Filtered(_config, tool, select)), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
             catch (OperationCanceledException) when (held is null && stop.IsCancellationRequested)
             {
@@ -651,7 +651,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private static List<string> Shown(IReadOnlyList<string> given) =>
         given.Take(ToolCommands.MostNames + 1).Select(g => g is null ? "" : g.Length <= ToolCommands.LongestName ? g : g[..ToolCommands.LongestName]).ToList();
 
-    private string Describe(string tool, ToolProcessResult result, IReadOnlyList<string> changed, CommandReport? report, int number)
+    /// <param name="filtered">What is said of a selection that was filtered, or null.</param>
+    private string Describe(string tool, ToolProcessResult result, IReadOnlyList<string> changed, CommandReport? report, int number, string? filtered)
     {
         var seconds = result.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
         var head = result.End switch
@@ -661,6 +662,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             _ when tool == ToolCommands.Look => $"look took {seconds} seconds.",
             _ => $"{tool} exited with code {result.ExitCode} after {seconds} seconds.",
         };
+        if (filtered is not null)
+        {
+            head = $"{head}\n{filtered}";
+        }
+
         var left = changed.Count == 0
             ? ""
             : $"\nIt left these files changed: {string.Join(", ", changed)}. If they are as it left them when you finish, the attempt is discarded.";

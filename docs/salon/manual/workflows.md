@@ -85,6 +85,9 @@ A `build` call is read by the reader of the check `build`, and a `test` call by 
 the check `test`. That holds for a `test` call with `select`, and where `tools` gives the call
 a command of its own. A call has no report where `checks` has no check of its name.
 
+`tools.test.within` filters every selection of tests; `design.md`, "Tools salon gives
+agents", says how.
+
 ### Where there is no report
 
 There is no report where no reader is named, or where the reader does not know the output.
