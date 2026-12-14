@@ -241,7 +241,7 @@ Nothing.
   a class. No class outside the new file takes `IServiceProvider`. `salon` does what `salon` did
   before, which the existing tests of the program show.
 
-- [ ] [[c]] {after b; large} **Commands run inside the test.** `Salon.Cli` offers a way to run a
+- [x] [[c]] {after b; large} **Commands run inside the test.** `Salon.Cli` offers a way to run a
   command line in the caller's process with the things that the caller registers, which uses no
   process-wide working folder, console or `SALON_HOME`. Each test of a command that needs no
   second process runs the command that way on the simulation, and in the first tier where the
@@ -255,13 +255,8 @@ Nothing.
   the command was given. The step's account names each command that no real run covers
   afterwards.
   - [x] [[c.1]] {by SAL-TK-390} **Commands run inside the test.** `Salon.Cli` offers a way to run a command line in the caller's process with the things that the caller registers, which uses no process-wide working folder, console or `SALON_HOME`; a server can be started that way and stopped by the test. The tests of `salon repos`, the refusals of usage and the tests of `ServeCommandTests` that SAL-PL-33d does not keep real run that way on the simulation, in the first tier where the test starts nothing. A test fails where a command reads the process's working folder or writes to `Console` in place of what the command was given.
-<<<<<<< e5e0571cb042d8f299934623e0ffc688f4623c8c
-  - [ ] [[c.2]] **Plan, validate and desk commands.** Each test of the plan commands, `validate` and the turns of `salon desk` with the fake provider that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, and in `HandOffTests` the test of a command that drives nothing and the test of where `--wait` is refused, runs inside the test on the simulation, in the first tier where it starts nothing. The step's account names each command that no real run covers afterwards.
-  - [x] [[c.3]] {by SAL-TK-392} **Every other command's tests.** Each other test of a command that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, runs the command inside the test on the simulation, in the first tier where the test starts nothing. The step's account names each command that no real run covers afterwards.
-=======
   - [x] [[c.2]] {by SAL-TK-391} **Plan, validate and desk commands.** Each test of the plan commands, `validate` and the turns of `salon desk` with the fake provider that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, and in `HandOffTests` the test of a command that drives nothing and the test of where `--wait` is refused, runs inside the test on the simulation, in the first tier where it starts nothing. The step's account names each command that no real run covers afterwards.
-  - [ ] [[c.3]] **Every other command's tests.** Each other test of a command that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, runs the command inside the test on the simulation, in the first tier where the test starts nothing. The step's account names each command that no real run covers afterwards.
->>>>>>> 27e046eafef469170441f90310f1a4e1a53539fc
+  - [x] [[c.3]] {by SAL-TK-392} **Every other command's tests.** Each other test of a command that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, runs the command inside the test on the simulation, in the first tier where the test starts nothing. The step's account names each command that no real run covers afterwards.
 
 - [ ] [[d]] {after c; large} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
   what `StubSalon` was started with, the description file included, and can say that a task is
