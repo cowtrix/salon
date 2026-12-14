@@ -2605,6 +2605,7 @@ public sealed class Driver
                 paths => OutsideScope(step, _protectedPaths, paths, State.Territory, PlanDocumentIn(worktree)),
                 Append,
                 driver.Commands,
+                driver._time,
                 driver.Looker,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
@@ -2648,7 +2649,7 @@ public sealed class Driver
                     ScratchDirectory = scratch,
                     CompressAt = config.CompressAt,
                     Timeout = TimeSpan.FromMinutes(config.StepTimeoutMinutes),
-                    Waited = () => tools.Waited,
+                    Waits = new StepWaits(driver._time, () => tools.Waited),
                     WriteScope = step.WriteScope,
                     Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
                 };

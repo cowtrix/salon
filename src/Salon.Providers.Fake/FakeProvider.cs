@@ -199,7 +199,7 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
 
         // Only calls to tools take the fake any time, so the step's time is held to around them.
         var stopped = false;
-        await using (var deadline = new StepDeadline(request.Timeout, request.Waited, cancellationToken))
+        await using (var deadline = new StepDeadline(request.Timeout, request.Waits, cancellationToken))
         {
             foreach (var call in attempt.ToolCalls)
             {

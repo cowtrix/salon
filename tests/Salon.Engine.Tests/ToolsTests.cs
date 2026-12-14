@@ -550,6 +550,7 @@ public class ToolsTests
             },
             repo.Source,
             checks,
+            TimeProvider.System,
             resources: null,
             afterStarted);
         return (tools, log);

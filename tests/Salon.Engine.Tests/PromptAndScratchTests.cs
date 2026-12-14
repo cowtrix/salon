@@ -410,7 +410,7 @@ public class PromptAndScratchTests
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Contains(provider.Requests, r => r.Tools?.Names.Contains(ToolCommands.Test) == true);
-        Assert.All(provider.Requests, request => Assert.Equal((TimeSpan.FromMinutes(7), TimeSpan.Zero), (request.Timeout, request.Waited())));
+        Assert.All(provider.Requests, request => Assert.Equal((TimeSpan.FromMinutes(7), TimeSpan.Zero), (request.Timeout, request.Waits!.Waited())));
     }
 
     [Fact]
@@ -419,13 +419,22 @@ public class PromptAndScratchTests
         var test = new ToolCommand { Command = "tool-test", Claims = ToolQueueTests.Small };
         using var repo = new SimulatedTestRepo(DefaultConfig with { Tools = new ToolsConfig { Test = test } });
         var provider = new FakeProvider(Script(Passing with { ToolCalls = [new FakeToolCall { Tool = ToolCommands.Test }] }));
-        var driver = repo.DriverWithChecks(provider, new SimulatedChecks(new TableCommandRunner().Answers("tool-test")));
-        driver.Resources = new ToolQueueTests.FakeQueue { Delay = TimeSpan.FromMilliseconds(300) };
+        var time = new HandTime();
+        var driver = repo.Driver(provider, time);
+        driver.Commands = new SimulatedChecks(new TableCommandRunner().Answers("tool-test"));
+        var queue = new ToolQueueTests.FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        driver.Resources = queue;
 
-        await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
-
-        var waited = provider.Requests.Single(r => r.StepId == "implement").Waited();
-        Assert.True(waited >= TimeSpan.FromMilliseconds(200), $"{waited}");
+        var running = driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+        await time.ArmedAsync(ResourceQueue.CallWait, orEnded: running);
+        time.Advance(TimeSpan.FromMinutes(1));
+        // The task's check claims of the same queue after the step, and is not held.
+        queue.HoldUntilReleased = false;
+        queue.Free.Release();
+        await running;
+        var waits = provider.Requests.Single(r => r.StepId == "implement").Waits!;
+        Assert.Equal(TimeSpan.FromMinutes(1), waits.Waited());
     }
 
     [Fact]

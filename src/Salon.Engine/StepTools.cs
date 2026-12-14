@@ -66,9 +66,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly PlanDocumentChange? _planDocument;
     private readonly TimeSpan _callWait;
     private readonly WaitingPlaces _places;
+    private readonly TimeProvider _time;
     private readonly object _waits = new();
     private TimeSpan _waited;
-    private long _waitingSince;
+    private long? _waitingSince;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
@@ -92,6 +93,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Func<TaskEvent, TaskEvent> append,
         SourceControl.ISourceControl sourceControl,
         ICommandRunner runner,
+        TimeProvider time,
         IResourceQueue? resources,
         Action? afterStarted = null,
         bool naming = false,
@@ -118,6 +120,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _planNotes = planNotes;
         _fetcher = fetcher;
         _runner = runner;
+        _time = time;
         _resources = resources;
         _taskId = taskId;
         _naming = naming;
@@ -150,7 +153,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         {
             lock (_waits)
             {
-                return _waitingSince == 0 ? _waited : _waited + Stopwatch.GetElapsedTime(_waitingSince);
+                return _waitingSince is { } since ? _waited + _time.GetElapsedTime(since) : _waited;
             }
         }
     }
@@ -160,7 +163,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         lock (_waits)
         {
             _waited = Waited;
-            _waitingSince = now ? Stopwatch.GetTimestamp() : 0;
+            _waitingSince = now ? _time.GetTimestamp() : null;
         }
     }
 
@@ -329,7 +332,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
                     {
                         Waiting(!place.Claim.IsCompleted);
-                        var first = await Task.WhenAny(place.Claim, Task.Delay(_callWait, waited.Token));
+                        var first = await Task.WhenAny(place.Claim, Task.Delay(_callWait, _time, waited.Token));
                         Waiting(false);
                         await waited.CancelAsync();
                         place.TellOnce(null);

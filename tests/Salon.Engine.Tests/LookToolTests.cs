@@ -78,6 +78,7 @@ public sealed class LookToolTests
             },
             repo.Source,
             new ShellCommandRunner(repo.Source),
+            TimeProvider.System,
             commands: commands,
             resources: resources,
             taskId: "task-1",

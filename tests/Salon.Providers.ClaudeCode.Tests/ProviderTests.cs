@@ -180,7 +180,7 @@ public sealed class ProviderTests : IDisposable
         var request = Author("hang") with
         {
             Timeout = TimeSpan.FromSeconds(1),
-            Waited = () => TimeSpan.FromSeconds(Math.Min(watch.Elapsed.TotalSeconds, 4)),
+            Waits = new StepWaits(TimeProvider.System, () => TimeSpan.FromSeconds(Math.Min(watch.Elapsed.TotalSeconds, 4))),
         };
 
         var finished = Assert.IsType<AgentFinished>((await RunAsync(request))[^1]);

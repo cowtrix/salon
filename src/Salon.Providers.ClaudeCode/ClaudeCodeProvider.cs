@@ -26,7 +26,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             request.Tools is null ? null : request.ToolEndpoint,
             request.ToolTimeout,
             request.Timeout,
-            request.Waited,
+            request.Waits,
             new ClaudeStream(request, time),
             cancellationToken);
 
@@ -38,7 +38,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             request.Tools is null ? null : request.ToolEndpoint,
             request.ToolTimeout,
             request.Timeout,
-            () => TimeSpan.Zero,
+            waits: null,
             new ClaudeStream(request.WorkingDirectory, verdict: false, time),
             cancellationToken);
 
@@ -51,7 +51,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         ToolEndpoint? endpoint,
         TimeSpan toolTimeout,
         TimeSpan timeout,
-        Func<TimeSpan> waited,
+        StepWaits? waits,
         ClaudeStream stream,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -103,7 +103,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         }
 
         using var process = started ?? throw new InvalidOperationException($"Could not start '{executable}'.");
-        await using var deadline = new StepDeadline(timeout, waited, cancellationToken);
+        await using var deadline = new StepDeadline(timeout, waits, cancellationToken);
         var timedOut = false;
         try
         {

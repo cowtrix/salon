@@ -60,14 +60,14 @@ public sealed record StepRequest
     /// <summary>Session size in tokens at which the provider should compress. Null leaves it to the provider.</summary>
     public long? CompressAt { get; init; }
 
-    /// <summary>The provider stops the agent, and fails the step, after this long, not counting <see cref="Waited"/>.</summary>
+    /// <summary>The provider stops the agent, and fails the step, after this long, not counting <see cref="Waits"/>.</summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 
     /// <summary>
-    /// How long the step has waited in the machine's queue so far, a wait under way included. It grows while the step
-    /// runs, so it is asked again when <see cref="Timeout"/> seems to have passed.
+    /// The step's waits in the machine's queue. They grow while the step runs, so they are asked again when
+    /// <see cref="Timeout"/> seems to have passed. Null for a step that never waits.
     /// </summary>
-    public Func<TimeSpan> Waited { get; init; } = () => TimeSpan.Zero;
+    public StepWaits? Waits { get; init; }
 
     /// <summary>The tools salon offers this step. Null when it offers none.</summary>
     public IStepTools? Tools { get; init; }
