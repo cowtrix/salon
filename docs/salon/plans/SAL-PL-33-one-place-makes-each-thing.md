@@ -184,7 +184,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[r]] {after SAL-PL-30k; small} **Tests start fewer git processes.** In
+- [ ] [[r]] {after SAL-PL-30k} **Tests start fewer git processes.** In
   `tests/Salon.Engine.Tests/TestRepo.cs`, a test process makes the repository of the default
   configuration once, as a template, and each `TestRepo` of that configuration is a copy of the
   template's folder, so that setting one up starts no `git`. A `TestRepo` that is given its own
