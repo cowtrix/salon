@@ -52,7 +52,8 @@ internal sealed class BrowserProcess : IAsyncDisposable
         """;
 
     private readonly StreamWriter? _watched;
-    private nint _job;
+    private readonly nint _job;
+    private bool _disposed;
 
     private BrowserProcess(Process process, nint job, StreamWriter? watched) => (Process, _job, _watched) = (process, job, watched);
 
@@ -95,6 +96,12 @@ internal sealed class BrowserProcess : IAsyncDisposable
     /// <summary>Ends the browser with everything it started.</summary>
     public async ValueTask DisposeAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         if (_job != 0)
         {
             await EndJobAsync(_job);
@@ -113,7 +120,6 @@ internal sealed class BrowserProcess : IAsyncDisposable
         if (_job != 0)
         {
             CloseHandle(_job);
-            _job = 0;
         }
     }
 
@@ -126,6 +132,19 @@ internal sealed class BrowserProcess : IAsyncDisposable
         var members = new Dictionary<int, nint>();
         await UntilAsync(() =>
         {
+            Hold();
+            TerminateJobObject(job, 1);
+            // Again at once, for one started since the members were read.
+            Hold();
+            return members.Values.All(member => WaitForSingleObject(member, 0) == 0) && Active(job) == 0;
+        });
+        foreach (var member in members.Values)
+        {
+            CloseHandle(member);
+        }
+
+        void Hold()
+        {
             foreach (var id in Members(job).Where(id => !members.ContainsKey(id)))
             {
                 if (OpenProcess(Synchronize, false, id) is var member && member != 0)
@@ -133,13 +152,6 @@ internal sealed class BrowserProcess : IAsyncDisposable
                     members.Add(id, member);
                 }
             }
-
-            TerminateJobObject(job, 1);
-            return members.Values.All(member => WaitForSingleObject(member, 0) == 0) && Active(job) == 0;
-        });
-        foreach (var member in members.Values)
-        {
-            CloseHandle(member);
         }
     }
 

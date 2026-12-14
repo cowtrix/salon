@@ -41,42 +41,27 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
         }
     }
 
-    [Fact]
-    public async Task A_disposed_browser_leaves_no_process_it_started_and_no_profile()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_disposed_browser_leaves_no_process_it_started(bool inJob)
     {
-        var profile = NewProfile();
-        var browser = await StartAsync(profile);
-        await using var tab = await browser.OpenTabAsync(CancellationToken.None);
-        await AssertEndedByDisposing(browser.ProcessId, browser);
-
-        Assert.False(Directory.Exists(profile), $"{profile} is left.");
-    }
-
-    [Fact]
-    public async Task A_disposed_browser_that_is_in_no_job_leaves_no_process_it_started()
-    {
-        // Elsewhere there is no job, and the test above is this one.
-        if (!OperatingSystem.IsWindows())
+        // Elsewhere there is no job, and the two rows are one.
+        if (!inJob && !OperatingSystem.IsWindows())
         {
             return;
         }
 
         var profile = NewProfile();
-        var browser = BrowserProcess.Start(
-            _executable, ["--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "about:blank"], inJob: false);
+        await using var browser = BrowserProcess.Start(
+            _executable, ["--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "about:blank"], inJob);
         var id = browser.Process.Id;
         _tree.Add((id, ProcessIdentity.StartOf(id)));
         QueueProbes.WaitFor(() => File.Exists(Path.Combine(profile, "DevToolsActivePort")), "the browser to be up");
 
-        await AssertEndedByDisposing(id, browser);
-    }
-
-    private async Task AssertEndedByDisposing(int root, IAsyncDisposable browser)
-    {
-        var tree = Tree(root);
-        Assert.True(tree.Count > 1, "The browser was expected to have started processes of its own.");
-        var held = tree.Select(p => Process.GetProcessById(p.Id)).ToList();
-        held.ForEach(p => _ = p.SafeHandle);
+        // A short-lived one may have ended since it was found.
+        var held = Tree(id).Select(p => Held(p.Id)).OfType<Process>().ToList();
+        Assert.True(held.Count > 1, "The browser was expected to have started processes of its own.");
 
         await browser.DisposeAsync();
 
@@ -84,6 +69,32 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
         var alive = held.Where(p => !p.WaitForExit(0)).Select(p => p.Id).ToList();
         held.ForEach(p => p.Dispose());
         Assert.Empty(alive);
+    }
+
+    [Fact]
+    public async Task A_disposed_browser_leaves_no_profile()
+    {
+        var profile = NewProfile();
+        var browser = await StartAsync(profile);
+        await using var tab = await browser.OpenTabAsync(CancellationToken.None);
+
+        await browser.DisposeAsync();
+
+        Assert.False(Directory.Exists(profile), $"{profile} is left.");
+    }
+
+    private static Process? Held(int id)
+    {
+        try
+        {
+            var process = Process.GetProcessById(id);
+            _ = process.SafeHandle;
+            return process;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 
     [Fact]
