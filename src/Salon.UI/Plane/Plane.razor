@@ -52,6 +52,13 @@
                             <circle class="bound-box" cx="@PlaneIcons.N(bound.Box.CentreX)" cy="@PlaneIcons.N(bound.Box.CentreY)" r="@PlaneIcons.N(bound.Box.Width / 2)" />
                         }
                         <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(layout.NameLine)" Hidden="true" Text="@Format.Cut(BoundName(within), Math.Max(12, (int)(bound.Box.Width / 20)))" />
+                        @if (within.Checking)
+                        {
+                            <g class="bound-checking" transform="translate(@PlaneIcons.N(bound.Box.X + bound.Box.Width - 32) @PlaneIcons.N(bound.Box.Y + 32)) scale(2)" aria-hidden="true">
+                                <rect x="-8" y="-8" width="16" height="16" rx="8" />
+                                <path d="@PlaneIcons.Checking" />
+                            </g>
+                        }
                     </g>
 
                     @foreach (var (id, way, path) in Flow(world, layout, within))

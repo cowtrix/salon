@@ -455,10 +455,14 @@ public sealed class WorldSession
         : Idle(node) ? "idle"
         : node.Stalled ? "stalled"
         : node is { Kind: NodeKind.PlanStep, WaitsOnHuman: true, PlanStepState: not PlanStepState.AtGate } ? "waiting on you"
+        : node is { Kind: NodeKind.PlanStep, Next: { } next } ? Lower(next)
         : node is { Kind: NodeKind.PlanStep, PlanStepState: { } step } ? StepStateName(step)
+        : node is { Kind: NodeKind.Plan, Checking: true } ? "checking"
         : node is { Kind: NodeKind.Plan, Landed: true } ? "landed"
         : node.Kind == NodeKind.Plan ? PlanStateName(node.State)
         : StateName(node.State);
+
+    private static string Lower(string said) => char.ToLowerInvariant(said[0]) + said[1..];
 
     /// <summary>Where a step of a plan stands, as text.</summary>
     public static string StepStateName(PlanStepState state) => state switch

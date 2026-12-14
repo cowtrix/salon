@@ -66,6 +66,9 @@ public sealed record PlanStepView
 
     public PlanStepState State { get; init; }
 
+    /// <summary>For a step or part that starts next: <see cref="PlanActivity.Next"/>, or what holds it. See <see cref="PlanActivity"/>.</summary>
+    public string? Next { get; init; }
+
     /// <summary>The letter of the reached gate that holds the step or part, or one of its parts; null where none does.</summary>
     public string? HeldBy { get; init; }
 
@@ -231,6 +234,9 @@ public sealed record PlanView
 
     /// <summary>The checks under way, and why a landing went round again; null where there is neither, and for a plan that has ended.</summary>
     public PlanChecksView? Checks { get; init; }
+
+    /// <summary>What the plan does while no task shows it. <see cref="Of"/> leaves it to <see cref="PlanActivity"/>.</summary>
+    public PlanDoing? Doing { get; init; }
 
     /// <summary>The change that waits on the person; null when none does, and for a plan that has ended.</summary>
     public PlanChangeView? Change { get; init; }

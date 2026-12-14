@@ -16,11 +16,11 @@ public class PlanChecksBegunTests
     private static PlanState Fold(params PlanEvent[] events) => PlanState.Fold(events.Select((e, i) => e with { Seq = i + 1, At = Noon }));
 
     [Fact]
-    public void A_begin_says_which_checks_passed_and_which_runs_since_when()
+    public void A_later_begin_says_which_check_the_run_is_at()
     {
         var state = Fold(Begun(), Begun("build"));
 
-        Assert.Equal("Checking on 867d777: build passed, process running since 00:46", state.Checking!.Said("00:46"));
+        Assert.Equal("process", state.Checking!.Running);
     }
 
     [Fact]

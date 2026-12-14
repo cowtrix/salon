@@ -42,14 +42,6 @@ public sealed record ChecksBegun : PlanEvent
 
     /// <summary>The check the run is at.</summary>
     public string? Running => Checks.FirstOrDefault(check => !Passed.Contains(check));
-
-    /// <param name="since">When it began to run, or to wait its turn, as the reader is shown a time.</param>
-    public string Said(string since)
-    {
-        var passed = Passed.Select(check => $"{check} passed");
-        var running = Running is { } check ? new[] { $"{check} {(AwaitsTurn ? "waiting its turn" : "running")} since {since}" } : [];
-        return $"Checking on {PlanChecksText.Short(Commit)}: {string.Join(", ", passed.Concat(running))}";
-    }
 }
 
 /// <summary>A run of checks ended with nothing to record: it was cut off, or its result had no place.</summary>

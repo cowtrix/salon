@@ -161,7 +161,7 @@ public sealed class CheckTurnTests : IDisposable
         Assert.Single(checks.Table.CommandLines);
         var shown = new StringWriter();
         Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-2", shown, repo.Source);
-        Assert.Contains("build waiting its turn since ", shown.ToString());
+        Assert.Contains("build waiting its turn, since ", shown.ToString());
 
         held.Release();
         await Task.WhenAll(running, waiting).WaitAsync(Soon);
