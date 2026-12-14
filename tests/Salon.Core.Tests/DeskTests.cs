@@ -419,7 +419,7 @@ public class DeskStatusTests
     {
         Assert.Equal("- `r` Fix the login | waiting on the user at a gate", Desk.Line(TaskViewTests.View("at the gate") with { Name = "Fix the login" }));
         Assert.Equal("- `r` do it | finished, approved", Desk.Line(TaskViewTests.View("approved")));
-        Assert.Equal("- `r` do it | under way, at step `implement`", Desk.Line(TaskViewTests.View("mid-step")));
+        Assert.Equal("- `r` do it | under way, at step `implement`", Desk.Line(TaskViewTests.View("mid-step") with { DrivenBy = 1 }));
         Assert.Equal("- `r` do it | escalated, waiting on the user", Desk.Line(TaskViewTests.View("escalated, waiting")));
         Assert.Equal("- `r` do it | stopped for budget, waiting on the user", Desk.Line(TaskViewTests.View("over budget, waiting")));
     }
@@ -465,7 +465,7 @@ public class DeskStatusTests
     [Fact]
     public void A_status_names_the_task_in_one_line_and_says_when_nothing_has_changed()
     {
-        var view = TaskViewTests.ViewOf(new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", Description = "x" }) with { Name = "two\nlines" };
+        var view = TaskViewTests.ViewOf(new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", Description = "x" }) with { Name = "two\nlines", DrivenBy = 1 };
 
         var status = Desk.Status(view, null);
 

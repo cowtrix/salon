@@ -257,6 +257,9 @@ public sealed class WorldView
             .Where(t => t.Plan is not null)
             .Select(t => $"{t.Repository}/@plan/{t.Plan}")
             .ToHashSet(StringComparer.Ordinal);
+        var stalledIds = ofListed.Where(t => t.Stalled && !Unread(t)).Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
+        var drivenIds = ofListed.Where(t => !t.Stalled && t is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false })
+            .Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
 
         // A task of a plan sits beneath the first step, in document order, that covers it.
         var beneath = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -275,6 +278,10 @@ public sealed class WorldView
 
             var ended = plan.Finished || plan.Declined;
             bool Holds(PlanStepView step) => step.TaskIds.Any(taskId => stoppedIds.Contains(TaskNodeId(repository, taskId)));
+            // One task still driven keeps the step under way, whatever another of its tasks does.
+            bool Stalls(PlanStepView step) => step.State == PlanStepState.Running
+                && step.TaskIds.Any(taskId => stalledIds.Contains(TaskNodeId(repository, taskId)))
+                && !step.TaskIds.Any(taskId => drivenIds.Contains(TaskNodeId(repository, taskId)));
             nodes.Add(new WorldNode
             {
                 Id = planId,
@@ -309,8 +316,10 @@ public sealed class WorldView
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
                     // Nodes compare their lists by reference, so the plan's own is kept where no part is marked.
-                    Parts = step.Parts.Any(Holds) ? [.. step.Parts.Select(part => part with { WaitsInside = Holds(part) })] : step.Parts,
+                    Parts = step.Parts.Any(part => Holds(part) || Stalls(part))
+                        ? [.. step.Parts.Select(part => part with { WaitsInside = Holds(part), Stalled = Stalls(part) })] : step.Parts,
                     WaitsInside = Holds(step),
+                    Stalled = Stalls(step) && !YourTurn(step),
                     State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
                     WaitsOnHuman = step.State == PlanStepState.AtGate || YourTurn(step),
                     Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
@@ -455,16 +464,20 @@ public sealed class WorldView
 
     // A task that escalated or stopped for budget or at the provider's limit is shown as waiting on the human, who may
     // always move it, though the server resumes one whose limit has a known reset. One that was ended there does not wait.
+    // A stalled task does not wait either, unless the server leaves it: see TaskView.LeftStalled.
     private static bool Stopped(TaskView task) =>
-        task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp;
+        task.LeftStalled || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
+
+    // A log that could not be read at all leaves a view with no events, which is not a task under way.
+    private static bool Unread(TaskView task) => task.Problem is not null && task.EventCount == 0;
 
     private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links, string? parent = null)
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
         var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || Stopped(task);
 
-        // A log that could not be read at all leaves a view with no events, which is not a task under way.
-        var unread = task.Problem is not null && task.EventCount == 0;
+        var unread = Unread(task);
+        var stalled = !unread && task.Stalled;
         nodes.Add(new WorldNode
         {
             Id = id,
@@ -488,7 +501,7 @@ public sealed class WorldView
             Parent = parent ?? task.Repository,
             WaitsOnHuman = waits,
             GivenUp = task.GivenUp,
-            Stalled = !unread && task is { Outcome: TaskOutcome.Running, Finished: false, DrivenBy: null, WaitsOnAnswers: false },
+            Stalled = stalled,
             Live = !unread && (waits || !task.Finished),
             Problem = task.Problem,
             ChangedAt = task.LastEventAt,
@@ -519,8 +532,9 @@ public sealed class WorldView
                     _ => "",
                 },
                 State = Of(step.Status),
+                Stalled = stalled && step.Status == StepStatus.Running,
                 Tokens = agent ? step.WeightedTokens : null,
-                WaitingFor = step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1])
+                WaitingFor = !stalled && step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1])
                     ? WorldNode.WaitingForResources : null,
                 Parent = id,
                 WaitsOnHuman = step.Status == StepStatus.AwaitingDecision || (step.Status == StepStatus.Escalated && !task.Finished)
@@ -550,6 +564,7 @@ public sealed class WorldView
                             { Interrupted: true } => NodeState.Waiting,
                             _ => NodeState.Running,
                         },
+                        Stalled = stalled && step.Status == StepStatus.Running && attempt is { Asked: false, Succeeded: null, Interrupted: false },
                         Parent = stepId,
                         ChangedAt = attempt.FinishedAt ?? attempt.StartedAt,
                         Repository = task.Repository,
@@ -568,6 +583,7 @@ public sealed class WorldView
             var state = to.Status switch
             {
                 StepStatus.Waiting => LinkState.Waiting,
+                StepStatus.Running when stalled => LinkState.Waiting,
                 StepStatus.Running or StepStatus.AwaitingDecision or StepStatus.Asking or StepStatus.AtLimit => LinkState.Live,
                 _ => LinkState.Done,
             };
@@ -586,7 +602,7 @@ public sealed class WorldView
             var state = step.Status switch
             {
                 StepStatus.Waiting => LinkState.Waiting,
-                StepStatus.Running => LinkState.Live,
+                StepStatus.Running => stalled ? LinkState.Waiting : LinkState.Live,
                 StepStatus.Failed or StepStatus.Escalated => LinkState.Refused,
                 _ => LinkState.Done,
             };
@@ -600,7 +616,7 @@ public sealed class WorldView
         {
             if (task.FindStep(loop.From) is { } from && task.FindStep(loop.BackTo) is { } backTo)
             {
-                links.Add(new WorldLink(Node(from), Node(backTo), LinkKind.SendsBack, backTo.Status is StepStatus.Running or StepStatus.Waiting ? LinkState.Live : LinkState.Done, loop.Count, loop.Limit));
+                links.Add(new WorldLink(Node(from), Node(backTo), LinkKind.SendsBack, !stalled && backTo.Status is StepStatus.Running or StepStatus.Waiting ? LinkState.Live : LinkState.Done, loop.Count, loop.Limit));
             }
         }
 

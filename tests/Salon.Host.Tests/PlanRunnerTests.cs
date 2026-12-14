@@ -263,6 +263,63 @@ public class PlanRunnerSimulatedTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
+    /// <summary>Keeps what was asked to be resumed, and starts nothing.</summary>
+    private sealed class Resuming : IPlanCommands
+    {
+        public List<string> Asked { get; } = [];
+
+        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => Task.FromResult(new CommandOutcome(false, "no"));
+
+        public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId)
+        {
+            Asked.Add(taskId);
+            return Task.FromResult(new CommandOutcome(true, ""));
+        }
+    }
+
+    /// <summary>Drives a task until the step named has started, and leaves it there as a driver that died would.</summary>
+    private static async Task DiesAt(SimulatedTestRepo repo, string step, string id, bool start = false, bool ofPlan = true)
+    {
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)));
+        driver.Probe = (point, at, _) => point == DriverPoint.AfterStepStarted && at == step;
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => start
+            ? driver.StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = id, Steps = ofPlan ? ["TST-PL-1b"] : [] })
+            : driver.ResumeAsync(id));
+    }
+
+    /// <summary>What a server that has just started asks to have resumed, over two looks.</summary>
+    private static async Task<IReadOnlyList<string>> ResumedByANewServer(SimulatedTestRepo repo, Func<string, bool>? gone = null)
+    {
+        var commands = new Resuming();
+        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source)
+        {
+            Scheduling = scheduler => scheduler.AnswerChecks(),
+            Gone = gone,
+        };
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+        await runner.Checks;
+        return commands.Asked;
+    }
+
+    [Fact]
+    public async Task A_new_server_resumes_a_plans_stalled_task_once_until_a_step_of_it_finishes()
+    {
+        using var repo = Approved();
+        await DiesAt(repo, "implement", "planned", start: true);
+        await DiesAt(repo, "implement", "planless", start: true, ofPlan: false);
+
+        Assert.Empty(await ResumedByANewServer(repo, gone: _ => false));
+        Assert.Equal(["planned"], await ResumedByANewServer(repo));
+
+        // Taken up and dead again with no step finished: it is left to the person, however often the server starts.
+        await DiesAt(repo, "implement", "planned");
+        Assert.Empty(await ResumedByANewServer(repo));
+
+        await DiesAt(repo, "review", "planned");
+        Assert.Equal(["planned"], await ResumedByANewServer(repo));
+    }
+
     [Fact]
     public async Task A_start_that_is_refused_is_not_made_again_until_a_while_has_passed()
     {

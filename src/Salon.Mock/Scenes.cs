@@ -151,7 +151,8 @@ public static class Scenes
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
-        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person, beside a plan that runs", false), world =>
+        (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
+        (new("plan-waits-on-you","a plan that has landed with a human step left to the person, beside a plan that runs", false), world =>
         {
             Plans(world, awaitsTurn: false);
             world.AddPlan("demo", "The page is looked over", finished: true, budget: null,
@@ -834,6 +835,19 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));
         world.Play(export);
         world.Play(progress);
+    }
+
+    private static void StalledPlan(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        task.Driven = false;
+        task.OfPlan = "DEM-PL-1";
+        task.Record(new DriverDied());
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, task) with { After = ["a"] },
+            Step("c", "**The landing.** The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
     }
 
     /// <summary>

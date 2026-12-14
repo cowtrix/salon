@@ -33,7 +33,13 @@ public class PlaneStateTests : PlaneContext
         await Settle(cut, 1, mock.Repositories[0].Key);
 
         var centres = Marks(cut).Where(m => (Kind(m.Value) == "repository" || (Kind(m.Value) == "desk" && m.Value.QuerySelector(".waiting-count") is not null)) && mock.World.Find(m.Key)!.State != NodeState.Failed).ToList();
-        var shown = Marks(cut).Where(m => !centres.Contains(m)).ToList();
+        var stalled = Marks(cut).Where(m => !centres.Contains(m) && mock.World.Find(m.Key)!.Stalled).ToList();
+        var shown = Marks(cut).Where(m => !centres.Contains(m)).Except(stalled).ToList();
+        Assert.All(stalled, pair =>
+        {
+            Assert.DoesNotContain("running", pair.Value.ClassList);
+            Assert.Equal(PlaneIcons.Stalled, pair.Value.QuerySelector(".sign-stalled path")!.GetAttribute("d"));
+        });
 
         Assert.All(centres, m => Assert.DoesNotContain(m.Value.Children, c => c.ClassList.Contains("sign") && !c.ClassList.Contains("waiting-count") && !c.ClassList.Contains("sign-stalled")));
 

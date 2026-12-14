@@ -516,11 +516,12 @@ public sealed class OwnerRoom
         {
         }
 
-        return Owner.Opening(Plan, state.Branch ?? "", Text(state), note, [.. state.Tasks.Where(task => !task.NeverBegan).Select(task => Summary(task, tip))], noteProblem);
+        var stalled = PlanEscalations.Waiting(_archive, state).Where(view => view.Stalled).Select(view => view.TaskId).ToHashSet(StringComparer.Ordinal);
+        return Owner.Opening(Plan, state.Branch ?? "", Text(state), note, [.. state.Tasks.Where(task => !task.NeverBegan).Select(task => Summary(task, tip, stalled.Contains(task.TaskId)))], noteProblem);
     }
 
     /// <param name="tip">The plan's branch, which holds the summary of a task merged into it.</param>
-    private OwnerTaskSummary Summary(PlanTask task, string? tip)
+    private OwnerTaskSummary Summary(PlanTask task, string? tip, bool stalled)
     {
         string? summary = null;
         try
@@ -531,6 +532,6 @@ public sealed class OwnerRoom
         {
         }
 
-        return Owner.TaskSummary(task, summary);
+        return Owner.TaskSummary(task, summary, stalled);
     }
 }

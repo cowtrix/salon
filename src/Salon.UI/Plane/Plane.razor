@@ -598,7 +598,7 @@
             NodeKind.Agent => world.Children(node.Id),
             _ => [],
         };
-        return string.Join(' ', held.Select(n => PlaneIcons.Sign(n.State).Name));
+        return string.Join(' ', held.Select(n => n.Stalled ? "awaiting" : PlaneIcons.Sign(n.State).Name));
     }
 
     /// <summary>The distance outside its circle at which a repository's name is set, to the baseline.</summary>

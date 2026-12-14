@@ -536,7 +536,7 @@ public class WorldSessionTests
 
     [Theory]
     [InlineData(NodeKind.Task, NodeState.Running, false, false, null, "Task fix it, running")]
-    [InlineData(NodeKind.Task, NodeState.Running, false, true, null, "Task fix it, running, stalled")]
+    [InlineData(NodeKind.Task, NodeState.Running, false, true, null, "Task fix it, stalled")]
     [InlineData(NodeKind.Gate, NodeState.AwaitingHuman, true, false, null, "Gate fix it, waiting on you")]
     [InlineData(NodeKind.Task, NodeState.Escalated, true, false, null, "Task fix it, escalated, waiting on you")]
     [InlineData(NodeKind.Task, NodeState.Failed, false, false, "line 1", "Task fix it, failed, has a problem")]

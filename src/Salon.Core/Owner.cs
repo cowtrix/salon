@@ -171,9 +171,10 @@ public static class Owner
 
     /// <summary>A task of a plan as an owner that begins is told of it.</summary>
     /// <param name="summary">What the task wrote of itself when it ended; null where it could not be read.</param>
-    public static OwnerTaskSummary TaskSummary(PlanTask task, string? summary)
+    /// <param name="stalled"><see cref="TaskView.Stalled"/> of the task.</param>
+    public static OwnerTaskSummary TaskSummary(PlanTask task, string? summary, bool stalled = false)
     {
-        var standing = task.Merged is not null ? "merged into the plan's branch" : task.Dropped ? "ended, and not merged" : "under way";
+        var standing = task.Merged is not null ? "merged into the plan's branch" : task.Dropped ? "ended, and not merged" : stalled ? "stalled" : "under way";
         return new OwnerTaskSummary(task.Address.Length > 0 ? task.Address : task.TaskId, task.TaskId, task.Steps, standing, summary);
     }
 

@@ -39,6 +39,9 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     /// <summary>False for a task that nothing drives, which shows as stalled while it is under way.</summary>
     public bool Driven { get; set; } = true;
 
+    /// <summary>The address of the plan the task is of; set before its last event is recorded.</summary>
+    public string? OfPlan { get; set; }
+
     public int BeatsLeft => script.Count - _next;
 
     public TaskView View => _view ??= Fold();
@@ -333,7 +336,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
 
     private TaskView Fold()
     {
-        var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config, MockOutput.Config) with { Repository = repository };
+        var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config, MockOutput.Config) with { Repository = repository, Plan = OfPlan };
         return view.WithKept(_kept) with { DrivenBy = Driven && !view.Finished ? 1 : null };
     }
 

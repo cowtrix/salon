@@ -75,6 +75,7 @@ internal static class Format
     public static string Label(TaskView task) => task.GivenUp ? "Declined" : task.Outcome switch
     {
         TaskOutcome.Running when task.WaitsOnAnswers => "Waiting on you",
+        TaskOutcome.Running when task.Stalled => "Stalled",
         TaskOutcome.Running => "Running",
         TaskOutcome.AwaitingGate => "Waiting on you",
         TaskOutcome.Approved when task.MergeWaits => "Not merged",
@@ -89,7 +90,7 @@ internal static class Format
 
     public static string Css(TaskView task) => task.GivenUp ? "failed" : task.Outcome switch
     {
-        TaskOutcome.Running when task.WaitsOnAnswers => "awaiting",
+        TaskOutcome.Running when task.WaitsOnAnswers || task.Stalled => "awaiting",
         TaskOutcome.Running => "running",
         TaskOutcome.AwaitingGate => "awaiting",
         TaskOutcome.Approved when task.MergeWaits => "awaiting",
@@ -100,6 +101,9 @@ internal static class Format
         TaskOutcome.ProviderLimit => "awaiting",
         _ => "waiting",
     };
+
+    /// <summary>A node's colour: a stalled one is never shown as running.</summary>
+    public static string Css(WorldNode node) => node.Stalled ? "awaiting" : Css(node.State);
 
     public static string Css(NodeState state) => state switch
     {
@@ -135,6 +139,17 @@ internal static class Format
         (StepKind.HumanGate, StepStatus.Failed) => "Rejected",
         _ => Label(step.Status),
     };
+
+    /// <summary>As <see cref="Label(StepView)"/>, for a step of a task that may have stalled: the step under way has then stalled with it.</summary>
+    public static string Label(StepView step, bool stalled) => stalled && step.Status == StepStatus.Running ? "Stalled" : Label(step);
+
+    public static string Css(StepStatus status, bool stalled) => stalled && status == StepStatus.Running ? "awaiting" : Css(status);
+
+    public static string Label(AttemptView attempt, bool stalled) => stalled && Unended(attempt) ? "Stalled" : Label(attempt);
+
+    public static string Css(AttemptView attempt, bool stalled) => stalled && Unended(attempt) ? "awaiting" : Css(attempt);
+
+    private static bool Unended(AttemptView attempt) => attempt is { Asked: false, Succeeded: null, Interrupted: false };
 
     public static string Label(ChangeKind kind) => kind.ToString();
 

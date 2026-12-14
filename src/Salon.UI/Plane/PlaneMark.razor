@@ -3,7 +3,7 @@
 @{
     _drawn = Snapshot;
     Drawn?.Invoke(Node.Id);
-    var (sign, signPath) = PlaneIcons.Sign(Node.State);
+    var (sign, signPath) = Node.Stalled ? ("awaiting", PlaneIcons.Stalled) : PlaneIcons.Sign(Node.State);
     var r = Place.R;
     var glyph = PlaneIcons.Kind(Node);
     var held = Held.Length == 0 ? [] : Held.Split(' ');
@@ -52,7 +52,7 @@
     {
         <circle class="progress" r="@PlaneIcons.N(r + 5)" pathLength="100" stroke-dasharray="@PlaneIcons.N(100d * progress.Done / progress.Total) 100" transform="rotate(-90)" />
     }
-    else if (held.Length == 0 && Node is { Kind: NodeKind.Agent, State: NodeState.Running })
+    else if (held.Length == 0 && Node is { Kind: NodeKind.Agent, State: NodeState.Running, Stalled: false })
     {
         <circle class="progress turning" r="@PlaneIcons.N(r + 4)" pathLength="100" stroke-dasharray="25 75" />
     }

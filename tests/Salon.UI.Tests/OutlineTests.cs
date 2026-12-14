@@ -208,7 +208,7 @@ public class OutlineTests : PlaneContext
         var stalled = mock.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Stalled: true }).Select(n => n.Id).ToList();
 
         Assert.NotEmpty(stalled);
-        Assert.Equal(stalled.Order(StringComparer.Ordinal), cut.FindAll(".row.is-task").Where(r => r.QuerySelector(".problem")?.TextContent == "Stalled").Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
+        Assert.Equal(stalled.Order(StringComparer.Ordinal), cut.FindAll(".row.is-task").Where(r => r.GetAttribute("aria-label")!.Contains("stalled", StringComparison.Ordinal)).Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
