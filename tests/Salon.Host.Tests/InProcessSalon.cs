@@ -9,10 +9,17 @@ namespace Salon.Host.Tests;
 /// <summary>Runs a <c>salon</c> command line inside the test, on the source control the test hands it.</summary>
 internal static class InProcessSalon
 {
-    public static async Task<(int ExitCode, string Output)> RunAsync(string folder, string dataFolder, ISourceControl sourceControl, params string[] arguments)
+    public static Task<(int ExitCode, string Output)> RunAsync(string folder, string dataFolder, ISourceControl sourceControl, params string[] arguments) =>
+        RunAsync(folder, dataFolder, sourceControl, _ => { }, arguments);
+
+    /// <param name="register">Replaces what the run is made of.</param>
+    public static async Task<(int ExitCode, string Output)> RunAsync(
+        string folder, string dataFolder, ISourceControl sourceControl, Action<IServiceCollection> register, params string[] arguments)
     {
         var written = new Written();
-        var exitCode = await Composition.RunAsync(Salon(folder, dataFolder, sourceControl, written), arguments);
+        var salon = Salon(folder, dataFolder, sourceControl, written);
+        register(salon);
+        var exitCode = await Composition.RunAsync(salon, arguments);
         return (exitCode, written.ToString());
     }
 
@@ -32,10 +39,10 @@ internal static class InProcessSalon
         private readonly Written _written = new();
         private readonly Task<int> _run;
 
-        private Server(string folder, string dataFolder, ISourceControl sourceControl)
+        private Server(string folder, string dataFolder, ISourceControl sourceControl, string[] options)
         {
             var salon = Salon(folder, dataFolder, sourceControl, _written).AddSingleton(new StopSignal(_stop.Token));
-            _run = Task.Run(() => Composition.RunAsync(salon, ["serve", "--port", "0"]));
+            _run = Task.Run(() => Composition.RunAsync(salon, ["serve", .. options, "--port", "0"]));
         }
 
         public string Address { get; private set; } = "";
@@ -43,9 +50,10 @@ internal static class InProcessSalon
         /// <summary>What it wrote before it said where it listens.</summary>
         public string[] Before { get; private set; } = [];
 
-        public static async Task<Server> StartAsync(string folder, string dataFolder, ISourceControl sourceControl)
+        /// <param name="options">What `serve` is given besides the port, which is any free one.</param>
+        public static async Task<Server> StartAsync(string folder, string dataFolder, ISourceControl sourceControl, params string[] options)
         {
-            var server = new Server(folder, dataFolder, sourceControl);
+            var server = new Server(folder, dataFolder, sourceControl, options);
             const string Listening = "listening on ";
             for (var waited = 0; waited < 600 && !server._run.IsCompleted; waited++)
             {

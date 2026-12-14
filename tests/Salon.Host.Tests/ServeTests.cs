@@ -146,6 +146,8 @@ public class ServeWithNothingStartedTests
 }
 
 /// <summary>A server run inside the test, on the simulation.</summary>
+// Each test here opens a socket.
+[Trait("Tier", "process")]
 public class ServeInProcessTests
 {
     private static Task<TaskResult> RunIn(SimulatedTestRepo repo, string taskId) =>
@@ -222,6 +224,26 @@ public class ServeInProcessTests
     }
 
     [Fact]
+    public async Task Serve_with_a_scene_shows_a_made_up_world_and_holds_the_data_folders_lock()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+        await using var server = await InProcessSalon.Server.StartAsync(repo.Root, home.Path, repo.Source, "--mock", "quiet-task");
+        using var http = new HttpClient();
+
+        var html = await http.GetStringAsync($"{server.Address}/list");
+
+        Assert.Equal(["scene quiet-task: one quiet task", "repositories 1"], server.Before);
+        Assert.Contains("Start page greeting", html);
+        Assert.Contains("New task", html);
+        Assert.Contains(server.Address, File.ReadAllText(home.OwnerFile));
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "serve", "--mock", "quiet-task", "--port", "0");
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains(server.Address, output);
+    }
+
+    [Fact]
     public async Task A_port_held_by_something_else_is_said_to_be_that_and_the_lock_is_let_go()
     {
         using var repo = new SimulatedTestRepo();
@@ -291,33 +313,6 @@ public class ServeCommandTests
             Assert.Contains("class=\"primary\">Add repository</button>", html);
             Assert.Contains("class=\"side-add\">&#x2B; Add repository</button>", html);
             Assert.DoesNotContain("New task", html);
-        }
-        finally
-        {
-            await TestHome.StopAsync(server);
-        }
-    }
-
-    [Fact]
-    public async Task Serve_with_a_scene_shows_a_made_up_world_and_holds_the_data_folders_lock()
-    {
-        using var home = new TestHome();
-        using var server = home.ServeMock("quiet-task");
-        try
-        {
-            var (address, before) = await TestHome.ListeningAsync(server);
-            using var http = new HttpClient();
-
-            var html = await http.GetStringAsync($"{address}/list");
-
-            Assert.Equal(["scene quiet-task: one quiet task", "repositories 1"], before);
-            Assert.Contains("Start page greeting", html);
-            Assert.Contains("New task", html);
-            Assert.Contains(address, File.ReadAllText(home.OwnerFile));
-
-            var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "serve", "--mock", "quiet-task", "--port", "0");
-            Assert.Equal(Program.SetupFailed, exitCode);
-            Assert.Contains(address, output);
         }
         finally
         {

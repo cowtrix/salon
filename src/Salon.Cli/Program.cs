@@ -139,6 +139,7 @@ public sealed class Program
     private readonly RepositoryMark _marked;
     private readonly CancellationToken _stop;
     private readonly ProcessEffects _process;
+    private readonly ServerLogging _logging;
 
     internal Program(
         ISourceControl sourceControl,
@@ -153,8 +154,10 @@ public sealed class Program
         Variables variables,
         RepositoryMark marked,
         StopSignal stop,
-        ProcessEffects process)
+        ProcessEffects process,
+        ServerLogging logging)
     {
+        _logging = logging;
         _variables = variables;
         _marked = marked;
         _stop = stop.Token;
@@ -245,7 +248,7 @@ public sealed class Program
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
-                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(new InstalledBuilds(_data), _working, commit, Out, source is null ? null : Full(source)),
+                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(new InstalledBuilds(_data), _working, commit, Out, _process.EndChildrenWithIt, source is null ? null : Full(source)),
                 ["repos"] => ListRepositories(),
                 ["repos", "add"] => AddRepository(_working),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(Full(path)),
@@ -398,7 +401,8 @@ public sealed class Program
                 archive: archive,
                 desks: _data,
                 build: BuildLabel(Version, Revision),
-                isRepository: folder => _marked(folder));
+                isRepository: folder => _marked(folder),
+                logging: builder => _logging(builder));
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -418,7 +422,8 @@ public sealed class Program
     };
 
     /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
-    internal static WebApplication MockApp(MockWorld world, int port) => HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world), BuildLabel(Version, Revision));
+    internal static WebApplication MockApp(MockWorld world, int port, ServerLogging? logging = null) =>
+        HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world), BuildLabel(Version, Revision), logging is null ? null : builder => logging(builder));
 
     /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>
     private sealed class SceneClock(MockWorld world) : IPageClock
@@ -453,7 +458,7 @@ public sealed class Program
         try
         {
             Out.WriteLine($"scene {world.Scene}: {world.About}");
-            await using var app = MockApp(world, port);
+            await using var app = MockApp(world, port, _logging);
             return await HostApp.ServeAsync(app, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
@@ -853,7 +858,7 @@ public sealed class Program
             return Fail(SetupFailed, ended);
         }
 
-        var provider = _providers(config.Provider, config.ProviderOptions.ToDictionary());
+        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
         _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
@@ -911,7 +916,7 @@ public sealed class Program
         }
 
         var room = new DeskRoom(_data, repository, listed.Path, new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading).Workflows, model, _sourceControl, config);
-        var provider = _providers(config.Provider, config.ProviderOptions.ToDictionary());
+        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
         _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
@@ -1000,7 +1005,7 @@ public sealed class Program
     private Task<Driver> DriverFor(string taskId)
     {
         var info = Driver.ReadTaskInfo(_working, taskId, _sourceControl);
-        return NewDriver(_providers(info.ProviderName, info.ProviderOptions));
+        return NewDriver(_providers(info.ProviderName, FullOptions(info.ProviderOptions)));
     }
 
     private static Dictionary<string, string>? ParseFlags(string[] args)

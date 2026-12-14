@@ -26,9 +26,6 @@ internal sealed class TestHome : DataFolder
     public Process Serve(string? directory = null, int port = 0, params (string Name, string Value)[] environment) =>
         Start(directory, ["serve", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)], environment);
 
-    /// <summary>Starts `salon serve --mock` under this data folder, on any free port.</summary>
-    public Process ServeMock(string scene) => Start(null, ["serve", "--mock", scene, "--port", "0"], []);
-
     private Process Start(string? directory, string[] arguments, (string Name, string Value)[] environment)
     {
         Directory.CreateDirectory(Path);

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Install;
@@ -52,7 +53,10 @@ internal sealed record ProcessEffects(
     public static ProcessEffects None { get; } = new(() => { }, () => { }, _ => { }, () => { });
 }
 
-/// <summary>Where <c>salon</c> is put together: what it is made of is made here and nowhere else.</summary>
+/// <summary>Where a server's log goes.</summary>
+internal delegate void ServerLogging(ILoggingBuilder logging);
+
+/// <summary>Where <c>salon</c> is put together:what it is made of is made here and nowhere else.</summary>
 internal static class Composition
 {
     /// <summary>The registrations of <c>salon</c> as it is started from a shell. A later registration replaces one of these.</summary>
@@ -73,6 +77,8 @@ internal static class Composition
         .AddSingleton<Variables>(_ => Environment.GetEnvironmentVariable)
         .AddSingleton<RepositoryMark>(_ => folder => Path.Exists(Path.Combine(folder, ".git")))
         .AddSingleton(new StopSignal(CancellationToken.None))
+        // The web app's own loggers stand, which write to the console.
+        .AddSingleton<ServerLogging>(_ => _ => { })
         .AddSingleton(new ProcessEffects(
             ChildProcesses.LeaveTerminal,
             ChildProcesses.EndWithThisProcess,
@@ -95,7 +101,8 @@ internal static class Composition
             services.GetRequiredService<Variables>(),
             services.GetRequiredService<RepositoryMark>(),
             services.GetRequiredService<StopSignal>(),
-            services.GetRequiredService<ProcessEffects>()));
+            services.GetRequiredService<ProcessEffects>(),
+            services.GetRequiredService<ServerLogging>()));
 
     /// <summary>
     /// The registrations of a <c>salon</c> run inside its caller's process: it works in the folders given, writes to the
@@ -108,6 +115,11 @@ internal static class Composition
         .AddSingleton(new Terminal(output, error))
         .AddSingleton<Variables>(_ => _ => null)
         .AddSingleton(ProcessEffects.None)
+        .AddSingleton<ServerLogging>(services =>
+        {
+            var terminal = services.GetRequiredService<Terminal>();
+            return logging => logging.ClearProviders().AddProvider(new TerminalLog(terminal));
+        })
         .AddSingleton(new OtherSalon(Path.Combine(dataFolder, "no-other-salon"), []));
 
     /// <summary>Runs one command line with what is registered, and returns its exit code.</summary>

@@ -79,7 +79,7 @@ internal static class Installer
         return Path.GetFullPath(main is null ? top.Trim() : main[prefix.Length..].Trim());
     }
 
-    public static async Task<int> InstallAsync(InstalledBuilds builds, string directory, string commit, TextWriter output, string? from = null)
+    public static async Task<int> InstallAsync(InstalledBuilds builds, string directory, string commit, TextWriter output, Action endChildrenWithIt, string? from = null)
     {
         var repository = Source(builds, directory, from);
         output.WriteLine($"from {repository}");
@@ -110,7 +110,7 @@ internal static class Installer
         }
 
         // An install that is killed takes the build and the server it started with it.
-        ChildProcesses.EndWithThisProcess();
+        endChildrenWithIt();
 
         var launcherPath = Path.Combine(builds.Bin, SalonHome.ExecutableName);
         using (held)

@@ -37,9 +37,10 @@ public static class HostApp
         ArchivedTasks? archive = null,
         string? desks = null,
         string? build = null,
-        Func<string, bool>? isRepository = null)
+        Func<string, bool>? isRepository = null,
+        Action<ILoggingBuilder>? logging = null)
     {
-        await using var app = Build(repositories, port, sourceControl, commands, folders, archive, desks, build, isRepository);
+        await using var app = Build(repositories, port, sourceControl, commands, folders, archive, desks, build, isRepository, logging);
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 
@@ -68,9 +69,9 @@ public static class HostApp
     /// <param name="desks">Salon's data folder, where each repository's Desk keeps its conversation. Without it no Desk can be talked to.</param>
     /// <param name="build">What the page's header calls the build serving it. Without it the header names none.</param>
     /// <param name="isRepository">Whether a listed folder is still a repository, for a caller whose source control keeps no <c>.git</c> there. Without it, whether it holds one.</param>
-    public static WebApplication Build(IRepositorySource repositories, int port, ISourceControl sourceControl, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null, Func<string, bool>? isRepository = null)
+    public static WebApplication Build(IRepositorySource repositories, int port, ISourceControl sourceControl, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null, Func<string, bool>? isRepository = null, Action<ILoggingBuilder>? logging = null)
     {
-        var app = Build(port, build, services =>
+        var app = Build(port, build, logging, services =>
         {
             services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), sourceControl, archive: archive, dataFolder: desks, isRepository: isRepository));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
@@ -146,8 +147,8 @@ public static class HostApp
     /// <param name="machine">The machine's budget as the page shows it, when the caller has one to give.</param>
     /// <param name="clock">The time the page reckons elapsed times by, when the caller keeps its own.</param>
     /// <param name="build">What the page's header calls the build serving it, when the caller names one.</param>
-    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null, IMachineFeed? machine = null, IPageClock? clock = null, string? build = null) =>
-        Build(port, build, services =>
+    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null, IMachineFeed? machine = null, IPageClock? clock = null, string? build = null, Action<ILoggingBuilder>? logging = null) =>
+        Build(port, build, logging, services =>
         {
             services.AddSingleton(feed);
             services.AddSingleton(world);
@@ -186,7 +187,7 @@ public static class HostApp
     /// <summary>For a host whose commands make no move on a plan: each is refused.</summary>
     private sealed class NoPlanMoves : IPlanMoves;
 
-    private static WebApplication Build(int port, string? build, Action<IServiceCollection> register)
+    private static WebApplication Build(int port, string? build, Action<ILoggingBuilder>? logging, Action<IServiceCollection> register)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -208,6 +209,7 @@ public static class HostApp
         builder.Services.Configure<HostFilteringOptions>(options => options.AllowEmptyHosts = false);
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, port));
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        logging?.Invoke(builder.Logging);
 
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddScoped<WorldSession>();
