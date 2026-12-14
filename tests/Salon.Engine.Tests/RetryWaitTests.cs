@@ -328,7 +328,7 @@ public class RetryWaitTests
 
         Assert.NotNull(State(repo, "r").Plan);
 
-        Assert.Empty(new RetryWaits(repo.Root, repo.Source).Due());
+        Assert.Empty(TestEngine.RetryWaits(repo.Root, repo.Source).Due());
     }
 
     private sealed class Refusing : IPlanCommands

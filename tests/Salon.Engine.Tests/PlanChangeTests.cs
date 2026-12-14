@@ -26,7 +26,7 @@ public sealed class PlanChangeTests : IDisposable
         _sessions.Dispose();
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
     private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
@@ -53,7 +53,7 @@ public sealed class PlanChangeTests : IDisposable
 
     private static string[] Next(PlanScheduler scheduler) => [.. scheduler.Next(Noon).Select(s => s.Step)];
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step) =>
         repo.DriverWithChecks(new FakeProvider(Script(id is "t" or "v" ? Passing : Writes($"src/{id}.txt", "more"))))

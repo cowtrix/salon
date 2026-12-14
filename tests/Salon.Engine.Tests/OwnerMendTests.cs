@@ -25,7 +25,7 @@ public sealed class OwnerMendTests : IDisposable
         _sessions.Dispose();
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
     private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
@@ -179,7 +179,7 @@ public sealed class OwnerMendTests : IDisposable
         Assert.Null(news.Pass());
         Assert.Empty(State(repo).Passes);
 
-        var later = new OwnerNews(_data.Path, Key, repo.Root, repo.Source, new HardeningTests.FixedTime(DateTimeOffset.UtcNow + Escalations.Rechecked + TimeSpan.FromMinutes(1)));
+        var later = TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source, new HardeningTests.FixedTime(DateTimeOffset.UtcNow + Escalations.Rechecked + TimeSpan.FromMinutes(1)));
         Assert.NotNull(later.Pass());
         Assert.Equal(Escalations.Unanswered, Assert.Single(State(repo).Passes).How);
     }

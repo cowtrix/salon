@@ -27,7 +27,7 @@ public sealed class EscalationTests : IDisposable
         _sessions.Dispose();
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
     private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 

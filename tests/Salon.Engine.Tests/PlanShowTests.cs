@@ -93,7 +93,7 @@ public sealed class PlanShowTests
 
     private static async Task Reach(SimulatedTestRepo repo, Address plan)
     {
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         scheduler.Next(DateTimeOffset.UnixEpoch);
         Assert.Null(await scheduler.CheckAsync(plan));
     }

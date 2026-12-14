@@ -7,7 +7,7 @@ using Salon.SourceControl;
 namespace Salon.Engine.Tests;
 
 /// <summary>The engine's types as its registration makes them, over what a test hands it.</summary>
-internal static class TestEngine
+internal static partial class TestEngine
 {
     public static Driver Driver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null) =>
         Of<DriverFactory>(sourceControl, time).For(repositoryPath, provider, toolServer);
@@ -27,6 +27,13 @@ internal static class TestEngine
         string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl, SalonConfig? config = null) =>
         Of<OwnerRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, plan, model, config);
 
+    public static OwnerNews OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>
+        Of<OwnerNewsFactory>(sourceControl, time).For(dataFolder, repository, repositoryRoot);
+
+    public static RetryWaits RetryWaits(string repositoryRoot, ISourceControl sourceControl) => Of<RetryWaitsFactory>(sourceControl).For(repositoryRoot);
+
+    public static LimitResets LimitResets(string repositoryRoot, ISourceControl sourceControl) => Of<LimitResetsFactory>(sourceControl).For(repositoryRoot);
+
     public static TaskEvals Evals(ISourceControl sourceControl) =>
         new(sourceControl, Of<DriverFactory>(sourceControl), Of<TaskArchiveFactory>(sourceControl));
 
@@ -36,6 +43,7 @@ internal static class TestEngine
             .AddSalonEngine()
             .AddSingleton(sourceControl)
             .AddSingleton(time ?? TimeProvider.System)
-            .BuildServiceProvider()
+            // Every registration is checked for what it needs, whichever one is asked for.
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true })
             .GetRequiredService<T>();
 }

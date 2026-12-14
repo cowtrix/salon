@@ -41,7 +41,7 @@ public class PlanTickLandingTests
             repo.CommitPath(Hand, "Done by hand");
         }
 
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
         // Where the repository's branch has moved it is taken in and checked first, and the gate is shown after.
@@ -124,7 +124,7 @@ public class PlanTickLandingTests
         if (!said.Contains("landed at gate b", StringComparison.Ordinal))
         {
             // The repository's branch moved, so it is taken in and the checks run again before the landing.
-            var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+            var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
             for (var round = 0; round < 3 && new PlanLog(repo.Root, One).State().Landed.Count == 0; round++)
             {
                 // The other plan's steps are ready too.

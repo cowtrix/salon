@@ -37,7 +37,7 @@ public class PlanLandingTests
     {
         var checks = new SimulatedChecks();
         checks.Table.Answers(Process, process, process == 0 ? "ok" : "2 tests failed");
-        return (new PlanScheduler(repo.Root, repo.Source) { Commands = checks }, checks.Table);
+        return (TestEngine.PlanScheduler(repo.Root, repo.Source, checks), checks.Table);
     }
 
     private static PlanLog Log(SimulatedTestRepo repo) => new(repo.Root, One);

@@ -49,7 +49,7 @@ public class PlanChoiceWaitTests
 
     private static Salon.SourceControl.IRepository Source(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static PlanState State(SimulatedTestRepo repo) => new PlanLog(repo.Root, One).State();
 

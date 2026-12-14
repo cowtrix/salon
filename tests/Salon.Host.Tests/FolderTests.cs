@@ -200,7 +200,7 @@ public sealed class FolderHostTests
     {
         using var repo = new SimulatedTestRepo();
         var source = FixedRepositories.Of(repo.Root, repo.Source);
-        var commands = new MachineCommands(source, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source),"no-such-salon", []);
+        var commands = new MachineCommands(source, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), "no-such-salon", []);
         var folders = new MachineFolders(source, Directory.Exists);
         WebApplication Build(ITaskCommands? with, IFolders? browsing) =>
             HostApp.Build(source, port: 0, repo.Source, with, browsing, isRepository: Directory.Exists);

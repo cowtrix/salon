@@ -180,7 +180,7 @@ public sealed class PlanScheduler(
                 }
 
                 // A start cut off after the plan's log had it would hold its steps for good.
-                PlanTasks.DropCutOff(log, time,Path.Combine(root, "docs", "salon", "tasks"));
+                PlanTasks.DropCutOff(log, time, Path.Combine(root, "docs", "salon", "tasks"));
                 var state = log.State();
                 var tip = _repository.ResolveBranch(state.Branch!);
 
@@ -382,7 +382,7 @@ public sealed class PlanScheduler(
     {
         try
         {
-            PlanLandings.Land(_repository!, log, time,sourceControl, Spending);
+            PlanLandings.Land(_repository!, log, time, sourceControl, Spending);
         }
         catch (SourceControlException)
         {

@@ -30,7 +30,7 @@ public class PlanSchedulerTests
     }
 
     private static PlanScheduler Scheduler(SimulatedTestRepo repo, TimeProvider? time = null) =>
-        new(repo.Root, repo.Source, time) { Commands = new SimulatedChecks() };
+        TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks(), time: time);
 
     private static PlanState Plan(SimulatedTestRepo repo) => new PlanLog(repo.Root, One).State();
 

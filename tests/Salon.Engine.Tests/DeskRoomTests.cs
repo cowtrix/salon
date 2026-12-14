@@ -848,7 +848,7 @@ public class DeskAssembledProposalTests : IDisposable
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "deska-" + Guid.NewGuid().ToString("N")[..12]);
     private readonly ConversationHost _host = new();
 
-    private DeskRoom Room => TestEngine.DeskRoom(_data,"atlas", _repo.Root, ["direct", "reviewed"], "model-a", _repo.Source, Config);
+    private DeskRoom Room => TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct", "reviewed"], "model-a", _repo.Source, Config);
 
     private Task<ToolCallResult> Propose(string workflow, string document) =>
         Room.Tools(_host).CallAsync(Desk.ProposeTask, [.. DeskFixture.Propose(workflow: workflow), document], CancellationToken.None);

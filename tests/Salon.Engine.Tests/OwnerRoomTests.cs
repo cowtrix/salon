@@ -298,7 +298,7 @@ public sealed class OwnerRoomTests : IDisposable
         var room = Room(repo);
         var provider = Provider();
         await Start(repo, "t", "TST-PL-1a");
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         Assert.Empty(scheduler.Next(DateTimeOffset.UtcNow));
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Null(room.Ended());

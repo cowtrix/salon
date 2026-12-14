@@ -66,7 +66,7 @@ public class PlanRecheckTests
     private static async Task<SimulatedTestRepo> LandingFailed()
     {
         var repo = await Merged();
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = Checks(failing: Process) };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, Checks(failing: Process));
         scheduler.Next(Noon);
         await scheduler.CheckAsync(One);
         Assert.NotNull(Log(repo).State().LandingEscalation);

@@ -38,7 +38,7 @@ public sealed class GateQuoteTests
 
     private static async Task Reach(SimulatedTestRepo repo, SimulatedChecks checks)
     {
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = checks };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
         scheduler.Next(Noon);
         Assert.Null(await scheduler.CheckAsync(One));
     }

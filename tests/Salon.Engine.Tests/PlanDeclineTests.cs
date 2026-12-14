@@ -27,7 +27,7 @@ public class PlanDeclineTests
         return repo;
     }
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static PlanLog Log(SimulatedTestRepo repo, Address? plan = null) => new(repo.Root, plan ?? One);
 

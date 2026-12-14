@@ -40,7 +40,7 @@ public class PlanChecksStoppedTests
 
     private static string Tip(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands, IResourceQueue queue) =>
         new(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = commands, Resources = queue, WatchEvery = TimeSpan.FromMilliseconds(5) };

@@ -17,7 +17,7 @@ public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limit
 /// <param name="repository">The repository's key on the machine's list.</param>
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
-    TaskArchiveFactory archives, ConversationHostFactory hosts)
+    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending)
 {
     private readonly ConversationHost _host = hosts.For();
     private readonly ISourceControl _sourceControl = sourceControl;
@@ -28,7 +28,8 @@ public sealed class OwnerNews(
     /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
     public OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null)
         : this(dataFolder, repository, repositoryRoot, sourceControl, time ?? TimeProvider.System,
-            new TaskArchiveFactory(sourceControl), new ConversationHostFactory(time ?? TimeProvider.System))
+            new TaskArchiveFactory(sourceControl), new ConversationHostFactory(time ?? TimeProvider.System),
+            new SpendingLimitFactory(sourceControl, time ?? TimeProvider.System))
     {
     }
 
@@ -37,7 +38,7 @@ public sealed class OwnerNews(
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 
     /// <summary>What the repository and its plans have spent, the owners' turns counted.</summary>
-    public SpendingLimit Spending { get; } = SpendingLimit.Listed(dataFolder, repository, repositoryRoot, sourceControl, time);
+    public SpendingLimit Spending { get; } = spending.Listed(dataFolder, repository, repositoryRoot);
 
     private ConversationSettings Settings(Address plan) => new(OwnerRoom.Folder(dataFolder, repository, plan), repositoryRoot, "", "");
 

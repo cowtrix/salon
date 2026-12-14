@@ -51,7 +51,7 @@ public class PlanChecksHeldTests
     private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
         new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo, SimulatedChecks checks) => new(repo.Root, repo.Source) { Commands = checks };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo, SimulatedChecks checks) => TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
 
     private static SimulatedChecks Checks(int process = 0)
     {

@@ -15,6 +15,7 @@ public sealed class DeskRoom
 
     private readonly TaskArchive _archive;
     private readonly CatalogueFactory _catalogues;
+    private readonly SpendingLimitFactory _spending;
     private readonly ArchivedTasks _archived;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
@@ -24,9 +25,10 @@ public sealed class DeskRoom
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl,
-        TaskArchiveFactory archives, CatalogueFactory catalogues, SalonConfig? config)
+        TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
     {
         _catalogues = catalogues;
+        _spending = spending;
         _config = config;
         _dataFolder = dataFolder;
         Repository = repository;
@@ -350,7 +352,7 @@ public sealed class DeskRoom
             {
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
-                var spent = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, room._sourceControl).TryPlan(plan, state);
+                var spent = room._spending.Listed(room._dataFolder, room.Repository, room._archive.Root).TryPlan(plan, state);
                 var mine = PlanEscalations.Named(room._archive, state, spent, parts[1])
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
                     .Select(e => Escalations.DeskKey(plan, e.Key))
@@ -385,7 +387,7 @@ public sealed class DeskRoom
             {
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
-                var spending = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, room._sourceControl);
+                var spending = room._spending.Listed(room._dataFolder, room.Repository, room._archive.Root);
                 var spent = spending.Plan(plan, state);
                 var key = PlanEscalations.Named(room._archive, state, spent, Escalations.Budget)
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)

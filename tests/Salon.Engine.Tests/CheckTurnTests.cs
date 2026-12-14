@@ -125,7 +125,7 @@ public sealed class CheckTurnTests : IDisposable
         // Both plans' branches take in a commit of the repository's branch, and owe their checks.
         repo.Write("src/ok.txt", "pass\n");
         repo.CommitPath("src/ok.txt", "Change ok");
-        Assert.Empty(new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() }.Next(Noon));
+        Assert.Empty(TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks()).Next(Noon));
         return repo;
     }
 

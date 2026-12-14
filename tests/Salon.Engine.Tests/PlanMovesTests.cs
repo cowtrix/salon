@@ -43,7 +43,7 @@ public class PlanMovesTests
     private static async Task<SimulatedTestRepo> Shown()
     {
         var repo = Approved();
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         await Start(repo, "t", "TST-PL-1a", Passing);
         Assert.Empty(scheduler.Next(Noon).Select(s => s.Step));
         Assert.Null(await scheduler.CheckAsync(One));

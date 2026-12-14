@@ -156,7 +156,7 @@ public class PlanSummaryTests
 
     private static async Task Show(SimulatedTestRepo repo)
     {
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         Assert.Empty(scheduler.Next(Noon));
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.NotNull(Log(repo).State().Landing);

@@ -46,7 +46,7 @@ public class PlanMarkDoneTests
     {
         await repo.DriverWithChecks(new Salon.Providers.Fake.FakeProvider(Script(Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1f"] });
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         scheduler.Next(DateTimeOffset.UtcNow);
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.NotNull(PlanLandings.Approve(PlanLandings.Open(repo.Root, repo.Source), One, TimeProvider.System, repo.Source).Commit);

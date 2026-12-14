@@ -258,7 +258,7 @@ public class CheckRerunTests
     {
         using var repo = await Merged(new SimulatedChecks());
         var checks = Faulting(again);
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = checks };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
         scheduler.Next(Noon);
 
         await scheduler.CheckAsync(One);

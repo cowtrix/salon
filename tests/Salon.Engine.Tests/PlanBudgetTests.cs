@@ -57,7 +57,7 @@ public sealed class PlanBudgetTests : IDisposable
         return repo;
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
     private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
@@ -69,7 +69,7 @@ public sealed class PlanBudgetTests : IDisposable
 
     private List<string> Answers => [.. Conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.StartsWith("fake: ", StringComparison.Ordinal)).Select(l => l.Text)];
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step, FakeAttempt attempt, Workflow? workflow = null, long? budget = null) =>
         repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(workflow ?? Direct, new TaskOptions { TaskId = id, Steps = [step], Budget = budget });
@@ -578,7 +578,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         var other = Approved();
         using var __ = other;
-        var ended = new OwnerNews(_data.Path, "other", other.Root, other.Source);
+        var ended = TestEngine.OwnerNews(_data.Path, "other", other.Root, other.Source);
         new PlanLog(other.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "1111", Tag = "salon/declined/tst/pl-1" });
         Assert.Empty(ended.DeskRaise(new OwnerAsk(1, Core.Desk.AddPlanBudget, "TST-PL-1", "", "", 200)));
         Assert.Equal(1000, new PlanLog(other.Root, One).State().Budget);

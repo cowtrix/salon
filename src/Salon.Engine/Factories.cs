@@ -70,10 +70,11 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
     public StalledTasks For(string repositoryRoot, Func<string, bool>? gone = null) => new(repositoryRoot, archives, gone);
 }
 
-public sealed class OwnerNewsFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts)
+public sealed class OwnerNewsFactory(
+    ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending)
 {
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts);
+        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending);
 }
 
 public sealed class PlanSchedulerFactory(
@@ -82,10 +83,10 @@ public sealed class PlanSchedulerFactory(
     public PlanScheduler For(string folder) => new(folder, sourceControl, time, running, branches, spending);
 }
 
-public sealed class DeskRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, CatalogueFactory catalogues)
+public sealed class DeskRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending)
 {
     public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, archives, catalogues, config);
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, archives, catalogues, spending, config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending)

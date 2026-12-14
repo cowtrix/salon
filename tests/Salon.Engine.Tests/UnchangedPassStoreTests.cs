@@ -157,7 +157,7 @@ public sealed class UnchangedPassStoreTests : IDisposable
     public async Task A_test_that_passes_unchanged_for_a_landing_is_kept()
     {
         using var repo = await Merged(AllPass());
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = Failing(again: false), DataFolder = _data };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, Failing(again: false), dataFolder: _data);
         scheduler.Next(Noon);
 
         await scheduler.CheckAsync(One);

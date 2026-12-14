@@ -193,7 +193,7 @@ public sealed class HeldWorkflowFeedTests
         var key = list.Read().Single().Key;
         var tasks = new ListFeed();
         tasks.List(new RepositoryView(key, repo.Root));
-        var feed = new WorkflowFeed(tasks, new MachineCommands(list, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source),"dotnet", []));
+        var feed = new WorkflowFeed(tasks, new MachineCommands(list, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), "dotnet", []));
         feed.Refresh();
         var told = 0;
         feed.Changed += () => told++;

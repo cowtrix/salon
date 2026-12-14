@@ -62,7 +62,7 @@ public class PlanTerritoryCheckTests
         repo.CheckOutBranch(main);
         repo.Write("src/existing.txt", "the repository's\n");
         repo.CommitPath("src/existing.txt", "The repository's change");
-        Assert.True(Assert.Single(new PlanScheduler(repo.Root, repo.Source).Next(DateTimeOffset.UtcNow)).Mend);
+        Assert.True(Assert.Single(TestEngine.PlanScheduler(repo.Root, repo.Source).Next(DateTimeOffset.UtcNow)).Mend);
 
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() =>
             repo.DriverWithChecks(Writing()).StartAsync(Docs, new TaskOptions { TaskId = "t", Mend = "TST-PL-1" }));
