@@ -35,7 +35,8 @@ internal sealed record EvalWorld
 
     public string CasesFolder { get; init; } = CaseReader.BesideTheBuild;
 
-    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
+    /// <summary>The time a new run is named by.</summary>
+    public required Func<DateTimeOffset> Now { get; init; }
 }
 
 /// <summary>
@@ -91,7 +92,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, EvalWorld world)
         var results = new RunResults(root, run);
         if (!File.Exists(results.FilePath))
         {
-            return Fail(Program.SetupFailed,$"No results of a run '{run}' are saved: {results.FilePath} is not there.");
+            return Fail(Program.SetupFailed, $"No results of a run '{run}' are saved: {results.FilePath} is not there.");
         }
 
         var saved = results.Read();

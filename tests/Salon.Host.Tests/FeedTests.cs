@@ -665,7 +665,7 @@ public class FolderTaskFeedTests
         feed.Open();
         feed.Refresh();
 
-        Assert.Equal(["b"],Assert.Single(feed.Plans).Plan.Steps.Select(s => s.Letter));
+        Assert.Equal(["b"], Assert.Single(feed.Plans).Plan.Steps.Select(s => s.Letter));
         var warning = Assert.Single(logger.Warnings);
         Assert.Contains("TST-PL-1 on tst/pl-1", warning);
         Assert.Contains("errors: 1.", warning);

@@ -287,7 +287,7 @@ public sealed class Program
     private TaskArchive ArchiveHere() => new(_working, _sourceControl);
 
     /// <summary>The spending limit of the current folder's repository.</summary>
-    private SpendingLimit SpendingHere() => SpendingLimit.Of(_working, _data, _sourceControl);
+    private SpendingLimit SpendingHere() => SpendingLimit.Of(_working, _data, _sourceControl, _clock);
 
     /// <summary>The plan commands, as run from the current folder.</summary>
     private PlanCheck PlanHere() => new(_working, Out, _sourceControl, _clock);
@@ -311,6 +311,7 @@ public sealed class Program
         },
         Salon = root => EvalCommand.Checkout(Version, root),
         BuildVersion = KnownBuild(Version, Revision),
+        Now = _clock.GetLocalNow,
     };
 
     private const string Wait = "--wait";
@@ -378,7 +379,7 @@ public sealed class Program
                 port,
                 Out,
                 _sourceControl,
-                new MachineCommands(repositories, repositories, _sourceControl, _salon.FileName, _salon.Leading, archive, _data),
+                new MachineCommands(repositories, repositories, _sourceControl, _salon.FileName, _salon.Leading, archive, _data, _clock),
                 address => held.Announce(address, Version),
                 new MachineFolders(repositories),
                 archive: archive,
@@ -494,7 +495,7 @@ public sealed class Program
         var output = new StreamWriter(file) { AutoFlush = true };
         output.WriteLine($"--- {_clock.GetLocalNow():yyyy-MM-dd HH:mm:ss} salon {Version}: {string.Join(' ', _detachedAs![1..]).ReplaceLineEndings(" ")}");
 
-        // The console as well, for what the engine and the server write there themselves.
+        // The console as well: what a library writes there itself would otherwise be lost with the caller.
         Console.SetOut(output);
         Console.SetError(output);
         _terminal.TurnTo(Console.Out, Console.Error);
@@ -825,7 +826,7 @@ public sealed class Program
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, toolServer: _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer);
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
@@ -840,7 +841,7 @@ public sealed class Program
 
         try
         {
-            await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl).Refusal(config));
+            await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config));
         }
         catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
         {
@@ -883,11 +884,11 @@ public sealed class Program
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, toolServer: _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer);
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
-            if (string.IsNullOrWhiteSpace(say))
+            if(string.IsNullOrWhiteSpace(say))
             {
                 return Fail(Invalid, "Say something.");
             }
@@ -907,8 +908,8 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl).Refusal(config))
-                    || ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
+                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config))
+                    ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;
                 }

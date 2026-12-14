@@ -61,7 +61,7 @@ public class PlanMovesHostTests
         launch.Repo.Commit("A plan");
         PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         var listed = new FixedRepositories(new ListedRepository("repo", launch.Repo.Root));
-        var commands = new MachineCommands(listed, null, RealGit.Source, "dotnet",[HeldTask.Cli]);
+        var commands = new MachineCommands(listed, null, RealGit.Source, "dotnet", [HeldTask.Cli]);
         var started = await launch.Launcher.StartAsync("Do it.", "direct", null, steps: ["TST-PL-1a"]);
         Assert.True(started.Done, started.Message);
         launch.WaitUntilAtRest(started.TaskId!);

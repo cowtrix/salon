@@ -247,7 +247,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
 
         var tip = repository.ResolveBranch(branch);
         var document = repository.ReadFileAt(tip, state.Document!) is { } text
-            ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)), state,PlanMarksDone.OnInto(repository, plan, state))
+            ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)), state, PlanMarksDone.OnInto(repository, plan, state))
             : null;
         var steps = document?.Steps.Where(s => !s.Dropped && !s.Choice).ToList() ?? [];
         output.WriteLine(document is null
@@ -262,7 +262,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             }
         }
 
-        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl)).Plan(plan, state);
+        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, Clock)).Plan(plan, state);
         output.WriteLine($"Budget: {spent.Used} of {spent.Budget} weighted tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} weighted tokens of that budget." : "")}");
         foreach (var landed in state.Landed)
         {
@@ -298,7 +298,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
                 var choice = PlanLandings.AsAsked(repository, tip, step);
                 var answered = state.AnswerTo(choice) is not null;
                 output.WriteLine($"{(answered ? "Choice" : "Waits on you, the choice")} {plan}{choice.Step}: {choice.Text}");
-                WriteChoice(plan, state, choice, open: !answered|| PlanSchedule.BegunAfter(state, document, choice.Step) is null);
+                WriteChoice(plan, state, choice, open: !answered ||PlanSchedule.BegunAfter(state, document, choice.Step) is null);
             }
         }
 
@@ -422,7 +422,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
             output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
             WriteCarried(carried);
-            if (!new PlanBranches(repository, sourceControl).HoldsAllOf(tip, repository.ResolveBranch(into)))
+            if (!new PlanBranches(repository, sourceControl, Clock).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }
@@ -609,7 +609,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         PlanSpent spent;
         try
         {
-            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl)).Plan(plan, state);
+            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, Clock)).Plan(plan, state);
         }
         catch (SalonSetupException e)
         {

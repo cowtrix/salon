@@ -22,7 +22,7 @@ public class PlanRunnerTests
         var launch = new LaunchRepo();
         launch.Repo.Write(Document, Text);
         launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One,1000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         return launch;
     }
 
@@ -61,7 +61,7 @@ public class PlanRunnerTests
     public async Task The_server_starts_a_ready_step_once_and_its_task_is_merged_into_the_plans_branch()
     {
         using var launch = Approved();
-        var commands = new Recording(new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet",[HeldTask.Cli]));
+        var commands = new Recording(new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet", [HeldTask.Cli]));
         var runner = new PlanRunner(Listed(launch), commands, RealGit.Source);
 
         Assert.Equal(1, await runner.RunOnceAsync());
@@ -136,7 +136,7 @@ public class PlanRunnerTests
         // What salon resume makes its provider from, which passes where the one that started the task stopped.
         var provider = ConfigLoader.Load(launch.Repo.Root);
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r", ProviderName = provider.Provider, ProviderOptions = provider.ProviderOptions });
-        var commands = new Recording(new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet",[HeldTask.Cli]));
+        var commands = new Recording(new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet", [HeldTask.Cli]));
         var runner = new PlanRunner(Listed(launch), commands, RealGit.Source, time: clock);
 
         await runner.RunOnceAsync();
@@ -158,7 +158,7 @@ public class PlanRunnerTests
     public async Task A_server_that_can_start_tasks_runs_the_plans_and_one_that_only_shows_does_not()
     {
         using var launch = new LaunchRepo();
-        await using var starts = HostApp.Build(Listed(launch), 0, RealGit.Source, new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet",[HeldTask.Cli]));
+        await using var starts = HostApp.Build(Listed(launch), 0, RealGit.Source, new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet", [HeldTask.Cli]));
         await using var shows = HostApp.Build(Listed(launch), 0, RealGit.Source);
 
         Assert.Single(starts.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
@@ -172,7 +172,7 @@ public class PlanRunnerTests
         using var launch = new LaunchRepo(fake: Salon.Engine.Tests.TestRepo.Script(resolving));
         launch.Repo.Write(Document, Text);
         launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One,1000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         var branch = launch.Repo.Git("rev-parse", "--abbrev-ref", "HEAD").Trim();
         launch.Repo.Git("checkout", "-q", "tst/pl-1");
 
@@ -184,7 +184,7 @@ public class PlanRunnerTests
         launch.Repo.Write("src/existing.txt", "the repository's\n");
         launch.Repo.Git("commit", "--quiet", "--message", "The repository's change", "--", "src/existing.txt");
         var main = launch.Repo.Git("rev-parse", "HEAD").Trim();
-        var commands = new Recording(new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet",[HeldTask.Cli]));
+        var commands = new Recording(new MachineCommands(Listed(launch), null, RealGit.Source, "dotnet", [HeldTask.Cli]));
         var runner = new PlanRunner(Listed(launch), commands, RealGit.Source);
 
         Assert.Equal(1, await runner.RunOnceAsync());

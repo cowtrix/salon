@@ -43,7 +43,11 @@ internal static class Composition
         .AddSingleton(_ => new DataFolder(SalonHome.Root))
         .AddSingleton(_ => new WorkingFolder(Directory.GetCurrentDirectory()))
         .AddSingleton(_ => new Terminal(Console.Out, Console.Error))
-        .AddSingleton<QueueMaker>(NewQueue)
+        .AddSingleton<QueueMaker>(services =>
+        {
+            var clock = services.GetRequiredService<TimeProvider>();
+            return dataFolder => NewQueue(dataFolder, clock);
+        })
         .AddSingleton<ProviderMaker>(NewProvider)
         .AddSingleton<ToolServerMaker>(() => McpToolServer.StartAsync())
         .AddSingleton(_ => ThisSalon())
@@ -66,11 +70,11 @@ internal static class Composition
     }
 
     /// <summary>A budget that cannot be understood is a setup error naming the file.</summary>
-    internal static ResourceQueue NewQueue(string dataFolder)
+    internal static ResourceQueue NewQueue(string dataFolder, TimeProvider? time = null)
     {
         try
         {
-            return new ResourceQueue(dataFolder, MachineBudget.Read(dataFolder), readings: MachineReadings.Live);
+            return new ResourceQueue(dataFolder, MachineBudget.Read(dataFolder), time, readings: MachineReadings.Live);
         }
         catch (ResourceQueueException e)
         {

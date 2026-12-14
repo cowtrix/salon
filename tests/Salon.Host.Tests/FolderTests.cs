@@ -201,7 +201,7 @@ public sealed class FolderHostTests
     {
         using var repo = new TestRepo();
         var source = FixedRepositories.Of(repo.Root, RealGit.Source);
-        var commands = new MachineCommands(source, null, RealGit.Source, "dotnet",[HeldTask.Cli]);
+        var commands = new MachineCommands(source, null, RealGit.Source, "dotnet", [HeldTask.Cli]);
         var folders = new MachineFolders(source);
 
         var both = await PageAsync(HostApp.Build(source, port: 0, RealGit.Source, commands, folders));

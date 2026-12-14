@@ -435,7 +435,7 @@ public class MachineFeedGitTests
 [Trait("Tier", "process")]
 public class MachineCommandsTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "dotnet",[HeldTask.Cli]);
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "dotnet", [HeldTask.Cli]);
 
     private static void TaskToTheGate(LaunchRepo launch, string taskId)
     {
@@ -600,7 +600,7 @@ public class MachineCommandsTests
 /// <summary>Commands refused before anything would be run.</summary>
 public class MachineCommandsRefusalTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "dotnet",[]);
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "dotnet", []);
 
     [Fact]
     public async Task A_message_and_an_answer_are_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()

@@ -47,7 +47,7 @@ internal sealed class DeskWorld : IDisposable
 
     public ConversationSettings Settings => new(Folder, Launch.Repo.Root, "model-a", "");
 
-    public MachineCommands Machine => new(List, null, RealGit.Source, "dotnet",[HeldTask.Cli], null, Home);
+    public MachineCommands Machine => new(List, null, RealGit.Source, "dotnet", [HeldTask.Cli], null, Home);
 
     public IReadOnlyList<TaskEvent> Log => File.Exists(Path.Combine(Folder, ConversationHost.LogFile)) ? new EventStore(Path.Combine(Folder, ConversationHost.LogFile)).ReadAll() : [];
 
