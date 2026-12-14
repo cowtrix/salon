@@ -361,31 +361,32 @@ public class DeskCliTests
 
         return Process.Start(info)!;
     }
+}
 
+public class DispatchedByCommandTests
+{
     [Fact]
-    public void A_provider_option_flag_dispatched_by_is_not_passed_on_to_the_provider()
+    public async Task A_provider_option_flag_dispatched_by_is_not_passed_on_to_the_provider()
     {
-        using var world = new DeskWorld();
-        var script = ConfigLoader.Load(world.Launch.Repo.Root).ProviderOptions["script"];
+        using var commanded = new CommandedRepo();
 
-        var (exit, output) = Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-desk", "--dispatched-by", "desk", "--wait");
+        var (exit, output, taskId) = await commanded.Start(SimulatedTestRepo.Script(CommandedRepo.Passing), "--dispatched-by", "desk");
 
-        Assert.True(Directory.Exists(world.Launch.Folder("by-desk")), output);
-        Assert.DoesNotContain("dispatched", File.ReadAllText(Path.Combine(world.Launch.Folder("by-desk"), "task.json")));
-        var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events("by-desk")[0]);
+        var folder = Path.Combine(Driver.TasksDirectory(commanded.Repo.Root), taskId);
+        Assert.DoesNotContain("dispatched", File.ReadAllText(Path.Combine(folder, "task.json")));
+        var started = Assert.IsType<TaskStarted>(commanded.Repo.Events(taskId)[0]);
         Assert.Equal("desk", started.DispatchedBy);
-        Assert.NotEqual(Program.Invalid, exit);
+        Assert.True(exit != Program.Invalid, output);
     }
 
     [Fact]
-    public void A_task_started_without_the_flag_has_no_dispatcher()
+    public async Task A_task_started_without_the_flag_has_no_dispatcher()
     {
-        using var world = new DeskWorld();
-        var script = ConfigLoader.Load(world.Launch.Repo.Root).ProviderOptions["script"];
+        using var commanded = new CommandedRepo();
 
-        Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-human", "--wait");
+        var (_, _, taskId) = await commanded.Start(SimulatedTestRepo.Script(CommandedRepo.Passing));
 
-        Assert.Equal("", Assert.IsType<TaskStarted>(world.Launch.Repo.Events("by-human")[0]).DispatchedBy);
+        Assert.Equal("", Assert.IsType<TaskStarted>(commanded.Repo.Events(taskId)[0]).DispatchedBy);
     }
 }
 

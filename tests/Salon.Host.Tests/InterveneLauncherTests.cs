@@ -222,51 +222,66 @@ public class InterveneLauncherTests
         Assert.Equal(launch.Repo.Git("rev-parse", "main"), merged.Commit);
     }
 
+}
+
+public class MergeCommandTests
+{
+    private static async Task<string> ApprovedUnmerged(CommandedRepo commanded)
+    {
+        var (_, _, taskId) = await commanded.Start(SimulatedTestRepo.Script(CommandedRepo.Passing));
+        commanded.Repo.DetachHead();
+        await commanded.Salon("decide", taskId, "approve");
+        Assert.Single(commanded.Repo.Events(taskId).OfType<MergeHeld>());
+        commanded.Repo.CheckOutBranch("main");
+        return taskId;
+    }
+
     [Fact]
     public async Task Salon_merge_resolves_a_task_by_its_address()
     {
-        using var launch = new LaunchRepo();
-        var taskId = await ApprovedUnmerged(launch);
-        var address = Assert.IsType<TaskStarted>(launch.Repo.Events(taskId)[0]).Address!;
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
+        var address = Assert.IsType<TaskStarted>(commanded.Repo.Events(taskId)[0]).Address!;
 
-        var (exitCode, output) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", address]);
+        var (exitCode, output) = await commanded.Salon("merge", address);
 
         Assert.True(exitCode == 0, output);
         Assert.Contains("merged into main", output);
-        Assert.Single(launch.Repo.Events(taskId).OfType<Merged>());
+        var merged = Assert.Single(commanded.Repo.Events(taskId).OfType<Merged>());
+        Assert.Equal(commanded.Repo.Rev("main"), merged.Commit);
     }
 
     [Fact]
     public async Task Salon_merge_held_again_exits_non_zero_and_says_not_merged()
     {
-        using var launch = new LaunchRepo();
-        var taskId = await ApprovedUnmerged(launch);
-        launch.Repo.Git("checkout", "--quiet", "--detach");
-        var events = launch.Repo.Events(taskId).Count;
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
+        commanded.Repo.DetachHead();
+        var events = commanded.Repo.Events(taskId).Count;
 
-        var (exitCode, output) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", taskId]);
+        var (exitCode, output) = await commanded.Salon("merge", taskId);
 
         Assert.NotEqual(0, exitCode);
         Assert.Contains("not merged:", output);
-        Assert.Empty(launch.Repo.Events(taskId).OfType<Merged>());
-        Assert.Equal(events + 1, launch.Repo.Events(taskId).Count);
+        Assert.Empty(commanded.Repo.Events(taskId).OfType<Merged>());
+        Assert.Equal(events + 1, commanded.Repo.Events(taskId).Count);
     }
 
     [Fact]
     public async Task Salon_abandon_on_a_task_whose_merge_was_held_declines_it_and_salon_merge_then_refuses()
     {
-        using var launch = new LaunchRepo();
-        var taskId = await ApprovedUnmerged(launch);
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
 
-        var (abandoned, abandonOutput) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "abandon", taskId]);
-        var (merged, mergeOutput) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", taskId]);
+        var (abandoned, abandonOutput) = await commanded.Salon("abandon", taskId);
+        var (merged, mergeOutput) = await commanded.Salon("merge", taskId);
 
         Assert.True(abandoned == 0, abandonOutput);
         Assert.NotEqual(0, merged);
         Assert.Contains("declined", mergeOutput);
-        var state = TaskState.Fold(launch.Repo.Events(taskId));
+        var state = TaskState.Fold(commanded.Repo.Events(taskId));
         Assert.True(state.GivenUp);
         Assert.Equal(TaskOutcome.Approved, state.Outcome);
-        Assert.Empty(launch.Repo.Events(taskId).OfType<Merged>());
+        Assert.Empty(commanded.Repo.Events(taskId).OfType<Merged>());
     }
 }

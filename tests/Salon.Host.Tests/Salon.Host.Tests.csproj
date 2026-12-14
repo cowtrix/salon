@@ -29,5 +29,7 @@
     <Compile Include="..\Salon.Engine.Tests\SimulatedTestRepo.Scenarios.cs" Link="SimulatedTestRepo.Scenarios.cs" />
     <Compile Include="..\Salon.Engine.Tests\SimulatedTestRepo.Pilot.cs" Link="SimulatedTestRepo.Pilot.cs" />
     <Compile Include="..\Salon.Engine.Tests\TableCommandRunner.cs" Link="TableCommandRunner.cs" />
+    <Compile Include="..\Salon.Engine.Tests\InProcessSalon.cs" Link="InProcessSalon.cs" />
+    <Compile Include="..\Salon.Engine.Tests\CommandedRepo.cs" Link="CommandedRepo.cs" />
   </ItemGroup>
 </Project>

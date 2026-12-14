@@ -437,10 +437,11 @@ public class MachineCommandsTests
 {
     private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "dotnet", [HeldTask.Cli]);
 
-    private static void TaskToTheGate(LaunchRepo launch, string taskId)
+    private static async Task TaskToTheGate(LaunchRepo launch, string taskId)
     {
         var script = ConfigLoader.Load(launch.Repo.Root).ProviderOptions["script"];
-        var (_, output) = Commands.Run("dotnet", launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", taskId, "--wait");
+        var (_, output) = await InProcessSalon.RunAsync(launch.Repo.Root, Environment.GetEnvironmentVariable(TestHome.Variable)!, RealGit.Source,
+            "task", "direct", "--provider", "fake", "--script", script, "--task-id", taskId, "--wait");
         Assert.True(Directory.Exists(launch.Folder(taskId)), output);
         Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(launch, taskId));
     }
@@ -476,8 +477,8 @@ public class MachineCommandsTests
     {
         using var one = new LaunchRepo();
         using var two = new LaunchRepo();
-        TaskToTheGate(one, "same");
-        TaskToTheGate(two, "same");
+        await TaskToTheGate(one, "same");
+        await TaskToTheGate(two, "same");
         var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
 
         var decided = await commands.DecideAsync("two", "same", approve: false, "not in two");
@@ -493,8 +494,8 @@ public class MachineCommandsTests
     {
         using var one = new LaunchRepo();
         using var two = new LaunchRepo();
-        TaskToTheGate(one, "same");
-        TaskToTheGate(two, "same");
+        await TaskToTheGate(one, "same");
+        await TaskToTheGate(two, "same");
         var log = Path.Combine(two.Folder("same"), "events.jsonl");
         File.WriteAllLines(log, File.ReadAllLines(log)[..^2]);
         var before = one.LiveEvents("same").Count;

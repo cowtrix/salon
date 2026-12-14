@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -214,62 +213,27 @@ public class RetryAfterTests
     }
 }
 
-// Starts salon, which finds and reads the repository with git.
-[Trait("Tier", "process")]
-public class RetryAfterCliTests
+public class RetryAfterCommandTests
 {
-    private static string CliPath()
-    {
-        var beside = Path.Combine(AppContext.BaseDirectory, "salon.dll");
-        if (File.Exists(Path.ChangeExtension(beside, ".runtimeconfig.json")))
-        {
-            return beside;
-        }
-
-        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        var root = output.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
-        return Path.Combine(root, "src", "Salon.Cli", "bin", output.Parent.Name, output.Name, "salon.dll");
-    }
-
-    private static (int ExitCode, string Output) Salon(TestRepo repo, params string[] arguments)
-    {
-        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        info.ArgumentList.Add(CliPath());
-        foreach (var argument in (string[])[.. arguments, "--wait"])
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(info)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output + error.Result);
-    }
-
-    private static string Start(TestRepo repo)
-    {
-        var script = Path.Combine(repo.Root, ".git", "fake-script.json");
-        File.WriteAllText(script, TestRepo.Script(TestRepo.Failing).ToJson());
-        var started = Salon(repo, "task", "reviewed", "--provider", "fake", "--script", script);
-        return started.Output.Split('\n').First(l => l.StartsWith("task ", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
-    }
+    /// <summary>An escalated task: a step that changes nothing fails.</summary>
+    private static async Task<string> Start(CommandedRepo commanded) => (await commanded.Start(Script(new FakeAttempt()))).TaskId;
 
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void Retry_after_records_the_wait_in_either_order_of_its_options_and_runs_nothing(bool withNote, bool noteFirst)
+    public async Task Retry_after_records_the_wait_in_either_order_of_its_options_and_runs_nothing(bool withNote, bool noteFirst)
     {
-        using var repo = new TestRepo();
-        var first = Start(repo);
-        var second = Start(repo);
+        using var commanded = new CommandedRepo();
+        var repo = commanded.Repo;
+        var first = await Start(commanded);
+        var second = await Start(commanded);
         var before = repo.Events(second).Count;
         string[] options = !withNote ? ["--after", "TST-TK-1"]
             : noteFirst ? ["--note", "later", "--after", "TST-TK-1"]
             : ["--after", "TST-TK-1", "--note", "later"];
 
-        var result = Salon(repo, ["retry", "TST-TK-2", .. options]);
+        var result = await commanded.Salon(["retry", "TST-TK-2", .. options]);
 
         Assert.Equal(0, result.ExitCode);
         var set = Assert.Single(repo.Events(second).OfType<WaitSet>());
@@ -280,15 +244,15 @@ public class RetryAfterCliTests
     }
 
     [Fact]
-    public void Retry_after_an_address_that_names_no_task_is_refused_naming_it()
+    public async Task Retry_after_an_address_that_names_no_task_is_refused_naming_it()
     {
-        using var repo = new TestRepo();
-        var id = Start(repo);
+        using var commanded = new CommandedRepo();
+        var id = await Start(commanded);
 
-        var result = Salon(repo, "retry", id, "--after", "TST-TK-9");
+        var result = await commanded.Salon("retry", id, "--after", "TST-TK-9");
 
         Assert.Equal(4, result.ExitCode);
         Assert.Contains("TST-TK-9", result.Output);
-        Assert.Empty(repo.Events(id).OfType<WaitSet>());
+        Assert.Empty(commanded.Repo.Events(id).OfType<WaitSet>());
     }
 }
