@@ -321,6 +321,37 @@ public class PlanRunnerSimulatedTests
     }
 
     [Fact]
+    public async Task A_stalled_task_is_held_back_at_the_repositorys_limit_and_resumed_once_more_is_allowed()
+    {
+        using var repo = Approved();
+        var data = Directory.CreateTempSubdirectory("salon-runner-").FullName;
+        await DiesAt(repo, "review", "planned", start: true);
+        var config = SimulatedTestRepo.DefaultConfig with { Limit = new LimitConfig { Tokens = 1 } };
+        repo.WriteConfig(config);
+        var commands = new Resuming();
+        var clock = new Clock(DateTimeOffset.UtcNow);
+        // What the Desk spent counts too: the task's own log reports no tokens.
+        var desk = new EventStore(Path.Combine(DeskRoom.Folder(data, "repo"), ConversationHost.LogFile));
+        desk.Append(new TurnStarted { Seq = 1, Turn = 1, SessionId = "s", Provider = "fake", Model = "model-a", At = clock.Now });
+        desk.Append(new TurnUsage { Seq = 2, Turn = 1, InputTokens = 100, At = clock.Now });
+        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: clock, dataFolder: data)
+        {
+            Scheduling = scheduler => scheduler.AnswerChecks(),
+        };
+
+        await runner.RunOnceAsync();
+        Assert.Empty(commands.Asked);
+
+        SpendingLimit.Listed(data, "repo", repo.Root, repo.Source, clock).Allow(config, 1000);
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+        await runner.Checks;
+
+        Assert.Equal(["planned"], commands.Asked);
+        Directory.Delete(data, recursive: true);
+    }
+
+    [Fact]
     public async Task A_start_that_is_refused_is_not_made_again_until_a_while_has_passed()
     {
         using var repo = Approved();

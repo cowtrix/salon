@@ -302,7 +302,7 @@ public sealed class PlanRunner(
                 _stalled[repository.Path] = found = [.. new StalledTasks(repository.Path, sourceControl, Gone).Due()];
             }
 
-            if (found.Count == 0 || new SpendingLimit(repository.Path, sourceControl, _time).Refusal(ConfigLoader.Load(repository.Path)) is not null)
+            if (found.Count == 0 || Limit(repository).Refusal(ConfigLoader.Load(repository.Path)) is not null)
             {
                 return;
             }
@@ -333,6 +333,11 @@ public sealed class PlanRunner(
             }
         }
     }
+
+    /// <summary>The limit a start in that repository is held to: with salon's data folder, what was allowed beyond it counts.</summary>
+    private SpendingLimit Limit(ListedRepository repository) => dataFolder is null
+        ? new SpendingLimit(repository.Path, sourceControl, _time)
+        : SpendingLimit.Listed(dataFolder, repository.Key, repository.Path, sourceControl, _time);
 
     /// <summary>Does what the owners of a repository's plans have asked for, each thing once, and records how it went.</summary>
     private async Task DoAsync(ListedRepository repository, OwnerNews news)

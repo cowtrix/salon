@@ -316,7 +316,7 @@
                     <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
                 }
 
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Stalled="task.Stalled" Attempt="@node.Attempt"Head="@(node.Kind == NodeKind.Attempt)" />
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
 
                 break;
             default:

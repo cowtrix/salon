@@ -603,11 +603,25 @@ public class WaitingCountsWithoutAWorldTests : BunitContext
     [Fact]
     public void A_repositorys_counts_put_a_waiting_task_under_waiting_and_an_ended_one_under_finished()
     {
-        _feed.With(Samples.Escalated(), Samples.OverBudget(), Samples.EscalatedAndEnded(), Samples.OverBudgetAndEnded(), Samples.Approved(), Samples.Running());
+        _feed.With(Samples.Escalated(), Samples.OverBudget(), Samples.EscalatedAndEnded(), Samples.OverBudgetAndEnded(), Samples.Approved(), Samples.Running() with { DrivenBy = 7 });
 
         var detail = Render<Salon.UI.World.RepositoryDetail>(p => p.Add(x => x.Repository, FakeFeed.Demo));
 
         var counts = detail.FindAll(".by-state div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
         Assert.Equal(("2", "1", "3"), (counts["Waiting on you"], counts["Running"], counts["Finished"]));
+    }
+
+    /// <summary>One of no plan waits for no one, and one of a plan that the server leaves waits on the person.</summary>
+    [Theory]
+    [InlineData(null, "0")]
+    [InlineData("TST-PL-1", "1")]
+    public void A_stalled_task_is_not_counted_as_running(string? plan, string waiting)
+    {
+        _feed.With(Samples.StalledTwice(plan));
+
+        var detail = Render<Salon.UI.World.RepositoryDetail>(p => p.Add(x => x.Repository, FakeFeed.Demo));
+
+        var counts = detail.FindAll(".by-state div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
+        Assert.Equal((waiting, "0"), (counts["Waiting on you"], counts["Running"]));
     }
 }

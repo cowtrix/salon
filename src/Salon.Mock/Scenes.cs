@@ -152,7 +152,7 @@ public static class Scenes
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
-        (new("plan-waits-on-you","a plan that has landed with a human step left to the person, beside a plan that runs", false), world =>
+        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person, beside a plan that runs", false), world =>
         {
             Plans(world, awaitsTurn: false);
             world.AddPlan("demo", "The page is looked over", finished: true, budget: null,
@@ -840,7 +840,8 @@ public static class Scenes
     private static void StalledPlan(MockWorld world)
     {
         world.AddRepository("demo");
-        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        // Two beats leave its first step under way.
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(6));
         task.Driven = false;
         task.OfPlan = "DEM-PL-1";
         task.Record(new DriverDied());

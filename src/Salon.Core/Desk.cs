@@ -717,7 +717,7 @@ public static class Desk
         { WaitsToStart: true, DrivenBy: not null } => "waiting to start, as many of the repository's tasks being under way as may run at once",
         { LeftStalled: true } => "stalled, nothing driving it, waiting on the user to resume it",
         { Stalled: true } => $"stalled, nothing driving it{(task.CurrentStep is { } at ? $", at step `{at}`" : "")}",
-        _ =>$"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
+        _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
     };
 
     /// <summary>What a Desk is told about one step of a task: every attempt of it, the latest first, with what each said. Null where the task has no such step.</summary>
