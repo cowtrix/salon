@@ -221,7 +221,6 @@ public class InterveneLauncherTests
         Assert.Equal("main", merged.Into);
         Assert.Equal(launch.Repo.Git("rev-parse", "main"), merged.Commit);
     }
-
 }
 
 public class MergeCommandTests

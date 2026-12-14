@@ -235,21 +235,6 @@ public class TaskLockTests
     }
 
     [Fact]
-    public void A_folder_that_holds_someones_notes_is_not_taken_for_a_task_and_gets_no_lock()
-    {
-        using var repo = new TestRepo();
-        var script = Path.Combine(repo.Root, ".git", "fake-script.json");
-        File.WriteAllText(script, Script(Passing).ToJson());
-        repo.Write("docs/salon/tasks/notes/summary.md", "written by hand\n");
-
-        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "notes");
-
-        Assert.Equal(4, exitCode);
-        Assert.Contains("Task 'notes' already exists", output);
-        Assert.Equal(["summary.md"], Directory.GetFileSystemEntries(Path.Combine(repo.TasksDirectory, "notes")).Select(Path.GetFileName));
-    }
-
-    [Fact]
     public void A_killed_driver_takes_its_check_with_it_and_does_not_block_the_next()
     {
         using var held = new HeldTask();

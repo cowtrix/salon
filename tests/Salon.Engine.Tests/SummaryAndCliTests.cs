@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using Salon.SourceControl;
 using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Engine.Tests;
@@ -197,6 +196,20 @@ public class CommandTests
     private static FakeAttempt Passing => CommandedRepo.Passing;
 
     private static string Number(long number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task A_folder_that_holds_someones_notes_is_not_taken_for_a_task_and_gets_no_lock()
+    {
+        using var commanded = new CommandedRepo();
+        commanded.Repo.Write("docs/salon/tasks/notes/summary.md", "written by hand\n");
+
+        var (exitCode, output) = await commanded.Salon(
+            "task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "fake", "--script", commanded.Script(Script(CommandedRepo.Passing)), "--task-id", "notes");
+
+        Assert.Equal(4, exitCode);
+        Assert.Contains("Task 'notes' already exists", output);
+        Assert.Equal(["summary.md"], Directory.GetFileSystemEntries(Path.Combine(commanded.Repo.TasksDirectory, "notes")).Select(Path.GetFileName));
+    }
 
     [Fact]
     public async Task A_task_to_the_gate_exits_0_and_decide_finishes_it()
@@ -782,7 +795,6 @@ public class CliTests
         Assert.DoesNotContain("   at ", validate.Output);
     }
 
-    /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     /// <summary>Runs a task inside the test, on git, until it stops.</summary>
     private static async Task<(int ExitCode, string Output)> RunLive(TestRepo repo, params string[] arguments)
     {
@@ -790,6 +802,7 @@ public class CliTests
         return await InProcessSalon.RunAsync(repo.Root, home.Path, new Salon.SourceControl.GitSourceControl(), [.. arguments, "--wait"]);
     }
 
+    /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
     [Fact]
     [Trait("Tier", "live")]
     public async Task A_real_agent_uses_the_test_tool_to_see_a_failure_and_then_a_pass()
