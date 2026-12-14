@@ -62,13 +62,6 @@ internal sealed class DeskWorld : IDisposable
 
     public string[] Sessioned => Directory.Exists(_sessions) ? Directory.GetFiles(_sessions).SelectMany(File.ReadAllLines).ToArray() : [];
 
-    public static FakeReply Proposes(string when = "propose", string name = "Fix it", string workflow = "direct", string description = "Do the thing\nin full") => new()
-    {
-        When = when,
-        Say = "I have proposed it",
-        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", "nothing else is near"] }],
-    };
-
     public void Dispose()
     {
         WaitUntilNoTurn();
@@ -87,155 +80,10 @@ internal sealed class DeskWorld : IDisposable
     }
 }
 
-// On git: these start `salon desk`, which opens the listed repository with git.
+// On git: a turn here meets one held by another process, and `salon task` is started.
 [Trait("Tier", "process")]
 public class DeskCliTests
 {
-    [Fact]
-    public void Say_writes_the_persons_line_runs_a_turn_and_prints_what_the_agent_answered()
-    {
-        using var world = new DeskWorld(new FakeReply { When = "hello", Say = "Hello yourself" });
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "  hello there  ");
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.Equal("fake turn 1: Hello yourself", output.Trim());
-        Assert.Equal(Path.Combine(world.Home, "desks", world.Key, "conversation.jsonl"), Path.Combine(world.Folder, ConversationHost.LogFile));
-        var lines = world.State.Lines;
-        Assert.Equal([(ConversationState.Human, "hello there"), (ConversationState.Agent, "fake turn 1: Hello yourself")], lines.Select(l => (l.From, l.Text)));
-        Assert.Empty(world.State.Pending);
-        Assert.Null(world.State.OpenTurn);
-    }
-
-    [Fact]
-    public void The_first_turn_is_told_the_repository_and_the_next_is_the_session_continued()
-    {
-        using var world = new DeskWorld();
-
-        world.Salon("desk", "say", world.Key, "one");
-        world.Salon("desk", "say", world.Key, "two");
-
-        var told = world.Sessioned;
-        Assert.Equal(2, told.Length);
-        Assert.Contains($"`{world.Key}`", told[0]);
-        Assert.EndsWith("one", told[0].TrimEnd());
-        Assert.Equal("two", told[1].TrimEnd());
-        var answers = world.State.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text).ToList();
-        Assert.StartsWith("fake turn 1: heard ", answers[0]);
-        Assert.Equal("fake turn 2: heard two", answers[1].TrimEnd());
-    }
-
-    [Fact]
-    public void A_repository_that_is_not_listed_is_refused_and_nothing_is_written()
-    {
-        using var world = new DeskWorld();
-
-        var (exit, output) = world.Salon("desk", "say", "no-such-key", "hello");
-        var turn = world.Salon("desk", "turn", "no-such-key");
-
-        Assert.Equal((Program.SetupFailed, Program.SetupFailed), (exit, turn.ExitCode));
-        Assert.Contains("No repository 'no-such-key' is listed.", output);
-        Assert.Contains("No repository 'no-such-key' is listed.", turn.Output);
-        Assert.False(Directory.Exists(DeskRoom.Folder(world.Home, "no-such-key")));
-        Assert.Empty(world.Log);
-    }
-
-    [Fact]
-    public void An_empty_say_is_refused_with_nothing_written()
-    {
-        using var world = new DeskWorld();
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "   ");
-
-        Assert.Equal(Program.Invalid, exit);
-        Assert.Contains("Say something.", output);
-        Assert.Empty(world.Log);
-    }
-
-    [Fact]
-    public void A_scripted_proposal_leaves_a_proposal_and_a_line_saying_so_and_starts_no_task()
-    {
-        using var world = new DeskWorld(DeskWorld.Proposes());
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "please propose something");
-
-        Assert.Equal(Program.Ok, exit);
-        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Contains("proposed TST-TK-1: Fix it (direct); approve or turn it down on the page", lines);
-        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal TST-TK-1. Nothing has started."));
-        var proposal = Assert.Single(world.State.Proposals);
-        Assert.True(proposal.Open);
-        Assert.Equal(("Fix it", "Do the thing\nin full", "direct", "alongside", "nothing else is near"), (proposal.Asked.Name, proposal.Asked.Description, proposal.Asked.Workflow, proposal.Asked.Where, proposal.Asked.Why));
-        Assert.Equal(["propose_task"], world.Log.OfType<TurnToolCall>().Select(c => c.Name));
-        Assert.False(Directory.Exists(world.Launch.Repo.TasksDirectory));
-        Assert.Empty(world.Launch.Repo.SalonBranches());
-    }
-
-    [Fact]
-    public void A_proposal_from_an_earlier_turn_is_not_printed_again_by_a_later_one()
-    {
-        using var world = new DeskWorld(DeskWorld.Proposes());
-        world.Salon("desk", "say", world.Key, "please propose something");
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "and now?");
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.DoesNotContain("proposed TST-TK-1", output);
-        Assert.Single(world.State.Proposals);
-    }
-
-    [Fact]
-    public void A_turn_with_nothing_pending_writes_nothing_and_prints_nothing()
-    {
-        using var world = new DeskWorld();
-        world.Salon("desk", "say", world.Key, "hello");
-        var before = world.Log.Count;
-
-        var (exit, output) = world.Salon("desk", "turn", world.Key);
-
-        Assert.Equal((Program.Ok, ""), (exit, output));
-        Assert.Equal(before, world.Log.Count);
-    }
-
-    [Fact]
-    public void A_turn_on_a_line_said_by_other_means_answers_it()
-    {
-        using var world = new DeskWorld(new FakeReply { When = "pending", Say = "answered" });
-        world.Say("something pending");
-
-        var (exit, output) = world.Salon("desk", "turn", world.Key);
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.Equal("fake turn 1: answered", output.Trim());
-        Assert.Empty(world.State.Pending);
-    }
-
-    [Fact]
-    public void A_detached_turn_says_it_is_driving_and_goes_on_writing_the_conversation_and_a_driver_file_of_its_own()
-    {
-        using var world = new DeskWorld(new FakeReply { When = "pending", Say = "answered" });
-        world.Say("something pending");
-
-        var (exit, output) = world.Salon("--detached", "desk", "turn", world.Key);
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.Equal($"driving desk:{world.Key}", output.Trim());
-        HeldTask.WaitFor(() => world.State.Lines.Any(l => l.From == ConversationState.Agent), "the Desk to answer");
-        world.WaitUntilNoTurn();
-        var driverOut = Path.Combine(world.Folder, "driver.out");
-        Assert.True(File.Exists(driverOut));
-        string text;
-        using (var stream = new FileStream(driverOut, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (var reader = new StreamReader(stream))
-        {
-            text = reader.ReadToEnd();
-        }
-
-        Assert.Matches($@"^--- \d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d salon dev: desk turn {world.Key}", text);
-        Assert.Contains("fake turn 1: answered", text);
-        Assert.Equal("fake turn 1: answered", world.State.Lines.Single(l => l.From == ConversationState.Agent).Text);
-    }
-
     [Fact]
     public void A_turn_refused_as_busy_is_tried_again_for_a_few_seconds_and_then_runs()
     {
@@ -510,7 +358,7 @@ public class DeskMachineCommandsTests
 
     private static async Task<(DeskWorld World, string Id)> WithOpenProposal(string workflow = "direct")
     {
-        var world = new DeskWorld(DeskWorld.Proposes(workflow: workflow));
+        var world = new DeskWorld(SimulatedDesk.Proposes(workflow: workflow));
         var outcome = await SendAndWait(world, "please propose something");
         Assert.True(outcome.Done, outcome.Message);
         HeldTask.WaitFor(() => world.State.Proposals.Count == 1, "the proposal");
@@ -805,7 +653,7 @@ public class DeskWholeRunTests
     [Fact]
     public async Task Say_then_propose_then_approve_then_the_task_to_its_gate_then_a_report_only_once_it_completes()
     {
-        using var world = new DeskWorld(DeskWorld.Proposes());
+        using var world = new DeskWorld(SimulatedDesk.Proposes());
 
         var said = world.Salon("desk", "say", world.Key, "please propose something");
         Assert.Equal(Program.Ok, said.ExitCode);

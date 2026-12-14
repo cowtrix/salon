@@ -693,6 +693,7 @@ public class CliTests
         output.Split('\n').First(l => l.StartsWith("task ", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
 
     [Fact]
+<<<<<<< e5e0571cb042d8f299934623e0ffc688f4623c8c
     public void Validate_accepts_the_built_in_workflows()
     {
         using var repo = new TestRepo();
@@ -763,6 +764,9 @@ public class CliTests
     // On real git, inside the test: the subject is git reading salon's own ignore file, which the simulation cannot.
     [Fact]
     public async Task A_task_waiting_at_its_gate_leaves_nothing_visible_to_git()
+=======
+    public void A_task_to_the_gate_exits_0_and_decide_finishes_it()
+>>>>>>> 27e046eafef469170441f90310f1a4e1a53539fc
     {
         using var repo = new TestRepo();
         using var home = new TempFolder();
@@ -783,6 +787,7 @@ public class CliTests
     }
 
     [Fact]
+<<<<<<< e5e0571cb042d8f299934623e0ffc688f4623c8c
     public void A_workflow_file_with_a_null_list_exits_1_without_a_stack_trace()
     {
         using var repo = new TestRepo();
@@ -797,6 +802,9 @@ public class CliTests
 
     /// <summary>Runs a task inside the test, on git, until it stops.</summary>
     private static async Task<(int ExitCode, string Output)> RunLive(TestRepo repo, params string[] arguments)
+=======
+    public void A_broken_script_file_exits_4_not_1()
+>>>>>>> 27e046eafef469170441f90310f1a4e1a53539fc
     {
         using var home = new TempFolder();
         return await InProcessSalon.RunAsync(repo.Root, home.Path, new Salon.SourceControl.GitSourceControl(), [.. arguments, "--wait"]);

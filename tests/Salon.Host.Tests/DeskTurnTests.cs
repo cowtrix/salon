@@ -6,8 +6,6 @@ using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
-// On git: the turns are taken by a started `salon desk`, which opens the repository with git.
-[Trait("Tier", "process")]
 public class DeskFailedTurnTests
 {
     private static readonly FakeReply Fails = new() { When = "first", Say = "never said", Succeeded = false };
@@ -15,11 +13,11 @@ public class DeskFailedTurnTests
     private static readonly FakeReply Answers = new() { When = "second", Say = "answered" };
 
     [Fact]
-    public void A_failing_turn_is_taken_once_exits_with_a_failure_and_leaves_what_was_said_pending()
+    public async Task A_failing_turn_is_taken_once_exits_with_a_failure_and_leaves_what_was_said_pending()
     {
-        using var world = new DeskWorld(Answers, Fails);
+        using var world = new SimulatedDesk(Answers, Fails);
 
-        var (exit, _) = world.Salon("desk", "say", world.Key, "first");
+        var (exit, _) = await world.RunAsync("desk", "say", world.Key, "first");
 
         Assert.Equal(Program.SetupFailed, exit);
         Assert.Single(world.Log.OfType<TurnStarted>());
@@ -31,12 +29,12 @@ public class DeskFailedTurnTests
     }
 
     [Fact]
-    public void A_turn_asked_for_again_gives_one_more_try_and_a_success_clears_the_problem()
+    public async Task A_turn_asked_for_again_gives_one_more_try_and_a_success_clears_the_problem()
     {
-        using var world = new DeskWorld(Answers, Fails);
-        world.Salon("desk", "say", world.Key, "first");
+        using var world = new SimulatedDesk(Answers, Fails);
+        await world.RunAsync("desk", "say", world.Key, "first");
 
-        var (exit, output) = world.Salon("desk", "say", world.Key, "second");
+        var (exit, output) = await world.RunAsync("desk", "say", world.Key, "second");
 
         Assert.Equal(Program.Ok, exit);
         Assert.Contains("answered", output);
@@ -46,12 +44,12 @@ public class DeskFailedTurnTests
     }
 
     [Fact]
-    public void A_turn_that_fails_again_is_still_one_try_for_each_ask()
+    public async Task A_turn_that_fails_again_is_still_one_try_for_each_ask()
     {
-        using var world = new DeskWorld(Fails);
-        world.Salon("desk", "say", world.Key, "first");
+        using var world = new SimulatedDesk(Fails);
+        await world.RunAsync("desk", "say", world.Key, "first");
 
-        var (exit, _) = world.Salon("desk", "turn", world.Key);
+        var (exit, _) = await world.RunAsync("desk", "turn", world.Key);
 
         Assert.Equal(Program.SetupFailed, exit);
         Assert.Equal(2, world.Log.OfType<TurnStarted>().Count());
@@ -67,27 +65,13 @@ public class DeskReportsAtTurnTests
     /// <summary>A task the Desk dispatched, finished and approved, that has not been reported.</summary>
     private static async Task<(DeskWorld World, string TaskId)> WithFinishedTask(params FakeReply[] replies)
     {
-        var world = new DeskWorld([DeskWorld.Proposes(), .. replies]);
+        var world = new DeskWorld([SimulatedDesk.Proposes(), .. replies]);
         Assert.Equal(Program.Ok, world.Salon("desk", "say", world.Key, "please propose something").ExitCode);
         var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
         world.Launch.WaitUntilAtRest(approved.TaskId!);
         Assert.Equal(Program.Ok, world.Salon("decide", approved.TaskId!, "approve", "--wait").ExitCode);
         return (world, approved.TaskId!);
-    }
-
-    [Fact]
-    public async Task A_turn_asked_for_with_nothing_from_the_person_writes_no_report()
-    {
-        var (world, _) = await WithFinishedTask();
-        using var _ = world;
-        var before = world.Log.Count;
-
-        var (exit, output) = world.Salon("desk", "turn", world.Key);
-
-        Assert.Equal((Program.Ok, ""), (exit, output));
-        Assert.Equal(before, world.Log.Count);
-        Assert.Empty(world.State.Reported);
     }
 
     [Fact]
@@ -116,7 +100,7 @@ public class DeskAnswerRaceTests
 {
     private static async Task<DeskWorld> WithOpenProposal()
     {
-        var world = new DeskWorld(DeskWorld.Proposes());
+        var world = new DeskWorld(SimulatedDesk.Proposes());
         Assert.Equal(Program.Ok, world.Salon("desk", "say", world.Key, "please propose something").ExitCode);
         Assert.True(Assert.Single(world.State.Proposals).Open);
         await Task.CompletedTask;
@@ -220,18 +204,16 @@ public class DeskCorruptConversationTests
     }
 }
 
-// On git: these start `salon desk`, which opens the repository with git.
-[Trait("Tier", "process")]
 public class DeskWithoutModelTests
 {
     [Fact]
-    public void A_repository_whose_config_names_no_model_fails_the_desk_with_a_message_and_writes_nothing()
+    public async Task A_repository_whose_config_names_no_model_fails_the_desk_with_a_message_and_writes_nothing()
     {
-        using var world = new DeskWorld();
-        world.Launch.Repo.WriteConfig(ConfigLoader.Load(world.Launch.Repo.Root) with { Models = new Dictionary<string, string>() });
+        using var world = new SimulatedDesk();
+        world.Repo.WriteConfig(ConfigLoader.Load(world.Repo.Root) with { Models = new Dictionary<string, string>() });
 
-        var say = world.Salon("desk", "say", world.Key, "hello");
-        var turn = world.Salon("desk", "turn", world.Key);
+        var say = await world.RunAsync("desk", "say", world.Key, "hello");
+        var turn = await world.RunAsync("desk", "turn", world.Key);
 
         Assert.Equal((Program.SetupFailed, Program.SetupFailed), (say.ExitCode, turn.ExitCode));
         Assert.Contains("names no model", say.Output);
