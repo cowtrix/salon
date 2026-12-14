@@ -382,5 +382,5 @@ Nothing.
   the mock and the launcher are excepted only where the test names the file and says why. `AGENTS.md` states both rules under "Invariants", and section 5 of `docs/salon/design.md`
   states both. The step marks B5 of `docs/salon/plans/test_tiers_plan.md` with what now holds.
 
-- [ ] [[n]] {after m; gate} **The person looks it over.** The work so far lands, and the person
+- [x] [[n]] {after m; gate} **The person looks it over.** The work so far lands, and the person
   sees where each program is put together and that leaving a dependency out does not compile.
