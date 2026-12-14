@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 

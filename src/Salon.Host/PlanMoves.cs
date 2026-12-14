@@ -17,6 +17,12 @@ public sealed class PlanMoves(
     ISourceControl sourceControl,
     PlanBranchesFactory planBranches,
     TimeProvider time,
+    PlanApprovals approvals,
+    PlanMarksDone marks,
+    PlanLandings landings,
+    PlanChanges changes,
+    PlanBudgets budgets,
+    PlanDeclines declines,
     string? dataFolder = null,
     Action? changed = null,
     Func<IResourceQueue>? resources = null,
@@ -64,7 +70,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => MakeAsync(repository, plan, (_, folder) =>
     {
-        var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time);
+        var written = approvals.AsWritten(folder, plan, budget);
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped && !s.Choice);
         return new CommandOutcome(true, string.Join("\n", [
@@ -74,7 +80,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var marked = PlanMarksDone.Mark(opened, sourceControl, plan, letter, PlanMarksDone.ByPage, note, time);
+        var marked = marks.Mark(opened, plan, letter, PlanMarksDone.ByPage, note);
         return new CommandOutcome(true, $"{plan}{letter} is marked done, and ticked on {marked.Branch}.");
     });
 
@@ -83,7 +89,7 @@ public sealed class PlanMoves(
         Landed landed;
         try
         {
-            landed = PlanLandings.Approve(opened, plan, time, sourceControl, Spending(folder));
+            landed = landings.Approve(opened, plan, Spending(folder));
         }
         catch (Exception e) when (new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
         {
@@ -105,38 +111,38 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var answer = PlanLandings.Answer(opened, sourceControl, plan, choice, option is null ? [] : [option], time, words);
+        var answer = landings.Answer(opened, plan, choice, option is null ? [] : [option], words);
         return new CommandOutcome(true, $"{plan}{choice} is answered: {answer.Said()}");
     });
 
     public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var revised = PlanLandings.Revise(opened, plan, note, time);
+        var revised = landings.Revise(opened, plan, note);
         return new CommandOutcome(true, $"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
     });
 
     public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var rejected = PlanLandings.Reject(opened, plan, reason, time);
+        var rejected = landings.Reject(opened, plan, reason);
         var state = new PlanLog(opened.MainRootFolder, plan).State();
         return new CommandOutcome(true, $"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
     });
 
     public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var approved = PlanChanges.Approve(opened, plan, number, time);
+        var approved = changes.Approve(opened, plan, number);
         return new CommandOutcome(true, $"{plan}: change {number} is approved, and written into the plan's document on {plan.Branch} at {approved.Commit[..Math.Min(12, approved.Commit.Length)]}.");
     });
 
     public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => MakeAsync(repository, plan, (opened, _) =>
     {
-        PlanChanges.Reject(opened, plan, number, reason, time);
+        changes.Reject(opened, plan, number, reason);
         return new CommandOutcome(true, $"{plan}: change {number} is rejected. The plan stays as it was approved.");
     });
 
     public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => MakeAsync(repository, plan, (opened, folder) =>
     {
-        var state = PlanBudgets.Raise(opened, plan, tokens, time);
+        var state = budgets.Raise(opened, plan, tokens);
 
         // The tokens are recorded whatever becomes of counting what was used, and must not be added twice.
         try
@@ -148,7 +154,7 @@ public sealed class PlanMoves(
                 return new CommandOutcome(true, $"{said} The budget is still used up.");
             }
 
-            var stopped = PlanBudgets.Stopped(opened, state, sourceControl);
+            var stopped = budgets.Stopped(opened, state);
             return new CommandOutcome(true, stopped.Count == 0 ? said : $"{said} Stopped for the budget, to be resumed: {string.Join(", ", stopped)}.");
         }
         catch (Exception e)
@@ -162,8 +168,8 @@ public sealed class PlanMoves(
         var said = "";
         try
         {
-            var done = await PlanDeclines.DeclineAndEndAsync(
-                opened, plan, reason, (task, why) => ending.EndTaskAsync(repository, task, why), time, sourceControl, Spending(folder),
+            var done = await declines.DeclineAndEndAsync(
+                opened, plan, reason, (task, why) => ending.EndTaskAsync(repository, task, why), Spending(folder),
                 declined => said = string.Concat(
                     [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.",
                     .. declined.Stranded.Select(s => $" {s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")]));

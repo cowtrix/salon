@@ -353,7 +353,7 @@ Nothing.
   register their own things. A changed server does what the server did before, which the host
   tests show.
 
-- [ ] [[k]] {after j; large} **Chains of static calls become classes.** Where static methods of
+- [x] [[k]] {after j; by SAL-TK-401; large} **Chains of static calls become classes.** Where static methods of
   `src/Salon.Engine` and `src/Salon.Host` pass source control, a clock or a spending limit on to
   one another, the methods become methods of classes that are given those things once. Such
   methods are in `PlanLandings`, `PlanDeclines`, `PlanSummaries`, `PlanBudgets`, `PlanChanges`,

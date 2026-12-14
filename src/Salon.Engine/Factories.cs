@@ -71,16 +71,18 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 }
 
 public sealed class OwnerNewsFactory(
-    ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending)
+    ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
+    PlanChanges changes, PlanBudgets budgets)
 {
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending);
+        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets);
 }
 
 public sealed class PlanSchedulerFactory(
-    ISourceControl sourceControl, TimeProvider time, RunningTasksFactory running, PlanBranchesFactory branches, SpendingLimitFactory spending)
+    ISourceControl sourceControl, TimeProvider time, RunningTasksFactory running, PlanBranchesFactory branches, SpendingLimitFactory spending,
+    PlanTasks planTasks, PlanLandings landings, OutsideMet outside)
 {
-    public PlanScheduler For(string folder) => new(folder, sourceControl, time, running, branches, spending);
+    public PlanScheduler For(string folder) => new(folder, sourceControl, time, running, branches, spending, planTasks, landings, outside);
 }
 
 public sealed class DeskRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending)
@@ -136,11 +138,16 @@ public sealed class DriverFactory
     private readonly StepToolsFactory _tools;
     private readonly ICommandRunner _runner;
     private readonly IPageLooker _looker;
+    private readonly PlanTasks _planTasks;
+    private readonly PlanNoteFolders _noteFolders;
 
     internal DriverFactory(
         ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, TaskArchiveFactory archives,
-        CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker)
+        CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker,
+        PlanTasks planTasks, PlanNoteFolders noteFolders)
     {
+        _planTasks = planTasks;
+        _noteFolders = noteFolders;
         _sourceControl = sourceControl;
         _time = time;
         _spending = spending;
@@ -154,5 +161,5 @@ public sealed class DriverFactory
 
     /// <exception cref="GitException">The folder is in no repository.</exception>
     public Driver For(string repositoryPath, IAgentProvider provider, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker);
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders);
 }

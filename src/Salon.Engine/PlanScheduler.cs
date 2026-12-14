@@ -30,7 +30,8 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// </summary>
 public sealed class PlanScheduler(
     string folder, ISourceControl sourceControl, TimeProvider time,
-    RunningTasksFactory running, PlanBranchesFactory planBranches, SpendingLimitFactory spending)
+    RunningTasksFactory running, PlanBranchesFactory planBranches, SpendingLimitFactory spending,
+    PlanTasks planTasks, PlanLandings landings, OutsideMet outside)
 {
     /// <summary>The workflow a step's task runs, which has a review of its own.</summary>
     public const string Workflow = "reviewed";
@@ -171,7 +172,7 @@ public sealed class PlanScheduler(
                 }
 
                 // A start cut off after the plan's log had it would hold its steps for good.
-                PlanTasks.DropCutOff(log, time, Path.Combine(root, "docs", "salon", "tasks"));
+                planTasks.DropCutOff(log, Path.Combine(root, "docs", "salon", "tasks"));
                 var state = log.State();
                 var tip = _repository.ResolveBranch(state.Branch!);
 
@@ -373,7 +374,7 @@ public sealed class PlanScheduler(
     {
         try
         {
-            PlanLandings.Land(_repository!, log, time, sourceControl, Spending);
+            landings.Land(_repository!, log, Spending);
         }
         catch (SourceControlException)
         {
@@ -444,5 +445,5 @@ public sealed class PlanScheduler(
     /// Whether a commit holds what a step comes after outside its plan: a task once its merge is in it, a step
     /// of another plan once the landing that carries it is, and a whole plan once its last landing is.
     /// </summary>
-    private bool Holds(string tip, After after) => OutsideMet.Holds(_repository!, sourceControl, tip, after, ref _unmetPlan);
+    private bool Holds(string tip, After after) => outside.Holds(_repository!, tip, after, ref _unmetPlan);
 }

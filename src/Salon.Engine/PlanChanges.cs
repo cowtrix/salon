@@ -9,7 +9,7 @@ namespace Salon.Engine;
 public sealed record PlanChangeRead(string? Text, IReadOnlyList<string> Touched, IReadOnlyList<string> Difference, IReadOnlyList<string> Refusals);
 
 /// <summary>A change to an approved plan: proposed by its owner, and approved or rejected by the person.</summary>
-public static class PlanChanges
+public sealed class PlanChanges(TimeProvider time)
 {
     /// <summary>A territory as given in one line, its paths separated by commas; null where none is given.</summary>
     public static IReadOnlyList<string>? Paths(string? territory) =>
@@ -119,7 +119,7 @@ public static class PlanChanges
     /// Records a change as waiting on the person, in the place of one that waited. Null, with why, where the
     /// plan's check refuses what it would leave.
     /// </summary>
-    public static (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(IRepository repository, Address plan, string lines, IReadOnlyList<string>? territory, long budget, string why, TimeProvider time)
+    public (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(IRepository repository, Address plan, string lines, IReadOnlyList<string>? territory, long budget, string why)
     {
         IReadOnlyList<string> refusals = [];
         var log = new PlanLog(repository.MainRootFolder, plan);
@@ -148,7 +148,7 @@ public static class PlanChanges
     /// Throws <see cref="SalonSetupException"/> where no such change waits, the plan's check now refuses it, or
     /// the plan's branch is checked out.
     /// </summary>
-    public static ChangeApproved Approve(IRepository repository, Address plan, int number, TimeProvider time)
+    public ChangeApproved Approve(IRepository repository, Address plan, int number)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         return (ChangeApproved)log.Append(time, state =>
@@ -187,7 +187,7 @@ public static class PlanChanges
     }
 
     /// <summary>The person rejects the change that waits, and the plan stays as approved.</summary>
-    public static void Reject(IRepository repository, Address plan, int number, string? reason, TimeProvider time) =>
+    public void Reject(IRepository repository, Address plan, int number, string? reason) =>
         new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
         {
             Waiting(plan, state, number);

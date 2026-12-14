@@ -12,7 +12,7 @@ public sealed record PlanAddressed(Address? Plan, string? Document, IReadOnlyLis
 }
 
 /// <summary>Gives a plan written before it had an address the next one, when a task is first to build a step of it.</summary>
-public static class PlanAddressing
+public sealed class PlanAddressing(ISourceControl sourceControl, CatalogueFactory catalogues, TaskArchiveFactory archives)
 {
     /// <summary>
     /// Gives a document in the plans folder the next plan address from the catalogue, and renames it
@@ -20,7 +20,7 @@ public static class PlanAddressing
     /// are given none, and no number is used for them.
     /// </summary>
     /// <param name="folder">A folder of the checkout, which <paramref name="file"/> is read from where it is relative.</param>
-    public static PlanAddressed Give(string folder, string file, ISourceControl sourceControl)
+    public PlanAddressed Give(string folder, string file)
     {
         var repository = PlanLandings.Open(folder, sourceControl);
         var checkout = repository.RootFolder;
@@ -39,8 +39,8 @@ public static class PlanAddressing
 
         var main = repository.MainRootFolder;
         var prefix = Addresses.PrefixFor(ConfigLoader.Load(main).Prefix, Path.GetFileName(main));
-        var catalogue = new Catalogue(main, prefix, sourceControl);
-        var inUse = new[] { new TaskArchive(main, sourceControl).HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(main, prefix), PlanFiles.HighestNumber(checkout, prefix) }.Max();
+        var catalogue = catalogues.For(main, prefix);
+        var inUse = new[] { archives.For(main).HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(main, prefix), PlanFiles.HighestNumber(checkout, prefix) }.Max();
         var text = File.ReadAllText(path);
         var others = CurrentPlans.Marked(main, PlanFiles.Read(checkout));
 

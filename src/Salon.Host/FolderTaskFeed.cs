@@ -26,6 +26,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly ArchivedTasks? _archive;
     private readonly string? _dataFolder;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
+    private readonly OutsideMet _outside;
+    private readonly PlanActivityReading _activity;
     private readonly Func<string, bool> _isRepository;
     private IReadOnlyList<ArchivedTask> _archived = [];
     private readonly Lock _gate = new();
@@ -43,10 +45,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="dataFolder">Salon's data folder, where plans' owners keep their conversations. Without it a plan's spending counts its tasks alone.</param>
     /// <param name="sourceControl">The source control the plans are read through.</param>
     /// <param name="isRepository">Whether a folder is a repository. Without it, whether it holds a <c>.git</c>.</param>
-    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null,
-        Func<string, bool>? isRepository = null)
+    public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
+        TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null, Func<string, bool>? isRepository = null)
     {
         _sourceControl = sourceControl;
+        _outside = outside;
+        _activity = activity;
         _isRepository = isRepository ?? (folder => System.IO.Path.Exists(System.IO.Path.Combine(folder, ".git")));
         _dataFolder = dataFolder;
         _archive = archive;
@@ -389,7 +393,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
-            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, Reads, _time, repository.Tasks);
+            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _outside, _activity, Reads, _time, repository.Tasks);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -437,7 +441,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// also move with the logs of the plan's tasks and of its owner, which is what its spending is counted from: when
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
-    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, FeedReads reads, TimeProvider time, RepositoryTasks tasks)
+    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
+        FeedReads reads, TimeProvider time, RepositoryTasks tasks)
     {
         private readonly Dictionary<string, Read> _read = [];
 
@@ -605,7 +610,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var ignored = false;
                     bool Met(After after)
                     {
-                        var held = OutsideMet.Holds(repository, sourceControl, tip, after, ref ignored) || OutsideMet.Holds(repository, sourceControl, from, after, ref ignored);
+                        var held = outside.Holds(repository, tip, after, ref ignored) || outside.Holds(repository, from, after, ref ignored);
                         unmet |= !held;
                         return held;
                     }
@@ -614,7 +619,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
                     var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
                     view = PlanLandings.WithTicks(repository, tip, view);
-                    view = PlanActivityReading.Tell(repository, sourceControl, view, read, RunningChecks.Standing(state), Met, tip, from, dataFolder, key);
+                    view = activity.Tell(repository, view,read, RunningChecks.Standing(state), Met, tip, from, dataFolder, key);
                     // A tick by hand on the repository's branch moves neither the log nor the plan's tip.
                     unmet |= view.LeftToYou.Count > 0;
                     _warned.Remove(name);

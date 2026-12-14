@@ -63,6 +63,8 @@ internal static class SimulatedFeeds
         new FixedRepositories(new ListedRepository("sim", repo.Root)),
         NullLogger<FolderTaskFeed>.Instance,
         source,
+        TestEngine.Of<OutsideMet>(source),
+        TestEngine.Of<PlanActivityReading>(source),
         time,
         open: source.ArchiveAt,
         isRepository: Directory.Exists);

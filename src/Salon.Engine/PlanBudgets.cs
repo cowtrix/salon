@@ -5,13 +5,13 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>The person adds to an approved plan's budget.</summary>
-public static class PlanBudgets
+public sealed class PlanBudgets(TimeProvider time, TaskArchiveFactory archives)
 {
     /// <summary>
     /// Records the tokens as added, and gives the plan as it then stands. Throws <see cref="SalonSetupException"/>
     /// when the plan is not approved or was declined, or the tokens are not more than none.
     /// </summary>
-    public static PlanState Raise(IRepository repository, Address plan, long tokens, TimeProvider time)
+    public PlanState Raise(IRepository repository, Address plan, long tokens)
     {
         if (tokens <= 0)
         {
@@ -42,9 +42,9 @@ public static class PlanBudgets
     }
 
     /// <summary>The plan's tasks that wait because its budget was used up, by id.</summary>
-    public static IReadOnlyList<string> Stopped(IRepository repository, PlanState state, ISourceControl sourceControl)
+    public IReadOnlyList<string> Stopped(IRepository repository, PlanState state)
     {
-        var archive = new TaskArchive(repository.MainRootFolder, sourceControl);
+        var archive = archives.For(repository.MainRootFolder);
         var stopped = new List<string>();
         foreach (var task in state.Tasks.Where(task => !task.Dropped && task.Merged is null))
         {

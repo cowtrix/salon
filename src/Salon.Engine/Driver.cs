@@ -129,12 +129,16 @@ public sealed class Driver
     private readonly CatalogueFactory _catalogues;
     private readonly RunningTasksFactory _running;
     private readonly StepToolsFactory _tools;
+    private readonly PlanTasks _planTasks;
+    private readonly PlanNoteFolders _noteFolders;
 
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders)
     {
+        _planTasks = planTasks;
+        _noteFolders = noteFolders;
         _repo = Open(sourceControl, repositoryPath);
         _sourceControl = sourceControl;
         _provider = provider;
@@ -240,7 +244,7 @@ public sealed class Driver
         }
 
         var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
-            : options.Steps.Count > 0 ? PlanTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), _sourceControl)
+            : options.Steps.Count > 0 ? _planTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
         ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory);
         if (plan is not null)
@@ -324,7 +328,7 @@ public sealed class Driver
             // Under the plan's lock, so that of two starts for one step at the same moment one is refused.
             if (plan is not null)
             {
-                PlanTasks.DropCutOff(plan.Log, _time, TasksDirectory(_repo.RootFolder));
+                _planTasks.DropCutOff(plan.Log, TasksDirectory(_repo.RootFolder));
                 plan.Log.Append(_time, state => PlanTasks.Dispatch(state, plan, taskId, address));
             }
         }
@@ -352,7 +356,7 @@ public sealed class Driver
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
-            PlanTasks.Drop(plan?.Log, _time, taskId, "It could not be started.", neverBegan: true);
+            _planTasks.Drop(plan?.Log, taskId, "It could not be started.", neverBegan: true);
             throw;
         }
 
@@ -386,7 +390,7 @@ public sealed class Driver
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
             _repo.DeleteBranch(info.TaskBranch, head);
-            PlanTasks.Drop(plan?.Log, _time, taskId, "It could not be started.", neverBegan: true);
+            _planTasks.Drop(plan?.Log, taskId, "It could not be started.", neverBegan: true);
             throw;
         }
 
@@ -2610,7 +2614,7 @@ public sealed class Driver
                 Rights.ChecksOffered(step, workflow),
                 driver.Resources,
                 taskId,
-                planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? PlanNoteFile.FolderFor(data, Repo.MainRootFolder, driver._sourceControl) : null,
+                planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? driver._noteFolders.For(data, Repo.MainRootFolder) : null,
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
                 planDocument: PlanDocumentIn(worktree),
@@ -2891,7 +2895,7 @@ public sealed class Driver
 
             if (State.Finished && (State.GivenUp || State.Outcome != TaskOutcome.Approved))
             {
-                PlanTasks.Drop(Plan, driver._time, taskId, State.GivenUp ? "It was declined." : $"It ended {State.Outcome}.");
+                driver._planTasks.Drop(Plan, taskId,State.GivenUp ? "It was declined." : $"It ended {State.Outcome}.");
             }
 
             if (State is { Finished: true, Tag: null, TaskBranch: { } branch } && (State.GivenUp || State.Outcome == TaskOutcome.Rejected))

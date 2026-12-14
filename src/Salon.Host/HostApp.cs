@@ -110,8 +110,8 @@ public static class HostApp
     {
         services.AddSingleton(provider => new FolderTaskFeed(
             provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ILogger<FolderTaskFeed>>(),
-            provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<TimeProvider>(),
-            archive: provider.GetService<ArchivedTasks>(), dataFolder: Data(provider),
+            provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<OutsideMet>(), provider.GetRequiredService<PlanActivityReading>(),
+            provider.GetRequiredService<TimeProvider>(), archive: provider.GetService<ArchivedTasks>(), dataFolder: Data(provider),
             isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null));
         services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
         if (!desk)
@@ -176,7 +176,10 @@ public static class HostApp
             services.AddSingleton<IPlanMoves>(provider => provider.GetService<IPlanTaskEnding>() is { } ending
                 ? new PlanMoves(
                     provider.GetRequiredService<IRepositorySource>(), ending, provider.GetRequiredService<ISourceControl>(),
-                    provider.GetRequiredService<PlanBranchesFactory>(), provider.GetRequiredService<TimeProvider>(), Data(provider),
+                    provider.GetRequiredService<PlanBranchesFactory>(), provider.GetRequiredService<TimeProvider>(),
+                    provider.GetRequiredService<PlanApprovals>(), provider.GetRequiredService<PlanMarksDone>(), provider.GetRequiredService<PlanLandings>(),
+                    provider.GetRequiredService<PlanChanges>(), provider.GetRequiredService<PlanBudgets>(), provider.GetRequiredService<PlanDeclines>(),
+                    Data(provider),
                     () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh(),
                     resources: Queues(provider),
                     broke: e => provider.GetRequiredService<ILogger<PlanMoves>>().LogError(e, "Failed checks of a plan could not be run again."),

@@ -17,6 +17,18 @@ public static class EngineServices
         .AddSingleton<SpendingLimitFactory>()
         .AddSingleton(s => new PlanBranchesFactory(
             s.GetRequiredService<ISourceControl>(), s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>()))
+        .AddSingleton<OutsideMet>()
+        .AddSingleton<PlanActivityReading>()
+        .AddSingleton<PlanAddressing>()
+        .AddSingleton<PlanApprovals>()
+        .AddSingleton<PlanBudgets>()
+        .AddSingleton<PlanChanges>()
+        .AddSingleton<PlanDeclines>()
+        .AddSingleton<PlanLandings>()
+        .AddSingleton<PlanMarksDone>()
+        .AddSingleton<PlanNoteFolders>()
+        .AddSingleton<PlanSummaries>()
+        .AddSingleton<PlanTasks>()
         .AddSingleton<ConversationHostFactory>()
         .AddSingleton<RunningTasksFactory>()
         .AddSingleton<RetryWaitsFactory>()
@@ -36,5 +48,7 @@ public static class EngineServices
             s.GetRequiredService<RunningTasksFactory>(),
             s.GetRequiredService<StepToolsFactory>(),
             s.GetRequiredService<ICommandRunner>(),
-            s.GetRequiredService<IPageLooker>()));
+            s.GetRequiredService<IPageLooker>(),
+            s.GetRequiredService<PlanTasks>(),
+            s.GetRequiredService<PlanNoteFolders>()));
 }

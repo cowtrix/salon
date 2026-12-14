@@ -137,7 +137,8 @@ public class FolderTaskFeedTests
         pictured.Write("docs/salon/icon.png", "png");
         // Each is a simulation of its own, so each folder is opened by the one that holds it.
         var feed = new FolderTaskFeed(new FixedRepositories([new("plain", plain.Root), new("pictured", pictured.Root)]), NullLogger<FolderTaskFeed>.Instance,
-            open: path => (path == plain.Root ? plain : pictured).Source.ArchiveAt(path), sourceControl: plain.Source, isRepository: Directory.Exists);
+            open: path => (path == plain.Root ? plain : pictured).Source.ArchiveAt(path), sourceControl: plain.Source,
+            outside: TestEngine.Of<OutsideMet>(plain.Source), activity: TestEngine.Of<PlanActivityReading>(plain.Source), isRepository: Directory.Exists);
 
         Until.True(() => { feed.Refresh(); return feed.Repositories[1].Icon is not null; }, "the icon to be read");
 
