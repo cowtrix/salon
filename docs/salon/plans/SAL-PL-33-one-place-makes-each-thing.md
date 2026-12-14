@@ -62,6 +62,11 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
   commits in one process's memory. `TaskLauncher` is given the program it starts, and so is
   `MachineCommands`. `StubSalon` (`tests/StubSalon/Program.cs`) prints its arguments, exits as
   told and can hold a check open.
+- **Test repositories and git.** Each `TestRepo` (`tests/Salon.Engine.Tests/TestRepo.cs`), which
+  the host tests compile too, starts `git` six times as it is set up: `init`, three `config`,
+  `add` and `commit`. `GitSourceControlFixture.MakeRepository`
+  (`tests/Salon.Core.Tests/SourceControl`) starts `git` seven times. `GitProcess`
+  (`src/Salon.SourceControl.Git/GitProcess.cs`) and both test helpers start `git` by name.
 - **Real runs of a server.** `ServeCommandTests` (`tests/Salon.Host.Tests/ServeTests.cs`) starts
   `salon serve` for each thing the class tests of a server. `PageLookerTests`
   (`tests/Salon.Engine.Tests`) has one test that looks at `serve --mock plans` from the built
@@ -91,7 +96,8 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
   use real git and real `salon`, and a behaviour that loses its real run is said in the step.
 - **Small steps.** The request of 2026-12-14: each step leaves salon building, its tests passing
   and its behaviour unchanged. `Driver.cs` is not split beyond what its dependencies need.
-
+- **An early step for cheaper git.** The person, 2026-12-14, of a test repository that is copied
+  and of salon starting git itself: "Yes, add both to SAL-PL-33 as an early step".
 - **Choice 35 of SAL-TK-381: Who registers the engine's types.** Option a (cowtrix, 2026-12-14):
   "The engine registers them". Leads to: `Salon.Engine` holds one registration method and gains a
   package reference to the container's abstractions. A program registers only what differs between
@@ -115,6 +121,12 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
 - **Tests move first.** `HostApp.Build` already takes source control, so SAL-PL-33a needs no new
   seam. SAL-PL-33a to SAL-PL-33f make the process tier smaller, and the gate SAL-PL-33g lands
   them before the engine is rearranged.
+- **No git process shared between tests.** A shared process was considered and not chosen. Git
+  has no general mode that stays running, only single commands that do, such as
+  `cat-file --batch`, and each is tied to one repository, while each test has its own.
+- **A template for each test process.** Each test project runs as a process of its own, so each
+  process makes its own template and none reads another's half-made one. `Installer`,
+  `EvalCommand` and `TaskEvals` make few `git` calls and go on starting `git` by name.
 - **Factories for what is made per folder.** `TaskArchive`, `Catalogue`, `PlanBranches`,
   `SpendingLimit` and `Driver` each belong to one repository's folder, so a container cannot hold
   one of each. The engine registers a factory class for such a type, and a class that needs one
@@ -172,7 +184,40 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-30k} **Built servers run on the simulation.** In `tests/Salon.Host.Tests`,
+- [ ] [[r]] {after SAL-PL-30k; small} **Tests start fewer git processes.** In
+  `tests/Salon.Engine.Tests/TestRepo.cs`, a test process makes the repository of the default
+  configuration once, as a template, and each `TestRepo` of that configuration is a copy of the
+  template's folder, so that setting one up starts no `git`. A `TestRepo` that is given its own
+  configuration copies a second template, initialised and configured with no commit, writes its
+  files and starts `add` and `commit`, so that the repository still has one commit, which holds
+  the configuration. A test that needs a further commit makes the commit as now.
+  `GitSourceControlFixture.MakeRepository` (`tests/Salon.Core.Tests/SourceControl`) copies a
+  template of `init` and the four `config` calls, and starts `add` and `commit` for the files and
+  the author that the test gives. `InstallSourceTests` and `RepositoryListTests` copy the
+  template of an initialised repository where their repository is a plain one. A template is
+  complete before the first copy, is in a folder with a random name, and is written to by no
+  test. No copy's configuration names a folder of the template or of another copy,
+  `core.hooksPath` included. A copy keeps the read-only mark that git puts on object files, and
+  removing a copy or a template clears the mark first. The template is removed when the test
+  process ends, as far as it can be.
+  `GitProcess` (`src/Salon.SourceControl.Git/GitProcess.cs`) finds the real git program once and
+  starts that program. On Windows, the `git.exe` on the path can be Git for Windows' launcher
+  (`Git\cmd\git.exe`), which starts `Git\mingw64\bin\git.exe` as a second process. Where the real
+  program is not found, `GitProcess` starts `git` from the path as now. The step reads what the
+  installed launcher sets for the program that it starts, such as `PATH`, `HOME` and `MSYSTEM`,
+  and `GitProcess` sets the same, so that a person's own commits, hooks, signing and credential
+  helpers work as before. A test on real git fails where a hook that needs a program the
+  launcher puts on `PATH` fails when salon commits. `TestRepo` and `GitSourceControlFixture`
+  start the same program, which `Salon.SourceControl.Git` makes visible to
+  `Salon.Engine.Tests`, `Salon.Host.Tests` and `Salon.Core.Tests`. If the step finds that the
+  launcher starts no second process on the machine, the step says so and leaves `GitProcess` as
+  it is. Setting up a `TestRepo` of the default configuration makes 6 `git` calls now, each two
+  processes through the launcher, and none afterwards. A `TestRepo` with its own configuration
+  makes 2 calls afterwards. The step's account gives the number of git processes that such a
+  set-up and a typical engine test, one that runs a `direct` task to its gate, start before and
+  after, counted with git's own trace (`GIT_TRACE2`) and with the launcher's processes added.
+
+- [ ] [[a]] {after SAL-PL-30k, r} **Built servers run on the simulation.** In `tests/Salon.Host.Tests`,
   each test that calls `HostApp.Build` over a repository only to have something to serve uses
   `SimulatedTestRepo` and its source control in place of `TestRepo` and `RealGit.Source`. Such
   tests are in `HostTests`, `UsageHostTests`, `FolderHostTests`, `DeskHostBuildTests`,
@@ -236,10 +281,17 @@ Nothing.
   Every other test that starts the real `salon` runs the command inside the test, as SAL-PL-33c
   offers, or starts the stand-in. `A_task_outlives_the_process_that_started_it` goes, because the
   test of `HandOffTests` shows the same behaviour. A test fails where the launcher changes the
-  description, starts anything for a refused start, or leaves old description folders behind. The
-  step's account names each behaviour that no real `salon` shows any longer, among them the
-  non-zero exit codes of a started command and a refusal that crosses from a second `salon` to the
-  caller.
+  description, starts anything for a refused start, or leaves old description folders behind.
+  The test of `PlanRunnerTests` for a branch in conflict
+  (`The_server_starts_a_mend_for_a_branch_in_conflict_and_the_steps_once_its_merge_is_checked`)
+  moves to the simulation and the stand-in: the simulation writes the conflict markers that the
+  test looks for. The test asserts what the server asks the stand-in to start, then runs that
+  command line inside the test, as SAL-PL-33c offers, so that the mend, its merge and its checks
+  are still shown. The test then waits on no started `salon`, where a busy machine has outrun the
+  one minute of `HeldTask.WaitFor`. The step's account names each behaviour that no real `salon`
+  shows any longer, among them how a `salon` told to `--wait` ends when the task that it drives
+  escalates, and a second `salon`'s refusal of an invalid workflow, with exit code 1, reaching
+  the caller.
 
 - [ ] [[q]] {after d; small} **Eval fixtures run on the simulation.** `Salon.Eval` defines an
   interface that makes a folder of fixture files a repository, and `TaskEvals.LayOut` uses the
