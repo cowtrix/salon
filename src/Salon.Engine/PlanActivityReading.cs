@@ -16,8 +16,10 @@ public static class PlanActivityReading
     private static PlanHeldBy Held(IRepository repository, ISourceControl sourceControl, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key)
     {
         var held = new PlanHeldBy { SpentOut = view.Spent is { Out: true } };
-        var ready = PlanSchedule.Ready(state with { Owed = null }, HumanSteps.Ticked(document, state), met);
-        if (ready.Count == 0)
+        var onBranch = HumanSteps.Ticked(document, state);
+        var ready = PlanSchedule.Ready(state with { Owed = null }, onBranch, met);
+        // A reached gate has nothing ready, and a checkout still keeps its branch from taking the repository's in.
+        if (ready.Count == 0 && PlanSchedule.Reached(state, onBranch, met) is null)
         {
             return held;
         }

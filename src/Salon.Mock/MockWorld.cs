@@ -582,7 +582,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = gate, At = Start.AddMinutes(-3), AwaitsTurn = awaitsTurn };
         var restarted = new LandingRestart(gate, LandingRestartCause.TookIn, "fa03c1490d2e", under.Commit).Said("main");
         _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
-        Doing(new(awaitsTurn ? PlanDoingKind.Waiting : PlanDoingKind.Checking,$"Checking the landing at {gate}")
+        Doing(new(awaitsTurn ? PlanDoingKind.Waiting : PlanDoingKind.Checking, $"Checking the landing at {gate}")
         {
             Check = awaitsTurn ? "process waiting its turn" : "process",
             Since = awaitsTurn ? null : under.At,

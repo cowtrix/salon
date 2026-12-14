@@ -83,13 +83,12 @@ public static class PlanActivity
             .ToList();
         var doing = Of(view, document, state, met, held, next, tip);
 
-        // Nothing is marked where only someone's act lets anything start.
-        var marked = doing?.Kind == PlanDoingKind.Stopped && !held.SpentOut ? [] : next.Select(step => step.Letter).ToHashSet();
+        var marked = next.Select(step => step.Letter).ToHashSet();
         string? Holding(string letter) => !marked.Contains(letter) ? null
             : held.SpentOut ? "Budget used up"
+            : held.CheckedOut ? "Branch checked out"
             : held.Unbriefed.Contains(letter) ? "Owner's brief"
             : held.Full is not null ? "No free place"
-            : held.CheckedOut ? "Branch checked out"
             : Next;
 
         PlanStepView Mark(PlanStepView step)
@@ -144,10 +143,7 @@ public static class PlanActivity
             return Stops($"Landing at {rejected.Gate} rejected");
         }
 
-        if (held.SpentOut)
-        {
-            return Stops("Budget used up", Starts());
-        }
+        var checkedOut = $"Plan's branch is checked out, {into} not taken in";
 
         if (state.Conflict is not null)
         {
@@ -167,7 +163,9 @@ public static class PlanActivity
 
         if (view.Landing is { } landing)
         {
-            return landing.Approved ? Waits($"Landing at {landing.Gate} approved, not merged") : Stops($"Gate {landing.Gate} waits on you");
+            return !landing.Approved ? Stops($"Gate {landing.Gate} waits on you")
+                : held.CheckedOut ? Stops(checkedOut)
+                : Waits($"Landing at {landing.Gate} approved, not merged");
         }
 
         if (state.Revising is { } revising)
@@ -184,13 +182,16 @@ public static class PlanActivity
         {
             return state.HeldGate?.Gate == gate ? Waits($"Gate {gate} held for the owner")
                 : state.LandingEscalation is { } landingFailed && landingFailed.Commit == tip ? Stops($"{landingFailed.Check} failed for the landing at {gate}")
+                : held.CheckedOut ? Stops(checkedOut, Starts())
                 : tip is not null && state.LandingDue(gate, tip) ? Waits($"Checks due for the landing at {gate}")
                 : null;
         }
 
         if (next.Count > 0)
         {
-            return held.CheckedOut ? Stops($"Plan's branch is checked out, {into} not taken in", Starts())
+            // A used-up budget holds only what would start: a landing and owed checks go on.
+            return held.SpentOut ? Stops("Budget used up", Starts())
+                : held.CheckedOut ? Stops(checkedOut, Starts())
                 : next.All(step => held.Unbriefed.Contains(step.Letter)) ? Waits("Waiting for the owner's brief", Starts())
                 : held.Full is { } most ? Waits("Waiting for a free place", Starts()) with { Tip = most == 1 ? "1 task may run at once" : $"{most} tasks may run at once" }
                 : null;

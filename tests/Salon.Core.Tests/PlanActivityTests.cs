@@ -28,13 +28,26 @@ public class PlanActivityTests
         },
     ]);
 
-    private static PlanView Told(PlanState state, PlanHeldBy? held = null)
+    /// <summary>Every step before the gate is ticked, so the gate is reached.</summary>
+    private static readonly PlanDocument Built = Plans.Read(Plan, """
+        - [x] [[a]] The first thing.
+        - [x] [[b]] The second thing.
+        - [x] [[c]] {after a, b} After both.
+        - [ ] [[d]] {after c; gate} Land.
+        """);
+
+    private const string Tip = "1111111111111111";
+
+    private static PlanView Told(PlanState state, PlanHeldBy? held = null, PlanDocument? document = null)
     {
         static bool Met(After after) => false;
-        return PlanActivity.Told(PlanView.Of(Document, state, "", Met), Document, state, Met, held ?? new PlanHeldBy());
+        document ??= Document;
+        return PlanActivity.Told(PlanView.Of(document, state, "", Met, Tip), document, state, Met, held ?? new PlanHeldBy(), Tip);
     }
 
     private static string[] Marked(PlanView view) => [.. view.Steps.Select(step => step.Next ?? "")];
+
+    private static (PlanDoingKind, string, string?) Said(PlanView view) => (view.Doing!.Kind, view.Doing.What, view.Doing.Next);
 
     [Fact]
     public void A_plan_checking_after_main_moved_says_so_and_marks_every_step_that_starts_next()
@@ -43,8 +56,23 @@ public class PlanActivityTests
 
         var view = Told(Approved with { Checking = checking, Owed = checking.Commit });
 
-        Assert.Equal((PlanDoingKind.Checking, "Checking after main moved", "test", "a, b"), (view.Doing!.Kind, view.Doing.What, view.Doing.Check, view.Doing.Next));
+        Assert.Equal((PlanDoingKind.Checking, "Checking after main moved", "a, b"), Said(view));
+        Assert.Equal("test", view.Doing!.Check);
         Assert.Equal(["Next", "Next", "", ""], Marked(view));
+    }
+
+    [Fact]
+    public void Checks_of_a_landing_and_after_a_merge_say_which_and_whether_they_wait_their_turn()
+    {
+        var landing = new ChecksBegun { Commit = Tip, Checks = ["process"], Why = BranchFailure.ForLanding, Gate = "d", AwaitsTurn = true };
+        var merged = new ChecksBegun { Commit = Tip, Checks = ["build"], Why = BranchFailure.AfterTask, TaskId = "t" };
+
+        var waits = Told(Approved with { Checking = landing }, document: Built);
+        var after = Told(Approved with { Checking = merged, Tasks = [new PlanTask("t", "TST-TK-1", ["a"]) { Merged = Tip }] });
+
+        Assert.Equal((PlanDoingKind.Waiting, "Checking the landing at d", "gate d"), Said(waits));
+        Assert.Equal("process waiting its turn", waits.Doing!.Check);
+        Assert.Equal("Checking after a merged", after.Doing!.What);
     }
 
     [Fact]
@@ -58,13 +86,85 @@ public class PlanActivityTests
     [Fact]
     public void A_ready_step_says_what_holds_it()
     {
-        var full = Told(Approved, new PlanHeldBy { Full = 4 });
-        var unbriefed = Told(Approved, new PlanHeldBy { Unbriefed = new HashSet<string> { "a", "b" } });
+        var both = new HashSet<string> { "a", "b" };
+        (PlanHeldBy Held, PlanDoingKind Kind, string What, string Label)[] rows =
+        [
+            (new() { Full = 4 }, PlanDoingKind.Waiting, "Waiting for a free place", "No free place"),
+            (new() { Unbriefed = both }, PlanDoingKind.Waiting, "Waiting for the owner's brief", "Owner's brief"),
+            (new() { CheckedOut = true }, PlanDoingKind.Stopped, "Plan's branch is checked out, main not taken in", "Branch checked out"),
+            (new() { SpentOut = true }, PlanDoingKind.Stopped, "Budget used up", "Budget used up"),
+        ];
 
-        Assert.Equal("Waiting for a free place", full.Doing!.What);
-        Assert.Equal(["No free place", "No free place", "", ""], Marked(full));
-        Assert.Equal("Waiting for the owner's brief", unbriefed.Doing!.What);
-        Assert.Equal(["Owner's brief", "Owner's brief", "", ""], Marked(unbriefed));
+        Assert.All(rows, row =>
+        {
+            var view = Told(Approved, row.Held);
+            Assert.Equal((row.Kind, row.What, "a, b"), Said(view));
+            Assert.Equal([row.Label, row.Label, "", ""], Marked(view));
+        });
+    }
+
+    [Fact]
+    public void A_reached_gate_says_what_its_landing_waits_on_whether_or_not_the_budget_is_used_up()
+    {
+        var shown = new PlanLanding("d", Tip);
+        var failed = new BranchEscalation(Tip, "", "test", "no");
+        var spent = new PlanHeldBy { SpentOut = true };
+        (PlanState State, PlanHeldBy Held, PlanDoingKind Kind, string What)[] rows =
+        [
+            (Approved, spent, PlanDoingKind.Waiting, "Checks due for the landing at d"),
+            (Approved, new() { CheckedOut = true }, PlanDoingKind.Stopped, "Plan's branch is checked out, main not taken in"),
+            (Approved with { Landing = shown }, spent, PlanDoingKind.Stopped, "Gate d waits on you"),
+            (Approved with { Landing = shown, Approving = shown }, spent, PlanDoingKind.Waiting, "Landing at d approved, not merged"),
+            (Approved with { Landing = shown, Approving = shown }, new() { CheckedOut = true }, PlanDoingKind.Stopped, "Plan's branch is checked out, main not taken in"),
+            (Approved with { HeldGate = shown }, spent, PlanDoingKind.Waiting, "Gate d held for the owner"),
+            (Approved with { LandingEscalation = failed }, spent, PlanDoingKind.Stopped, "test failed for the landing at d"),
+            (Approved with { Revising = new LandingRevision("d", Tip, "Again.", "you") }, spent, PlanDoingKind.Stopped, "Landing at d sent back, no mend yet"),
+        ];
+
+        Assert.All(rows, row =>
+        {
+            var view = Told(row.State, row.Held, Built);
+            Assert.Equal((row.Kind, row.What), (view.Doing!.Kind, view.Doing.What));
+        });
+    }
+
+    [Fact]
+    public void What_holds_the_whole_plan_is_said_and_no_step_is_marked()
+    {
+        var failed = new BranchEscalation(Tip, "t", "build", "no");
+        (PlanState State, string What)[] rows =
+        [
+            (Approved with { Rejected = new LandingRejection("d", Tip, "tag", "c0", "No.", "you") }, "Landing at d rejected"),
+            (Approved with { Conflict = new BranchConflict(Tip, "c2", ["src/a.cs"]) }, "main conflicts with the plan's branch"),
+            (Approved with { TaskEscalation = failed }, "build failed on the plan's branch"),
+        ];
+
+        Assert.All(rows, row =>
+        {
+            var view = Told(row.State);
+            Assert.Equal((PlanDoingKind.Stopped, row.What), (view.Doing!.Kind, view.Doing.What));
+            Assert.Equal(["", "", "", ""], Marked(view));
+        });
+    }
+
+    [Fact]
+    public void A_task_under_way_is_what_the_plan_does_and_only_a_mend_is_said()
+    {
+        Assert.Null(Told(Approved with { Tasks = [new PlanTask("t", "TST-TK-1", ["a"])] }).Doing);
+        Assert.Equal("Mending the branch", Told(Approved with { Tasks = [new PlanTask("t", "TST-TK-1", [])] }).Doing!.What);
+    }
+
+    [Fact]
+    public void A_plan_with_nothing_ready_says_what_it_waits_for()
+    {
+        var yours = Plans.Read(Plan, "- [ ] [[a]] {human} Sign the form.\n- [ ] [[b]] {after a; gate} Land.");
+        var other = Plans.Read(Plan, "- [ ] [[a]] {after TST-PL-2a} Build on it.\n- [ ] [[b]] {after a; gate} Land.");
+        var state = Approved with { Steps = [.. yours.Steps.Select(ApprovedStep.Of)] };
+        var change = new PlanChange(3, "", null, 0, "One more.", ["a", "b"], []);
+
+        Assert.Equal("Your step a is next", Told(state, document: yours).Doing!.What);
+        Assert.Equal("Waiting for TST-PL-2a", Told(state, document: other).Doing!.What);
+        Assert.Equal("Change 3 waits on you", Told(Approved with { Change = change }).Doing!.What);
     }
 
     [Fact]

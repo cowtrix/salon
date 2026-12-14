@@ -38,7 +38,7 @@ public class PlaneStateTests : PlaneContext
         var shown = Marks(cut).Where(m => !centres.Contains(m)).Except(stalled).Except(checking).ToList();
         // A plan that checks is told from a running task and from a stalled one by its sign.
         Assert.All(checking, pair => Assert.Equal(PlaneIcons.Checking, StateSign(pair.Value).QuerySelector("path")!.GetAttribute("d")));
-        Assert.All(stalled,pair =>
+        Assert.All(stalled, pair =>
         {
             Assert.DoesNotContain("running", pair.Value.ClassList);
             Assert.Equal(PlaneIcons.Stalled, pair.Value.QuerySelector(".sign-stalled path")!.GetAttribute("d"));
