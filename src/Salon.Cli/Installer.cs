@@ -79,7 +79,7 @@ internal static class Installer
         return Path.GetFullPath(main is null ? top.Trim() : main[prefix.Length..].Trim());
     }
 
-    public static async Task<int> InstallAsync(InstalledBuilds builds, string directory, string commit, TextWriter output, Action endChildrenWithIt, string? from = null)
+    public static async Task<int> InstallAsync(InstalledBuilds builds, string directory, string commit, TextWriter output, Variables variables, Action endChildrenWithIt, string? from = null)
     {
         var repository = Source(builds, directory, from);
         output.WriteLine($"from {repository}");
@@ -194,7 +194,7 @@ internal static class Installer
         {
             output.WriteLine($"No launcher was installed: this commit has none. Run this version as {builds.Executable(version)}");
         }
-        else if (!OnPath(builds.Bin))
+        else if (!OnPath(builds.Bin, variables("PATH")))
         {
             output.WriteLine(OperatingSystem.IsWindows()
                 ? $"To run it as `salon`, add the launcher's folder to your path, in PowerShell.\nFor terminals opened from now on:\n  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';{builds.Bin}', 'User')\nFor this terminal:\n  $env:Path += ';{builds.Bin}'"
@@ -204,8 +204,8 @@ internal static class Installer
         return Program.Ok;
     }
 
-    private static bool OnPath(string folder) =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "")
+    private static bool OnPath(string folder, string? path) =>
+        (path ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Any(p => string.Equals(p.TrimEnd(Path.DirectorySeparatorChar), folder, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
 

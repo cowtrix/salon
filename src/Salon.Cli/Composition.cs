@@ -56,7 +56,7 @@ internal sealed record ProcessEffects(
 /// <summary>Where a server's log goes.</summary>
 internal delegate void ServerLogging(ILoggingBuilder logging);
 
-/// <summary>Where <c>salon</c> is put together:what it is made of is made here and nowhere else.</summary>
+/// <summary>Where <c>salon</c> is put together: what it is made of is made here and nowhere else.</summary>
 internal static class Composition
 {
     /// <summary>The registrations of <c>salon</c> as it is started from a shell. A later registration replaces one of these.</summary>

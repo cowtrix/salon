@@ -248,7 +248,7 @@ public sealed class Program
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
-                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(new InstalledBuilds(_data), _working, commit, Out, _process.EndChildrenWithIt, source is null ? null : Full(source)),
+                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(new InstalledBuilds(_data), _working, commit, Out, _variables, _process.EndChildrenWithIt, source is null ? null : Full(source)),
                 ["repos"] => ListRepositories(),
                 ["repos", "add"] => AddRepository(_working),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(Full(path)),
