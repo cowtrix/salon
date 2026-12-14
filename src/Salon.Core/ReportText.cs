@@ -155,7 +155,7 @@ public static class ReportText
             More(sb, report.Projects.Count, bounds.Projects, "projects");
         }
 
-        if (report.FailedTests.Count > 0)
+        if (report.FailedTests.Count > 0 || report.UnnamedFailures > 0)
         {
             sb.Append("\nFailed tests:\n");
             foreach (var t in report.FailedTests.Take(bounds.FailedTests))
@@ -176,7 +176,7 @@ public static class ReportText
                 }
             }
 
-            More(sb, report.FailedTests.Count, bounds.FailedTests, "failed tests");
+            More(sb, report.FailedTests.Count + report.UnnamedFailures, Math.Min(bounds.FailedTests, report.FailedTests.Count), "failed tests");
         }
 
         Diagnostics(sb, "Errors", report.Errors, bounds.Errors, bounds.Message);

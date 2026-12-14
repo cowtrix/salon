@@ -70,7 +70,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             return null;
         }
 
-        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var lines = (CheckOutput.StopOf(output)?.Before ?? output).Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         for (var i = 0; i < lines.Length; i++)
         {
             var header = FailedHeader().Match(lines[i]);
@@ -223,15 +223,19 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
         // Whatever finished, the run did not: projects that passed say nothing of the rest.
         if (stopped is not null)
         {
-            // Salon's list was made from the whole output; the summaries here may have lost some to a cut.
-            var gave = stopped.Projects.Count > 0 ? stopped.Projects : [.. projects.Select(p => p.Name).Distinct()];
+            // Salon's lists were made from the whole output; what is read here may have lost some to a cut.
+            var (finished, projectsBeyond) = Finished(stopped, projects);
+            var (failedTests, unnamed) = Failures(stopped, failures);
+            var gave = finished.Select(p => p.Name).Distinct().ToList();
+            var more = projectsBeyond > 0 ? $" and {projectsBeyond} more" : "";
             return new CommandReport
             {
                 Reader = ReaderName,
                 End = ReportEnd.BrokenOff,
-                Projects = projects,
-                FailedTests = failures,
-                Reason = $"{(hang is null ? "" : $"{hang}; ")}{stopped.Reason}; {(gave.Count == 0 ? "no test project gave a result" : $"results from {string.Join(", ", gave)}")}",
+                Projects = finished,
+                FailedTests = failedTests,
+                UnnamedFailures = unnamed,
+                Reason = $"{(hang is null ? "" : $"{hang}; ")}{stopped.Reason}; {(gave.Count == 0 ? "no test project gave a result" : $"results from {string.Join(", ", gave)}{more}")}",
                 RunningTest = running,
                 AlsoRunning = alsoRunning,
             };
@@ -270,6 +274,45 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             Projects = projects,
             FailedTests = failures,
         };
+    }
+
+    /// <summary>
+    /// Each project salon listed or the output still holds, once, and how many more salon counted. The output's own
+    /// summary is preferred, which says how long the project took.
+    /// </summary>
+    private static (List<TestProjectReport> Projects, int Beyond) Finished(StoppedRun stopped, List<TestProjectReport> read)
+    {
+        var unlisted = read.ToList();
+        var projects = new List<TestProjectReport>();
+        foreach (var said in stopped.Projects)
+        {
+            var at = unlisted.FindIndex(p => p with { Duration = null } == said);
+            projects.Add(at < 0 ? said : unlisted[at]);
+            if (at >= 0)
+            {
+                unlisted.RemoveAt(at);
+            }
+        }
+
+        projects.AddRange(unlisted);
+        return (projects, Math.Max(0, stopped.ProjectsLeftOut - unlisted.Count));
+    }
+
+    /// <summary>
+    /// Each failed test salon named or the output still holds, once, and how many more salon counted. One whose block
+    /// was cut away has its name alone.
+    /// </summary>
+    private static (List<FailedTest> Failures, int Unnamed) Failures(StoppedRun stopped, List<FailedTest> read)
+    {
+        var byName = read.ToLookup(f => f.Name, StringComparer.Ordinal);
+        var named = stopped.FailedTests.ToHashSet(StringComparer.Ordinal);
+        List<FailedTest> failures =
+        [
+            .. stopped.FailedTests.SelectMany(name => byName.Contains(name) ? byName[name] : [new FailedTest(name, "", null)]),
+            .. read.Where(f => !named.Contains(f.Name)),
+        ];
+        var beyond = byName.Count(test => !named.Contains(test.Key));
+        return (failures, Math.Max(0, stopped.FailedLeftOut - beyond));
     }
 
     /// <summary>

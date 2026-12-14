@@ -334,9 +334,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 }
 
                 var result = look is null
-                    ? await _runner.RunAsync(
-                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, null, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
-                        stop.Token)
+                    ? Bounded(tool, await _runner.RunAsync(
+                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
+                        stop.Token))
                     : Looked(await _looker.LookAsync(
                         new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach),
                         stop.Token));
@@ -534,6 +534,20 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             .Concat(before.Keys.Except(after, StringComparer.Ordinal).Where(path => before[path] != FileMark.Of(_worktree.Folder, path)))
             .Distinct(StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// The result of a build or test as it is recorded and answered, with the middle of a long output cut out. What
+    /// had finished in a run stopped at its time is read from the whole output first.
+    /// </summary>
+    private ToolProcessResult Bounded(string tool, ToolProcessResult result)
+    {
+        var cut = new CutText(ToolProcess.OutputHead, ToolProcess.OutputLimit - ToolProcess.OutputHead);
+        cut.Append(result.Output);
+        var output = result.End == ToolProcessEnd.TimedOut
+            ? CheckOutput.StoppedCall(cut.ToString(), _timeout, ReportText.Of(_config, tool, result.Output))
+            : cut.ToString();
+        return result with { Output = output };
     }
 
     /// <summary>

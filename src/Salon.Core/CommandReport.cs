@@ -37,6 +37,9 @@ public sealed record CommandReport
     /// <summary>For tests: each failed test.</summary>
     public IReadOnlyList<FailedTest> FailedTests { get; init; } = [];
 
+    /// <summary>For tests: how many more failed than <see cref="FailedTests"/> names.</summary>
+    public int UnnamedFailures { get; init; }
+
     /// <summary>For a build: each error once.</summary>
     public IReadOnlyList<BuildDiagnostic> Errors { get; init; } = [];
 

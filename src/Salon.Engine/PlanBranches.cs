@@ -99,8 +99,8 @@ internal static class CheckRuns
                 return (result.ExitCode, result.Output, result.Usage);
             }
 
-            List<string> gave = [.. ReportText.Of(config, name, result.Output)?.Projects.Select(p => p.Name).Distinct() ?? []];
-            return (-1, CheckOutput.Stopped(result.Output, timeout, selected is null ? MeasuredClaims.Recent(resources, repositoryRoot, kind) : [], gave), result.Usage);
+            var finished = ReportText.Of(config, name, result.Output);
+            return (-1, CheckOutput.Stopped(result.Output, timeout, selected is null ? MeasuredClaims.Recent(resources, repositoryRoot, kind) : [], finished), result.Usage);
         }
         finally
         {

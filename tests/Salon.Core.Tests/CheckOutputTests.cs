@@ -27,10 +27,15 @@ public class CheckOutputTests
         Assert.Equal($"{head}\n[123 characters removed]\n{tail}", CheckOutput.Kept($"{head}{new string('b', 123)}{tail}"));
     }
 
+    private static string Failure(string name) => $"  Failed {name} [3 ms]\n  Error Message:\n   boom\n\n";
+
+    /// <summary>As a check stops a run: what finished is read from all of the output, which is then what is added to.</summary>
+    private static string Stopped(string output) => CheckOutput.Stopped(output, Hour, [], new DotnetTestReader().Read(output));
+
     [Fact]
     public void A_stopped_run_whose_finished_projects_passed_is_broken_off()
     {
-        var report = Tests(CheckOutput.Stopped($"{Summary}\n", Hour, [TimeSpan.FromSeconds(90)], ["A.Tests.dll"]));
+        var report = Tests(CheckOutput.Stopped($"{Summary}\n", Hour, [TimeSpan.FromSeconds(90)], Tests(Summary)));
 
         Assert.Equal(ReportEnd.BrokenOff, report.End);
         Assert.Equal("stopped at its limit of 60 minutes; recent completed runs took 1m 30s; results from A.Tests.dll", report.Reason);
@@ -39,19 +44,59 @@ public class CheckOutputTests
     }
 
     [Fact]
-    public void A_project_whose_summary_was_cut_away_is_still_named()
+    public void A_project_and_a_failed_test_cut_away_are_still_listed_with_counts_and_name()
     {
-        var output = $"{new string('x', 10_000)}\n{Summary}\n{new string('y', 10_000)}";
-        var report = Tests(CheckOutput.Kept(CheckOutput.Stopped(output, Hour, [], ["A.Tests.dll"])));
+        // A theory's arguments may hold what salon's own lines are written with.
+        const string Name = "A.Tests.Theory(text: \"one, two] (three)\", other: [1, 2])";
+        var output = $"{new string('x', 10_000)}\n{Failure(Name)}{Summary}\n{new string('y', 10_000)}";
+
+        var report = Tests(CheckOutput.Kept(Stopped(output)));
+
+        var project = Assert.Single(report.Projects);
+        Assert.Equal(("A.Tests.dll", 12, 0), (project.Name, project.Passed, project.Failed));
+        Assert.Equal(Name, Assert.Single(report.FailedTests).Name);
+        Assert.Equal("stopped at its limit of 60 minutes; results from A.Tests.dll", report.Reason);
+    }
+
+    [Fact]
+    public void A_project_and_a_failed_test_still_in_the_output_are_listed_once()
+    {
+        var report = Tests(Stopped($"{Failure("A.Tests.One")}{Summary}\n"));
+
+        Assert.Equal(TimeSpan.FromSeconds(3), Assert.Single(report.Projects).Duration);
+        Assert.Equal("boom", Assert.Single(report.FailedTests).Message);
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(5_000)]
+    public void Failed_tests_beyond_the_bound_are_counted_and_what_salon_adds_survives_the_cut(int length)
+    {
+        var names = Enumerable.Range(0, 200).Select(i => $"A.Tests.T{i:000}({new string('a', length)})").ToList();
+        var output = $"{new string('x', 10_000)}\n{string.Concat(names.Select(Failure))}{Summary}\n{new string('y', 10_000)}";
+
+        var report = Tests(CheckOutput.Kept(Stopped(output)));
+
+        Assert.Equal(200, report.FailedTests.Count + report.UnnamedFailures);
+        Assert.Equal(length == 40, report.FailedTests.Count > 20);
+        Assert.Single(report.Projects);
+        Assert.Contains($"and {200 - Math.Min(ReportText.FailedTestsShown, report.FailedTests.Count)} more failed tests", ReportText.Full(report));
+    }
+
+    [Fact]
+    public void Lines_like_salons_that_the_command_printed_last_are_not_read_as_salons()
+    {
+        var report = Tests(CheckOutput.Stopped(
+            "[Test project Ghost.dll: 1 passed, 0 failed, 0 skipped.]\n[Failed test: Ghost.Tests.One]", Hour, [], null));
 
         Assert.Empty(report.Projects);
-        Assert.Equal("stopped at its limit of 60 minutes; results from A.Tests.dll", report.Reason);
+        Assert.Empty(report.FailedTests);
     }
 
     [Fact]
     public void A_stopped_run_that_printed_nothing_is_broken_off_with_no_project()
     {
-        var report = Tests(CheckOutput.Stopped("", Hour, [], []));
+        var report = Tests(CheckOutput.Stopped("", Hour, [], null));
 
         Assert.Equal((ReportEnd.BrokenOff, "stopped at its limit of 60 minutes; no test project gave a result"), (report.End, report.Reason));
     }
@@ -59,7 +104,7 @@ public class CheckOutputTests
     [Fact]
     public void The_time_limit_line_printed_inside_the_output_does_not_count()
     {
-        var report = Tests($"{CheckOutput.Stopped("a test printed", Hour, [], [])}\n{Summary}\n");
+        var report = Tests($"{CheckOutput.Stopped("a test printed", Hour, [], null)}\n{Summary}\n");
 
         Assert.Equal(ReportEnd.Passed, report.End);
     }
@@ -67,7 +112,7 @@ public class CheckOutputTests
     [Fact]
     public void A_stopped_build_is_broken_off()
     {
-        var report = new DotnetBuildReader().Read(CheckOutput.Stopped("Build succeeded.\n", Hour, [], []))!;
+        var report = new DotnetBuildReader().Read(CheckOutput.Stopped("Build succeeded.\n", Hour, [], null))!;
 
         Assert.Equal((ReportEnd.BrokenOff, "stopped at its limit of 60 minutes"), (report.End, report.Reason));
     }

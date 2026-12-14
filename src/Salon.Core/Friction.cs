@@ -484,13 +484,18 @@ public static class Friction
         : string.Create(CultureInfo.InvariantCulture, $"{(int)span.TotalHours} h {span.Minutes} min");
 }
 
-/// <summary>The line that ends the output of a check stopped at its time, which is all its <see cref="CheckResult"/> says of it.</summary>
+/// <summary>
+/// The line that ends the output of a check or a call stopped at its time. It is all a <see cref="CheckResult"/> says
+/// of it.
+/// </summary>
 public static class CheckStop
 {
     private const string Opening = "[The check was stopped after ";
     private const string Closing = " minutes.]";
 
     public static string Note(TimeSpan timeout) => string.Create(CultureInfo.InvariantCulture, $"{Opening}{timeout.TotalMinutes:0.##}{Closing}");
+
+    public static string CallNote(TimeSpan timeout) => string.Create(CultureInfo.InvariantCulture, $"[The call was stopped after {timeout.TotalMinutes:0.##}{Closing}");
 
     public static bool Stopped(CheckResult check)
     {

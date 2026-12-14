@@ -129,6 +129,39 @@ public class ReportToolTests
     }
 
     [Fact]
+    public async Task A_stopped_call_names_what_had_finished_though_much_output_followed_it()
+    {
+        using var repo = Repo();
+        var printed = $"{new string('x', 5_000)}\n{Failed}\n{new string('y', 50_000)}\n";
+
+        var (results, events, _) = await Run(repo, new TableCommandRunner().TimesOut(Command, printed), ("test", []));
+
+        var text = Assert.Single(results).Text;
+        Assert.Contains("- Some.Tests.dll (net10.0): 1 passed, 2 failed, 0 skipped", text);
+        Assert.Contains("- Some.Tests.A_test", text);
+        Assert.Contains("- Other.Tests.B_test", text);
+        Assert.Contains("[The call was stopped after ", text);
+        // What is recorded is cut, and ends with what salon read from the whole of it.
+        var recorded = Assert.Single(events.OfType<ToolCallFinished>()).Output;
+        Assert.InRange(recorded.Length, 1, 25_000);
+        Assert.Contains("[Failed test: Other.Tests.B_test]", recorded);
+    }
+
+    [Fact]
+    public async Task A_call_that_finished_in_time_has_the_middle_of_a_long_output_cut_and_nothing_added()
+    {
+        using var repo = Repo(reader: null);
+        var head = new string('a', 2_000);
+        var tail = new string('c', 18_000);
+
+        var (results, events, _) = await Run(repo, Printing($"{head}{new string('b', 123)}{tail}"), ("test", []));
+
+        var cut = $"{head}\n[123 characters removed]\n{tail}";
+        Assert.Equal(cut, Assert.Single(events.OfType<ToolCallFinished>()).Output);
+        Assert.EndsWith($"\n\n{cut}", Assert.Single(results).Text);
+    }
+
+    [Fact]
     public async Task Report_with_a_name_returns_the_whole_message_trace_and_output_and_is_recorded()
     {
         using var repo = Repo();
