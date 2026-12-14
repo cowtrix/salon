@@ -402,21 +402,39 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
-    public async Task What_is_said_is_kept_when_a_turn_cannot_be_taken_and_the_page_is_told()
+    public async Task What_is_said_to_a_busy_desk_is_kept_for_its_next_turn()
     {
         using var world = new DeskWorld();
         Directory.CreateDirectory(world.Folder);
         using var held = TaskLock.Take(world.Folder, "conversation");
-        world.StandIn.Says("", exitCode: Program.SetupFailed, complains: "The Desk is already taking a turn.\n");
+        // `salon` says it drives before it finds the conversation taken.
+        world.StandIn.Says($"{TaskLauncher.DrivingPrefix}desk:{world.Key}\n");
 
         var outcome = await world.Machine.SendAsync(world.NodeId, "while you are busy");
         var (exitCode, output) = await world.RunLastAsync();
 
-        StandIn.NeverDriving(output);
+        Assert.Equal((true, ""), (outcome.Done, outcome.Message));
+        Assert.True(exitCode == Program.SetupFailed, output);
         Assert.Equal("while you are busy", Assert.Single(world.State.Pending).Text);
+    }
+
+    [Fact]
+    public async Task What_is_said_is_kept_when_a_turn_cannot_be_taken_and_the_page_is_told()
+    {
+        using var world = new DeskWorld();
+        world.Repo.Write(SalonConfig.RelativePath, SalonJson.Serialize(SimulatedTestRepo.DefaultConfig with { Models = new Dictionary<string, string>() }));
+        var why = $"The repository '{world.Key}' names no model in its salon.json for its Desk to use.";
+        world.StandIn.Says("", exitCode: Program.SetupFailed, complains: why + "\n");
+
+        var outcome = await world.Machine.SendAsync(world.NodeId, "to no model");
+        var (exitCode, output) = await world.RunLastAsync();
+
         Assert.True(outcome.Done, outcome.Message);
-        Assert.Contains("The Desk has not taken its turn: The Desk is already taking a turn.", outcome.Message);
-        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains($"The Desk has not taken its turn: {why}", outcome.Message);
+        Assert.True(exitCode == Program.SetupFailed, output);
+        Assert.Contains(why, output);
+        StandIn.NeverDriving(output);
+        Assert.Equal("to no model", Assert.Single(world.State.Pending).Text);
     }
 
     private static async Task<(DeskWorld World, string Id)> WithOpenProposal(string workflow = "direct")
