@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -11,15 +12,21 @@ namespace Salon.Engine;
 /// the job nests in any this process is in. Where the system refuses that, the browser is started untied.
 /// Elsewhere a shell watches a pipe from this process and, once it closes, kills the browser and its descendants.
 /// A descendant that has left the browser's tree by then is not found.
+/// Disposing waits, at most <see cref="EndWait"/>, until what it ends has gone, so that no file is still held: the
+/// job's members, or, without a job, the browser and the descendants it has when disposing begins.
 /// </summary>
 internal sealed class BrowserProcess : IAsyncDisposable
 {
+    private const int BasicAccounting = 1;
+    private const int ProcessIdList = 3;
     private const int ExtendedLimitInformation = 9;
+    private const uint Synchronize = 0x00100000;
     private const uint KillOnJobClose = 0x2000;
     private const uint ExtendedStartupInfoPresent = 0x00080000;
     private const uint CreateNoWindow = 0x08000000;
     private const int UseStandardHandles = 0x100;
     private const nint JobList = 0x0002000D;
+    private static readonly TimeSpan EndWait = TimeSpan.FromSeconds(10);
 
     /// <summary>Starts the watcher, which is given the shell's id, and then becomes the browser under that id.</summary>
     private const string Launch = """
@@ -45,16 +52,18 @@ internal sealed class BrowserProcess : IAsyncDisposable
         """;
 
     private readonly StreamWriter? _watched;
-    private nint _job;
+    private readonly nint _job;
+    private bool _disposed;
 
     private BrowserProcess(Process process, nint job, StreamWriter? watched) => (Process, _job, _watched) = (process, job, watched);
 
     internal Process Process { get; }
 
     /// <summary>Starts the browser. What it prints is not read for anything.</summary>
-    internal static BrowserProcess Start(string executable, IReadOnlyList<string> arguments)
+    /// <param name="inJob">False starts it as where the system refuses the job.</param>
+    internal static BrowserProcess Start(string executable, IReadOnlyList<string> arguments, bool inJob = true)
     {
-        if (OperatingSystem.IsWindows() && StartInJob(executable, arguments) is { } tied)
+        if (inJob && OperatingSystem.IsWindows() && StartInJob(executable, arguments) is { } tied)
         {
             return tied;
         }
@@ -87,13 +96,212 @@ internal sealed class BrowserProcess : IAsyncDisposable
     /// <summary>Ends the browser with everything it started.</summary>
     public async ValueTask DisposeAsync()
     {
-        await HeadlessBrowser.EndAsync(Process);
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_job != 0)
+        {
+            await EndJobAsync(_job);
+            await HeadlessBrowser.EndAsync(Process);
+        }
+        else
+        {
+            // Found while the browser lives: once it has ended, its descendants may no longer be known as its own.
+            var started = Tree(Process);
+            await HeadlessBrowser.EndAsync(Process);
+            await UntilAsync(() => started.TrueForAll(HasGone));
+            started.ForEach(process => process.Dispose());
+        }
+
         _watched?.Dispose();
         if (_job != 0)
         {
             CloseHandle(_job);
-            _job = 0;
         }
+    }
+
+    /// <summary>
+    /// Ends the job's members and waits for them. A member is waited for by its handle, which is signalled only once
+    /// its files are closed; its exit code is set, and the job may count it no longer, before that.
+    /// </summary>
+    private static async Task EndJobAsync(nint job)
+    {
+        var members = new Dictionary<int, nint>();
+        await UntilAsync(() =>
+        {
+            Hold();
+            TerminateJobObject(job, 1);
+            // Again at once, for one started since the members were read.
+            Hold();
+            return members.Values.All(member => WaitForSingleObject(member, 0) == 0) && Active(job) == 0;
+        });
+        foreach (var member in members.Values)
+        {
+            CloseHandle(member);
+        }
+
+        void Hold()
+        {
+            foreach (var id in Members(job).Where(id => !members.ContainsKey(id)))
+            {
+                if (OpenProcess(Synchronize, false, id) is var member && member != 0)
+                {
+                    members.Add(id, member);
+                }
+            }
+        }
+    }
+
+    private static int[] Members(nint job)
+    {
+        // Two counts, and then the ids, each of a pointer's size. A browser has far fewer processes than this holds.
+        var length = 8 + 1024 * IntPtr.Size;
+        var list = Marshal.AllocHGlobal(length);
+        try
+        {
+            Marshal.WriteInt64(list, 0);
+            QueryInformationJobObject(job, ProcessIdList, list, length, 0);
+            return [.. Enumerable.Range(0, Marshal.ReadInt32(list, 4)).Select(i => (int)Marshal.ReadIntPtr(list, 8 + i * IntPtr.Size))];
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(list);
+        }
+    }
+
+    private static int Active(nint job)
+    {
+        // Four times and a count of page faults and of processes come before the count of those still running.
+        const int length = 48, active = 40;
+        var accounting = Marshal.AllocHGlobal(length);
+        try
+        {
+            return QueryInformationJobObject(job, BasicAccounting, accounting, length, 0) ? Marshal.ReadInt32(accounting, active) : 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(accounting);
+        }
+    }
+
+    /// <summary>Returns once <paramref name="ended"/> says so, or after <see cref="EndWait"/> whatever it says.</summary>
+    private static async Task UntilAsync(Func<bool> ended)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!ended() && waited.Elapsed < EndWait)
+        {
+            await Task.Delay(10, CancellationToken.None);
+        }
+    }
+
+    /// <summary>The process's descendants and, where it has not ended, itself, each held so that its id stays its own.</summary>
+    private static List<Process> Tree(Process root)
+    {
+        var parents = Parents();
+        var tree = new List<Process>();
+        var next = new Queue<(int Id, DateTimeOffset? Started)>([(root.Id, ProcessIdentity.StartOf(root))]);
+        if (Held(root.Id) is { } itself)
+        {
+            tree.Add(itself);
+        }
+
+        while (next.TryDequeue(out var parent))
+        {
+            foreach (var (id, _) in parents.Where(p => p.Parent == parent.Id))
+            {
+                // One older than its parent was started by an earlier process of the parent's id.
+                if (Held(id) is { } child && ProcessIdentity.StartOf(child) is var started && !(started < parent.Started)
+                    && !tree.Exists(p => p.Id == id))
+                {
+                    tree.Add(child);
+                    next.Enqueue((id, started));
+                }
+            }
+        }
+
+        return tree;
+    }
+
+    /// <summary>Null where the process has gone or may not be reached.</summary>
+    private static Process? Held(int id)
+    {
+        try
+        {
+            var process = Process.GetProcessById(id);
+            _ = process.SafeHandle;
+            return process;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    private static bool HasGone(Process process)
+    {
+        try
+        {
+            // Unlike HasExited, this waits on Windows for the handle's signal.
+            return process.WaitForExit(0);
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            return true;
+        }
+    }
+
+    private static List<(int Id, int Parent)> Parents()
+    {
+        var parents = new List<(int Id, int Parent)>();
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var process in Process.GetProcesses())
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (NtQueryInformationProcess(process.Handle, 0, out var basic, Marshal.SizeOf<BasicInformation>(), 0) == 0)
+                        {
+                            parents.Add((process.Id, (int)basic.Parent));
+                        }
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+                    {
+                        // Another user's, or gone: neither is the browser's.
+                    }
+                }
+            }
+
+            return parents;
+        }
+
+        try
+        {
+            var info = new ProcessStartInfo("ps") { RedirectStandardOutput = true, UseShellExecute = false };
+            foreach (var argument in new[] { "-A", "-o", "pid=", "-o", "ppid=" })
+            {
+                info.ArgumentList.Add(argument);
+            }
+
+            using var ps = Process.Start(info)!;
+            while (ps.StandardOutput.ReadLine() is { } line)
+            {
+                var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                parents.Add((int.Parse(fields[0], CultureInfo.InvariantCulture), int.Parse(fields[1], CultureInfo.InvariantCulture)));
+            }
+
+            ps.WaitForExit();
+        }
+        catch (Win32Exception)
+        {
+            // Without ps only the browser itself is waited for.
+        }
+
+        return parents;
     }
 
     /// <summary>Null where the system would not make the job, or would not start the program in it.</summary>
@@ -217,6 +425,21 @@ internal sealed class BrowserProcess : IAsyncDisposable
     private static extern bool SetInformationJobObject(nint job, int infoClass, ref ExtendedLimits info, int length);
 
     [DllImport("kernel32.dll")]
+    private static extern bool QueryInformationJobObject(nint job, int infoClass, nint info, int length, nint returned);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool TerminateJobObject(nint job, uint exitCode);
+
+    [DllImport("kernel32.dll")]
+    private static extern nint OpenProcess(uint access, bool inherit, int id);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(nint handle, uint milliseconds);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(nint process, int infoClass, out BasicInformation info, int length, nint returned);
+
+    [DllImport("kernel32.dll")]
     private static extern bool InitializeProcThreadAttributeList(nint list, int count, int flags, ref nint size);
 
     [DllImport("kernel32.dll")]
@@ -268,6 +491,18 @@ internal sealed class BrowserProcess : IAsyncDisposable
         public nint Thread;
         public int ProcessId;
         public int ThreadId;
+    }
+
+    /// <summary>The system's PROCESS_BASIC_INFORMATION.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicInformation
+    {
+        public nint ExitStatus;
+        public nint Environment;
+        public nint Affinity;
+        public nint Priority;
+        public nint Id;
+        public nint Parent;
     }
 
     [StructLayout(LayoutKind.Sequential)]

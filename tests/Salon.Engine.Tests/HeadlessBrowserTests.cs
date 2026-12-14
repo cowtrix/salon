@@ -41,6 +41,62 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_disposed_browser_leaves_no_process_it_started(bool inJob)
+    {
+        // Elsewhere there is no job, and the two rows are one.
+        if (!inJob && !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var profile = NewProfile();
+        await using var browser = BrowserProcess.Start(
+            _executable, ["--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "about:blank"], inJob);
+        var id = browser.Process.Id;
+        _tree.Add((id, ProcessIdentity.StartOf(id)));
+        QueueProbes.WaitFor(() => File.Exists(Path.Combine(profile, "DevToolsActivePort")), "the browser to be up");
+
+        // A short-lived one may have ended since it was found.
+        var held = Tree(id).Select(p => Held(p.Id)).OfType<Process>().ToList();
+        Assert.True(held.Count > 1, "The browser was expected to have started processes of its own.");
+
+        await browser.DisposeAsync();
+
+        // At once, and by the handle: a process that has its exit code may not yet have closed its files.
+        var alive = held.Where(p => !p.WaitForExit(0)).Select(p => p.Id).ToList();
+        held.ForEach(p => p.Dispose());
+        Assert.Empty(alive);
+    }
+
+    [Fact]
+    public async Task A_disposed_browser_leaves_no_profile()
+    {
+        var profile = NewProfile();
+        var browser = await StartAsync(profile);
+        await using var tab = await browser.OpenTabAsync(CancellationToken.None);
+
+        await browser.DisposeAsync();
+
+        Assert.False(Directory.Exists(profile), $"{profile} is left.");
+    }
+
+    private static Process? Held(int id)
+    {
+        try
+        {
+            var process = Process.GetProcessById(id);
+            _ = process.SafeHandle;
+            return process;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
     [Fact]
     public void A_browser_whose_starter_is_killed_leaves_no_process_of_its_tree()
     {
