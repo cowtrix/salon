@@ -23,7 +23,7 @@ public sealed class DeskTurnRulesTests : IDisposable
     public async Task Only_salons_lines_pending_give_no_turn_and_write_nothing_until_the_person_speaks_and_then_come_first()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Salon, "the build is red");
         var before = Log().Count;
 
@@ -45,7 +45,7 @@ public sealed class DeskTurnRulesTests : IDisposable
     public async Task First_runs_once_with_the_turn_held_and_before_the_turn_starts_and_what_it_says_is_told_in_that_turn()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
         var calls = 0;
         SetupError? whileHeld = null;
@@ -76,7 +76,7 @@ public sealed class DeskTurnRulesTests : IDisposable
     [Fact]
     public async Task First_does_not_run_when_nothing_from_the_person_is_pending_or_when_the_turn_is_held_by_another()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         var calls = 0;
         host.Say(Settings, ConversationState.Salon, "only salon");
 
@@ -105,7 +105,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         {
             try
             {
-                var host = new ConversationHost(provider);
+                var host = TestEngine.Conversations(provider);
                 return await host.RunTurnAsync(desk.Room.Settings, first: () => desk.Room.ReportTasks(host));
             }
             catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy)
@@ -127,7 +127,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("t", approve: true);
         using var sessions = new TempFolder();
         var provider = new FakeProvider(new FakeScript { Sessions = sessions.Path });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         desk.Host.Say(desk.Room.Settings, ConversationState.Human, "and now?");
 
         await host.RunTurnAsync(desk.Room.Settings, first: () => desk.Room.ReportTasks(host));
@@ -149,7 +149,7 @@ public sealed class DeskTurnRulesTests : IDisposable
         await driver.RetryAsync("t");
         desk.Room.ReportTasks(desk.Host);
         desk.Room.ReportTasks(desk.Host);
-        desk.Room.ReportTasks(new ConversationHost());
+        desk.Room.ReportTasks(TestEngine.Conversations());
 
         var reported = desk.Log.OfType<TaskReported>().ToList();
         Assert.Equal(2, reported.Count);

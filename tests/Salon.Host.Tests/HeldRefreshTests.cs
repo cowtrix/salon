@@ -222,7 +222,7 @@ public class HeldRefreshHostTests
         await HeldRefreshTests.RunIn(added, "b-run");
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, repo.Source, new AddingCommands(list, added.Root), isRepository: Directory.Exists);
+        await using var app = HostApp.Build(Served.With(list, repo.Source, new AddingCommands(list, added.Root)), port: 0);
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var commands = app.Services.GetRequiredService<ITaskCommands>();
         Until.True(() => { feed.Refresh(); return feed.Find("one", "a-run") is not null; }, "the task to be read");
@@ -263,7 +263,7 @@ public class HeldRefreshHostTests
         PlanApprovals.Approve(repo.Root, repo.Source, plan, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, repo.Source, new MachineCommands(list, null, repo.Source, "no-such-salon", []), isRepository: Directory.Exists);
+        await using var app = HostApp.Build(Served.With(list, repo.Source, new MachineCommands(list, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), "no-such-salon", [], archive: null, dataFolder: null, TimeProvider.System)), port: 0);
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         long? Budget() => feed.Plans.SingleOrDefault()?.Plan.Spent?.Budget;

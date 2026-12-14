@@ -1,0 +1,44 @@
+namespace Salon.UI;
+
+/// <summary>
+/// What a server may not have, each null where the server registers none. The defaults are what lets the container
+/// build this where a service is missing.
+/// </summary>
+public sealed class OptionalParts(
+    ITaskCommands? commands = null,
+    IPlanMoves? moves = null,
+    IFolders? folders = null,
+    IWorldFeed? world = null,
+    IUsageFeed? usage = null,
+    ISpendingCommands? spending = null,
+    IUnchangedPassFeed? passes = null,
+    IFrictionFeed? friction = null,
+    IMachineFeed? machine = null,
+    IPageClock? clock = null,
+    PageBuild? build = null,
+    WorldSession? session = null)
+{
+    public ITaskCommands? Commands => commands;
+
+    public IPlanMoves? Moves => moves;
+
+    public IFolders? Folders => folders;
+
+    public IWorldFeed? World => world;
+
+    public IUsageFeed? Usage => usage;
+
+    public ISpendingCommands? Spending => spending;
+
+    public IUnchangedPassFeed? Passes => passes;
+
+    public IFrictionFeed? Friction => friction;
+
+    public IMachineFeed? Machine => machine;
+
+    public IPageClock? Clock => clock;
+
+    public PageBuild? Build => build;
+
+    public WorldSession? Session => session;
+}

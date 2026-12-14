@@ -1,12 +1,12 @@
 @page "/usage"
 @inherits FeedComponent
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 <PageTitle>Usage · salon</PageTitle>
 
 @{
-    var more = Services.GetService(typeof(IUsageFeed)) as IUsageFeed;
-    var commands = Services.GetService(typeof(ISpendingCommands)) as ISpendingCommands;
+    var more = Parts.Usage;
+    var commands = Parts.Spending;
     var all = Usage.Entries(Feed, more);
 
     // With nothing to tell the time, now is the last spending, in universal time.
@@ -27,7 +27,7 @@
 </div>
 
 @{
-    var unchanged = Services.GetService(typeof(IUnchangedPassFeed)) as IUnchangedPassFeed;
+    var unchanged = Parts.Passes;
     var passes = unchanged?.Passes();
 }
 
@@ -240,8 +240,8 @@ else
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        _more = Services.GetService(typeof(IUsageFeed)) as IUsageFeed;
-        _passes = Services.GetService(typeof(IUnchangedPassFeed)) as IUnchangedPassFeed;
+        _more = Parts.Usage;
+        _passes = Parts.Passes;
         if (_more is not null)
         {
             _more.Changed += OnFeedChanged;

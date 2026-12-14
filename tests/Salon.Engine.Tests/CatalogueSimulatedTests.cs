@@ -141,7 +141,7 @@ public sealed class CatalogueSimulatedTests : IDisposable
     {
         var tip = _world.CommitInCopy("plan", "src/plan.txt", "x");
         Fresh().Mint(Addresses.Task);
-        var branches = new PlanBranches(_world.Open(), _world.Source);
+        var branches = TestEngine.Branches(_world.Open(), _world.Source);
 
         Assert.True(branches.HoldsAllOf(tip, _world.Open().Head()));
 

@@ -35,7 +35,7 @@ public sealed class ConversationRefusalTests : IDisposable
     public async Task When_something_was_asked_and_a_refusal_is_given_no_turn_is_run_and_the_refusal_is_recorded()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
         var first = false;
 
@@ -56,7 +56,7 @@ public sealed class ConversationRefusalTests : IDisposable
     public async Task A_refused_turn_is_given_once_the_refusal_is_lifted()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
         await host.RunTurnAsync(Settings, refusal: () => "why");
 
@@ -72,7 +72,7 @@ public sealed class ConversationRefusalTests : IDisposable
     public async Task When_nothing_was_asked_the_refusal_is_not_consulted()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         var asked = 0;
 
         var nothing = await host.RunTurnAsync(Settings, refusal: () => { asked++; return "why"; });
@@ -88,7 +88,7 @@ public sealed class ConversationRefusalTests : IDisposable
     [Fact]
     public void A_refused_turn_cannot_be_recorded_from_outside()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
 
         Assert.Throws<ArgumentException>(() => host.Record(Settings, new TurnRefused { Problem = "x" }));
         Assert.Empty(Log());
@@ -102,7 +102,7 @@ public sealed class ConversationRefusalTests : IDisposable
             Sessions = Path.Combine(_root, "sessions"),
             Replies = [new FakeReply { When = "", Say = "ok", InputTokens = 12, OutputTokens = 3 }],
         });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
 
         await host.RunTurnAsync(Settings);

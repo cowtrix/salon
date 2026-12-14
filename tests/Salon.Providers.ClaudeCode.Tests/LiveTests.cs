@@ -144,7 +144,7 @@ public sealed class LiveTests : IDisposable
         Assert.DoesNotContain(Letters(_secret), everything);
         Assert.DoesNotContain(Letters(_codeword), everything);
 
-        var stream = new ClaudeStream(request);
+        var stream = new ClaudeStream(request, TimeProvider.System);
         var events = lines.SelectMany(stream.Read).ToList();
         events.AddRange(stream.Finish(new ProcessEnd(0)));
         Assert.Contains("NO-CODEWORD", string.Join('\n', events.OfType<AgentText>().Select(t => t.Text).Append(Assert.IsType<AgentFinished>(events[^1]).Result)));

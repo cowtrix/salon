@@ -21,7 +21,7 @@ public sealed class UsageHostTests : IAsyncLifetime
     {
         var attempt = Passing with { InputTokens = 1200, OutputTokens = 34 };
         await _repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "spent" });
-        _app = HostApp.Build(FixedRepositories.Of(_repo.Root, _repo.Source), port: 0, _repo.Source, desks: _data, isRepository: Directory.Exists);
+        _app = HostApp.Build(Served.With(FixedRepositories.Of(_repo.Root, _repo.Source), _repo.Source, data: _data), port: 0);
         await _app.StartAsync();
         var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
         Until.True(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, "the task to be read");

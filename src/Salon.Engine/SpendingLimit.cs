@@ -13,7 +13,7 @@ namespace Salon.Engine;
 /// <param name="allowedFile">The machine's record of what was allowed beyond limits. Without it nothing can be.</param>
 /// <param name="sourceControl">How the repository is reached.</param>
 /// <param name="plansFolder">Where the owners of the repository's plans keep their conversations, a folder for each plan. Without it no owner is counted.</param>
-public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null, string? deskFolder = null, string? allowedFile = null, string? plansFolder = null)
+public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, string? deskFolder, string? allowedFile, string? plansFolder)
 {
     /// <summary>The source control this limit was given.</summary>
     internal Salon.SourceControl.ISourceControl SourceControl { get; } = sourceControl;
@@ -22,7 +22,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
 
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeProvider _time = time;
     private readonly string _root = Path.GetFullPath(repositoryRoot);
 
     public string Root => _root;
@@ -43,43 +43,6 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     public string WeightsFile => Path.Combine(MainRoot, SalonConfig.RelativePath);
 
     private sealed record Allowance(string Repository, DateTimeOffset From, long Tokens);
-
-    /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
-    public static SpendingLimit Of(string folder, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null)
-    {
-        var repository = SourceRepositories.OpenOrThrow(sourceControl, folder);
-        var (repositoryRoot, mainRoot) = (repository.RootFolder, repository.MainRootFolder);
-        if (dataFolder is null)
-        {
-            return new SpendingLimit(repositoryRoot, sourceControl, time) { MainRoot = mainRoot };
-        }
-
-        string? key = null;
-        try
-        {
-            var root = Path.GetFullPath(repositoryRoot);
-            key = new RepositoryList(dataFolder, sourceControl).Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase))?.Key;
-        }
-        catch (RepositoryListException)
-        {
-        }
-
-        // A listed repository is its own main checkout: the list takes no worktree.
-        return key is null
-            ? new SpendingLimit(repositoryRoot, sourceControl, time, allowedFile: Path.Combine(dataFolder, AllowedFileName)) { MainRoot = mainRoot }
-            : Listed(dataFolder, key, repositoryRoot, sourceControl, time);
-    }
-
-    /// <summary>The limit of a repository on the machine's list, by its key there.</summary>
-    public static SpendingLimit Listed(string dataFolder, string key, string repositoryRoot, Salon.SourceControl.ISourceControl sourceControl, TimeProvider? time = null) =>
-        new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, key), Path.Combine(dataFolder, AllowedFileName), PlanNoteFile.Folder(dataFolder, key));
-
-    /// <summary>
-    /// For counting a repository's plans over and over: their tasks and, given salon's data folder, their owners.
-    /// It remembers what each log came to.
-    /// </summary>
-    public static SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key, Salon.SourceControl.ISourceControl sourceControl) =>
-        new(repositoryRoot, sourceControl, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
 
     /// <summary>Each log's size and last write, as one text: it differs once any of them has been written to.</summary>
     public static string Stamps(IReadOnlyList<string> logs) => string.Join('|', logs.Select(log =>

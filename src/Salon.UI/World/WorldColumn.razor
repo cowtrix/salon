@@ -2,10 +2,10 @@
 @inject IWorldFeed World
 @inject ITaskFeed Tasks
 @inject SentMoves Sent
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 @{
-    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var commands = Parts.Commands;
     var node = Session.Subject;
     var task = node is { TaskId: { } taskId, Repository: { } key } ? Tasks.Find(key, taskId) : null;
     var step = node?.StepId is { } stepId ? task?.FindStep(stepId) : null;
@@ -246,7 +246,7 @@
                 <ConversationView Id="@node.Id" Board="true" />
                 break;
             case NodeKind.Plan:
-                if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves moves
+                if (Parts.Moves is { } moves
                     && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
                     <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" />
@@ -392,7 +392,7 @@
             <p class="muted">@string.Join(", ", node.Marks)</p>
         }
 
-        @if (Services.GetService(typeof(IPlanMoves)) is IPlanMoves stepMoves
+        @if (Parts.Moves is { } stepMoves
             && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
         {
             var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);

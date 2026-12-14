@@ -334,7 +334,7 @@ Nothing.
   sees where `salon` is put together, the two lists of classes that still use real git and the
   real `salon`, and can run the process tier to time the tier.
 
-- [ ] [[h]] {after g; large} **The engine registers its types.** `Salon.Engine` defines one
+- [x] [[h]] {after g; by SAL-TK-398; large} **The engine registers its types.** `Salon.Engine` defines one
   registration method, and references `Microsoft.Extensions.DependencyInjection.Abstractions`,
   whose version `Directory.Packages.props` holds, for that method alone. The method registers the
   engine's own types, with a factory class for each type that is made for a repository's folder or
@@ -345,7 +345,7 @@ Nothing.
   The step changes `src/Salon.Engine`, `src/Salon.Eval`, `src/Salon.Cli` and `tests`, and salon
   behaves as before.
 
-- [ ] [[j]] {after h} **The program registers the server.** `HostApp.Build` and `HostApp.RunAsync`
+- [x] [[j]] {after h; by SAL-TK-399} **The program registers the server.** `HostApp.Build` and `HostApp.RunAsync`
   (`src/Salon.Host/HostApp.cs`) take the program's registrations in place of the source control
   and the other things the program makes, and add the engine's registration method that
   SAL-PL-33h defines. The feeds, `PlanRunner`, `PlanMoves`, `SpendingCommands` and `OwnerNews` get
@@ -353,7 +353,7 @@ Nothing.
   register their own things. A changed server does what the server did before, which the host
   tests show.
 
-- [ ] [[k]] {after j; large} **Chains of static calls become classes.** Where static methods of
+- [x] [[k]] {after j; by SAL-TK-401; large} **Chains of static calls become classes.** Where static methods of
   `src/Salon.Engine` and `src/Salon.Host` pass source control, a clock or a spending limit on to
   one another, the methods become methods of classes that are given those things once. Such
   methods are in `PlanLandings`, `PlanDeclines`, `PlanSummaries`, `PlanBudgets`, `PlanChanges`,
@@ -361,7 +361,7 @@ Nothing.
   `OutsideMet`. The classes are registered by the method that SAL-PL-33h defines. A static method
   that reads nothing but its arguments stays static. Salon behaves as before.
 
-- [ ] [[p]] {after k} **The page names what it needs.** `src/Salon.UI` defines one class whose
+- [x] [[p]] {after k; by SAL-TK-402} **The page names what it needs.** `src/Salon.UI` defines one class whose
   constructor names every service that a server may not have, each as a value that may be null.
   `HostApp` (`src/Salon.Host/HostApp.cs`) registers the class, and `BunitContext` in
   `tests/Salon.UI.Tests` builds the class from what a test registered. Each component that has
@@ -370,7 +370,7 @@ Nothing.
   the step is done. A part of the page that is absent where a server lacks a service stays
   absent, which the page's tests show.
 
-- [ ] [[m]] {after p; large} **What a class needs is required.** No constructor or method in `src`
+- [x] [[m]] {after p; by SAL-TK-403; large} **What a class needs is required.** No constructor or method in `src`
   falls back where the caller leaves out a clock, a command runner, a provider, source control, a
   queue, a data folder or a spending limit: each is a required parameter, so that leaving one out
   does not compile. A caller that wants no queue or no data folder writes null. `ICommandRunner`
@@ -382,5 +382,5 @@ Nothing.
   the mock and the launcher are excepted only where the test names the file and says why. `AGENTS.md` states both rules under "Invariants", and section 5 of `docs/salon/design.md`
   states both. The step marks B5 of `docs/salon/plans/test_tiers_plan.md` with what now holds.
 
-- [ ] [[n]] {after m; gate} **The person looks it over.** The work so far lands, and the person
+- [x] [[n]] {after m; gate} **The person looks it over.** The work so far lands, and the person
   sees where each program is put together and that leaving a dependency out does not compile.

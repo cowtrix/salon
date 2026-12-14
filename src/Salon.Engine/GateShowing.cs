@@ -5,7 +5,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>What a plan's owner adds to a gate held for it: quotations, findings and choices.</summary>
-public static class GateShowing
+public sealed class GateShowing(TimeProvider time, GateQuoting quoting)
 {
     private const int LineLimit = 1000;
 
@@ -17,7 +17,7 @@ public static class GateShowing
         string? Question, Option[]? Options, string? Recommended, string? Why, string[]? Does, string[]? Waits, bool Unawaited);
 
     /// <returns>Why the call is refused, or null where the gate now holds what was given.</returns>
-    public static string? Add(IRepository repository, PlanLog log, TimeProvider time, string quotes, string findings, string choices)
+    public string? Add(IRepository repository, PlanLog log, string quotes, string findings, string choices)
     {
         var plan = log.Plan;
         var state = log.State();
@@ -142,7 +142,7 @@ public static class GateShowing
             return "The gate is no longer held: it is shown to the user.";
         }
 
-        GateQuoting.Record(repository, log, time, held.Gate, held.Commit);
+        quoting.Record(repository, log, held.Gate, held.Commit);
         return null;
     }
 

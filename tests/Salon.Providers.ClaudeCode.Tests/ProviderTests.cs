@@ -33,7 +33,7 @@ public sealed class ProviderTests : IDisposable
     private async Task<List<AgentEvent>> RunAsync(StepRequest request, CancellationToken cancellationToken = default)
     {
         var events = new List<AgentEvent>();
-        await foreach (var e in new ClaudeCodeProvider(StubPath()).RunStepAsync(request, cancellationToken))
+        await foreach (var e in new ClaudeCodeProvider(TimeProvider.System, StubPath()).RunStepAsync(request, cancellationToken))
         {
             events.Add(e);
         }
@@ -81,7 +81,7 @@ public sealed class ProviderTests : IDisposable
 
         await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            await foreach (var _ in new ClaudeCodeProvider(Path.Combine(_root, "no-such-claude")).RunStepAsync(request, CancellationToken.None))
+            await foreach (var _ in new ClaudeCodeProvider(TimeProvider.System, Path.Combine(_root, "no-such-claude")).RunStepAsync(request, CancellationToken.None))
             {
             }
         });

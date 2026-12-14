@@ -34,8 +34,12 @@ public class QuestionAnswerTests
         public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(hours), "test", "test");
     }
 
-    private static Driver DriverAt(SimulatedTestRepo repo, FakeProvider provider, TimeProvider time) =>
-        new(repo.Root, provider, repo.Source, time) { Commands = new SimulatedChecks() };
+    private static Driver DriverAt(SimulatedTestRepo repo, FakeProvider provider, TimeProvider time)
+    {
+        var driver = TestEngine.SimulatedDriver(repo.Root, provider, repo.Source, time);
+        driver.Commands = new SimulatedChecks();
+        return driver;
+    }
 
     private static void RecordedAt(DateTimeOffset utc, int hours, params TaskEvent[] events) =>
         Assert.All(events, e => Assert.Equal((utc, TimeSpan.FromHours(hours)), (e.At, e.At.Offset)));

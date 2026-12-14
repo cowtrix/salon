@@ -4,7 +4,7 @@ using Salon.SourceControl;
 
 namespace Salon.Engine;
 
-internal enum ToolProcessEnd
+public enum ToolProcessEnd
 {
     Completed,
     TimedOut,
@@ -12,7 +12,7 @@ internal enum ToolProcessEnd
 }
 
 /// <param name="Usage">What the command and everything it started took; null where it was not measured.</param>
-internal sealed record ToolProcessResult(int ExitCode, string Output, TimeSpan Duration, ToolProcessEnd End, CommandUsage? Usage = null);
+public sealed record ToolProcessResult(int ExitCode, string Output, TimeSpan Duration, ToolProcessEnd End, CommandUsage? Usage = null);
 
 /// <summary>Runs a command line for a tool call: bounded in time and output, and stoppable with everything it started.</summary>
 internal static class ToolProcess

@@ -59,7 +59,7 @@ public class RetryWaitTests
     }
 
     private static PlanRunner Server(SimulatedTestRepo repo, IPlanCommands commands, TimeProvider? time = null) =>
-        new(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: time);
+        TestEngine.Runner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, time);
 
     /// <summary>"other" (TST-TK-1) waits at its gate; "r" has escalated and waits for it.</summary>
     private static async Task<SimulatedTestRepo> Waiting(FakeAttempt? failed = null, string note = "use what it added")
@@ -306,7 +306,7 @@ public class RetryWaitTests
             new ListedRepository("gone", Path.Combine(repo.Root, "no-such-folder", Guid.NewGuid().ToString("N"))),
             new ListedRepository("repo", repo.Root));
 
-        await new PlanRunner(listed, commands, sourceControl: repo.Source).RunOnceAsync();
+        await TestEngine.Runner(listed, commands, repo.Source).RunOnceAsync();
 
         Assert.Equal([("r", "TST-TK-1")], commands.Asked);
         Assert.Single(repo.Events("r").OfType<Retried>());
@@ -328,7 +328,7 @@ public class RetryWaitTests
 
         Assert.NotNull(State(repo, "r").Plan);
 
-        Assert.Empty(new RetryWaits(repo.Root, repo.Source).Due());
+        Assert.Empty(TestEngine.RetryWaits(repo.Root, repo.Source).Due());
     }
 
     private sealed class Refusing : IPlanCommands

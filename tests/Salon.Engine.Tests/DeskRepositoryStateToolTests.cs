@@ -107,10 +107,10 @@ public class DeskRepositoryStateToolTests
         var data = Path.Combine(Path.GetTempPath(), "salon-tests", "state-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var room = new DeskRoom(data, "atlas", repo.Root, ["direct"], "model-a", sourceControl: source);
+            var room = TestEngine.DeskRoom(data, "atlas", repo.Root, ["direct"], "model-a", sourceControl: source);
             source.Fail = true;
 
-            var result = await room.Tools(new ConversationHost()).CallAsync(Desk.RepositoryState, [], CancellationToken.None);
+            var result = await room.Tools(TestEngine.Conversations()).CallAsync(Desk.RepositoryState, [], CancellationToken.None);
 
             Assert.True(result.Refused);
             Assert.Contains("the repository is unreadable", result.Text, StringComparison.Ordinal);
@@ -134,7 +134,7 @@ public class DeskRepositoryStateToolTests
         var folder = Directory.CreateTempSubdirectory("salon-desk-state-").FullName;
         await using var tools = new StepTools(
             SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
-            source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, commands: false);
+            source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, new ShellCommandRunner(repo.Source), resources: null, commands: false);
 
         var result = await tools.CallAsync(Desk.RepositoryState, [], CancellationToken.None);
 

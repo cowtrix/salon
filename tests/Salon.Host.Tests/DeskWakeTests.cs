@@ -33,7 +33,7 @@ public class DeskWakeTests : IDisposable
         // One refresh waits only SeekPatience for the look, which a loaded machine can outlast, and nothing here
         // reads the tasks again: a task not read now would never wake the Desk.
         Until.True(() => { tasks.Refresh(); return tasks.Find("one", taskId) is not null; }, "the task to be read");
-        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, key => { lock (_woken) { _woken.Add(key); } return Task.CompletedTask; });
+        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System,key => { lock (_woken) { _woken.Add(key); } return Task.CompletedTask; });
     }
 
     private void WaitForWake(int count) => Until.True(() => { lock (_woken) { return _woken.Count >= count; } }, "the Desk to be woken");

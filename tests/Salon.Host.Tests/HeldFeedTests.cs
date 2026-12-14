@@ -88,7 +88,7 @@ public sealed class HeldFeedTests : IDisposable
     [Fact]
     public void A_changed_configuration_or_allowance_is_seen_only_after_a_reading_which_raises_a_change()
     {
-        var usage = new UsageFeed(_tasks, null, _time, new Salon.SourceControl.Simulated.SimulatedSourceControl(), _data);
+        var usage = new UsageFeed(_tasks, null, _time, TestEngine.Of<SpendingLimitFactory>(new Salon.SourceControl.Simulated.SimulatedSourceControl(), _time), _data);
         usage.Refresh();
         var told = Told(usage);
 
@@ -116,7 +116,7 @@ public sealed class HeldFeedTests : IDisposable
     public void A_change_to_any_one_setting_of_a_configuration_raises_a_change(string before, string after)
     {
         Write(SalonConfig.RelativePath, before);
-        var usage = new UsageFeed(_tasks, null, _time, new Salon.SourceControl.Simulated.SimulatedSourceControl(), _data);
+        var usage = new UsageFeed(_tasks, null, _time, TestEngine.Of<SpendingLimitFactory>(new Salon.SourceControl.Simulated.SimulatedSourceControl(), _time), _data);
         usage.Refresh();
         Assert.NotNull(usage.Config("one"));
 
@@ -132,7 +132,7 @@ public sealed class HeldFeedTests : IDisposable
     public void An_allowance_ends_with_its_period_with_no_file_changed()
     {
         Allowance(5);
-        var usage = new UsageFeed(_tasks, null, _time, new Salon.SourceControl.Simulated.SimulatedSourceControl(), _data);
+        var usage = new UsageFeed(_tasks, null, _time, TestEngine.Of<SpendingLimitFactory>(new Salon.SourceControl.Simulated.SimulatedSourceControl(), _time), _data);
         usage.Refresh();
         Assert.Equal(5, usage.Allowed("one"));
 
@@ -145,7 +145,7 @@ public sealed class HeldFeedTests : IDisposable
     [Fact]
     public void Nothing_is_said_of_a_repository_until_it_has_been_read()
     {
-        var usage = new UsageFeed(_tasks, null, _time, new Salon.SourceControl.Simulated.SimulatedSourceControl(), _data);
+        var usage = new UsageFeed(_tasks, null, _time, TestEngine.Of<SpendingLimitFactory>(new Salon.SourceControl.Simulated.SimulatedSourceControl(), _time), _data);
 
         Assert.False(usage.Knows("one"));
         usage.Refresh();
@@ -156,7 +156,7 @@ public sealed class HeldFeedTests : IDisposable
     public void A_repository_added_to_the_list_is_read_without_being_asked_for()
     {
         _tasks.List();
-        var usage = new UsageFeed(_tasks, null, _time, new Salon.SourceControl.Simulated.SimulatedSourceControl(), _data);
+        var usage = new UsageFeed(_tasks, null, _time, TestEngine.Of<SpendingLimitFactory>(new Salon.SourceControl.Simulated.SimulatedSourceControl(), _time), _data);
         usage.Refresh();
 
         _tasks.List(new RepositoryView("one", _root));
@@ -193,7 +193,7 @@ public sealed class HeldWorkflowFeedTests
         var key = list.Read().Single().Key;
         var tasks = new ListFeed();
         tasks.List(new RepositoryView(key, repo.Root));
-        var feed = new WorkflowFeed(tasks, new MachineCommands(list, null, repo.Source, "dotnet", []));
+        var feed = new WorkflowFeed(tasks, new MachineCommands(list, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), "dotnet", [], archive: null, dataFolder: null, TimeProvider.System));
         feed.Refresh();
         var told = 0;
         feed.Changed += () => told++;
@@ -221,7 +221,7 @@ public sealed class HeldFeedRepositoryTests
         var key = list.Read().Single().Key;
 
         // The app is not started, so no timer reads.
-        await using var app = HostApp.Build(list, port: 0, repo.Source, desks: data, isRepository: Directory.Exists);
+        await using var app = HostApp.Build(Served.With(list, repo.Source, data: data), port: 0);
         var usage = app.Services.GetRequiredService<IUsageFeed>();
         Until.True(() => { app.Services.GetRequiredService<FolderTaskFeed>().Refresh(); return usage.Config(key) is not null; }, "the configuration to be read");
 

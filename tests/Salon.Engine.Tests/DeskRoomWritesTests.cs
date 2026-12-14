@@ -11,7 +11,7 @@ public class DeskRoomWritesTests : IDisposable
     private string WorkflowsFolder => Path.Combine(_repo.Root, "docs", "salon", "workflows");
 
     private string Standing(params string[] workflows) =>
-        new DeskRoom(_data, "atlas", _repo.Root, workflows, "model-a", sourceControl: _repo.Source).Settings.Standing;
+        TestEngine.DeskRoom(_data, "atlas", _repo.Root, workflows, "model-a", sourceControl: _repo.Source).Settings.Standing;
 
     private void Workflow(string file, string content)
     {
@@ -30,9 +30,9 @@ public class DeskRoomWritesTests : IDisposable
     [Fact]
     public void The_desks_session_is_compressed_at_the_size_the_repository_sets_and_left_to_the_provider_where_it_sets_none()
     {
-        Assert.Equal(150_000, new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", _repo.Source, new SalonConfig { CompressAt = 150_000 }).Settings.CompressAt);
-        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", _repo.Source, new SalonConfig()).Settings.CompressAt);
-        Assert.Null(new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source).Settings.CompressAt);
+        Assert.Equal(150_000, TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", _repo.Source, new SalonConfig { CompressAt = 150_000 }).Settings.CompressAt);
+        Assert.Null(TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", _repo.Source, new SalonConfig()).Settings.CompressAt);
+        Assert.Null(TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source).Settings.CompressAt);
     }
 
     [Theory]

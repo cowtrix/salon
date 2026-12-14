@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
+using Salon.Host;
 using Salon.SourceControl;
 
 namespace Salon.Engine.Tests;

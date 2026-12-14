@@ -40,7 +40,7 @@ public sealed class OwnerRoomTests : IDisposable
         return repo;
     }
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider() => new(new FakeScript { Sessions = _sessions.Path });
 
@@ -51,7 +51,7 @@ public sealed class OwnerRoomTests : IDisposable
 
     private static async Task<bool> Say(OwnerRoom room, FakeProvider provider, string text)
     {
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(room.Settings, ConversationState.Human, text);
         return await room.RunTurnAsync(host);
     }
@@ -105,7 +105,7 @@ public sealed class OwnerRoomTests : IDisposable
 
     private static async Task<bool> Say(OwnerRoom room, Talk.Scripted provider, string text)
     {
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(room.Settings, ConversationState.Human, text);
         return await room.RunTurnAsync(host);
     }
@@ -201,7 +201,7 @@ public sealed class OwnerRoomTests : IDisposable
         var there = false;
         var provider = During(request =>
         {
-            refused = Record.Exception(() => Room(repo).RunTurnAsync(new ConversationHost(Provider())).GetAwaiter().GetResult());
+            refused = Record.Exception(() => Room(repo).RunTurnAsync(TestEngine.Conversations(Provider())).GetAwaiter().GetResult());
             there = File.Exists(Path.Combine(request.WorkingDirectory, Document));
         });
 
@@ -298,7 +298,7 @@ public sealed class OwnerRoomTests : IDisposable
         var room = Room(repo);
         var provider = Provider();
         await Start(repo, "t", "TST-PL-1a");
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         Assert.Empty(scheduler.Next(DateTimeOffset.UtcNow));
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Null(room.Ended());

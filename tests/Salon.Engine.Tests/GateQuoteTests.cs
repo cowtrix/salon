@@ -38,7 +38,7 @@ public sealed class GateQuoteTests
 
     private static async Task Reach(SimulatedTestRepo repo, SimulatedChecks checks)
     {
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = checks };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
         scheduler.Next(Noon);
         Assert.Null(await scheduler.CheckAsync(One));
     }
@@ -47,7 +47,7 @@ public sealed class GateQuoteTests
     private static string[] Quoted(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         var lines = output.ToString().ReplaceLineEndings("\n").Split('\n');
         var from = Array.FindIndex(lines, line => line.StartsWith("A landing waits at gate b", StringComparison.Ordinal));
         var to = Array.IndexOf(lines, "  salon plan decide TST-PL-1 approve");
@@ -215,7 +215,9 @@ public sealed class GateQuoteTests
         await Reach(repo, failing);
         Assert.Null(Log(repo).State().Landing);
 
-        using (var recheck = new PlanBranches(Opened(repo), repo.Source) { Commands = new SimulatedChecks() }.BeginRecheck(Log(repo)))
+        var branches = TestEngine.Branches(Opened(repo), repo.Source);
+        branches.Commands = new SimulatedChecks();
+        using (var recheck = branches.BeginRecheck(Log(repo)))
         {
             await recheck.RunAsync();
         }

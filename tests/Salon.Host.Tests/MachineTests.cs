@@ -76,7 +76,8 @@ public sealed class MachineFeedTests : IDisposable
     }
 
     private FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
-        new(list, NullLogger<FolderTaskFeed>.Instance, Source, clock ?? new NothingHeld(), open ?? Source.ArchiveAt, isRepository: Directory.Exists);
+        new(list, NullLogger<FolderTaskFeed>.Instance, Source, TestEngine.Of<OutsideMet>(Source), TestEngine.Of<PlanActivityReading>(Source),
+            clock ?? new NothingHeld(), dataFolder: null, TestEngine.Of<SpendingLimitFactory>(Source), open ?? Source.ArchiveAt, isRepository: Directory.Exists);
 
     private static void LookFor(FolderTaskFeed feed, int tasks) =>
         Until.True(() => { feed.Refresh(); return feed.Tasks.Count >= tasks; }, "the feed to find the tasks");
@@ -274,7 +275,8 @@ public sealed class MachineFeedTests : IDisposable
         var list = new ChangingList();
         list.Items.Add(new ListedRepository("inner", inner));
         // Not told what a repository is, so the feed's own look is what is asked.
-        var feed = new FolderTaskFeed(list, NullLogger<FolderTaskFeed>.Instance, Source);
+        var feed = new FolderTaskFeed(list, NullLogger<FolderTaskFeed>.Instance, Source, TestEngine.Of<OutsideMet>(Source), TestEngine.Of<PlanActivityReading>(Source),
+            TimeProvider.System, dataFolder: null, TestEngine.Of<SpendingLimitFactory>(Source));
 
         // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
         Until.True(() => { feed.Refresh(); return feed.Repositories.Single().Missing; }, "the folder to be found missing");
@@ -406,7 +408,9 @@ public sealed class MachineFeedTests : IDisposable
 [Trait("Tier", "process")]
 public class MachineFeedGitTests
 {
-    private static FolderTaskFeed Feed(IRepositorySource list) => new(list, NullLogger<FolderTaskFeed>.Instance, RealGit.Source);
+    private static FolderTaskFeed Feed(IRepositorySource list) =>
+        new(list, NullLogger<FolderTaskFeed>.Instance, RealGit.Source, TestEngine.Of<OutsideMet>(RealGit.Source), TestEngine.Of<PlanActivityReading>(RealGit.Source),
+            TimeProvider.System, dataFolder: null, TestEngine.Of<SpendingLimitFactory>(RealGit.Source));
 
     [Fact]
     public async Task A_repository_whose_git_folder_is_kept_elsewhere_is_followed_like_any_other()
@@ -442,10 +446,10 @@ public class MachineFeedGitTests
 public class MachineCommandsTests
 {
     /// <summary>Commands for what starts nothing: the list of repositories.</summary>
-    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, "no-such-salon", []);
+    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), "no-such-salon", [], archive: null, dataFolder: null, TimeProvider.System);
 
     private static MachineCommands For(SimulatedLaunch launch, params ListedRepository[] listed) =>
-        new(new FixedRepositories(listed), null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
+        new(new FixedRepositories(listed), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, TimeProvider.System);
 
     private static async Task TaskToTheGate(SimulatedLaunch launch, string taskId)
     {
@@ -625,7 +629,11 @@ public class MachineCommandsTests
 /// <summary>Commands refused before anything would be run.</summary>
 public class MachineCommandsRefusalTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, new SimulatedSourceControl(), "dotnet", []);
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null)
+    {
+        var sourceControl = new SimulatedSourceControl();
+        return new(source, list, sourceControl, TestEngine.Of<OwnerRoomFactory>(sourceControl), "dotnet", [], archive: null, dataFolder: null, TimeProvider.System);
+    }
 
     [Fact]
     public async Task A_message_and_an_answer_are_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()

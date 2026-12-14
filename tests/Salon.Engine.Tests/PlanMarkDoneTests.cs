@@ -46,7 +46,7 @@ public class PlanMarkDoneTests
     {
         await repo.DriverWithChecks(new Salon.Providers.Fake.FakeProvider(Script(Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1f"] });
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         scheduler.Next(DateTimeOffset.UtcNow);
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.NotNull(PlanLandings.Approve(PlanLandings.Open(repo.Root, repo.Source), One, TimeProvider.System, repo.Source).Commit);
@@ -60,8 +60,8 @@ public class PlanMarkDoneTests
         await LandAsync(repo);
         var shown = new StringWriter();
 
-        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
-        var code = new Salon.Cli.PlanCheck(repo.Root, new StringWriter(), repo.Source).Done("TST-PL-1c", "");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
+        var code = TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Done("TST-PL-1c", "");
 
         Assert.Contains("The plan has landed, and is not finished: these wait on you.", shown.ToString());
         Assert.Contains("salon plan done TST-PL-1d", shown.ToString());

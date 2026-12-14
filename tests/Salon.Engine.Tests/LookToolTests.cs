@@ -77,6 +77,7 @@ public sealed class LookToolTests
                 return stamped;
             },
             repo.Source,
+            new ShellCommandRunner(repo.Source),
             commands: commands,
             resources: resources,
             taskId: "task-1",

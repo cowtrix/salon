@@ -62,7 +62,7 @@ public sealed class DeskNotesTests : IDisposable
         var a = notes.Add("rules", "first");
         var b = notes.Add("facts", "second");
 
-        Assert.Equal(["first", "second"], new DeskNotes(_folder).Read().Select(n => n.Text));
+        Assert.Equal(["first", "second"], new DeskNotes(_folder, TimeProvider.System).Read().Select(n => n.Text));
         Assert.Equal("facts", notes.Read()[1].Section);
 
         notes.Replace(a, "changed\nover two lines");
@@ -162,7 +162,7 @@ public sealed class DeskNotesTests : IDisposable
         const int each = 6;
         await Task.WhenAll(Enumerable.Range(0, writers).Select(w => Task.Run(() =>
         {
-            var notes = new DeskNotes(_folder);
+            var notes = new DeskNotes(_folder, TimeProvider.System);
             for (var i = 0; i < each; i++)
             {
                 notes.Add("incidents", $"w{w}-{i}");

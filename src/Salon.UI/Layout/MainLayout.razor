@@ -1,13 +1,12 @@
-@using Microsoft.Extensions.DependencyInjection
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject ITaskFeed Feed
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 <header class="top">
     <div class="name">
         <a class="brand" href="">salon</a>
-        @if (Services.GetService<PageBuild>() is { } build)
+        @if (Parts.Build is { } build)
         {
             <span class="build">@build.Label</span>
         }

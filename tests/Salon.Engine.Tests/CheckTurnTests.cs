@@ -125,12 +125,12 @@ public sealed class CheckTurnTests : IDisposable
         // Both plans' branches take in a commit of the repository's branch, and owe their checks.
         repo.Write("src/ok.txt", "pass\n");
         repo.CommitPath("src/ok.txt", "Change ok");
-        Assert.Empty(new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() }.Next(Noon));
+        Assert.Empty(TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks()).Next(Noon));
         return repo;
     }
 
     private PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands, IResourceQueue queue) =>
-        new(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = commands, Resources = queue, WatchEvery = TimeSpan.FromMilliseconds(5), DataFolder = _data };
+        TestEngine.Branches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source, commands, queue, _data, TimeSpan.FromMilliseconds(5));
 
     private static async Task Until(Func<bool> holds)
     {
@@ -160,7 +160,7 @@ public sealed class CheckTurnTests : IDisposable
         Assert.Equal(0, second.Asked);
         Assert.Single(checks.Table.CommandLines);
         var shown = new StringWriter();
-        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-2");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-2", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("build waiting its turn, since ", shown.ToString());
 
         held.Release();

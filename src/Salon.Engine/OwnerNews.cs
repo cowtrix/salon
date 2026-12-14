@@ -15,20 +15,22 @@ public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limit
 /// </summary>
 /// <param name="dataFolder">Salon's data folder on this machine.</param>
 /// <param name="repository">The repository's key on the machine's list.</param>
-public sealed class OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null)
+public sealed class OwnerNews(
+    string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
+    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets)
 {
-    private readonly ConversationHost _host = new(time: time);
+    private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly ISourceControl _sourceControl = sourceControl;
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeProvider _time = time;
     private IRepository? _repository;
     private TaskArchive? _archive;
 
-    private TaskArchive Archive => _archive ??= new TaskArchive(repositoryRoot, _sourceControl);
+    private TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
 
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 
     /// <summary>What the repository and its plans have spent, the owners' turns counted.</summary>
-    public SpendingLimit Spending { get; } = SpendingLimit.Listed(dataFolder, repository, repositoryRoot, sourceControl, time);
+    public SpendingLimit Spending { get; } = spending.Listed(dataFolder, repository, repositoryRoot);
 
     private ConversationSettings Settings(Address plan) => new(OwnerRoom.Folder(dataFolder, repository, plan), repositoryRoot, "", "");
 
@@ -252,7 +254,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         try
         {
             _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            var (change, refusals) = PlanChanges.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why, _time);
+            var (change, refusals) = changes.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why);
             return change is null ? (false, string.Join(" ", refusals)) : (true, $"It is change {change.Number}.");
         }
         catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
@@ -375,7 +377,7 @@ public sealed class OwnerNews(string dataFolder, string repository, string repos
         {
             var state = log.State();
             _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            return Spending.TryPlan(plan, state) is { Out: true } ? [] : PlanBudgets.Stopped(_repository, state, _sourceControl);
+            return Spending.TryPlan(plan, state) is { Out: true } ? [] : budgets.Stopped(_repository, state);
         }
         catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
         {

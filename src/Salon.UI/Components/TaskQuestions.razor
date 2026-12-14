@@ -1,9 +1,9 @@
 @using Salon.UI.World.Widgets
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 @* What the task's agents put to the person, each a thread. With no commands it says what to type. *@
 @{
-    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var commands = Parts.Commands;
     var answering = commands is not null && !Task.Finished;
 }
 

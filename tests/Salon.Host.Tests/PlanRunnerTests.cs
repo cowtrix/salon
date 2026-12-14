@@ -34,13 +34,10 @@ public class PlanRunnerTests
     private static FixedRepositories Listed(SimulatedLaunch launch) => new(new ListedRepository("repo", launch.Repo.Root));
 
     private static MachineCommands Commands(SimulatedLaunch launch) =>
-        new(Listed(launch), null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
+        new(Listed(launch), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, TimeProvider.System);
 
     private static PlanRunner Runner(SimulatedLaunch launch, IPlanCommands commands, TimeProvider? time = null) =>
-        new(Listed(launch), commands, sourceControl: launch.Repo.Source, time: time)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-        };
+        PlanRunners.Answering(Listed(launch), commands, launch.Repo.Source, time);
 
     /// <summary>Does the start of the task that was asked for, under the id the stand-in said was driven.</summary>
     private static async Task DoAsync(SimulatedLaunch launch, string taskId)
@@ -122,13 +119,13 @@ public class PlanRunnerTests
         var main = launch.Repo.CheckedOutBranch()!;
         var was = launch.Repo.Head();
         var shown = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(launch.Repo.Root, shown, launch.Repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, shown, launch.Repo.Source).Show("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source), dataFolder: null));
         Assert.Contains("A landing waits at gate c: Land.", shown.ToString());
         Assert.Contains("salon plan decide TST-PL-1 approve", shown.ToString());
         Assert.Contains($"+++ b/{Document}", File.ReadAllText(PlanLandings.DiffOf(log, "c")));
 
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(launch.Repo.Root, said, launch.Repo.Source).Decide("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, said, launch.Repo.Source).Decide("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source)));
 
         var head = launch.Repo.Head();
         Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {head[..12]}.", said.ToString());
@@ -144,10 +141,10 @@ public class PlanRunnerTests
         Assert.Single(log.Read().OfType<LandingChecked>());
 
         var again = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(launch.Repo.Root, again, launch.Repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, again, launch.Repo.Source).Show("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source), dataFolder: null));
         Assert.Contains("3 of 3 steps done.", again.ToString());
         Assert.Contains("Landed at gate c", again.ToString());
-        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => new PlanCheck(launch.Repo.Root, new StringWriter(), launch.Repo.Source).Decide("TST-PL-1")).Message);
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(launch.Repo.Root, new StringWriter(), launch.Repo.Source).Decide("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source))).Message);
     }
 
     [Fact]
@@ -156,7 +153,7 @@ public class PlanRunnerTests
         using var launch = new SimulatedLaunch();
         var clock = new Clock(new DateTimeOffset(2100, 1, 1, 12, 0, 0, TimeSpan.Zero));
         var limited = SimulatedTestRepo.Passing with { Limit = new FakeLimit { ResetsAt = clock.Now.AddHours(1) } };
-        var driver = new Driver(launch.Repo.Root, new FakeProvider(SimulatedTestRepo.Script(limited)), launch.Repo.Source, clock);
+        var driver = TestEngine.Driver(launch.Repo.Root, new FakeProvider(SimulatedTestRepo.Script(limited)), launch.Repo.Source, clock);
         // What salon resume makes its provider from, which passes where the one that started the task stopped.
         var provider = ConfigLoader.Load(launch.Repo.Root);
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r", ProviderName = provider.Provider, ProviderOptions = provider.ProviderOptions });
@@ -184,8 +181,8 @@ public class PlanRunnerTests
     public async Task A_server_that_can_start_tasks_runs_the_plans_and_one_that_only_shows_does_not()
     {
         using var launch = new SimulatedLaunch();
-        await using var starts = HostApp.Build(Listed(launch), 0, launch.Repo.Source, Commands(launch), isRepository: Directory.Exists);
-        await using var shows = HostApp.Build(Listed(launch), 0, launch.Repo.Source, isRepository: Directory.Exists);
+        await using var starts = HostApp.Build(Served.With(Listed(launch), launch.Repo.Source, Commands(launch)), 0);
+        await using var shows = HostApp.Build(Served.With(Listed(launch), launch.Repo.Source), 0);
 
         Assert.Single(starts.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
         Assert.Empty(shows.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
@@ -264,10 +261,7 @@ public class PlanRunnerSimulatedTests
     }
 
     private static PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands, TimeProvider? time = null) =>
-        new(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: time)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-        };
+        PlanRunners.Answering(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, time);
 
     /// <summary>Refuses each start, and keeps what was asked.</summary>
     private sealed class Refusing : IPlanCommands
@@ -318,11 +312,7 @@ public class PlanRunnerSimulatedTests
     private static async Task<IReadOnlyList<string>> ResumedByANewServer(SimulatedTestRepo repo, Func<string, bool>? gone = null)
     {
         var commands = new Resuming();
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-            Gone = gone,
-        };
+        var runner = PlanRunners.Answering(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, gone: gone);
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();
         await runner.Checks;
@@ -361,15 +351,12 @@ public class PlanRunnerSimulatedTests
         var desk = new EventStore(Path.Combine(DeskRoom.Folder(data, "repo"), ConversationHost.LogFile));
         desk.Append(new TurnStarted { Seq = 1, Turn = 1, SessionId = "s", Provider = "fake", Model = "model-a", At = clock.Now });
         desk.Append(new TurnUsage { Seq = 2, Turn = 1, InputTokens = 100, At = clock.Now });
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: clock, dataFolder: data)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-        };
+        var runner = PlanRunners.Answering(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, clock, data);
 
         await runner.RunOnceAsync();
         Assert.Empty(commands.Asked);
 
-        SpendingLimit.Listed(data, "repo", repo.Root, repo.Source, clock).Allow(config, 1000);
+        TestEngine.Of<SpendingLimitFactory>(repo.Source, clock).Listed(data, "repo", repo.Root).Allow(config, 1000);
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();
         await runner.Checks;

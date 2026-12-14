@@ -17,7 +17,7 @@ public sealed record PlanDeclineResult(string Tag, IReadOnlyList<string> Tasks, 
 public sealed record PlanDeclineEnd(PlanDeclineResult Declined, IReadOnlyList<string> Left, string? SummaryCommit, bool SummaryInFolder);
 
 /// <summary>The person declines an approved plan, which ends it.</summary>
-public static class PlanDeclines
+public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummaries summaries)
 {
     /// <summary>
     /// All that declining a plan does: <see cref="Decline"/>, then each task still under way is ended by
@@ -26,11 +26,11 @@ public static class PlanDeclines
     /// </summary>
     /// <param name="spending">What counts what the plan has used, for its summary.</param>
     /// <param name="declined">Told as soon as the plan is recorded declined, before any task is ended.</param>
-    public static async Task<PlanDeclineEnd> DeclineAndEndAsync(
-        IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end, TimeProvider time,
-        ISourceControl sourceControl, SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null)
+    public async Task<PlanDeclineEnd> DeclineAndEndAsync(
+        IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end,
+        SpendingLimit spending, Action<PlanDeclineResult>? declined = null)
     {
-        var result = Decline(repository, plan, reason, time);
+        var result = Decline(repository, plan, reason);
         declined?.Invoke(result);
         var left = new List<string>();
         foreach (var task in result.Tasks)
@@ -46,8 +46,8 @@ public static class PlanDeclines
             return new PlanDeclineEnd(result, left, null, false);
         }
 
-        PlanTasks.DropEnded(new PlanLog(repository.MainRootFolder, plan), time, Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks"));
-        var (commit, inFolder) = PlanSummaries.Declined(repository, plan, spending, time, sourceControl);
+        tasks.DropEnded(new PlanLog(repository.MainRootFolder, plan), Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks"));
+        var (commit, inFolder) = summaries.Declined(repository, plan, spending);
         return new PlanDeclineEnd(result, left, commit, inFolder);
     }
 
@@ -58,7 +58,7 @@ public static class PlanDeclines
     /// records nothing of the plan again and answers the same. Throws <see cref="SalonSetupException"/> when the
     /// plan is not approved.
     /// </summary>
-    public static PlanDeclineResult Decline(IRepository repository, Address plan, string? reason, TimeProvider time)
+    public PlanDeclineResult Decline(IRepository repository, Address plan, string? reason)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -83,17 +83,17 @@ public static class PlanDeclines
             };
         });
 
-        var tasks = Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks");
-        PlanTasks.DropCutOff(log, time, tasks);
-        PlanTasks.DropEnded(log, time, tasks);
+        var folder = Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks");
+        tasks.DropCutOff(log, folder);
+        tasks.DropEnded(log, folder);
         var declined = log.State();
         return new PlanDeclineResult(
             declined.Declined!.Tag,
             [.. declined.Tasks.Where(task => !task.Dropped && task.Merged is null).Select(task => task.TaskId)],
-            Strand(repository, plan, declined, time));
+            Strand(repository, plan, declined));
     }
 
-    private static List<(Address, IReadOnlyList<string>)> Strand(IRepository repository, Address plan, PlanState declined, TimeProvider time)
+    private List<(Address, IReadOnlyList<string>)> Strand(IRepository repository, Address plan, PlanState declined)
     {
         var stranded = new List<(Address, IReadOnlyList<string>)>();
         var runs = Path.Combine(repository.MainRootFolder, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));

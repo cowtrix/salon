@@ -11,7 +11,7 @@ public sealed class DeskNotesStandingTests : IDisposable
     private readonly SimulatedTestRepo _repo = new();
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "notestanding-" + Guid.NewGuid().ToString("N")[..12]);
 
-    private DeskRoom Room() => new(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
+    private DeskRoom Room() => TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
 
     private const string Notice = "What you are and how you are to behave has changed.";
 
@@ -32,7 +32,7 @@ public sealed class DeskNotesStandingTests : IDisposable
     [Fact]
     public void With_notes_the_standing_ends_with_them_unchanged_after_the_paragraph_on_what_they_are()
     {
-        var notes = new DeskNotes(Folder);
+        var notes = new DeskNotes(Folder, TimeProvider.System);
         notes.Add(DeskNotes.Rules, "Use reviewed for src work.");
         var rendered = notes.Render(DeskRoom.NotesLimit);
 
@@ -56,13 +56,13 @@ public sealed class DeskNotesStandingTests : IDisposable
     public async Task A_note_added_changes_the_mark_and_the_next_turn_is_told_the_standing_again()
     {
         var provider = new FakeProvider(new FakeScript { Replies = [] });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         var before = Room().Settings;
         host.Say(before, ConversationState.Human, "one");
         Assert.True(await host.RunTurnAsync(before));
         Assert.DoesNotContain(Notice, provider.Turns[0].Message);
 
-        new DeskNotes(Folder).Add(DeskNotes.Rules, "Never propose a task over root files.");
+        new DeskNotes(Folder, TimeProvider.System).Add(DeskNotes.Rules, "Never propose a task over root files.");
         var after = Room().Settings;
 
         Assert.NotEqual(Mark(before.Standing), Mark(after.Standing));

@@ -88,12 +88,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
         Func<TaskEvent, TaskEvent> append,
         SourceControl.ISourceControl sourceControl,
+        ICommandRunner runner,
+        IResourceQueue? resources,
         Action? afterStarted = null,
         bool naming = false,
         bool commands = true,
-        IResourceQueue? resources = null,
         string taskId = "",
-        ICommandRunner? runner = null,
         WebFetcher? fetcher = null,
         string? planNotes = null,
         IPageLooker? looker = null,
@@ -114,7 +114,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _scratch = scratch;
         _planNotes = planNotes;
         _fetcher = fetcher;
-        _runner = runner ?? new ShellCommandRunner(sourceControl);
+        _runner = runner;
         _resources = resources;
         _taskId = taskId;
         _naming = naming;

@@ -30,16 +30,13 @@ public sealed record TaskSettings
 
     public string BuildVersion { get; init; } = "";
 
-    /// <summary>What salon reaches a fixture's repository through.</summary>
-    public required ISourceControl SourceControl { get; init; }
-
-    /// <summary>What makes a fixture a repository that <see cref="SourceControl"/> can open.</summary>
+    /// <summary>What makes a fixture a repository that the run's source control can open.</summary>
     public required IFixtureRepositories Fixtures { get; init; }
 
     /// <summary>How long one task may take.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromHours(1);
 
-    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
+    public required Func<DateTimeOffset> Now { get; init; }
 
     /// <summary>The models as a result records them, every level, so that only runs on the same ones are compared.</summary>
     public string Model => string.Join(", ", Models.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => $"{m.Key}={m.Value}"));
@@ -48,7 +45,7 @@ public sealed record TaskSettings
 /// <summary>One repeat of one task that a run still has to make.</summary>
 public sealed record PlannedTask(TaskCase Case, int Repeat, EvalSource Source);
 
-public static class TaskEvals
+public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory drivers, TaskArchiveFactory archives)
 {
     /// <summary>The name the fixture holds its <c>salon.json</c> under.</summary>
     public const string HeldConfig = "salon-config.json";
@@ -118,10 +115,10 @@ public static class TaskEvals
         Probes.EstimateOf([.. planned.Select(p => ((EvalCase)p.Case, p.Source))], baseline);
 
     /// <summary><see cref="Probes.RunAsync"/>, for tasks.</summary>
-    public static Task<ProbeRunEnd> RunAsync(TaskSettings settings, IReadOnlyList<PlannedTask> planned, long budget, Action<EvalResult> ended, CancellationToken cancellationToken = default) =>
+    public Task<ProbeRunEnd> RunAsync(TaskSettings settings, IReadOnlyList<PlannedTask> planned, long budget, Action<EvalResult> ended, CancellationToken cancellationToken = default) =>
         Probes.UnderCapAsync(planned, budget, task => OneAsync(settings, task, cancellationToken), ended);
 
-    private static async Task<(EvalResult Result, bool AtLimit)> OneAsync(TaskSettings settings, PlannedTask planned, CancellationToken cancellationToken)
+    private async Task<(EvalResult Result, bool AtLimit)> OneAsync(TaskSettings settings, PlannedTask planned, CancellationToken cancellationToken)
     {
         var task = planned.Case;
         var root = Directory.CreateTempSubdirectory("salon-eval-task-").FullName;
@@ -141,11 +138,8 @@ public static class TaskEvals
                 var serving = settings.Provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is { } served
                     ? new Served(served)
                     : null;
-                var driver = new Driver(repository, settings.Provider, toolServer: serving, sourceControl: settings.SourceControl)
-                {
-                    DataFolder = Path.Combine(root, "data"),
-                    BuildVersion = settings.BuildVersion,
-                };
+                var driver = drivers.For(repository, settings.Provider, resources: null, Path.Combine(root, "data"), serving);
+                driver.BuildVersion = settings.BuildVersion;
                 var ran = await driver.StartAsync(workflow, new TaskOptions
                 {
                     TaskId = TaskId,
@@ -160,7 +154,7 @@ public static class TaskEvals
                 broke = deadline.IsCancellationRequested ? "the task ran past its time" : $"the task broke: {e.Message}";
             }
 
-            var archive = new TaskArchive(repository, settings.SourceControl);
+            var archive = archives.For(repository);
             worktrees = archive.Worktree(TaskId);
             var log = Path.Combine(Driver.TasksDirectory(repository), TaskId, "events.jsonl");
             IReadOnlyList<TaskEvent> events = File.Exists(log) ? archive.Events(TaskId).ReadAll() : [];
@@ -247,10 +241,10 @@ public static class TaskEvals
         return (text, SalonJson.ParseConfig(text));
     }
 
-    private static async Task<(bool Passed, string Said)> AnswerAsync(TaskSettings settings, TaskCase task, string repository, string checkout, string branch, CancellationToken cancellationToken)
+    private async Task<(bool Passed, string Said)> AnswerAsync(TaskSettings settings, TaskCase task, string repository, string checkout, string branch, CancellationToken cancellationToken)
     {
         // Nothing is committed through this, so the author names no commit.
-        var opened = settings.SourceControl.Open(repository, new Signature("salon eval", "eval@salon.invalid"));
+        var opened = sourceControl.Open(repository, new Signature("salon eval", "eval@salon.invalid"));
         opened.AddWorkingCopy(checkout, opened.ResolveBranch(branch));
         var target = Path.Combine(checkout, AnswerFolder);
         Remove(target);

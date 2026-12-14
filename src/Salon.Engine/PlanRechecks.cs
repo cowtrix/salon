@@ -173,7 +173,7 @@ public sealed partial class PlanBranches
                 string.IsNullOrEmpty(taskId) ? null : taskId);
             if (failed is null && gate is not null)
             {
-                GateQuoting.Record(repository, log, _time, gate, commit);
+                _quoting.Record(repository, log, gate, commit);
             }
 
             var made = log.Append(_time, plan =>

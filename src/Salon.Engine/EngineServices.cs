@@ -1,0 +1,57 @@
+using Microsoft.Extensions.DependencyInjection;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+public static class EngineServices
+{
+    /// <summary>
+    /// Registers the engine's own types. The program registers the source control and the clock, which differ between
+    /// programs; a later registration replaces one of these.
+    /// </summary>
+    public static IServiceCollection AddSalonEngine(this IServiceCollection services) => services
+        .AddSingleton<ICommandRunner>(s => new ShellCommandRunner(s.GetRequiredService<ISourceControl>()))
+        .AddSingleton<IPageLooker>(s => new PageLooker(s.GetRequiredService<ISourceControl>()))
+        .AddSingleton<TaskArchiveFactory>()
+        .AddSingleton<CatalogueFactory>()
+        .AddSingleton<SpendingLimitFactory>()
+        .AddSingleton(s => new PlanBranchesFactory(
+            s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
+            s.GetRequiredService<GateQuoting>()))
+        .AddSingleton<GateQuoting>()
+        .AddSingleton<GateShowing>()
+        .AddSingleton<OutsideMet>()
+        .AddSingleton<PlanActivityReading>()
+        .AddSingleton<PlanAddressing>()
+        .AddSingleton<PlanApprovals>()
+        .AddSingleton<PlanBudgets>()
+        .AddSingleton<PlanChanges>()
+        .AddSingleton<PlanDeclines>()
+        .AddSingleton<PlanLandings>()
+        .AddSingleton<PlanMarksDone>()
+        .AddSingleton<PlanNoteFolders>()
+        .AddSingleton<PlanSummaries>()
+        .AddSingleton<PlanTasks>()
+        .AddSingleton<ConversationHostFactory>()
+        .AddSingleton<RunningTasksFactory>()
+        .AddSingleton<RetryWaitsFactory>()
+        .AddSingleton<LimitResetsFactory>()
+        .AddSingleton<StalledTasksFactory>()
+        .AddSingleton<OwnerNewsFactory>()
+        .AddSingleton<PlanSchedulerFactory>()
+        .AddSingleton<DeskRoomFactory>()
+        .AddSingleton<OwnerRoomFactory>()
+        .AddSingleton(s => new StepToolsFactory(s.GetRequiredService<ISourceControl>()))
+        .AddSingleton(s => new DriverFactory(
+            s.GetRequiredService<ISourceControl>(),
+            s.GetRequiredService<TimeProvider>(),
+            s.GetRequiredService<SpendingLimitFactory>(),
+            s.GetRequiredService<TaskArchiveFactory>(),
+            s.GetRequiredService<CatalogueFactory>(),
+            s.GetRequiredService<RunningTasksFactory>(),
+            s.GetRequiredService<StepToolsFactory>(),
+            s.GetRequiredService<ICommandRunner>(),
+            s.GetRequiredService<IPageLooker>(),
+            s.GetRequiredService<PlanTasks>(),
+            s.GetRequiredService<PlanNoteFolders>()));
+}

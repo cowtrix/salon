@@ -10,7 +10,7 @@ public class ResourceQueueWiringTests
     {
         var folder = Path.Combine(Path.GetTempPath(), "salon-tests", "queue-" + Guid.NewGuid().ToString("N")[..12]);
 
-        var queue = Composition.NewQueue(folder);
+        var queue = Composition.NewQueue(folder, TimeProvider.System);
 
         Assert.Equal(Path.Combine(folder, ResourceQueue.FileName), queue.FilePath);
         Assert.True(queue.Budget.Of("memoryMb") > 0);
@@ -23,7 +23,7 @@ public class ResourceQueueWiringTests
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, MachineBudget.FileName), "[1, 2");
 
-        var e = Assert.Throws<SalonSetupException>(() => Composition.NewQueue(folder));
+        var e = Assert.Throws<SalonSetupException>(() => Composition.NewQueue(folder, TimeProvider.System));
 
         Assert.Contains(MachineBudget.FileName, e.Message);
     }

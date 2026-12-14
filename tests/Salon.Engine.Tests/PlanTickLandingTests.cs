@@ -41,7 +41,7 @@ public class PlanTickLandingTests
             repo.CommitPath(Hand, "Done by hand");
         }
 
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
         // Where the repository's branch has moved it is taken in and checked first, and the gate is shown after.
@@ -64,7 +64,7 @@ public class PlanTickLandingTests
         return output.ToString().ReplaceLineEndings("\n");
     }
 
-    private static string Approve(SimulatedTestRepo repo) => Run(output => new PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1"));
+    private static string Approve(SimulatedTestRepo repo) => Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
 
     private static string OnMain(SimulatedTestRepo repo, string path) =>
         repo.Show(repo.CheckedOutBranch()!, path).ReplaceLineEndings("\n").TrimEnd('\n') + "\n";
@@ -91,7 +91,7 @@ public class PlanTickLandingTests
     {
         using var repo = await Asking(HandText.Replace("- [ ] **A1**", "- [x] **A1**", StringComparison.Ordinal));
 
-        var shown = Run(output => new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        var shown = Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
 
         Assert.Contains("    a) TST-PL-2a: - [ ] [[a]] Sweep the floor.\n", shown);
         Assert.Contains("    b) R9 of `docs/hand.md`: - [ ] R9. Mop the stairs.\n       This is the last open step of `docs/hand.md`", shown);
@@ -124,7 +124,7 @@ public class PlanTickLandingTests
         if (!said.Contains("landed at gate b", StringComparison.Ordinal))
         {
             // The repository's branch moved, so it is taken in and the checks run again before the landing.
-            var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+            var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
             for (var round = 0; round < 3 && new PlanLog(repo.Root, One).State().Landed.Count == 0; round++)
             {
                 // The other plan's steps are ready too.
@@ -133,7 +133,7 @@ public class PlanTickLandingTests
             }
         }
 
-        var shown = Run(output => new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        var shown = Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains("TST-PL-2a was not ticked: its plan is approved", shown);
         Assert.Contains("R9 of `docs/hand.md` was not ticked: it is ticked already.", shown);
         Assert.Contains("A1 of `docs/hand.md` was not ticked: it is no longer found.", shown);

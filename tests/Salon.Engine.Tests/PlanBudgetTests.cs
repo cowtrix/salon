@@ -57,9 +57,9 @@ public sealed class PlanBudgetTests : IDisposable
         return repo;
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
 
@@ -69,18 +69,18 @@ public sealed class PlanBudgetTests : IDisposable
 
     private List<string> Answers => [.. Conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.StartsWith("fake: ", StringComparison.Ordinal)).Select(l => l.Text)];
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step, FakeAttempt attempt, Workflow? workflow = null, long? budget = null) =>
         repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(workflow ?? Direct, new TaskOptions { TaskId = id, Steps = [step], Budget = budget });
 
     private static PlanSpent Spent(SimulatedTestRepo repo) =>
-        new SpendingLimit(repo.Root, sourceControl: repo.Source).Plan(One, new PlanLog(repo.Root, One).State());
+        new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null).Plan(One, new PlanLog(repo.Root, One).State());
 
     private static string Budget(SimulatedTestRepo repo, string tokens, int exit = Program.Ok)
     {
         var said = new StringWriter();
-        Assert.Equal(exit, new PlanCheck(repo.Root, said, repo.Source).Budget("TST-PL-1", tokens));
+        Assert.Equal(exit, TestEngine.PlanCheck(repo.Root, said, repo.Source).Budget("TST-PL-1", tokens, TestEngine.Counting(repo.Root, repo.Source)));
         return said.ToString().ReplaceLineEndings("\n");
     }
 
@@ -163,7 +163,7 @@ public sealed class PlanBudgetTests : IDisposable
         var state = new PlanLog(repo.Root, One).State();
         var twice = state with { Tasks = [.. state.Tasks, state.Tasks[0]] };
 
-        Assert.Equal(550, new SpendingLimit(repo.Root, sourceControl: repo.Source).Plan(One, twice).Tasks);
+        Assert.Equal(550, new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null).Plan(One, twice).Tasks);
 
         var old = Assert.IsType<BudgetExceeded>(SalonJson.ParseEvent("{\"type\":\"budgetExceeded\",\"used\":9,\"budget\":5,\"seq\":2,\"at\":\"2026-11-30T12:00:00+00:00\"}"));
         Assert.Null(old.Plan);
@@ -204,11 +204,11 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Contains("cannot be added", past.Message);
         Assert.Equal(1000, new PlanLog(repo.Root, One).State().Budget);
 
-        var none = Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-2", "5"));
+        var none = Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-2", "5", TestEngine.Counting(repo.Root, repo.Source)));
         Assert.Contains("Plan TST-PL-2 is not approved", none.Message);
 
         PlanDeclines.Decline(PlanLandings.Open(repo.Root, repo.Source), One, null, TimeProvider.System);
-        var declined = Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-1", "5"));
+        var declined = Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-1", "5", TestEngine.Counting(repo.Root, repo.Source)));
         Assert.Contains("Plan TST-PL-1 was declined", declined.Message);
     }
 
@@ -221,7 +221,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.Empty(scheduler.Next(Noon));
         var shown = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains("Budget: 1100 of 1000 weighted tokens used.", shown.ToString());
         Assert.Contains("used up", shown.ToString());
         Assert.Contains("salon plan budget TST-PL-1 <weighted tokens to add>", shown.ToString());
@@ -230,7 +230,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.Equal(["TST-PL-1d"], scheduler.Next(Noon).Select(step => step.Step));
         var after = new StringWriter();
-        new PlanCheck(repo.Root, after, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, after, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("Budget: 1100 of 1500 weighted tokens used.", after.ToString());
         Assert.DoesNotContain("used up", after.ToString());
     }
@@ -242,7 +242,7 @@ public sealed class PlanBudgetTests : IDisposable
         var news = News(repo);
         Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
 
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "is ready", InputTokens = 30, OutputTokens = 12 })));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "is ready", InputTokens = 30, OutputTokens = 12 })));
 
         var state = new PlanLog(repo.Root, One).State();
         Assert.Equal(new PlanSpent(0, 42, 1000), news.Spending.Plan(One, state));
@@ -250,7 +250,7 @@ public sealed class PlanBudgetTests : IDisposable
         var config = ConfigLoader.Load(repo.Root) with { Limit = new LimitConfig { Tokens = 40 } };
         Assert.Equal(42, news.Spending.Read(config)!.Spent);
         Assert.True(news.Spending.Read(config)!.Reached);
-        Assert.Equal(0, new SpendingLimit(repo.Root, sourceControl: repo.Source).Read(config)!.Spent);
+        Assert.Equal(0, new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null).Read(config)!.Spent);
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+        TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => News(repo));
 
     private static FakeToolCall Add(string task, string tokens) => new() { Tool = Owner.AddBudget, Select = [task, tokens] };
 
@@ -329,7 +329,7 @@ public sealed class PlanBudgetTests : IDisposable
         using var __ = repo;
         Assert.Equal(new PlanSpent(150, 0, 1000), Spent(repo));
 
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply
         {
             When = "TST-TK-2",
             ToolCalls =
@@ -376,7 +376,7 @@ public sealed class PlanBudgetTests : IDisposable
         using var __ = repo;
         Weigh(repo, 3);
 
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "250"), Add("u", "0"), Add("u", "251")] })));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "250"), Add("u", "0"), Add("u", "251")] })));
 
         var said = string.Join(" ", Answers);
         // 250 is what the task has used above its budget; both short additions are refused with it.
@@ -389,7 +389,7 @@ public sealed class PlanBudgetTests : IDisposable
     {
         var (repo, _) = await OneOverItsOwnBudget();
         using var __ = repo;
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "300")] })));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "300")] })));
         var commands = new Commands { Added = new CommandOutcome(false, "salon could not be started.") };
 
         await Runner(repo, commands).RunOnceAsync();
@@ -412,13 +412,13 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Single(news.Due());
         Assert.Contains(SaidBySalon, line => line.Contains("TST-TK-2", StringComparison.Ordinal) && line.Contains("stopped at its plan's budget", StringComparison.Ordinal));
 
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "The plan has used", ToolCalls = [Add("u", "5000")] })));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "The plan has used", ToolCalls = [Add("u", "5000")] })));
 
         Assert.Contains("`TST-TK-2` does not wait", string.Join(" ", Answers));
         Assert.Empty(Conversation.Asks);
     }
 
-    private DeskRoom Desk(SimulatedTestRepo repo, SalonConfig? config = null) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", repo.Source, config);
+    private DeskRoom Desk(SimulatedTestRepo repo, SalonConfig? config = null) => TestEngine.DeskRoom(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", repo.Source, config);
 
     private ConversationState DeskConversation => ConversationHost.Read(DeskRoom.Folder(_data.Path, Key));
 
@@ -430,7 +430,7 @@ public sealed class PlanBudgetTests : IDisposable
 
     private async Task<bool> DeskTurn(SimulatedTestRepo repo, SalonConfig? config, params FakeToolCall[] calls)
     {
-        var (room, host) = (Desk(repo, config), new ConversationHost(Provider(new FakeReply { When = "did not settle", ToolCalls = [.. calls] })));
+        var (room, host) = (Desk(repo, config), TestEngine.Conversations(Provider(new FakeReply { When = "did not settle", ToolCalls = [.. calls] })));
         return await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue);
     }
 
@@ -445,7 +445,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Null(news.Pass());
         await UsedUp(repo);
         Assert.Single(news.Due());
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider()));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider()));
         Assert.NotNull(news.Pass());
         Assert.Equal("budget", Assert.Single(Passes(repo)).About);
         return (repo, news);
@@ -501,7 +501,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Single(Passes(repo));
 
         var commands = new Resuming();
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => news);
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news);
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();
 
@@ -512,13 +512,13 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Single(SaidToDesk);
         Assert.Single(Passes(repo));
         var shown = new StringWriter();
-        new PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("Budget: 1100 of 1200 weighted tokens used. The Desk added 200 weighted tokens of that budget.", shown.ToString());
         Assert.DoesNotContain("Waits on you", shown.ToString());
 
         await Start(repo, "w", "TST-PL-1d", Third);
         Assert.Single(news.Due());
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider()));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider()));
         Assert.NotNull(news.Pass());
 
         Assert.Equal(2, SaidToDesk.Length);
@@ -545,7 +545,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Contains("200 more weighted tokens would take it past that.", Assert.Single(DeskAnswers));
         Assert.Empty(DeskConversation.Asks);
 
-        new ConversationHost().Say(Desk(repo).Settings, ConversationState.Human, "It did not settle; add what you can.");
+        TestEngine.Conversations().Say(Desk(repo).Settings, ConversationState.Human, "It did not settle; add what you can.");
         Assert.True(await DeskTurn(repo, half, AddToPlan("TST-PL-1", "501"), AddToPlan("TST-PL-1", "400")));
 
         Assert.Contains("Refused: You may add at most 500 weighted tokens to plan TST-PL-1: 50", DeskAnswers[1]);
@@ -578,7 +578,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         var other = Approved();
         using var __ = other;
-        var ended = new OwnerNews(_data.Path, "other", other.Root, other.Source);
+        var ended = TestEngine.OwnerNews(_data.Path, "other", other.Root, other.Source);
         new PlanLog(other.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "1111", Tag = "salon/declined/tst/pl-1" });
         Assert.Empty(ended.DeskRaise(new OwnerAsk(1, Core.Desk.AddPlanBudget, "TST-PL-1", "", "", 200)));
         Assert.Equal(1000, new PlanLog(other.Root, One).State().Budget);
@@ -618,7 +618,7 @@ public sealed class PlanBudgetTests : IDisposable
         Directory.CreateDirectory(Path.Combine(broken.Path, "docs", "salon"));
         File.WriteAllText(Path.Combine(broken.Path, SalonConfig.RelativePath), "{ not json");
         var driver = repo.DriverWithChecks(new FakeProvider(Script(Other)));
-        driver.Limit = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = broken.Path };
+        driver.Limit = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = broken.Path };
 
         Assert.Equal(TaskOutcome.Approved, (await driver.ResumeAsync("u")).Outcome);
 
@@ -633,7 +633,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Empty(Scheduler(repo).Next(Noon));
         using var unconfigured = new TempFolder();
         var scheduler = Scheduler(repo);
-        scheduler.Spending = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = unconfigured.Path };
+        scheduler.Spending = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = unconfigured.Path };
 
         Assert.NotEmpty(scheduler.Next(Noon));
     }
@@ -653,7 +653,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.DoesNotContain(SaidBySalon, line => line.StartsWith("The plan has used", StringComparison.Ordinal));
         Assert.Contains(SaidBySalon, line => line.Contains("stopped at its plan's budget", StringComparison.Ordinal));
-        var shown = Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, new StringWriter(), repo.Source).Show("TST-PL-1"));
+        var shown = Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains(NotValid, shown.Message);
         Assert.StartsWith($"TST-PL-1: 50 weighted tokens added. What the plan has used could not be counted: {NotValid}", Budget(repo, "50"));
         Assert.Equal(1050, new PlanLog(repo.Root, One).State().Budget);
@@ -670,7 +670,7 @@ public sealed class PlanBudgetTests : IDisposable
         using var __ = repo;
         Break(repo);
 
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "300")] })));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "TST-TK-2", ToolCalls = [Add("u", "300")] })));
 
         Assert.Contains($"Refused: {NotValid}", string.Join(" ", Answers));
         Assert.Empty(Conversation.Asks);

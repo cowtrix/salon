@@ -5,15 +5,15 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>Reads what holds a plan that its log does not say, and gives its view with <see cref="PlanActivity"/> told.</summary>
-public static class PlanActivityReading
+public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches)
 {
     /// <param name="state">Without the checks of a run that is gone, as <see cref="RunningChecks.Standing"/> gives it.</param>
     /// <param name="dataFolder">Where the owners' conversations are, under <paramref name="key"/>; with neither, no brief is known to be waited for.</param>
-    public static PlanView Tell(IRepository repository, ISourceControl sourceControl, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder = null, string? key = null) =>
-        view.Runs ? PlanActivity.Told(view, document, state, met, Held(repository, sourceControl, view, document, state, met, tip, from, dataFolder, key), tip) : view;
+    public PlanView Tell(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key) =>
+        view.Runs ? PlanActivity.Told(view, document, state, met, Held(repository, view, document, state, met, tip, from, dataFolder, key), tip) : view;
 
     // What cannot be read holds nothing: the page then says less, never something untrue.
-    private static PlanHeldBy Held(IRepository repository, ISourceControl sourceControl, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key)
+    private PlanHeldBy Held(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key)
     {
         var held = new PlanHeldBy { SpentOut = view.Spent is { Out: true } };
         var onBranch = HumanSteps.Ticked(document, state);
@@ -46,7 +46,7 @@ public static class PlanActivityReading
                 };
             }
 
-            if (repository.CheckedOutBranch() == state.Branch && !new PlanBranches(PlanLandings.Open(root, sourceControl), sourceControl).HoldsAllOf(tip, from))
+            if (repository.CheckedOutBranch() == state.Branch && !branches.For(PlanLandings.Open(root, sourceControl), resources: null, dataFolder: null).HoldsAllOf(tip, from))
             {
                 held = held with { CheckedOut = true };
             }

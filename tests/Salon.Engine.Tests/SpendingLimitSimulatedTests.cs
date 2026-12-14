@@ -1,5 +1,4 @@
 using Salon.Core;
-using Limit = Salon.Engine.SpendingLimit;
 
 namespace Salon.Engine.Tests;
 
@@ -20,7 +19,7 @@ public sealed class SpendingLimitSimulatedTests : IDisposable
     [Fact]
     public void Its_root_is_the_root_of_the_repository_the_folder_is_in()
     {
-        Assert.Equal(_world.Root, Limit.Of(Inside(), null, sourceControl: _world.Source).Root);
+        Assert.Equal(_world.Root, TestEngine.Spending(Inside(), null, _world.Source).Root);
     }
 
     [Fact]
@@ -29,7 +28,7 @@ public sealed class SpendingLimitSimulatedTests : IDisposable
         Directory.CreateDirectory(_world.Data);
         File.WriteAllText(Path.Combine(_world.Data, RepositoryList.FileName), "not json");
 
-        Assert.Equal(_world.Root, Limit.Of(Inside(), _world.Data, sourceControl: _world.Source).Root);
+        Assert.Equal(_world.Root, TestEngine.Spending(Inside(), _world.Data, _world.Source).Root);
     }
 
     [Fact]
@@ -37,7 +36,7 @@ public sealed class SpendingLimitSimulatedTests : IDisposable
     {
         new RepositoryList(_world.Data, _world.Source).Add(_world.Root);
 
-        Assert.Equal(_world.Root, Limit.Of(Inside(), _world.Data, sourceControl: _world.Source).Root);
+        Assert.Equal(_world.Root, TestEngine.Spending(Inside(), _world.Data, _world.Source).Root);
     }
 
     [Fact]
@@ -55,7 +54,7 @@ public sealed class SpendingLimitSimulatedTests : IDisposable
         store.Append(new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c", Model = "model-a", Seq = 1 });
         store.Append(new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 100, Seq = 2 });
 
-        var spent = Limit.Of(worktree, null, sourceControl: repo.Source).Plan(new Address("TST", "PL", 1), PlanState.Initial with { Tasks = [new PlanTask("t", "", ["a"])] });
+        var spent = TestEngine.Spending(worktree, null, repo.Source).Plan(new Address("TST", "PL", 1), PlanState.Initial with { Tasks = [new PlanTask("t", "", ["a"])] });
 
         Assert.Equal(200, spent.Tasks);
     }
@@ -63,6 +62,6 @@ public sealed class SpendingLimitSimulatedTests : IDisposable
     [Fact]
     public void A_folder_in_no_repository_throws_as_it_always_has()
     {
-        Assert.Throws<GitException>(() => Limit.Of(_world.Outside(), null, sourceControl: _world.Source));
+        Assert.Throws<GitException>(() => TestEngine.Spending(_world.Outside(), null, _world.Source));
     }
 }

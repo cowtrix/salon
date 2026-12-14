@@ -37,6 +37,7 @@ public class ProbeTests
 
     private static ProbeSettings Settings(TempFolder cases, IAgentProvider provider, SalonConfig? weights = null) => new()
     {
+        Now = () => DateTimeOffset.UtcNow,
         Provider = provider,
         Model = "model",
         Weights = weights ?? new SalonConfig(),

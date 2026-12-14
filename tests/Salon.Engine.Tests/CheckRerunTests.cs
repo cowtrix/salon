@@ -153,7 +153,7 @@ public class CheckRerunTests
     private static IRepository Opened(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
 
     private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
-        new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
+        TestEngine.Branches(Opened(repo), repo.Source, checks, watchEvery: TimeSpan.FromMilliseconds(5));
 
     private static void MoveMain(SimulatedTestRepo repo, string file)
     {
@@ -258,7 +258,7 @@ public class CheckRerunTests
     {
         using var repo = await Merged(new SimulatedChecks());
         var checks = Faulting(again);
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = checks };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
         scheduler.Next(Noon);
 
         await scheduler.CheckAsync(One);

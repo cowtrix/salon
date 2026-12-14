@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Eval;
+using Salon.Host;
 using Salon.Install;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
@@ -11,8 +13,8 @@ using Salon.Tools.Mcp;
 
 namespace Salon.Cli;
 
-/// <summary>The data folder salon keeps what is this machine's in.</summary>
-internal sealed record DataFolder(string Path);
+/// <summary>What <c>salon</c> is made of, which <c>salon serve</c> makes the server of.</summary>
+internal sealed record ProgramRegistrations(IServiceCollection All);
 
 /// <summary>The folder a command is given in.</summary>
 internal sealed record WorkingFolder(string Path);
@@ -27,18 +29,12 @@ internal sealed class Terminal(TextWriter output, TextWriter error)
     public void TurnTo(TextWriter newOutput, TextWriter newError) => (Out, Error) = (newOutput, newError);
 }
 
-/// <summary>The machine's queue for memory and processors, as kept in a data folder.</summary>
-internal delegate ResourceQueue QueueMaker(string dataFolder);
-
 internal delegate IAgentProvider ProviderMaker(string name, IReadOnlyDictionary<string, string> options);
 
 internal delegate Task<McpToolServer> ToolServerMaker();
 
 /// <summary>The environment's variables, as a command reads them.</summary>
 internal delegate string? Variables(string name);
-
-/// <summary>Whether a folder holds a repository, as far as can be told without asking source control.</summary>
-internal delegate bool RepositoryMark(string folder);
 
 /// <summary>Ends a command that otherwise goes on until its process is ended, as a server does.</summary>
 internal sealed record StopSignal(CancellationToken Token);
@@ -53,14 +49,20 @@ internal sealed record ProcessEffects(
     public static ProcessEffects None { get; } = new(() => { }, () => { }, _ => { }, () => { });
 }
 
-/// <summary>Where a server's log goes.</summary>
-internal delegate void ServerLogging(ILoggingBuilder logging);
-
 /// <summary>Where <c>salon</c> is put together: what it is made of is made here and nowhere else.</summary>
 internal static class Composition
 {
     /// <summary>The registrations of <c>salon</c> as it is started from a shell. A later registration replaces one of these.</summary>
-    public static IServiceCollection Services() => new ServiceCollection()
+    public static IServiceCollection Services()
+    {
+        var registrations = new ServiceCollection();
+        return Register(registrations.AddSingleton(new ProgramRegistrations(registrations)));
+    }
+
+    private static IServiceCollection Register(IServiceCollection registrations) => registrations
+        .AddSalonEngine()
+        .AddSingleton<TaskEvals>()
+        .AddSingleton<PlanCheckFactory>()
         .AddSingleton<ISourceControl, GitSourceControl>()
         .AddSingleton(TimeProvider.System)
         .AddSingleton(_ => new DataFolder(SalonHome.Root))
@@ -71,7 +73,11 @@ internal static class Composition
             var clock = services.GetRequiredService<TimeProvider>();
             return dataFolder => NewQueue(dataFolder, clock);
         })
-        .AddSingleton<ProviderMaker>(NewProvider)
+        .AddSingleton<ProviderMaker>(services =>
+        {
+            var clock = services.GetRequiredService<TimeProvider>();
+            return (name, options) => NewProvider(name, options, clock);
+        })
         .AddSingleton<ToolServerMaker>(() => McpToolServer.StartAsync())
         .AddSingleton(_ => ThisSalon())
         .AddSingleton<Variables>(_ => Environment.GetEnvironmentVariable)
@@ -102,7 +108,14 @@ internal static class Composition
             services.GetRequiredService<RepositoryMark>(),
             services.GetRequiredService<StopSignal>(),
             services.GetRequiredService<ProcessEffects>(),
-            services.GetRequiredService<ServerLogging>()));
+            services.GetRequiredService<ServerLogging>(),
+            services.GetRequiredService<DriverFactory>(),
+            services.GetRequiredService<DeskRoomFactory>(),
+            services.GetRequiredService<OwnerRoomFactory>(),
+            services.GetRequiredService<SpendingLimitFactory>(),
+            services.GetRequiredService<PlanCheckFactory>(),
+            services.GetRequiredService<TaskEvals>(),
+            services.GetRequiredService<ProgramRegistrations>()));
 
     /// <summary>
     /// The registrations of a <c>salon</c> run inside its caller's process: it works in the folders given, writes to the
@@ -130,7 +143,7 @@ internal static class Composition
     }
 
     /// <summary>A budget that cannot be understood is a setup error naming the file.</summary>
-    internal static ResourceQueue NewQueue(string dataFolder, TimeProvider? time = null)
+    internal static ResourceQueue NewQueue(string dataFolder, TimeProvider time)
     {
         try
         {
@@ -142,11 +155,11 @@ internal static class Composition
         }
     }
 
-    private static IAgentProvider NewProvider(string name, IReadOnlyDictionary<string, string> options) => name switch
+    private static IAgentProvider NewProvider(string name, IReadOnlyDictionary<string, string> options, TimeProvider time) => name switch
     {
         "fake" when options.TryGetValue("script", out var script) => new FakeProvider(FakeScript.Load(script)),
         "fake" => throw new ArgumentException("The fake provider needs --script <script.json>."),
-        ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(options.GetValueOrDefault("claude-path", "claude")),
+        ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(time, options.GetValueOrDefault("claude-path", "claude")),
         _ => throw new ArgumentException($"Unknown provider '{name}'."),
     };
 

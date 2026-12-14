@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Salon.Core;
-using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -8,12 +7,12 @@ namespace Salon.Engine;
 /// The states of one repository's tasks, read from their logs alone. It writes nothing. What it keeps only saves
 /// reading a log's start again.
 /// </summary>
-internal sealed class TaskStates(string repositoryRoot, ISourceControl sourceControl)
+internal sealed class TaskStates(string repositoryRoot, TaskArchiveFactory archives)
 {
     private readonly Dictionary<string, (long Offset, TaskState State)> _read = new(StringComparer.Ordinal);
     private TaskArchive? _archive;
 
-    public TaskArchive Archive => _archive ??= new TaskArchive(repositoryRoot, sourceControl);
+    public TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
 
     /// <summary>A task's state as its log now stands. Null where the log cannot be read, which keeps no other task from being read.</summary>
     public TaskState? Read(string taskId)

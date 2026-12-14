@@ -26,7 +26,7 @@ public sealed class PlanShowTests
     private static string[] Shown(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         return output.ToString().ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
     }
 
@@ -93,7 +93,7 @@ public sealed class PlanShowTests
 
     private static async Task Reach(SimulatedTestRepo repo, Address plan)
     {
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         scheduler.Next(DateTimeOffset.UnixEpoch);
         Assert.Null(await scheduler.CheckAsync(plan));
     }

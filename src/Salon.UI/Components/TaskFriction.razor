@@ -1,9 +1,9 @@
 @* A task's friction, behind a disclosure that is absent where there is none. *@
 @using System.Globalization
 @implements IDisposable
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
-@if (Services.GetService(typeof(IFrictionFeed)) is IFrictionFeed feed && feed.OfTask(Task.Repository, Task.TaskId) is var found
+@if (Parts.Friction is { } feed &&feed.OfTask(Task.Repository, Task.TaskId) is var found
     && (found is null || found.Items.Count > 0 || found.Unread.Count > 0))
 {
     <details class="about task-friction">
@@ -34,7 +34,7 @@
 
     protected override void OnInitialized()
     {
-        _feed = Services.GetService(typeof(IFrictionFeed)) as IFrictionFeed;
+        _feed = Parts.Friction;
         if (_feed is not null)
         {
             _feed.Changed += OnChanged;

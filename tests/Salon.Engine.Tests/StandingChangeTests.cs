@@ -46,7 +46,7 @@ public sealed class StandingChangeTests : IDisposable
     public async Task The_first_turn_gives_the_standing_once_with_no_notice_of_a_change()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         await Ask(host, Settings(Old), "hello");
 
@@ -61,7 +61,7 @@ public sealed class StandingChangeTests : IDisposable
     public async Task A_second_turn_after_the_standing_changed_is_given_the_new_text_once_and_the_turn_after_is_not()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         await Ask(host, Settings(Old), "one");
         await Ask(host, Settings(New), "two");
@@ -82,7 +82,7 @@ public sealed class StandingChangeTests : IDisposable
     public async Task A_log_whose_turns_carry_no_mark_is_told_the_standing_again_once()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         var store = new EventStore(Path.Combine(Conversation, ConversationHost.LogFile));
         Directory.CreateDirectory(Conversation);
         TaskEvent[] earlier =
@@ -111,10 +111,10 @@ public sealed class StandingChangeTests : IDisposable
         var failing = Fake(new FakeReply { Say = "sorry", Succeeded = false });
         var provider = Fake();
 
-        await Ask(new ConversationHost(provider), Settings(Old), "one");
-        Say(new ConversationHost(failing), Settings(New), "two");
-        await new ConversationHost(failing).RunTurnAsync(Settings(New));
-        await Ask(new ConversationHost(provider), Settings(New), "three");
+        await Ask(TestEngine.Conversations(provider), Settings(Old), "one");
+        Say(TestEngine.Conversations(failing), Settings(New), "two");
+        await TestEngine.Conversations(failing).RunTurnAsync(Settings(New));
+        await Ask(TestEngine.Conversations(provider), Settings(New), "three");
 
         Assert.Contains("has changed", failing.Turns[0].Message);
         Assert.DoesNotContain("has changed", provider.Turns[1].Message);
@@ -127,9 +127,9 @@ public sealed class StandingChangeTests : IDisposable
         var failing = Fake(new FakeReply { Say = "sorry", Succeeded = false });
         var provider = Fake();
 
-        Say(new ConversationHost(failing), Settings(Old), "one");
-        await new ConversationHost(failing).RunTurnAsync(Settings(Old));
-        await Ask(new ConversationHost(provider), Settings(Old), "two");
+        Say(TestEngine.Conversations(failing), Settings(Old), "one");
+        await TestEngine.Conversations(failing).RunTurnAsync(Settings(Old));
+        await Ask(TestEngine.Conversations(provider), Settings(Old), "two");
 
         var message = provider.Turns[0].Message;
         Assert.False(provider.Turns[0].First);
@@ -141,7 +141,7 @@ public sealed class StandingChangeTests : IDisposable
     public async Task A_turn_cut_off_is_followed_by_a_turn_that_does_not_repeat_the_same_standing()
     {
         var provider = Fake();
-        await Ask(new ConversationHost(provider), Settings(Old), "one");
+        await Ask(TestEngine.Conversations(provider), Settings(Old), "one");
         var started = Log().OfType<TurnStarted>().Single();
         var store = new EventStore(Path.Combine(Conversation, ConversationHost.LogFile));
         var seq = Log().Count;
@@ -149,7 +149,7 @@ public sealed class StandingChangeTests : IDisposable
         store.Append(new TurnStarted { Turn = 2, SessionId = started.SessionId, UpTo = seq, Standing = started.Standing, Seq = ++seq, At = DateTimeOffset.UnixEpoch.AddSeconds(seq) });
 
         var next = Fake();
-        Assert.True(await new ConversationHost(next).RunTurnAsync(Settings(Old)));
+        Assert.True(await TestEngine.Conversations(next).RunTurnAsync(Settings(Old)));
 
         Assert.DoesNotContain("has changed", next.Turns.Last().Message);
         Assert.Equal(0, Count(next.Turns.Last().Message, Old));

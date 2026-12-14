@@ -36,9 +36,9 @@ public sealed class OwnerNewsTests : IDisposable
         return repo;
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
 
@@ -51,7 +51,7 @@ public sealed class OwnerNewsTests : IDisposable
 
     private string[] SaidBySalon => [.. Conversation.Lines.Where(l => l.From == ConversationState.Salon).Select(l => l.Text)];
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step, FakeAttempt? attempt = null) =>
         repo.DriverWithChecks(new FakeProvider(Script(attempt ?? Passing))).StartAsync(Direct, new TaskOptions { TaskId = id, Steps = [step] });
@@ -76,7 +76,7 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Equal((One, Conversation.Pending.Last().Seq, (int?)null), (due.Plan, due.UpTo, due.OpenTurn));
 
         var provider = Provider();
-        Assert.True(await Room(repo).RunTurnAsync(new ConversationHost(provider)));
+        Assert.True(await Room(repo).RunTurnAsync(TestEngine.Conversations(provider)));
 
         // Told as salon's, under its mark.
         Assert.Contains("[Salon]\n  Step TST-PL-1a ", provider.Turns.Single().Message);
@@ -97,7 +97,7 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.All(steps, step => Assert.True(news.Holds(step)));
 
         var provider = Provider(Briefs("TST-PL-1a is ready", "TST-PL-1a", "  Write src/ok.txt so that it says pass.  "));
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(provider));
 
         Assert.Equal("Write src/ok.txt so that it says pass.", Assert.Single(Conversation.Briefs).Value);
         Assert.Contains("brief said: Recorded. Salon starts the task of step TST-PL-1a with this brief", Assert.Single(Answers));
@@ -135,7 +135,7 @@ public sealed class OwnerNewsTests : IDisposable
         var news = News(repo);
         Assert.True(news.Holds(Scheduler(repo).Next(Noon).First(s => s.Step == "TST-PL-1a")));
 
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Briefs("is ready", "a", "Read CLAUDE.md, then change docs/other.md."))));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(Briefs("is ready", "a", "Read CLAUDE.md, then change docs/other.md."))));
 
         Assert.Contains("Recorded.", Assert.Single(Answers));
         Assert.Equal("Read CLAUDE.md, then change docs/other.md.", Assert.Single(Conversation.Briefs).Value);
@@ -149,7 +149,7 @@ public sealed class OwnerNewsTests : IDisposable
         var steps = Scheduler(repo).Next(Noon);
         Assert.All(steps, step => Assert.True(news.Holds(step)));
 
-        new ConversationHost().Record(Room(repo).Settings, new OwnerBriefed { Step = "TST-PL-1a", Text = "Do it." });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerBriefed { Step = "TST-PL-1a", Text = "Do it." });
 
         Assert.False(news.Holds(steps[0]));
         Assert.True(news.Holds(steps[1]));
@@ -181,7 +181,7 @@ public sealed class OwnerNewsTests : IDisposable
             ],
         });
 
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(provider));
 
         var answers = Answers;
         Assert.Equal(11, answers.Count);
@@ -217,11 +217,11 @@ public sealed class OwnerNewsTests : IDisposable
                 ],
             });
 
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(provider));
         await repo.DriverWithChecks(new FakeProvider(Script(Failing))).GiveUpAsync("u");
         Scheduler(repo).Next(Noon);
         Assert.Single(news.Due());
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(provider));
 
         var answers = Answers;
         Assert.Equal(3, answers.Count);
@@ -266,7 +266,7 @@ public sealed class OwnerNewsTests : IDisposable
         var steps = Scheduler(repo).Next(Noon);
         Assert.True(news.Holds(steps[0]));
 
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = "is ready", Succeeded = false })));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "is ready", Succeeded = false })));
 
         Assert.False(news.Holds(steps[0]));
         Assert.True(news.Holds(steps[1]));
@@ -370,7 +370,7 @@ public sealed class OwnerNewsTests : IDisposable
     }
 
     private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+        TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => News(repo));
 
     [Fact]
     public async Task The_server_gives_the_owner_one_turn_for_ready_steps_and_starts_what_it_did_not_brief()
@@ -378,7 +378,7 @@ public sealed class OwnerNewsTests : IDisposable
         using var repo = Approved();
         var room = Room(repo);
         var provider = Provider(Briefs("TST-PL-1a is ready", "a", "The owner's brief."));
-        var commands = new Commands(repo, () => room.RunTurnAsync(new ConversationHost(provider)));
+        var commands = new Commands(repo, () => room.RunTurnAsync(TestEngine.Conversations(provider)));
         var runner = Runner(repo, commands);
 
         Assert.Equal(0, await runner.RunOnceAsync());
@@ -448,7 +448,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         var (repo, news) = await OneEscalated();
         using var _ = repo;
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("TST-TK-2", "  Use the other way.  ")))));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(Asks("escalated", Retry("TST-TK-2", "  Use the other way.  ")))));
 
         Assert.Contains("retry_task said: Recorded. Salon retries task `TST-TK-2`, and tells you only if it could not.", Assert.Single(Answers));
         var ask = Assert.Single(Conversation.Asks);
@@ -471,7 +471,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         var (repo, news) = await OneEscalated();
         using var _ = repo;
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u")))));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(Asks("escalated", Retry("u")))));
         var commands = new Commands(repo, null) { Retry = new CommandOutcome(false, "salon could\n   not be started.") };
 
         await Runner(repo, commands).RunOnceAsync();
@@ -482,7 +482,7 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Equal(1, commands.Turns);
 
         // Only the beginning of a long reason is told.
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.RetryTask, Task = "u", Note = "" });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.RetryTask, Task = "u", Note = "" });
         commands.Retry = new CommandOutcome(false, new string('x', Owner.SettledLimit + 50));
         await Runner(repo, commands).RunOnceAsync();
 
@@ -494,7 +494,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         var (repo, news) = await OneEscalated(both: true);
         using var _ = repo;
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u", "Now with a.", "TST-TK-1")))));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(Asks("escalated", Retry("u", "Now with a.", "TST-TK-1")))));
         Assert.Contains("Recorded. Salon retries task `TST-TK-2` once the other is merged into the plan's branch", Assert.Single(Answers));
         var commands = new Commands(repo, null);
         var runner = Runner(repo, commands);
@@ -516,7 +516,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         var (repo, news) = await OneEscalated(both: true);
         using var _ = repo;
-        await Room(repo).RunTurnAsync(new ConversationHost(Provider(Asks("escalated", Retry("u", "", "t")))));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(Asks("escalated", Retry("u", "", "t")))));
         await repo.DriverWithChecks(new FakeProvider(Script(Failing))).GiveUpAsync("t");
         Scheduler(repo).Next(Noon);
         var commands = new Commands(repo, null);
@@ -535,10 +535,10 @@ public sealed class OwnerNewsTests : IDisposable
         using var _ = repo;
         var update = new FakeToolCall { Tool = Owner.UpdateTask, Select = ["u"] };
         var provider = Provider(Asks("could not be brought", update), Asks("escalated", update, update));
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(provider));
         Assert.Contains("Recorded. Salon brings task `TST-TK-2` up to date and tells you how it went.", Answers[0]);
         Assert.Contains("Refused: Salon has still to do what you last asked for task `TST-TK-2`.", Answers[1]);
-        var commands = new Commands(repo, () => Room(repo).RunTurnAsync(new ConversationHost(provider))) { Update = new CommandOutcome(false, "Conflicts with tst/pl-1 in src/a.txt.") };
+        var commands = new Commands(repo, () => Room(repo).RunTurnAsync(TestEngine.Conversations(provider))) { Update = new CommandOutcome(false, "Conflicts with tst/pl-1 in src/a.txt.") };
         var runner = Runner(repo, commands);
 
         await runner.RunOnceAsync();
@@ -569,7 +569,7 @@ public sealed class OwnerNewsTests : IDisposable
             new FakeToolCall { Tool = Owner.RetryTask, Select = ["u"] },
             new FakeToolCall { Tool = Owner.UpdateTask, Select = ["u", "more"] }));
 
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(provider));
 
         var answers = Answers;
         Assert.Equal(8, answers.Count);
@@ -610,7 +610,7 @@ public sealed class OwnerNewsTests : IDisposable
             new FakeToolCall { Tool = tool, Select = ["TST-PL-1c", "approve"] },
         })]));
 
-        await Room(repo).RunTurnAsync(new ConversationHost(provider));
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(provider));
 
         var answers = Answers;
         Assert.Equal(deciding.Length * 3, answers.Count);
@@ -631,7 +631,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         using var repo = Approved();
         var commands = new Commands(repo, null);
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source);
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source);
 
         Assert.Equal(2, await runner.RunOnceAsync());
         Assert.Equal(0, commands.Turns);

@@ -14,24 +14,32 @@ public sealed class DeskRoom
     public const string FolderName = "desks";
 
     private readonly TaskArchive _archive;
+    private readonly CatalogueFactory _catalogues;
+    private readonly SpendingLimitFactory _spending;
     private readonly ArchivedTasks _archived;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly string _dataFolder;
+    private readonly TimeProvider _time;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
-    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl, SalonConfig? config = null)
+    internal DeskRoom(
+        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl,
+        TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
     {
+        _time = time;
+        _catalogues = catalogues;
+        _spending = spending;
         _config = config;
         _dataFolder = dataFolder;
         Repository = repository;
         Workflows = workflows;
         _sourceControl = sourceControl;
-        _archive = new TaskArchive(repositoryRoot, _sourceControl);
+        _archive = archives.For(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository))), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
     }
 
     /// <summary>The bound of the rendered notes in the standing text: every note the file may hold, and the room for the heading, section names, ids and the notice of a cut.</summary>
@@ -41,11 +49,11 @@ public sealed class DeskRoom
     /// The Desk's notes as the standing text carries them: empty where there are none, and one plain line where the
     /// file cannot be read or understood, which does not stop the Desk from starting.
     /// </summary>
-    private static string NotesText(string folder)
+    private static string NotesText(string folder, TimeProvider time)
     {
         try
         {
-            var notes = new DeskNotes(folder);
+            var notes = new DeskNotes(folder, time);
             return notes.Read().Count == 0 ? "" : notes.Render(NotesLimit);
         }
         catch (DeskNotesException e)
@@ -271,7 +279,7 @@ public sealed class DeskRoom
 
         private ToolCallResult Note(string action, string first, string second = "")
         {
-            var notes = new DeskNotes(room.Settings.Directory);
+            var notes = new DeskNotes(room.Settings.Directory, room._time);
             try
             {
                 switch (action)
@@ -346,7 +354,7 @@ public sealed class DeskRoom
             {
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
-                var spent = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, room._sourceControl).TryPlan(plan, state);
+                var spent = room._spending.Listed(room._dataFolder, room.Repository, room._archive.Root).TryPlan(plan, state);
                 var mine = PlanEscalations.Named(room._archive, state, spent, parts[1])
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
                     .Select(e => Escalations.DeskKey(plan, e.Key))
@@ -381,7 +389,7 @@ public sealed class DeskRoom
             {
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
-                var spending = SpendingLimit.Listed(room._dataFolder, room.Repository, room._archive.Root, room._sourceControl);
+                var spending = room._spending.Listed(room._dataFolder, room.Repository, room._archive.Root);
                 var spent = spending.Plan(plan, state);
                 var key = PlanEscalations.Named(room._archive, state, spent, Escalations.Budget)
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
@@ -723,7 +731,7 @@ public sealed class DeskRoom
                 .Select(a => a.Number)
                 .DefaultIfEmpty(0)
                 .Max();
-            var catalogue = new Catalogue(main, prefix, room._sourceControl);
+            var catalogue = room._catalogues.For(main, prefix);
             var address = catalogue.Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
             return (address, catalogue.LeftUncommitted);
         }

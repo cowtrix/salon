@@ -26,13 +26,13 @@ public class TaskCaseTests
         var cases = Cases();
         var settings = new TaskSettings
         {
+            Now = () => DateTimeOffset.UtcNow,
             Provider = new FakeProvider(new FakeScript()),
             Models = new Dictionary<string, string> { ["cheap"] = "a", ["strong"] = "b", ["verifier"] = "c" },
             Weights = new SalonConfig(),
             CasesFolder = CaseReader.BesideTheBuild,
             Commit = "abc",
             Changed = false,
-            SourceControl = new Salon.SourceControl.Simulated.SimulatedSourceControl(),
             // Planning lays no fixture out.
             Fixtures = null!,
         };

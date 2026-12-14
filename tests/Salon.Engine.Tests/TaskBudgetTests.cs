@@ -29,7 +29,7 @@ public sealed class TaskBudgetTests
     {
         Directory.CreateDirectory(Path.Combine(folder.Path, "docs", "salon"));
         File.WriteAllText(Path.Combine(folder.Path, SalonConfig.RelativePath), "{ not json");
-        return new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = folder.Path };
+        return new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = folder.Path };
     }
 
     [Theory]
@@ -118,8 +118,8 @@ public sealed class TaskBudgetTests
         using var repo = new SimulatedTestRepo();
         using var data = new TempFolder();
         await Start(Made(repo), 1000);
-        var room = new DeskRoom(data.Path, "atlas", repo.Root, ["direct"], "model-a", sourceControl: repo.Source);
-        var tools = room.Tools(new ConversationHost());
+        var room = TestEngine.DeskRoom(data.Path, "atlas", repo.Root, ["direct"], "model-a", sourceControl: repo.Source);
+        var tools = room.Tools(TestEngine.Conversations());
         async Task<string> Status() => (await tools.CallAsync(Desk.TaskStatus, ["r"], CancellationToken.None)).Text;
 
         // The review's agent reports no tokens, so the figure is a lower bound.

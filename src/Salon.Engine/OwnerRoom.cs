@@ -15,18 +15,22 @@ public sealed class OwnerRoom
     private readonly PlanLog _log;
     private readonly PlanNoteFile _note;
     private readonly SpendingLimit _spending;
+    private readonly GateShowing _gates;
     private readonly int _acts;
 
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
-    public OwnerRoom(string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl, SalonConfig? config = null)
+    internal OwnerRoom(
+        string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl,
+        TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, SalonConfig? config)
     {
+        _gates = gates;
         _repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
-        _archive = new TaskArchive(repositoryRoot, sourceControl);
+        _archive = archives.For(repositoryRoot);
         _log = new PlanLog(_repository.MainRootFolder, plan);
         _note = new PlanNoteFile(PlanNoteFile.Folder(dataFolder, repository), plan);
-        _spending = SpendingLimit.Listed(dataFolder, repository, _repository.MainRootFolder, sourceControl);
+        _spending = spending.Listed(dataFolder, repository, _repository.MainRootFolder);
         _acts = config?.EscalationActs ?? EscalationConfig.DefaultActs;
         Plan = plan;
         if (_log.State() is not { Approved: true, Branch: { } branch, Document: { } document })
@@ -133,7 +137,7 @@ public sealed class OwnerRoom
                 Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens),
                 Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line),
                 Owner.ShowAtGate when select is [{ } quotes, { } findings, { } choices] =>
-                    GateShowing.Add(room._repository, room._log, TimeProvider.System, quotes, findings, choices) is { } why
+                    room._gates.Add(room._repository, room._log, quotes, findings, choices) is { } why
                         ? Refused(why)
                         : new ToolCallResult("Recorded. The user sees it with the gate when this turn ends.", 0),
                 Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),

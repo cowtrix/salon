@@ -26,9 +26,9 @@ public sealed class PlanChangeTests : IDisposable
         _sessions.Dispose();
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private ConversationState Conversation => ConversationHost.Read(OwnerRoom.Folder(_data.Path, Key, One));
 
@@ -38,7 +38,7 @@ public sealed class PlanChangeTests : IDisposable
         [.. Conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.Contains($"{tool} said", StringComparison.Ordinal)).Select(l => l.Text)];
 
     private Task<bool> OwnerTurn(SimulatedTestRepo repo, string when = "", params FakeToolCall[] calls) =>
-        Room(repo).RunTurnAsync(new ConversationHost(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [new FakeReply { When = when, ToolCalls = [.. calls] }] })));
+        Room(repo).RunTurnAsync(TestEngine.Conversations(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [new FakeReply { When = when, ToolCalls = [.. calls] }] })));
 
     private static FakeToolCall Proposes(string lines, string why = "It is needed.", string territory = "", string tokens = "") =>
         new() { Tool = Owner.ProposeChange, Select = [lines, why, territory, tokens] };
@@ -53,7 +53,7 @@ public sealed class PlanChangeTests : IDisposable
 
     private static string[] Next(PlanScheduler scheduler) => [.. scheduler.Next(Noon).Select(s => s.Step)];
 
-    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => new(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+    private static PlanScheduler Scheduler(SimulatedTestRepo repo) => TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step) =>
         repo.DriverWithChecks(new FakeProvider(Script(id is "t" or "v" ? Passing : Writes($"src/{id}.txt", "more"))))
@@ -152,7 +152,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Equal(100_000, State(repo).Budget);
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains("Change 1 waits on you: It is needed.", output.ToString());
         Assert.Contains("  Added: - [ ] [[e]] {after c} Five.", output.ToString());
         Assert.Contains("  salon plan change TST-PL-1 approve 1", output.ToString());
@@ -164,13 +164,13 @@ public sealed class PlanChangeTests : IDisposable
 
         Assert.Contains("is change 2, not 1", Assert.Throws<SalonSetupException>(() => PlanChanges.Approve(Source(repo), One, 1, TimeProvider.System)).Message);
         output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", false, "2", "Not now."));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", false, "2", "Not now."));
         Assert.Contains("change 2 is rejected", output.ToString());
         Assert.Null(State(repo).Change);
         Assert.Equal([new ChangeDecision(2, false, "Not now.")], State(repo).Decided);
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
         Assert.Contains("No change to TST-PL-1 waits.", Assert.Throws<SalonSetupException>(() => PlanChanges.Approve(Source(repo), One, 2, TimeProvider.System)).Message);
-        Assert.Equal(Program.Invalid, new PlanCheck(repo.Root, new StringWriter(), repo.Source).Change("TST-PL-1", true, "two", null));
+        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Change("TST-PL-1", true, "two", null));
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class PlanChangeTests : IDisposable
         repo.CheckOutBranch("main");
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", true, "1", null));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", true, "1", null));
 
         Assert.Contains("change 1 is approved, and written into the plan's document on tst/pl-1", output.ToString());
         Assert.Equal(
@@ -288,7 +288,7 @@ public sealed class PlanChangeTests : IDisposable
         using var repo = Approved();
         var news = News(repo);
         Assert.Empty(news.Due());
-        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "Add a step for the guide.");
+        TestEngine.Conversations().Say(Room(repo).Settings, ConversationState.Human, "Add a step for the guide.");
 
         await OwnerTurn(repo, "Add a step",
             Proposes("- [ ] [[e]] Five.", why: " "),
@@ -309,7 +309,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Contains("how this tool is called", answers[5]);
         Assert.Null(State(repo).Change);
 
-        var runner = new Salon.Host.PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), new Starting(), sourceControl: repo.Source, owners: _ => news);
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), new Starting(), repo.Source, owners: _ => news);
         await runner.RunOnceAsync();
 
         var change = State(repo).Change!;
@@ -322,7 +322,7 @@ public sealed class PlanChangeTests : IDisposable
         news.Due();
         Assert.StartsWith("The user approved change 1 to the plan.", SaidBySalon[^1]);
 
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = "- [ ] [[d]] {human} Land.", Why = "x" });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = "- [ ] [[d]] {human} Land.", Why = "x" });
         await runner.RunOnceAsync();
         Assert.StartsWith("Your change to the plan was not put to the user: ", SaidBySalon[^1]);
         Assert.Contains("must be a gate", SaidBySalon[^1]);
@@ -360,7 +360,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Equal(["The same steps again."], State(repo).Change!.Difference);
         Assert.Empty(Next(scheduler));
         var output = new StringWriter();
-        new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("until a change its owner proposes is approved, or it is declined", output.ToString());
         Assert.Contains("Change 1 waits on you: The same steps, done another way.", output.ToString());
 

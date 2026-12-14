@@ -26,7 +26,7 @@ public sealed class FrictionHostTests : IDisposable
     }
 
     private FrictionFeed Feed(Func<Exception?> failure) =>
-        new(_tasks, new UsageFeed(_tasks, null, TimeProvider.System, _repo.Source), NullLogger<FrictionFeed>.Instance, _repo.Source, _ =>
+        new(_tasks, new UsageFeed(_tasks, null, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), dataFolder: null), NullLogger<FrictionFeed>.Instance, _repo.Source, _ =>
         {
             _opened++;
             return failure() is { } e ? throw e : _repo.Archive();

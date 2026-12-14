@@ -14,7 +14,8 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 }
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
-public static class PlanLandings
+public sealed class PlanLandings(
+    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -28,7 +29,7 @@ public static class PlanLandings
     /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits or a choice of the gate has
     /// no answer.
     /// </summary>
-    public static Landed Approve(IRepository repository, Address plan, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null)
+    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -47,7 +48,7 @@ public static class PlanLandings
             return new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
         });
 
-        return Land(repository, log, time, sourceControl, spending);
+        return Land(repository, log, spending);
     }
 
     /// <summary>What says which choices of a landing's gate have no answer; null where each has one.</summary>
@@ -70,12 +71,12 @@ public static class PlanLandings
     /// alone. Words given as <paramref name="apart"/> follow <paramref name="said"/>, and are never read as picks
     /// of a choice of ticks.
     /// </summary>
-    public static ChoiceAnswered Answer(IRepository repository, ISourceControl sourceControl, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time, string? apart = null)
+    public ChoiceAnswered Answer(IRepository repository, Address plan, string choice, IReadOnlyList<string> said, string? apart = null)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
         {
-            var (asked, gate) = AwayFromGate(repository, sourceControl, plan, state, choice) is { } away
+            var (asked, gate) = AwayFromGate(repository, plan, state, choice) is { } away
                 ? (away, (string?)null)
                 : AtGate(repository, plan, state, choice);
             var ticks = asked.Does.Count > 0;
@@ -148,7 +149,7 @@ public static class PlanLandings
     }
 
     /// <summary>The choices written away from a gate that a plan asks, as its branch stands.</summary>
-    public static IReadOnlyList<PlanStep> Asked(IRepository repository, ISourceControl sourceControl, PlanState state, PlanDocument onBranch)
+    public IReadOnlyList<PlanStep> Asked(IRepository repository, PlanState state, PlanDocument onBranch)
     {
         if (state is not { Approved: true, Branch: { } branch, Into: { } into } || !onBranch.Steps.Any(step => step.Choice))
         {
@@ -158,8 +159,8 @@ public static class PlanLandings
         var tip = repository.ResolveBranch(branch);
         var from = repository.ResolveBranch(into);
         var unmet = false;
-        return PlanSchedule.Asked(state, onBranch, after => OutsideMet.Holds(repository, sourceControl, tip, after, ref unmet)
-            || OutsideMet.Holds(repository, sourceControl, from, after, ref unmet));
+        return PlanSchedule.Asked(state, onBranch, after => outside.Holds(repository, tip, after, ref unmet)
+            || outside.Holds(repository, from, after, ref unmet));
     }
 
     /// <summary>
@@ -183,7 +184,7 @@ public static class PlanLandings
         OtherPlansTicks.Quoted(repository, commit, GateChoice.Of(choice));
 
     /// <summary>A choice written away from a gate, where it may be answered; null where the choice is not such a one.</summary>
-    private static GateChoice? AwayFromGate(IRepository repository, ISourceControl sourceControl, Address plan, PlanState state, string choice)
+    private GateChoice? AwayFromGate(IRepository repository, Address plan, PlanState state, string choice)
     {
         if (state is not { Approved: true, Declined: null, Rejected: null, Branch: { } branch, Document: { } document }
             || repository.ReadFileAt(repository.ResolveBranch(branch), document) is not { } text)
@@ -209,7 +210,7 @@ public static class PlanLandings
             throw Refused($"Task {(begun.Address.Length > 0 ? begun.Address : begun.TaskId)} has begun on a step that waits on {plan}{choice}, so its answer can no longer be changed.");
         }
 
-        return Asked(repository, sourceControl, state, onBranch).Any(step => step.Letter == choice)
+        return Asked(repository, state, onBranch).Any(step => step.Letter == choice)
             ? asked
             : throw Refused($"{plan}{choice} is not asked. A choice is asked once everything it waits on is done.");
     }
@@ -236,7 +237,7 @@ public static class PlanLandings
     /// and no gate is shown until a mend is merged into it. Throws <see cref="SalonSetupException"/> when no
     /// landing waits or the note is empty or too long.
     /// </summary>
-    public static LandingRevision Revise(IRepository repository, Address plan, string note, TimeProvider time)
+    public LandingRevision Revise(IRepository repository, Address plan, string note)
     {
         note = note.ReplaceLineEndings("\n").Trim();
         if (note.Length == 0)
@@ -264,7 +265,7 @@ public static class PlanLandings
     /// that stands. A rejection cut off after the branch was set back is recorded when asked again. Throws
     /// <see cref="SalonSetupException"/> when no landing waits or the plan's branch is checked out.
     /// </summary>
-    public static LandingRejection Reject(IRepository repository, Address plan, string? reason, TimeProvider time)
+    public LandingRejection Reject(IRepository repository, Address plan, string? reason)
     {
         reason = (reason ?? "").ReplaceLineEndings("\n").Trim();
         if (reason.Length > NoteLimit)
@@ -354,9 +355,8 @@ public static class PlanLandings
     /// An approval is withdrawn where the plan's branch is no longer the commit it was for. The plan's last gate
     /// lands with the plan's summary in a commit of its own.
     /// </summary>
-    /// <param name="spending">What counts what the plan has used, for its summary. Without it its owner's turns are not counted.</param>
-    /// <param name="sourceControl">What <paramref name="repository"/> was opened with.</param>
-    public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null)
+    /// <param name="spending">What counts what the plan has used, for its summary.</param>
+    public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending)
     {
         var landed = new Landed(null, null, true);
         log.Append(time, state =>
@@ -398,7 +398,7 @@ public static class PlanLandings
                 return new LandingWithdrawn { Gate = gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
             }
 
-            if (state.Landing != approving || !new PlanBranches(repository, sourceControl, time).HoldsAllOf(at, from))
+            if (state.Landing != approving || !branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(at, from))
             {
                 return null;
             }
@@ -421,7 +421,7 @@ public static class PlanLandings
             var unmet = false;
             var away = onBranch.Steps
                 .Where(step => step is { Choice: true, Ticked: false, Dropped: false } && onBranch.GateOfChoice(step) is null
-                    && PlanSchedule.Done(state, onBranch, step, after => OutsideMet.Holds(repository, sourceControl, at, after, ref unmet)))
+                    && PlanSchedule.Done(state, onBranch, step, after => outside.Holds(repository, at, after, ref unmet)))
                 .Select(GateChoice.Of);
             var answers = state.ChoicesOf(approving).Concat(away).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
             var marked = PlanQuestions.Answered(Plans.Tick(log.Plan, text, [gate, .. answers.Select(a => a.Choice.Step)]), log.Plan, answers);
@@ -429,7 +429,7 @@ public static class PlanLandings
             (tick, var notTicked) = OtherPlansTicks.Tick(repository, log.Plan, tick, [.. answers.SelectMany(a => a.PickedTicks)]);
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
-                var summary = PlanSummaries.Text(repository, log, state, marked,spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, time),
+                var summary = summaries.Text(repository, log, state, marked, spending,
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
                 tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, PlanSummaries.Message(log.Plan, marked));
             }

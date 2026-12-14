@@ -26,7 +26,7 @@ public sealed record ProbeSettings
     /// <summary>How long one probe may take.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(30);
 
-    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
+    public required Func<DateTimeOffset> Now { get; init; }
 }
 
 /// <summary>One repeat of one case that a run still has to make.</summary>

@@ -26,7 +26,7 @@ public class StreamTests
 {
     private static IReadOnlyList<AgentEvent> Replay(string fixture, StepRequest request, int exitCode = 0)
     {
-        var stream = new ClaudeStream(request);
+        var stream = new ClaudeStream(request, TimeProvider.System);
         var events = new List<AgentEvent>();
         foreach (var line in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture)))
         {
@@ -86,7 +86,7 @@ public class StreamTests
     [InlineData("""{"type":"user","message":{"content":[{"type":"tool_result","content":"x"}]}}""")]
     public void A_line_that_is_malformed_or_unknown_gives_no_events(string line)
     {
-        Assert.Empty(new ClaudeStream(Requests.Author()).Read(line));
+        Assert.Empty(new ClaudeStream(Requests.Author(), TimeProvider.System).Read(line));
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public class StreamTests
     [InlineData("C:\\\\work\\\\scratch\\\\note.txt")]
     public void A_file_written_outside_the_working_directory_is_not_reported_as_a_change(string path)
     {
-        var events = new ClaudeStream(Requests.Author()).Read(
+        var events = new ClaudeStream(Requests.Author(), TimeProvider.System).Read(
             $$$"""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"file_path":"{{{path}}}"}}]}}""");
 
         Assert.IsType<AgentToolCall>(Assert.Single(events));
@@ -107,7 +107,7 @@ public class StreamTests
     [InlineData("src/../b.txt", "b.txt")]
     public void A_path_given_relative_to_the_working_directory_is_reported_relative(string path, string expected)
     {
-        var events = new ClaudeStream(Requests.Author()).Read(
+        var events = new ClaudeStream(Requests.Author(), TimeProvider.System).Read(
             $$$"""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"{{{path}}}"}}]}}""");
 
         Assert.Equal(expected, events.OfType<AgentFileChanged>().Single().Path);
@@ -120,7 +120,7 @@ public class StreamTests
     [InlineData("D:\\\\elsewhere\\\\x.txt")]
     public void A_relative_path_that_leads_out_of_the_working_directory_is_not_counted(string path)
     {
-        var events = new ClaudeStream(Requests.Author()).Read(
+        var events = new ClaudeStream(Requests.Author(), TimeProvider.System).Read(
             $$$"""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"file_path":"{{{path}}}"}}]}}""");
 
         Assert.IsType<AgentToolCall>(Assert.Single(events));
@@ -129,7 +129,7 @@ public class StreamTests
     [Fact]
     public void Calls_to_salons_own_tools_are_not_reported_as_tool_calls()
     {
-        var stream = new ClaudeStream(Requests.Author());
+        var stream = new ClaudeStream(Requests.Author(), TimeProvider.System);
 
         var own = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__salon__test","input":{"select":["A"]}}]}}""");
         var naming = stream.Read("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__salon__name_task","input":{"name":"A","icon":"x"}}]}}""");
@@ -158,7 +158,7 @@ public class StreamTests
     [InlineData("1.5")]
     public void A_token_count_that_is_not_a_whole_number_counts_as_zero(string value)
     {
-        var stream = new ClaudeStream(Requests.Author());
+        var stream = new ClaudeStream(Requests.Author(), TimeProvider.System);
         var compressed = stream.Read($$$"""{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":{{{value}}}}}""");
         stream.Read($$$"""{"type":"result","is_error":false,"result":"done","usage":{"input_tokens":{{{value}}},"output_tokens":7}}""");
 
@@ -174,12 +174,12 @@ public class StreamTests
     [InlineData("""{"type":"system","subtype":"compact_boundary"}""", CompressionTrigger.Auto, 0)]
     public void A_compaction_marker_becomes_a_compression_event(string line, CompressionTrigger trigger, long tokens)
     {
-        Assert.Equal([new AgentSessionCompressed(trigger, tokens)], new ClaudeStream(Requests.Author()).Read(line));
+        Assert.Equal([new AgentSessionCompressed(trigger, tokens)], new ClaudeStream(Requests.Author(), TimeProvider.System).Read(line));
     }
 
     private static AgentFinished End(StepRequest request, ProcessEnd end, params string[] lines)
     {
-        var stream = new ClaudeStream(request);
+        var stream = new ClaudeStream(request, TimeProvider.System);
         foreach (var line in lines)
         {
             stream.Read(line);
@@ -201,7 +201,7 @@ public class StreamTests
         Assert.Contains("error stream", finished.Result);
         Assert.EndsWith("\nthe last words", finished.Result);
         Assert.True(finished.Result.Length < 3_000);
-        Assert.Empty(new ClaudeStream(Requests.Author()).Finish(new ProcessEnd(0)).OfType<AgentUsage>());
+        Assert.Empty(new ClaudeStream(Requests.Author(), TimeProvider.System).Finish(new ProcessEnd(0)).OfType<AgentUsage>());
     }
 
     [Theory]
@@ -223,7 +223,7 @@ public class StreamTests
     [Fact]
     public void A_recorded_session_cut_off_before_its_result_gives_what_its_model_calls_used_each_counted_once()
     {
-        var stream = new ClaudeStream(Requests.Verify());
+        var stream = new ClaudeStream(Requests.Verify(), TimeProvider.System);
         foreach (var line in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "verdict.jsonl")).Where(l => !l.Contains("\"type\":\"result\"", StringComparison.Ordinal)))
         {
             stream.Read(line);
@@ -239,7 +239,7 @@ public class StreamTests
     [Fact]
     public void A_subagents_call_counts_among_the_tokens_of_a_session_with_no_result()
     {
-        var stream = new ClaudeStream(Requests.Author());
+        var stream = new ClaudeStream(Requests.Author(), TimeProvider.System);
         stream.Read("""{"type":"assistant","message":{"id":"msg_1","content":[],"usage":{"input_tokens":1,"output_tokens":2}}}""");
         stream.Read("""{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"id":"msg_2","content":[],"usage":{"input_tokens":10,"output_tokens":20}}}""");
 

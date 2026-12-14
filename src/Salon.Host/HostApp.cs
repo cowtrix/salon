@@ -25,22 +25,10 @@ public static class HostApp
     /// Serves the tasks of the listed repositories until told to stop. <paramref name="listening"/> is given the
     /// address once the server answers on it.
     /// </summary>
-    public static async Task<int> RunAsync(
-        IRepositorySource repositories,
-        int port,
-        TextWriter output,
-        ISourceControl sourceControl,
-        ITaskCommands? commands = null,
-        Action<string>? listening = null,
-        IFolders? folders = null,
-        CancellationToken cancellationToken = default,
-        ArchivedTasks? archive = null,
-        string? desks = null,
-        string? build = null,
-        Func<string, bool>? isRepository = null,
-        Action<ILoggingBuilder>? logging = null)
+    /// <param name="program">As for <see cref="Build"/>.</param>
+    public static async Task<int> RunAsync(IServiceCollection program, int port, TextWriter output, Action<string>? listening = null, CancellationToken cancellationToken = default)
     {
-        await using var app = Build(repositories, port, sourceControl, commands, folders, archive, desks, build, isRepository, logging);
+        await using var app = Build(program, port);
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 
@@ -62,69 +50,29 @@ public static class HostApp
         return 0;
     }
 
-    /// <summary>The app, with the tasks already read once. Port 0 takes any free port. Without commands the pages only show.</summary>
-    public static WebApplication Build(string repositoryPath, int port, ISourceControl sourceControl, ITaskCommands? commands = null) =>
-        Build(FixedRepositories.Of(repositoryPath, sourceControl), port, sourceControl, commands);
-
-    /// <param name="desks">Salon's data folder, where each repository's Desk keeps its conversation. Without it no Desk can be talked to.</param>
-    /// <param name="build">What the page's header calls the build serving it. Without it the header names none.</param>
-    /// <param name="isRepository">Whether a listed folder is still a repository, for a caller whose source control keeps no <c>.git</c> there. Without it, whether it holds one.</param>
-    public static WebApplication Build(IRepositorySource repositories, int port, ISourceControl sourceControl, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null, Func<string, bool>? isRepository = null, Action<ILoggingBuilder>? logging = null)
+    /// <summary>The app, with the tasks already read once. Port 0 takes any free port.</summary>
+    /// <param name="program">
+    /// What the program registers: the <see cref="IRepositorySource"/>, the source control and the clock, and what it
+    /// has of <see cref="DataFolder"/> with its <see cref="QueueMaker"/>, <see cref="ServedRegistrations.AddServedCommands"/>,
+    /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/> and
+    /// <see cref="PageBuild"/>. It is read and not changed.
+    /// </param>
+    public static WebApplication Build(IServiceCollection program, int port)
     {
-        var app = Build(port, build, logging, services =>
+        var app = Build(port, Logging(program), services =>
         {
-            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), sourceControl, archive: archive, dataFolder: desks, isRepository: isRepository));
-            services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
-            if (desks is null)
+            // The engine's first, so that what the program registers replaces it.
+            services.AddSalonEngine();
+            foreach (var registration in program)
             {
-                services.AddSingleton<IWorldFeed>(provider => new TaskWorldFeed(provider.GetRequiredService<FolderTaskFeed>()));
-            }
-            else
-            {
-                services.AddSingleton(provider => new DeskFeed(provider.GetRequiredService<FolderTaskFeed>(), desks, provider.GetRequiredService<ILogger<DeskFeed>>(), commands is null ? null : commands.GiveDeskTurnAsync));
-                services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
-                services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
-                services.AddSingleton(provider => new MachineFeed(desks, provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<ILogger<MachineFeed>>(), readings: MachineReadings.Live));
-                services.AddSingleton<IMachineFeed>(provider => provider.GetRequiredService<MachineFeed>());
-                services.AddHostedService(provider => provider.GetRequiredService<MachineFeed>());
+                services.Add(registration);
             }
 
-            AddHeld(services, provider => new UsageFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), TimeProvider.System, sourceControl, desks, provider.GetRequiredService<ILogger<UsageFeed>>()));
-            services.AddSingleton<IUsageFeed>(provider => provider.GetRequiredService<UsageFeed>());
-            services.AddSingleton<IFrictionFeed>(provider => new FrictionFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<IUsageFeed>(), provider.GetRequiredService<ILogger<FrictionFeed>>(), sourceControl));
-            if (desks is not null)
-            {
-                services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(provider.GetRequiredService<ITaskFeed>(), desks, sourceControl, provider.GetRequiredService<UsageFeed>().RequestRefresh));
-                AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), desks, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
-                services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
-            }
-
-            services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
-            if (commands is IPlanCommands plans)
-            {
-                services.AddHostedService(provider => new PlanRunner(
-                    repositories, plans, sourceControl, provider.GetRequiredService<ILogger<PlanRunner>>(),
-                    resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks), readings: MachineReadings.Live),
-                    owners: desks is null ? null : repository => new OwnerNews(desks, repository.Key, repository.Path, sourceControl),
-                    dataFolder: desks));
-            }
-
-            if (commands is not null)
-            {
-                AddHeld(services, provider => new WorkflowFeed(provider.GetRequiredService<ITaskFeed>(), commands, provider.GetRequiredService<ILogger<WorkflowFeed>>()));
-                services.AddSingleton<ITaskCommands>(provider => new FreshCommands(commands, provider.GetRequiredService<FolderTaskFeed>(), provider.GetRequiredService<WorkflowFeed>()));
-                services.AddSingleton<IPlanMoves>(provider => commands is IPlanTaskEnding ending
-                    ?new PlanMoves(repositories, ending, sourceControl, desks, () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh(),
-                        resources: desks is null ? null : () => new ResourceQueue(desks, MachineBudget.Read(desks), readings: MachineReadings.Live),
-                        broke: e => provider.GetRequiredService<ILogger<PlanMoves>>().LogError(e, "Failed checks of a plan could not be run again."),
-                        stopping: provider.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping)
-                    : new NoPlanMoves());
-            }
-
-            if (folders is not null)
-            {
-                services.AddSingleton(folders);
-            }
+            AddServer(
+                services,
+                desk: Registers<DataFolder>(program),
+                commanded: Registers<ServedCommands>(program),
+                plans: Registers<IPlanCommands>(program));
         });
         app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
         foreach (var held in app.Services.GetServices<HeldFeed>())
@@ -133,6 +81,115 @@ public static class HostApp
         }
 
         return app;
+    }
+
+    private static bool Registers<T>(IServiceCollection program) => program.Any(registration => registration.ServiceType == typeof(T));
+
+    /// <summary>Taken before the app is built, since its logging is settled as it is put together.</summary>
+    private static ServerLogging? Logging(IServiceCollection program)
+    {
+        using var given = program.BuildServiceProvider();
+        return given.GetService<ServerLogging>();
+    }
+
+    private static string? Data(IServiceProvider provider) => provider.GetService<DataFolder>()?.Path;
+
+    private static Func<IResourceQueue>? Queues(IServiceProvider provider)
+    {
+        if (Data(provider) is not { } data)
+        {
+            return null;
+        }
+
+        var queues = provider.GetRequiredService<QueueMaker>();
+        return () => queues(data);
+    }
+
+    /// <summary>The server's own registrations, over the program's.</summary>
+    private static void AddServer(IServiceCollection services, bool desk, bool commanded, bool plans)
+    {
+        services.AddSingleton(provider => new FolderTaskFeed(
+            provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ILogger<FolderTaskFeed>>(),
+            provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<OutsideMet>(), provider.GetRequiredService<PlanActivityReading>(),
+            provider.GetRequiredService<TimeProvider>(), Data(provider), provider.GetRequiredService<SpendingLimitFactory>(),
+            archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null));
+        services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
+        if (!desk)
+        {
+            services.AddSingleton<IWorldFeed>(provider => new TaskWorldFeed(provider.GetRequiredService<FolderTaskFeed>()));
+        }
+        else
+        {
+            services.AddSingleton(provider => new DeskFeed(
+                provider.GetRequiredService<FolderTaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<DeskFeed>>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetService<ServedCommands>() is { } served ? served.Commands.GiveDeskTurnAsync : null));
+            services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
+            services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
+            services.AddSingleton(provider =>
+            {
+                var (data, time) = (Data(provider)!, provider.GetRequiredService<TimeProvider>());
+                return new MachineFeed(
+                    data, provider.GetRequiredService<ITaskFeed>(), budget => new ResourceQueue(data, budget, time),
+                    provider.GetRequiredService<ILogger<MachineFeed>>(), readings: MachineReadings.Live);
+            });
+            services.AddSingleton<IMachineFeed>(provider => provider.GetRequiredService<MachineFeed>());
+            services.AddHostedService(provider => provider.GetRequiredService<MachineFeed>());
+        }
+
+        AddHeld(services, provider => new UsageFeed(
+            provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<SpendingLimitFactory>(), Data(provider),
+            provider.GetRequiredService<ILogger<UsageFeed>>()));
+        services.AddSingleton<IUsageFeed>(provider => provider.GetRequiredService<UsageFeed>());
+        services.AddSingleton<IFrictionFeed>(provider => new FrictionFeed(
+            provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<IUsageFeed>(),
+            provider.GetRequiredService<ILogger<FrictionFeed>>(), provider.GetRequiredService<ISourceControl>()));
+        if (desk)
+        {
+            services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(
+                provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<SpendingLimitFactory>(),
+                provider.GetRequiredService<UsageFeed>().RequestRefresh));
+            AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
+            services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
+        }
+
+        services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
+        if (plans)
+        {
+            services.AddHostedService(provider =>
+            {
+                var owners = provider.GetRequiredService<OwnerNewsFactory>();
+                var data = Data(provider);
+                return new PlanRunner(
+                    provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<IPlanCommands>(),
+                    provider.GetRequiredService<PlanSchedulerFactory>(), provider.GetRequiredService<RetryWaitsFactory>(),
+                    provider.GetRequiredService<LimitResetsFactory>(), provider.GetRequiredService<StalledTasksFactory>(),
+                    provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<TimeProvider>(),
+                    Queues(provider), data,
+                    provider.GetRequiredService<ILogger<PlanRunner>>(),
+                    owners: data is null ? null : repository => owners.For(data, repository.Key, repository.Path));
+            });
+        }
+
+        if (commanded)
+        {
+            AddHeld(services, provider => new WorkflowFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<ServedCommands>().Commands, provider.GetRequiredService<ILogger<WorkflowFeed>>()));
+            services.AddSingleton<ITaskCommands>(provider => new FreshCommands(
+                provider.GetRequiredService<ServedCommands>().Commands, provider.GetRequiredService<FolderTaskFeed>(), provider.GetRequiredService<WorkflowFeed>()));
+            services.AddSingleton<IPlanMoves>(provider => provider.GetService<IPlanTaskEnding>() is { } ending
+                ? new PlanMoves(
+                    provider.GetRequiredService<IRepositorySource>(), ending, provider.GetRequiredService<ISourceControl>(),
+                    provider.GetRequiredService<PlanBranchesFactory>(), provider.GetRequiredService<SpendingLimitFactory>(),
+                    provider.GetRequiredService<PlanApprovals>(), provider.GetRequiredService<PlanMarksDone>(), provider.GetRequiredService<PlanLandings>(),
+                    provider.GetRequiredService<PlanChanges>(), provider.GetRequiredService<PlanBudgets>(), provider.GetRequiredService<PlanDeclines>(),
+                    Data(provider),
+                    Queues(provider),
+                    () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh(),
+                    broke: e => provider.GetRequiredService<ILogger<PlanMoves>>().LogError(e, "Failed checks of a plan could not be run again."),
+                    stopping: provider.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping)
+                : new NoPlanMoves());
+        }
     }
 
     private static void AddHeld<T>(IServiceCollection services, Func<IServiceProvider, T> make)
@@ -144,50 +201,20 @@ public static class HostApp
     }
 
     /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
-    /// <param name="machine">The machine's budget as the page shows it, when the caller has one to give.</param>
-    /// <param name="clock">The time the page reckons elapsed times by, when the caller keeps its own.</param>
-    /// <param name="build">What the page's header calls the build serving it, when the caller names one.</param>
-    public static WebApplication Build(ITaskFeed feed, IWorldFeed world, int port, ITaskCommands? commands = null, IFolders? folders = null, IMachineFeed? machine = null, IPageClock? clock = null, string? build = null, Action<ILoggingBuilder>? logging = null) =>
-        Build(port, build, logging, services =>
+    /// <param name="program">What the page's components are given, registered by the caller.</param>
+    public static WebApplication BuildShown(IServiceCollection program, int port) =>
+        Build(port, Logging(program), services =>
         {
-            services.AddSingleton(feed);
-            services.AddSingleton(world);
-            if (machine is not null)
+            foreach (var registration in program)
             {
-                services.AddSingleton(machine);
-            }
-
-            if (clock is not null)
-            {
-                services.AddSingleton(clock);
-            }
-
-            if (feed is IFrictionFeed friction)
-            {
-                services.AddSingleton(friction);
-            }
-
-            if (feed is IUnchangedPassFeed passes)
-            {
-                services.AddSingleton(passes);
-            }
-
-            if (commands is not null)
-            {
-                services.AddSingleton(commands);
-                services.AddSingleton(commands as IPlanMoves ?? new NoPlanMoves());
-            }
-
-            if (folders is not null)
-            {
-                services.AddSingleton(folders);
+                services.Add(registration);
             }
         });
 
     /// <summary>For a host whose commands make no move on a plan: each is refused.</summary>
     private sealed class NoPlanMoves : IPlanMoves;
 
-    private static WebApplication Build(int port, string? build, Action<ILoggingBuilder>? logging, Action<IServiceCollection> register)
+    private static WebApplication Build(int port, ServerLogging? logging, Action<IServiceCollection> register)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -214,13 +241,9 @@ public static class HostApp
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddScoped<WorldSession>();
         builder.Services.AddScoped<SentMoves>();
+        builder.Services.AddScoped<OptionalParts>();
         register(builder.Services);
-        if (build is not null)
-        {
-            builder.Services.AddSingleton(new PageBuild(build));
-        }
-
-        builder.Services.TryAddSingleton<IPageClock, SystemPageClock>();
+        builder.Services.TryAddSingleton<IPageClock>(provider => new SystemPageClock(provider.GetRequiredService<TimeProvider>()));
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);
         app.UseStatusCodePagesWithReExecute("/not-found");

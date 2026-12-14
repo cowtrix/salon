@@ -131,7 +131,7 @@ public class PlanSummaryTests
             File.WriteAllText(events, log);
         }
 
-        var code = await new PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(true));
+        var code = await TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(true), TestEngine.Counting(repo.Root, repo.Source));
 
         Assert.Equal(Program.Ok, code);
         Assert.EndsWith(said, FrictionOf(repo.Show("tst/pl-1", Summary)).TrimEnd());
@@ -156,7 +156,7 @@ public class PlanSummaryTests
 
     private static async Task Show(SimulatedTestRepo repo)
     {
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         Assert.Empty(scheduler.Next(Noon));
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.NotNull(Log(repo).State().Landing);
@@ -170,14 +170,14 @@ public class PlanSummaryTests
         await Show(repo);
         var said = new StringWriter();
 
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
 
         Assert.DoesNotContain("last gate", said.ToString());
         Assert.False(repo.BranchHas(Main, Summary));
 
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "u", "TST-PL-1c")).Outcome);
         await Show(repo);
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
 
         Assert.Contains($"That was its last gate. Its summary: {Summary}", said.ToString());
         Assert.Equal(Source(repo).ResolveBranch(Main), Source(repo).ResolveBranch("tst/pl-1"));
@@ -185,7 +185,7 @@ public class PlanSummaryTests
         var summary = repo.Show(Main, Summary);
         Assert.Contains("plan: TST-PL-1\noutcome: finished\n", summary);
         Assert.Contains($"Finished: its last gate, d, landed in {Main}.", summary);
-        var each = new SpendingLimit(repo.Root, repo.Source).EachTask(Log(repo).State());
+        var each = TestEngine.Counting(repo.Root, repo.Source).EachTask(Log(repo).State());
         Assert.Contains($"- **a** One.\n  Size: unmarked. TST-TK-1 ({each["t"]:N0} weighted tokens): merged.", summary);
         Assert.Contains($"- **c** Three.\n  Size: unmarked. TST-TK-2 ({each["u"]:N0} weighted tokens): merged.", summary);
         Assert.Contains($"{each["t"] + each["u"]:N0} by its tasks", summary);
@@ -203,7 +203,7 @@ public class PlanSummaryTests
         Assert.True(File.Exists(Path.Combine(repo.Root, Summary)));
 
         var tip = Source(repo).ResolveBranch("tst/pl-1");
-        Assert.Equal(Program.Ok, await new PlanCheck(repo.Root, said, repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(true)));
+        Assert.Equal(Program.Ok, await TestEngine.PlanCheck(repo.Root, said, repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(true), TestEngine.Counting(repo.Root, repo.Source)));
         Assert.Equal(tip, Source(repo).ResolveBranch("tst/pl-1"));
         Assert.Contains("outcome: finished", repo.Show("tst/pl-1", Summary));
         Assert.DoesNotContain("Its summary is", said.ToString());
@@ -219,7 +219,7 @@ public class PlanSummaryTests
         var stood = Source(repo).ResolveBranch("tst/pl-1");
         var said = new StringWriter();
 
-        var code = await new PlanCheck(repo.Root, said, repo.Source).DeclineAsync("TST-PL-1", "not wanted", async (task, reason) => (await driver.GiveUpAsync(task, reason)).Declined);
+        var code = await TestEngine.PlanCheck(repo.Root, said, repo.Source).DeclineAsync("TST-PL-1", "not wanted", async (task, reason) => (await driver.GiveUpAsync(task, reason)).Declined, TestEngine.Counting(repo.Root, repo.Source));
 
         Assert.Equal(Program.Ok, code);
         Assert.Contains($"Its summary is committed on tst/pl-1: {Summary}", said.ToString());
@@ -236,10 +236,10 @@ public class PlanSummaryTests
         Assert.Contains("- **d** Land.\n  Not landed.", summary);
         Assert.Contains("- Task TST-TK-2 ended unmerged.", summary);
 
-        Assert.Equal(Program.Ok, await new PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(true)));
+        Assert.Equal(Program.Ok, await TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(true), TestEngine.Counting(repo.Root, repo.Source)));
         Assert.Equal(tip, Source(repo).ResolveBranch("tst/pl-1"));
         var shown = new StringWriter();
-        new PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains($"Its summary: git show tst/pl-1:{Summary}", shown.ToString());
     }
 
@@ -252,7 +252,7 @@ public class PlanSummaryTests
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "running", "events.jsonl"), "");
         var stood = Source(repo).ResolveBranch("tst/pl-1");
 
-        Assert.Equal(Program.SetupFailed, await new PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(false)));
+        Assert.Equal(Program.SetupFailed, await TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(false), TestEngine.Counting(repo.Root, repo.Source)));
 
         Assert.Equal(stood, Source(repo).ResolveBranch("tst/pl-1"));
         Assert.False(File.Exists(Path.Combine(repo.Root, Summary)));

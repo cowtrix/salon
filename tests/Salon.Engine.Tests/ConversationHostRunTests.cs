@@ -74,7 +74,7 @@ public sealed class ConversationHostRunTests : IDisposable
         var clock = new TestClock(new DateTimeOffset(2026, 3, 10, 2, 0, 0, TimeSpan.Zero));
         DateTimeOffset? resets = resetKnown ? clock.GetUtcNow().AddHours(3) : null;
         var provider = Fake(new FakeReply { When = "", Limit = new FakeLimit { ResetsAt = resets } });
-        var host = new ConversationHost(provider, clock);
+        var host = TestEngine.Conversations(provider, clock);
         host.Say(Settings, ConversationState.Human, "Hello.");
 
         Assert.True(await host.RunTurnAsync(Settings));
@@ -97,7 +97,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task Say_then_a_turn_writes_what_was_said_the_turn_started_the_agents_answer_and_the_turn_finished()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         host.Say(Settings, ConversationState.Human, "hello");
         var ran = await host.RunTurnAsync(Settings);
@@ -123,7 +123,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task Nothing_is_written_when_a_turn_has_nothing_to_answer()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         Assert.False(await host.RunTurnAsync(Settings));
         Assert.Empty(Log());
@@ -142,7 +142,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task Several_things_said_before_a_turn_are_answered_by_one_turn_in_order_and_marked_when_salon_said_one()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "first");
         host.Say(Settings, ConversationState.Salon, "the build is red");
         host.Say(Settings, ConversationState.Human, "third");
@@ -161,12 +161,12 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task A_later_turn_continues_the_session_and_is_not_told_what_the_agent_is_again()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "one");
         await host.RunTurnAsync(Settings);
         host.Say(Settings, ConversationState.Human, "two");
 
-        await new ConversationHost(Fake()).RunTurnAsync(Settings);
+        await TestEngine.Conversations(Fake()).RunTurnAsync(Settings);
 
         var started = Log().OfType<TurnStarted>().ToList();
         Assert.Equal([1, 2], started.Select(t => t.Turn));
@@ -179,7 +179,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task The_agents_usage_is_written_and_counted()
     {
-        var host = new ConversationHost(Fake(new FakeReply { Say = "ok", InputTokens = 100, OutputTokens = 20 }));
+        var host = TestEngine.Conversations(Fake(new FakeReply { Say = "ok", InputTokens = 100, OutputTokens = 20 }));
         host.Say(Settings, ConversationState.Human, "hello");
 
         await host.RunTurnAsync(Settings);
@@ -191,7 +191,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task Something_said_during_a_turn_gets_the_next_free_number_is_not_answered_by_that_turn_and_is_pending_for_the_next()
     {
-        var host = new ConversationHost(Fake(new FakeReply { When = "ask", Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
+        var host = TestEngine.Conversations(Fake(new FakeReply { When = "ask", Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
         var tools = new Talk.Tools(_ =>
         {
             host.Say(Settings, ConversationState.Human, "said during");
@@ -207,7 +207,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.Equal(1, State().AnsweredUpTo);
 
         var next = Fake();
-        await new ConversationHost(next).RunTurnAsync(Settings);
+        await TestEngine.Conversations(next).RunTurnAsync(Settings);
 
         Assert.Equal("said during\n", next.Turns.Single().Message);
         Assert.Empty(State().Pending);
@@ -217,7 +217,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task A_second_turn_while_one_holds_the_conversation_is_refused_as_busy_and_writes_nothing()
     {
-        var host = new ConversationHost(Fake(new FakeReply { Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
+        var host = TestEngine.Conversations(Fake(new FakeReply { Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
         var inside = new TaskCompletionSource();
         var release = new TaskCompletionSource();
         var tools = new Talk.Tools(async _ =>
@@ -232,7 +232,7 @@ public sealed class ConversationHostRunTests : IDisposable
         host.Say(Settings, ConversationState.Human, "and another");
         var before = File.ReadAllBytes(LogPath);
 
-        var other = new ConversationHost(Fake());
+        var other = TestEngine.Conversations(Fake());
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => other.RunTurnAsync(Settings));
 
         Assert.Equal(SetupError.TaskBusy, refused.Error);
@@ -249,13 +249,13 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task A_turn_cut_off_is_closed_as_failed_at_the_next_run_and_what_it_was_told_is_answered_then()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "unanswered");
         Append(new TurnStarted { Turn = 1, SessionId = Talk.Session, Fresh = true, UpTo = 1 });
         Assert.Equal(1, State().OpenTurn);
 
         var provider = Fake();
-        Assert.True(await new ConversationHost(provider).RunTurnAsync(Settings));
+        Assert.True(await TestEngine.Conversations(provider).RunTurnAsync(Settings));
 
         var log = Log();
         Assert.Equal(["said:human", "started:1:fresh", "finished:1:failed", "started:2", "lost", "finished:2:failed", "started:3:fresh", "said:agent", "finished:3:ok"], Kinds(log));
@@ -273,12 +273,12 @@ public sealed class ConversationHostRunTests : IDisposable
         Directory.CreateDirectory(Sessions);
         var told = $"{Standing}\n\nunanswered\n";
         File.WriteAllLines(Path.Combine(Sessions, Talk.Session + ".txt"), [told.ReplaceLineEndings(" ")]);
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "unanswered");
         Append(new TurnStarted { Turn = 1, SessionId = Talk.Session, Fresh = true, UpTo = 1 });
 
         var provider = Fake();
-        await new ConversationHost(provider).RunTurnAsync(Settings);
+        await TestEngine.Conversations(provider).RunTurnAsync(Settings);
 
         Assert.Equal(["said:human", "started:1:fresh", "finished:1:failed", "started:2", "said:agent", "finished:2:ok"], Kinds(Log()));
         var turn = provider.Turns.Single();
@@ -300,11 +300,11 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task A_turn_cut_off_after_the_agent_spoke_leaves_what_it_said_and_still_answers_what_it_was_told()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "question");
         Append(new TurnStarted { Turn = 1, SessionId = Talk.Session, Fresh = true, UpTo = 1 }, new Said { From = ConversationState.Agent, Text = "half an answer" });
 
-        await new ConversationHost(Fake()).RunTurnAsync(Settings);
+        await TestEngine.Conversations(Fake()).RunTurnAsync(Settings);
 
         Assert.Equal("half an answer", TextsOf("agent")[0]);
         Assert.Equal(2, TextsOf("agent").Length);
@@ -314,7 +314,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task A_lost_session_is_written_down_then_the_turn_is_given_again_to_a_fresh_one_seeded_from_the_log()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "first question");
         await host.RunTurnAsync(Settings);
         var old = State().SessionId!;
@@ -322,7 +322,7 @@ public sealed class ConversationHostRunTests : IDisposable
         host.Say(Settings, ConversationState.Human, "second question");
 
         var provider = Fake();
-        Assert.True(await new ConversationHost(provider).RunTurnAsync(Settings));
+        Assert.True(await TestEngine.Conversations(provider).RunTurnAsync(Settings));
 
         Assert.Equal(
             ["said:human", "started:1:fresh", "said:agent", "finished:1:ok", "said:human", "started:2", "lost", "finished:2:failed", "started:3:fresh", "said:agent", "finished:3:ok"],
@@ -344,7 +344,7 @@ public sealed class ConversationHostRunTests : IDisposable
         // The conversation goes on in the new session.
         host.Say(Settings, ConversationState.Human, "third question");
         var next = Fake();
-        await new ConversationHost(next).RunTurnAsync(Settings);
+        await TestEngine.Conversations(next).RunTurnAsync(Settings);
 
         var turn = next.Turns.Single();
         Assert.False(turn.First);
@@ -358,7 +358,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task A_provider_that_keeps_losing_the_session_is_given_the_turn_twice_and_no_more_in_one_run()
     {
         var provider = new Talk.Scripted(_ => Talk.Events(new AgentSessionLost(), new AgentFinished("gone", Succeeded: false)));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
 
         Assert.True(await host.RunTurnAsync(Settings));
@@ -374,7 +374,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task A_provider_that_throws_ends_the_turn_as_failed_with_the_message_and_leaves_the_messages_pending()
     {
         var provider = new Talk.Scripted(_ => Talk.Throwing("part of an answer", new InvalidOperationException("the harness fell over")));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
 
         Assert.True(await host.RunTurnAsync(Settings));
@@ -395,7 +395,7 @@ public sealed class ConversationHostRunTests : IDisposable
         var provider = new Talk.Scripted(_ => ++calls == 1
             ? Talk.Events(new AgentFinished("no", Succeeded: false))
             : Talk.Events(new AgentText("fine"), new AgentFinished("", Succeeded: true)));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
 
         await host.RunTurnAsync(Settings);
@@ -416,7 +416,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task A_finish_never_sent_still_ends_the_turn_as_failed()
     {
         var provider = new Talk.Scripted(_ => Talk.Events(new AgentText("hm")));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
 
         await host.RunTurnAsync(Settings);
@@ -431,7 +431,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task A_cancelled_turn_is_closed_as_failed_and_the_next_run_loses_nothing()
     {
         var provider = new Talk.Scripted(_ => Talk.Throwing("x", new OperationCanceledException()));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.RunTurnAsync(Settings));
@@ -440,7 +440,7 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.False(Assert.Single(Log().OfType<TurnFinished>()).Succeeded);
         Assert.Equal(["hello"], State().Pending.Select(l => l.Text));
         var next = Fake();
-        Assert.True(await new ConversationHost(next).RunTurnAsync(Settings));
+        Assert.True(await TestEngine.Conversations(next).RunTurnAsync(Settings));
         Assert.Empty(State().Pending);
         Assert.Null(State().OpenTurn);
         Assert.Equal("failed", Kinds(Log()).First(k => k.StartsWith("finished", StringComparison.Ordinal)).Split(':')[2]);
@@ -451,7 +451,7 @@ public sealed class ConversationHostRunTests : IDisposable
     {
         foreach (IAgentProvider provider in new IAgentProvider[] { new Talk.Scripted(_ => Talk.Events(), ProviderCapabilities.None), new Talk.WithoutConversations() })
         {
-            var host = new ConversationHost(provider);
+            var host = TestEngine.Conversations(provider);
             host.Say(Settings, ConversationState.Human, "hello");
             var before = File.ReadAllBytes(LogPath);
 
@@ -468,7 +468,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [InlineData("Human")]
     public void Only_the_person_and_salon_say_things_to_the_agent_and_nothing_is_written_otherwise(string from)
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
 
         Assert.Throws<ArgumentException>(() => host.Say(Settings, from, "x"));
         Assert.Empty(Log());
@@ -477,7 +477,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public void The_person_and_salon_may_say_things_and_each_is_its_own_line()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
 
         host.Say(Settings, ConversationState.Human, "a");
         host.Say(Settings, ConversationState.Salon, "b");
@@ -488,7 +488,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task Numbers_are_strictly_increasing_with_none_twice_even_with_things_said_from_several_threads_during_a_turn()
     {
-        var host = new ConversationHost(Fake(new FakeReply { Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
+        var host = TestEngine.Conversations(Fake(new FakeReply { Say = "ok", ToolCalls = [new FakeToolCall { Tool = "tool" }] }));
         var inside = new TaskCompletionSource();
         var release = new TaskCompletionSource();
         var tools = new Talk.Tools(async _ =>
@@ -530,7 +530,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task The_log_can_be_read_while_things_are_being_said_without_an_error()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "seed");
         var stop = false;
         var errors = new List<Exception>();
@@ -564,7 +564,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task The_log_can_be_read_by_a_turn_while_things_are_said_from_another_thread_without_an_error()
     {
         var provider = Fake();
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         var stop = false;
         var speaker = Task.Run(() =>
         {
@@ -602,7 +602,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public void A_final_line_cut_short_by_a_crash_mid_append_is_ignored_and_the_next_event_repairs_the_log()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "one");
         File.AppendAllText(LogPath, "{\"type\":\"said\",\"seq\":2,\"from\":\"human\",\"te");
         Assert.Equal(["one"], State().Lines.Select(l => l.Text));
@@ -617,7 +617,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public void A_last_line_that_was_whole_but_for_its_newline_is_kept_by_the_next_event()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "one");
         var whole = SalonJson.SerializeEvent(new Said { From = ConversationState.Human, Text = "two", Seq = 2 });
         File.AppendAllText(LogPath, whole);
@@ -632,7 +632,7 @@ public sealed class ConversationHostRunTests : IDisposable
     public async Task Nothing_is_written_outside_the_conversations_folder_and_the_provider_sessions_and_only_the_log_and_its_locks_are_in_it()
     {
         var provider = Fake(new FakeReply { Say = "ok", InputTokens = 5, OutputTokens = 5 });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "hello");
         await host.RunTurnAsync(Settings);
         File.Delete(Directory.GetFiles(Sessions).Single());
@@ -653,7 +653,7 @@ public sealed class ConversationHostRunTests : IDisposable
     [Fact]
     public async Task The_lock_is_let_go_after_a_turn_whether_it_succeeded_or_threw()
     {
-        var throwing = new ConversationHost(new Talk.Scripted(_ => Talk.Throwing("x", new InvalidOperationException("boom"))));
+        var throwing = TestEngine.Conversations(new Talk.Scripted(_ => Talk.Throwing("x", new InvalidOperationException("boom"))));
         throwing.Say(Settings, ConversationState.Human, "hello");
 
         await throwing.RunTurnAsync(Settings);
@@ -661,7 +661,7 @@ public sealed class ConversationHostRunTests : IDisposable
         {
         }
 
-        Assert.True(await new ConversationHost(Fake()).RunTurnAsync(Settings));
+        Assert.True(await TestEngine.Conversations(Fake()).RunTurnAsync(Settings));
     }
 
     [Fact]
@@ -669,7 +669,7 @@ public sealed class ConversationHostRunTests : IDisposable
     {
         var server = new RecordingServer();
         var provider = new Talk.Scripted(request => Talk.Events(new AgentText(request.ToolEndpoint is null ? "no endpoint" : "endpoint"), new AgentFinished("", true)), ProviderCapabilities.Resume | ProviderCapabilities.AcceptsToolServer);
-        var host = new ConversationHost(provider, toolServer: server);
+        var host = TestEngine.Conversations(provider, toolServer: server);
         host.Say(Settings, ConversationState.Human, "hello");
 
         await host.RunTurnAsync(Settings, new Talk.Tools(_ => Task.FromResult("x")));
@@ -685,17 +685,17 @@ public sealed class ConversationHostRunTests : IDisposable
     {
         var server = new RecordingServer();
         var accepting = ProviderCapabilities.Resume | ProviderCapabilities.AcceptsToolServer;
-        var host = new ConversationHost(new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true)), accepting), toolServer: server);
+        var host = TestEngine.Conversations(new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true)), accepting), toolServer: server);
         host.Say(Settings, ConversationState.Human, "hello");
         await host.RunTurnAsync(Settings);
         Assert.Equal(0, server.Registered);
 
-        var plain = new ConversationHost(new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true))), toolServer: server);
+        var plain = TestEngine.Conversations(new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true))), toolServer: server);
         plain.Say(Settings, ConversationState.Human, "again");
         await plain.RunTurnAsync(Settings, new Talk.Tools(_ => Task.FromResult("x")));
         Assert.Equal(0, server.Registered);
 
-        var throwing = new ConversationHost(new Talk.Scripted(_ => Talk.Throwing("x", new InvalidOperationException("boom")), accepting), toolServer: server);
+        var throwing = TestEngine.Conversations(new Talk.Scripted(_ => Talk.Throwing("x", new InvalidOperationException("boom")), accepting), toolServer: server);
         throwing.Say(Settings, ConversationState.Human, "third");
         await throwing.RunTurnAsync(Settings, new Talk.Tools(_ => Task.FromResult("x")));
         Assert.Equal((1, 1), (server.Registered, server.Unregistered));

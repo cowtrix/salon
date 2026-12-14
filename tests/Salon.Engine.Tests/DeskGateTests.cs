@@ -47,7 +47,7 @@ public sealed class DeskGateTests : IDisposable
         await Start("t");
         var provider = Fake();
 
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
 
         var message = Assert.Single(provider.Turns).Message;
         Assert.Contains("[Salon]\n  Task `TST-TK-1` waits at gate `look`, which goes to you.", message);
@@ -61,7 +61,7 @@ public sealed class DeskGateTests : IDisposable
         await Start("mine", dispatchedBy: "");
         var provider = Fake();
 
-        Assert.False(await Turn(new ConversationHost(provider)));
+        Assert.False(await Turn(TestEngine.Conversations(provider)));
 
         Assert.Empty(provider.Turns);
         Assert.Empty(_desk.Log);
@@ -73,7 +73,7 @@ public sealed class DeskGateTests : IDisposable
         await _desk.Start("t", Passing);
         var provider = Fake();
 
-        Assert.False(await Turn(new ConversationHost(provider)));
+        Assert.False(await Turn(TestEngine.Conversations(provider)));
         Assert.Empty(provider.Turns);
     }
 
@@ -82,10 +82,10 @@ public sealed class DeskGateTests : IDisposable
     {
         await Start("t");
         var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
 
-        Assert.False(await Turn(new ConversationHost(provider)));
-        Assert.False(await Turn(new ConversationHost(Fake())));
+        Assert.False(await Turn(TestEngine.Conversations(provider)));
+        Assert.False(await Turn(TestEngine.Conversations(Fake())));
 
         Assert.Single(provider.Turns);
         Assert.Single(_desk.State.Lines, l => l.From == ConversationState.Salon);
@@ -96,11 +96,11 @@ public sealed class DeskGateTests : IDisposable
     {
         var driver = await Start("t");
         var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
 
         await driver.SendBackAsync("t", "again please");
 
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
         Assert.Equal(2, provider.Turns.Count);
         Assert.Equal(2, _desk.State.Reported.Count);
     }
@@ -111,8 +111,8 @@ public sealed class DeskGateTests : IDisposable
         await Start("t");
         var failing = new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [new FakeReply { Say = "no", Succeeded = false }] });
 
-        Assert.True(await Turn(new ConversationHost(failing)));
-        Assert.False(await Turn(new ConversationHost(failing)));
+        Assert.True(await Turn(TestEngine.Conversations(failing)));
+        Assert.False(await Turn(TestEngine.Conversations(failing)));
 
         Assert.Single(failing.Turns);
     }
@@ -121,7 +121,7 @@ public sealed class DeskGateTests : IDisposable
     public async Task The_gate_still_waits_on_the_user_and_the_user_decides_it()
     {
         var driver = await Start("t");
-        Assert.True(await Turn(new ConversationHost(Fake())));
+        Assert.True(await Turn(TestEngine.Conversations(Fake())));
 
         var view = _desk.Room.Tasks().Single();
         Assert.Equal(TaskOutcome.AwaitingGate, view.Outcome);

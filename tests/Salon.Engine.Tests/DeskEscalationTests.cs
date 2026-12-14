@@ -30,7 +30,7 @@ public sealed class DeskEscalationTests : IDisposable
         await _desk.Start("t", DeskFixture.Breaks);
         var provider = Fake();
 
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
 
         var message = Assert.Single(provider.Turns).Message;
         Assert.Contains("[Salon]\n  Task `TST-TK-1`: escalated.", message);
@@ -44,7 +44,7 @@ public sealed class DeskEscalationTests : IDisposable
         await _desk.Start("mine", DeskFixture.Breaks, dispatchedBy: "");
         var provider = Fake();
 
-        Assert.False(await Turn(new ConversationHost(provider)));
+        Assert.False(await Turn(TestEngine.Conversations(provider)));
 
         Assert.Empty(provider.Turns);
         Assert.Empty(_desk.Log);
@@ -56,7 +56,7 @@ public sealed class DeskEscalationTests : IDisposable
         await _desk.Start("poor", Passing with { InputTokens = 60, OutputTokens = 40 }, budget: 50);
         var provider = Fake();
 
-        Assert.False(await Turn(new ConversationHost(provider)));
+        Assert.False(await Turn(TestEngine.Conversations(provider)));
 
         Assert.Empty(provider.Turns);
         Assert.Empty(_desk.Log);
@@ -69,7 +69,7 @@ public sealed class DeskEscalationTests : IDisposable
         await _desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("done", approve: true);
         var provider = Fake();
 
-        Assert.False(await Turn(new ConversationHost(provider)));
+        Assert.False(await Turn(TestEngine.Conversations(provider)));
 
         Assert.Empty(provider.Turns);
         Assert.Empty(_desk.Log);
@@ -80,10 +80,10 @@ public sealed class DeskEscalationTests : IDisposable
     {
         await _desk.Start("t", DeskFixture.Breaks);
         var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
 
-        Assert.False(await Turn(new ConversationHost(provider)));
-        Assert.False(await Turn(new ConversationHost(Fake())));
+        Assert.False(await Turn(TestEngine.Conversations(provider)));
+        Assert.False(await Turn(TestEngine.Conversations(Fake())));
 
         Assert.Single(provider.Turns);
         Assert.Single(_desk.State.Lines, l => l.From == ConversationState.Salon);
@@ -95,11 +95,11 @@ public sealed class DeskEscalationTests : IDisposable
         var driver = _desk.Repo.DriverWithChecks(new FakeProvider(Script(DeskFixture.Breaks)));
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", DispatchedBy = Desk.Dispatcher });
         var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
 
         await driver.RetryAsync("t");
 
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
         Assert.Equal(2, provider.Turns.Count);
         Assert.Equal(2, _desk.State.Reported.Count);
     }
@@ -111,12 +111,12 @@ public sealed class DeskEscalationTests : IDisposable
         Directory.CreateDirectory(_desk.Room.Settings.Directory);
         using (TaskLock.Take(_desk.Room.Settings.Directory, "conversation"))
         {
-            await Assert.ThrowsAsync<SalonSetupException>(() => Turn(new ConversationHost(Fake())));
+            await Assert.ThrowsAsync<SalonSetupException>(() => Turn(TestEngine.Conversations(Fake())));
             Assert.Empty(_desk.State.Reported);
         }
 
         var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
         Assert.Single(provider.Turns);
     }
 
@@ -126,15 +126,15 @@ public sealed class DeskEscalationTests : IDisposable
         await _desk.Start("t", DeskFixture.Breaks);
         var failing = Fake(new FakeReply { Say = "no answer", Succeeded = false });
 
-        Assert.True(await Turn(new ConversationHost(failing)));
+        Assert.True(await Turn(TestEngine.Conversations(failing)));
         Assert.NotNull(_desk.State.LastProblem);
 
-        Assert.False(await Turn(new ConversationHost(failing)));
+        Assert.False(await Turn(TestEngine.Conversations(failing)));
         Assert.Single(failing.Turns);
 
         _desk.Host.Say(_desk.Room.Settings, ConversationState.Human, "try again");
         var provider = Fake();
-        Assert.True(await Turn(new ConversationHost(provider)));
+        Assert.True(await Turn(TestEngine.Conversations(provider)));
         Assert.Contains("Task `TST-TK-1`: escalated.", Assert.Single(provider.Turns).Message);
     }
 }

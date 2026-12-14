@@ -509,8 +509,9 @@ public class ToolsTests
                 }
             },
             repo.Source,
-            afterStarted,
-            runner: checks);
+            checks,
+            resources: null,
+            afterStarted);
         return (tools, log);
     }
 

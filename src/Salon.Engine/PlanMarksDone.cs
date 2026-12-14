@@ -4,7 +4,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>The person's mark that a human step or part of a plan is done: <c>salon plan done</c> and the page.</summary>
-public static class PlanMarksDone
+public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside)
 {
     public const string ByCommand = "command";
     public const string ByPage = "page";
@@ -35,7 +35,7 @@ public static class PlanMarksDone
     /// repository's branch after, and records the mark. Throws <see cref="SalonSetupException"/>, with nothing
     /// recorded, where it cannot be marked.
     /// </summary>
-    public static StepMarkedDone Mark(IRepository repository, ISourceControl sourceControl, Address plan, string letter, string how, string note, TimeProvider time)
+    public StepMarkedDone Mark(IRepository repository, Address plan, string letter, string how, string note)
     {
         StepMarkedDone? marked = null;
         new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
@@ -57,7 +57,7 @@ public static class PlanMarksDone
             var from = landed ? repository.ResolveBranch(into) : tip;
             var document = HumanSteps.Ticked(read, state, landed ? OnInto(repository, plan, state) : null);
             var unmet = false;
-            if (HumanSteps.Refusal(document, state, letter, after => OutsideMet.Holds(repository, sourceControl, from, after, ref unmet)) is { } why)
+            if (HumanSteps.Refusal(document, state, letter, after => outside.Holds(repository, from, after, ref unmet)) is { } why)
             {
                 throw Refused(why);
             }

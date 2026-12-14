@@ -4,11 +4,11 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>A plan's summary, written when the plan finishes or is declined.</summary>
-public static class PlanSummaries
+public sealed class PlanSummaries(TimeProvider time)
 {
     /// <summary>The summary of a plan as its log stands, with what is about to be recorded.</summary>
     /// <param name="text">The plan's document where the plan ends.</param>
-    internal static string Text(IRepository repository, PlanLog log, PlanState state, string? text, SpendingLimit spending, params PlanEvent[] coming)
+    internal string Text(IRepository repository, PlanLog log, PlanState state, string? text, SpendingLimit spending, params PlanEvent[] coming)
     {
         // A salon.json that cannot be read leaves what was used unsaid, and holds up no landing or decline.
         PlanSpent? spent = null;
@@ -56,7 +56,7 @@ public static class PlanSummaries
     /// was made: the plan is not declined, had finished before it was declined, or its branch is gone or checked
     /// out. Asked again, it commits only a summary that has changed.
     /// </summary>
-    public static (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit? spending, TimeProvider time, ISourceControl sourceControl)
+    public (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit spending)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         string? commit = null;
@@ -78,7 +78,7 @@ public static class PlanSummaries
             }
 
             var path = PlanSummary.PathOf(plan);
-            var text = Text(repository, log, state, written, spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, time));
+            var text = Text(repository, log, state, written, spending);
             if (repository.ReadFileAt(at, path) == text)
             {
                 commit = at;

@@ -1,6 +1,7 @@
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Engine.Tests;
 using Salon.Eval;
 using Salon.Providers;
 using Salon.Providers.Fake;
@@ -38,7 +39,7 @@ public sealed class EvalCommandTests : IDisposable
         File.WriteAllText(path, text);
     }
 
-    private Task<int> Eval(params string[] args) => new EvalCommand(Simulated(), new EvalWorld
+    private Task<int> Eval(params string[] args) => new EvalCommand(Simulated(), TestEngine.Evals(Simulated()), new EvalWorld
     {
         Root = () => _root,
         Out = _out,
@@ -52,7 +53,8 @@ public sealed class EvalCommandTests : IDisposable
         Serving = () => throw new InvalidOperationException("The fake needs nothing served."),
         Salon = _ => ("abc", false),
         CasesFolder = Path.Combine(_root, "cases"),
-        Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero),
+        // The machine's local time, which is not UTC.
+        Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.FromHours(2)),
     }).RunAsync(args);
 
     private SimulatedSourceControl? _source;
@@ -115,7 +117,10 @@ public sealed class EvalCommandTests : IDisposable
     {
         Assert.Equal(Program.BudgetExceeded, await Eval(Probe("--budget", "100")));
 
-        Assert.Equal(2, new RunResults(_root, Run).Read().Count);
+        var saved = new RunResults(_root, Run).Read();
+        Assert.Equal(2, saved.Count);
+        // Results are pinned into a tracked file, so their times do not depend on where they were made.
+        Assert.All(saved, r => Assert.Equal(TimeSpan.Zero, r.At.Offset));
         var said = _out.ToString();
         Assert.Contains("Estimate: 300 weighted tokens", said);
         Assert.True(said.IndexOf("Estimate", StringComparison.Ordinal) < said.IndexOf("example #1", StringComparison.Ordinal));

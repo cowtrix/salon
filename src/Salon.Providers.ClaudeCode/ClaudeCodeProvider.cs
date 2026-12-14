@@ -8,7 +8,7 @@ namespace Salon.Providers.ClaudeCode;
 /// Runs each step attempt, and each turn of a conversation, as one headless Claude Code process in its working
 /// directory. A conversation's session is kept by the harness between turns, under the id salon gave it.
 /// </summary>
-public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentProvider, IConversationProvider
+public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "claude") : IAgentProvider, IConversationProvider
 {
     public const string ProviderName = "claude-code";
 
@@ -26,7 +26,7 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
             request.Tools is null ? null : request.ToolEndpoint,
             request.ToolTimeout,
             request.Timeout,
-            new ClaudeStream(request),
+            new ClaudeStream(request, time),
             cancellationToken);
 
     public IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, CancellationToken cancellationToken) =>
@@ -37,7 +37,7 @@ public sealed class ClaudeCodeProvider(string executable = "claude") : IAgentPro
             request.Tools is null ? null : request.ToolEndpoint,
             request.ToolTimeout,
             request.Timeout,
-            new ClaudeStream(request.WorkingDirectory),
+            new ClaudeStream(request.WorkingDirectory, verdict: false, time),
             cancellationToken);
 
     /// <param name="arguments">The command line, given the file that points the harness at salon's tools when there is one.</param>

@@ -13,8 +13,8 @@ internal sealed class NoteDesk : IDisposable
     {
         Repo = new SimulatedTestRepo();
         Data = Path.Combine(Path.GetTempPath(), "salon-tests", "note-" + Guid.NewGuid().ToString("N")[..12]);
-        Room = new DeskRoom(Data, "atlas", Repo.Root, ["direct"], "model-a", sourceControl: Repo.Source);
-        Host = new ConversationHost();
+        Room = TestEngine.DeskRoom(Data, "atlas", Repo.Root, ["direct"], "model-a", sourceControl: Repo.Source);
+        Host = TestEngine.Conversations();
     }
 
     public SimulatedTestRepo Repo { get; }
@@ -29,7 +29,7 @@ internal sealed class NoteDesk : IDisposable
 
     public IReadOnlyList<TaskEvent> Log => File.Exists(Path.Combine(Folder, ConversationHost.LogFile)) ? new EventStore(Path.Combine(Folder, ConversationHost.LogFile)).ReadAll() : [];
 
-    public DeskNotes Store => new(Folder);
+    public DeskNotes Store => new(Folder, TimeProvider.System);
 
     public IStepTools Tools => Room.Tools(Host);
 
@@ -140,7 +140,7 @@ public class DeskNoteToolTests
         var folder = Directory.CreateTempSubdirectory("salon-desk-note-").FullName;
         await using var tools = new StepTools(
             SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
-            source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, commands: false);
+            source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, new ShellCommandRunner(repo.Source), resources: null, commands: false);
 
         var result = await tools.CallAsync(Desk.Note, ["add", DeskNotes.Rules, "A rule."], CancellationToken.None);
 

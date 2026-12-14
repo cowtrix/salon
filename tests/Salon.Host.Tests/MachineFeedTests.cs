@@ -47,7 +47,7 @@ public sealed class MachineQueueViewTests : IDisposable
     private void Write(object[] claims, object[] waiters) =>
         File.WriteAllText(_file, JsonSerializer.Serialize(new { claims, waiters }));
 
-    private MachineFeed Feed(params TaskView[] tasks) => new(_folder, new TasksOf(tasks), interval: TimeSpan.FromMilliseconds(20));
+    private MachineFeed Feed(params TaskView[] tasks) => new(_folder, new TasksOf(tasks), budget => new ResourceQueue(_folder, budget, TimeProvider.System), interval: TimeSpan.FromMilliseconds(20));
 
     [Fact]
     public void A_missing_file_is_an_idle_queue()
@@ -171,7 +171,7 @@ public sealed class MachineQueueViewTests : IDisposable
         var loads = new Loads { Now = new MemoryReading(FreeMb: 6144, TotalMb: 16384), Time = new CpuReading(1000, 8000, 8) };
         loads.Held["a"] = 512;
         loads.Taken["a"] = 100;
-        var feed = new MachineFeed(_folder, new TasksOf([]), readings: loads);
+        var feed = new MachineFeed(_folder, new TasksOf([]), budget => new ResourceQueue(_folder, budget, TimeProvider.System), readings: loads);
 
         feed.Refresh();
 
@@ -194,7 +194,7 @@ public sealed class MachineQueueViewTests : IDisposable
     public void An_idle_queue_still_follows_the_machines_load_and_a_load_that_cannot_be_read_is_none()
     {
         var loads = new Loads { Now = new MemoryReading(FreeMb: 1024, TotalMb: 2048) };
-        var feed = new MachineFeed(_folder, new TasksOf([]), readings: loads);
+        var feed = new MachineFeed(_folder, new TasksOf([]), budget => new ResourceQueue(_folder, budget, TimeProvider.System), readings: loads);
         feed.Refresh();
         Assert.Equal(new MachineLoad(2048, 1024), feed.Machine.MemoryLoad);
 
@@ -215,7 +215,7 @@ public sealed class MachineQueueViewTests : IDisposable
         Write(
             [Entry("a", "20261129-0001-one", "check", 2048, 2, me, 1), Entry("b", "20261129-0002-two", "build", 1024, 1, me, 2)],
             [Entry("c", "20261129-0003-three", "test", 512, 1, me, 3)]);
-        var feed = new MachineFeed(_folder, new TasksOf([]), interval: TimeSpan.FromMilliseconds(20),
+        var feed = new MachineFeed(_folder, new TasksOf([]), budget => new ResourceQueue(_folder, budget, TimeProvider.System), interval: TimeSpan.FromMilliseconds(20),
             readings: new Holding(new() { ["a"] = 700, ["c"] = 1 }));
 
         feed.Refresh();

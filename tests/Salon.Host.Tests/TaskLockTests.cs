@@ -151,7 +151,7 @@ public class TaskLockTests
     public async Task The_monitor_shows_whether_a_task_in_progress_has_a_driver()
     {
         using var held = new HeldTask();
-        await using var app = HostApp.Build(held.Repo.Root, port: 0, RealGit.Source);
+        await using var app = HostApp.Build(Served.With(FixedRepositories.Of(held.Repo.Root, RealGit.Source), RealGit.Source, marked: false), port: 0);
         await app.StartAsync();
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, "the task to be read");

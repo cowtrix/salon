@@ -29,6 +29,7 @@ public class ReviewTests
 
     private static ProbeSettings Settings(string cases, IAgentProvider provider) => new()
     {
+        Now = () => DateTimeOffset.UtcNow,
         Provider = provider,
         Model = "model",
         Weights = new SalonConfig(),

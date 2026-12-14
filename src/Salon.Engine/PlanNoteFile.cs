@@ -5,6 +5,29 @@ namespace Salon.Engine;
 
 public sealed class PlanNoteException(string message) : Exception(message);
 
+/// <summary>Finds the folder a repository's plans keep their notes in.</summary>
+public sealed class PlanNoteFolders(ISourceControl sourceControl)
+{
+    /// <summary>
+    /// <see cref="PlanNoteFile.Folder"/> for the repository whose main checkout is <paramref name="repositoryRoot"/>,
+    /// or null when the repository is not on the machine's list or the list cannot be read.
+    /// </summary>
+    public string? For(string dataFolder, string repositoryRoot)
+    {
+        try
+        {
+            var root = Path.GetFullPath(repositoryRoot);
+            var listed = new RepositoryList(dataFolder, sourceControl).Read()
+                .FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase));
+            return listed is null ? null : PlanNoteFile.Folder(dataFolder, listed.Key);
+        }
+        catch (RepositoryListException)
+        {
+            return null;
+        }
+    }
+}
+
 /// <summary>
 /// The note left for one plan's owner: one text in a file on the machine, in the plan's folder under the
 /// repository's in salon's data folder. Writing it replaces it whole, through a pending file moved over it.
@@ -17,25 +40,6 @@ public sealed class PlanNoteFile(string repositoryFolder, Address plan)
     /// <summary>Where the plans of one repository keep what is theirs on the machine.</summary>
     /// <param name="repository">The repository's key on the machine's list.</param>
     public static string Folder(string dataFolder, string repository) => Path.Combine(dataFolder, FolderName, repository);
-
-    /// <summary>
-    /// That folder for the repository whose main checkout is <paramref name="repositoryRoot"/>, or null when the
-    /// repository is not on the machine's list or the list cannot be read.
-    /// </summary>
-    public static string? FolderFor(string dataFolder, string repositoryRoot, ISourceControl sourceControl)
-    {
-        try
-        {
-            var root = Path.GetFullPath(repositoryRoot);
-            var listed = new RepositoryList(dataFolder, sourceControl).Read()
-                .FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase));
-            return listed is null ? null : Folder(dataFolder, listed.Key);
-        }
-        catch (RepositoryListException)
-        {
-            return null;
-        }
-    }
 
     public string FilePath { get; } = Path.Combine(repositoryFolder, plan.ToString(), FileName);
 

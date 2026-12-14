@@ -12,8 +12,14 @@ public sealed record RunningStanding(int Running, IReadOnlyList<(DateTimeOffset 
 /// Which of a repository's tasks are running, read from their logs and locks. A task counts while a process
 /// drives it and it waits on no person; one whose process is gone counts for nothing and holds no place.
 /// </summary>
-public sealed class RunningTasks(string repositoryRoot, ISourceControl sourceControl)
+public sealed class RunningTasks(string repositoryRoot, ISourceControl sourceControl, TaskArchiveFactory archives)
 {
+    /// <summary>For static methods, which are given no factory.</summary>
+    public RunningTasks(string repositoryRoot, ISourceControl sourceControl)
+        : this(repositoryRoot, sourceControl, new TaskArchiveFactory(sourceControl))
+    {
+    }
+
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
 
     private TaskArchive? _archive;
@@ -22,7 +28,7 @@ public sealed class RunningTasks(string repositoryRoot, ISourceControl sourceCon
     /// <summary>The repository's tasks but one.</summary>
     public RunningStanding Others(string taskId)
     {
-        var archive = _archive ??= new TaskArchive(repositoryRoot, sourceControl);
+        var archive = _archive ??= archives.For(repositoryRoot);
         var running = 0;
         var waiting = new List<(DateTimeOffset, string)>();
         foreach (var other in archive.TaskIds().Where(id => id != taskId && archive.DrivenBy(id) is not null))

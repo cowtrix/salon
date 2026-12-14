@@ -27,11 +27,11 @@ public sealed class EscalationTests : IDisposable
         _sessions.Dispose();
     }
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
-    private DeskRoom Desk(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", sourceControl: repo.Source);
+    private DeskRoom Desk(SimulatedTestRepo repo) => TestEngine.DeskRoom(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
 
@@ -53,18 +53,18 @@ public sealed class EscalationTests : IDisposable
 
     private static FakeToolCall PassUp(string about, string line) => new() { Tool = Escalations.Tool, Select = [about, line] };
 
-    private Task<bool> OwnerTurn(SimulatedTestRepo repo, params FakeReply[] replies) => Room(repo).RunTurnAsync(new ConversationHost(Provider(replies)));
+    private Task<bool> OwnerTurn(SimulatedTestRepo repo, params FakeReply[] replies) => Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(replies)));
 
     private async Task<bool> DeskTurn(SimulatedTestRepo repo, params FakeReply[] replies)
     {
-        var (room, host) = (Desk(repo), new ConversationHost(Provider(replies)));
+        var (room, host) = (Desk(repo), TestEngine.Conversations(Provider(replies)));
         return await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue);
     }
 
     private static string Show(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         return output.ToString();
     }
 
@@ -150,7 +150,7 @@ public sealed class EscalationTests : IDisposable
         Assert.Contains("ended its turn with nothing done about it", Assert.Single(Salon(DeskConversation)));
 
         Assert.True(await DeskTurn(repo));
-        new ConversationHost().Say(Desk(repo).Settings, ConversationState.Human, "Something else, which no turn has answered.");
+        TestEngine.Conversations().Say(Desk(repo).Settings, ConversationState.Human, "Something else, which no turn has answered.");
 
         Assert.Null(news.Pass());
         Assert.Equal((Escalations.Desk, "", Escalations.Unanswered), (Passes(repo)[1].From, Passes(repo)[1].Line, Passes(repo)[1].How));
@@ -304,7 +304,7 @@ public sealed class EscalationTests : IDisposable
         Assert.NotNull(news.Pass());
         Assert.Equal(Escalations.Unanswered, Assert.Single(Passes(repo)).How);
 
-        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "Try it again.");
+        TestEngine.Conversations().Say(Room(repo).Settings, ConversationState.Human, "Try it again.");
         await OwnerTurn(repo, Calls("Try it again", new FakeToolCall { Tool = Owner.RetryTask, Select = ["u", "", ""] }));
 
         Assert.Contains("It is no longer yours to act on.", Answers(Conversation));
@@ -558,7 +558,7 @@ public sealed class EscalationTests : IDisposable
         await OwnerTurn(repo, Calls("escalated", Retry("u")));
         news.Settled(One, Assert.Single(Conversation.Asks), true, "");
         var settings = Room(repo).Settings;
-        new ConversationHost().Record(settings, new OwnerTold { Key = "task:u:stopped at its plan's budget:2", Line = new ConversationHost().Say(settings, ConversationState.Salon, "Task `TST-TK-2`: stopped at its plan's budget.") });
+        TestEngine.Conversations().Record(settings, new OwnerTold { Key = "task:u:stopped at its plan's budget:2", Line = TestEngine.Conversations().Say(settings, ConversationState.Salon, "Task `TST-TK-2`: stopped at its plan's budget.") });
 
         await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
         Assert.Single(news.Due());
@@ -572,24 +572,24 @@ public sealed class EscalationTests : IDisposable
     {
         var (repo, news) = await OneEscalated();
         using var _ = repo;
-        OwnerRoom With(int acts) => new(_data.Path, Key, repo.Root, One, "model-a", repo.Source, SalonJson.ParseConfig($$"""{ "escalation": { "acts": {{acts}} } }"""));
+        OwnerRoom With(int acts) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", repo.Source, SalonJson.ParseConfig($$"""{ "escalation": { "acts": {{acts}} } }"""));
 
-        await With(0).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
+        await With(0).RunTurnAsync(TestEngine.Conversations(Provider(Calls("escalated", Retry("u")))));
 
         Assert.Contains("A plan's owner may not act on a task that waits in this repository. Pass what waits on it up", Assert.Single(Said(Conversation, Owner.RetryTask)));
         Assert.Empty(Conversation.Asks);
 
-        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "Try it.");
-        await With(2).RunTurnAsync(new ConversationHost(Provider(Calls("Try it", Retry("u")))));
+        TestEngine.Conversations().Say(Room(repo).Settings, ConversationState.Human, "Try it.");
+        await With(2).RunTurnAsync(TestEngine.Conversations(Provider(Calls("Try it", Retry("u")))));
         news.Settled(One, Assert.Single(Conversation.Asks), true, "");
         await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
         Assert.Single(news.Due());
-        await With(2).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
+        await With(2).RunTurnAsync(TestEngine.Conversations(Provider(Calls("escalated", Retry("u")))));
         news.Settled(One, Assert.Single(Conversation.Asks), true, "");
         Assert.Equal(2, Conversation.Acts["u"]);
         await repo.DriverWithChecks(new FakeProvider(Script(Failing))).RetryAsync("u", "Again.");
         Assert.Single(news.Due());
-        await With(2).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
+        await With(2).RunTurnAsync(TestEngine.Conversations(Provider(Calls("escalated", Retry("u")))));
 
         Assert.Empty(Conversation.Asks);
         Assert.Equal(2, Said(Conversation, Owner.RetryTask).Count(l => l.Contains("as often as you may")) + Said(Conversation, Owner.RetryTask).Count(l => l.Contains("may not act")));
@@ -627,7 +627,7 @@ public sealed class EscalationTests : IDisposable
     }
 
     private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+        TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => News(repo));
 
     [Fact]
     public async Task The_server_passes_an_escalation_up_and_gives_the_desk_one_turn_on_it()

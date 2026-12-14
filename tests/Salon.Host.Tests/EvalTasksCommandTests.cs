@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Salon.Cli;
+using Salon.Engine.Tests;
 using Salon.Eval;
 using Salon.Providers;
 using Salon.Providers.Fake;
@@ -46,7 +47,7 @@ public abstract class EvalTasksCase : IDisposable
 
     private protected abstract IFixtureRepositories Fixtures { get; }
 
-    protected Task<int> Eval(params string[] args) => new EvalCommand(SourceControl, new EvalWorld
+    protected Task<int> Eval(params string[] args) => new EvalCommand(SourceControl, TestEngine.Evals(SourceControl), new EvalWorld
     {
         Root = () => Root,
         Out = Out,
@@ -57,7 +58,8 @@ public abstract class EvalTasksCase : IDisposable
         Salon = _ => ("abc", false),
         CasesFolder = Path.Combine(Root, "cases"),
         Fixtures = Fixtures,
-        Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero),
+        // The machine's local time, which is not UTC.
+        Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.FromHours(2)),
     }).RunAsync(args);
 
     protected IReadOnlyList<EvalResult> Saved() => new RunResults(Root, "20261205-120000").Read();
@@ -104,7 +106,9 @@ public sealed class EvalTasksCommandTests : EvalTasksCase
 
         await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "1");
 
-        Assert.Equal(EvalOutcome.Blocked, Assert.Single(Saved()).Outcome);
+        var saved = Assert.Single(Saved());
+        Assert.Equal(EvalOutcome.Blocked, saved.Outcome);
+        Assert.Equal(TimeSpan.Zero, saved.At.Offset);
     }
 
     [Fact]

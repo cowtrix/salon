@@ -51,7 +51,7 @@ public class PlanCarryTests
     private static string Tip(SimulatedTestRepo repo) => Opened(repo).ResolveBranch("tst/pl-1");
 
     private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
-        new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
+        TestEngine.Branches(Opened(repo), repo.Source, checks, watchEvery: TimeSpan.FromMilliseconds(5));
 
     private static SimulatedChecks Checks(string? failing = null)
     {
@@ -332,7 +332,7 @@ public class PlanCarryTests
         await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", commit);
         var shown = new StringWriter();
 
-        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
 
         Assert.Contains("has the landing's checks carried to it.", shown.ToString());
         Assert.Contains($"No check was run there. Carried: 'build' passed at {passed} (1 path changed since); 'process' passed at {passed} (1 path changed since).", shown.ToString());
@@ -343,7 +343,7 @@ public class PlanCarryTests
     {
         using var repo = await Merged(AllNotes);
         var checks = Checks();
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = checks };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
         scheduler.Next(Noon);
         Assert.Null(await scheduler.CheckAsync(One));
         var ran = checks.Table.CommandLines.Count;

@@ -21,14 +21,16 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private (WorldView Inner, IReadOnlyDictionary<string, ConversationState> Desks, WorldView World)? _mapped;
 
     private readonly Func<string, Task>? _wake;
+    private readonly TimeProvider _time;
     private readonly HashSet<(string Repository, string TaskId, string Standing, int Attempts)> _woken = [];
 
     /// <param name="wake">
     /// Has a repository's Desk take a turn, given its key. Called once for each escalation of a task the Desk
     /// dispatched, when the Desk is not taking a turn and has not been told of it. Without it nothing but the person gives a turn.
     /// </param>
-    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, Func<string, Task>? wake = null)
+    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, TimeProvider time, Func<string, Task>? wake = null)
     {
+        _time = time;
         _wake = wake;
         _tasks = tasks;
         _inner = new TaskWorldFeed(tasks);
@@ -77,9 +79,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>The most lines of the change log shown.</summary>
     public const int ChangesShown = 5;
 
-    internal static DeskNotesView ReadNotes(string folder)
+    internal DeskNotesView ReadNotes(string folder)
     {
-        var store = new DeskNotes(folder);
+        var store = new DeskNotes(folder, _time);
         IReadOnlyList<DeskNoteEntry> entries;
         string? problem = null;
         try
@@ -135,7 +137,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         {
             Answering = state.OpenTurn is not null,
             Problem = state.OpenTurn is null ? state.LastProblem : null,
-            Unanswered = Stale(state, DateTimeOffset.UtcNow),
+            Unanswered = Stale(state, _time.GetUtcNow()),
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
             TurnSince = state.OpenSince,
         };
@@ -177,7 +179,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             changed |= !before.TryGetValue(repository.Key, out var was) || was.LastSeq != state.LastSeq;
 
             // Going unanswered is a change the log does not show: it is told once, when it comes about.
-            var stale = Stale(state, DateTimeOffset.UtcNow);
+            var stale = Stale(state, _time.GetUtcNow());
             changed |= stale ? _stale.Add(repository.Key) : _stale.Remove(repository.Key);
             Wake(repository.Key, state);
         }
@@ -237,7 +239,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
             owners[id] = state;
             changed |= !before.TryGetValue(id, out var was) || was.LastSeq != state.LastSeq;
-            changed |= Stale(state, DateTimeOffset.UtcNow) ? _stale.Add(id) : _stale.Remove(id);
+            changed |= Stale(state, _time.GetUtcNow()) ? _stale.Add(id) : _stale.Remove(id);
         }
 
         changed |= before.Count != owners.Count || notesBefore.Count != notes.Count;
@@ -275,7 +277,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// </summary>
     private void Wake(string repository, ConversationState state)
     {
-        if (_wake is null || state.OpenTurn is not null || state.HeldAtLimit(DateTimeOffset.UtcNow))
+        if (_wake is null || state.OpenTurn is not null || state.HeldAtLimit(_time.GetUtcNow()))
         {
             return;
         }

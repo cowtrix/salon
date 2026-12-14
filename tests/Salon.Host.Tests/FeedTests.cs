@@ -137,7 +137,9 @@ public class FolderTaskFeedTests
         pictured.Write("docs/salon/icon.png", "png");
         // Each is a simulation of its own, so each folder is opened by the one that holds it.
         var feed = new FolderTaskFeed(new FixedRepositories([new("plain", plain.Root), new("pictured", pictured.Root)]), NullLogger<FolderTaskFeed>.Instance,
-            open: path => (path == plain.Root ? plain : pictured).Source.ArchiveAt(path), sourceControl: plain.Source, isRepository: Directory.Exists);
+            open: path => (path == plain.Root ? plain : pictured).Source.ArchiveAt(path), sourceControl: plain.Source,
+            outside: TestEngine.Of<OutsideMet>(plain.Source), activity: TestEngine.Of<PlanActivityReading>(plain.Source), time: TimeProvider.System, dataFolder: null,
+            spending: TestEngine.Of<SpendingLimitFactory>(plain.Source), isRepository: Directory.Exists);
 
         Until.True(() => { feed.Refresh(); return feed.Repositories[1].Icon is not null; }, "the icon to be read");
 
@@ -498,7 +500,7 @@ public class FolderTaskFeedTests
         var said = new StringWriter();
 
         feed.Open();
-        var code = new PlanCheck(repo.Root, said, repo.Source).Run();
+        var code = TestEngine.PlanCheck(repo.Root, said, repo.Source).Run();
         var refused = Assert.Throws<SalonSetupException>(() => PlanApprovals.AsWritten(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, TimeProvider.System));
 
         Assert.Empty(feed.Plans);
@@ -760,7 +762,7 @@ public class FolderTaskFeedTests
         try
         {
             var feed = repo.Source.FeedOf(Listed(repo), dataFolder: data);
-            PlanSpent Counted() => SpendingLimit.ForPlans(repo.Root, data, repo.Key(), repo.Source).Plan(plan, log.State());
+            PlanSpent Counted() => TestEngine.Of<SpendingLimitFactory>(repo.Source).ForPlans(repo.Root, data, repo.Key()).Plan(plan, log.State());
             PlanSpent Shown() => Assert.Single(feed.Plans).Plan.Spent!;
             feed.Open();
             Assert.Equal(new PlanSpent(0, 0, 1_000), Shown());

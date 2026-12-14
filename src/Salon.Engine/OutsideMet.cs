@@ -9,7 +9,7 @@ namespace Salon.Engine;
 /// of another plan once the landing that carries it is, and a whole plan once its last landing is. The scheduler
 /// and the page read it the same way.
 /// </summary>
-public static class OutsideMet
+public sealed class OutsideMet(TaskArchiveFactory archives)
 {
     /// <summary>The text of another plan's document as a commit has it; null where the commit has none.</summary>
     public static string? TextAt(IRepository repository, string commit, Address plan) =>
@@ -21,7 +21,7 @@ public static class OutsideMet
     /// Whether <paramref name="tip"/> holds <paramref name="after"/>. <paramref name="unmetPlan"/> is set when the
     /// thing is a plan's and is not held, or could not be read.
     /// </summary>
-    public static bool Holds(IRepository repository, ISourceControl sourceControl, string tip, After after, ref bool unmetPlan)
+    public bool Holds(IRepository repository, string tip, After after, ref bool unmetPlan)
     {
         try
         {
@@ -57,7 +57,7 @@ public static class OutsideMet
                 return held;
             }
 
-            var archive = new TaskArchive(repository.MainRootFolder, sourceControl);
+            var archive = archives.For(repository.MainRootFolder);
             if (archive.TaskIdOf(after.Thing) is not { } taskId || archive.Events(taskId).ReadFrom(0) is not { Problem: null } read)
             {
                 return false;

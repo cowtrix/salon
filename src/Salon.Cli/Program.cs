@@ -1,5 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Eval;
 using Salon.Host;
 using Salon.Install;
 using Salon.Mock;
@@ -140,6 +143,13 @@ public sealed class Program
     private readonly CancellationToken _stop;
     private readonly ProcessEffects _process;
     private readonly ServerLogging _logging;
+    private readonly DriverFactory _drivers;
+    private readonly DeskRoomFactory _deskRooms;
+    private readonly OwnerRoomFactory _ownerRooms;
+    private readonly SpendingLimitFactory _spending;
+    private readonly PlanCheckFactory _planChecks;
+    private readonly TaskEvals _evals;
+    private readonly ProgramRegistrations _registered;
 
     internal Program(
         ISourceControl sourceControl,
@@ -155,8 +165,22 @@ public sealed class Program
         RepositoryMark marked,
         StopSignal stop,
         ProcessEffects process,
-        ServerLogging logging)
+        ServerLogging logging,
+        DriverFactory drivers,
+        DeskRoomFactory deskRooms,
+        OwnerRoomFactory ownerRooms,
+        SpendingLimitFactory spending,
+        PlanCheckFactory planChecks,
+        TaskEvals evals,
+        ProgramRegistrations registered)
     {
+        _spending = spending;
+        _planChecks = planChecks;
+        _registered = registered;
+        _drivers = drivers;
+        _deskRooms = deskRooms;
+        _ownerRooms = ownerRooms;
+        _evals = evals;
         _logging = logging;
         _variables = variables;
         _marked = marked;
@@ -255,8 +279,8 @@ public sealed class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
-                ["eval", .. var rest] => await new EvalCommand(_sourceControl, EvalHere()).RunAsync(rest),
-                ["plan", "check"] => new PlanCheck(ArchiveHere().Root, Out, _sourceControl, _clock).Run(),
+                ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
+                ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
                 ["plan", "finish", .. var plans] => PlanHere().Finish(plans),
                 ["plan", "approve", var plan, .. var rest] => PlanHere().Approve(plan, rest),
@@ -302,10 +326,10 @@ public sealed class Program
     private TaskArchive ArchiveHere() => new(_working, _sourceControl);
 
     /// <summary>The spending limit of the current folder's repository.</summary>
-    private SpendingLimit SpendingHere() => SpendingLimit.Of(_working, _data, _sourceControl, _clock);
+    private SpendingLimit SpendingHere() => _spending.OfFolder(_working, _data);
 
     /// <summary>The plan commands, as run from the current folder.</summary>
-    private PlanCheck PlanHere() => new(_working, Out, _sourceControl, _clock);
+    private PlanCheck PlanHere() => _planChecks.For(_working, Out);
 
     private EvalWorld EvalHere() => new()
     {
@@ -389,20 +413,17 @@ public sealed class Program
         var archive = new ArchivedTasks(_data);
         try
         {
-            return await HostApp.RunAsync(
-                repositories,
-                port,
-                Out,
-                _sourceControl,
-                new MachineCommands(repositories, repositories, _sourceControl, _salon.FileName, _salon.Leading, archive, _data, _clock),
-                address => held.Announce(address, Version),
-                new MachineFolders(repositories, folder => _marked(folder)),
-                cancellationToken: _stop,
-                archive: archive,
-                desks: _data,
-                build: BuildLabel(Version, Revision),
-                isRepository: folder => _marked(folder),
-                logging: builder => _logging(builder));
+            var server = new ServiceCollection().Add(_registered.All);
+            server
+                // The ones this command uses, not others made as they were.
+                .AddSingleton(_sourceControl)
+                .AddSingleton(_clock)
+                .AddSingleton<IRepositorySource>(repositories)
+                .AddSingleton(archive)
+                .AddSingleton<IFolders>(new MachineFolders(repositories, folder => _marked(folder)))
+                .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
+                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _salon.FileName, _salon.Leading, archive, _data, _clock));
+            return await HostApp.RunAsync(server, port, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -422,15 +443,33 @@ public sealed class Program
     };
 
     /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
-    internal static WebApplication MockApp(MockWorld world, int port, ServerLogging? logging = null) =>
-        HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world), BuildLabel(Version, Revision), logging is null ? null : builder => logging(builder));
+    internal static WebApplication MockApp(MockWorld world, int port, TimeProvider time, ServerLogging? logging = null)
+    {
+        var shown = new ServiceCollection()
+            .AddSingleton<ITaskFeed>(world)
+            .AddSingleton<IWorldFeed>(world)
+            .AddSingleton<ITaskCommands>(world)
+            .AddSingleton<IPlanMoves>(world)
+            .AddSingleton<IFolders>(world)
+            .AddSingleton<IFrictionFeed>(world)
+            .AddSingleton<IUnchangedPassFeed>(world)
+            .AddSingleton<IMachineFeed>(new MockMachineFeed(world))
+            .AddSingleton<IPageClock>(new SceneClock(world, time))
+            .AddSingleton(new PageBuild(BuildLabel(Version, Revision)));
+        if (logging is not null)
+        {
+            shown.AddSingleton(logging);
+        }
+
+        return HostApp.BuildShown(shown, port);
+    }
 
     /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>
-    private sealed class SceneClock(MockWorld world) : IPageClock
+    private sealed class SceneClock(MockWorld world, TimeProvider time) : IPageClock
     {
         public DateTimeOffset Now => world.Moment;
 
-        public IDisposable Every(TimeSpan period, Action tick) => TimeProvider.System.CreateTimer(_ => tick(), null, period, period);
+        public IDisposable Every(TimeSpan period, Action tick) => time.CreateTimer(_ => tick(), null, period, period);
     }
 
     /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>
@@ -454,11 +493,11 @@ public sealed class Program
         }
 
         using var held = ServerLock.Take(_data);
-        using var clock = new Timer(_ => world.Advance(DateTimeOffset.UtcNow), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
+        using var clock = new Timer(_ => world.Advance(_clock.GetUtcNow()), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
         try
         {
             Out.WriteLine($"scene {world.Scene}: {world.About}");
-            await using var app = MockApp(world, port, _logging);
+            await using var app = MockApp(world, port, _clock, _logging);
             return await HostApp.ServeAsync(app, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
@@ -589,14 +628,10 @@ public sealed class Program
             _toolServer = await _toolServers();
         }
 
-        return new Driver(_working, provider, _sourceControl, _clock, _toolServer)
-        {
-            Driving = _detachedAs is null ? null : Detach,
-            Limit = SpendingHere(),
-            DataFolder = _data,
-            Resources = _queues(_data),
-            BuildVersion = KnownBuild(Version, Revision),
-        };
+        var driver = _drivers.For(_working, provider, _queues(_data), _data, _toolServer);
+        driver.Driving = _detachedAs is null ? null : Detach;
+        driver.BuildVersion = KnownBuild(Version, Revision);
+        return driver;
     }
 
     /// <summary>The commit an installed build was made from, or "dev" for a build of the source tree.</summary>
@@ -852,7 +887,7 @@ public sealed class Program
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
 
-        var room = new OwnerRoom(_data, listed.Key, listed.Path, plan, model, _sourceControl, config);
+        var room = _ownerRooms.For(_data, listed.Key, listed.Path, plan, model, config);
         if (room.Ended() is { } ended)
         {
             return Fail(SetupFailed, ended);
@@ -880,7 +915,7 @@ public sealed class Program
 
         try
         {
-            await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config));
+            await room.RunTurnAsync(host, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config));
         }
         catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
         {
@@ -915,7 +950,7 @@ public sealed class Program
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
 
-        var room = new DeskRoom(_data, repository, listed.Path, new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading).Workflows, model, _sourceControl, config);
+        var room = _deskRooms.For(_data, repository, listed.Path, new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading).Workflows, model, config);
         var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
         _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
@@ -947,7 +982,7 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config))
+                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config))
                     ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;

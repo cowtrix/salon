@@ -13,6 +13,7 @@ public class ProbeCaseTests
 
     private static ProbeSettings Settings(FakeProvider provider) => new()
     {
+        Now = () => DateTimeOffset.UtcNow,
         Provider = provider,
         Model = "model",
         Weights = new SalonConfig(),
@@ -118,6 +119,7 @@ public class ProbeCaseTests
             """);
         var settings = new ProbeSettings
         {
+            Now = () => DateTimeOffset.UtcNow,
             Provider = new FakeProvider(new FakeScript()),
             Model = "model",
             Weights = new SalonConfig(),

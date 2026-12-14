@@ -54,7 +54,7 @@ public class PlanRecheckTests
         return checks;
     }
 
-    private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) => new(Opened(repo), repo.Source) { Commands = checks };
+    private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) => TestEngine.Branches(Opened(repo), repo.Source, checks);
 
     private static async Task<IReadOnlyList<BranchRechecked>> Recheck(SimulatedTestRepo repo, SimulatedChecks checks)
     {
@@ -66,7 +66,7 @@ public class PlanRecheckTests
     private static async Task<SimulatedTestRepo> LandingFailed()
     {
         var repo = await Merged();
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = Checks(failing: Process) };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, Checks(failing: Process));
         scheduler.Next(Noon);
         await scheduler.CheckAsync(One);
         Assert.NotNull(Log(repo).State().LandingEscalation);

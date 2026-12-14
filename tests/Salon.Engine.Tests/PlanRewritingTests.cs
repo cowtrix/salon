@@ -150,8 +150,8 @@ public class PlanRewritingTests
         var data = Path.Combine(Path.GetTempPath(), "salon-tests", "rewrite-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var room = new DeskRoom(data, "atlas", repo.Root, ["direct", Plans.Workflow], "model-a", repo.Source, config);
-            var tools = room.Tools(new ConversationHost());
+            var room = TestEngine.DeskRoom(data, "atlas", repo.Root, ["direct", Plans.Workflow], "model-a", repo.Source, config);
+            var tools = room.Tools(TestEngine.Conversations());
             Task<ToolCallResult> Propose(string workflow, string steps, string plan) =>
                 tools.CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", workflow, "0", "", steps, "", plan], CancellationToken.None);
             const string Assembled = """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] }, { "id": "check", "step": "check" }, { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] }, { "id": "approve", "step": "approve" } ] }""";
@@ -189,9 +189,9 @@ public class PlanRewritingTests
         var data = Path.Combine(Path.GetTempPath(), "salon-tests", "rewrite-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var room = new DeskRoom(data, "atlas", repo.Root, [Plans.Workflow], "model-a", sourceControl: repo.Source);
+            var room = TestEngine.DeskRoom(data, "atlas", repo.Root, [Plans.Workflow], "model-a", sourceControl: repo.Source);
 
-            var result = await room.Tools(new ConversationHost()).CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", Plans.Workflow, "0", "", "", "", "TST-PL-3"], CancellationToken.None);
+            var result = await room.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", Plans.Workflow, "0", "", "", "", "TST-PL-3"], CancellationToken.None);
 
             Assert.Equal("Refused: Plan TST-PL-3 is being rewritten by TST-TK-1.", result.Text);
         }

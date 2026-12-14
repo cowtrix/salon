@@ -157,21 +157,21 @@ public sealed record ApprovalAsWritten(PlanApproved Approved, BudgetFrom From, P
 }
 
 /// <summary>Approving a plan: the one way a plan comes to have a branch and a log.</summary>
-public static class PlanApprovals
+public sealed class PlanApprovals(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives)
 {
     /// <summary>
     /// Records the plan as approved, as its document is committed where the repository stands, and cuts its branch
     /// there. Throws <see cref="SalonSetupException"/>, with nothing changed, when the plan may not be approved.
     /// </summary>
-    public static PlanApproved Approve(string folder, ISourceControl sourceControl, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time) =>
-        Approve(SourceRepositories.OpenOrThrow(sourceControl, folder), plan, budget, territory, time, sourceControl);
+    public PlanApproved Approve(string folder, Address plan, long budget, IReadOnlyList<string> territory) =>
+        Approve(SourceRepositories.OpenOrThrow(sourceControl, folder), plan, budget, territory);
 
     /// <summary>
     /// Approves the plan with the territory its document names, and with the budget given, else the one the
     /// document names, else the one worked out from its steps. Throws where the document names no territory, or
     /// there is none of the three budgets.
     /// </summary>
-    public static ApprovalAsWritten AsWritten(string folder, ISourceControl sourceControl, Address plan, long? budget, TimeProvider time)
+    public ApprovalAsWritten AsWritten(string folder, Address plan, long? budget)
     {
         var repository = SourceRepositories.OpenOrThrow(sourceControl, folder);
         RefuseFinished(repository.MainRootFolder, plan);
@@ -181,7 +181,7 @@ public static class PlanApprovals
         if (document is null)
         {
             // There is nothing to work a budget out from, and the approval says why the plan is refused.
-            Approve(repository, plan, budget ?? 0, [], time, sourceControl);
+            Approve(repository, plan, budget ?? 0, []);
             throw Refused($"Plan {plan} has no committed document.");
         }
 
@@ -197,13 +197,12 @@ public static class PlanApprovals
         }
 
         var from = budget is not null ? BudgetFrom.Approval : document.Budget is not null ? BudgetFrom.Document : BudgetFrom.Steps;
-        return new(Approve(repository, plan, used, document.Territory, time, sourceControl), from, worked);
+        return new(Approve(repository, plan, used, document.Territory), from, worked);
     }
 
-    /// <inheritdoc cref="Approve(string, ISourceControl, Address, long, IReadOnlyList{string}, TimeProvider)"/>
+    /// <inheritdoc cref="Approve(string, Address, long, IReadOnlyList{string})"/>
     /// <remarks>The plans it needs are read as <see cref="CurrentPlans"/> reads them.</remarks>
-    /// <param name="sourceControl">What <paramref name="repository"/> was opened with, by which the logs of its tasks are read.</param>
-    public static PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory, TimeProvider time, ISourceControl sourceControl)
+    public PlanApproved Approve(IRepository repository, Address plan, long budget, IReadOnlyList<string> territory)
     {
         var into = repository.CheckedOutBranch() ?? throw Refused("The repository is on no branch, so a plan has nowhere to land.");
         var head = repository.Head();
@@ -229,7 +228,7 @@ public static class PlanApprovals
         [
             .. PlanRuns.Refusals(plan, plans, budget, cleaned, Policy.ProtectedPaths(config)),
             .. current.Refusals(plan, plans),
-            .. PlanFiles.PathsOf(root, plan).SelectMany(path => AnsweredOpen.Refusals(plan, System.IO.File.ReadAllText(Path.Combine(root, path)), () => new TaskArchive(root, sourceControl))),
+            .. PlanFiles.PathsOf(root, plan).SelectMany(path => AnsweredOpen.Refusals(plan, System.IO.File.ReadAllText(Path.Combine(root, path)), () => archives.For(root))),
         ];
         if (refusals.Count > 0)
         {

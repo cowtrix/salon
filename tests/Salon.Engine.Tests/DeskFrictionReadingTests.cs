@@ -12,9 +12,9 @@ public sealed class DeskFrictionReadingTests : IDisposable
     private readonly SimulatedTestRepo _repo = new();
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "desk-" + Guid.NewGuid().ToString("N")[..12]);
     private readonly DeskRoom _room;
-    private readonly ConversationHost _host = new();
+    private readonly ConversationHost _host = TestEngine.Conversations();
 
-    public DeskFrictionReadingTests() => _room = new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
+    public DeskFrictionReadingTests() => _room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
 
     public void Dispose()
     {

@@ -17,8 +17,10 @@ public partial class TestTierTests
     private static readonly string[] Starters =
     [
         "Process.Start(", "new ProcessStartInfo(", "new Driver(", "new TaskArchive(", "new ClaudeCodeProvider(",
-        "McpToolServer.StartAsync(", "HostApp.Build(", "Git.FindRoot(", "SpendingLimit.Of(", "new TaskLauncher(",
+        "McpToolServer.StartAsync(", "HostApp.Build(", "Git.FindRoot(", ".OfFolder(", "new TaskLauncher(",
         "HeadlessBrowser.StartAsync(", "InProcessSalon.Server.StartAsync(",
+        // The same objects as the engine's registration makes them.
+        "TestEngine.Driver(", "<DriverFactory>(", "<TaskArchiveFactory>(",
     ];
 
     /// <summary>Text that starts salon itself, which reads a data folder.</summary>
@@ -346,7 +348,8 @@ public partial class TestTierTests
                 .Where(file => !Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"));
             var linked = LinkedFile().Matches(File.ReadAllText(project)).Select(m => Path.GetFullPath(Path.Combine(folder, m.Groups[1].Value)));
             projects.Add([.. own.Concat(linked)
-                .Where(file => Path.GetFileName(file) is not ("TestTierTests.cs" or "RealUseTests.cs"))
+                // TestEngine only hands on what a test asks of it, so the test is found by what it asks.
+                .Where(file => Path.GetFileName(file) is not ("TestTierTests.cs" or "RealUseTests.cs" or "TestEngine.cs"))
                 .SelectMany(file => Split(Path.GetRelativePath(tests, file), File.ReadAllText(file)))]);
         }
 

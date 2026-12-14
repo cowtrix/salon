@@ -43,7 +43,7 @@ public class PlanMovesTests
     private static async Task<SimulatedTestRepo> Shown()
     {
         var repo = Approved();
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks() };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
         await Start(repo, "t", "TST-PL-1a", Passing);
         Assert.Empty(scheduler.Next(Noon).Select(s => s.Step));
         Assert.Null(await scheduler.CheckAsync(One));
@@ -59,7 +59,9 @@ public class PlanMovesTests
     private static PlanState State(SimulatedTestRepo repo) => Log(repo).State();
 
     private static PlanMoves Moves(SimulatedTestRepo repo, IPlanTaskEnding? ending = null, Action? changed = null) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), ending ?? new Ending(),changed: changed, sourceControl: repo.Source);
+        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), ending ?? new Ending(), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source), TestEngine.Of<SpendingLimitFactory>(repo.Source),
+            TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source), TestEngine.Of<PlanLandings>(repo.Source),
+            TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source), TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: changed);
 
     private static void Refused(string why, CommandOutcome outcome)
     {

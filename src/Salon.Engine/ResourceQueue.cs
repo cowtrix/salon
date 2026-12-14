@@ -69,12 +69,12 @@ public sealed class ResourceQueue : IResourceQueue
     private readonly IMachineReadings? _readings;
 
     /// <param name="readings">What is read of the machine to admit memory against what is free; without it only the budget decides.</param>
-    public ResourceQueue(string dataFolder, ResourceBudget budget, TimeProvider? time = null, TimeSpan? poll = null, IMachineReadings? readings = null)
+    public ResourceQueue(string dataFolder, ResourceBudget budget, TimeProvider time, TimeSpan? poll = null, IMachineReadings? readings = null)
     {
         _dataFolder = dataFolder;
         Budget = budget;
         _readings = readings;
-        _time = time ?? TimeProvider.System;
+        _time = time;
         _poll = poll ?? DefaultPoll;
         FilePath = Path.Combine(dataFolder, FileName);
         Runs = new CommandRuns(dataFolder);

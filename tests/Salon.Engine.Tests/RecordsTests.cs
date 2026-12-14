@@ -33,7 +33,7 @@ public class RecordsTests
 
     private static Driver FixedClockDriver(SimulatedTestRepo repo)
     {
-        Driver driver = new(repo.Root, new FakeProvider(Script(Passing)), repo.Source, new HardeningTests.FixedTime(new DateTimeOffset(2026, 11, 25, 10, 0, 0, TimeSpan.Zero)));
+        var driver = TestEngine.SimulatedDriver(repo.Root, new FakeProvider(Script(Passing)), repo.Source, new HardeningTests.FixedTime(new DateTimeOffset(2026, 11, 25, 10, 0, 0, TimeSpan.Zero)));
         driver.Commands = new SimulatedChecks();
         return driver;
     }

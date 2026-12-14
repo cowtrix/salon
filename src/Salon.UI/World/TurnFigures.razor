@@ -1,6 +1,6 @@
 @namespace Salon.UI.World
 @implements IDisposable
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 @* How large the agent's context was at its last turn, and how long the turn under way has run. *@
 @{
@@ -35,7 +35,7 @@
     [Parameter]
     public DateTimeOffset? Since { get; set; }
 
-    private IPageClock? Clock => Services.GetService(typeof(IPageClock)) as IPageClock;
+    private IPageClock? Clock => Parts.Clock;
 
     protected override void OnParametersSet()
     {

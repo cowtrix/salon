@@ -92,7 +92,7 @@ public class TurnStreamTests
 {
     private static IReadOnlyList<AgentEvent> Replay(int exitCode, params string[] lines)
     {
-        var stream = new ClaudeStream(@"C:\work\repo");
+        var stream = new ClaudeStream(@"C:\work\repo", verdict: false, TimeProvider.System);
         var events = new List<AgentEvent>();
         foreach (var line in lines)
         {
@@ -199,7 +199,7 @@ public sealed class TurnProviderTests : IDisposable
     private async Task<List<AgentEvent>> RunAsync(TurnRequest request, CancellationToken cancellationToken = default)
     {
         var events = new List<AgentEvent>();
-        await foreach (var e in new ClaudeCodeProvider(ProviderTests.StubPath()).RunTurnAsync(request, cancellationToken))
+        await foreach (var e in new ClaudeCodeProvider(TimeProvider.System, ProviderTests.StubPath()).RunTurnAsync(request, cancellationToken))
         {
             events.Add(e);
         }
@@ -213,7 +213,7 @@ public sealed class TurnProviderTests : IDisposable
     [Fact]
     public void The_adapter_holds_conversations_and_says_so()
     {
-        var provider = new ClaudeCodeProvider();
+        var provider = new ClaudeCodeProvider(TimeProvider.System);
 
         // Salon holds a conversation only with a provider that is one of these and says it can resume.
         Assert.IsAssignableFrom<IConversationProvider>(provider);
@@ -284,7 +284,7 @@ public sealed class TurnProviderTests : IDisposable
     [Fact]
     public async Task A_missing_executable_is_an_error_for_a_turn_too()
     {
-        var provider = new ClaudeCodeProvider(Path.Combine(_root, "no-such-claude"));
+        var provider = new ClaudeCodeProvider(TimeProvider.System, Path.Combine(_root, "no-such-claude"));
 
         await Assert.ThrowsAnyAsync<Exception>(async () =>
         {

@@ -35,7 +35,7 @@ public sealed class GateShowTests : IDisposable
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks(), HoldsGates = true };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks(), holdsGates: true);
         scheduler.Next(Noon);
         Assert.Null(await scheduler.CheckAsync(One));
         News(repo).ShowGates();
@@ -45,12 +45,12 @@ public sealed class GateShowTests : IDisposable
 
     private static PlanLog Log(SimulatedTestRepo repo) => new(repo.Root, One);
 
-    private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
+    private OwnerNews News(SimulatedTestRepo repo) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source);
 
     private async Task Turn(SimulatedTestRepo repo, params FakeReply[] replies)
     {
-        var room = new OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
-        await room.RunTurnAsync(new ConversationHost(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] })));
+        var room = TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+        await room.RunTurnAsync(TestEngine.Conversations(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] })));
         News(repo).ShowGates();
     }
 
@@ -63,7 +63,7 @@ public sealed class GateShowTests : IDisposable
     private static string Show(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         return output.ToString();
     }
 
@@ -81,7 +81,7 @@ public sealed class GateShowTests : IDisposable
     }
 
     private static string? Add(SimulatedTestRepo repo, string choices) =>
-        GateShowing.Add(PlanLandings.Open(repo.Root, repo.Source), Log(repo), TimeProvider.System, "", "", choices);
+        TestEngine.Of<GateShowing>(repo.Source).Add(PlanLandings.Open(repo.Root, repo.Source), Log(repo), "", "", choices);
 
     private static string Added(SimulatedTestRepo repo) => Assert.Single(Assert.Single(Log(repo).State().Added).Choices).Letter;
 
@@ -108,7 +108,7 @@ public sealed class GateShowTests : IDisposable
         var (change, refusals) = PlanChanges.Propose(repository, One, "- [ ] [[g]] {after a} New.\n- [ ] [[b]] {after a, g; gate} Land.", null, 0, "More.", TimeProvider.System);
         Assert.Empty(refusals);
         PlanChanges.Approve(repository, One, change!.Number, TimeProvider.System);
-        var started = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks(), HoldsGates = true }.Next(Noon);
+        var started = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks(), holdsGates: true).Next(Noon);
 
         Assert.Equal(["TST-PL-1g"], started.Select(step => step.Step));
     }
@@ -146,7 +146,7 @@ public sealed class GateShowTests : IDisposable
         // An approved change moves the plan's branch, so the gate's checks run again.
         var (change, _) = PlanChanges.Propose(repository, One, "- [ ] [[c]] {after b} Three again.", null, 0, "More.", TimeProvider.System);
         PlanChanges.Approve(repository, One, change!.Number, TimeProvider.System);
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks(), HoldsGates = true };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks(), holdsGates: true);
 
         scheduler.Next(Noon);
         Assert.Null(await scheduler.CheckAsync(One));
@@ -164,7 +164,7 @@ public sealed class GateShowTests : IDisposable
         var unusable = Path.Combine(_data.Path, "a-file");
         File.WriteAllText(unusable, "");
 
-        new OwnerNews(unusable, Key, repo.Root, repo.Source).ShowGates();
+        TestEngine.OwnerNews(unusable, Key, repo.Root, repo.Source).ShowGates();
 
         Assert.NotNull(Log(repo).State().Landing);
     }
@@ -214,8 +214,8 @@ public sealed class GateShowTests : IDisposable
         var choice = Assert.Single(Assert.Single(Log(repo).State().Added).Choices).Letter;
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Answer($"TST-PL-1{choice}", ["a"]));
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Answer($"TST-PL-1{choice}", ["a"]));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
 
         var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
         var document = Plans.Read(One, repository.ReadFileAt(repository.ResolveBranch(Log(repo).State().Into!), Document)!);
@@ -231,7 +231,7 @@ public sealed class GateShowTests : IDisposable
         repo.Write("more.txt", "more");
         repo.CommitPath("more.txt", "More");
 
-        new PlanScheduler(repo.Root, repo.Source) { Commands = new SimulatedChecks(), HoldsGates = true }.Next(Noon);
+        TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks(), holdsGates: true).Next(Noon);
         await Turn(repo, new FakeReply());
 
         Assert.Equal(passed, Log(repo).State().Landing?.Commit);

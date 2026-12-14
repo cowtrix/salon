@@ -57,7 +57,7 @@ public sealed class ConversationHostChecksTests : IDisposable
     public async Task The_provider_is_given_the_conversations_own_folder_as_home_and_the_working_directory_to_read_and_the_compression_size()
     {
         var provider = new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true)));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         var settings = Settings with { CompressAt = 250_000 };
         host.Say(settings, ConversationState.Human, "hello");
 
@@ -84,7 +84,7 @@ public sealed class ConversationHostChecksTests : IDisposable
             new AgentToolCall("Grep", "x"),
             new AgentSessionCompressed(CompressionTrigger.Auto, 200_000),
             new AgentFinished("", true)));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(Settings, ConversationState.Human, "go");
 
         await host.RunTurnAsync(Settings);
@@ -108,7 +108,7 @@ public sealed class ConversationHostChecksTests : IDisposable
         var provider = new Talk.Scripted(_ => ++turns == 1
             ? Talk.Events(new AgentSessionCompressed(CompressionTrigger.Auto, 200_000), new AgentText("one"), new AgentFinished("", true))
             : Talk.Events(new AgentText("more"), new AgentFinished("", true)));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         foreach (var said in (string[])["first", "second", "third"])
         {
@@ -128,7 +128,7 @@ public sealed class ConversationHostChecksTests : IDisposable
     public async Task The_size_a_provider_gives_is_kept_with_the_turns_usage_and_the_aside_is_told_at_the_turn_after()
     {
         var provider = new Talk.Scripted(_ => Talk.Events(new AgentText("ok"), new AgentUsage(10, 2, 0, SessionTokens: 4321), new AgentFinished("", true)));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         var settings = Settings with { Aside = state => state.SessionTokens > 0 ? $"it holds {state.SessionTokens}" : null };
 
         host.Say(settings, ConversationState.Human, "first");
@@ -145,7 +145,7 @@ public sealed class ConversationHostChecksTests : IDisposable
     [Trait("Tier", "process")]
     public void An_append_that_cannot_get_the_log_lock_in_time_is_refused_as_busy()
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "one");
         var before = File.ReadAllBytes(LogPath);
         using var held = new FileStream(Path.Combine(Conversation, "log.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -182,7 +182,7 @@ public sealed class ConversationHostChecksTests : IDisposable
     [MemberData(nameof(CutOffs))]
     public async Task After_any_cut_off_the_next_run_resumes_the_recorded_id_or_begins_a_new_id_and_never_begins_an_id_used_before(string scenario)
     {
-        var host = new ConversationHost(Fake());
+        var host = TestEngine.Conversations(Fake());
         host.Say(Settings, ConversationState.Human, "unanswered");
         var id = Guid.NewGuid().ToString();
         Directory.CreateDirectory(Sessions);
@@ -218,7 +218,7 @@ public sealed class ConversationHostChecksTests : IDisposable
         var used = Log().OfType<TurnStarted>().Select(t => t.SessionId).ToHashSet();
         var recorded = ConversationState.Fold(Log()).SessionId;
         var provider = Fake();
-        Assert.True(await new ConversationHost(provider).RunTurnAsync(Settings));
+        Assert.True(await TestEngine.Conversations(provider).RunTurnAsync(Settings));
 
         Assert.NotEmpty(provider.Turns);
         var seen = new HashSet<string>(used);

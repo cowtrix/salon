@@ -16,13 +16,13 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 }
 
 /// <summary>A task of a plan: what it is started from, and what the plan's log says of it.</summary>
-public static class PlanTasks
+public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchiveFactory archives)
 {
     /// <summary>
     /// Reads the steps a task is started for against their plan as approved and as its document stands on the
     /// plan's branch. Throws <see cref="SalonSetupException"/> when the task may not be started for them.
     /// </summary>
-    public static PlanStart ForStart(IRepository repository, IReadOnlyList<string> given, string prefix, ISourceControl sourceControl)
+    public PlanStart ForStart(IRepository repository, IReadOnlyList<string> given, string prefix)
     {
         if (given.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null) is not { } first)
         {
@@ -80,7 +80,7 @@ public static class PlanTasks
         var onBranch = Plans.Read(address, state.WithAdded(text));
         var unmet = false;
         var (steps, refusal) = Plans.ForTask(given, prefix, [onBranch],
-            choice => PlanSchedule.Done(state, onBranch, choice, after => OutsideMet.Holds(repository, sourceControl, tip, after, ref unmet)),
+            choice => PlanSchedule.Done(state, onBranch, choice, after => outside.Holds(repository, tip, after, ref unmet)),
             OtherAt(repository, tip));
         if (refusal is not null)
         {
@@ -340,14 +340,14 @@ public static class PlanTasks
     /// and nothing of the plan waits. Null where the task is of no plan or is not merged into one. Throws
     /// <see cref="SalonSetupException"/> where the plan has ended or holds, or the note is empty or too long.
     /// </summary>
-    public static (Address Plan, TaskNote Note)? SendBack(IRepository repository, string taskId, string note, TimeProvider time, ISourceControl sourceControl)
+    public (Address Plan, TaskNote Note)? SendBack(IRepository repository, string taskId, string note)
     {
         // Whatever is not plainly a task merged into a plan is left to the task's own command.
         Address plan;
         PlanLog log;
         try
         {
-            var named = TaskState.Fold(new TaskArchive(repository.MainRootFolder, sourceControl).Events(taskId).ReadFrom(0).Events).Plan;
+            var named = TaskState.Fold(archives.For(repository.MainRootFolder).Events(taskId).ReadFrom(0).Events).Plan;
             if (Addresses.Parse(named) is not { Kind: Addresses.Plan } of)
             {
                 return null;
@@ -484,14 +484,14 @@ public static class PlanTasks
     /// Gives back the steps of every task whose start was cut off after the plan's log had it: one with no log
     /// of its own that no process is starting.
     /// </summary>
-    public static void DropCutOff(PlanLog log, TimeProvider time, string tasksDirectory)
+    public void DropCutOff(PlanLog log, string tasksDirectory)
     {
         foreach (var task in log.State().Tasks.Where(t => t is { Dropped: false, Merged: null }))
         {
             var folder = Path.Combine(tasksDirectory, task.TaskId);
             if (!File.Exists(Path.Combine(folder, "events.jsonl")) && TaskLock.Driver(folder) is null)
             {
-                Drop(log, time, task.TaskId, "Its start was cut off.", neverBegan: true);
+                Drop(log, task.TaskId, "Its start was cut off.", neverBegan: true);
             }
         }
     }
@@ -500,7 +500,7 @@ public static class PlanTasks
     /// Gives back the steps of every task whose own log says it ended with nothing merged, where the plan's
     /// log was not told.
     /// </summary>
-    public static void DropEnded(PlanLog log, TimeProvider time, string tasksDirectory)
+    public void DropEnded(PlanLog log, string tasksDirectory)
     {
         foreach (var task in log.State().Tasks.Where(t => t is { Dropped: false, Merged: null }))
         {
@@ -510,7 +510,7 @@ public static class PlanTasks
                 if (File.Exists(events) && TaskState.Fold(new EventStore(events).ReadFrom(0).Events) is { Finished: true } ended
                     && (ended.GivenUp || ended.Outcome != TaskOutcome.Approved))
                 {
-                    Drop(log, time, task.TaskId, ended.GivenUp ? "It was declined." : $"It ended {ended.Outcome}.");
+                    Drop(log, task.TaskId, ended.GivenUp ? "It was declined." : $"It ended {ended.Outcome}.");
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -524,7 +524,7 @@ public static class PlanTasks
         path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal) && Plans.AddressOf(path[(Plans.Folder.Length + 1)..]) == plan;
 
     /// <summary>Gives a task's steps back to the plan, where it holds any. A log that cannot be written is left: the task's own log says how it ended.</summary>
-    public static void Drop(PlanLog? log, TimeProvider time, string taskId, string reason, bool neverBegan = false)
+    public void Drop(PlanLog? log, string taskId, string reason, bool neverBegan = false)
     {
         try
         {

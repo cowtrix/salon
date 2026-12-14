@@ -87,7 +87,7 @@ public sealed class UnchangedPassStoreTests : IDisposable
     private static IRepository Opened(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
 
     private PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
-        new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5), DataFolder = _data };
+        TestEngine.Branches(Opened(repo), repo.Source, checks, dataFolder: _data, watchEvery: TimeSpan.FromMilliseconds(5));
 
     private static void MoveMain(SimulatedTestRepo repo)
     {
@@ -157,7 +157,7 @@ public sealed class UnchangedPassStoreTests : IDisposable
     public async Task A_test_that_passes_unchanged_for_a_landing_is_kept()
     {
         using var repo = await Merged(AllPass());
-        var scheduler = new PlanScheduler(repo.Root, repo.Source) { Commands = Failing(again: false), DataFolder = _data };
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, Failing(again: false), dataFolder: _data);
         scheduler.Next(Noon);
 
         await scheduler.CheckAsync(One);
