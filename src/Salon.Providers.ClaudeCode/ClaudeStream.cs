@@ -13,7 +13,7 @@ public sealed record ProcessEnd(int? ExitCode, string ErrorOutput = "", TimeSpan
 /// </summary>
 /// <param name="workingDirectory">Where the agent works: a file it changes is named relative to this.</param>
 /// <param name="verdict">Whether the session is to end in a verdict, as a Verify step's does.</param>
-/// <param name="clock">What the time a usage limit resets is read against. The machine's when null.</param>
+/// <param name="clock">What the time a usage limit resets is read against.</param>
 public sealed partial class ClaudeStream(string workingDirectory, bool verdict, TimeProvider clock)
 {
     private const int ErrorTail = 2_000;

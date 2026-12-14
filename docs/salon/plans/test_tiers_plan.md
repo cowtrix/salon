@@ -327,8 +327,9 @@ merge is the Desk's. See `done/desk_notes_plan.md`.)
   `Salon.Engine` references the source control contract and no implementation, and
   `DriverSourceControlSourceTests` reads the engine for git; `ProcessSourceTests` reads the
   engine for a process started around the command runner; `RegisteredThingsSourceTests` reads
-  the whole of `src` for a clock, command runner, provider, source control, queue, data folder
-  or spending limit made outside the registrations, and for a class that takes
+  the whole of `src` for a command runner, provider, source control, queue, data folder or
+  spending limit made outside the registrations, for `TimeProvider.System`,
+  `DateTimeOffset.Now` or `DateTimeOffset.UtcNow` read outside them, and for a class that takes
   `IServiceProvider`. `AGENTS.md` and `design.md` section 5 say so. Section 9 was not looked at.
   As read on 2026-11-30, when the scan was only partly there: What exists: `DriverSourceControlSourceTests`
   (`DriverSourceControlSeamTests.cs`), which forbids `new Git(`, `Git.FindRoot`, `AddWorktree`

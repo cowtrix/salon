@@ -126,7 +126,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         try
         {
-            new ConversationHost(provider: null, time).Say(desk,ConversationState.Human, text.Trim());
+            new ConversationHost(provider: null, time).Say(desk, ConversationState.Human, text.Trim());
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -167,7 +167,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 return new CommandOutcome(false, ended);
             }
 
-            new ConversationHost(provider: null, time).Say(room.Settings,ConversationState.Human, text.Trim());
+            new ConversationHost(provider: null, time).Say(room.Settings, ConversationState.Human, text.Trim());
         }
         catch (Exception e) when (e is SalonSetupException { Error: SetupError.NothingToActOn })
         {

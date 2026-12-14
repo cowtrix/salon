@@ -145,10 +145,10 @@ Each says the test that holds it. One held by no test is held by these words alo
 - What a class needs is required. No constructor or method in `src` falls back where the
   caller leaves out a clock, a command runner, a provider, source control, a queue, a data
   folder or a spending limit; a caller that wants no queue or no data folder writes null.
-  Only the registrations make one of these or read the machine's clock.
-  `RegisteredThingsSourceTests` in `tests/Salon.Engine.Tests/` finds the making and the
-  clock, and names each file it excepts and why. That no parameter has a fallback is held
-  by these words alone.
+  Only the registrations make one of these or read `TimeProvider.System`,
+  `DateTimeOffset.Now` or `DateTimeOffset.UtcNow`. `RegisteredThingsSourceTests` in
+  `tests/Salon.Engine.Tests/` finds the making and those three reads, and names each file it
+  excepts and why. That no parameter has a fallback is held by these words alone.
 - No class or component takes `IServiceProvider`: it takes what it needs by name. Only
   `HostApp`'s registrations do. `RegisteredThingsSourceTests`.
 - `Salon.Host` writes no file, starts no process and appends to no task's log: it reads
