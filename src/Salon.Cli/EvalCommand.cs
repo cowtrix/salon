@@ -262,7 +262,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 Serving = serving,
                 BuildVersion = world.BuildVersion,
                 Fixtures = world.Fixtures,
-                Now = world.Now,
+                Now = () => world.Now().ToUniversalTime(),
             };
             model = settings.Model;
             var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);
@@ -273,7 +273,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         {
             var settings = new ProbeSettings
             {
-                Now = world.Now,
+                Now = () => world.Now().ToUniversalTime(),
                 Provider = provider,
                 Model = model,
                 Weights = config,
