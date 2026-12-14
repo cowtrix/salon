@@ -44,6 +44,54 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
 - Write each step in whole sentences, each of which stands alone. Name what a sentence is about. Where another sentence said a thing, do not write "it", "this", "that" or "the above" for the thing. Name another step only by the step's full address, such as `SAL-PL-2c`. Name a part of the plan by the part's heading.
 - The last step that is not the person's is a gate.
 
+## What a gate shows and asks
+
+The person reads and decides at the gate. A gate's line never sends the person elsewhere to read or to tick. Write each such thing in a form that salon shows at the gate:
+
+- What the person is to read is a `Read:` line beneath the gate.
+- What the person is to decide is a choice line.
+- Steps of other plans that the plan does are a choice of ticks.
+
+A `Read:` line is indented beneath a gate, and takes one of these forms:
+
+- ``- Read: `<path>`, "<heading>"`` quotes what stands under a heading of a file.
+- ``- Read: `<path>`, <item id>`` quotes one list item of a file, such as the item `R9`.
+- `- Read: account of <step address>` quotes what the step's task said of the work.
+- ``- Read: added lines holding `<words>` `` quotes the lines with the words that the plan's branch adds.
+
+Only a gate has `Read:` lines.
+
+## Choices
+
+A plan holds a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. Ask every other question while you plan. A choice line of the plan asks the person while the plan runs.
+
+A choice is a line under "Steps", with a letter from the same letters as the steps, such as `- [ ] [[m]] {after c; choice} **Default size.** Which size is the default?`. A choice is not a step: no task does a choice, and a choice takes no size and has no parts.
+
+- In the braces, write `choice`, and write one of `after` or `at`.
+- `{after c; choice}` asks the person when everything that the choice comes after is done.
+- `{at k; choice}` asks the person at the gate `k`. The choice waits on what the gate waits on.
+- A step that the gate `k` lands cannot wait on a choice written `at k`. Write such a choice with `after`.
+- Where nothing waits on a choice at a gate, mark the choice `unawaited`, as `{at k; choice; unawaited}`.
+- A choice that is not `unawaited` has something that waits on the choice, and a gate of the plan that lands the choice.
+- The gate that a choice is written at does not count as waiting on the choice.
+- A choice comes after work that is still to be done.
+
+Indented beneath the choice line are 2 to 6 options, each as `- a) <label> | <what it leads to> | <cost to undo>`.
+
+- Letter the options `a`, `b` and on, in order. Give each option all three parts and a label of its own.
+- To recommend one option, write `(recommended)` after the option's letter, as `- b) (recommended) <label> | <what it leads to> | <cost to undo>`.
+- Where you recommend an option, also write a line `- Why: <reason>` beneath the choice. Write no `Why:` line otherwise.
+
+A choice of ticks has `Does:` lines in place of options. The person picks any number of the named steps, or none.
+
+- `- Does: <step address>` names a step of a plan that has an address.
+- ``- Does: <id>, <id> of `<path>` `` names steps of a plan without an address, by the ids in the file.
+- Each named step is there, is not ticked and is not of an approved plan.
+- No step of your plan waits on a step that a `Does:` line names. Let such a step wait on the choice.
+- A choice of ticks has no `Why:` line.
+
+Every step whose work depends on a choice waits on the choice, by naming the choice in `after`. A step whose words name a choice also waits on the choice. Every step of a plan is built whatever the person picks. An answer changes what a step is told, not which steps run.
+
 ## What is the person's to decide
 
 Ask the person what only the person can settle:

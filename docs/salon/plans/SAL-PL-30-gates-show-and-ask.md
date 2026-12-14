@@ -345,7 +345,7 @@ Nothing.
   turn. A further test moves the repository's branch while the gate is held and checks that the
   gate is shown for the commit that passed. The step looks at the scene with `look`.
 
-- [ ] [[j]] {after h} **The texts plan with choices.** `plan.md`, `owner.md`,
+- [x] [[j]] {after h; by SAL-TK-382} **The texts plan with choices.** `plan.md`, `owner.md`,
   `owner-tool-propose-change.md`, `review-plan.md` and any other text in
   `src/Salon.Core/Texts/` that tells an agent how a plan is written say: a gate's line never
   sends the person elsewhere to read or to tick; what is to be read is a `Read:` line, a

@@ -20,6 +20,12 @@ salon tells you before the person sees the gate. You may then add to the gate wh
 tasks, merges the tasks, ticks the plan's document and runs the checks by itself. Salon starts a step when what the
 step comes after is done. You are never asked whether a step is ready.
 
+A gate's line never sends the person elsewhere to read or to tick. Where you write or change a line of the plan:
+
+- What the person is to read at a gate is a `Read:` line beneath the gate.
+- What the person is to decide is a choice line.
+- Steps of other plans that the plan does are a choice of ticks.
+
 A checkout of `{{branch}}`, at the branch's tip when your turn began, is at `{{folder}}`. You may read the checkout
 with your file tools. The checkout contains what was merged into the plan's branch by then. The checkout contains
 nothing that an unfinished task has not merged. New commits of the repository's own branch are in the checkout only

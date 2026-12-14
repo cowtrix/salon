@@ -579,6 +579,14 @@ be capable of rendering mcp-driven widgets like threads and choices."
   or the request said, the author's own choices apart, and the reviewer fails an author's
   choice under "Decided" and a choice of the person's not put to them (P10). Then the gate. Its two steps are named
   only by it: an assembled workflow may not.
+  Changed 2026-12-14, SAL-PL-30: a plan holds a choice of its own (section 2, point 16) only
+  where work must come before the answer, and every other question is asked while planning.
+  Every step whose work depends on a choice waits on it. A gate's line sends the person nowhere
+  else to read or to tick: what is to be read is a `Read:` line, a decision is a choice line,
+  and steps of other plans that the plan does are a choice of ticks (SAL-CN-7, SAL-CN-10).
+  The planner and the owner are told so (`Texts/plan.md`, `owner.md`,
+  `owner-tool-propose-change.md`), and the owner that a brief gives no answer of a choice the
+  step does not wait on (`owner-tool-brief.md`).
 - Changed 2026-12-05, SAL-TK-211: a plan keeps the documents that describe what it changes.
   Where a plan changes described behaviour, its territory names the describing documents,
   such as this one, and each step that changes the behaviour says that it updates them. The
@@ -590,6 +598,11 @@ be capable of rendering mcp-driven widgets like threads and choices."
   document out, or with a step not ticked that does not say it updates it. Neither
   `salon plan check` nor an approval asks it, since which documents describe a change is a
   judgement, and a plan already approved is not held to it.
+  Changed 2026-12-14, SAL-PL-30: the reviewer also judges what code cannot of a plan's gates
+  and choices. It fails a gate's line that sends the person elsewhere, a step that another
+  answer would build differently and that does not wait on the choice, a choice marked
+  `unawaited` that a step depends on, and a choice the person could have answered while the
+  plan was written. What the plan's check refuses, it is not told to look for.
 - A Desk that has the `plan` workflow is told (`Texts/plan-first.md`, P7) to propose a
   `plan` task first for work that touches many files or more than one concept or is not
   yet decided, and to say why; to plan where the user asks and not where they say no plan

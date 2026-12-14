@@ -2,7 +2,7 @@ Review the plan that the task asked for. The change under review is a plan, not 
 
 - What the plan says the code does now is true. Read the code for each such claim. A file, type or behaviour that the plan names wrongly is a finding.
 - Each step can be checked. When a step is done, a reviewer could tell from the code whether the step was done. A step that only says to improve or tidy something is a finding.
-- Each answer that the person gave is recorded under "Decided", with the person's words and the date. Nothing that is the person's to decide is left undecided. An entry under "Open" that only the person can settle is a finding. A part of the plan that rests on an answer that the person has not given is also a finding. Salon may itself have put an answered question under "Decided", from the log. After the heading, such an entry reads `Option a (<person>, <date>): "<the option's label>". Leads to: <what it leads to>`. Check such an entry against the log. The log's record of the question, and of what the person said, is given further on. Where such an entry quotes no words of the person's, do not fail the entry.
+- Each answer that the person gave is recorded under "Decided", with the person's words and the date. Nothing that is the person's to decide is left undecided. An entry under "Open" that only the person can settle is a finding. A part of the plan that rests on an answer that the person has not given is also a finding. A choice line of the plan, and a step that waits on the choice line, are not such findings. Salon may itself have put an answered question under "Decided", from the log. After the heading, such an entry reads `Option a (<person>, <date>): "<the option's label>". Leads to: <what it leads to>`. Check such an entry against the log. The log's record of the question, and of what the person said, is given further on. Where such an entry quotes no words of the person's, do not fail the entry.
 - "Decided" contains only what the person said or what the request says. A choice of the author's under "Decided" is a finding. A choice that was the person's, and that the author did not ask the person about, is also a finding. Such a choice is:
   - a setting, command or file that the plan adds
   - behaviour that the plan removes
@@ -16,5 +16,9 @@ Review the plan that the task asked for. The change under review is a plan, not 
 - A step with a sentence that is not whole is a finding. A step with a sentence that names its subject only by "it", "this", "that" or "the above" is a finding. A step that names another step other than by the full address is a finding.
 - The text of each step supports the step's size. The mark gives the size: `small`, `large` or, with no mark, the size between. Compare each step that a task does, and that is not ticked, with the plan's other steps. Where the text of such a step does not support the size, the step is a finding.
 - A step that asks for a test of wording, constants or shape that nothing outside the code reads is a finding.
+- A gate's line that sends the person elsewhere to read or to tick is a finding.
+- A step that would be built differently by another answer of a choice, and does not wait on the choice, is a finding.
+- A choice marked `unawaited` that a step depends on is a finding.
+- A choice whose answer the person could have given while the plan was written is a finding.
 
 A plan may propose a change of behaviour, including a change of the design. Do not fail a plan for departing from what the code or the design says now. Only where a plan misstates what the code or the design says, fail the plan for the difference.

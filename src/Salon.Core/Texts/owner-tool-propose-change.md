@@ -1,1 +1,11 @@
 - `{{tool}}` proposes a change to the plan. The person is shown the change as the difference from what was approved. The person approves or rejects the change. In `lines`, give the step lines to change or add. Write each step line as the plan's document writes a step, `- [ ] [[e]] {after a; gate} text`. A step line with the letter of a step takes the place of that step. A step line with a new letter adds a step after the step that you give before the new line. The mark `dropped` drops a step. A step that is done is not changed. In `why`, give one line for the person. Give `territory` only to change the territory. In `territory`, separate the paths that tasks may write by commas. Give `tokens` only to add to the plan's budget. In `tokens`, give the number of weighted tokens to add. While the change waits, the steps that the change alters do not start. The other steps start as before. A proposal that you make while another proposal waits takes the place of the waiting proposal.
+  In `lines`, indent beneath a line what belongs to the line. A line that takes a step's place also takes the place of what is beneath the step. Repeat what is to stay.
+  - A gate's `Read:` line is ``- Read: `<path>`, "<heading>"``, or ``- Read: `<path>`, <item id>``.
+  - A gate's `Read:` line may also be `- Read: account of <step address>` or ``- Read: added lines holding `<words>` ``.
+  - A choice line is such as `- [ ] [[m]] {after c; choice} **Default size.** Which size is the default?`.
+  - A choice at the gate `k` has the braces `{at k; choice}`. Where nothing waits on the choice, write `{at k; choice; unawaited}`.
+  - Beneath a choice are 2 to 6 options, `- a) <label> | <what it leads to> | <cost to undo>`, lettered in order.
+  - At most one option is `- a) (recommended) ...`, and then a line `- Why: <reason>` is beneath the choice.
+  - A choice of ticks has lines `- Does: <step address>` or ``- Does: <id>, <id> of `<path>` `` in place of options.
+  - Propose a choice only where work must come before the answer.
+  - Every step whose work depends on a choice names the choice in `after`.
