@@ -1,6 +1,7 @@
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Engine.Tests;
 using Salon.Eval;
 using Salon.Providers;
 using Salon.Providers.Fake;
@@ -38,7 +39,7 @@ public sealed class EvalCommandTests : IDisposable
         File.WriteAllText(path, text);
     }
 
-    private Task<int> Eval(params string[] args) => new EvalCommand(Simulated(), new EvalWorld
+    private Task<int> Eval(params string[] args) => new EvalCommand(Simulated(), TestEngine.Evals(Simulated()), new EvalWorld
     {
         Root = () => _root,
         Out = _out,

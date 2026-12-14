@@ -11,7 +11,7 @@ public class PromptAndScratchTests
     /// <summary>A Driver over the simulation for a provider of any kind, its checks answered without a process.</summary>
     private static Driver Simulated(SimulatedTestRepo repo, IAgentProvider provider)
     {
-        Driver driver = new(repo.Root, provider, sourceControl: repo.Source);
+        var driver = TestEngine.SimulatedDriver(repo.Root, provider, repo.Source);
         driver.Commands = new SimulatedChecks();
         return driver;
     }
@@ -134,7 +134,7 @@ public class PromptAndScratchTests
             }
         });
 
-        var task = await new Driver(repo.Root, provider, repo.Source).StartAsync(Templates.Load("direct"), new TaskOptions());
+        var task = await TestEngine.Driver(repo.Root, provider, repo.Source).StartAsync(Templates.Load("direct"), new TaskOptions());
 
         var expected = Path.Combine(repo.Root, ".git", "expected.diff");
         repo.Git("diff", $"--output={expected}", "main", $"{task.TaskBranch}~1");
@@ -308,7 +308,7 @@ public class PromptAndScratchTests
 
         try
         {
-            var result = await new Driver(repo.Root, provider, repo.Source).StartAsync(Templates.Load("direct"), new TaskOptions());
+            var result = await TestEngine.Driver(repo.Root, provider, repo.Source).StartAsync(Templates.Load("direct"), new TaskOptions());
 
             Assert.NotEmpty(worktrees);
             Assert.All(worktrees, w => Assert.False(Directory.Exists(w)));

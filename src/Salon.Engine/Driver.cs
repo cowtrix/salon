@@ -125,16 +125,28 @@ public sealed class Driver
     private readonly TimeProvider _time;
     private readonly IToolServer? _toolServer;
 
-    public Driver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null)
+    private readonly TaskArchiveFactory _archives;
+    private readonly CatalogueFactory _catalogues;
+    private readonly RunningTasksFactory _running;
+    private readonly StepToolsFactory _tools;
+
+    internal Driver(
+        string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
+        SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
+        ICommandRunner runner, IPageLooker looker)
     {
         _repo = Open(sourceControl, repositoryPath);
         _sourceControl = sourceControl;
         _provider = provider;
-        _time = time ?? TimeProvider.System;
+        _time = time;
         _toolServer = toolServer;
-        Limit = new SpendingLimit(_repo.RootFolder, sourceControl, _time) { MainRoot = _repo.MainRootFolder };
-        Commands = new ShellCommandRunner(sourceControl);
-        Looker = new PageLooker(sourceControl);
+        _archives = archives;
+        _catalogues = catalogues;
+        _running = running;
+        _tools = tools;
+        Limit = spending.For(_repo.RootFolder, _repo.MainRootFolder);
+        Commands = runner;
+        Looker = looker;
     }
 
     /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
@@ -254,8 +266,8 @@ public sealed class Driver
         }
 
         var head = plan?.Tip ?? _repo.Head();
-        var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, new TaskArchive(_repo.RootFolder, _sourceControl)) : null;
-        (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, new TaskArchive(_repo.RootFolder, _sourceControl)) : null;
+        var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
+        (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -272,8 +284,8 @@ public sealed class Driver
         try
         {
             var prefix = Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder));
-            var catalogue = new Catalogue(_repo.RootFolder, prefix, _sourceControl);
-            var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+            var catalogue = _catalogues.For(_repo.RootFolder, prefix);
+            var archive = _archives.For(_repo.RootFolder);
             address = catalogue.Mint(Addresses.Task, archive.HighestAddress(prefix, Addresses.Task));
             if (workflow.Id == Plans.Workflow && plan is null && rewrite is null)
             {
@@ -626,7 +638,7 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"'{after}' is not the address of a task. Only a task's address can be waited on, such as SAL-TK-7.");
             }
 
-            var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+            var archive = _archives.For(_repo.RootFolder);
             if (archive.TaskIdOf(address) is not { } otherId)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
@@ -691,7 +703,7 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not a task of no plan that waits for {after}.");
             }
 
-            var archive = new TaskArchive(_repo.RootFolder, _sourceControl);
+            var archive = _archives.For(_repo.RootFolder);
             if (archive.TaskIdOf(address) is not { } otherId)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn, $"No task of this repository has the address {address}.");
@@ -1502,7 +1514,7 @@ public sealed class Driver
         /// </summary>
         private async Task AdmitAsync(CancellationToken cancellationToken)
         {
-            var running = new RunningTasks(Repo.RootFolder, driver._sourceControl);
+            var running = driver._running.For(Repo.RootFolder);
             while (true)
             {
                 var limit = config.RunningOrDefault;
@@ -2586,20 +2598,19 @@ public sealed class Driver
 
             // The first agent of a task names it, on its first attempt.
             var naming = Rights.NamingOffered(step, workflow, action.Attempt, State.Name is not null);
-            await using var tools = new StepTools(
+            await using var tools = driver._tools.For(
                 config, step, action.Attempt, worktree, Repo,
                 toolTimeout,
                 paths => OutsideScope(step, _protectedPaths, paths, State.Territory, PlanDocumentIn(worktree)),
                 Append,
-                driver._sourceControl,
+                driver.Commands,
+                driver.Looker,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
                 Rights.ChecksOffered(step, workflow),
                 driver.Resources,
                 taskId,
-                driver.Commands,
                 planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? PlanNoteFile.FolderFor(data, Repo.MainRootFolder, driver._sourceControl) : null,
-                looker: driver.Looker,
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
                 planDocument: PlanDocumentIn(worktree),

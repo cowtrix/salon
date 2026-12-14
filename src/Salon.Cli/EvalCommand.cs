@@ -46,7 +46,7 @@ internal sealed record EvalWorld
 /// <c>salon eval probes</c>, <c>salon eval review</c>, <c>salon eval tasks</c>, <c>salon eval pin</c> and
 /// <c>salon eval reviews</c>. All are the person's: none runs inside a task's step.
 /// </summary>
-internal sealed class EvalCommand(ISourceControl sourceControl, EvalWorld world)
+internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRuns, EvalWorld world)
 {
     private const int DefaultRepeats = Baseline.FewestRepeats;
 
@@ -261,13 +261,12 @@ internal sealed class EvalCommand(ISourceControl sourceControl, EvalWorld world)
                 Changed = changed,
                 Serving = serving,
                 BuildVersion = world.BuildVersion,
-                SourceControl = sourceControl,
                 Fixtures = world.Fixtures,
             };
             model = settings.Model;
             var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);
             (count, estimate) = (planned.Count, TaskEvals.EstimateOf(planned, baseline));
-            start = ended => TaskEvals.RunAsync(settings, planned, budget, ended);
+            start = ended => taskRuns.RunAsync(settings, planned, budget, ended);
         }
         else
         {

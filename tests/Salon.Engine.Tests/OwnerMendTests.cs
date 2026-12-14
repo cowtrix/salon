@@ -27,7 +27,7 @@ public sealed class OwnerMendTests : IDisposable
 
     private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
 

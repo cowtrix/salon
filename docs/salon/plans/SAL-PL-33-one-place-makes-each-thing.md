@@ -334,7 +334,7 @@ Nothing.
   sees where `salon` is put together, the two lists of classes that still use real git and the
   real `salon`, and can run the process tier to time the tier.
 
-- [ ] [[h]] {after g; large} **The engine registers its types.** `Salon.Engine` defines one
+- [x] [[h]] {after g; by SAL-TK-398; large} **The engine registers its types.** `Salon.Engine` defines one
   registration method, and references `Microsoft.Extensions.DependencyInjection.Abstractions`,
   whose version `Directory.Packages.props` holds, for that method alone. The method registers the
   engine's own types, with a factory class for each type that is made for a repository's folder or

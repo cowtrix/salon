@@ -32,7 +32,6 @@ public class TaskCaseTests
             CasesFolder = CaseReader.BesideTheBuild,
             Commit = "abc",
             Changed = false,
-            SourceControl = new Salon.SourceControl.Simulated.SimulatedSourceControl(),
             // Planning lays no fixture out.
             Fixtures = null!,
         };

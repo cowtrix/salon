@@ -5,6 +5,10 @@
     <ProjectReference Include="..\Salon.SourceControl.Abstractions\Salon.SourceControl.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- For EngineServices alone. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="Templates\*.json" />
     <InternalsVisibleTo Include="Salon.Engine.Tests" />
     <InternalsVisibleTo Include="Salon.Host.Tests" />

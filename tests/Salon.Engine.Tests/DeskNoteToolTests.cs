@@ -13,7 +13,7 @@ internal sealed class NoteDesk : IDisposable
     {
         Repo = new SimulatedTestRepo();
         Data = Path.Combine(Path.GetTempPath(), "salon-tests", "note-" + Guid.NewGuid().ToString("N")[..12]);
-        Room = new DeskRoom(Data, "atlas", Repo.Root, ["direct"], "model-a", sourceControl: Repo.Source);
+        Room = TestEngine.DeskRoom(Data, "atlas", Repo.Root, ["direct"], "model-a", sourceControl: Repo.Source);
         Host = new ConversationHost();
     }
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Salon.Cli;
+using Salon.Engine.Tests;
 using Salon.Eval;
 using Salon.Providers;
 using Salon.Providers.Fake;
@@ -46,7 +47,7 @@ public abstract class EvalTasksCase : IDisposable
 
     private protected abstract IFixtureRepositories Fixtures { get; }
 
-    protected Task<int> Eval(params string[] args) => new EvalCommand(SourceControl, new EvalWorld
+    protected Task<int> Eval(params string[] args) => new EvalCommand(SourceControl, TestEngine.Evals(SourceControl), new EvalWorld
     {
         Root = () => Root,
         Out = Out,

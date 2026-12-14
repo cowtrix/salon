@@ -12,7 +12,7 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks and plans' owners keep their conversations, neither can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null, TimeProvider? time = null) : ITaskCommands, IPlanCommands, IPlanTaskEnding
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null, TimeProvider? time = null) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -161,7 +161,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         try
         {
             // The room gives no turn here, so it needs no model: the turn is taken by a process of its own.
-            var room = new OwnerRoom(dataFolder, repository, launcher.Root, plan, "", sourceControl: sourceControl);
+            var room = ownerRooms.For(dataFolder, repository, launcher.Root, plan, "");
             if (room.Ended() is { } ended)
             {
                 return new CommandOutcome(false, ended);

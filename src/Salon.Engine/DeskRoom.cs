@@ -14,6 +14,7 @@ public sealed class DeskRoom
     public const string FolderName = "desks";
 
     private readonly TaskArchive _archive;
+    private readonly CatalogueFactory _catalogues;
     private readonly ArchivedTasks _archived;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
@@ -21,14 +22,17 @@ public sealed class DeskRoom
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
-    public DeskRoom(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl, SalonConfig? config = null)
+    internal DeskRoom(
+        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl,
+        TaskArchiveFactory archives, CatalogueFactory catalogues, SalonConfig? config)
     {
+        _catalogues = catalogues;
         _config = config;
         _dataFolder = dataFolder;
         Repository = repository;
         Workflows = workflows;
         _sourceControl = sourceControl;
-        _archive = new TaskArchive(repositoryRoot, _sourceControl);
+        _archive = archives.For(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
         Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository))), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
@@ -723,7 +727,7 @@ public sealed class DeskRoom
                 .Select(a => a.Number)
                 .DefaultIfEmpty(0)
                 .Max();
-            var catalogue = new Catalogue(main, prefix, room._sourceControl);
+            var catalogue = room._catalogues.For(main, prefix);
             var address = catalogue.Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
             return (address, catalogue.LeftUncommitted);
         }

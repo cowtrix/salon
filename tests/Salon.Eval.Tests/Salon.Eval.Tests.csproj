@@ -15,4 +15,9 @@
     <ProjectReference Include="..\..\src\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
     <ProjectReference Include="..\..\src\Salon.SourceControl.Simulated\Salon.SourceControl.Simulated.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The container TestEngine builds. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="..\Salon.Engine.Tests\TestEngine.cs" Link="TestEngine.cs" />
+  </ItemGroup>
 </Project>

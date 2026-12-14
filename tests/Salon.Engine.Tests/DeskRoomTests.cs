@@ -17,7 +17,7 @@ internal sealed class DeskFixture : IDisposable
     {
         Repo = new SimulatedTestRepo();
         Data = Path.Combine(Path.GetTempPath(), "salon-tests", "desk-" + Guid.NewGuid().ToString("N")[..12]);
-        Room = new DeskRoom(Data, Key, Repo.Root, ["direct", "reviewed"], "model-a", sourceControl: Repo.Source);
+        Room = TestEngine.DeskRoom(Data, Key, Repo.Root, ["direct", "reviewed"], "model-a", sourceControl: Repo.Source);
         Host = new ConversationHost();
     }
 
@@ -556,7 +556,7 @@ public class DeskProposalTests
         Assert.Null(aside(ConversationState.Initial));
         Assert.Null(aside(at));
         Assert.Contains("about 250,000 tokens", aside(ConversationState.Initial with { SessionTokens = 250_000 }));
-        Assert.NotNull(new DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct"], "model-a", desk.Repo.Source, new SalonConfig { CompressAt = 150_000 }).Settings.Aside!(at));
+        Assert.NotNull(TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct"], "model-a", desk.Repo.Source, new SalonConfig { CompressAt = 150_000 }).Settings.Aside!(at));
     }
 
     [Fact]
@@ -848,7 +848,7 @@ public class DeskAssembledProposalTests : IDisposable
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "deska-" + Guid.NewGuid().ToString("N")[..12]);
     private readonly ConversationHost _host = new();
 
-    private DeskRoom Room => new(_data, "atlas", _repo.Root, ["direct", "reviewed"], "model-a", _repo.Source, Config);
+    private DeskRoom Room => TestEngine.DeskRoom(_data,"atlas", _repo.Root, ["direct", "reviewed"], "model-a", _repo.Source, Config);
 
     private Task<ToolCallResult> Propose(string workflow, string document) =>
         Room.Tools(_host).CallAsync(Desk.ProposeTask, [.. DeskFixture.Propose(workflow: workflow), document], CancellationToken.None);

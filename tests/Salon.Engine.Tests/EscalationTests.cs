@@ -29,9 +29,9 @@ public sealed class EscalationTests : IDisposable
 
     private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
-    private DeskRoom Desk(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", sourceControl: repo.Source);
+    private DeskRoom Desk(SimulatedTestRepo repo) => TestEngine.DeskRoom(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
 
@@ -572,7 +572,7 @@ public sealed class EscalationTests : IDisposable
     {
         var (repo, news) = await OneEscalated();
         using var _ = repo;
-        OwnerRoom With(int acts) => new(_data.Path, Key, repo.Root, One, "model-a", repo.Source, SalonJson.ParseConfig($$"""{ "escalation": { "acts": {{acts}} } }"""));
+        OwnerRoom With(int acts) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", repo.Source, SalonJson.ParseConfig($$"""{ "escalation": { "acts": {{acts}} } }"""));
 
         await With(0).RunTurnAsync(new ConversationHost(Provider(Calls("escalated", Retry("u")))));
 

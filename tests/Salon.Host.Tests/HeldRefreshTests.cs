@@ -263,7 +263,7 @@ public class HeldRefreshHostTests
         PlanApprovals.Approve(repo.Root, repo.Source, plan, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, repo.Source, new MachineCommands(list, null, repo.Source, "no-such-salon", []), isRepository: Directory.Exists);
+        await using var app = HostApp.Build(list, port: 0, repo.Source, new MachineCommands(list, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source),"no-such-salon", []), isRepository: Directory.Exists);
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         long? Budget() => feed.Plans.SingleOrDefault()?.Plan.Spent?.Budget;

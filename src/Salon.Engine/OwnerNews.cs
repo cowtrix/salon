@@ -15,15 +15,24 @@ public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limit
 /// </summary>
 /// <param name="dataFolder">Salon's data folder on this machine.</param>
 /// <param name="repository">The repository's key on the machine's list.</param>
-public sealed class OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null)
+public sealed class OwnerNews(
+    string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
+    TaskArchiveFactory archives, ConversationHostFactory hosts)
 {
-    private readonly ConversationHost _host = new(time: time);
+    private readonly ConversationHost _host = hosts.For();
     private readonly ISourceControl _sourceControl = sourceControl;
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeProvider _time = time;
     private IRepository? _repository;
     private TaskArchive? _archive;
 
-    private TaskArchive Archive => _archive ??= new TaskArchive(repositoryRoot, _sourceControl);
+    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
+    public OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null)
+        : this(dataFolder, repository, repositoryRoot, sourceControl, time ?? TimeProvider.System,
+            new TaskArchiveFactory(sourceControl), new ConversationHostFactory(time ?? TimeProvider.System))
+    {
+    }
+
+    private TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
 
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 

@@ -107,7 +107,7 @@ public class DeskRepositoryStateToolTests
         var data = Path.Combine(Path.GetTempPath(), "salon-tests", "state-" + Guid.NewGuid().ToString("N")[..12]);
         try
         {
-            var room = new DeskRoom(data, "atlas", repo.Root, ["direct"], "model-a", sourceControl: source);
+            var room = TestEngine.DeskRoom(data, "atlas", repo.Root, ["direct"], "model-a", sourceControl: source);
             source.Fail = true;
 
             var result = await room.Tools(new ConversationHost()).CallAsync(Desk.RepositoryState, [], CancellationToken.None);

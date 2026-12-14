@@ -34,7 +34,7 @@ public class PlanRunnerTests
     private static FixedRepositories Listed(SimulatedLaunch launch) => new(new ListedRepository("repo", launch.Repo.Root));
 
     private static MachineCommands Commands(SimulatedLaunch launch) =>
-        new(Listed(launch), null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
+        new(Listed(launch), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
 
     private static PlanRunner Runner(SimulatedLaunch launch, IPlanCommands commands, TimeProvider? time = null) =>
         new(Listed(launch), commands, sourceControl: launch.Repo.Source, time: time)
@@ -156,7 +156,7 @@ public class PlanRunnerTests
         using var launch = new SimulatedLaunch();
         var clock = new Clock(new DateTimeOffset(2100, 1, 1, 12, 0, 0, TimeSpan.Zero));
         var limited = SimulatedTestRepo.Passing with { Limit = new FakeLimit { ResetsAt = clock.Now.AddHours(1) } };
-        var driver = new Driver(launch.Repo.Root, new FakeProvider(SimulatedTestRepo.Script(limited)), launch.Repo.Source, clock);
+        var driver = TestEngine.Driver(launch.Repo.Root,new FakeProvider(SimulatedTestRepo.Script(limited)), launch.Repo.Source, clock);
         // What salon resume makes its provider from, which passes where the one that started the task stopped.
         var provider = ConfigLoader.Load(launch.Repo.Root);
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r", ProviderName = provider.Provider, ProviderOptions = provider.ProviderOptions });

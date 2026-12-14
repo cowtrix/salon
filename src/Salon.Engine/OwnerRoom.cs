@@ -20,13 +20,15 @@ public sealed class OwnerRoom
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
-    public OwnerRoom(string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl, SalonConfig? config = null)
+    internal OwnerRoom(
+        string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl,
+        TaskArchiveFactory archives, SpendingLimitFactory spending, SalonConfig? config)
     {
         _repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
-        _archive = new TaskArchive(repositoryRoot, sourceControl);
+        _archive = archives.For(repositoryRoot);
         _log = new PlanLog(_repository.MainRootFolder, plan);
         _note = new PlanNoteFile(PlanNoteFile.Folder(dataFolder, repository), plan);
-        _spending = SpendingLimit.Listed(dataFolder, repository, _repository.MainRootFolder, sourceControl);
+        _spending = spending.Listed(dataFolder, repository, _repository.MainRootFolder);
         _acts = config?.EscalationActs ?? EscalationConfig.DefaultActs;
         Plan = plan;
         if (_log.State() is not { Approved: true, Branch: { } branch, Document: { } document })

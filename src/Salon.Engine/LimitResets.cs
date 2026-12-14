@@ -10,12 +10,18 @@ public sealed record ResumeDue(string TaskId, long Stop);
 /// The tasks of one repository, of a plan or not, that are now to be resumed after the provider's limit, read from
 /// the tasks' logs alone. It writes nothing. A task whose latest stop names no reset is never one.
 /// </summary>
-public sealed class LimitResets(string repositoryRoot, ISourceControl sourceControl)
+public sealed class LimitResets(string repositoryRoot, TaskArchiveFactory archives)
 {
+    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
+    public LimitResets(string repositoryRoot, ISourceControl sourceControl)
+        : this(repositoryRoot, new TaskArchiveFactory(sourceControl))
+    {
+    }
+
     /// <summary>The least a task is left stopped where the reset named had already passed as the stop was recorded.</summary>
     public static readonly TimeSpan PastReset = TimeSpan.FromMinutes(5);
 
-    private readonly TaskStates _tasks = new(repositoryRoot, sourceControl);
+    private readonly TaskStates _tasks = new(repositoryRoot, archives);
 
     public IReadOnlyList<ResumeDue> Due(DateTimeOffset now)
     {

@@ -19,7 +19,7 @@ public class DeskMergedInLastCommitTests : IDisposable
     public DeskMergedInLastCommitTests()
     {
         _source = new FailingAfterOpen(_repo.Source);
-        _room = new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _source);
+        _room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _source);
     }
 
     private readonly DeskRoom _room;

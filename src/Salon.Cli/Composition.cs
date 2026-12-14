@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Eval;
 using Salon.Install;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
@@ -61,6 +62,8 @@ internal static class Composition
 {
     /// <summary>The registrations of <c>salon</c> as it is started from a shell. A later registration replaces one of these.</summary>
     public static IServiceCollection Services() => new ServiceCollection()
+        .AddSalonEngine()
+        .AddSingleton<TaskEvals>()
         .AddSingleton<ISourceControl, GitSourceControl>()
         .AddSingleton(TimeProvider.System)
         .AddSingleton(_ => new DataFolder(SalonHome.Root))
@@ -102,7 +105,11 @@ internal static class Composition
             services.GetRequiredService<RepositoryMark>(),
             services.GetRequiredService<StopSignal>(),
             services.GetRequiredService<ProcessEffects>(),
-            services.GetRequiredService<ServerLogging>()));
+            services.GetRequiredService<ServerLogging>(),
+            services.GetRequiredService<DriverFactory>(),
+            services.GetRequiredService<DeskRoomFactory>(),
+            services.GetRequiredService<OwnerRoomFactory>(),
+            services.GetRequiredService<TaskEvals>()));
 
     /// <summary>
     /// The registrations of a <c>salon</c> run inside its caller's process: it works in the folders given, writes to the

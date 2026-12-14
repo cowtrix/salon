@@ -73,7 +73,7 @@ internal sealed class TestRepo : IDisposable
 
     public Salon.SourceControl.ISourceControl Source { get; } = new Salon.SourceControl.GitSourceControl();
 
-    public Driver Driver(FakeProvider provider) => new(Root, provider, Source);
+    public Driver Driver(FakeProvider provider) => TestEngine.Driver(Root, provider, Source);
 
     public void WriteConfig(SalonConfig config) => Write(SalonConfig.RelativePath, SalonJson.Serialize(config));
 

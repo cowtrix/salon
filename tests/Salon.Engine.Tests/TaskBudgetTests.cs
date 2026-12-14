@@ -118,7 +118,7 @@ public sealed class TaskBudgetTests
         using var repo = new SimulatedTestRepo();
         using var data = new TempFolder();
         await Start(Made(repo), 1000);
-        var room = new DeskRoom(data.Path, "atlas", repo.Root, ["direct"], "model-a", sourceControl: repo.Source);
+        var room = TestEngine.DeskRoom(data.Path, "atlas", repo.Root, ["direct"], "model-a", sourceControl: repo.Source);
         var tools = room.Tools(new ConversationHost());
         async Task<string> Status() => (await tools.CallAsync(Desk.TaskStatus, ["r"], CancellationToken.None)).Text;
 

@@ -11,7 +11,7 @@ public sealed class DeskNotesStandingTests : IDisposable
     private readonly SimulatedTestRepo _repo = new();
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "notestanding-" + Guid.NewGuid().ToString("N")[..12]);
 
-    private DeskRoom Room() => new(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
+    private DeskRoom Room() => TestEngine.DeskRoom(_data,"atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
 
     private const string Notice = "What you are and how you are to behave has changed.";
 

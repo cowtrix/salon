@@ -28,7 +28,7 @@ public sealed class PlanGateMovesTests : IDisposable
 
     private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private ConversationState Conversation => ConversationHost.Read(OwnerRoom.Folder(_data.Path, Key, One));
 

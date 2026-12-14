@@ -442,10 +442,10 @@ public class MachineFeedGitTests
 public class MachineCommandsTests
 {
     /// <summary>Commands for what starts nothing: the list of repositories.</summary>
-    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, "no-such-salon", []);
+    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), "no-such-salon", []);
 
     private static MachineCommands For(SimulatedLaunch launch, params ListedRepository[] listed) =>
-        new(new FixedRepositories(listed), null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
+        new(new FixedRepositories(listed), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
 
     private static async Task TaskToTheGate(SimulatedLaunch launch, string taskId)
     {
@@ -625,7 +625,11 @@ public class MachineCommandsTests
 /// <summary>Commands refused before anything would be run.</summary>
 public class MachineCommandsRefusalTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, new SimulatedSourceControl(), "dotnet", []);
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null)
+    {
+        var sourceControl = new SimulatedSourceControl();
+        return new(source, list, sourceControl, TestEngine.Of<OwnerRoomFactory>(sourceControl), "dotnet", []);
+    }
 
     [Fact]
     public async Task A_message_and_an_answer_are_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()

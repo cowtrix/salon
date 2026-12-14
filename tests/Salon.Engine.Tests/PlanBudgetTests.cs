@@ -59,7 +59,7 @@ public sealed class PlanBudgetTests : IDisposable
 
     private OwnerNews News(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, repo.Source);
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
 
@@ -418,7 +418,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Empty(Conversation.Asks);
     }
 
-    private DeskRoom Desk(SimulatedTestRepo repo, SalonConfig? config = null) => new(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", repo.Source, config);
+    private DeskRoom Desk(SimulatedTestRepo repo, SalonConfig? config = null) => TestEngine.DeskRoom(_data.Path, Key, repo.Root, ["direct", "reviewed"], "model-a", repo.Source, config);
 
     private ConversationState DeskConversation => ConversationHost.Read(DeskRoom.Folder(_data.Path, Key));
 

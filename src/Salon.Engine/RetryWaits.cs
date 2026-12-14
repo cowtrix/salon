@@ -7,9 +7,15 @@ namespace Salon.Engine;
 public sealed record WaitDue(string TaskId, string After);
 
 /// <summary>The waits of one repository's tasks that are now to be followed, read from the tasks' logs alone. It writes nothing.</summary>
-public sealed class RetryWaits(string repositoryRoot, ISourceControl sourceControl)
+public sealed class RetryWaits(string repositoryRoot, TaskArchiveFactory archives)
 {
-    private readonly TaskStates _tasks = new(repositoryRoot, sourceControl);
+    private readonly TaskStates _tasks = new(repositoryRoot, archives);
+
+    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
+    public RetryWaits(string repositoryRoot, ISourceControl sourceControl)
+        : this(repositoryRoot, new TaskArchiveFactory(sourceControl))
+    {
+    }
 
     public IReadOnlyList<WaitDue> Due()
     {

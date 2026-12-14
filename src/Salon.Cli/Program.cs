@@ -1,5 +1,6 @@
 using Salon.Core;
 using Salon.Engine;
+using Salon.Eval;
 using Salon.Host;
 using Salon.Install;
 using Salon.Mock;
@@ -140,6 +141,10 @@ public sealed class Program
     private readonly CancellationToken _stop;
     private readonly ProcessEffects _process;
     private readonly ServerLogging _logging;
+    private readonly DriverFactory _drivers;
+    private readonly DeskRoomFactory _deskRooms;
+    private readonly OwnerRoomFactory _ownerRooms;
+    private readonly TaskEvals _evals;
 
     internal Program(
         ISourceControl sourceControl,
@@ -155,8 +160,16 @@ public sealed class Program
         RepositoryMark marked,
         StopSignal stop,
         ProcessEffects process,
-        ServerLogging logging)
+        ServerLogging logging,
+        DriverFactory drivers,
+        DeskRoomFactory deskRooms,
+        OwnerRoomFactory ownerRooms,
+        TaskEvals evals)
     {
+        _drivers = drivers;
+        _deskRooms = deskRooms;
+        _ownerRooms = ownerRooms;
+        _evals = evals;
         _logging = logging;
         _variables = variables;
         _marked = marked;
@@ -255,7 +268,7 @@ public sealed class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
-                ["eval", .. var rest] => await new EvalCommand(_sourceControl, EvalHere()).RunAsync(rest),
+                ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
                 ["plan", "check"] => new PlanCheck(ArchiveHere().Root, Out, _sourceControl, _clock).Run(),
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
                 ["plan", "finish", .. var plans] => PlanHere().Finish(plans),
@@ -394,7 +407,7 @@ public sealed class Program
                 port,
                 Out,
                 _sourceControl,
-                new MachineCommands(repositories, repositories, _sourceControl, _salon.FileName, _salon.Leading, archive, _data, _clock),
+                new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _salon.FileName, _salon.Leading, archive, _data, _clock),
                 address => held.Announce(address, Version),
                 new MachineFolders(repositories, folder => _marked(folder)),
                 cancellationToken: _stop,
@@ -589,14 +602,13 @@ public sealed class Program
             _toolServer = await _toolServers();
         }
 
-        return new Driver(_working, provider, _sourceControl, _clock, _toolServer)
-        {
-            Driving = _detachedAs is null ? null : Detach,
-            Limit = SpendingHere(),
-            DataFolder = _data,
-            Resources = _queues(_data),
-            BuildVersion = KnownBuild(Version, Revision),
-        };
+        var driver = _drivers.For(_working, provider, _toolServer);
+        driver.Driving = _detachedAs is null ? null : Detach;
+        driver.Limit = SpendingHere();
+        driver.DataFolder = _data;
+        driver.Resources = _queues(_data);
+        driver.BuildVersion = KnownBuild(Version, Revision);
+        return driver;
     }
 
     /// <summary>The commit an installed build was made from, or "dev" for a build of the source tree.</summary>
@@ -852,7 +864,7 @@ public sealed class Program
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
 
-        var room = new OwnerRoom(_data, listed.Key, listed.Path, plan, model, _sourceControl, config);
+        var room = _ownerRooms.For(_data, listed.Key, listed.Path, plan, model, config);
         if (room.Ended() is { } ended)
         {
             return Fail(SetupFailed, ended);
@@ -915,7 +927,7 @@ public sealed class Program
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
 
-        var room = new DeskRoom(_data, repository, listed.Path, new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading).Workflows, model, _sourceControl, config);
+        var room = _deskRooms.For(_data, repository, listed.Path, new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading).Workflows, model, config);
         var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
         _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))

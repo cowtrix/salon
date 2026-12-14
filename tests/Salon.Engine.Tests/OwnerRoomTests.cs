@@ -40,7 +40,7 @@ public sealed class OwnerRoomTests : IDisposable
         return repo;
     }
 
-    private OwnerRoom Room(SimulatedTestRepo repo) => new(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+    private OwnerRoom Room(SimulatedTestRepo repo) => TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
 
     private FakeProvider Provider() => new(new FakeScript { Sessions = _sessions.Path });
 

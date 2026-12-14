@@ -111,8 +111,8 @@ public class CommandReportWordingTests
             var task = await DriverOver(repo, new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { DispatchedBy = Desk.Dispatcher });
             Assert.Equal(TaskOutcome.Escalated, task.Outcome);
 
-            var reading = new DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m", repo.Source, Reading).Tasks().Single();
-            var plain = new DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m", sourceControl: repo.Source).Tasks().Single();
+            var reading = TestEngine.DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m", repo.Source, Reading).Tasks().Single();
+            var plain = TestEngine.DeskRoom(data, "atlas", repo.Root, ["reviewed"], "m", sourceControl: repo.Source).Tasks().Single();
 
             Assert.Contains("Its check `test` failed: 1 test failed.", Desk.Report(reading));
             Assert.Contains("| check `test` failed: 1 test failed", Desk.Line(reading));

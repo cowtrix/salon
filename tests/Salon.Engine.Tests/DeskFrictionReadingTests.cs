@@ -14,7 +14,7 @@ public sealed class DeskFrictionReadingTests : IDisposable
     private readonly DeskRoom _room;
     private readonly ConversationHost _host = new();
 
-    public DeskFrictionReadingTests() => _room = new DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
+    public DeskFrictionReadingTests() => _room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
 
     public void Dispose()
     {

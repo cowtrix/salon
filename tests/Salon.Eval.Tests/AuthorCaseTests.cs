@@ -66,7 +66,7 @@ public partial class AuthorCaseTests
         using var source = SimulatedSourceControl.Create(root, files, new Signature("test", "test@localhost"));
         var provider = new FakeProvider(new FakeScript { Steps = { [probe.Step] = [new FakeAttempt { Succeeded = false }] } });
         // Over the simulation no process starts, which keeps this in the first tier.
-        Driver driver = new(root, provider, source, new DayOfProbes());
+        var driver = Salon.Engine.Tests.TestEngine.SimulatedDriver(root, provider, source, new DayOfProbes());
         var workflow = Templates.Resolve(Templates.Names.Contains(probe.Workflow) ? probe.Workflow : Path.Combine(beside, probe.Workflow));
 
         await driver.StartAsync(workflow, new TaskOptions { Description = probe.Description });

@@ -8,10 +8,16 @@ namespace Salon.Engine;
 /// nothing. A task whose driver died since its last finished step is left to the person, and so is one of no plan.
 /// </summary>
 /// <param name="gone">Whether the process that drove the task in that folder has certainly ended.</param>
-public sealed class StalledTasks(string repositoryRoot, ISourceControl sourceControl, Func<string, bool>? gone = null)
+public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archives, Func<string, bool>? gone = null)
 {
-    private readonly TaskStates _tasks = new(repositoryRoot, sourceControl);
+    private readonly TaskStates _tasks = new(repositoryRoot, archives);
     private readonly Func<string, bool> _gone = gone ?? TaskLock.DriverGone;
+
+    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
+    public StalledTasks(string repositoryRoot, ISourceControl sourceControl, Func<string, bool>? gone = null)
+        : this(repositoryRoot, new TaskArchiveFactory(sourceControl), gone)
+    {
+    }
 
     public IReadOnlyList<string> Due()
     {

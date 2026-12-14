@@ -49,7 +49,7 @@ public sealed class GateShowTests : IDisposable
 
     private async Task Turn(SimulatedTestRepo repo, params FakeReply[] replies)
     {
-        var room = new OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
+        var room = TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
         await room.RunTurnAsync(new ConversationHost(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] })));
         News(repo).ShowGates();
     }
