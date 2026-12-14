@@ -26,7 +26,7 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
   - a task, such as `SAL-TK-7`
   - a whole plan, such as `SAL-PL-2`
 - After a `;` in the braces, write the step's marks:
-  - `human` for work that the person is to do or decide
+  - `human` for work that the person is to do. What the person is to decide is not a `human` step. Write a decision as a choice line.
   - `spends` for a step that spends money
   - `gate` where the work so far lands and the person looks at the work
   - `plan` for a step that is a plan of its own
@@ -63,11 +63,13 @@ Only a gate has `Read:` lines.
 
 ## Choices
 
-A plan holds a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. Ask every other question while you plan. A choice line of the plan asks the person while the plan runs.
+A plan contains a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. Ask every other question while you plan. A choice line of the plan asks the person while the plan runs.
 
-A choice is a line under "Steps", with a letter from the same letters as the steps, such as `- [ ] [[m]] {after c; choice} **Default size.** Which size is the default?`. A choice is not a step: no task does a choice, and a choice takes no size and has no parts.
+A choice is a line under "Steps", with a letter from the same letters as the steps, such as `- [ ] [[m]] {after c; choice} **Default size.** Which size is the default?`. A choice is not a step: no task does a choice, and a choice has no parts.
 
-- In the braces, write `choice`, and write one of `after` or `at`.
+- In the braces, write `choice`.
+- Write one of `after` or `at` in the braces.
+- The only other marks that a choice may have are `unawaited` and `dropped`. A choice takes no `human`, `spends`, `gate`, `plan`, `small` or `large`.
 - `{after c; choice}` asks the person when everything that the choice comes after is done.
 - `{at k; choice}` asks the person at the gate `k`. The choice waits on what the gate waits on.
 - A step that the gate `k` lands cannot wait on a choice written `at k`. Write such a choice with `after`.
