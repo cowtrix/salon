@@ -34,6 +34,9 @@ public sealed record CommandReport
     /// <summary>For tests: each project that reported.</summary>
     public IReadOnlyList<TestProjectReport> Projects { get; init; } = [];
 
+    /// <summary>For tests: how many more reported than <see cref="Projects"/> lists.</summary>
+    public int UnlistedProjects { get; init; }
+
     /// <summary>For tests: each failed test.</summary>
     public IReadOnlyList<FailedTest> FailedTests { get; init; } = [];
 

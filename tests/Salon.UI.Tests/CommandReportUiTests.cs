@@ -168,6 +168,25 @@ public class CommandReportUiTests : BunitContext
         Assert.Contains("15 failed of 20", check.QuerySelector("summary")!.TextContent);
     }
 
+    [Theory]
+    [InlineData(40)]
+    [InlineData(5_000)]
+    public void A_stopped_check_counts_the_failed_tests_it_cannot_name(int length)
+    {
+        var printed = string.Concat(Enumerable.Range(0, 200).Select(n => $"  Failed Billing.Tests.T{n:000}({new string('a', length)}) [1 ms]\n  Error Message:\n   boom\n\n"));
+        var whole = $"{new string('x', 10_000)}\n{printed}{new string('y', 10_000)}";
+        var output = CheckOutput.Kept(CheckOutput.Stopped(whole, TimeSpan.FromMinutes(60), [], new DotnetTestReader().Read(whole)));
+
+        var check = Open(CheckTask("test", output, Config), "check").Find("details.check");
+
+        var listed = check.QuerySelectorAll("details.failure").Length;
+        Assert.Contains($"{200 - listed} failed tests not named", check.QuerySelector(".unnamed")!.TextContent);
+        if (listed > ReportWords.Listed)
+        {
+            Assert.Equal($"and {200 - ReportWords.Listed} more", check.QuerySelector("details.more > summary")!.TextContent);
+        }
+    }
+
     [Fact]
     public void A_very_long_message_is_cut_inline()
     {

@@ -233,6 +233,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 Reader = ReaderName,
                 End = ReportEnd.BrokenOff,
                 Projects = finished,
+                UnlistedProjects = projectsBeyond,
                 FailedTests = failedTests,
                 UnnamedFailures = unnamed,
                 Reason = $"{(hang is null ? "" : $"{hang}; ")}{stopped.Reason}; {(gave.Count == 0 ? "no test project gave a result" : $"results from {string.Join(", ", gave)}{more}")}",

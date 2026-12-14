@@ -17,15 +17,20 @@
         @if (Report.FailedTests.Count > ReportWords.Listed)
         {
             <details class="more">
-                <summary>and @(Report.FailedTests.Count - ReportWords.Listed) more</summary>
+                <summary>and @(Report.FailedTests.Count + Report.UnnamedFailures - ReportWords.Listed) more</summary>
                 <ul class="failures">
                     @foreach (var test in Report.FailedTests.Skip(ReportWords.Listed))
                     {
                         @Failure(test)
                     }
                 </ul>
+                @Unnamed
             </details>
         }
+    }
+    @if (Report.FailedTests.Count <= ReportWords.Listed)
+    {
+        @Unnamed
     }
 
     @if (Report.Errors.Count > 0)
@@ -77,6 +82,8 @@
             }
         </details>
     </li>;
+
+    private RenderFragment Unnamed => @<text>@if (Report.UnnamedFailures > 0) { <p class="unnamed muted">@ReportWords.Plural(Report.UnnamedFailures, "failed test") not named</p> }</text>;
 
     private RenderFragment Diagnostic(BuildDiagnostic error) => @<li>
         <details class="failure">

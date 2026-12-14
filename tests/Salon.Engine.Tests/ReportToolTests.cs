@@ -134,8 +134,11 @@ public class ReportToolTests
         using var repo = Repo();
         var printed = $"{new string('x', 5_000)}\n{Failed}\n{new string('y', 50_000)}\n";
 
-        var (results, events, _) = await Run(repo, new TableCommandRunner().TimesOut(Command, printed), ("test", []));
+        var table = new TableCommandRunner().TimesOut(Command, printed);
+        var (results, events, _) = await Run(repo, table, ("test", []));
 
+        // The table cuts nothing, so what keeps the middle from the real runner's cut is the limit asked for.
+        Assert.Equal(int.MaxValue, Assert.Single(table.Requests, r => r.CommandLine == Command).OutputLimit);
         var text = Assert.Single(results).Text;
         Assert.Contains("- Some.Tests.dll (net10.0): 1 passed, 2 failed, 0 skipped", text);
         Assert.Contains("- Some.Tests.A_test", text);

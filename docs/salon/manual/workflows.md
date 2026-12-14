@@ -59,7 +59,8 @@ is too long is shortened, and a line says how many projects or names were left o
 
 The report is read from those lines and from the rest of the output, and lists each project and
 failed test once. So a failed test whose message was cut out of the output is still in the
-report by its name. Salon reads its lines only at the very end of an output.
+report by its name. The text for an agent says how many more projects and failed tests there
+were than it lists, and the page says how many failed tests it cannot name. Salon reads its lines only at the very end of an output.
 
 ### Readers
 

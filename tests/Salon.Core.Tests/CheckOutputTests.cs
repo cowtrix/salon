@@ -84,6 +84,18 @@ public class CheckOutputTests
     }
 
     [Fact]
+    public void Finished_projects_beyond_the_bound_are_counted_in_the_report()
+    {
+        var printed = string.Concat(Enumerable.Range(0, 40).Select(i => $"{Summary.Replace("A.Tests", $"P{i:00}.Tests")}\n"));
+        var output = $"{new string('x', 10_000)}\n{printed}{new string('y', 10_000)}";
+
+        var report = Tests(CheckOutput.Kept(Stopped(output)));
+
+        Assert.Equal(40, report.Projects.Count + report.UnlistedProjects);
+        Assert.Contains($"and {40 - 15} more projects", ReportText.Full(report));
+    }
+
+    [Fact]
     public void Lines_like_salons_that_the_command_printed_last_are_not_read_as_salons()
     {
         var report = Tests(CheckOutput.Stopped(
