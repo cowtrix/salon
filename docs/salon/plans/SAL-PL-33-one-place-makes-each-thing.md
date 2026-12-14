@@ -330,7 +330,7 @@ Nothing.
   use real git or the real `salon`. `docs/salon/plans/test_tiers_plan.md` records under D2 what
   moved and how many classes each list holds, before SAL-PL-33a and after SAL-PL-33e.
 
-- [ ] [[g]] {after f; gate} **The person sees the faster tests.** The work so far lands. The person
+- [x] [[g]] {after f; gate} **The person sees the faster tests.** The work so far lands. The person
   sees where `salon` is put together, the two lists of classes that still use real git and the
   real `salon`, and can run the process tier to time the tier.
 
