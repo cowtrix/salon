@@ -11,6 +11,7 @@ Review the plan that the task asked for. The change under review is a plan, not 
   - how the work is split, checked or documented, where the choice is open
 - A choice is open where the request and the code point more than one way, and a wrong choice would be costly to undo.
 - Where a plan changes behaviour that a document describes, such as `docs/salon/design.md`, the plan keeps the document in step. Read the documents to find which documents describe the behaviour. A document that describes the behaviour, and that the plan's `Territory:` line leaves out, is a finding. A step not ticked that changes the behaviour, and does not say that the step updates the document, is also a finding.
+- The title of the plan, and of each step that is not ticked, names the part changed and what changes. The title of a gate names what lands at the gate instead. The title of a `human` step names what the person is to do. A title that could head a different plan or step is a finding. In the finding, propose a better title. A step's proposed title has at most 40 characters.
 - Where a step comes after anything, the step names what the step comes after.
 - Two steps with nothing between them that change the same file are a finding. Read the code to find which files a step changes.
 - A step with a sentence that is not whole is a finding. A step with a sentence that names its subject only by "it", "this", "that" or "the above" is a finding. A step that names another step other than by the full address is a finding.

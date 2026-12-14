@@ -1,4 +1,4 @@
-# Entries that expire
+# Cache entries with a time to live
 
 An entry of the cache can be given a time to live, after which the cache treats the entry as absent.
 
@@ -29,6 +29,6 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {small} **Expire entries on get.** `Cache.put` in `src/cache.py` takes an optional `ttl` in seconds and keeps the ttl with the entry. `Cache.get` gives None for an entry that has expired. Tests in `tests/test_cache.py` cover an entry before its ttl has passed, an entry after, and an entry put without a ttl.
-- [ ] [[b]] {after a; small} **Leave expired entries out of size.** `Cache.size` in `src/cache.py` counts only the entries that have not expired. A test in `tests/test_cache.py` covers the count before and after a ttl has passed.
-- [ ] [[c]] {after b; gate} **Look at the whole.** The tests in `tests/test_cache.py` pass, and the person looks at the change to `src/cache.py`.
+- [ ] [[a]] {small} **Expire cache entries on get.** `Cache.put` in `src/cache.py` takes an optional `ttl` in seconds and keeps the ttl with the entry. `Cache.get` gives None for an entry that has expired. Tests in `tests/test_cache.py` cover an entry before its ttl has passed, an entry after, and an entry put without a ttl.
+- [ ] [[b]] {after a; small} **Omit expired entries from Cache.size.** `Cache.size` in `src/cache.py` counts only the entries that have not expired. A test in `tests/test_cache.py` covers the count before and after a ttl has passed.
+- [ ] [[c]] {after b; gate} **Land the expiry of cache entries.** The tests in `tests/test_cache.py` pass, and the person looks at the change to `src/cache.py`.

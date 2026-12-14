@@ -1,4 +1,4 @@
-# The keys that are live
+# A cache method that lists live keys
 
 The cache can list the keys of the entries that have not expired.
 
@@ -26,5 +26,5 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {small} **List the live keys.** `Cache.keys` in `src/cache.py` gives a list of each key for which `Cache.get` finds an unexpired entry, judging expiry as `Cache.get` already does. Tests in `tests/test_cache.py` cover a cache with no entry, an entry before its ttl has passed and an entry after.
-- [ ] [[b]] {after a; gate} **Look at the whole.** The tests in `tests/test_cache.py` pass, and the person looks at the change to `src/cache.py`.
+- [ ] [[a]] {small} **List live keys with Cache.keys.** `Cache.keys` in `src/cache.py` gives a list of each key for which `Cache.get` finds an unexpired entry, judging expiry as `Cache.get` already does. Tests in `tests/test_cache.py` cover a cache with no entry, an entry before its ttl has passed and an entry after.
+- [ ] [[b]] {after a; gate} **Land the cache's live keys method.** The tests in `tests/test_cache.py` pass, and the person looks at the change to `src/cache.py`.
