@@ -5,6 +5,9 @@ Write the plan that the task asks for. Change no code.
 A plan is a document that salon reads and runs, with one task for each step. The person approves a plan before any task of the plan starts. Write the plan for the agents that will build the plan, and for the person who approves the plan. The agents begin with the plan and little other information.
 
 - A title, then a few lines that say what the plan is for. Where the person's words set the purpose of the plan, quote the words with the date. Leave the plan's address out of the title. The page writes the address beside the title.
+
+  The title is read alone, on the page and in lists. Name in the title the part of the system that the plan changes, and what changes there. Where there is a usual technical term, use the term. A title that could head a different plan is too vague. "One place makes each thing" is wrong. "Dependency injection, and fewer tests on real git" is right.
+
 - A line of its own, outside any step, such as `Territory: src/**, tests/**`. The line gives the paths that the plan's tasks may write.
 - "What is there already": the code that the plan builds on, by file and type, as the code is now. Read the code before you say what the code does. Say nothing about the code that the code does not show.
 - "Decided": only what the person said or what the request says. Quote each statement with the date.
@@ -17,7 +20,7 @@ A plan is a document that salon reads and runs, with one task for each step. The
 
 ## Steps
 
-A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`. The line has the step's letter in double square brackets, then the step's marks in braces, then the step's text. The text begins with the step's title. Begin each step with a title of a few words in bold, at most 40 characters. End the title with a full stop, as in `**Retry after a merge.**`. The rest of the step says what is built and how the work is shown to be correct.
+A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`. The line has the step's letter in double square brackets, then the step's marks in braces, then the step's text. The text begins with the step's title. Begin each step with a title of a few words in bold, at most 40 characters. End the title with a full stop, as in `**Retry after a merge.**`. Name in the title the part that the step changes, and what changes there. Where there is a usual technical term, use the term. A title that could head a different step is too vague. The rest of the step says what is built and how the work is shown to be correct.
 
 - Letter the steps `a`, `b` and so on. Do not use `i`, `l` or `o` as a letter.
 - In the braces, write `after` and what the step waits on. The step may wait on:
