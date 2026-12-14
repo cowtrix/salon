@@ -42,6 +42,51 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_disposed_browser_leaves_no_process_it_started_and_no_profile()
+    {
+        var profile = NewProfile();
+        var browser = await StartAsync(profile);
+        await using var tab = await browser.OpenTabAsync(CancellationToken.None);
+        await AssertEndedByDisposing(browser.ProcessId, browser);
+
+        Assert.False(Directory.Exists(profile), $"{profile} is left.");
+    }
+
+    [Fact]
+    public async Task A_disposed_browser_that_is_in_no_job_leaves_no_process_it_started()
+    {
+        // Elsewhere there is no job, and the test above is this one.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var profile = NewProfile();
+        var browser = BrowserProcess.Start(
+            _executable, ["--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "about:blank"], inJob: false);
+        var id = browser.Process.Id;
+        _tree.Add((id, ProcessIdentity.StartOf(id)));
+        QueueProbes.WaitFor(() => File.Exists(Path.Combine(profile, "DevToolsActivePort")), "the browser to be up");
+
+        await AssertEndedByDisposing(id, browser);
+    }
+
+    private async Task AssertEndedByDisposing(int root, IAsyncDisposable browser)
+    {
+        var tree = Tree(root);
+        Assert.True(tree.Count > 1, "The browser was expected to have started processes of its own.");
+        var held = tree.Select(p => Process.GetProcessById(p.Id)).ToList();
+        held.ForEach(p => _ = p.SafeHandle);
+
+        await browser.DisposeAsync();
+
+        // At once, and by the handle: a process that has its exit code may not yet have closed its files.
+        var alive = held.Where(p => !p.WaitForExit(0)).Select(p => p.Id).ToList();
+        held.ForEach(p => p.Dispose());
+        Assert.Empty(alive);
+    }
+
+    [Fact]
     public void A_browser_whose_starter_is_killed_leaves_no_process_of_its_tree()
     {
         var (starter, browser, _) = StartElsewhere("killed");
