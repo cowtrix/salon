@@ -360,7 +360,7 @@ Nothing.
   bullets of section 3 of `docs/salon/design.md` on the `plan` workflow and on SAL-TK-211. The
   changed texts pass `TextRulesTests` and `docs/salon/styles/language.md`. No new test.
 
-- [ ] [[k]] {after g, h, j; gate} **The person looks it over.** The person reads what is named
+- [x] [[k]] {after g, h, j; gate} **The person looks it over.** The person reads what is named
   here and, having used the gate, says whether a task's final gate should show and ask in the
   same way. The recommended answer is that a later plan does so, because an approval given
   unread is as likely at a task's gate as at a plan's.
