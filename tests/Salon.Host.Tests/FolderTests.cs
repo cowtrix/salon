@@ -192,7 +192,7 @@ public sealed class MachineFoldersTests : IDisposable
     }
 }
 
-// On git: the server is built, which can be given no other source control.
+// The offer to add a repository is tested on git: MachineCommands, which makes it, is given no other source control.
 [Trait("Tier", "process")]
 public sealed class FolderHostTests
 {
@@ -215,17 +215,20 @@ public sealed class FolderHostTests
     [Fact]
     public async Task A_repositorys_own_icon_is_served_in_the_sidebar_and_one_without_gets_a_letter()
     {
-        using var plain = new TestRepo();
-        using var pictured = new TestRepo();
+        using var plain = new SimulatedTestRepo();
+        using var pictured = new SimulatedTestRepo();
         pictured.Write("docs/salon/icon.svg", "<svg/>");
         var icon = $"<img class=\"repo-icon\" src=\"data:image/svg+xml;base64,{Convert.ToBase64String("<svg/>"u8)}\"".Replace("+", "&#x2B;");
 
-        Assert.Contains(icon, await PageAsync(HostApp.Build(FixedRepositories.Of(pictured.Root, RealGit.Source), port: 0, RealGit.Source), r => r.Icon is not null));
+        Assert.Contains(icon, await PageAsync(Serving(pictured), r => r.Icon is not null));
 
-        var letter = await PageAsync(HostApp.Build(FixedRepositories.Of(plain.Root, RealGit.Source), port: 0, RealGit.Source));
+        var letter = await PageAsync(Serving(plain));
         Assert.DoesNotContain("<img", letter);
         Assert.Matches("<span class=\"repo-icon\" style=\"background: hsl\\(\\d+ 42% 42%\\)\" aria-hidden=\"true\">[A-Z0-9]</span>", letter);
     }
+
+    private static WebApplication Serving(SimulatedTestRepo repo) =>
+        HostApp.Build(FixedRepositories.Of(repo.Root, repo.Source), port: 0, repo.Source, isRepository: Directory.Exists);
 
     /// <summary>The front page of a host of one repository, which every page shows in its sidebar.</summary>
     private static async Task<string> PageAsync(WebApplication app, Func<RepositoryView, bool>? ready = null)

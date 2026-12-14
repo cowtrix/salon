@@ -217,7 +217,7 @@ Nothing.
   set-up and a typical engine test, one that runs a `direct` task to its gate, start before and
   after, counted with git's own trace (`GIT_TRACE2`) and with the launcher's processes added.
 
-- [ ] [[a]] {after SAL-PL-30k, r} **Built servers run on the simulation.** In `tests/Salon.Host.Tests`,
+- [x] [[a]] {after SAL-PL-30k, r; by SAL-TK-387} **Built servers run on the simulation.** In `tests/Salon.Host.Tests`,
   each test that calls `HostApp.Build` over a repository only to have something to serve uses
   `SimulatedTestRepo` and its source control in place of `TestRepo` and `RealGit.Source`. Such
   tests are in `HostTests`, `UsageHostTests`, `FolderHostTests`, `DeskHostBuildTests`,

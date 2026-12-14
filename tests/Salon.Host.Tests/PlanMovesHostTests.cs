@@ -41,18 +41,17 @@ public class PlanMovesHostTests
         await RefusesEach(moves);
     }
 
-    // On git: the server is built, which can be given no other source control.
     [Trait("Tier", "process")]
     [Fact]
     public async Task A_host_whose_commands_make_no_plan_moves_refuses_each()
     {
-        using var repo = new TestRepo();
-        await using var app = HostApp.Build(FixedRepositories.Of(repo.Root, RealGit.Source), port: 0, RealGit.Source, new InnerCommands());
+        using var repo = new SimulatedTestRepo();
+        await using var app = HostApp.Build(FixedRepositories.Of(repo.Root, repo.Source), port: 0, repo.Source, new InnerCommands(), isRepository: Directory.Exists);
 
         await RefusesEach(app.Services.GetRequiredService<IPlanMoves>());
     }
 
-    // On git: a task of the plan is driven by a started `salon`, and the server is built, which takes no other source control.
+    // On git: a task of the plan is driven by a started `salon`, which is given git.
     [Trait("Tier", "process")]
     [Fact]
     public async Task The_server_offers_the_moves_and_declining_there_ends_a_task_of_the_plan()

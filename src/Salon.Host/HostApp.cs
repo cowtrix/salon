@@ -66,11 +66,12 @@ public static class HostApp
 
     /// <param name="desks">Salon's data folder, where each repository's Desk keeps its conversation. Without it no Desk can be talked to.</param>
     /// <param name="build">What the page's header calls the build serving it. Without it the header names none.</param>
-    public static WebApplication Build(IRepositorySource repositories, int port, ISourceControl sourceControl, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null)
+    /// <param name="isRepository">Whether a listed folder is still a repository, for a caller whose source control keeps no <c>.git</c> there. Without it, whether it holds one.</param>
+    public static WebApplication Build(IRepositorySource repositories, int port, ISourceControl sourceControl, ITaskCommands? commands = null, IFolders? folders = null, ArchivedTasks? archive = null, string? desks = null, string? build = null, Func<string, bool>? isRepository = null)
     {
         var app = Build(port, build, services =>
         {
-            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), sourceControl, archive: archive, dataFolder: desks));
+            services.AddSingleton(provider => new FolderTaskFeed(repositories, provider.GetRequiredService<ILogger<FolderTaskFeed>>(), sourceControl, archive: archive, dataFolder: desks, isRepository: isRepository));
             services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
             if (desks is null)
             {

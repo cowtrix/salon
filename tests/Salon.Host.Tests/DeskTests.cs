@@ -1303,12 +1303,11 @@ public class DeskFeedTests : IDisposable
     }
 }
 
-// On git because the built host takes no source control: it opens the repository with git.
 [Trait("Tier", "process")]
 public sealed class DeskHostBuildTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "built-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
 
     public void Dispose()
     {
@@ -1322,9 +1321,9 @@ public sealed class DeskHostBuildTests : IDisposable
     [Fact]
     public async Task The_built_host_without_desks_does_not_let_a_desk_be_talked_to_and_with_them_does()
     {
-        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
-        await using var without = HostApp.Build(list, 0, RealGit.Source);
-        await using var with = HostApp.Build(list, 0, RealGit.Source, desks: _data);
+        var list = FixedRepositories.Of(_repo.Root, _repo.Source);
+        await using var without = HostApp.Build(list, 0, _repo.Source, isRepository: Directory.Exists);
+        await using var with = HostApp.Build(list, 0, _repo.Source, desks: _data, isRepository: Directory.Exists);
 
         var key = list.Read()[0].Key;
         Assert.False(without.Services.GetRequiredService<IWorldFeed>().World.Find(WorldView.DeskNodeId(key))!.MayBeTalkedTo);
@@ -1333,12 +1332,11 @@ public sealed class DeskHostBuildTests : IDisposable
     }
 }
 
-// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class DeskPageTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "page-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
 
     public void Dispose()
     {
@@ -1352,14 +1350,14 @@ public sealed class DeskPageTests : IDisposable
     [Fact]
     public async Task The_desks_column_shows_its_conversation_a_proposal_and_a_box_to_write_in()
     {
-        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
+        var list = FixedRepositories.Of(_repo.Root, _repo.Source);
         var key = list.Read()[0].Key;
-        var settings = new ConversationSettings(DeskRoom.Folder(_data, key), _repo.Root, "m", "s");
+        var settings =new ConversationSettings(DeskRoom.Folder(_data, key), _repo.Root, "m", "s");
         var host = new ConversationHost();
         host.Say(settings, ConversationState.Human, "What is going on <b>here</b>?");
         new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile)).Append(new Said { From = ConversationState.Agent, Text = "Nothing much.", Seq = 2, At = DateTimeOffset.UnixEpoch });
         host.Record(settings, new TaskProposed { Id = "P1", Name = "Tidy <i>up</i>", Description = "Tidy the place", Workflow = "direct", Where = "main", Why = "small" });
-        await using var app = HostApp.Build(list, 0, RealGit.Source, new NoCommands(), desks: _data);
+        await using var app = HostApp.Build(list, 0, _repo.Source, new NoCommands(), desks: _data, isRepository: Directory.Exists);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
@@ -1378,9 +1376,9 @@ public sealed class DeskPageTests : IDisposable
     [Fact]
     public async Task Without_desks_the_desks_column_says_it_cannot_be_talked_to()
     {
-        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
+        var list = FixedRepositories.Of(_repo.Root, _repo.Source);
         var key = list.Read()[0].Key;
-        await using var app = HostApp.Build(list, 0, RealGit.Source, new NoCommands());
+        await using var app = HostApp.Build(list, 0, _repo.Source, new NoCommands(), isRepository: Directory.Exists);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 

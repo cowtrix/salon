@@ -209,26 +209,25 @@ public sealed class HeldWorkflowFeedTests
     }
 }
 
-// Real git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class HeldFeedRepositoryTests
 {
     [Fact]
     public async Task What_the_page_allows_is_read_again_without_waiting_for_the_timer()
     {
-        using var repo = new TestRepo(TestRepo.DefaultConfig with { Limit = new LimitConfig { Tokens = 1_000 } });
+        using var repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig with { Limit = new LimitConfig { Tokens = 1_000 } });
         var data = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
-        var list = FixedRepositories.Of(repo.Root, RealGit.Source);
+        var list = FixedRepositories.Of(repo.Root, repo.Source);
         var key = list.Read().Single().Key;
 
         // The app is not started, so no timer reads.
-        await using var app = HostApp.Build(list, port: 0, RealGit.Source, desks: data);
+        await using var app = HostApp.Build(list, port: 0, repo.Source, desks: data, isRepository: Directory.Exists);
         var usage = app.Services.GetRequiredService<IUsageFeed>();
-        HeldTask.WaitFor(() => { app.Services.GetRequiredService<FolderTaskFeed>().Refresh(); return usage.Config(key) is not null; }, "the configuration to be read");
+        Until.True(() => { app.Services.GetRequiredService<FolderTaskFeed>().Refresh(); return usage.Config(key) is not null; }, "the configuration to be read");
 
         Assert.Null(await app.Services.GetRequiredService<ISpendingCommands>().AllowAsync(key, 5));
 
-        HeldTask.WaitFor(() => usage.Allowed(key) == 5, "what was allowed to show");
+        Until.True(() => usage.Allowed(key) == 5, "what was allowed to show");
         Directory.Delete(data, recursive: true);
     }
 }

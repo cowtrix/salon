@@ -8,12 +8,11 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Host.Tests;
 
 /// <summary>The real server on a free port, asked for pages over HTTP. Prerendering puts the content in the response.</summary>
-// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests.Served>
 {
@@ -25,7 +24,7 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
     {
         private WebApplication _app = null!;
 
-        internal TestRepo Repo { get; } = new();
+        internal SimulatedTestRepo Repo { get; } = new();
 
         public HttpClient Http { get; } = new();
 
@@ -39,13 +38,13 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         {
             var reviewed = Templates.Load("reviewed");
             var attempt = new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/page.html"] = "<b>bold</b>\n" }, InputTokens = 1200, OutputTokens = 34, Result = "Wrote <i>it</i>." };
-            Gate = await Repo.Driver(new FakeProvider(Script(attempt))).StartAsync(reviewed, new TaskOptions { TaskId = "at-gate", Description = "Add a page <script>alert(1)</script>" });
-            await Repo.Driver(new FakeProvider(Script(Failing))).StartAsync(reviewed, new TaskOptions { TaskId = "gave-up", Description = "Never passes" });
+            Gate = await Repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(reviewed, new TaskOptions { TaskId = "at-gate", Description = "Add a page <script>alert(1)</script>" });
+            await Repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(reviewed, new TaskOptions { TaskId = "gave-up", Description = "Never passes" });
 
-            _app = HostApp.Build(Repo.Root, port: 0, RealGit.Source);
+            _app = HostApp.Build(FixedRepositories.Of(Repo.Root, Repo.Source), port: 0, Repo.Source, isRepository: Directory.Exists);
             await _app.StartAsync();
             var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
-            HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
+            Until.True(() => { feed.Refresh(); return feed.Tasks.Count == 2; }, "the tasks to be read");
             Http.BaseAddress = Address;
         }
 
@@ -64,7 +63,7 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         }
     }
 
-    private readonly TestRepo _repo = served.Repo;
+    private readonly SimulatedTestRepo _repo = served.Repo;
     private readonly HttpClient _http = served.Http;
 
     private Uri Address => served.Address;
@@ -341,8 +340,10 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
             string[] Fingerprint() =>
             [
                 string.Join('\n', repo.Status()),
-                repo.Git("for-each-ref", "--format=%(refname) %(objectname)"),
-                repo.Git("worktree", "list", "--porcelain"),
+                $"{repo.CheckedOutBranch()} {repo.Head()}",
+                string.Join('\n', repo.SalonBranches().Select(b => $"{b} {repo.Rev(b)}")),
+                string.Join('\n', repo.Tags().Select(t => $"{t} {repo.TagId(t)}")),
+                $"{repo.WorkingCopyCount()}",
                 string.Join('\n', Directory.EnumerateFiles(repo.TasksDirectory, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {new FileInfo(f).Length} {File.GetLastWriteTimeUtc(f).Ticks}")),
             ];
             var before = Fingerprint();
