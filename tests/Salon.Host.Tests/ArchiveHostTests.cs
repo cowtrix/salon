@@ -5,8 +5,8 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
 using Salon.UI;
-using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
@@ -38,8 +38,7 @@ internal sealed class InnerCommands : ITaskCommands
 
 public abstract class ArchiveHostContext : IDisposable
 {
-    private readonly List<TestRepo> _repos = [];
-    private readonly List<Microsoft.AspNetCore.Builder.WebApplication> _apps = [];
+    private readonly List<SimulatedTestRepo> _repos = [];
 
     protected ArchiveHostContext() => Home = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
 
@@ -49,45 +48,33 @@ public abstract class ArchiveHostContext : IDisposable
 
     internal ChangingList List { get; } = new();
 
-    internal TestRepo Repo(string key = "one")
+    /// <summary>The source control that knows this test's repositories. There is none until a repository is made.</summary>
+    internal ISourceControl Source => _repos[0].Source;
+
+    internal SimulatedTestRepo Repo(string key = "one")
     {
-        var repo = new TestRepo();
+        var repo = new SimulatedTestRepo(beside: _repos.FirstOrDefault());
         _repos.Add(repo);
         List.Add(repo, key);
         return repo;
     }
 
-    internal static async Task Run(TestRepo repo, string taskId, string description = "")
+    internal static async Task Run(SimulatedTestRepo repo, string taskId, string description = "")
     {
         var workflow = Templates.Load("direct");
-        await repo.Driver(new FakeProvider(Script(Passing))).StartAsync(workflow, new TaskOptions { TaskId = taskId, Description = description });
-    }
-
-    internal FolderTaskFeed Feed(bool archive = true) =>
-        new(List, NullLogger<FolderTaskFeed>.Instance, RealGit.Source, archive: archive ? Archive : null);
-
-    /// <summary>The host as the server builds it: its feed, and the commands a page is given, over this folder's archive.</summary>
-    internal (FolderTaskFeed Feed, ITaskCommands Commands) Host(ITaskCommands inner)
-    {
-        var app = HostApp.Build(List, port: 0, RealGit.Source, inner, archive: Archive);
-        _apps.Add(app);
-        return (app.Services.GetRequiredService<FolderTaskFeed>(), app.Services.GetRequiredService<ITaskCommands>());
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)))
+            .StartAsync(workflow, new TaskOptions { TaskId = taskId, Description = description });
     }
 
     internal string PathOf(string key) => List.Items.Single(i => i.Key == key).Path;
 
     /// <summary>The feed looks for a repository with a few seconds' patience, which a loaded machine can outlast, so one look may show none of its tasks.</summary>
     internal static void LookFor(FolderTaskFeed feed, int tasks) =>
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Tasks.Count + feed.Archived.Count >= tasks; }, "the feed to find the tasks");
+        Until.True(() => { feed.Refresh(); return feed.Tasks.Count + feed.Archived.Count >= tasks; }, "the feed to find the tasks");
 
-    public void Dispose()
+    public virtual void Dispose()
     {
-        foreach (var app in _apps)
-        {
-            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-
-        foreach (var repo in _repos)
+        foreach (var repo in Enumerable.Reverse(_repos))
         {
             repo.Dispose();
         }
@@ -304,15 +291,25 @@ public sealed class FolderTaskFeedArchiveTests : IDisposable
     }
 }
 
-// On git: the built server and the commands can be given no other source control.
+// Builds the server, which TestTierTests counts as starting one.
 [Trait("Tier", "process")]
 public sealed class FreshArchiveCommandTests : ArchiveHostContext
 {
     private readonly InnerCommands _inner = new();
+    private readonly List<Microsoft.AspNetCore.Builder.WebApplication> _apps = [];
 
-    private MachineCommands Real() => new(List, null, RealGit.Source, "no-such-salon", [], Archive);
+    private MachineCommands Real() => new(List, null, Source, "no-such-salon", [], Archive);
 
-    private async Task<(FolderTaskFeed Feed, ITaskCommands Commands)> Fresh(ITaskCommands? inner = null, params string[] tasks)
+    /// <summary>The host as the server builds it: its feed, and the commands a page is given, over this folder's archive.</summary>
+    private (FolderTaskFeed Feed, ITaskCommands Commands) Host(ITaskCommands inner)
+    {
+        var app = HostApp.Build(List, port: 0, Source, inner, archive: Archive, isRepository: Directory.Exists);
+        _apps.Add(app);
+        return (app.Services.GetRequiredService<FolderTaskFeed>(), app.Services.GetRequiredService<ITaskCommands>());
+    }
+
+    /// <param name="inner">Made once the repository is, since it needs its source control.</param>
+    private async Task<(FolderTaskFeed Feed, ITaskCommands Commands)> Fresh(Func<ITaskCommands>? inner = null, params string[] tasks)
     {
         var repo = Repo();
         foreach (var task in tasks)
@@ -320,15 +317,25 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
             await Run(repo, task);
         }
 
-        var host = Host(inner ?? _inner);
+        var host = Host(inner?.Invoke() ?? _inner);
         LookFor(host.Feed, tasks.Length);
         return host;
+    }
+
+    public override void Dispose()
+    {
+        foreach (var app in _apps)
+        {
+            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        base.Dispose();
     }
 
     [Fact]
     public async Task A_task_that_is_not_running_is_archived_and_the_feed_comes_to_have_it_apart()
     {
-        var (feed, commands) = await Fresh(Real(), "a-run", "b-run");
+        var (feed, commands) = await Fresh(Real, "a-run", "b-run");
 
         var outcome = await commands.ArchiveAsync("one", "a-run", true);
 
@@ -341,7 +348,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     [Fact]
     public async Task A_task_brought_back_comes_to_be_in_the_tasks()
     {
-        var (feed, commands) = await Fresh(Real(), "a-run");
+        var (feed, commands) = await Fresh(Real, "a-run");
         await commands.ArchiveAsync("one", "a-run", true);
         HeldTask.WaitFor(() => feed.Tasks.Count == 0, "the feed to have the task apart");
 
@@ -410,11 +417,9 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     }
 }
 
-// On git: the commands can be given no other source control.
-[Trait("Tier", "process")]
 public sealed class MachineArchiveCommandTests : ArchiveHostContext
 {
-    private MachineCommands Commands(bool archive = true) => new(List, null, RealGit.Source, "no-such-salon", [], archive ? Archive : null);
+    private MachineCommands Machine(bool archive = true) => new(List, null, Source, "no-such-salon", [], archive ? Archive : null);
 
     private static string[] Everything(string folder) => [.. Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order()];
 
@@ -425,7 +430,7 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
         await Run(repo, "a-run");
         var before = Everything(repo.Root);
 
-        var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+        var outcome = await Machine().ArchiveAsync("one", "a-run", true);
 
         Assert.True(outcome.Done, outcome.Message);
         Assert.Equal([new ArchivedTask(repo.Root, "a-run")], Archive.Read());
@@ -438,7 +443,7 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
     {
         var repo = Repo();
         await Run(repo, "a-run");
-        var commands = Commands();
+        var commands = Machine();
 
         Assert.True((await commands.ArchiveAsync("one", "a-run", true)).Done);
         Assert.True((await commands.ArchiveAsync("one", "a-run", true)).Done);
@@ -454,7 +459,7 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
     {
         await Run(Repo(), "a-run");
 
-        var outcome = await Commands().ArchiveAsync("nowhere", "a-run", true);
+        var outcome = await Machine().ArchiveAsync("nowhere", "a-run", true);
 
         Assert.False(outcome.Done);
         Assert.Contains("nowhere", outcome.Message);
@@ -469,7 +474,7 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
         File.WriteAllText(Home, "in the way");
         try
         {
-            var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+            var outcome = await Machine().ArchiveAsync("one", "a-run", true);
 
             Assert.False(outcome.Done);
             Assert.NotEmpty(outcome.Message);
@@ -486,11 +491,11 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
         var repo = Repo();
         await Run(repo, "a-run");
         await Run(repo, "b-run");
-        Assert.True((await Commands().ArchiveAsync("one", "a-run", true)).Done);
+        Assert.True((await Machine().ArchiveAsync("one", "a-run", true)).Done);
         File.SetAttributes(Archive.FilePath, FileAttributes.ReadOnly);
         try
         {
-            var outcome = await Commands().ArchiveAsync("one", "b-run", true);
+            var outcome = await Machine().ArchiveAsync("one", "b-run", true);
 
             Assert.False(outcome.Done);
             Assert.Contains(Archive.FilePath, outcome.Message);
@@ -506,7 +511,7 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
     {
         await Run(Repo(), "a-run");
 
-        var outcome = await Commands(archive: false).ArchiveAsync("one", "a-run", true);
+        var outcome = await Machine(archive: false).ArchiveAsync("one", "a-run", true);
 
         Assert.False(outcome.Done);
         Assert.Contains("no archive", outcome.Message);
@@ -518,7 +523,7 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
         await Run(Repo(), "a-run");
         List.Unreadable = "the list is broken";
 
-        var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+        var outcome = await Machine().ArchiveAsync("one", "a-run", true);
 
         Assert.False(outcome.Done);
         Assert.Contains("the list is broken", outcome.Message);
@@ -531,7 +536,7 @@ public sealed class MachineArchiveCommandTests : ArchiveHostContext
         Directory.CreateDirectory(Home);
         File.WriteAllText(Archive.FilePath, "{ nope");
 
-        var outcome = await Commands().ArchiveAsync("one", "a-run", true);
+        var outcome = await Machine().ArchiveAsync("one", "a-run", true);
 
         Assert.False(outcome.Done);
         Assert.Contains("archived", outcome.Message);

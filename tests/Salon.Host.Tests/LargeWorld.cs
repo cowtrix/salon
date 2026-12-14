@@ -7,7 +7,7 @@ namespace Salon.Host.Tests;
 
 /// <summary>
 /// A large world's task folders and approved plan, as drivers would leave them, without starting one: to drive so many
-/// tasks would start thousands of processes. What a repository is, git or simulated, is left to the caller.
+/// tasks would start thousands of processes. What a repository is, is left to the caller of <see cref="Build"/>.
 /// </summary>
 internal static class LargeWorld
 {
@@ -26,7 +26,8 @@ internal static class LargeWorld
     public static string TaskId(int number) => $"task-{number:D2}";
 
     /// <summary>The world on a simulated repository, its plan approved, with no task held by a driver.</summary>
-    public static Engine.Tests.SimulatedTestRepo OnSimulated()
+    /// <param name="placed">Told of each task once its folder is written.</param>
+    public static Engine.Tests.SimulatedTestRepo OnSimulated(Action<Engine.Tests.SimulatedTestRepo, int>? placed = null)
     {
         var repo = new Engine.Tests.SimulatedTestRepo();
         Build(
@@ -36,7 +37,7 @@ internal static class LargeWorld
             () => repo.Head(),
             () => PlanApprovals.Approve(repo.Root, repo.Source, Plan, 1_000_000_000, ["src/**"], TimeProvider.System),
             Engine.Tests.SimulatedTestRepo.DefaultConfig.Models,
-            _ => { });
+            i => placed?.Invoke(repo, i));
         return repo;
     }
 

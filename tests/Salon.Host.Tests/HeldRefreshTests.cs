@@ -208,7 +208,6 @@ public class HeldRefreshTests
     }
 }
 
-// The move on a plan is tested on git: MachineCommands, which makes the move, is given no other source control.
 [Trait("Tier", "process")]
 public class HeldRefreshHostTests
 {
@@ -258,17 +257,17 @@ public class HeldRefreshHostTests
     public async Task A_move_on_a_plan_is_answered_while_a_refresh_is_held_open_and_reaches_the_feed_afterwards()
     {
         var plan = new Address("TST", "PL", 1);
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, RealGit.Source, plan, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, RealGit.Source, new MachineCommands(list, null, RealGit.Source, "no-such-salon", []));
+        await using var app = HostApp.Build(list, port: 0, repo.Source, new MachineCommands(list, null, repo.Source, "no-such-salon", []), isRepository: Directory.Exists);
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         long? Budget() => feed.Plans.SingleOrDefault()?.Plan.Spent?.Budget;
-        HeldTask.WaitFor(() => { feed.Refresh(); return Budget() == 100_000; }, "the plan to be read");
+        Until.True(() => { feed.Refresh(); return Budget() == 100_000; }, "the plan to be read");
 
         var held = list.Hold(feed);
         try
@@ -284,6 +283,6 @@ public class HeldRefreshHostTests
         }
 
         await held.WaitAsync(Patience);
-        HeldTask.WaitFor(() => Budget() == 100_005, "the added budget to show");
+        Until.True(() => Budget() == 100_005, "the added budget to show");
     }
 }

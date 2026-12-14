@@ -7,14 +7,10 @@ using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-/// <summary>Wraps <see cref="GitSourceControl"/> and records every call made on the repositories it opens.</summary>
+/// <summary>Wraps a source control and records every call made on the repositories it opens.</summary>
 internal sealed class RecordingSourceControl(ISourceControl inner) : ISourceControl
 {
     private readonly List<string> _calls = [];
-
-    public RecordingSourceControl() : this(new GitSourceControl())
-    {
-    }
 
     public List<string> Calls
     {

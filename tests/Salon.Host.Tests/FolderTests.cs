@@ -192,24 +192,25 @@ public sealed class MachineFoldersTests : IDisposable
     }
 }
 
-// The offer to add a repository is tested on git: MachineCommands, which makes it, is given no other source control.
 [Trait("Tier", "process")]
 public sealed class FolderHostTests
 {
     [Fact]
     public async Task A_host_given_commands_and_folders_offers_to_add_a_repository_and_one_without_either_does_not()
     {
-        using var repo = new TestRepo();
-        var source = FixedRepositories.Of(repo.Root, RealGit.Source);
-        var commands = new MachineCommands(source, null, RealGit.Source, "no-such-salon", []);
-        var folders = new MachineFolders(source);
+        using var repo = new SimulatedTestRepo();
+        var source = FixedRepositories.Of(repo.Root, repo.Source);
+        var commands = new MachineCommands(source, null, repo.Source, "no-such-salon", []);
+        var folders = new MachineFolders(source, Directory.Exists);
+        WebApplication Build(ITaskCommands? with, IFolders? browsing) =>
+            HostApp.Build(source, port: 0, repo.Source, with, browsing, isRepository: Directory.Exists);
 
-        var both = await PageAsync(HostApp.Build(source, port: 0, RealGit.Source, commands, folders));
+        var both = await PageAsync(Build(commands, folders));
         Assert.Contains("class=\"side-add\"", both);
         Assert.Contains("Add repository</button>", both);
         Assert.DoesNotContain("role=\"dialog\"", both);
-        Assert.DoesNotContain("Add repository", await PageAsync(HostApp.Build(source, port: 0, RealGit.Source, commands)));
-        Assert.DoesNotContain("Add repository", await PageAsync(HostApp.Build(source, port: 0, RealGit.Source, folders: folders)));
+        Assert.DoesNotContain("Add repository", await PageAsync(Build(commands, null)));
+        Assert.DoesNotContain("Add repository", await PageAsync(Build(null, folders)));
     }
 
     [Fact]

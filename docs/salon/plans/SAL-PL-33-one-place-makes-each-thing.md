@@ -307,7 +307,7 @@ Nothing.
   simulation, with checks and known-answer commands that are not `git` commands. A moved test
   still fails for the fault the test caught before, and `salon eval tasks` behaves as before.
 
-- [ ] [[e]] {after q} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
+- [x] [[e]] {after q; by SAL-TK-396} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
   on real git only to have a repository moves to the simulation. Such tests include those that
   need a real command and no real git, such as `CheckQueueGitTests`, `ToolQueueGitTests` and
   `ToolsGitTests`, which then use `SimulatedTestRepo` with the real command runner.

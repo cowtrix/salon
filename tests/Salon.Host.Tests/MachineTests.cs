@@ -4,6 +4,7 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
+using Salon.SourceControl.Simulated;
 using Salon.UI;
 using static Salon.Engine.Tests.TestRepo;
 
@@ -264,6 +265,22 @@ public sealed class MachineFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_that_is_not_a_repository_of_its_own_is_missing()
+    {
+        using var repo = Repo();
+        // The simulation leaves no `.git`, so one is made for a look that climbs from the folder to find.
+        Directory.CreateDirectory(Path.Combine(repo.Root, ".git"));
+        var inner = Directory.CreateDirectory(Path.Combine(repo.Root, "src")).FullName;
+        var list = new ChangingList();
+        list.Items.Add(new ListedRepository("inner", inner));
+        // Not told what a repository is, so the feed's own look is what is asked.
+        var feed = new FolderTaskFeed(list, NullLogger<FolderTaskFeed>.Instance, Source);
+
+        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
+        Until.True(() => { feed.Refresh(); return feed.Repositories.Single().Missing; }, "the folder to be found missing");
+    }
+
+    [Fact]
     public async Task A_repository_whose_folder_goes_is_marked_missing_and_its_tasks_go_while_others_stay()
     {
         using var stays = Repo();
@@ -385,7 +402,7 @@ public sealed class MachineFeedTests : IDisposable
     }
 }
 
-// Real git: what is asked is whether the feed's own look takes a folder for a repository.
+// On git: a git folder kept elsewhere is git's own link to it.
 [Trait("Tier", "process")]
 public class MachineFeedGitTests
 {
@@ -418,25 +435,14 @@ public class MachineFeedGitTests
         }
     }
 
-    [Fact]
-    public void A_folder_that_is_not_a_repository_of_its_own_is_missing()
-    {
-        using var repo = new TestRepo();
-        var list = new ChangingList();
-        list.Items.Add(new ListedRepository("inner", Path.Combine(repo.Root, "src")));
-        var feed = Feed(list);
-
-        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Repositories.Single().Missing; }, "the folder to be found missing");
-    }
 }
 
-// A command that carries something out starts the stand-in; the tests of the list are of folders that git knows.
+// A command that carries something out starts the stand-in.
 [Trait("Tier", "process")]
 public class MachineCommandsTests
 {
-    /// <summary>Commands for what starts nothing: the list of repositories, on git.</summary>
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "no-such-salon", []);
+    /// <summary>Commands for what starts nothing: the list of repositories.</summary>
+    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, "no-such-salon", []);
 
     private static MachineCommands For(SimulatedLaunch launch, params ListedRepository[] listed) =>
         new(new FixedRepositories(listed), null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
@@ -561,22 +567,23 @@ public class MachineCommandsTests
     [Fact]
     public async Task Repositories_are_added_by_whole_path_and_removed_by_key()
     {
-        using var home = new TestHome();
-        using var repo = new TestRepo();
-        var commands = For(home.List, home.List);
+        using var home = new DataFolder();
+        using var repo = new SimulatedTestRepo();
+        var list = new RepositoryList(home.Path, repo.Source);
+        var commands = For(repo, list, list);
 
         var added = await commands.AddRepositoryAsync($"  {Path.Combine(repo.Root, "src")} ");
 
         Assert.True(added.Done, added.Message);
-        Assert.Equal([new ListedRepository(repo.Key(), repo.Root)], home.List.Read());
+        Assert.Equal([new ListedRepository(repo.Key(), repo.Root)], list.Read());
 
         var byPath = await commands.RemoveRepositoryAsync(repo.Root);
         Assert.False(byPath.Done);
-        Assert.Single(home.List.Read());
+        Assert.Single(list.Read());
 
         var removed = await commands.RemoveRepositoryAsync(repo.Key());
         Assert.True(removed.Done, removed.Message);
-        Assert.Empty(home.List.Read());
+        Assert.Empty(list.Read());
         var again = await commands.RemoveRepositoryAsync(repo.Key());
         Assert.Equal((false, $"No repository '{repo.Key()}' is listed."), (again.Done, again.Message));
     }
@@ -584,25 +591,27 @@ public class MachineCommandsTests
     [Fact]
     public async Task A_folder_that_is_no_repository_and_a_list_that_cannot_be_read_are_refused_with_the_reason()
     {
-        using var home = new TestHome();
+        using var home = new DataFolder();
+        using var repo = new SimulatedTestRepo();
         Directory.CreateDirectory(home.Path);
-        var commands = For(home.List, home.List);
+        var list = new RepositoryList(home.Path, repo.Source);
+        var commands = For(repo, list, list);
 
         var outside = await commands.AddRepositoryAsync(home.Path);
         Assert.False(outside.Done);
         Assert.Contains("is not inside a git repository", outside.Message);
 
-        File.WriteAllText(home.List.FilePath, "not json");
+        File.WriteAllText(list.FilePath, "not json");
         var unreadable = await commands.RemoveRepositoryAsync("anything");
         Assert.False(unreadable.Done);
-        Assert.Contains(home.List.FilePath, unreadable.Message);
+        Assert.Contains(list.FilePath, unreadable.Message);
     }
 
     [Fact]
     public async Task A_server_given_its_repositories_cannot_have_them_changed()
     {
-        using var repo = new TestRepo();
-        var commands = For(FixedRepositories.Of(repo.Root, RealGit.Source));
+        using var repo = new SimulatedTestRepo();
+        var commands = For(repo, FixedRepositories.Of(repo.Root, repo.Source));
 
         var added = await commands.AddRepositoryAsync(repo.Root);
         var removed = await commands.RemoveRepositoryAsync(repo.Key());
@@ -616,7 +625,7 @@ public class MachineCommandsTests
 /// <summary>Commands refused before anything would be run.</summary>
 public class MachineCommandsRefusalTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, RealGit.Source, "dotnet", []);
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, new SimulatedSourceControl(), "dotnet", []);
 
     [Fact]
     public async Task A_message_and_an_answer_are_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()

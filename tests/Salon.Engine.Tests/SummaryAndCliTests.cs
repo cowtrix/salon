@@ -637,7 +637,7 @@ public class ClaudeCodeCommandTests
     }
 }
 
-// Real git, which each of these reads the repository with.
+// On git: what is asked is what git sees of the run state salon leaves.
 [Trait("Tier", "process")]
 public class CliTests
 {
@@ -673,11 +673,19 @@ public class CliTests
         Assert.Contains($"summary git show {repo.Branch(taskId)}:docs/salon/tasks/{taskId}/summary.md", task.Output);
     }
 
-    /// <summary>Runs a task inside the test, on git, until it stops.</summary>
-    private static async Task<(int ExitCode, string Output)> RunLive(TestRepo repo, params string[] arguments)
+}
+
+/// <summary>Runs a real agent, over a simulated repository.</summary>
+public class LiveAgentTests
+{
+    private static string TaskIdFrom(string output) =>
+        output.Split('\n').First(l => l.StartsWith("task ", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
+
+    /// <summary>Runs a task inside the test until it stops.</summary>
+    private static async Task<(int ExitCode, string Output)> RunLive(SimulatedTestRepo repo, params string[] arguments)
     {
         using var home = new TempFolder();
-        return await InProcessSalon.RunAsync(repo.Root, home.Path, new Salon.SourceControl.GitSourceControl(), [.. arguments, "--wait"]);
+        return await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, [.. arguments, "--wait"]);
     }
 
     /// <summary>Runs the real claude executable, which costs money, so it returns at once unless SALON_LIVE is set.</summary>
@@ -691,10 +699,10 @@ public class CliTests
         }
 
         var check = OperatingSystem.IsWindows() ? "findstr /c:hello src\\greeting.txt" : "grep -q hello src/greeting.txt";
-        using var repo = new TestRepo(new SalonConfig
+        using var repo = new SimulatedTestRepo(new SalonConfig
         {
             Models = new Dictionary<string, string> { ["strong"] = "claude-haiku-5-5", ["verifier"] = "claude-sonnet-5-5" },
-            Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = check },
+            Checks = new Dictionary<string, string> { ["build"] = "echo ok", ["test"] = check },
             StepTimeoutMinutes = 10,
         });
         repo.Write("src/greeting.txt", "goodbye\n");
@@ -729,15 +737,14 @@ public class CliTests
         }
 
         var check = OperatingSystem.IsWindows() ? "findstr /c:hello src\\greeting.txt" : "grep -q hello src/greeting.txt";
-        using var repo = new TestRepo(new SalonConfig
+        using var repo = new SimulatedTestRepo(new SalonConfig
         {
             Models = new Dictionary<string, string> { ["strong"] = "claude-haiku-5-5", ["verifier"] = "claude-sonnet-5-5" },
-            Checks = new Dictionary<string, string> { ["build"] = "git --version", ["test"] = check },
+            Checks = new Dictionary<string, string> { ["build"] = "echo ok", ["test"] = check },
             StepTimeoutMinutes = 10,
         });
         repo.Write("src/greeting.txt", "goodbye\n");
         repo.Commit("a greeting the test check rejects");
-        Assert.NotEqual(0, repo.TryGit("grep", "--quiet", "hello", "--", "src/greeting.txt").ExitCode);
 
         var task = await RunLive(repo, "task", "reviewed", "--provider", "claude-code", "--description",
             "The test check passes only when src/greeting.txt contains the word hello. Make the test pass.");
