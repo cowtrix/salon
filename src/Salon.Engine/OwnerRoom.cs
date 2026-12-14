@@ -15,6 +15,7 @@ public sealed class OwnerRoom
     private readonly PlanLog _log;
     private readonly PlanNoteFile _note;
     private readonly SpendingLimit _spending;
+    private readonly GateShowing _gates;
     private readonly int _acts;
 
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
@@ -22,8 +23,9 @@ public sealed class OwnerRoom
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
     internal OwnerRoom(
         string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl,
-        TaskArchiveFactory archives, SpendingLimitFactory spending, SalonConfig? config)
+        TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, SalonConfig? config)
     {
+        _gates = gates;
         _repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
         _archive = archives.For(repositoryRoot);
         _log = new PlanLog(_repository.MainRootFolder, plan);
@@ -135,7 +137,7 @@ public sealed class OwnerRoom
                 Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens),
                 Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line),
                 Owner.ShowAtGate when select is [{ } quotes, { } findings, { } choices] =>
-                    GateShowing.Add(room._repository, room._log, TimeProvider.System, quotes, findings, choices) is { } why
+                    room._gates.Add(room._repository, room._log, quotes, findings, choices) is { } why
                         ? Refused(why)
                         : new ToolCallResult("Recorded. The user sees it with the gate when this turn ends.", 0),
                 Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),

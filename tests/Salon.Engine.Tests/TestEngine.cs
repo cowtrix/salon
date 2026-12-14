@@ -34,6 +34,9 @@ internal static partial class TestEngine
 
     public static LimitResets LimitResets(string repositoryRoot, ISourceControl sourceControl) => Of<LimitResetsFactory>(sourceControl).For(repositoryRoot);
 
+    public static SpendingLimit Spending(string folder, string? dataFolder, ISourceControl sourceControl) =>
+        Of<SpendingLimitFactory>(sourceControl).OfFolder(folder, dataFolder);
+
     public static TaskEvals Evals(ISourceControl sourceControl) =>
         new(sourceControl, Of<DriverFactory>(sourceControl), Of<TaskArchiveFactory>(sourceControl));
 

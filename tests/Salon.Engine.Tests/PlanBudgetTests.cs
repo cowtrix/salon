@@ -80,7 +80,7 @@ public sealed class PlanBudgetTests : IDisposable
     private static string Budget(SimulatedTestRepo repo, string tokens, int exit = Program.Ok)
     {
         var said = new StringWriter();
-        Assert.Equal(exit, new PlanCheck(repo.Root, said, repo.Source).Budget("TST-PL-1", tokens));
+        Assert.Equal(exit, TestEngine.PlanCheck(repo.Root, said, repo.Source).Budget("TST-PL-1", tokens));
         return said.ToString().ReplaceLineEndings("\n");
     }
 
@@ -204,11 +204,11 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Contains("cannot be added", past.Message);
         Assert.Equal(1000, new PlanLog(repo.Root, One).State().Budget);
 
-        var none = Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-2", "5"));
+        var none = Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-2", "5"));
         Assert.Contains("Plan TST-PL-2 is not approved", none.Message);
 
         PlanDeclines.Decline(PlanLandings.Open(repo.Root, repo.Source), One, null, TimeProvider.System);
-        var declined = Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-1", "5"));
+        var declined = Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Budget("TST-PL-1", "5"));
         Assert.Contains("Plan TST-PL-1 was declined", declined.Message);
     }
 
@@ -221,7 +221,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.Empty(scheduler.Next(Noon));
         var shown = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1"));
         Assert.Contains("Budget: 1100 of 1000 weighted tokens used.", shown.ToString());
         Assert.Contains("used up", shown.ToString());
         Assert.Contains("salon plan budget TST-PL-1 <weighted tokens to add>", shown.ToString());
@@ -230,7 +230,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.Equal(["TST-PL-1d"], scheduler.Next(Noon).Select(step => step.Step));
         var after = new StringWriter();
-        new PlanCheck(repo.Root, after, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, after, repo.Source).Show("TST-PL-1");
         Assert.Contains("Budget: 1100 of 1500 weighted tokens used.", after.ToString());
         Assert.DoesNotContain("used up", after.ToString());
     }
@@ -512,7 +512,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Single(SaidToDesk);
         Assert.Single(Passes(repo));
         var shown = new StringWriter();
-        new PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
         Assert.Contains("Budget: 1100 of 1200 weighted tokens used. The Desk added 200 weighted tokens of that budget.", shown.ToString());
         Assert.DoesNotContain("Waits on you", shown.ToString());
 
@@ -653,7 +653,7 @@ public sealed class PlanBudgetTests : IDisposable
 
         Assert.DoesNotContain(SaidBySalon, line => line.StartsWith("The plan has used", StringComparison.Ordinal));
         Assert.Contains(SaidBySalon, line => line.Contains("stopped at its plan's budget", StringComparison.Ordinal));
-        var shown = Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, new StringWriter(), repo.Source).Show("TST-PL-1"));
+        var shown = Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Show("TST-PL-1"));
         Assert.Contains(NotValid, shown.Message);
         Assert.StartsWith($"TST-PL-1: 50 weighted tokens added. What the plan has used could not be counted: {NotValid}", Budget(repo, "50"));
         Assert.Equal(1050, new PlanLog(repo.Root, One).State().Budget);

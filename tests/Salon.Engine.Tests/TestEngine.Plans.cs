@@ -1,8 +1,24 @@
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Cli;
 using Salon.Core;
 using Salon.SourceControl;
 using Salon.SourceControl.Simulated;
 
 namespace Salon.Engine.Tests;
+
+internal static partial class TestEngine
+{
+    /// <summary>The <c>salon plan</c> commands, over the engine's registration.</summary>
+    public static PlanCheck PlanCheck(string folder, TextWriter output, ISourceControl sourceControl) =>
+        new ServiceCollection()
+            .AddSalonEngine()
+            .AddSingleton(sourceControl)
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<PlanCheckFactory>()
+            .BuildServiceProvider()
+            .GetRequiredService<PlanCheckFactory>()
+            .For(folder, output);
+}
 
 /// <summary>
 /// One move on a plan, made in one call by the engine's class for it as the registration makes it over what the test

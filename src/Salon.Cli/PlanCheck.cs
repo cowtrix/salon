@@ -1,25 +1,63 @@
-using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Engine;
 using Salon.SourceControl;
 
 namespace Salon.Cli;
 
-/// <summary>The <c>salon plan</c> commands, and the send-back of a task that was merged into its plan's branch.</summary>
-/// <param name="folder">A folder in the repository. <see cref="Run"/> takes its root.</param>
-/// <param name="output">Where what a command says is written.</param>
-/// <param name="sourceControl">How the repository is reached.</param>
-/// <param name="time">The clock a person's decision is dated by; the system's where none is given.</param>
-public sealed class PlanCheck(string folder, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+/// <summary>Makes the <c>salon plan</c> commands over what the program registered.</summary>
+public sealed class PlanCheckFactory(
+    ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory limits, PlanBranchesFactory branches,
+    PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets, PlanChanges changes,
+    PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
 {
-    private TimeProvider Clock => time ?? TimeProvider.System;
+    public PlanCheck For(string folder, TextWriter output) =>
+        new(folder, output, sourceControl, archives, limits, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside);
+}
 
-    private ServiceProvider? _engine;
+/// <summary>The <c>salon plan</c> commands, and the send-back of a task that was merged into its plan's branch.</summary>
+public sealed class PlanCheck
+{
+    private readonly string folder;
+    private readonly TextWriter output;
+    private readonly ISourceControl sourceControl;
+    private readonly TaskArchiveFactory archives;
+    private readonly SpendingLimitFactory limits;
+    private readonly PlanBranchesFactory branches;
+    private readonly PlanActivityReading activity;
+    private readonly PlanAddressing addressing;
+    private readonly PlanApprovals approvals;
+    private readonly PlanBudgets budgets;
+    private readonly PlanChanges changes;
+    private readonly PlanDeclines declines;
+    private readonly PlanLandings landings;
+    private readonly PlanMarksDone marks;
+    private readonly PlanTasks planTasks;
+    private readonly OutsideMet outside;
 
-    /// <summary>One of the engine's classes, as it is registered over this command's source control and clock.</summary>
-    private T Engine<T>()
-        where T : notnull =>
-        (_engine ??= new ServiceCollection().AddSalonEngine().AddSingleton(sourceControl).AddSingleton(Clock).BuildServiceProvider()).GetRequiredService<T>();
+    /// <param name="folder">A folder in the repository. <see cref="Run"/> takes its root.</param>
+    /// <param name="output">Where what a command says is written.</param>
+    internal PlanCheck(
+        string folder, TextWriter output, ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory limits,
+        PlanBranchesFactory branches, PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets,
+        PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
+    {
+        this.folder = folder;
+        this.output = output;
+        this.sourceControl = sourceControl;
+        this.archives = archives;
+        this.limits = limits;
+        this.branches = branches;
+        this.activity = activity;
+        this.addressing = addressing;
+        this.approvals = approvals;
+        this.budgets = budgets;
+        this.changes = changes;
+        this.declines = declines;
+        this.landings = landings;
+        this.marks = marks;
+        this.planTasks = planTasks;
+        this.outside = outside;
+    }
 
     /// <summary><c>salon plan check</c>: reads every addressed plan of a repository and says what it is refused for.</summary>
     public int Run()
@@ -35,7 +73,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             output.WriteLine($"{problem.Plan}: {problem.Message}");
         }
 
-        var tasks = new Lazy<TaskArchive>(() => new TaskArchive(opened.Value.MainRootFolder, sourceControl));
+        var tasks = new Lazy<TaskArchive>(() => archives.For(opened.Value.MainRootFolder));
         var behind = current.Plans
             .SelectMany(plan => AnsweredOpen.Refusals(plan.Document.Address, plan.Text, () => tasks.Value))
             .ToList();
@@ -116,7 +154,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
     /// <summary><c>salon plan address</c>: gives a plan's document the next plan address and renames it.</summary>
     public int GiveAddress(string file)
     {
-        var given = Engine<PlanAddressing>().Give(folder, file);
+        var given = addressing.Give(folder, file);
         if (given is not { Plan: { } plan, Document: { } document })
         {
             foreach (var refusal in given.Refusals)
@@ -192,7 +230,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             return Program.Invalid;
         }
 
-        var written = Engine<PlanApprovals>().AsWritten(folder, plan, budget);
+        var written = approvals.AsWritten(folder, plan, budget);
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped && !s.Choice);
         output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch} from {approved.Into}.");
@@ -223,7 +261,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         try
         {
             var repository = PlanLandings.Open(folder, sourceControl);
-            var marked = Engine<PlanMarksDone>().Mark(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note);
+            var marked = marks.Mark(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note);
             output.WriteLine($"{step.Plan}{step.Letter} is marked done, and ticked on {marked.Branch} at {Short(marked.Commit)}.");
             return Program.Ok;
         }
@@ -270,7 +308,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             }
         }
 
-        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, Clock)).Plan(plan, state);
+        var spent = (spending ?? limits.For(repository.MainRootFolder)).Plan(plan, state);
         output.WriteLine($"Budget: {spent.Used} of {spent.Budget} weighted tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} weighted tokens of that budget." : "")}");
         foreach (var landed in state.Landed)
         {
@@ -293,7 +331,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             }
         }
 
-        var waiting = PlanEscalations.Waiting(new TaskArchive(repository.MainRootFolder, sourceControl), state);
+        var waiting = PlanEscalations.Waiting(archives.For(repository.MainRootFolder), state);
         foreach (var task in state.Tasks.Where(task => state.Declined is null && task is { Dropped: false, Discarded: false, Merged: null }))
         {
             output.WriteLine($"{Standing(waiting.FirstOrDefault(view => view.TaskId == task.TaskId))}: {(task.Address.Length > 0 ? task.Address : task.TaskId)}, for {(task.Steps.Count == 0 ? "a mend of the branch" : $"{(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps)}")}.");
@@ -301,7 +339,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
 
         if (document is not null)
         {
-            foreach (var step in Engine<PlanLandings>().Asked(repository, state, document))
+            foreach (var step in landings.Asked(repository, state, document))
             {
                 var choice = PlanLandings.AsAsked(repository, tip, step);
                 var answered = state.AnswerTo(choice) is not null;
@@ -407,11 +445,11 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         {
             var from = repository.BranchExists(into) ? repository.ResolveBranch(into) : tip;
             var unread = false;
-            bool Met(After after) => Engine<OutsideMet>().Holds(repository, tip, after, ref unread) || Engine<OutsideMet>().Holds(repository, from, after, ref unread);
+            bool Met(After after) => outside.Holds(repository, tip, after, ref unread) || outside.Holds(repository, from, after, ref unread);
             var view = PlanView.Of(document, live, "", Met, tip) with { Spent = spent };
             var key = dataFolder is null ? null : new RepositoryList(dataFolder, sourceControl).Read()
                 .FirstOrDefault(listed => string.Equals(Path.GetFullPath(listed.Path), Path.GetFullPath(repository.MainRootFolder), StringComparison.OrdinalIgnoreCase))?.Key;
-            view = Engine<PlanActivityReading>().Tell(repository, view,document, live, Met, tip, from, dataFolder, key);
+            view = activity.Tell(repository, view, document,live, Met, tip, from, dataFolder, key);
             if (view.Doing is { } doing)
             {
                 output.WriteLine($"{doing.Said(since => $"since {since.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}")}{(doing.Tip is { } told ? $" ({told})" : "")}");
@@ -440,7 +478,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
             output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
             WriteCarried(carried);
-            if (!new PlanBranches(repository, sourceControl, Clock).HoldsAllOf(tip, repository.ResolveBranch(into)))
+            if (!branches.For(repository).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }
@@ -549,7 +587,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var answer = Engine<PlanLandings>().Answer(repository, choice.Plan, choice.Letter, said);
+        var answer = landings.Answer(repository, choice.Plan, choice.Letter, said);
         output.WriteLine($"{address} is answered: {answer.Said()}");
         return Program.Ok;
     }
@@ -583,7 +621,9 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        using var recheck = new PlanBranches(repository, sourceControl, Clock) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        var checking = branches.For(repository);
+        (checking.Resources, checking.DataFolder) = (resources, dataFolder);
+        using var recheck = checking.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
         foreach (var failed in recheck.Failed)
         {
             output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
@@ -623,11 +663,11 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var state = Engine<PlanBudgets>().Raise(repository, plan, more);
+        var state = budgets.Raise(repository, plan, more);
         PlanSpent spent;
         try
         {
-            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, Clock)).Plan(plan, state);
+            spent = (spending ?? limits.For(repository.MainRootFolder)).Plan(plan, state);
         }
         catch (SalonSetupException e)
         {
@@ -643,7 +683,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             return Program.Ok;
         }
 
-        foreach (var task in Engine<PlanBudgets>().Stopped(repository, state))
+        foreach (var task in budgets.Stopped(repository, state))
         {
             output.WriteLine($"  salon resume {task}");
         }
@@ -662,7 +702,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var landed = Engine<PlanLandings>().Approve(repository, plan, spending);
+        var landed = landings.Approve(repository, plan, spending);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         if (landed.Commit is { } commit)
         {
@@ -700,7 +740,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             return Program.Invalid;
         }
 
-        var revised = Engine<PlanLandings>().Revise(PlanLandings.Open(folder, sourceControl), plan, note);
+        var revised = landings.Revise(PlanLandings.Open(folder, sourceControl), plan, note);
         output.WriteLine($"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
         return Program.Ok;
     }
@@ -712,7 +752,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
     public int? SendBack(string taskId, string note)
     {
         var repository = PlanLandings.Open(folder, sourceControl);
-        if (Engine<PlanTasks>().SendBack(repository, taskId, note) is not { } sent)
+        if (planTasks.SendBack(repository, taskId, note) is not { } sent)
         {
             return null;
         }
@@ -731,7 +771,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var rejected = Engine<PlanLandings>().Reject(repository, plan, reason);
+        var rejected = landings.Reject(repository, plan, reason);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         output.WriteLine($"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}.");
         output.WriteLine($"The plan starts nothing until a change its owner proposes is approved, or it is declined: salon plan decline {plan}");
@@ -751,12 +791,12 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         var repository = PlanLandings.Open(folder, sourceControl);
         if (!approve)
         {
-            Engine<PlanChanges>().Reject(repository, plan, change, reason);
+            changes.Reject(repository, plan, change, reason);
             output.WriteLine($"{plan}: change {change} is rejected. The plan stays as it was approved.");
             return Program.Ok;
         }
 
-        var approved = Engine<PlanChanges>().Approve(repository, plan, change);
+        var approved = changes.Approve(repository, plan, change);
         output.WriteLine($"{plan}: change {change} is approved, and written into the plan's document on {plan.Branch} at {Short(approved.Commit)}.");
         return Program.Ok;
     }
@@ -774,7 +814,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var ended = await Engine<PlanDeclines>().DeclineAndEndAsync(repository, plan, reason, end, spending, declined =>
+        var ended = await declines.DeclineAndEndAsync(repository, plan, reason, end, spending, declined =>
         {
             output.WriteLine($"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
             foreach (var (other, steps) in declined.Stranded)

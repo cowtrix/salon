@@ -332,7 +332,7 @@ public class PlanCarryTests
         await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", commit);
         var shown = new StringWriter();
 
-        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
 
         Assert.Contains("has the landing's checks carried to it.", shown.ToString());
         Assert.Contains($"No check was run there. Carried: 'build' passed at {passed} (1 path changed since); 'process' passed at {passed} (1 path changed since).", shown.ToString());

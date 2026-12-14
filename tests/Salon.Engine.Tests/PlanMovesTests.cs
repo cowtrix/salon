@@ -59,7 +59,7 @@ public class PlanMovesTests
     private static PlanState State(SimulatedTestRepo repo) => Log(repo).State();
 
     private static PlanMoves Moves(SimulatedTestRepo repo, IPlanTaskEnding? ending = null, Action? changed = null) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), ending ?? new Ending(), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source), TimeProvider.System,
+        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), ending ?? new Ending(), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source), TestEngine.Of<SpendingLimitFactory>(repo.Source),
             TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source), TestEngine.Of<PlanLandings>(repo.Source),
             TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source), TestEngine.Of<PlanDeclines>(repo.Source), changed: changed);
 

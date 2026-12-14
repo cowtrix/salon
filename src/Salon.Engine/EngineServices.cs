@@ -16,7 +16,10 @@ public static class EngineServices
         .AddSingleton<CatalogueFactory>()
         .AddSingleton<SpendingLimitFactory>()
         .AddSingleton(s => new PlanBranchesFactory(
-            s.GetRequiredService<ISourceControl>(), s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>()))
+            s.GetRequiredService<ISourceControl>(), s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
+            s.GetRequiredService<GateQuoting>()))
+        .AddSingleton<GateQuoting>()
+        .AddSingleton<GateShowing>()
         .AddSingleton<OutsideMet>()
         .AddSingleton<PlanActivityReading>()
         .AddSingleton<PlanAddressing>()

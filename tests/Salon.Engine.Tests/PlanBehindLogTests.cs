@@ -83,11 +83,11 @@ public class PlanBehindLogTests
         var said = new StringWriter();
         var named = $"TST-PL-1 lists question {asking.Number} of {asking.Task} under \"Open\"";
 
-        Assert.Equal(Program.Invalid, new PlanCheck(asking.Repo.Root, said, asking.Repo.Source).Run());
+        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(asking.Repo.Root, said, asking.Repo.Source).Run());
 
         Assert.Contains(named, said.ToString(), StringComparison.Ordinal);
         Assert.Contains("1 plan read, 1 refused.", said.ToString(), StringComparison.Ordinal);
-        var refused = Assert.Throws<SalonSetupException>(() => new PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Approve("TST-PL-1", []));
+        var refused = Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Approve("TST-PL-1", []));
         Assert.Contains(named, refused.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(new PlanLog(asking.Repo.Root, One).Directory));
         Assert.False(asking.Repo.Source.Open(asking.Repo.Root, new("test", "test@localhost")).BranchExists(One.Branch));
@@ -100,8 +100,8 @@ public class PlanBehindLogTests
         Assert.Contains("\"Open\" has no entry saying the plan is written on option a", asking.Repo.Events(asking.TaskId).OfType<CheckResult>().First().Output, StringComparison.Ordinal);
         CommitPlan(asking.Repo, asking.Open);
 
-        Assert.Equal(Program.Ok, new PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Run());
-        Assert.Equal(Program.Ok, new PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Approve("TST-PL-1", []));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Approve("TST-PL-1", []));
 
         Assert.True(new PlanLog(asking.Repo.Root, One).State().Approved);
     }
@@ -114,8 +114,8 @@ public class PlanBehindLogTests
         CommitPlan(asking.Repo, asking.Open);
         File.Delete(Path.Combine(asking.Repo.TasksDirectory, asking.TaskId, "events.jsonl"));
 
-        Assert.Equal(Program.Ok, new PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Run());
-        Assert.Equal(Program.Ok, new PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Approve("TST-PL-1", []));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(asking.Repo.Root, new StringWriter(), asking.Repo.Source).Approve("TST-PL-1", []));
 
         Assert.True(new PlanLog(asking.Repo.Root, One).State().Approved);
     }

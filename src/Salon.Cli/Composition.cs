@@ -62,6 +62,7 @@ internal static class Composition
     private static IServiceCollection Register(IServiceCollection registrations) => registrations
         .AddSalonEngine()
         .AddSingleton<TaskEvals>()
+        .AddSingleton<PlanCheckFactory>()
         .AddSingleton<ISourceControl, GitSourceControl>()
         .AddSingleton(TimeProvider.System)
         .AddSingleton(_ => new DataFolder(SalonHome.Root))
@@ -107,6 +108,8 @@ internal static class Composition
             services.GetRequiredService<DriverFactory>(),
             services.GetRequiredService<DeskRoomFactory>(),
             services.GetRequiredService<OwnerRoomFactory>(),
+            services.GetRequiredService<SpendingLimitFactory>(),
+            services.GetRequiredService<PlanCheckFactory>(),
             services.GetRequiredService<TaskEvals>(),
             services.GetRequiredService<ProgramRegistrations>()));
 

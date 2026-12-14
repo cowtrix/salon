@@ -17,7 +17,7 @@ public partial class TestTierTests
     private static readonly string[] Starters =
     [
         "Process.Start(", "new ProcessStartInfo(", "new Driver(", "new TaskArchive(", "new ClaudeCodeProvider(",
-        "McpToolServer.StartAsync(", "HostApp.Build(", "Git.FindRoot(", "SpendingLimit.Of(", "new TaskLauncher(",
+        "McpToolServer.StartAsync(", "HostApp.Build(", "Git.FindRoot(", ".OfFolder(", "new TaskLauncher(",
         "HeadlessBrowser.StartAsync(", "InProcessSalon.Server.StartAsync(",
         // The same objects as the engine's registration makes them.
         "TestEngine.Driver(", "<DriverFactory>(", "<TaskArchiveFactory>(",

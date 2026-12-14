@@ -70,13 +70,13 @@ public class PlanTerritoryTests
         using var repo = Written("# A plan\n\nTerritory: src/**, tests/**\nBudget: 300,000\n\n" + Steps);
         var output = new StringWriter();
 
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Approve("TST-PL-1", []));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Approve("TST-PL-1", []));
 
         Assert.Contains("TST-PL-1 approved: 2 steps, 300000 weighted tokens, on branch tst/pl-1 from main.", output.ToString());
         Assert.Contains("Its tasks may write: src/**, tests/**", output.ToString());
         repo.Write(Document, "# A plan\n\n" + Steps);
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
         Assert.DoesNotContain("names no territory", said.ToString());
         Assert.Equal(["src/**", "tests/**"], State(repo).Territory);
         Assert.Equal(300_000, State(repo).Budget);
@@ -89,24 +89,24 @@ public class PlanTerritoryTests
         const string Second = "docs/salon/plans/TST-PL-2-another.md";
         repo.Write(Second, "Territory: src/**\nBudget: 5\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
         repo.CommitPath(Second, "Another plan");
-        new PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", []);
+        TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", []);
         // The checkout's copy of the running plan says otherwise than its branch, which is what is read.
         repo.Write(Document, "Territory: src/**\nBudget: 5\n\n- [x] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         var said = new StringWriter();
 
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
 
         Assert.Contains($"TST-PL-2, side by side:{Environment.NewLine}  a: b, TST-PL-1a{Environment.NewLine}  b: a, TST-PL-1a", said.ToString());
         Assert.DoesNotContain("TST-PL-1, side by side", said.ToString());
 
         var approved = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, approved, repo.Source).Approve("TST-PL-2", []));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, approved, repo.Source).Approve("TST-PL-2", []));
         Assert.Contains($"TST-PL-2, side by side:{Environment.NewLine}  a: b, TST-PL-1a", approved.ToString());
 
         Source(repo).DeleteBranch("tst/pl-1", Source(repo).ResolveBranch("tst/pl-1"));
         repo.Write("docs/salon/plans/TST-PL-3-third.md", "- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         said = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
         Assert.Contains("TST-PL-1 is left out of what runs side by side", said.ToString());
         Assert.Contains($"TST-PL-3, side by side:{Environment.NewLine}  a: TST-PL-2a, TST-PL-2b", said.ToString());
     }
@@ -115,31 +115,31 @@ public class PlanTerritoryTests
     public void A_plan_whose_document_names_no_territory_or_no_budget_is_not_approved()
     {
         using var none = Written("# A plan\n\n" + Steps);
-        Assert.Contains("TST-PL-1 names no territory", Assert.Throws<SalonSetupException>(() => new PlanCheck(none.Root, new StringWriter(), none.Source).Approve("TST-PL-1", ["--budget", "70"])).Message);
+        Assert.Contains("TST-PL-1 names no territory", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(none.Root, new StringWriter(), none.Source).Approve("TST-PL-1", ["--budget", "70"])).Message);
         Assert.False(State(none).Approved);
         Assert.False(Source(none).BranchExists("tst/pl-1"));
 
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(none.Root, said, none.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(none.Root, said, none.Source).Run());
         Assert.Contains("TST-PL-1 names no territory, and cannot be approved until", said.ToString());
         Assert.Contains("1 plan read, nothing refused.", said.ToString());
 
         using var unpriced = Written("Territory: src/**\n\n" + Steps);
-        Assert.Contains("TST-PL-1 has no budget", Assert.Throws<SalonSetupException>(() => new PlanCheck(unpriced.Root, new StringWriter(), unpriced.Source).Approve("TST-PL-1", [])).Message);
+        Assert.Contains("TST-PL-1 has no budget", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(unpriced.Root, new StringWriter(), unpriced.Source).Approve("TST-PL-1", [])).Message);
         Assert.False(State(unpriced).Approved);
         said = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(unpriced.Root, said, unpriced.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(unpriced.Root, said, unpriced.Source).Run());
         Assert.DoesNotContain("names no territory", said.ToString());
 
         using var twice = Written("Territory: src/**\nTerritory: tests/**\nBudget: 5\n\n" + Steps);
-        Assert.Contains("gives the plan's territory a second time", Assert.Throws<SalonSetupException>(() => new PlanCheck(twice.Root, new StringWriter(), twice.Source).Approve("TST-PL-1", [])).Message);
+        Assert.Contains("gives the plan's territory a second time", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(twice.Root, new StringWriter(), twice.Source).Approve("TST-PL-1", [])).Message);
         Assert.False(State(twice).Approved);
         said = new StringWriter();
-        Assert.Equal(Program.Invalid, new PlanCheck(twice.Root, said, twice.Source).Run());
+        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(twice.Root, said, twice.Source).Run());
         Assert.Contains("1 plan read, 1 refused.", said.ToString());
 
         using var guarded = Written("Territory: docs/salon/salon.json\nBudget: 5\n\n" + Steps);
-        Assert.Contains("is not approved", Assert.Throws<SalonSetupException>(() => new PlanCheck(guarded.Root, new StringWriter(), guarded.Source).Approve("TST-PL-1", [])).Message);
+        Assert.Contains("is not approved", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(guarded.Root, new StringWriter(), guarded.Source).Approve("TST-PL-1", [])).Message);
         Assert.False(State(guarded).Approved);
     }
 
@@ -149,7 +149,7 @@ public class PlanTerritoryTests
         using var repo = Written("Territory: src/**\nBudget: 5\n\n" + Steps);
         repo.Write(Document, "Territory: src/**, docs/**\nBudget: 5\n\n" + Steps);
 
-        Assert.Contains("has changes that are not committed", Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", [])).Message);
+        Assert.Contains("has changes that are not committed", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", [])).Message);
         Assert.False(State(repo).Approved);
     }
 
@@ -159,7 +159,7 @@ public class PlanTerritoryTests
         using var repo = Written("Territory: src/**\nBudget: 5\n\n" + Steps);
         var output = new StringWriter();
 
-        Assert.Equal(Program.Invalid, new PlanCheck(repo.Root, output, repo.Source).Approve("TST-PL-1", ["--budget", "10", "--territory", "docs/**"]));
+        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(repo.Root, output, repo.Source).Approve("TST-PL-1", ["--budget", "10", "--territory", "docs/**"]));
 
         Assert.Contains("A plan's territory is written in its document, not given here", output.ToString());
         Assert.False(State(repo).Approved);
@@ -169,7 +169,7 @@ public class PlanTerritoryTests
     public void An_approved_change_of_territory_is_written_into_the_documents_line()
     {
         using var repo = Written("# A plan\n\nTerritory: src/**\nBudget: 5,000\n\n" + Steps);
-        new PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", []);
+        TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", []);
         var (change, refusals) = PlanChanges.Propose(Source(repo), One, "- [ ] [[a]] One.", ["src/**", "tests/**"], 0, "Tests too.", TimeProvider.System);
         Assert.Empty(refusals);
 

@@ -64,7 +64,7 @@ public sealed class EscalationTests : IDisposable
     private static string Show(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
         return output.ToString();
     }
 

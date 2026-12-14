@@ -15,7 +15,7 @@ public sealed class FrictionCommand(string folder, TextWriter output, Salon.Sour
         var friction = FrictionReader.All(archive);
 
         // A salon.json that cannot be read leaves tokens unsaid and failed tests unnamed, and lists everything else.
-        var weights = ConfigLoader.TryWeights(SpendingLimit.Of(folder, null, sourceControl).MainRoot);
+        var weights = ConfigLoader.TryWeights(PlanLandings.Open(folder, sourceControl).MainRootFolder);
         SalonConfig? config = null;
         try
         {

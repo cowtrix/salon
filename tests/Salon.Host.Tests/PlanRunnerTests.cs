@@ -119,13 +119,13 @@ public class PlanRunnerTests
         var main = launch.Repo.CheckedOutBranch()!;
         var was = launch.Repo.Head();
         var shown = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(launch.Repo.Root, shown, launch.Repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, shown, launch.Repo.Source).Show("TST-PL-1"));
         Assert.Contains("A landing waits at gate c: Land.", shown.ToString());
         Assert.Contains("salon plan decide TST-PL-1 approve", shown.ToString());
         Assert.Contains($"+++ b/{Document}", File.ReadAllText(PlanLandings.DiffOf(log, "c")));
 
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(launch.Repo.Root, said, launch.Repo.Source).Decide("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, said, launch.Repo.Source).Decide("TST-PL-1"));
 
         var head = launch.Repo.Head();
         Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {head[..12]}.", said.ToString());
@@ -141,10 +141,10 @@ public class PlanRunnerTests
         Assert.Single(log.Read().OfType<LandingChecked>());
 
         var again = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(launch.Repo.Root, again, launch.Repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, again, launch.Repo.Source).Show("TST-PL-1"));
         Assert.Contains("3 of 3 steps done.", again.ToString());
         Assert.Contains("Landed at gate c", again.ToString());
-        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => new PlanCheck(launch.Repo.Root, new StringWriter(), launch.Repo.Source).Decide("TST-PL-1")).Message);
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(launch.Repo.Root, new StringWriter(), launch.Repo.Source).Decide("TST-PL-1")).Message);
     }
 
     [Fact]
@@ -356,7 +356,7 @@ public class PlanRunnerSimulatedTests
         await runner.RunOnceAsync();
         Assert.Empty(commands.Asked);
 
-        SpendingLimit.Listed(data, "repo", repo.Root, repo.Source, clock).Allow(config, 1000);
+        TestEngine.Of<SpendingLimitFactory>(repo.Source, clock).Listed(data, "repo", repo.Root).Allow(config, 1000);
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();
         await runner.Checks;

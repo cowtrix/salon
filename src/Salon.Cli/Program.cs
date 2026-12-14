@@ -146,6 +146,8 @@ public sealed class Program
     private readonly DriverFactory _drivers;
     private readonly DeskRoomFactory _deskRooms;
     private readonly OwnerRoomFactory _ownerRooms;
+    private readonly SpendingLimitFactory _spending;
+    private readonly PlanCheckFactory _planChecks;
     private readonly TaskEvals _evals;
     private readonly ProgramRegistrations _registered;
 
@@ -167,9 +169,13 @@ public sealed class Program
         DriverFactory drivers,
         DeskRoomFactory deskRooms,
         OwnerRoomFactory ownerRooms,
+        SpendingLimitFactory spending,
+        PlanCheckFactory planChecks,
         TaskEvals evals,
         ProgramRegistrations registered)
     {
+        _spending = spending;
+        _planChecks = planChecks;
         _registered = registered;
         _drivers = drivers;
         _deskRooms = deskRooms;
@@ -274,7 +280,7 @@ public sealed class Program
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
-                ["plan", "check"] => new PlanCheck(ArchiveHere().Root, Out, _sourceControl, _clock).Run(),
+                ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
                 ["plan", "finish", .. var plans] => PlanHere().Finish(plans),
                 ["plan", "approve", var plan, .. var rest] => PlanHere().Approve(plan, rest),
@@ -320,10 +326,10 @@ public sealed class Program
     private TaskArchive ArchiveHere() => new(_working, _sourceControl);
 
     /// <summary>The spending limit of the current folder's repository.</summary>
-    private SpendingLimit SpendingHere() => SpendingLimit.Of(_working, _data, _sourceControl, _clock);
+    private SpendingLimit SpendingHere() => _spending.OfFolder(_working, _data);
 
     /// <summary>The plan commands, as run from the current folder.</summary>
-    private PlanCheck PlanHere() => new(_working, Out, _sourceControl, _clock);
+    private PlanCheck PlanHere() => _planChecks.For(_working, Out);
 
     private EvalWorld EvalHere() => new()
     {
@@ -912,7 +918,7 @@ public sealed class Program
 
         try
         {
-            await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config));
+            await room.RunTurnAsync(host, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config));
         }
         catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
         {
@@ -979,7 +985,7 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config))
+                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config))
                     ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;

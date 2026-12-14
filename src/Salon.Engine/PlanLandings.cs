@@ -15,7 +15,7 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
-    TimeProvider time, OutsideMet outside,PlanBranchesFactory branches, PlanSummaries summaries, SpendingLimitFactory limits)
+    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, SpendingLimitFactory limits)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>

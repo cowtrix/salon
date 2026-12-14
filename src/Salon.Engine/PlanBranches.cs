@@ -120,9 +120,11 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// branch does not move.
 /// </summary>
 /// <param name="sourceControl">What <paramref name="repository"/> was opened with, whose variables the checks run without.</param>
-public sealed partial class PlanBranches(IRepository repository, ISourceControl sourceControl, TimeProvider? time = null)
+public sealed partial class PlanBranches(IRepository repository, ISourceControl sourceControl, TimeProvider? time = null, GateQuoting? quoting = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    private readonly GateQuoting _quoting = quoting ?? new GateQuoting(time ?? TimeProvider.System);
 
     public IResourceQueue? Resources { get; set; }
 
@@ -316,7 +318,7 @@ public sealed partial class PlanBranches(IRepository repository, ISourceControl 
             // Recorded before the event that shows the gate: stopped between them, no gate is shown.
             if (ran.Failed is null)
             {
-                GateQuoting.Record(repository, log, _time, gate, commit);
+                _quoting.Record(repository, log, gate, commit);
             }
 
             var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });

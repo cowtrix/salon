@@ -2895,7 +2895,7 @@ public sealed class Driver
 
             if (State.Finished && (State.GivenUp || State.Outcome != TaskOutcome.Approved))
             {
-                driver._planTasks.Drop(Plan, taskId,State.GivenUp ? "It was declined." : $"It ended {State.Outcome}.");
+                driver._planTasks.Drop(Plan, taskId, State.GivenUp ? "It was declined." : $"It ended {State.Outcome}.");
             }
 
             if (State is { Finished: true, Tag: null, TaskBranch: { } branch } && (State.GivenUp || State.Outcome == TaskOutcome.Rejected))

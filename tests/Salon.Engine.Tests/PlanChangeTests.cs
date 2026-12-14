@@ -152,7 +152,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Equal(100_000, State(repo).Budget);
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
         Assert.Contains("Change 1 waits on you: It is needed.", output.ToString());
         Assert.Contains("  Added: - [ ] [[e]] {after c} Five.", output.ToString());
         Assert.Contains("  salon plan change TST-PL-1 approve 1", output.ToString());
@@ -164,13 +164,13 @@ public sealed class PlanChangeTests : IDisposable
 
         Assert.Contains("is change 2, not 1", Assert.Throws<SalonSetupException>(() => PlanChanges.Approve(Source(repo), One, 1, TimeProvider.System)).Message);
         output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", false, "2", "Not now."));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", false, "2", "Not now."));
         Assert.Contains("change 2 is rejected", output.ToString());
         Assert.Null(State(repo).Change);
         Assert.Equal([new ChangeDecision(2, false, "Not now.")], State(repo).Decided);
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
         Assert.Contains("No change to TST-PL-1 waits.", Assert.Throws<SalonSetupException>(() => PlanChanges.Approve(Source(repo), One, 2, TimeProvider.System)).Message);
-        Assert.Equal(Program.Invalid, new PlanCheck(repo.Root, new StringWriter(), repo.Source).Change("TST-PL-1", true, "two", null));
+        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Change("TST-PL-1", true, "two", null));
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class PlanChangeTests : IDisposable
         repo.CheckOutBranch("main");
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", true, "1", null));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", true, "1", null));
 
         Assert.Contains("change 1 is approved, and written into the plan's document on tst/pl-1", output.ToString());
         Assert.Equal(
@@ -360,7 +360,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Equal(["The same steps again."], State(repo).Change!.Difference);
         Assert.Empty(Next(scheduler));
         var output = new StringWriter();
-        new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
         Assert.Contains("until a change its owner proposes is approved, or it is declined", output.ToString());
         Assert.Contains("Change 1 waits on you: The same steps, done another way.", output.ToString());
 

@@ -16,7 +16,7 @@ public sealed class PlanMoves(
     IPlanTaskEnding ending,
     ISourceControl sourceControl,
     PlanBranchesFactory planBranches,
-    TimeProvider time,
+    SpendingLimitFactory spending,
     PlanApprovals approvals,
     PlanMarksDone marks,
     PlanLandings landings,
@@ -195,7 +195,7 @@ public sealed class PlanMoves(
         }
     });
 
-    private SpendingLimit Spending(string folder) => SpendingLimit.Of(folder, dataFolder, sourceControl, time);
+    private SpendingLimit Spending(string folder) => spending.OfFolder(folder, dataFolder);
 
     private Task<CommandOutcome> MakeAsync(string repository, Address plan, Func<IRepository, string, CommandOutcome> move) =>
         MakeAsync(repository, plan, (opened, folder) => Task.FromResult(move(opened, folder)));

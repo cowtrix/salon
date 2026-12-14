@@ -8,13 +8,13 @@ namespace Salon.Engine;
 /// Quotes what a gate names, from one commit of a plan's branch. Nothing here throws: what cannot be read is not
 /// found, and no quotation stops a gate being shown.
 /// </summary>
-internal static class GateQuoting
+public sealed class GateQuoting(TimeProvider time)
 {
     /// <summary>
     /// Records what the gate shows, as the plan's document at the commit has it: what its <c>Read:</c> lines name
     /// there, and the choices written <c>at</c> it.
     /// </summary>
-    public static void Record(IRepository repository, PlanLog log, TimeProvider time, string gate, string commit)
+    internal void Record(IRepository repository, PlanLog log, string gate, string commit)
     {
         var state = log.State();
         if (state.Document is not { } path || Read(repository, commit, path) is not { } text)
@@ -47,7 +47,7 @@ internal static class GateQuoting
     }
 
     /// <param name="gate">The gate as its document has it: its own <c>Read:</c> lines are not quoted as holding their words.</param>
-    public static IReadOnlyList<GateQuote> Quote(IRepository repository, Address plan, PlanState state, IReadOnlyList<GateRead> reads, PlanStep gate, string commit) =>
+    internal static IReadOnlyList<GateQuote> Quote(IRepository repository, Address plan, PlanState state, IReadOnlyList<GateRead> reads, PlanStep gate, string commit) =>
         [.. reads.Select(read => GateQuote.Of(read, read switch
         {
             PassageRead x => Passage(repository, commit, x),

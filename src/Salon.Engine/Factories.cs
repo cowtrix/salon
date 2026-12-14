@@ -22,9 +22,35 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
     /// <summary>Counts the repository's tasks alone.</summary>
     public SpendingLimit For(string repositoryRoot, string? mainRoot = null) => new(repositoryRoot, sourceControl, time) { MainRoot = mainRoot ?? repositoryRoot };
 
-    /// <summary><see cref="SpendingLimit.Listed"/>.</summary>
+    /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
+    public SpendingLimit OfFolder(string folder, string? dataFolder)
+    {
+        var repository = SourceRepositories.OpenOrThrow(sourceControl, folder);
+        var (repositoryRoot, mainRoot) = (repository.RootFolder, repository.MainRootFolder);
+        if (dataFolder is null)
+        {
+            return For(repositoryRoot, mainRoot);
+        }
+
+        string? key = null;
+        try
+        {
+            var root = Path.GetFullPath(repositoryRoot);
+            key = new RepositoryList(dataFolder, sourceControl).Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase))?.Key;
+        }
+        catch (RepositoryListException)
+        {
+        }
+
+        // A listed repository is its own main checkout: the list takes no worktree.
+        return key is null
+            ? new SpendingLimit(repositoryRoot, sourceControl, time, allowedFile: Path.Combine(dataFolder, SpendingLimit.AllowedFileName)) { MainRoot = mainRoot }
+            : Listed(dataFolder, key, repositoryRoot);
+    }
+
+    /// <summary>The limit of a repository on the machine's list, by its key there.</summary>
     public SpendingLimit Listed(string dataFolder, string repository, string repositoryRoot) =>
-        SpendingLimit.Listed(dataFolder, repository, repositoryRoot, sourceControl, time);
+        new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, repository), Path.Combine(dataFolder, SpendingLimit.AllowedFileName), PlanNoteFile.Folder(dataFolder, repository));
 }
 
 public sealed class PlanBranchesFactory
@@ -32,17 +58,19 @@ public sealed class PlanBranchesFactory
     private readonly ISourceControl _sourceControl;
     private readonly TimeProvider _time;
     private readonly ICommandRunner _runner;
+    private readonly GateQuoting _quoting;
 
-    internal PlanBranchesFactory(ISourceControl sourceControl, TimeProvider time, ICommandRunner runner)
+    internal PlanBranchesFactory(ISourceControl sourceControl, TimeProvider time, ICommandRunner runner, GateQuoting quoting)
     {
         _sourceControl = sourceControl;
         _time = time;
         _runner = runner;
+        _quoting = quoting;
     }
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, bool holdsGates = false) =>
-        new(repository, _sourceControl, _time) { Commands = _runner, HoldsGates = holdsGates };
+        new(repository, _sourceControl, _time, _quoting) { Commands = _runner, HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
@@ -91,11 +119,11 @@ public sealed class DeskRoomFactory(ISourceControl sourceControl, TaskArchiveFac
         new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, archives, catalogues, spending, config);
 }
 
-public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending)
+public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
 {
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
     public OwnerRoom For(string dataFolder, string repository, string repositoryRoot, Address plan, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, config);
+        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, gates, config);
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)

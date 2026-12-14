@@ -499,7 +499,7 @@ public class FolderTaskFeedTests
         var said = new StringWriter();
 
         feed.Open();
-        var code = new PlanCheck(repo.Root, said, repo.Source).Run();
+        var code = TestEngine.PlanCheck(repo.Root, said, repo.Source).Run();
         var refused = Assert.Throws<SalonSetupException>(() => PlanApprovals.AsWritten(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, TimeProvider.System));
 
         Assert.Empty(feed.Plans);

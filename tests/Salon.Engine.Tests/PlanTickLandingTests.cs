@@ -64,7 +64,7 @@ public class PlanTickLandingTests
         return output.ToString().ReplaceLineEndings("\n");
     }
 
-    private static string Approve(SimulatedTestRepo repo) => Run(output => new PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1"));
+    private static string Approve(SimulatedTestRepo repo) => Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1"));
 
     private static string OnMain(SimulatedTestRepo repo, string path) =>
         repo.Show(repo.CheckedOutBranch()!, path).ReplaceLineEndings("\n").TrimEnd('\n') + "\n";
@@ -91,7 +91,7 @@ public class PlanTickLandingTests
     {
         using var repo = await Asking(HandText.Replace("- [ ] **A1**", "- [x] **A1**", StringComparison.Ordinal));
 
-        var shown = Run(output => new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        var shown = Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
 
         Assert.Contains("    a) TST-PL-2a: - [ ] [[a]] Sweep the floor.\n", shown);
         Assert.Contains("    b) R9 of `docs/hand.md`: - [ ] R9. Mop the stairs.\n       This is the last open step of `docs/hand.md`", shown);
@@ -133,7 +133,7 @@ public class PlanTickLandingTests
             }
         }
 
-        var shown = Run(output => new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        var shown = Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
         Assert.Contains("TST-PL-2a was not ticked: its plan is approved", shown);
         Assert.Contains("R9 of `docs/hand.md` was not ticked: it is ticked already.", shown);
         Assert.Contains("A1 of `docs/hand.md` was not ticked: it is no longer found.", shown);

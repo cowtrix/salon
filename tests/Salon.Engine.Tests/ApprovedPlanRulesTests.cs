@@ -60,7 +60,7 @@ public class ApprovedPlanRulesTests
         File.WriteAllText(Path.Combine(worktree.Path, Old), OldText);
 
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
         Assert.Contains("2 plans read, nothing refused.", said.ToString());
         Assert.Equal((0, "1 plan read, nothing refused."), await PlansCheck(worktree.Path, repo.Root));
     }
@@ -74,7 +74,7 @@ public class ApprovedPlanRulesTests
         repo.Commit("A plan");
 
         var said = new StringWriter();
-        Assert.Equal(Program.Invalid, new PlanCheck(repo.Root, said, repo.Source).Run());
+        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
         Assert.Contains("title is", said.ToString());
         Assert.Equal(1, (await PlansCheck(repo.Root, repo.Root)).ExitCode);
         Assert.Contains("title is", Assert.Throws<SalonSetupException>(() => Approve(repo, One)).Message);
@@ -96,7 +96,7 @@ public class ApprovedPlanRulesTests
         using var repo = ApprovedBeforeTheRule();
         new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "c", Tag = "t" });
 
-        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, new StringWriter(), repo.Source).Run());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Run());
         Approve(repo, Two);
     }
 
@@ -106,7 +106,7 @@ public class ApprovedPlanRulesTests
         using var repo = ApprovedBeforeTheRule("- [ ] [[a]] {after TST-PL-2b} One.\n- [ ] [[b]] {after a; gate} Land.\n");
 
         var said = new StringWriter();
-        Assert.Equal(Program.Invalid, new PlanCheck(repo.Root, said, repo.Source).Run());
+        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
         Assert.Contains("circle through more than one plan", said.ToString());
         Assert.Contains("circle through more than one plan", Assert.Throws<SalonSetupException>(() => Approve(repo, Two)).Message);
     }

@@ -143,8 +143,8 @@ public static class HostApp
         if (desk)
         {
             services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(
-                provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<ISourceControl>(),
-                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<UsageFeed>().RequestRefresh));
+                provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<SpendingLimitFactory>(),
+                provider.GetRequiredService<UsageFeed>().RequestRefresh));
             AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
             services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
         }
@@ -176,7 +176,7 @@ public static class HostApp
             services.AddSingleton<IPlanMoves>(provider => provider.GetService<IPlanTaskEnding>() is { } ending
                 ? new PlanMoves(
                     provider.GetRequiredService<IRepositorySource>(), ending, provider.GetRequiredService<ISourceControl>(),
-                    provider.GetRequiredService<PlanBranchesFactory>(), provider.GetRequiredService<TimeProvider>(),
+                    provider.GetRequiredService<PlanBranchesFactory>(), provider.GetRequiredService<SpendingLimitFactory>(),
                     provider.GetRequiredService<PlanApprovals>(), provider.GetRequiredService<PlanMarksDone>(), provider.GetRequiredService<PlanLandings>(),
                     provider.GetRequiredService<PlanChanges>(), provider.GetRequiredService<PlanBudgets>(), provider.GetRequiredService<PlanDeclines>(),
                     Data(provider),
