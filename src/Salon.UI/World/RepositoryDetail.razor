@@ -1,11 +1,11 @@
 @namespace Salon.UI.World
 @inject ITaskFeed Feed
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 @inject NavigationManager Navigation
 
 @if (Feed.Repositories.FirstOrDefault(r => r.Key == Repository) is { } repository)
 {
-    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var commands = Parts.Commands;
     var own = Feed.Tasks.Where(t => t.Repository == repository.Key).ToList();
 
     <p class="repository"><code>@repository.Path</code></p>

@@ -1,5 +1,5 @@
 @inject ITaskFeed Feed
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 <section class="panel step-detail" aria-label="@Step.Step.Id">
     @if (Head)
@@ -317,7 +317,7 @@
         return OnReading.InvokeAsync(open);
     }
 
-    private IPageClock? Clock=> Services.GetService(typeof(IPageClock)) as IPageClock;
+    private IPageClock? Clock => Parts.Clock;
 
     /// <summary>The time since it queued is as of the last render; without a clock on the page it is left out.</summary>
     private string WaitText(int place, int total, DateTimeOffset since)

@@ -5,7 +5,7 @@
 @inject IJSRuntime Script
 @inject WorldSession Session
 @inject NavigationManager Navigation
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 @inject SentMoves Sent
 
 @* One input for the whole page: a line that begins with a stroke is a command, any other a message to the listener. *@
@@ -154,7 +154,7 @@
     private ElementReference _box;
     private IJSObjectReference? _module;
 
-    private ITaskCommands? Commands => Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    private ITaskCommands? Commands => Parts.Commands;
 
     // Held from the start: the services are already disposed when a prerendered bar is.
     private IWorldFeed? _feed;
@@ -167,7 +167,7 @@
         Sent.Changed += OnChanged;
         Session.TalkAsked += OnTalkAsked;
         Tasks.Changed += OnChanged;
-        _feed = Services.GetService(typeof(IWorldFeed)) as IWorldFeed;
+        _feed = Parts.World;
         if (_feed is not null)
         {
             _feed.Changed += OnChanged;

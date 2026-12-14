@@ -1,5 +1,5 @@
 @implements IDisposable
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 @* What a plan that runs no task is doing: a sign, then why, the check that runs and for how long, and what is next. *@
 <p class="plan-doing @Doing.Kind.ToString().ToLowerInvariant()" role="status" tabindex="0" @attributes="Tip.On(Doing.Tip)">
@@ -21,7 +21,7 @@
     [Parameter, EditorRequired]
     public PlanDoing Doing { get; set; } = default!;
 
-    private IPageClock? Clock => Services.GetService(typeof(IPageClock)) as IPageClock;
+    private IPageClock? Clock => Parts.Clock;
 
     private string Sign => Doing.Kind switch
     {

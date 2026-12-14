@@ -237,6 +237,7 @@ public static class HostApp
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddScoped<WorldSession>();
         builder.Services.AddScoped<SentMoves>();
+        builder.Services.AddScoped<OptionalParts>();
         register(builder.Services);
         builder.Services.TryAddSingleton<IPageClock>(provider => new SystemPageClock(provider.GetService<TimeProvider>() ?? TimeProvider.System));
         var app = builder.Build();

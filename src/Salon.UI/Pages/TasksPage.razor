@@ -1,7 +1,7 @@
 @page "/list"
 @using Salon.UI.World
 @inject ITaskFeed Feed
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 @inject WorldSession Session
 
 <PageTitle>All tasks · salon</PageTitle>
@@ -9,7 +9,7 @@
 <WorldFrame Skin="outline" At="@At">
     @{
         var repositories = Feed.Repositories;
-        var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+        var commands = Parts.Commands;
         var present = repositories.Where(r => !r.Missing).ToList();
     }
 
@@ -26,7 +26,7 @@
         <div class="empty">
             <p>No repositories yet.</p>
             <AddRepository Class="primary" />
-            @if (commands is null || Services.GetService(typeof(IFolders)) is null)
+            @if (commands is null || Parts.Folders is null)
             {
                 <p>Or, in its folder:</p>
                 <code>salon repos add</code>

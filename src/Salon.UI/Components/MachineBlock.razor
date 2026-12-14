@@ -1,6 +1,6 @@
 @using System.Globalization
 @implements IDisposable
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 @if (Feed?.Machine is { } machine)
 {
@@ -104,7 +104,7 @@
     [Parameter]
     public bool Collapsed { get; set; }
 
-    private IMachineFeed? Feed => Services.GetService(typeof(IMachineFeed)) as IMachineFeed;
+    private IMachineFeed? Feed => Parts.Machine;
 
     private bool _open;
     private IMachineFeed? _watching;

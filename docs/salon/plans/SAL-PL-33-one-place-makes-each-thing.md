@@ -361,7 +361,7 @@ Nothing.
   `OutsideMet`. The classes are registered by the method that SAL-PL-33h defines. A static method
   that reads nothing but its arguments stays static. Salon behaves as before.
 
-- [ ] [[p]] {after k} **The page names what it needs.** `src/Salon.UI` defines one class whose
+- [x] [[p]] {after k; by SAL-TK-402} **The page names what it needs.** `src/Salon.UI` defines one class whose
   constructor names every service that a server may not have, each as a value that may be null.
   `HostApp` (`src/Salon.Host/HostApp.cs`) registers the class, and `BunitContext` in
   `tests/Salon.UI.Tests` builds the class from what a test registered. Each component that has

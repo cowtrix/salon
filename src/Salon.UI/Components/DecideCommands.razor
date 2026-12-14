@@ -1,5 +1,5 @@
 @inherits SendingComponent
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 @inject ITaskFeed Feed
 
 @{
@@ -115,7 +115,7 @@ else
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        _commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+        _commands = Parts.Commands;
     }
 
     protected override void OnParametersSet() => Restore();

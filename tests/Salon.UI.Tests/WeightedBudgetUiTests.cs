@@ -16,6 +16,7 @@ public class WeightedBudgetUiTests : BunitContext
     public WeightedBudgetUiTests()
     {
         Services.AddSingleton<ITaskCommands>(new FakeCommands());
+        Services.AddSingleton<ITaskFeed>(new FakeFeed());
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 

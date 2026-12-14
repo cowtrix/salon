@@ -1,11 +1,11 @@
 @inherits FeedComponent
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 @inject SentMoves Sent
 
 @* Archives a task or brings it back. With no commands it only says that a task is archived. *@
 @{
     var archived = IsArchived(Feed, Task.Repository, Task.TaskId);
-    var commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
+    var commands = Parts.Commands;
     var move = Sent.On(Key);
     var sent = move is { AsSent: true };
 }

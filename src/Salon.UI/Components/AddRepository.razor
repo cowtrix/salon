@@ -1,4 +1,4 @@
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 @if (_commands is not null && _folders is not null)
 {
@@ -41,8 +41,8 @@
 
     protected override void OnInitialized()
     {
-        _commands = Services.GetService(typeof(ITaskCommands)) as ITaskCommands;
-        _folders = Services.GetService(typeof(IFolders)) as IFolders;
+        _commands = Parts.Commands;
+        _folders = Parts.Folders;
     }
 
     private static string Hint(FolderListing folder) => folder switch

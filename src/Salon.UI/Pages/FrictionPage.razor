@@ -1,12 +1,12 @@
 @page "/friction"
 @inherits FeedComponent
-@inject IServiceProvider Services
+@inject OptionalParts Parts
 
 <PageTitle>Friction · salon</PageTitle>
 
 @{
-    var friction = Services.GetService(typeof(IFrictionFeed)) as IFrictionFeed;
-    var at = _chosen ?? (Services.GetService(typeof(WorldSession)) as WorldSession)?.Repository;
+    var friction = Parts.Friction;
+    var at = _chosen ?? Parts.Session?.Repository;
     var repository = (Feed.Repositories.FirstOrDefault(r => r.Key == at) ?? Feed.Repositories.FirstOrDefault())?.Key;
     var found = repository is null ? null : friction?.OfRepository(repository);
     var config = repository is null ? null : friction?.Config(repository);
@@ -120,7 +120,7 @@ else
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        _friction = Services.GetService(typeof(IFrictionFeed)) as IFrictionFeed;
+        _friction = Parts.Friction;
         if (_friction is not null)
         {
             _friction.Changed += OnFeedChanged;

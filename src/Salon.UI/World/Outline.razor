@@ -1,5 +1,5 @@
 @namespace Salon.UI.World
-@inject IServiceProvider Services
+@inject ITaskFeed Feed
 
 @* The world as nested lists: the same nodes, selection, focus and keys as any other skin, with no picture. *@
 <div class="outline" role="tree" tabindex="0" aria-label="Tasks" aria-description="Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects"
@@ -40,7 +40,7 @@
         var links = node.Kind == NodeKind.Repository ? [] : World.Links.Where(l => l.From == node.Id).ToList();
         var open = Open(node);
         var task = node is { Kind: NodeKind.Task, Repository: { } inRepository, TaskId: { } withId }
-            ? (Services.GetService(typeof(ITaskFeed)) as ITaskFeed)?.Find(inRepository, withId) : null;
+            ? Feed.Find(inRepository, withId) : null;
         var css = task is null ? Format.Css(node) : Format.Css(task);
         var group = Group(node);
         var state = task is null ? WorldSession.StateName(node) : Format.Label(task);

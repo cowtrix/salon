@@ -211,6 +211,7 @@ public class DeclineControlsTests : BunitContext
 
     public DeclineControlsTests()
     {
+        Services.AddSingleton<ITaskFeed>(new FakeFeed());
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
