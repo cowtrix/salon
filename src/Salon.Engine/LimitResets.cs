@@ -1,5 +1,4 @@
 using Salon.Core;
-using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -12,12 +11,6 @@ public sealed record ResumeDue(string TaskId, long Stop);
 /// </summary>
 public sealed class LimitResets(string repositoryRoot, TaskArchiveFactory archives)
 {
-    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
-    public LimitResets(string repositoryRoot, ISourceControl sourceControl)
-        : this(repositoryRoot, new TaskArchiveFactory(sourceControl))
-    {
-    }
-
     /// <summary>The least a task is left stopped where the reset named had already passed as the stop was recorded.</summary>
     public static readonly TimeSpan PastReset = TimeSpan.FromMinutes(5);
 

@@ -203,7 +203,7 @@ public sealed class FolderHostTests
         var commands = new MachineCommands(source, null, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), "no-such-salon", []);
         var folders = new MachineFolders(source, Directory.Exists);
         WebApplication Build(ITaskCommands? with, IFolders? browsing) =>
-            HostApp.Build(source, port: 0, repo.Source, with, browsing, isRepository: Directory.Exists);
+            HostApp.Build(Served.With(source, repo.Source, with, browsing), port: 0);
 
         var both = await PageAsync(Build(commands, folders));
         Assert.Contains("class=\"side-add\"", both);
@@ -229,7 +229,7 @@ public sealed class FolderHostTests
     }
 
     private static WebApplication Serving(SimulatedTestRepo repo) =>
-        HostApp.Build(FixedRepositories.Of(repo.Root, repo.Source), port: 0, repo.Source, isRepository: Directory.Exists);
+        HostApp.Build(Served.With(FixedRepositories.Of(repo.Root, repo.Source), repo.Source), port: 0);
 
     /// <summary>The front page of a host of one repository, which every page shows in its sidebar.</summary>
     private static async Task<string> PageAsync(WebApplication app, Func<RepositoryView, bool>? ready = null)

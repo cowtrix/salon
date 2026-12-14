@@ -221,7 +221,7 @@ public sealed class HeldFeedRepositoryTests
         var key = list.Read().Single().Key;
 
         // The app is not started, so no timer reads.
-        await using var app = HostApp.Build(list, port: 0, repo.Source, desks: data, isRepository: Directory.Exists);
+        await using var app = HostApp.Build(Served.With(list, repo.Source, data: data), port: 0);
         var usage = app.Services.GetRequiredService<IUsageFeed>();
         Until.True(() => { app.Services.GetRequiredService<FolderTaskFeed>().Refresh(); return usage.Config(key) is not null; }, "the configuration to be read");
 

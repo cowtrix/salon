@@ -1,5 +1,4 @@
 using Salon.Engine;
-using Salon.SourceControl;
 using Salon.UI;
 
 namespace Salon.Host;
@@ -58,10 +57,14 @@ public interface IPlanCommands
 public sealed class PlanRunner(
     IRepositorySource repositories,
     IPlanCommands commands,
-    ISourceControl sourceControl,
+    PlanSchedulerFactory schedulers,
+    RetryWaitsFactory retryWaits,
+    LimitResetsFactory limitResets,
+    StalledTasksFactory stalledTasks,
+    SpendingLimitFactory spending,
+    TimeProvider time,
     ILogger<PlanRunner>? logger = null,
     TimeSpan? interval = null,
-    TimeProvider? time = null,
     Func<IResourceQueue?>? resources = null,
     Func<ListedRepository, OwnerNews?>? owners = null,
     string? dataFolder = null) : BackgroundService
@@ -79,7 +82,6 @@ public sealed class PlanRunner(
     private readonly Dictionary<string, LimitResets> _resets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
     private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private CancellationToken _stopping;
 
     /// <summary>Whether the process that drove the task in that folder has certainly ended; a test answers it.</summary>
@@ -103,7 +105,8 @@ public sealed class PlanRunner(
 
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
             {
-                _schedulers[repository.Path] = scheduler = new PlanScheduler(repository.Path, sourceControl, _time) { Resources = resources, DataFolder = dataFolder };
+                _schedulers[repository.Path] = scheduler = schedulers.For(repository.Path);
+                (scheduler.Resources, scheduler.DataFolder) = (resources, dataFolder);
                 Scheduling?.Invoke(scheduler);
             }
 
@@ -126,7 +129,7 @@ public sealed class PlanRunner(
             IReadOnlyList<StepToStart> next;
             try
             {
-                next = scheduler.Next(_time.GetUtcNow());
+                next = scheduler.Next(time.GetUtcNow());
             }
             catch (Exception e)
             {
@@ -135,7 +138,7 @@ public sealed class PlanRunner(
                 continue;
             }
 
-            foreach (var plan in scheduler.Owed(_time.GetUtcNow()))
+            foreach (var plan in scheduler.Owed(time.GetUtcNow()))
             {
                 if (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted)
                 {
@@ -177,7 +180,7 @@ public sealed class PlanRunner(
                 }
                 else
                 {
-                    scheduler.Failed(step, _time.GetUtcNow());
+                    scheduler.Failed(step, time.GetUtcNow());
                     logger?.LogWarning("No task was started for {Step} in {Repository}: {Why}", step.Step, repository.Key, outcome.Message);
                 }
             }
@@ -201,7 +204,7 @@ public sealed class PlanRunner(
         {
             if (!_waits.TryGetValue(repository.Path, out var waits))
             {
-                _waits[repository.Path] = waits = new RetryWaits(repository.Path, sourceControl);
+                _waits[repository.Path] = waits = retryWaits.For(repository.Path);
             }
 
             due = waits.Due();
@@ -214,7 +217,7 @@ public sealed class PlanRunner(
 
         foreach (var wait in due)
         {
-            if (_unfollowed.TryGetValue((repository.Path, wait), out var at) && _time.GetUtcNow() - at < PlanScheduler.Patience)
+            if (_unfollowed.TryGetValue((repository.Path, wait), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
             {
                 continue;
             }
@@ -235,7 +238,7 @@ public sealed class PlanRunner(
             }
             else
             {
-                _unfollowed[(repository.Path, wait)] = _time.GetUtcNow();
+                _unfollowed[(repository.Path, wait)] = time.GetUtcNow();
                 logger?.LogWarning("Task {Task} of {Repository} was not retried after {After}: {Why}", wait.TaskId, repository.Key, wait.After, outcome.Message);
             }
         }
@@ -252,10 +255,10 @@ public sealed class PlanRunner(
         {
             if (!_resets.TryGetValue(repository.Path, out var resets))
             {
-                _resets[repository.Path] = resets = new LimitResets(repository.Path, sourceControl);
+                _resets[repository.Path] = resets = limitResets.For(repository.Path);
             }
 
-            due = resets.Due(_time.GetUtcNow());
+            due = resets.Due(time.GetUtcNow());
         }
         catch (Exception e)
         {
@@ -265,7 +268,7 @@ public sealed class PlanRunner(
 
         foreach (var stop in due)
         {
-            if (_resumeAsked.TryGetValue((repository.Path, stop), out var at) && _time.GetUtcNow() - at < PlanScheduler.Patience)
+            if (_resumeAsked.TryGetValue((repository.Path, stop), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
             {
                 continue;
             }
@@ -280,7 +283,7 @@ public sealed class PlanRunner(
                 outcome = new CommandOutcome(false, e.Message);
             }
 
-            _resumeAsked[(repository.Path, stop)] = _time.GetUtcNow();
+            _resumeAsked[(repository.Path, stop)] = time.GetUtcNow();
             if (!outcome.Done)
             {
                 logger?.LogWarning("Task {Task} of {Repository} was not resumed after the provider's limit reset: {Why}", stop.TaskId, repository.Key, outcome.Message);
@@ -299,7 +302,7 @@ public sealed class PlanRunner(
         {
             if (!_stalled.TryGetValue(repository.Path, out var found))
             {
-                _stalled[repository.Path] = found = [.. new StalledTasks(repository.Path, sourceControl, Gone).Due()];
+                _stalled[repository.Path] = found = [.. stalledTasks.For(repository.Path, Gone).Due()];
             }
 
             if (found.Count == 0 || Limit(repository).Refusal(ConfigLoader.Load(repository.Path)) is not null)
@@ -336,8 +339,8 @@ public sealed class PlanRunner(
 
     /// <summary>The limit a start in that repository is held to: with salon's data folder, what was allowed beyond it counts.</summary>
     private SpendingLimit Limit(ListedRepository repository) => dataFolder is null
-        ? new SpendingLimit(repository.Path, sourceControl, _time)
-        : SpendingLimit.Listed(dataFolder, repository.Key, repository.Path, sourceControl, _time);
+        ? spending.For(repository.Path)
+        : spending.Listed(dataFolder, repository.Key, repository.Path);
 
     /// <summary>Does what the owners of a repository's plans have asked for, each thing once, and records how it went.</summary>
     private async Task DoAsync(ListedRepository repository, OwnerNews news)

@@ -32,5 +32,6 @@
     <Compile Include="..\Salon.Engine.Tests\InProcessSalon.cs" Link="InProcessSalon.cs" />
     <Compile Include="..\Salon.Engine.Tests\CommandedRepo.cs" Link="CommandedRepo.cs" />
     <Compile Include="..\Salon.Engine.Tests\TestEngine.cs" Link="TestEngine.cs" />
+    <Compile Include="..\Salon.Engine.Tests\TestEngine.Runner.cs" Link="TestEngine.Runner.cs" />
   </ItemGroup>
 </Project>

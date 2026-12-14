@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Eval;
+using Salon.Host;
 using Salon.Install;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
@@ -12,8 +13,8 @@ using Salon.Tools.Mcp;
 
 namespace Salon.Cli;
 
-/// <summary>The data folder salon keeps what is this machine's in.</summary>
-internal sealed record DataFolder(string Path);
+/// <summary>What <c>salon</c> is made of, which <c>salon serve</c> makes the server of.</summary>
+internal sealed record ProgramRegistrations(IServiceCollection All);
 
 /// <summary>The folder a command is given in.</summary>
 internal sealed record WorkingFolder(string Path);
@@ -28,18 +29,12 @@ internal sealed class Terminal(TextWriter output, TextWriter error)
     public void TurnTo(TextWriter newOutput, TextWriter newError) => (Out, Error) = (newOutput, newError);
 }
 
-/// <summary>The machine's queue for memory and processors, as kept in a data folder.</summary>
-internal delegate ResourceQueue QueueMaker(string dataFolder);
-
 internal delegate IAgentProvider ProviderMaker(string name, IReadOnlyDictionary<string, string> options);
 
 internal delegate Task<McpToolServer> ToolServerMaker();
 
 /// <summary>The environment's variables, as a command reads them.</summary>
 internal delegate string? Variables(string name);
-
-/// <summary>Whether a folder holds a repository, as far as can be told without asking source control.</summary>
-internal delegate bool RepositoryMark(string folder);
 
 /// <summary>Ends a command that otherwise goes on until its process is ended, as a server does.</summary>
 internal sealed record StopSignal(CancellationToken Token);
@@ -54,14 +49,17 @@ internal sealed record ProcessEffects(
     public static ProcessEffects None { get; } = new(() => { }, () => { }, _ => { }, () => { });
 }
 
-/// <summary>Where a server's log goes.</summary>
-internal delegate void ServerLogging(ILoggingBuilder logging);
-
 /// <summary>Where <c>salon</c> is put together: what it is made of is made here and nowhere else.</summary>
 internal static class Composition
 {
     /// <summary>The registrations of <c>salon</c> as it is started from a shell. A later registration replaces one of these.</summary>
-    public static IServiceCollection Services() => new ServiceCollection()
+    public static IServiceCollection Services()
+    {
+        var registrations = new ServiceCollection();
+        return Register(registrations.AddSingleton(new ProgramRegistrations(registrations)));
+    }
+
+    private static IServiceCollection Register(IServiceCollection registrations) => registrations
         .AddSalonEngine()
         .AddSingleton<TaskEvals>()
         .AddSingleton<ISourceControl, GitSourceControl>()
@@ -109,7 +107,8 @@ internal static class Composition
             services.GetRequiredService<DriverFactory>(),
             services.GetRequiredService<DeskRoomFactory>(),
             services.GetRequiredService<OwnerRoomFactory>(),
-            services.GetRequiredService<TaskEvals>()));
+            services.GetRequiredService<TaskEvals>(),
+            services.GetRequiredService<ProgramRegistrations>()));
 
     /// <summary>
     /// The registrations of a <c>salon</c> run inside its caller's process: it works in the folders given, writes to the

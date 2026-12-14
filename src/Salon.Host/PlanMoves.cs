@@ -15,21 +15,21 @@ public sealed class PlanMoves(
     IRepositorySource repositories,
     IPlanTaskEnding ending,
     ISourceControl sourceControl,
+    PlanBranchesFactory planBranches,
+    TimeProvider time,
     string? dataFolder = null,
     Action? changed = null,
-    TimeProvider? time = null,
     Func<IResourceQueue>? resources = null,
     Action<Exception>? broke = null,
     CancellationToken stopping = default) : IPlanMoves
 {
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-
     /// <summary>The runs of failed checks that were asked for, done when each has ended.</summary>
     public Task Rechecks { get; private set; } = Task.CompletedTask;
 
     public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var branches = new PlanBranches(opened, sourceControl, _time) { Resources = resources?.Invoke(), DataFolder = dataFolder, HoldsGates = dataFolder is not null };
+        var branches = planBranches.For(opened, holdsGates: dataFolder is not null);
+        (branches.Resources, branches.DataFolder) = (resources?.Invoke(), dataFolder);
         var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
 
         // The checks take far longer than a page is to wait for an answer.
@@ -64,7 +64,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => MakeAsync(repository, plan, (_, folder) =>
     {
-        var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, _time);
+        var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time);
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped && !s.Choice);
         return new CommandOutcome(true, string.Join("\n", [
@@ -74,7 +74,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var marked = PlanMarksDone.Mark(opened, sourceControl, plan, letter, PlanMarksDone.ByPage, note, _time);
+        var marked = PlanMarksDone.Mark(opened, sourceControl, plan, letter, PlanMarksDone.ByPage, note, time);
         return new CommandOutcome(true, $"{plan}{letter} is marked done, and ticked on {marked.Branch}.");
     });
 
@@ -83,7 +83,7 @@ public sealed class PlanMoves(
         Landed landed;
         try
         {
-            landed = PlanLandings.Approve(opened, plan, _time, sourceControl, Spending(folder));
+            landed = PlanLandings.Approve(opened, plan, time, sourceControl, Spending(folder));
         }
         catch (Exception e) when (new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
         {
@@ -105,38 +105,38 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var answer = PlanLandings.Answer(opened, sourceControl, plan, choice, option is null ? [] : [option], _time, words);
+        var answer = PlanLandings.Answer(opened, sourceControl, plan, choice, option is null ? [] : [option], time, words);
         return new CommandOutcome(true, $"{plan}{choice} is answered: {answer.Said()}");
     });
 
     public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var revised = PlanLandings.Revise(opened, plan, note, _time);
+        var revised = PlanLandings.Revise(opened, plan, note, time);
         return new CommandOutcome(true, $"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
     });
 
     public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var rejected = PlanLandings.Reject(opened, plan, reason, _time);
+        var rejected = PlanLandings.Reject(opened, plan, reason, time);
         var state = new PlanLog(opened.MainRootFolder, plan).State();
         return new CommandOutcome(true, $"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
     });
 
     public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var approved = PlanChanges.Approve(opened, plan, number, _time);
+        var approved = PlanChanges.Approve(opened, plan, number, time);
         return new CommandOutcome(true, $"{plan}: change {number} is approved, and written into the plan's document on {plan.Branch} at {approved.Commit[..Math.Min(12, approved.Commit.Length)]}.");
     });
 
     public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => MakeAsync(repository, plan, (opened, _) =>
     {
-        PlanChanges.Reject(opened, plan, number, reason, _time);
+        PlanChanges.Reject(opened, plan, number, reason, time);
         return new CommandOutcome(true, $"{plan}: change {number} is rejected. The plan stays as it was approved.");
     });
 
     public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => MakeAsync(repository, plan, (opened, folder) =>
     {
-        var state = PlanBudgets.Raise(opened, plan, tokens, _time);
+        var state = PlanBudgets.Raise(opened, plan, tokens, time);
 
         // The tokens are recorded whatever becomes of counting what was used, and must not be added twice.
         try
@@ -163,7 +163,7 @@ public sealed class PlanMoves(
         try
         {
             var done = await PlanDeclines.DeclineAndEndAsync(
-                opened, plan, reason, (task, why) => ending.EndTaskAsync(repository, task, why), _time, sourceControl, Spending(folder),
+                opened, plan, reason, (task, why) => ending.EndTaskAsync(repository, task, why), time, sourceControl, Spending(folder),
                 declined => said = string.Concat(
                     [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.",
                     .. declined.Stranded.Select(s => $" {s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")]));
@@ -189,7 +189,7 @@ public sealed class PlanMoves(
         }
     });
 
-    private SpendingLimit Spending(string folder) => SpendingLimit.Of(folder, dataFolder, sourceControl, _time);
+    private SpendingLimit Spending(string folder) => SpendingLimit.Of(folder, dataFolder, sourceControl, time);
 
     private Task<CommandOutcome> MakeAsync(string repository, Address plan, Func<IRepository, string, CommandOutcome> move) =>
         MakeAsync(repository, plan, (opened, folder) => Task.FromResult(move(opened, folder)));

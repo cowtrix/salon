@@ -370,7 +370,7 @@ public sealed class OwnerNewsTests : IDisposable
     }
 
     private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+        TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => News(repo));
 
     [Fact]
     public async Task The_server_gives_the_owner_one_turn_for_ready_steps_and_starts_what_it_did_not_brief()
@@ -631,7 +631,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         using var repo = Approved();
         var commands = new Commands(repo, null);
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source);
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source);
 
         Assert.Equal(2, await runner.RunOnceAsync());
         Assert.Equal(0, commands.Turns);

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Eval;
@@ -145,6 +147,7 @@ public sealed class Program
     private readonly DeskRoomFactory _deskRooms;
     private readonly OwnerRoomFactory _ownerRooms;
     private readonly TaskEvals _evals;
+    private readonly ProgramRegistrations _registered;
 
     internal Program(
         ISourceControl sourceControl,
@@ -164,8 +167,10 @@ public sealed class Program
         DriverFactory drivers,
         DeskRoomFactory deskRooms,
         OwnerRoomFactory ownerRooms,
-        TaskEvals evals)
+        TaskEvals evals,
+        ProgramRegistrations registered)
     {
+        _registered = registered;
         _drivers = drivers;
         _deskRooms = deskRooms;
         _ownerRooms = ownerRooms;
@@ -402,20 +407,17 @@ public sealed class Program
         var archive = new ArchivedTasks(_data);
         try
         {
-            return await HostApp.RunAsync(
-                repositories,
-                port,
-                Out,
-                _sourceControl,
-                new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _salon.FileName, _salon.Leading, archive, _data, _clock),
-                address => held.Announce(address, Version),
-                new MachineFolders(repositories, folder => _marked(folder)),
-                cancellationToken: _stop,
-                archive: archive,
-                desks: _data,
-                build: BuildLabel(Version, Revision),
-                isRepository: folder => _marked(folder),
-                logging: builder => _logging(builder));
+            var server = new ServiceCollection().Add(_registered.All);
+            server
+                // The ones this command uses, not others made as they were.
+                .AddSingleton(_sourceControl)
+                .AddSingleton(_clock)
+                .AddSingleton<IRepositorySource>(repositories)
+                .AddSingleton(archive)
+                .AddSingleton<IFolders>(new MachineFolders(repositories, folder => _marked(folder)))
+                .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
+                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _salon.FileName, _salon.Leading, archive, _data, _clock));
+            return await HostApp.RunAsync(server, port, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -435,8 +437,26 @@ public sealed class Program
     };
 
     /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
-    internal static WebApplication MockApp(MockWorld world, int port, ServerLogging? logging = null) =>
-        HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world), BuildLabel(Version, Revision), logging is null ? null : builder => logging(builder));
+    internal static WebApplication MockApp(MockWorld world, int port, ServerLogging? logging = null)
+    {
+        var shown = new ServiceCollection()
+            .AddSingleton<ITaskFeed>(world)
+            .AddSingleton<IWorldFeed>(world)
+            .AddSingleton<ITaskCommands>(world)
+            .AddSingleton<IPlanMoves>(world)
+            .AddSingleton<IFolders>(world)
+            .AddSingleton<IFrictionFeed>(world)
+            .AddSingleton<IUnchangedPassFeed>(world)
+            .AddSingleton<IMachineFeed>(new MockMachineFeed(world))
+            .AddSingleton<IPageClock>(new SceneClock(world))
+            .AddSingleton(new PageBuild(BuildLabel(Version, Revision)));
+        if (logging is not null)
+        {
+            shown.AddSingleton(logging);
+        }
+
+        return HostApp.BuildShown(shown, port);
+    }
 
     /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>
     private sealed class SceneClock(MockWorld world) : IPageClock

@@ -106,7 +106,7 @@ public sealed class PlanOwnerHostTests : IDisposable
     [Fact]
     public async Task A_declined_plan_may_not_be_talked_to_and_refuses_with_its_reason()
     {
-        var moves = new PlanMoves(_world.List, _world.Machine, _world.Repo.Source, _world.Home, () => { });
+        var moves = new PlanMoves(_world.List, _world.Machine, _world.Repo.Source, TestEngine.Of<PlanBranchesFactory>(_world.Repo.Source), TimeProvider.System, _world.Home, () => { });
         var declined = await moves.DeclineAsync(_world.Key, One, "not wanted");
         Assert.True(declined.Done, declined.Message);
         var lines = State.Lines.Count;

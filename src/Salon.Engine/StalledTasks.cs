@@ -1,5 +1,4 @@
 using Salon.Core;
-using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -12,12 +11,6 @@ public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archi
 {
     private readonly TaskStates _tasks = new(repositoryRoot, archives);
     private readonly Func<string, bool> _gone = gone ?? TaskLock.DriverGone;
-
-    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
-    public StalledTasks(string repositoryRoot, ISourceControl sourceControl, Func<string, bool>? gone = null)
-        : this(repositoryRoot, new TaskArchiveFactory(sourceControl), gone)
-    {
-    }
 
     public IReadOnlyList<string> Due()
     {

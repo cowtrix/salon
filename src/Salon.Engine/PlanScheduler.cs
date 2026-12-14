@@ -32,15 +32,6 @@ public sealed class PlanScheduler(
     string folder, ISourceControl sourceControl, TimeProvider time,
     RunningTasksFactory running, PlanBranchesFactory planBranches, SpendingLimitFactory spending)
 {
-    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
-    public PlanScheduler(string folder, ISourceControl sourceControl, TimeProvider? time = null)
-        : this(folder, sourceControl, time ?? TimeProvider.System,
-            new RunningTasksFactory(sourceControl, new TaskArchiveFactory(sourceControl)),
-            new PlanBranchesFactory(sourceControl, time ?? TimeProvider.System, new ShellCommandRunner(sourceControl)),
-            new SpendingLimitFactory(sourceControl, time ?? TimeProvider.System))
-    {
-    }
-
     /// <summary>The workflow a step's task runs, which has a review of its own.</summary>
     public const string Workflow = "reviewed";
 

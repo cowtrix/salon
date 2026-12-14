@@ -1261,8 +1261,8 @@ public sealed class DeskHostBuildTests : IDisposable
     public async Task The_built_host_without_desks_does_not_let_a_desk_be_talked_to_and_with_them_does()
     {
         var list = FixedRepositories.Of(_repo.Root, _repo.Source);
-        await using var without = HostApp.Build(list, 0, _repo.Source, isRepository: Directory.Exists);
-        await using var with = HostApp.Build(list, 0, _repo.Source, desks: _data, isRepository: Directory.Exists);
+        await using var without = HostApp.Build(Served.With(list, _repo.Source), 0);
+        await using var with = HostApp.Build(Served.With(list, _repo.Source, data: _data), 0);
 
         var key = list.Read()[0].Key;
         Assert.False(without.Services.GetRequiredService<IWorldFeed>().World.Find(WorldView.DeskNodeId(key))!.MayBeTalkedTo);
@@ -1296,7 +1296,7 @@ public sealed class DeskPageTests : IDisposable
         host.Say(settings, ConversationState.Human, "What is going on <b>here</b>?");
         new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile)).Append(new Said { From = ConversationState.Agent, Text = "Nothing much.", Seq = 2, At = DateTimeOffset.UnixEpoch });
         host.Record(settings, new TaskProposed { Id = "P1", Name = "Tidy <i>up</i>", Description = "Tidy the place", Workflow = "direct", Where = "main", Why = "small" });
-        await using var app = HostApp.Build(list, 0, _repo.Source, new NoCommands(), desks: _data, isRepository: Directory.Exists);
+        await using var app = HostApp.Build(Served.With(list, _repo.Source, new NoCommands(), data: _data), 0);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
@@ -1317,7 +1317,7 @@ public sealed class DeskPageTests : IDisposable
     {
         var list = FixedRepositories.Of(_repo.Root, _repo.Source);
         var key = list.Read()[0].Key;
-        await using var app = HostApp.Build(list, 0, _repo.Source, new NoCommands(), isRepository: Directory.Exists);
+        await using var app = HostApp.Build(Served.With(list, _repo.Source, new NoCommands()), 0);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 

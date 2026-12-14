@@ -278,7 +278,7 @@ public sealed class OwnerMendTests : IDisposable
         using var _ = repo;
         await OwnerTurn(repo, "failed on the plan's branch", Mend("Fix the build."));
         var commands = new Starting();
-        var runner = new Salon.Host.PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => news);
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news);
 
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();

@@ -59,7 +59,7 @@ public class PlanMovesTests
     private static PlanState State(SimulatedTestRepo repo) => Log(repo).State();
 
     private static PlanMoves Moves(SimulatedTestRepo repo, IPlanTaskEnding? ending = null, Action? changed = null) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), ending ?? new Ending(),changed: changed, sourceControl: repo.Source);
+        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), ending ?? new Ending(), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source), TimeProvider.System, changed: changed);
 
     private static void Refused(string why, CommandOutcome outcome)
     {

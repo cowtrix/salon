@@ -1,5 +1,4 @@
 using Salon.Core;
-using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -10,12 +9,6 @@ public sealed record WaitDue(string TaskId, string After);
 public sealed class RetryWaits(string repositoryRoot, TaskArchiveFactory archives)
 {
     private readonly TaskStates _tasks = new(repositoryRoot, archives);
-
-    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
-    public RetryWaits(string repositoryRoot, ISourceControl sourceControl)
-        : this(repositoryRoot, new TaskArchiveFactory(sourceControl))
-    {
-    }
 
     public IReadOnlyList<WaitDue> Due()
     {

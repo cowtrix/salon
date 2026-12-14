@@ -345,7 +345,7 @@ Nothing.
   The step changes `src/Salon.Engine`, `src/Salon.Eval`, `src/Salon.Cli` and `tests`, and salon
   behaves as before.
 
-- [ ] [[j]] {after h} **The program registers the server.** `HostApp.Build` and `HostApp.RunAsync`
+- [x] [[j]] {after h; by SAL-TK-399} **The program registers the server.** `HostApp.Build` and `HostApp.RunAsync`
   (`src/Salon.Host/HostApp.cs`) take the program's registrations in place of the source control
   and the other things the program makes, and add the engine's registration method that
   SAL-PL-33h defines. The feeds, `PlanRunner`, `PlanMoves`, `SpendingCommands` and `OwnerNews` get

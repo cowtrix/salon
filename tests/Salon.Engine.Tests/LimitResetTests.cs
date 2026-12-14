@@ -44,7 +44,7 @@ public class LimitResetTests
         DriverOf(repo, clock, resets).ResumeAsync("r");
 
     private static PlanRunner Server(SimulatedTestRepo repo, IPlanCommands commands, Clock clock) =>
-        new(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: clock);
+        TestEngine.Runner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, clock);
 
     private static IReadOnlyList<string> Due(SimulatedTestRepo repo, Clock clock) =>
         [.. TestEngine.LimitResets(repo.Root, repo.Source).Due(clock.Now).Select(d => d.TaskId)];

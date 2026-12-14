@@ -25,14 +25,6 @@ public sealed class OwnerNews(
     private IRepository? _repository;
     private TaskArchive? _archive;
 
-    /// <summary>For <c>Salon.Host</c>, which registers nothing of the engine's.</summary>
-    public OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null)
-        : this(dataFolder, repository, repositoryRoot, sourceControl, time ?? TimeProvider.System,
-            new TaskArchiveFactory(sourceControl), new ConversationHostFactory(time ?? TimeProvider.System),
-            new SpendingLimitFactory(sourceControl, time ?? TimeProvider.System))
-    {
-    }
-
     private TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
 
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");

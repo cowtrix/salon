@@ -627,7 +627,7 @@ public sealed class EscalationTests : IDisposable
     }
 
     private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+        TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => News(repo));
 
     [Fact]
     public async Task The_server_passes_an_escalation_up_and_gives_the_desk_one_turn_on_it()

@@ -309,7 +309,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Contains("how this tool is called", answers[5]);
         Assert.Null(State(repo).Change);
 
-        var runner = new Salon.Host.PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), new Starting(), sourceControl: repo.Source, owners: _ => news);
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), new Starting(), repo.Source, owners: _ => news);
         await runner.RunOnceAsync();
 
         var change = State(repo).Change!;

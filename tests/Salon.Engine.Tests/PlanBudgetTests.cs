@@ -303,7 +303,7 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     private PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands) =>
-        new(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => News(repo));
+        TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => News(repo));
 
     private static FakeToolCall Add(string task, string tokens) => new() { Tool = Owner.AddBudget, Select = [task, tokens] };
 
@@ -501,7 +501,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Single(Passes(repo));
 
         var commands = new Resuming();
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, sourceControl: repo.Source, owners: _ => news);
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news);
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();
 

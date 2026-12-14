@@ -20,6 +20,7 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     private readonly ILogger<MachineFeed>? _logger;
     private readonly TimeSpan _interval;
     private readonly IMachineReadings? _readings;
+    private readonly TimeProvider? _time;
     private readonly Lock _gate = new();
     // Null until the first look.
     private ((long Length, DateTime Written)? Queue, (long Length, DateTime Written)? Budget)? _stamps;
@@ -30,8 +31,9 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     private (CpuReading Machine, Dictionary<string, long> Claims)? _sample;
 
     /// <param name="readings">What tells the machine's load, and what a held claim's command holds now; without it, neither is shown.</param>
-    public MachineFeed(string dataFolder, ITaskFeed tasks, ILogger<MachineFeed>? logger = null, TimeSpan? interval = null, IMachineReadings? readings = null)
+    public MachineFeed(string dataFolder, ITaskFeed tasks, ILogger<MachineFeed>? logger = null, TimeSpan? interval = null, IMachineReadings? readings = null, TimeProvider? time = null)
     {
+        _time = time;
         _readings = readings;
         _dataFolder = dataFolder;
         _tasks = tasks;
@@ -149,7 +151,7 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
         ResourceQueueState state;
         try
         {
-            state = new ResourceQueue(_dataFolder, budget).Read();
+            state = new ResourceQueue(_dataFolder, budget, _time).Read();
         }
         catch (ResourceQueueException e)
         {

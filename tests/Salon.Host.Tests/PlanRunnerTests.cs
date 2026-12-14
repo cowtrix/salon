@@ -37,10 +37,7 @@ public class PlanRunnerTests
         new(Listed(launch), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
 
     private static PlanRunner Runner(SimulatedLaunch launch, IPlanCommands commands, TimeProvider? time = null) =>
-        new(Listed(launch), commands, sourceControl: launch.Repo.Source, time: time)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-        };
+        PlanRunners.Answering(Listed(launch), commands, launch.Repo.Source, time);
 
     /// <summary>Does the start of the task that was asked for, under the id the stand-in said was driven.</summary>
     private static async Task DoAsync(SimulatedLaunch launch, string taskId)
@@ -184,8 +181,8 @@ public class PlanRunnerTests
     public async Task A_server_that_can_start_tasks_runs_the_plans_and_one_that_only_shows_does_not()
     {
         using var launch = new SimulatedLaunch();
-        await using var starts = HostApp.Build(Listed(launch), 0, launch.Repo.Source, Commands(launch), isRepository: Directory.Exists);
-        await using var shows = HostApp.Build(Listed(launch), 0, launch.Repo.Source, isRepository: Directory.Exists);
+        await using var starts = HostApp.Build(Served.With(Listed(launch), launch.Repo.Source, Commands(launch)), 0);
+        await using var shows = HostApp.Build(Served.With(Listed(launch), launch.Repo.Source), 0);
 
         Assert.Single(starts.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
         Assert.Empty(shows.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PlanRunner>());
@@ -264,10 +261,7 @@ public class PlanRunnerSimulatedTests
     }
 
     private static PlanRunner Runner(SimulatedTestRepo repo, IPlanCommands commands, TimeProvider? time = null) =>
-        new(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: time)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-        };
+        PlanRunners.Answering(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, time);
 
     /// <summary>Refuses each start, and keeps what was asked.</summary>
     private sealed class Refusing : IPlanCommands
@@ -318,11 +312,7 @@ public class PlanRunnerSimulatedTests
     private static async Task<IReadOnlyList<string>> ResumedByANewServer(SimulatedTestRepo repo, Func<string, bool>? gone = null)
     {
         var commands = new Resuming();
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-            Gone = gone,
-        };
+        var runner = PlanRunners.Answering(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, gone: gone);
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();
         await runner.Checks;
@@ -361,10 +351,7 @@ public class PlanRunnerSimulatedTests
         var desk = new EventStore(Path.Combine(DeskRoom.Folder(data, "repo"), ConversationHost.LogFile));
         desk.Append(new TurnStarted { Seq = 1, Turn = 1, SessionId = "s", Provider = "fake", Model = "model-a", At = clock.Now });
         desk.Append(new TurnUsage { Seq = 2, Turn = 1, InputTokens = 100, At = clock.Now });
-        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: clock, dataFolder: data)
-        {
-            Scheduling = scheduler => scheduler.AnswerChecks(),
-        };
+        var runner = PlanRunners.Answering(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, repo.Source, clock, data);
 
         await runner.RunOnceAsync();
         Assert.Empty(commands.Asked);

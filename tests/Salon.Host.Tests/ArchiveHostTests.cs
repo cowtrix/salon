@@ -303,7 +303,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     /// <summary>The host as the server builds it: its feed, and the commands a page is given, over this folder's archive.</summary>
     private (FolderTaskFeed Feed, ITaskCommands Commands) Host(ITaskCommands inner)
     {
-        var app = HostApp.Build(List, port: 0, Source, inner, archive: Archive, isRepository: Directory.Exists);
+        var app = HostApp.Build(Served.With(List, Source, inner, archive: Archive), port: 0);
         _apps.Add(app);
         return (app.Services.GetRequiredService<FolderTaskFeed>(), app.Services.GetRequiredService<ITaskCommands>());
     }
