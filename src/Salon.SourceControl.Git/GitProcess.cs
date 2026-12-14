@@ -10,8 +10,13 @@ internal sealed record GitResult(int ExitCode, string Output, string Stdout);
 /// <summary>
 /// Starts the <c>git</c> executable: an argument list, no shell, standard input closed, output read.
 /// <paramref name="intercept"/> is for tests: it may answer a call itself, and answers null to let git have it.
+/// So are <paramref name="program"/>, in place of the installed git, and <paramref name="inherited"/>, which is
+/// given to <see cref="GitProgram.StartInfo"/>.
 /// </summary>
-internal sealed class GitProcess(Func<IReadOnlyList<string>, GitResult?>? intercept = null)
+internal sealed class GitProcess(
+    Func<IReadOnlyList<string>, GitResult?>? intercept = null,
+    GitProgram? program = null,
+    Action<IDictionary<string, string?>>? inherited = null)
 {
     public GitResult Run(IReadOnlyList<string> arguments, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
     {
@@ -20,33 +25,19 @@ internal sealed class GitProcess(Func<IReadOnlyList<string>, GitResult?>? interc
             return answered;
         }
 
-        var info = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
+        var info = (program ?? GitProgram.Installed).StartInfo(inherited);
+        info.WorkingDirectory = workingDirectory;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.RedirectStandardInput = true;
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        info.StandardOutputEncoding = Encoding.UTF8;
+        info.StandardErrorEncoding = Encoding.UTF8;
 
         foreach (var argument in arguments)
         {
             info.ArgumentList.Add(argument);
-        }
-
-        // Inherited values would point git at some other repository or index.
-        foreach (var name in GitSourceControl.Variables)
-        {
-            info.Environment.Remove(name);
-        }
-
-        // Salon's own switches, such as the one that lets its tests spend money, are not for a project's commands.
-        foreach (var name in info.Environment.Keys.Where(k => k.StartsWith("SALON_", StringComparison.OrdinalIgnoreCase)).ToList())
-        {
-            info.Environment.Remove(name);
         }
 
         foreach (var (key, value) in environment ?? new Dictionary<string, string>())

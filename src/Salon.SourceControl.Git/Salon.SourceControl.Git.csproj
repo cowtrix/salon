@@ -4,5 +4,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Salon.Engine.Tests" />
+    <InternalsVisibleTo Include="Salon.Host.Tests" />
+    <InternalsVisibleTo Include="Salon.Core.Tests" />
   </ItemGroup>
 </Project>

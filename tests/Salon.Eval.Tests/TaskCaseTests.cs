@@ -33,6 +33,8 @@ public class TaskCaseTests
             Commit = "abc",
             Changed = false,
             SourceControl = new Salon.SourceControl.Simulated.SimulatedSourceControl(),
+            // Planning lays no fixture out.
+            Fixtures = null!,
         };
 
         Assert.InRange(cases.Count, 5, 8);

@@ -184,7 +184,7 @@ Nothing.
 
 ## Steps
 
-- [ ] [[r]] {after SAL-PL-30k} **Tests start fewer git processes.** In
+- [x] [[r]] {after SAL-PL-30k; by SAL-TK-383} **Tests start fewer git processes.** In
   `tests/Salon.Engine.Tests/TestRepo.cs`, a test process makes the repository of the default
   configuration once, as a template, and each `TestRepo` of that configuration is a copy of the
   template's folder, so that setting one up starts no `git`. A `TestRepo` that is given its own
@@ -217,7 +217,7 @@ Nothing.
   set-up and a typical engine test, one that runs a `direct` task to its gate, start before and
   after, counted with git's own trace (`GIT_TRACE2`) and with the launcher's processes added.
 
-- [ ] [[a]] {after SAL-PL-30k, r} **Built servers run on the simulation.** In `tests/Salon.Host.Tests`,
+- [x] [[a]] {after SAL-PL-30k, r; by SAL-TK-387} **Built servers run on the simulation.** In `tests/Salon.Host.Tests`,
   each test that calls `HostApp.Build` over a repository only to have something to serve uses
   `SimulatedTestRepo` and its source control in place of `TestRepo` and `RealGit.Source`. Such
   tests are in `HostTests`, `UsageHostTests`, `FolderHostTests`, `DeskHostBuildTests`,
@@ -230,7 +230,7 @@ Nothing.
   test still fails for the fault the test caught before. The step's account names each behaviour
   of a built server over a real repository that no test shows any longer.
 
-- [ ] [[b]] {after a; large} **One place puts `salon` together.** A new file in `src/Salon.Cli`
+- [x] [[b]] {after a; by SAL-TK-388; large} **One place puts `salon` together.** A new file in `src/Salon.Cli`
   defines the program's container. The container registers the source control, the clock, the
   data folder, the working folder, the output and error writers, the queue's maker, the provider's
   maker, the tool server's maker and the way `salon` starts another `salon`, which `Program.Self`
@@ -241,7 +241,7 @@ Nothing.
   a class. No class outside the new file takes `IServiceProvider`. `salon` does what `salon` did
   before, which the existing tests of the program show.
 
-- [ ] [[c]] {after b; large} **Commands run inside the test.** `Salon.Cli` offers a way to run a
+- [x] [[c]] {after b; large} **Commands run inside the test.** `Salon.Cli` offers a way to run a
   command line in the caller's process with the things that the caller registers, which uses no
   process-wide working folder, console or `SALON_HOME`. Each test of a command that needs no
   second process runs the command that way on the simulation, and in the first tier where the
@@ -254,8 +254,11 @@ Nothing.
   fails where a command reads the process's working folder or writes to `Console` in place of what
   the command was given. The step's account names each command that no real run covers
   afterwards.
+  - [x] [[c.1]] {by SAL-TK-390} **Commands run inside the test.** `Salon.Cli` offers a way to run a command line in the caller's process with the things that the caller registers, which uses no process-wide working folder, console or `SALON_HOME`; a server can be started that way and stopped by the test. The tests of `salon repos`, the refusals of usage and the tests of `ServeCommandTests` that SAL-PL-33d does not keep real run that way on the simulation, in the first tier where the test starts nothing. A test fails where a command reads the process's working folder or writes to `Console` in place of what the command was given.
+  - [x] [[c.2]] {by SAL-TK-391} **Plan, validate and desk commands.** Each test of the plan commands, `validate` and the turns of `salon desk` with the fake provider that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, and in `HandOffTests` the test of a command that drives nothing and the test of where `--wait` is refused, runs inside the test on the simulation, in the first tier where it starts nothing. The step's account names each command that no real run covers afterwards.
+  - [x] [[c.3]] {by SAL-TK-392} **Every other command's tests.** Each other test of a command that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, runs the command inside the test on the simulation, in the first tier where the test starts nothing. The step's account names each command that no real run covers afterwards.
 
-- [ ] [[d]] {after c; large} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
+- [x] [[d]] {after c; by SAL-TK-394; large} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
   what `StubSalon` was started with, the description file included, and can say that a task is
   being driven. Tests of `TaskLauncher`, `MachineCommands`, the Desk's proposals and approvals, a
   plan's runner and owner, intervening and handing over give the stand-in as the started program,
@@ -293,7 +296,7 @@ Nothing.
   escalates, and a second `salon`'s refusal of an invalid workflow, with exit code 1, reaching
   the caller.
 
-- [ ] [[q]] {after d; small} **Eval fixtures run on the simulation.** `Salon.Eval` defines an
+- [x] [[q]] {after d; by SAL-TK-395; small} **Eval fixtures run on the simulation.** `Salon.Eval` defines an
   interface that makes a folder of fixture files a repository, and `TaskEvals.LayOut` uses the
   interface. The implementation on git, in `src/Salon.Eval`, keeps the present `git` calls, and
   `salon eval` gives that implementation and its source control to `TaskEvals`
@@ -304,7 +307,7 @@ Nothing.
   simulation, with checks and known-answer commands that are not `git` commands. A moved test
   still fails for the fault the test caught before, and `salon eval tasks` behaves as before.
 
-- [ ] [[e]] {after q} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
+- [x] [[e]] {after q; by SAL-TK-396} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
   on real git only to have a repository moves to the simulation. Such tests include those that
   need a real command and no real git, such as `CheckQueueGitTests`, `ToolQueueGitTests` and
   `ToolsGitTests`, which then use `SimulatedTestRepo` with the real command runner.
@@ -317,7 +320,7 @@ Nothing.
   catalogue under git's reset and clean. A moved test still fails for the fault the test caught
   before.
 
-- [ ] [[f]] {after e; small} **The counts are held.** A test in `tests/Salon.Core.Tests`, beside
+- [x] [[f]] {after e; by SAL-TK-397; small} **The counts are held.** A test in `tests/Salon.Core.Tests`, beside
   `TestTierTests`, reads the source of every test project. The test holds a list of the classes
   that may use real git and a list of the classes that may start the real `salon`, and follows
   helper types as `TestTierTests` does. A class that makes eval fixtures with the implementation
@@ -327,7 +330,7 @@ Nothing.
   use real git or the real `salon`. `docs/salon/plans/test_tiers_plan.md` records under D2 what
   moved and how many classes each list holds, before SAL-PL-33a and after SAL-PL-33e.
 
-- [ ] [[g]] {after f; gate} **The person sees the faster tests.** The work so far lands. The person
+- [x] [[g]] {after f; gate} **The person sees the faster tests.** The work so far lands. The person
   sees where `salon` is put together, the two lists of classes that still use real git and the
   real `salon`, and can run the process tier to time the tier.
 

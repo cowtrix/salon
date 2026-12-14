@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Salon.Engine.Tests;
 using Salon.SourceControl;
 
 namespace Salon.Core.Tests.SourceControl;
@@ -11,6 +12,18 @@ namespace Salon.Core.Tests.SourceControl;
 internal sealed class GitSourceControlFixture : ISourceControlFixture
 {
     private static readonly string Isolation = Path.Combine(Path.GetTempPath(), "salon-sc-contract-git-config");
+
+    // The hooks path is relative, so that each copy has an empty hooks folder of its own.
+    private static readonly GitTemplate Template = new(folder =>
+    {
+        const string NoHooks = ".git/no-hooks";
+        Git(folder, null, "init", "--quiet", "--initial-branch", "main");
+        Git(folder, null, "config", "core.autocrlf", "false");
+        Git(folder, null, "config", "core.hooksPath", NoHooks);
+        Git(folder, null, "config", "commit.gpgsign", "false");
+        Git(folder, null, "config", "tag.gpgsign", "false");
+        Directory.CreateDirectory(Path.Combine(folder, NoHooks));
+    });
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "salon-sc-contract-git", Guid.NewGuid().ToString("N"));
     private readonly GitSourceControl _git = new();
@@ -49,14 +62,7 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     public string MakeRepository(IReadOnlyDictionary<string, string> files, Signature author)
     {
         var folder = NewFolder("repo");
-        Directory.CreateDirectory(folder);
-        var hooks = Path.Combine(_root, $"no-hooks-{++_count}");
-        Directory.CreateDirectory(hooks);
-        Git(folder, null, "init", "--quiet", "--initial-branch", FirstBranch);
-        Git(folder, null, "config", "core.autocrlf", "false");
-        Git(folder, null, "config", "core.hooksPath", hooks);
-        Git(folder, null, "config", "commit.gpgsign", "false");
-        Git(folder, null, "config", "tag.gpgsign", "false");
+        Template.CopyTo(folder);
         foreach (var (path, content) in files)
         {
             var full = Path.Combine(folder, path);
@@ -216,23 +222,16 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     private static string Git(string folder, IReadOnlyDictionary<string, string>? environment, params string[] arguments)
     {
         var stdin = arguments.Contains("--stdin") && arguments[^2] == "--" ? arguments[^1] : null;
-        var info = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = folder,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var info = GitProgram.Installed.StartInfo();
+        info.WorkingDirectory = folder;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.RedirectStandardInput = true;
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
         foreach (var argument in stdin is null ? arguments : arguments[..^2])
         {
             info.ArgumentList.Add(argument);
-        }
-
-        foreach (var name in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE" })
-        {
-            info.Environment.Remove(name);
         }
 
         foreach (var (key, value) in environment ?? new Dictionary<string, string>())

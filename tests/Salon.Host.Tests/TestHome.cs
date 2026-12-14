@@ -12,6 +12,8 @@ internal sealed class TestHome : DataFolder
 
     public (string Name, string Value) Setting => (Variable, Path);
 
+    public RepositoryList List => new(Path, RealGit.Source);
+
     public TestHome Listing(params TestRepo[] repositories)
     {
         foreach (var repository in repositories)
@@ -25,9 +27,6 @@ internal sealed class TestHome : DataFolder
     /// <summary>Starts `salon serve` under this data folder, in a folder that is no repository unless one is given.</summary>
     public Process Serve(string? directory = null, int port = 0, params (string Name, string Value)[] environment) =>
         Start(directory, ["serve", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)], environment);
-
-    /// <summary>Starts `salon serve --mock` under this data folder, on any free port.</summary>
-    public Process ServeMock(string scene) => Start(null, ["serve", "--mock", scene, "--port", "0"], []);
 
     private Process Start(string? directory, string[] arguments, (string Name, string Value)[] environment)
     {
@@ -85,8 +84,6 @@ internal sealed class TestHome : DataFolder
 internal class DataFolder : IDisposable
 {
     public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
-
-    public RepositoryList List => new(Path, RealGit.Source);
 
     public string OwnerFile => System.IO.Path.Combine(Path, "serve.owner");
 

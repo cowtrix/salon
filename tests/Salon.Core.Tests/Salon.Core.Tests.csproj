@@ -20,4 +20,7 @@
     <ProjectReference Include="..\..\src\Salon.SourceControl.Simulated\Salon.SourceControl.Simulated.csproj" />
     <ProjectReference Include="..\..\src\Salon.SourceControl.Git\Salon.SourceControl.Git.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Salon.Engine.Tests\GitTemplate.cs" Link="SourceControl\GitTemplate.cs" />
+  </ItemGroup>
 </Project>

@@ -67,14 +67,14 @@ public class PlanPricingTests
     private static string Approve(SimulatedTestRepo repo, params string[] flags)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Approve(repo.Root, "TST-PL-1", flags, output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Approve("TST-PL-1", flags));
         return output.ToString().ReplaceLineEndings("\n");
     }
 
     private static string Check(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Run(repo.Root, output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Run());
         return output.ToString().ReplaceLineEndings("\n");
     }
 

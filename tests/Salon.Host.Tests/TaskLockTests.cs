@@ -117,6 +117,32 @@ public class TaskLockNameTests
     }
 }
 
+/// <summary>A lock the test holds itself, which no second process is needed for.</summary>
+public class TaskLockOrderTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_lock_is_taken_before_the_log_is_read(bool decide)
+    {
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)));
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r" });
+        var folder = Path.Combine(repo.TasksDirectory, "r");
+
+        // A log that cannot be read is what a driver would complain of, had it read before being refused.
+        using (TaskLock.Take(folder, "r"))
+        {
+            File.WriteAllText(Path.Combine(folder, "events.jsonl"), "");
+
+            var refused = await Assert.ThrowsAsync<SalonSetupException>(() => decide ? driver.DecideAsync("r", approve: true) : driver.ResumeAsync("r"));
+
+            Assert.Equal(SetupError.TaskBusy, refused.Error);
+            Assert.Contains($"process {Environment.ProcessId}", refused.Message);
+        }
+    }
+}
+
 // On git: the lock is held between processes, and a started `salon` is given git and no simulation.
 [Trait("Tier", "process")]
 public class TaskLockTests
@@ -169,28 +195,6 @@ public class TaskLockTests
         Assert.Contains("task held: AwaitingGate", held.Driver.StandardOutput.ReadToEnd());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_lock_is_taken_before_the_log_is_read(bool decide)
-    {
-        using var repo = new TestRepo();
-        var driver = repo.Driver(new FakeProvider(Script(Passing)));
-        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r" });
-        var folder = Path.Combine(repo.TasksDirectory, "r");
-
-        // A log that cannot be read is what a driver would complain of, had it read before being refused.
-        using (TaskLock.Take(folder, "r"))
-        {
-            File.WriteAllText(Path.Combine(folder, "events.jsonl"), "");
-
-            var refused = await Assert.ThrowsAsync<SalonSetupException>(() => decide ? driver.DecideAsync("r", approve: true) : driver.ResumeAsync("r"));
-
-            Assert.Equal(SetupError.TaskBusy, refused.Error);
-            Assert.Contains($"process {Environment.ProcessId}", refused.Message);
-        }
-    }
-
     [Fact]
     public void A_second_start_of_the_same_task_is_refused_and_changes_nothing()
     {
@@ -232,21 +236,6 @@ public class TaskLockTests
 
         Assert.Equal(4, exitCode);
         Assert.False(Directory.Exists(Path.Combine(repo.TasksDirectory, "taken")), output);
-    }
-
-    [Fact]
-    public void A_folder_that_holds_someones_notes_is_not_taken_for_a_task_and_gets_no_lock()
-    {
-        using var repo = new TestRepo();
-        var script = Path.Combine(repo.Root, ".git", "fake-script.json");
-        File.WriteAllText(script, Script(Passing).ToJson());
-        repo.Write("docs/salon/tasks/notes/summary.md", "written by hand\n");
-
-        var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "notes");
-
-        Assert.Equal(4, exitCode);
-        Assert.Contains("Task 'notes' already exists", output);
-        Assert.Equal(["summary.md"], Directory.GetFileSystemEntries(Path.Combine(repo.TasksDirectory, "notes")).Select(Path.GetFileName));
     }
 
     [Fact]

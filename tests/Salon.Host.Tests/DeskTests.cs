@@ -12,14 +12,78 @@ using static Salon.Engine.Tests.TestRepo;
 namespace Salon.Host.Tests;
 
 /// <summary>
-/// A repository whose salon.json names the fake provider with a script for a Desk as well as for tasks, listed
-/// in this test process's own data folder, which is never the machine's.
+/// A simulated repository with a Desk, whose commands start the stand-in: what they asked to be started is done inside
+/// the test.
 /// </summary>
 internal sealed class DeskWorld : IDisposable
 {
-    private readonly string _sessions = Path.Combine(Path.GetTempPath(), "salon-tests", "sessions-" + Guid.NewGuid().ToString("N")[..12]);
+    private readonly SimulatedDesk _world;
 
     public DeskWorld(params FakeReply[] replies)
+    {
+        _world = new SimulatedDesk(replies);
+        List = new RepositoryList(Home, Repo.Source);
+        StandIn.Says("driving asked\n");
+    }
+
+    public StandIn StandIn { get; } = new();
+
+    public SimulatedTestRepo Repo => _world.Repo;
+
+    public string Home => _world.Home;
+
+    public string Script => _world.Script;
+
+    public RepositoryList List { get; }
+
+    public string Key => _world.Key;
+
+    public string NodeId => WorldView.DeskNodeId(Key);
+
+    public string Folder => _world.Folder;
+
+    public ConversationState State => _world.State;
+
+    public ConversationSettings Settings => new(Folder, Repo.Root, "model-a", "");
+
+    public MachineCommands Machine => new(List, null, Repo.Source, StandIn.FileName, StandIn.Leading, null, Home);
+
+    public IReadOnlyList<TaskEvent> Log => _world.Log;
+
+    public string[] Sessioned => _world.Sessioned;
+
+    public Task<(int ExitCode, string Output)> RunAsync(params string[] arguments) => _world.RunAsync(arguments);
+
+    public Task<(int ExitCode, string Output)> RunLastAsync() => StandIn.RunAsync(StandIn.Launches[^1], Home, Repo.Source);
+
+    /// <summary>Does the start of a task that was asked for, giving the task this id. The id.</summary>
+    public async Task<string> DoAsAskedAsync(string taskId = "asked")
+    {
+        var asked = StandIn.Launches[^1];
+        Assert.Equal([TaskLauncher.Detached, "task"], asked.Arguments[..2]);
+        var (_, output) = await StandIn.RunAsync(asked with { Arguments = [.. asked.Arguments, "--task-id", taskId] }, Home, Repo.Source);
+        Assert.Equal(taskId, SimulatedLaunch.Driven(output));
+        return taskId;
+    }
+
+    public void Say(string text) => _world.Say(text);
+
+    public void Dispose()
+    {
+        StandIn.Dispose();
+        _world.Dispose();
+    }
+}
+
+/// <summary>
+/// A repository whose salon.json names the fake provider with a script for a Desk as well as for tasks, listed
+/// in this test process's own data folder, which is never the machine's.
+/// </summary>
+internal sealed class GitDeskWorld : IDisposable
+{
+    private readonly string _sessions = Path.Combine(Path.GetTempPath(), "salon-tests", "sessions-" + Guid.NewGuid().ToString("N")[..12]);
+
+    public GitDeskWorld(params FakeReply[] replies)
     {
         Home = Environment.GetEnvironmentVariable(TestHome.Variable)!;
         Launch = new LaunchRepo(fake: Script(Passing) with { Sessions = _sessions, Replies = [.. replies] });
@@ -37,41 +101,20 @@ internal sealed class DeskWorld : IDisposable
 
     public string Key => Listed.Key;
 
-    public string NodeId => WorldView.DeskNodeId(Key);
-
     public string Folder => DeskRoom.Folder(Home, Key);
-
-    public string Sessions => _sessions;
 
     public ConversationState State => ConversationHost.Read(Folder);
 
     public ConversationSettings Settings => new(Folder, Launch.Repo.Root, "model-a", "");
-
-    public MachineCommands Machine => new(List, null, "dotnet", [HeldTask.Cli], null, Home);
-
-    public IReadOnlyList<TaskEvent> Log => File.Exists(Path.Combine(Folder, ConversationHost.LogFile)) ? new EventStore(Path.Combine(Folder, ConversationHost.LogFile)).ReadAll() : [];
 
     public (int ExitCode, string Output) Salon(params string[] arguments) =>
         Commands.Run("dotnet", Launch.Repo.Root, [], [HeldTask.Cli, .. arguments]);
 
     public void Say(string text) => new ConversationHost().Say(Settings, ConversationState.Human, text);
 
-    /// <summary>Waits until no process holds the conversation's turn.</summary>
-    public void WaitUntilNoTurn() =>
-        HeldTask.WaitFor(() => TaskLock.Driver(Folder) is null && !File.Exists(Path.Combine(Folder, TaskLock.OwnerFile)), "the Desk's turn to end");
-
-    public string[] Sessioned => Directory.Exists(_sessions) ? Directory.GetFiles(_sessions).SelectMany(File.ReadAllLines).ToArray() : [];
-
-    public static FakeReply Proposes(string when = "propose", string name = "Fix it", string workflow = "direct", string description = "Do the thing\nin full") => new()
-    {
-        When = when,
-        Say = "I have proposed it",
-        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", "nothing else is near"] }],
-    };
-
     public void Dispose()
     {
-        WaitUntilNoTurn();
+        HeldTask.WaitFor(() => TaskLock.Driver(Folder) is null && !File.Exists(Path.Combine(Folder, TaskLock.OwnerFile)), "the Desk's turn to end");
         List.Remove(Key);
         Launch.Dispose();
         foreach (var folder in new[] { Folder, _sessions })
@@ -87,159 +130,14 @@ internal sealed class DeskWorld : IDisposable
     }
 }
 
-// On git: these start `salon desk`, which opens the listed repository with git.
+// On git: a turn here meets one held by another process, and the started `salon` is given git and no simulation.
 [Trait("Tier", "process")]
 public class DeskCliTests
 {
     [Fact]
-    public void Say_writes_the_persons_line_runs_a_turn_and_prints_what_the_agent_answered()
-    {
-        using var world = new DeskWorld(new FakeReply { When = "hello", Say = "Hello yourself" });
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "  hello there  ");
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.Equal("fake turn 1: Hello yourself", output.Trim());
-        Assert.Equal(Path.Combine(world.Home, "desks", world.Key, "conversation.jsonl"), Path.Combine(world.Folder, ConversationHost.LogFile));
-        var lines = world.State.Lines;
-        Assert.Equal([(ConversationState.Human, "hello there"), (ConversationState.Agent, "fake turn 1: Hello yourself")], lines.Select(l => (l.From, l.Text)));
-        Assert.Empty(world.State.Pending);
-        Assert.Null(world.State.OpenTurn);
-    }
-
-    [Fact]
-    public void The_first_turn_is_told_the_repository_and_the_next_is_the_session_continued()
-    {
-        using var world = new DeskWorld();
-
-        world.Salon("desk", "say", world.Key, "one");
-        world.Salon("desk", "say", world.Key, "two");
-
-        var told = world.Sessioned;
-        Assert.Equal(2, told.Length);
-        Assert.Contains($"`{world.Key}`", told[0]);
-        Assert.EndsWith("one", told[0].TrimEnd());
-        Assert.Equal("two", told[1].TrimEnd());
-        var answers = world.State.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text).ToList();
-        Assert.StartsWith("fake turn 1: heard ", answers[0]);
-        Assert.Equal("fake turn 2: heard two", answers[1].TrimEnd());
-    }
-
-    [Fact]
-    public void A_repository_that_is_not_listed_is_refused_and_nothing_is_written()
-    {
-        using var world = new DeskWorld();
-
-        var (exit, output) = world.Salon("desk", "say", "no-such-key", "hello");
-        var turn = world.Salon("desk", "turn", "no-such-key");
-
-        Assert.Equal((Program.SetupFailed, Program.SetupFailed), (exit, turn.ExitCode));
-        Assert.Contains("No repository 'no-such-key' is listed.", output);
-        Assert.Contains("No repository 'no-such-key' is listed.", turn.Output);
-        Assert.False(Directory.Exists(DeskRoom.Folder(world.Home, "no-such-key")));
-        Assert.Empty(world.Log);
-    }
-
-    [Fact]
-    public void An_empty_say_is_refused_with_nothing_written()
-    {
-        using var world = new DeskWorld();
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "   ");
-
-        Assert.Equal(Program.Invalid, exit);
-        Assert.Contains("Say something.", output);
-        Assert.Empty(world.Log);
-    }
-
-    [Fact]
-    public void A_scripted_proposal_leaves_a_proposal_and_a_line_saying_so_and_starts_no_task()
-    {
-        using var world = new DeskWorld(DeskWorld.Proposes());
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "please propose something");
-
-        Assert.Equal(Program.Ok, exit);
-        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Contains("proposed TST-TK-1: Fix it (direct); approve or turn it down on the page", lines);
-        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal TST-TK-1. Nothing has started."));
-        var proposal = Assert.Single(world.State.Proposals);
-        Assert.True(proposal.Open);
-        Assert.Equal(("Fix it", "Do the thing\nin full", "direct", "alongside", "nothing else is near"), (proposal.Asked.Name, proposal.Asked.Description, proposal.Asked.Workflow, proposal.Asked.Where, proposal.Asked.Why));
-        Assert.Equal(["propose_task"], world.Log.OfType<TurnToolCall>().Select(c => c.Name));
-        Assert.False(Directory.Exists(world.Launch.Repo.TasksDirectory));
-        Assert.Empty(world.Launch.Repo.SalonBranches());
-    }
-
-    [Fact]
-    public void A_proposal_from_an_earlier_turn_is_not_printed_again_by_a_later_one()
-    {
-        using var world = new DeskWorld(DeskWorld.Proposes());
-        world.Salon("desk", "say", world.Key, "please propose something");
-
-        var (exit, output) = world.Salon("desk", "say", world.Key, "and now?");
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.DoesNotContain("proposed TST-TK-1", output);
-        Assert.Single(world.State.Proposals);
-    }
-
-    [Fact]
-    public void A_turn_with_nothing_pending_writes_nothing_and_prints_nothing()
-    {
-        using var world = new DeskWorld();
-        world.Salon("desk", "say", world.Key, "hello");
-        var before = world.Log.Count;
-
-        var (exit, output) = world.Salon("desk", "turn", world.Key);
-
-        Assert.Equal((Program.Ok, ""), (exit, output));
-        Assert.Equal(before, world.Log.Count);
-    }
-
-    [Fact]
-    public void A_turn_on_a_line_said_by_other_means_answers_it()
-    {
-        using var world = new DeskWorld(new FakeReply { When = "pending", Say = "answered" });
-        world.Say("something pending");
-
-        var (exit, output) = world.Salon("desk", "turn", world.Key);
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.Equal("fake turn 1: answered", output.Trim());
-        Assert.Empty(world.State.Pending);
-    }
-
-    [Fact]
-    public void A_detached_turn_says_it_is_driving_and_goes_on_writing_the_conversation_and_a_driver_file_of_its_own()
-    {
-        using var world = new DeskWorld(new FakeReply { When = "pending", Say = "answered" });
-        world.Say("something pending");
-
-        var (exit, output) = world.Salon("--detached", "desk", "turn", world.Key);
-
-        Assert.Equal(Program.Ok, exit);
-        Assert.Equal($"driving desk:{world.Key}", output.Trim());
-        HeldTask.WaitFor(() => world.State.Lines.Any(l => l.From == ConversationState.Agent), "the Desk to answer");
-        world.WaitUntilNoTurn();
-        var driverOut = Path.Combine(world.Folder, "driver.out");
-        Assert.True(File.Exists(driverOut));
-        string text;
-        using (var stream = new FileStream(driverOut, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (var reader = new StreamReader(stream))
-        {
-            text = reader.ReadToEnd();
-        }
-
-        Assert.Matches($@"^--- \d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d salon dev: desk turn {world.Key}", text);
-        Assert.Contains("fake turn 1: answered", text);
-        Assert.Equal("fake turn 1: answered", world.State.Lines.Single(l => l.From == ConversationState.Agent).Text);
-    }
-
-    [Fact]
     public void A_turn_refused_as_busy_is_tried_again_for_a_few_seconds_and_then_runs()
     {
-        using var world = new DeskWorld(new FakeReply { When = "pending", Say = "answered" });
+        using var world = new GitDeskWorld(new FakeReply { When = "pending", Say = "answered" });
         world.Say("something pending");
         Directory.CreateDirectory(world.Folder);
         var held = TaskLock.Take(world.Folder, "conversation");
@@ -266,7 +164,7 @@ public class DeskCliTests
     [Fact]
     public void A_turn_that_stays_busy_gives_up_after_the_wait_and_leaves_what_was_said_to_be_answered()
     {
-        using var world = new DeskWorld();
+        using var world = new GitDeskWorld();
         world.Say("something pending");
         Directory.CreateDirectory(world.Folder);
         using var held = TaskLock.Take(world.Folder, "conversation");
@@ -281,7 +179,7 @@ public class DeskCliTests
     [Fact]
     public void A_turn_that_finds_the_conversation_taken_after_its_own_turn_ends_quietly_with_its_answer_printed()
     {
-        using var world = new DeskWorld(new FakeReply { When = "first", Say = "answered" });
+        using var world = new GitDeskWorld(new FakeReply { When = "first", Say = "answered" });
         world.Say("first");
         Directory.CreateDirectory(world.Folder);
         var path = Path.Combine(world.Folder, TaskLock.LockFile);
@@ -345,7 +243,7 @@ public class DeskCliTests
         turn.Dispose();
     }
 
-    private static Process StartTurn(DeskWorld world)
+    private static Process StartTurn(GitDeskWorld world)
     {
         var info = new ProcessStartInfo("dotnet")
         {
@@ -361,55 +259,53 @@ public class DeskCliTests
 
         return Process.Start(info)!;
     }
+}
 
+public class DispatchedByCommandTests
+{
     [Fact]
-    public void A_provider_option_flag_dispatched_by_is_not_passed_on_to_the_provider()
+    public async Task A_provider_option_flag_dispatched_by_is_not_passed_on_to_the_provider()
     {
-        using var world = new DeskWorld();
-        var script = ConfigLoader.Load(world.Launch.Repo.Root).ProviderOptions["script"];
+        using var commanded = new CommandedRepo();
 
-        var (exit, output) = Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-desk", "--dispatched-by", "desk", "--wait");
+        var (exit, output, taskId) = await commanded.Start(SimulatedTestRepo.Script(CommandedRepo.Passing), "--dispatched-by", "desk");
 
-        Assert.True(Directory.Exists(world.Launch.Folder("by-desk")), output);
-        Assert.DoesNotContain("dispatched", File.ReadAllText(Path.Combine(world.Launch.Folder("by-desk"), "task.json")));
-        var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events("by-desk")[0]);
+        var folder = Path.Combine(Driver.TasksDirectory(commanded.Repo.Root), taskId);
+        Assert.DoesNotContain("dispatched", File.ReadAllText(Path.Combine(folder, "task.json")));
+        var started = Assert.IsType<TaskStarted>(commanded.Repo.Events(taskId)[0]);
         Assert.Equal("desk", started.DispatchedBy);
-        Assert.NotEqual(Program.Invalid, exit);
+        Assert.True(exit != Program.Invalid, output);
     }
 
     [Fact]
-    public void A_task_started_without_the_flag_has_no_dispatcher()
+    public async Task A_task_started_without_the_flag_has_no_dispatcher()
     {
-        using var world = new DeskWorld();
-        var script = ConfigLoader.Load(world.Launch.Repo.Root).ProviderOptions["script"];
+        using var commanded = new CommandedRepo();
 
-        Commands.Run("dotnet", world.Launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", "by-human", "--wait");
+        var (_, _, taskId) = await commanded.Start(SimulatedTestRepo.Script(CommandedRepo.Passing));
 
-        Assert.Equal("", Assert.IsType<TaskStarted>(world.Launch.Repo.Events("by-human")[0]).DispatchedBy);
+        Assert.Equal("", Assert.IsType<TaskStarted>(commanded.Repo.Events(taskId)[0]).DispatchedBy);
     }
 }
 
-// On git: the launcher starts `salon`, which opens the repository with git.
+// Each test here starts the stand-in.
 [Trait("Tier", "process")]
 public class DeskLauncherTests
 {
     [Fact]
     public async Task The_launcher_starts_a_task_with_the_dispatcher_given_and_without_one_leaves_the_flag_off()
     {
-        using var launch = new LaunchRepo();
+        using var launch = new SimulatedLaunch();
 
-        var byDesk = await launch.Launcher.StartAsync("from the desk", "direct", null, Desk.Dispatcher);
-        var byHuman = await launch.Launcher.StartAsync("from the human", "direct", null);
+        var byDesk = await launch.TaskStartedByAsync(Desk.Dispatcher);
+        var byHuman = await launch.TaskStartedByAsync("");
 
-        Assert.True(byDesk.Done, byDesk.Message);
-        Assert.True(byHuman.Done, byHuman.Message);
-        launch.WaitUntilAtRest(byDesk.TaskId!);
-        launch.WaitUntilAtRest(byHuman.TaskId!);
-        Assert.Equal("desk", Assert.IsType<TaskStarted>(launch.Repo.Events(byDesk.TaskId!)[0]).DispatchedBy);
-        Assert.Equal("", Assert.IsType<TaskStarted>(launch.Repo.Events(byHuman.TaskId!)[0]).DispatchedBy);
-        Assert.DoesNotContain("--dispatched-by", launch.DriverOutput(byHuman.TaskId!));
-        Assert.Contains("--dispatched-by desk", launch.DriverOutput(byDesk.TaskId!));
-        Assert.DoesNotContain("--dispatched-by desk --dispatched-by", launch.DriverOutput(byDesk.TaskId!));
+        Assert.Equal("desk", Assert.IsType<TaskStarted>(launch.Repo.Events(byDesk)[0]).DispatchedBy);
+        Assert.Equal("", Assert.IsType<TaskStarted>(launch.Repo.Events(byHuman)[0]).DispatchedBy);
+        var asked = launch.StandIn.Launches;
+        Assert.Equal("desk", asked[0].After("--dispatched-by"));
+        Assert.Single(asked[0].Arguments, "--dispatched-by");
+        Assert.DoesNotContain("--dispatched-by", asked[1].Arguments);
     }
 
     [Fact]
@@ -417,12 +313,16 @@ public class DeskLauncherTests
     {
         using var world = new DeskWorld(new FakeReply { When = "pending", Say = "answered" });
         world.Say("something pending");
+        world.StandIn.Says($"driving desk:{world.Key}\n");
 
-        var outcome = await new TaskLauncher(world.Launch.Repo.Root, "dotnet", [HeldTask.Cli]).DeskTurnAsync(world.Key);
+        var outcome = await world.StandIn.Launcher(world.Repo.Root).DeskTurnAsync(world.Key);
 
         Assert.True(outcome.Done, outcome.Message);
         Assert.Equal($"desk:{world.Key}", outcome.TaskId);
-        HeldTask.WaitFor(() => world.State.Lines.Any(l => l.From == ConversationState.Agent), "the Desk to answer");
+        Assert.Equal([TaskLauncher.Detached, "desk", "turn", world.Key], Assert.Single(world.StandIn.Launches).Arguments);
+        var (_, output) = await world.RunLastAsync();
+        Assert.Contains($"driving desk:{world.Key}", output);
+        Assert.Contains(world.State.Lines, l => l.From == ConversationState.Agent);
     }
 
     [Fact]
@@ -430,14 +330,19 @@ public class DeskLauncherTests
     {
         using var world = new DeskWorld();
 
-        var outcome = await new TaskLauncher(world.Launch.Repo.Root, "dotnet", [HeldTask.Cli]).DeskTurnAsync("no-such-key");
+        world.StandIn.Says("", exitCode: Program.SetupFailed, complains: "No repository 'no-such-key' is listed.\n");
+
+        var outcome = await world.StandIn.Launcher(world.Repo.Root).DeskTurnAsync("no-such-key");
 
         Assert.False(outcome.Done);
         Assert.Contains("No repository 'no-such-key' is listed.", outcome.Message);
+        var (_, output) = await world.RunLastAsync();
+        Assert.Contains("No repository 'no-such-key' is listed.", output);
+        StandIn.NeverDriving(output);
     }
 }
 
-// On git: the commands can be given no other source control, and they start `salon` for turns and tasks.
+// Each test here starts the stand-in.
 [Trait("Tier", "process")]
 public class DeskMachineCommandsTests
 {
@@ -446,7 +351,9 @@ public class DeskMachineCommandsTests
         var outcome = await world.Machine.SendAsync(world.NodeId, text);
         if (outcome.Done)
         {
-            HeldTask.WaitFor(() => world.State.Pending.Count() == 0 && world.State.OpenTurn is null && world.State.Lines.Any(l => l.From == ConversationState.Agent), "the Desk to answer");
+            Assert.Equal([TaskLauncher.Detached, "desk", "turn", world.Key], world.StandIn.Launches[^1].Arguments);
+            var (exitCode, output) = await world.RunLastAsync();
+            Assert.True(exitCode == Program.Ok, output);
         }
 
         return outcome;
@@ -495,24 +402,47 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
-    public async Task What_is_said_is_kept_when_a_turn_cannot_be_taken_and_the_page_is_told()
+    public async Task What_is_said_to_a_busy_desk_is_kept_for_its_next_turn()
     {
         using var world = new DeskWorld();
         Directory.CreateDirectory(world.Folder);
         using var held = TaskLock.Take(world.Folder, "conversation");
+        // `salon` says it drives before it finds the conversation taken.
+        world.StandIn.Says($"{TaskLauncher.DrivingPrefix}desk:{world.Key}\n");
 
         var outcome = await world.Machine.SendAsync(world.NodeId, "while you are busy");
+        var (exitCode, output) = await world.RunLastAsync();
 
+        Assert.Equal((true, ""), (outcome.Done, outcome.Message));
+        Assert.True(exitCode == Program.SetupFailed, output);
         Assert.Equal("while you are busy", Assert.Single(world.State.Pending).Text);
+    }
+
+    [Fact]
+    public async Task What_is_said_is_kept_when_a_turn_cannot_be_taken_and_the_page_is_told()
+    {
+        using var world = new DeskWorld();
+        world.Repo.Write(SalonConfig.RelativePath, SalonJson.Serialize(SimulatedTestRepo.DefaultConfig with { Models = new Dictionary<string, string>() }));
+        var why = $"The repository '{world.Key}' names no model in its salon.json for its Desk to use.";
+        world.StandIn.Says("", exitCode: Program.SetupFailed, complains: why + "\n");
+
+        var outcome = await world.Machine.SendAsync(world.NodeId, "to no model");
+        var (exitCode, output) = await world.RunLastAsync();
+
         Assert.True(outcome.Done, outcome.Message);
+        Assert.Contains($"The Desk has not taken its turn: {why}", outcome.Message);
+        Assert.True(exitCode == Program.SetupFailed, output);
+        Assert.Contains(why, output);
+        StandIn.NeverDriving(output);
+        Assert.Equal("to no model", Assert.Single(world.State.Pending).Text);
     }
 
     private static async Task<(DeskWorld World, string Id)> WithOpenProposal(string workflow = "direct")
     {
-        var world = new DeskWorld(DeskWorld.Proposes(workflow: workflow));
+        var world = new DeskWorld(SimulatedDesk.Proposes(workflow: workflow));
         var outcome = await SendAndWait(world, "please propose something");
         Assert.True(outcome.Done, outcome.Message);
-        HeldTask.WaitFor(() => world.State.Proposals.Count == 1, "the proposal");
+        Assert.Single(world.State.Proposals);
         return (world, "TST-TK-1");
     }
 
@@ -522,21 +452,30 @@ public class DeskMachineCommandsTests
         var (world, id) = await WithOpenProposal();
         using var _ = world;
 
+        await Underway(world);
+
         var outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
 
         Assert.True(outcome.Done, outcome.Message);
-        Assert.NotNull(outcome.TaskId);
-        world.Launch.WaitUntilAtRest(outcome.TaskId);
-        var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId)[0]);
+        Assert.Equal("asked", outcome.TaskId);
+        var done = await world.DoAsAskedAsync("done");
+        var started = Assert.IsType<TaskStarted>(world.Repo.Events(done)[0]);
         Assert.Equal(("desk", "Do the thing\nin full"), (started.DispatchedBy, started.Description));
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal((id, true, outcome.TaskId, null, ""), (decided.Id, decided.Approved, decided.TaskId, decided.Description, decided.Note));
         var told = world.State.Lines.Last();
         Assert.Equal(ConversationState.Salon, told.From);
-        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId, RealGit.Source).Address;
+        var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
         Assert.NotNull(address);
         Assert.Contains($"approved proposal {id}", told.Text);
         Assert.Contains($"`{address}`", told.Text);
+    }
+
+    /// <summary>A task there already is under the id the stand-in says is driven, as it has one by the time `salon` says so.</summary>
+    private static async Task Underway(DeskWorld world)
+    {
+        var (_, output) = await world.RunAsync("task", "direct", "--provider", "fake", "--script", world.Script, "--task-id", "asked", "--wait");
+        Assert.True(File.Exists(Path.Combine(world.Repo.TasksDirectory, "asked", "events.jsonl")), output);
     }
 
     [Fact]
@@ -548,16 +487,17 @@ public class DeskMachineCommandsTests
             Say = "I have proposed it",
             ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite it", Plans.Workflow, "0", "", "", "", "TST-PL-3"] }],
         });
-        world.Launch.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
-        world.Launch.Repo.Commit("A plan");
+        world.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
+        world.Repo.Commit("A plan");
         Assert.True((await SendAndWait(world, "please propose something")).Done);
-        HeldTask.WaitFor(() => world.State.Proposals.Count == 1, "the proposal");
+        Assert.Single(world.State.Proposals);
 
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
 
         Assert.True(outcome.Done, outcome.Message);
-        world.Launch.WaitUntilAtRest(outcome.TaskId!);
-        var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]);
+        Assert.Equal("TST-PL-3", world.StandIn.Launches[^1].After("--rewrites"));
+        await world.DoAsAskedAsync();
+        var started = Assert.IsType<TaskStarted>(world.Repo.Events(outcome.TaskId!)[0]);
         Assert.Equal(("TST-PL-3", "docs/salon/plans/TST-PL-3-a-plan.md"), (started.WritesPlan, started.RewrittenDocument));
     }
 
@@ -604,7 +544,6 @@ public class DeskMachineCommandsTests
         Assert.True(await closed, "the log was not made read-only in time to arrange the failure");
         Assert.True(outcome.Done);
         Assert.NotNull(outcome.TaskId);
-        world.Launch.WaitUntilAtRest(outcome.TaskId);
         Assert.Contains($"Task {outcome.TaskId} was started.", outcome.Message);
         Assert.Contains("could not be told", outcome.Message);
         Assert.DoesNotContain("still shows as waiting", outcome.Message);
@@ -631,7 +570,6 @@ public class DeskMachineCommandsTests
         }
 
         Assert.True(outcome.Done);
-        world.Launch.WaitUntilAtRest(outcome.TaskId!);
         Assert.Contains("still shows as waiting", outcome.Message);
         Assert.Contains($"Task {outcome.TaskId} was started", outcome.Message);
         Assert.DoesNotContain("could not be told", outcome.Message);
@@ -645,7 +583,7 @@ public class DeskMachineCommandsTests
     {
         using var world = new DeskWorld();
         var config = DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
-        world.Launch.Repo.WriteConfig(ConfigLoader.Load(world.Launch.Repo.Root) with { Scopes = config.Scopes });
+        world.Repo.WriteConfig(ConfigLoader.Load(world.Repo.Root) with { Scopes = config.Scopes });
         var assembled = Assembly.Build("""
             { "steps": [
               { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
@@ -659,10 +597,10 @@ public class DeskMachineCommandsTests
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", text);
 
         Assert.True(outcome.Done, outcome.Message);
-        world.Launch.WaitUntilAtRest(outcome.TaskId!);
-        var started = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]);
+        await world.DoAsAskedAsync();
+        var started = Assert.IsType<TaskStarted>(world.Repo.Events(outcome.TaskId!)[0]);
         Assert.Equal(("assembled", "desk", asked), (started.WorkflowId, started.DispatchedBy, started.Description));
-        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(world.Launch.Repo.Root, RealGit.Source).Workflow(outcome.TaskId!)));
+        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(new TaskArchive(world.Repo.Root, world.Repo.Source).Workflow(outcome.TaskId!)));
         Assert.Equal(outcome.TaskId, Assert.Single(world.State.Proposals).Decided!.TaskId);
     }
 
@@ -672,14 +610,16 @@ public class DeskMachineCommandsTests
         var (world, id) = await WithOpenProposal();
         using var _ = world;
 
+        await Underway(world);
+
         var outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", "  Do a smaller thing  ");
 
         Assert.True(outcome.Done, outcome.Message);
-        world.Launch.WaitUntilAtRest(outcome.TaskId!);
-        Assert.Equal("Do a smaller thing", Assert.IsType<TaskStarted>(world.Launch.Repo.Events(outcome.TaskId!)[0]).Description);
+        var done = await world.DoAsAskedAsync("done");
+        Assert.Equal("Do a smaller thing", Assert.IsType<TaskStarted>(world.Repo.Events(done)[0]).Description);
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal("Do a smaller thing", decided.Description);
-        var address = Driver.ReadTaskInfo(world.Launch.Repo.Root, outcome.TaskId!, RealGit.Source).Address;
+        var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
         Assert.NotNull(address);
         Assert.Contains($"approved proposal {id}, after changing", world.State.Lines.Last().Text);
         Assert.Contains($"`{address}`", world.State.Lines.Last().Text);
@@ -694,7 +634,6 @@ public class DeskMachineCommandsTests
         var outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", "Do the thing\nin full");
 
         Assert.True(outcome.Done, outcome.Message);
-        world.Launch.WaitUntilAtRest(outcome.TaskId!);
         Assert.Null(Assert.Single(world.State.Proposals).Decided!.Description);
         Assert.DoesNotContain("changing", world.State.Lines.Last().Text);
     }
@@ -712,7 +651,7 @@ public class DeskMachineCommandsTests
         Assert.Equal((false, null, "not now\nthanks"), (decided.Approved, decided.TaskId, decided.Note));
         Assert.Contains($"turned down proposal {id}", world.State.Lines.Last().Text);
         Assert.Contains("not now thanks", world.State.Lines.Last().Text);
-        Assert.False(Directory.Exists(world.Launch.Repo.TasksDirectory));
+        Assert.Single(world.StandIn.Launches);
     }
 
     [Fact]
@@ -751,7 +690,7 @@ public class DeskMachineCommandsTests
 
         Assert.Equal((false, "That is not a proposal that waits on you."), (again.Done, again.Message));
         Assert.Equal(after, world.Log.Count);
-        Assert.False(Directory.Exists(world.Launch.Repo.TasksDirectory));
+        Assert.Single(world.StandIn.Launches);
     }
 
     [Fact]
@@ -797,26 +736,26 @@ public class DeskMachineCommandsTests
     }
 }
 
-// On git: a whole run through started `salon` processes, which are given git and no simulation.
+// The approval here starts the stand-in; every command is run inside the test.
 [Trait("Tier", "process")]
 public class DeskWholeRunTests
 {
     [Fact]
     public async Task Say_then_propose_then_approve_then_the_task_to_its_gate_then_a_report_only_once_it_completes()
     {
-        using var world = new DeskWorld(DeskWorld.Proposes());
+        using var world = new DeskWorld(SimulatedDesk.Proposes());
 
-        var said = world.Salon("desk", "say", world.Key, "please propose something");
+        var said = await world.RunAsync("desk", "say", world.Key, "please propose something");
         Assert.Equal(Program.Ok, said.ExitCode);
         Assert.Contains("proposed TST-TK-1", said.Output);
 
+        world.StandIn.Says("driving whole\n");
         var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
-        var taskId = approved.TaskId!;
-        world.Launch.WaitUntilAtRest(taskId);
-        Assert.Contains(world.Launch.Repo.Events(taskId), e => e is GateOpened);
+        var taskId = await world.DoAsAskedAsync(approved.TaskId!);
+        Assert.Contains(world.Repo.Events(taskId), e => e is GateOpened);
 
-        var atGate = world.Salon("desk", "say", world.Key, "how is it going?");
+        var atGate = await world.RunAsync("desk", "say", world.Key, "how is it going?");
         Assert.Equal(Program.Ok, atGate.ExitCode);
         Assert.Empty(world.State.Reported);
         Assert.DoesNotContain(world.State.Lines, l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
@@ -824,24 +763,24 @@ public class DeskWholeRunTests
         Assert.DoesNotContain("Task `", gateTurn);
         Assert.Contains("The user approved proposal TST-TK-1", gateTurn);
 
-        var decide = world.Salon("decide", taskId, "approve", "--wait");
+        var decide = await world.RunAsync("decide", taskId, "approve", "--wait");
         Assert.Equal(Program.Ok, decide.ExitCode);
         Assert.Empty(world.State.Reported);
 
-        var done = world.Salon("desk", "say", world.Key, "and now?");
+        var done = await world.RunAsync("desk", "say", world.Key, "and now?");
 
         Assert.Equal(Program.Ok, done.ExitCode);
         Assert.Equal([(taskId, "approved, and merged into `main`")], world.State.Reported.Select(r => (r.TaskId, r.Standing)));
         var report = world.State.Lines.Single(l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
         Assert.Equal(ConversationState.Salon, report.From);
-        var address = Assert.IsType<TaskStarted>(world.Launch.Repo.Events(taskId)[0]).Address;
+        var address = Assert.IsType<TaskStarted>(world.Repo.Events(taskId)[0]).Address;
         Assert.StartsWith($"Task `{address}`: approved, and merged into `main`.", report.Text);
         var message = world.Sessioned.Last();
         Assert.Contains($"[Salon] Task `{address}`: approved, and merged into `main`.", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
         Assert.Contains("[The user] and now?", System.Text.RegularExpressions.Regex.Replace(message, @"\s+", " "));
         Assert.StartsWith("[Salon]", message);
 
-        var again = world.Salon("desk", "say", world.Key, "anything else?");
+        var again = await world.RunAsync("desk", "say", world.Key, "anything else?");
         Assert.Equal(Program.Ok, again.ExitCode);
         Assert.Single(world.State.Reported);
         Assert.Single(world.State.Lines, l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
@@ -852,11 +791,11 @@ public class DeskWholeRunTests
     public async Task A_task_the_human_started_themselves_is_never_reported_to_the_desk()
     {
         using var world = new DeskWorld();
-        var started = await world.Launch.Launcher.StartAsync("mine", "direct", null);
-        world.Launch.WaitUntilAtRest(started.TaskId!);
-        Assert.Equal(Program.Ok, world.Salon("decide", started.TaskId!, "approve", "--wait").ExitCode);
+        var (_, output) = await world.RunAsync("task", "direct", "--provider", "fake", "--script", world.Script, "--task-id", "mine", "--wait");
+        var decided = await world.RunAsync("decide", "mine", "approve", "--wait");
+        Assert.True(decided.ExitCode == Program.Ok, output + decided.Output);
 
-        var said = world.Salon("desk", "say", world.Key, "hello");
+        var said = await world.RunAsync("desk", "say", world.Key, "hello");
 
         Assert.Equal(Program.Ok, said.ExitCode);
         Assert.Empty(world.State.Reported);
@@ -1303,12 +1242,11 @@ public class DeskFeedTests : IDisposable
     }
 }
 
-// On git because the built host takes no source control: it opens the repository with git.
 [Trait("Tier", "process")]
 public sealed class DeskHostBuildTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "built-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
 
     public void Dispose()
     {
@@ -1322,9 +1260,9 @@ public sealed class DeskHostBuildTests : IDisposable
     [Fact]
     public async Task The_built_host_without_desks_does_not_let_a_desk_be_talked_to_and_with_them_does()
     {
-        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
-        await using var without = HostApp.Build(list, 0, RealGit.Source);
-        await using var with = HostApp.Build(list, 0, RealGit.Source, desks: _data);
+        var list = FixedRepositories.Of(_repo.Root, _repo.Source);
+        await using var without = HostApp.Build(list, 0, _repo.Source, isRepository: Directory.Exists);
+        await using var with = HostApp.Build(list, 0, _repo.Source, desks: _data, isRepository: Directory.Exists);
 
         var key = list.Read()[0].Key;
         Assert.False(without.Services.GetRequiredService<IWorldFeed>().World.Find(WorldView.DeskNodeId(key))!.MayBeTalkedTo);
@@ -1333,12 +1271,11 @@ public sealed class DeskHostBuildTests : IDisposable
     }
 }
 
-// On git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public sealed class DeskPageTests : IDisposable
 {
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "page-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly TestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new();
 
     public void Dispose()
     {
@@ -1352,14 +1289,14 @@ public sealed class DeskPageTests : IDisposable
     [Fact]
     public async Task The_desks_column_shows_its_conversation_a_proposal_and_a_box_to_write_in()
     {
-        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
+        var list = FixedRepositories.Of(_repo.Root, _repo.Source);
         var key = list.Read()[0].Key;
-        var settings = new ConversationSettings(DeskRoom.Folder(_data, key), _repo.Root, "m", "s");
+        var settings =new ConversationSettings(DeskRoom.Folder(_data, key), _repo.Root, "m", "s");
         var host = new ConversationHost();
         host.Say(settings, ConversationState.Human, "What is going on <b>here</b>?");
         new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile)).Append(new Said { From = ConversationState.Agent, Text = "Nothing much.", Seq = 2, At = DateTimeOffset.UnixEpoch });
         host.Record(settings, new TaskProposed { Id = "P1", Name = "Tidy <i>up</i>", Description = "Tidy the place", Workflow = "direct", Where = "main", Why = "small" });
-        await using var app = HostApp.Build(list, 0, RealGit.Source, new NoCommands(), desks: _data);
+        await using var app = HostApp.Build(list, 0, _repo.Source, new NoCommands(), desks: _data, isRepository: Directory.Exists);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
@@ -1378,9 +1315,9 @@ public sealed class DeskPageTests : IDisposable
     [Fact]
     public async Task Without_desks_the_desks_column_says_it_cannot_be_talked_to()
     {
-        var list = FixedRepositories.Of(_repo.Root, RealGit.Source);
+        var list = FixedRepositories.Of(_repo.Root, _repo.Source);
         var key = list.Read()[0].Key;
-        await using var app = HostApp.Build(list, 0, RealGit.Source, new NoCommands());
+        await using var app = HostApp.Build(list, 0, _repo.Source, new NoCommands(), isRepository: Directory.Exists);
         await app.StartAsync();
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 

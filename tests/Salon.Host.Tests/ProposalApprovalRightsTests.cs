@@ -1,6 +1,7 @@
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
+using Salon.SourceControl.Simulated;
 using Salon.UI;
 
 namespace Salon.Host.Tests;
@@ -47,7 +48,7 @@ public sealed class ProposalApprovalRightsTests : IDisposable
             Workflow = Name,
             Named = shownHost is null ? null : With(Web(shownHost)),
         });
-        var commands = new MachineCommands(new FixedRepositories(new ListedRepository(Key, _root)), null, "no-such-salon", [], dataFolder: data);
+        var commands = new MachineCommands(new FixedRepositories(new ListedRepository(Key, _root)), null, new SimulatedSourceControl(), "no-such-salon", [], dataFolder: data);
 
         var outcome = await commands.AnswerAsync(WorldView.DeskNodeId(Key), "P1", "approve", null);
 

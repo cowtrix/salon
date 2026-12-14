@@ -1,6 +1,7 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Host;
+using Salon.SourceControl;
 using Salon.UI;
 
 namespace Salon.Cli;
@@ -11,7 +12,7 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks and plans' owners keep their conversations, neither can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null) : ITaskCommands, IPlanCommands, IPlanTaskEnding
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null, TimeProvider? time = null) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -125,7 +126,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         try
         {
-            new ConversationHost().Say(desk, ConversationState.Human, text.Trim());
+            new ConversationHost(time: time).Say(desk, ConversationState.Human, text.Trim());
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -160,13 +161,13 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         try
         {
             // The room gives no turn here, so it needs no model: the turn is taken by a process of its own.
-            var room = new OwnerRoom(dataFolder, repository, launcher.Root, plan, "", sourceControl: Program.SourceControl);
+            var room = new OwnerRoom(dataFolder, repository, launcher.Root, plan, "", sourceControl: sourceControl);
             if (room.Ended() is { } ended)
             {
                 return new CommandOutcome(false, ended);
             }
 
-            new ConversationHost().Say(room.Settings, ConversationState.Human, text.Trim());
+            new ConversationHost(time: time).Say(room.Settings, ConversationState.Human, text.Trim());
         }
         catch (Exception e) when (e is SalonSetupException { Error: SetupError.NothingToActOn })
         {
@@ -200,7 +201,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 return new CommandOutcome(false, "That is not a proposal that waits on you.");
             }
 
-            var host = new ConversationHost();
+            var host = new ConversationHost(time: time);
             var note = (text ?? "").Trim();
             switch (option)
             {
@@ -267,11 +268,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>How a task that has just started is referred to: its address, or its id where it has none or it cannot be read.</summary>
-    private static string Reference(string root, string taskId)
+    private string Reference(string root, string taskId)
     {
         try
         {
-            return Driver.ReadTaskInfo(root, taskId, Program.SourceControl).Address ?? taskId;
+            return Driver.ReadTaskInfo(root, taskId, sourceControl).Address ?? taskId;
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

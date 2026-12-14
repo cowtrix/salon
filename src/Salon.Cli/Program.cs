@@ -4,15 +4,14 @@ using Salon.Host;
 using Salon.Install;
 using Salon.Mock;
 using Salon.Providers;
-using Salon.Providers.ClaudeCode;
-using Salon.Providers.Fake;
 using Salon.SourceControl;
 using Salon.Tools.Mcp;
 using Salon.UI;
 
 namespace Salon.Cli;
 
-public static class Program
+/// <summary>The <c>salon</c> command line: what <see cref="Composition"/> puts together, and the commands it runs.</summary>
+public sealed class Program
 {
     public const int Ok = 0;
     public const int Invalid = 1;
@@ -20,9 +19,6 @@ public static class Program
     public const int BudgetExceeded = 3;
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
-
-    /// <summary>What the whole program reaches repositories through, the server and the evals included.</summary>
-    internal static ISourceControl SourceControl { get; } = new GitSourceControl();
 
     private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
 
@@ -130,13 +126,67 @@ public static class Program
         It runs in any folder: the repository is the one --from names, else the current folder's, else the last install's.
         """;
 
-    public static async Task<int> Main(string[] args)
+    private readonly ISourceControl _sourceControl;
+    private readonly TimeProvider _clock;
+    private readonly string _data;
+    private readonly string _working;
+    private readonly Terminal _terminal;
+    private readonly QueueMaker _queues;
+    private readonly ProviderMaker _providers;
+    private readonly ToolServerMaker _toolServers;
+    private readonly OtherSalon _salon;
+    private readonly Variables _variables;
+    private readonly RepositoryMark _marked;
+    private readonly CancellationToken _stop;
+    private readonly ProcessEffects _process;
+    private readonly ServerLogging _logging;
+
+    internal Program(
+        ISourceControl sourceControl,
+        TimeProvider clock,
+        DataFolder data,
+        WorkingFolder working,
+        Terminal terminal,
+        QueueMaker queues,
+        ProviderMaker providers,
+        ToolServerMaker toolServers,
+        OtherSalon salon,
+        Variables variables,
+        RepositoryMark marked,
+        StopSignal stop,
+        ProcessEffects process,
+        ServerLogging logging)
+    {
+        _logging = logging;
+        _variables = variables;
+        _marked = marked;
+        _stop = stop.Token;
+        _process = process;
+        _sourceControl = sourceControl;
+        _clock = clock;
+        _data = data.Path;
+        _working = working.Path;
+        _terminal = terminal;
+        _queues = queues;
+        _providers = providers;
+        _toolServers = toolServers;
+        _salon = salon;
+    }
+
+    // Read at each write, since Detach turns them to another place part-way through a command.
+    private TextWriter Out => _terminal.Out;
+
+    private TextWriter Error => _terminal.Error;
+
+    public static Task<int> Main(string[] args) => Composition.RunAsync(Composition.Services(), args);
+
+    internal async Task<int> CommandAsync(string[] args)
     {
         if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "merge" or "answer" or "desk" or "plan", ..])
         {
             _detachedAs = args;
             args = args[1..];
-            ChildProcesses.LeaveTerminal();
+            _process.LeaveTerminal();
         }
 
         var waits = _detachedAs is null ? WithoutWait(args) : null;
@@ -167,8 +217,8 @@ public static class Program
             return args switch
             {
                 ["validate", var workflow] => Validate(workflow),
-                ["task", var workflow, .. var rest] => await RunAsync(workflow, rest),
-                ["decide", var taskId, "revise", "--reason", var note] when PlanCheck.SendBack(Directory.GetCurrentDirectory(), taskId, note, Console.Out, SourceControl) is { } sentBack => sentBack,
+                ["task", var workflow, .. var rest] => await TaskAsync(workflow, rest),
+                ["decide", var taskId, "revise", "--reason", var note] when PlanHere().SendBack(taskId, note) is { } sentBack => sentBack,
                 ["decide" or "resume" or "retry" or "budget" or "abandon" or "update" or "answer", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "reject"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
@@ -198,35 +248,35 @@ public static class Program
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
-                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(Directory.GetCurrentDirectory(), commit, Console.Out, source),
+                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(new InstalledBuilds(_data), _working, commit, Out, _variables, _process.EndChildrenWithIt, source is null ? null : Full(source)),
                 ["repos"] => ListRepositories(),
-                ["repos", "add"] => AddRepository(Directory.GetCurrentDirectory()),
-                ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
+                ["repos", "add"] => AddRepository(_working),
+                ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(Full(path)),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
-                ["commit", .. var rest] => CommitCommand.Run(Directory.GetCurrentDirectory(), rest, Console.Out, SourceControl),
-                ["friction"] => FrictionCommand.Run(Directory.GetCurrentDirectory(), Console.Out, SourceControl),
-                ["eval", .. var rest] => await EvalCommand.RunAsync(rest, EvalHere()),
-                ["plan", "check"] => PlanCheck.Run(ArchiveHere().Root, Console.Out, SourceControl),
-                ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out, SourceControl),
-                ["plan", "finish", .. var plans] => PlanCheck.Finish(Directory.GetCurrentDirectory(), plans, Console.Out, SourceControl),
-                ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out, SourceControl),
-                ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, SpendingHere(), SalonHome.Root),
-                ["plan", "done", var step] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, "", Console.Out, SourceControl),
-                ["plan", "done", var step, "--note", var note] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, note, Console.Out, SourceControl),
-                ["plan", "answer", var choice, .. var said] when said.Length > 0 => PlanCheck.Answer(Directory.GetCurrentDirectory(), choice, said, Console.Out, SourceControl),
+                ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
+                ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
+                ["eval", .. var rest] => await new EvalCommand(_sourceControl, EvalHere()).RunAsync(rest),
+                ["plan", "check"] => new PlanCheck(ArchiveHere().Root, Out, _sourceControl, _clock).Run(),
+                ["plan", "address", var file] => PlanHere().GiveAddress(file),
+                ["plan", "finish", .. var plans] => PlanHere().Finish(plans),
+                ["plan", "approve", var plan, .. var rest] => PlanHere().Approve(plan, rest),
+                ["plan", "show", var plan] => PlanHere().Show(plan, SpendingHere(), _data),
+                ["plan", "done", var step] => PlanHere().Done(step, ""),
+                ["plan", "done", var step, "--note", var note] => PlanHere().Done(step, note),
+                ["plan", "answer", var choice, .. var said] when said.Length > 0 => PlanHere().Answer(choice, said),
                 ["plan", "recheck", var plan] => await RecheckAsync(plan),
-                ["plan", "budget", var plan, var tokens] => PlanCheck.Budget(Directory.GetCurrentDirectory(), plan, tokens, Console.Out, SourceControl, spending: SpendingHere()),
-                ["plan", "decide", var plan, "approve"] => PlanCheck.Decide(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, spending: SpendingHere()),
-                ["plan", "decide", var plan, "revise", "--reason", var note] => PlanCheck.Revise(Directory.GetCurrentDirectory(), plan, note, Console.Out, SourceControl),
-                ["plan", "decide", var plan, "reject"] => PlanCheck.Reject(Directory.GetCurrentDirectory(), plan, null, Console.Out, SourceControl),
-                ["plan", "decide", var plan, "reject", "--reason", var reason] => PlanCheck.Reject(Directory.GetCurrentDirectory(), plan, reason, Console.Out, SourceControl),
-                ["plan", "change", var plan, "approve", var number] => PlanCheck.Change(Directory.GetCurrentDirectory(), plan, true, number, null, Console.Out, SourceControl),
-                ["plan", "change", var plan, "reject", var number] => PlanCheck.Change(Directory.GetCurrentDirectory(), plan, false, number, null, Console.Out, SourceControl),
-                ["plan", "change", var plan, "reject", var number, "--reason", var reason] => PlanCheck.Change(Directory.GetCurrentDirectory(), plan, false, number, reason, Console.Out, SourceControl),
+                ["plan", "budget", var plan, var tokens] => PlanHere().Budget(plan, tokens, SpendingHere()),
+                ["plan", "decide", var plan, "approve"] => PlanHere().Decide(plan, SpendingHere()),
+                ["plan", "decide", var plan, "revise", "--reason", var note] => PlanHere().Revise(plan, note),
+                ["plan", "decide", var plan, "reject"] => PlanHere().Reject(plan, null),
+                ["plan", "decide", var plan, "reject", "--reason", var reason] => PlanHere().Reject(plan, reason),
+                ["plan", "change", var plan, "approve", var number] => PlanHere().Change(plan, true, number, null),
+                ["plan", "change", var plan, "reject", var number] => PlanHere().Change(plan, false, number, null),
+                ["plan", "change", var plan, "reject", var number, "--reason", var reason] => PlanHere().Change(plan, false, number, reason),
                 ["plan", "owner", var plan] => await OwnerAsync(plan, null),
                 ["plan", "owner", var plan, var text] => await OwnerAsync(plan, text),
-                ["plan", "decline", var plan] => await PlanCheck.DeclineAsync(Directory.GetCurrentDirectory(), plan, null, Console.Out, EndTaskAsync, SourceControl, spending: SpendingHere()),
-                ["plan", "decline", var plan, "--reason", var reason] => await PlanCheck.DeclineAsync(Directory.GetCurrentDirectory(), plan, reason, Console.Out, EndTaskAsync, SourceControl, spending: SpendingHere()),
+                ["plan", "decline", var plan] => await PlanHere().DeclineAsync(plan, null, EndTaskAsync, SpendingHere()),
+                ["plan", "decline", var plan, "--reason", var reason] => await PlanHere().DeclineAsync(plan, reason, EndTaskAsync, SpendingHere()),
                 ["version"] => PrintVersion(),
                 _ => Fail(Invalid, Usage),
             };
@@ -249,30 +299,34 @@ public static class Program
     }
 
     /// <summary>The tasks of the current folder's repository.</summary>
-    private static TaskArchive ArchiveHere() => new(Directory.GetCurrentDirectory(), SourceControl);
+    private TaskArchive ArchiveHere() => new(_working, _sourceControl);
 
     /// <summary>The spending limit of the current folder's repository.</summary>
-    private static SpendingLimit SpendingHere() => SpendingLimit.Of(Directory.GetCurrentDirectory(), SalonHome.Root, SourceControl);
+    private SpendingLimit SpendingHere() => SpendingLimit.Of(_working, _data, _sourceControl, _clock);
 
-    private static EvalWorld EvalHere() => new()
+    /// <summary>The plan commands, as run from the current folder.</summary>
+    private PlanCheck PlanHere() => new(_working, Out, _sourceControl, _clock);
+
+    private EvalWorld EvalHere() => new()
     {
         Root = () => ArchiveHere().Root,
-        Out = Console.Out,
-        Error = Console.Error,
-        Variable = Environment.GetEnvironmentVariable,
+        Out = Out,
+        Error = Error,
+        Variable = name => _variables(name),
         Provider = (name, options) =>
         {
-            var provider = CreateProvider(name, options);
-            ChildProcesses.EndWithThisProcess();
+            var provider = _providers(name, FullOptions(options));
+            _process.EndChildrenWithIt();
             return provider;
         },
         Serving = async () =>
         {
-            var server = _toolServer ??= await McpToolServer.StartAsync();
+            var server = _toolServer ??= await _toolServers();
             return new Eval.ToolServing(server.Register, server.Unregister);
         },
         Salon = root => EvalCommand.Checkout(Version, root),
         BuildVersion = KnownBuild(Version, Revision),
+        Now = _clock.GetLocalNow,
     };
 
     private const string Wait = "--wait";
@@ -292,51 +346,37 @@ public static class Program
     /// Has a process of its own run the command, which goes on when this one ends. Returns once that one has the task in
     /// hand, and where it drives none, once it has ended, with what it said and its exit code.
     /// </summary>
-    private static async Task<int> HandOffAsync(string[] args)
+    private async Task<int> HandOffAsync(string[] args)
     {
-        var (fileName, leading) = Self();
-        var (taskId, exitCode) = await TaskLauncher.DetachAsync(fileName, leading, Directory.GetCurrentDirectory(), args, Console.Out, Console.Error);
+        var (taskId, exitCode) = await TaskLauncher.DetachAsync(_salon.FileName, _salon.Leading, _working, args, Out, Error);
         if (taskId is null)
         {
             return exitCode;
         }
 
-        Console.Out.WriteLine($"task {taskId}: under way");
-        Console.Out.WriteLine($"salon serve shows how it stands; what drives it writes to {Driver.RecordPath(taskId, "driver.out")}");
+        Out.WriteLine($"task {taskId}: under way");
+        Out.WriteLine($"salon serve shows how it stands; what drives it writes to {Driver.RecordPath(taskId, "driver.out")}");
         return Ok;
     }
 
-    private static async Task<int> RecheckAsync(string plan)
+    private async Task<int> RecheckAsync(string plan)
     {
-        ChildProcesses.EndWithThisProcess();
-        return await PlanCheck.RecheckAsync(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, NewQueue(SalonHome.Root), dataFolder: SalonHome.Root);
+        _process.EndChildrenWithIt();
+        return await PlanHere().RecheckAsync(plan, _queues(_data), _data);
     }
 
     /// <summary>Serves step tools for the length of one command, to a provider whose agent reaches them over MCP.</summary>
-    private static McpToolServer? _toolServer;
+    private McpToolServer? _toolServer;
 
     /// <summary>The whole command line when it began with --detached, which is taken off before the command is read.</summary>
-    private static string[]? _detachedAs;
+    private string[]? _detachedAs;
 
-    /// <summary>The command that starts this same build again, for commands that are to go on after this process.</summary>
-    private static (string FileName, string[] Leading) Self()
-    {
-        var self = Environment.ProcessPath!;
-        return (self, Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [typeof(Program).Assembly.Location]
-            : []);
-    }
-
-    private static TaskLauncher Launcher()
-    {
-        var (fileName, leading) = Self();
-        return new TaskLauncher(ArchiveHere().Root, fileName, leading);
-    }
+    private TaskLauncher Launcher() => new(ArchiveHere().Root, _salon.FileName, _salon.Leading);
 
     /// <summary>The machine's one server: every listed repository, from whichever folder it is started in.</summary>
-    private static async Task<int> ServeAsync(int port)
+    private async Task<int> ServeAsync(int port)
     {
-        if (Version == HandOver.Dev && SalonHome.IsMachine)
+        if (Version == HandOver.Dev && SalonHome.IsMachineFolder(_data))
         {
             return Fail(SetupFailed,
                 $"A build of the source tree does not serve the machine's own data folder: it would take the installed server's place. " +
@@ -345,22 +385,24 @@ public static class Program
 
         var repositories = Repositories;
         repositories.Read();
-        using var held = ServerLock.Take(SalonHome.Root);
-        var (fileName, leading) = Self();
-        var archive = new ArchivedTasks(SalonHome.Root);
+        using var held = ServerLock.Take(_data);
+        var archive = new ArchivedTasks(_data);
         try
         {
             return await HostApp.RunAsync(
                 repositories,
                 port,
-                Console.Out,
-                SourceControl,
-                new MachineCommands(repositories, repositories, fileName, leading, archive, SalonHome.Root),
+                Out,
+                _sourceControl,
+                new MachineCommands(repositories, repositories, _sourceControl, _salon.FileName, _salon.Leading, archive, _data, _clock),
                 address => held.Announce(address, Version),
-                new MachineFolders(repositories),
+                new MachineFolders(repositories, folder => _marked(folder)),
+                cancellationToken: _stop,
                 archive: archive,
-                desks: SalonHome.Root,
-                build: BuildLabel(Version, Revision));
+                desks: _data,
+                build: BuildLabel(Version, Revision),
+                isRepository: folder => _marked(folder),
+                logging: builder => _logging(builder));
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -380,7 +422,8 @@ public static class Program
     };
 
     /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
-    internal static WebApplication MockApp(MockWorld world, int port) => HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world), BuildLabel(Version, Revision));
+    internal static WebApplication MockApp(MockWorld world, int port, ServerLogging? logging = null) =>
+        HostApp.Build(world, world, port, world, world, new MockMachineFeed(world), new SceneClock(world), BuildLabel(Version, Revision), logging is null ? null : builder => logging(builder));
 
     /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>
     private sealed class SceneClock(MockWorld world) : IPageClock
@@ -391,7 +434,7 @@ public static class Program
     }
 
     /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>
-    private static async Task<int> ServeMockAsync(string scene, int port)
+    private async Task<int> ServeMockAsync(string scene, int port)
     {
         if (Version != HandOver.Dev)
         {
@@ -403,20 +446,20 @@ public static class Program
             return Fail(Invalid, $"There is no scene '{scene}'. The scenes are: {string.Join(", ", Scenes.All.Select(s => s.Name))}.");
         }
 
-        if (SalonHome.IsMachine)
+        if (SalonHome.IsMachineFolder(_data))
         {
             return Fail(SetupFailed,
                 $"A build of the source tree does not serve the machine's own data folder: it would take the installed server's place. " +
                 $"Name another folder in {SalonHome.Variable}.");
         }
 
-        using var held = ServerLock.Take(SalonHome.Root);
+        using var held = ServerLock.Take(_data);
         using var clock = new Timer(_ => world.Advance(DateTimeOffset.UtcNow), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
         try
         {
-            Console.Out.WriteLine($"scene {world.Scene}: {world.About}");
-            await using var app = MockApp(world, port);
-            return await HostApp.ServeAsync(app, Console.Out, address => held.Announce(address, Version));
+            Out.WriteLine($"scene {world.Scene}: {world.About}");
+            await using var app = MockApp(world, port, _logging);
+            return await HostApp.ServeAsync(app, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -424,7 +467,7 @@ public static class Program
         }
     }
 
-    private static async Task<int> StartAsync(string workflow, string[] rest)
+    private async Task<int> StartAsync(string workflow, string[] rest)
     {
         var flags = ParseFlags(rest);
         if (flags is null || flags.Keys.Any(k => k is not ("description" or "description-file" or "budget")) || flags.ContainsKey("description") == flags.ContainsKey("description-file"))
@@ -443,24 +486,24 @@ public static class Program
             budget = parsed;
         }
 
-        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(descriptionFile) : flags["description"];
+        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(Full(descriptionFile)) : flags["description"];
         var outcome = await Launcher().StartAsync(description, workflow, budget);
         if (!outcome.Done)
         {
             return Fail(SetupFailed, outcome.Message);
         }
 
-        Console.Out.WriteLine($"task {outcome.TaskId}: started");
+        Out.WriteLine($"task {outcome.TaskId}: started");
         return Ok;
     }
 
     /// <summary>Tells the caller the task is in hand, then turns this process's output to a file in the task folder.</summary>
-    private static void Detach(string taskId, string taskDirectory)
+    private void Detach(string taskId, string taskDirectory)
     {
         try
         {
-            Console.Out.WriteLine($"{TaskLauncher.DrivingPrefix}{taskId}");
-            Console.Out.Flush();
+            Out.WriteLine($"{TaskLauncher.DrivingPrefix}{taskId}");
+            Out.Flush();
         }
         catch (IOException)
         {
@@ -469,27 +512,59 @@ public static class Program
 
         var file = new FileStream(Path.Combine(taskDirectory, "driver.out"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         var output = new StreamWriter(file) { AutoFlush = true };
-        output.WriteLine($"--- {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} salon {Version}: {string.Join(' ', _detachedAs![1..]).ReplaceLineEndings(" ")}");
-        Console.SetOut(output);
-        Console.SetError(output);
+        output.WriteLine($"--- {_clock.GetLocalNow():yyyy-MM-dd HH:mm:ss} salon {Version}: {string.Join(' ', _detachedAs![1..]).ReplaceLineEndings(" ")}");
+
+        // The console as well: what a library writes there itself would otherwise be lost with the caller.
+        var shared = TextWriter.Synchronized(output);
+        _process.TurnConsoleTo(shared);
+        _terminal.TurnTo(shared, shared);
     }
 
     /// <summary>The exit code of the task's own build when the command belongs there; null when it is to be done here.</summary>
-    private static int? Elsewhere(string taskId, string[] args)
+    private int? Elsewhere(string taskId, string[] args)
     {
         if (!IsHandable(args) || !Validator.IsValidTaskId(taskId))
         {
             return null;
         }
 
-        var version = Driver.ReadTaskInfo(Directory.GetCurrentDirectory(), taskId, SourceControl).Version;
-        return HandOver.Choose(Version, version, SalonHome.IsInstalled) switch
+        var version = Driver.ReadTaskInfo(_working, taskId, _sourceControl).Version;
+        var builds = new InstalledBuilds(_data);
+        return HandOver.Choose(Version, version, builds.IsInstalled) switch
         {
-            HandOverKind.Hand => HandOver.Run(version!, args),
+            HandOverKind.Hand => Handed(builds.Executable(version!), version!, args),
             HandOverKind.Refuse when !SalonHome.IsVersionName(version!) => Fail(SetupFailed, $"Task '{taskId}' names a version of salon in its task.json that is not a version name, and cannot be continued by an installed build."),
-            HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {SalonHome.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
+            HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {builds.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
             _ => null,
         };
+    }
+
+    private int Handed(string executable, string version, string[] args)
+    {
+        // Ctrl+C reaches the other build as well, which decides what to do with it.
+        _process.IgnoreInterrupt();
+        return _salon.HandTo(version, executable, args, Error);
+    }
+
+    /// <summary>A path as the person gave it, which is read from the folder the command is given in.</summary>
+    private string Full(string path) => Path.GetFullPath(path, _working);
+
+    /// <summary>Provider options with their paths made whole. A bare program name is left to be looked up on the path.</summary>
+    private Dictionary<string, string> FullOptions(IReadOnlyDictionary<string, string> options)
+    {
+        var full = options.ToDictionary(o => o.Key, o => o.Value);
+        if (full.TryGetValue("script", out var script))
+        {
+            full["script"] = Full(script);
+        }
+
+        // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
+        if (full.TryGetValue("claude-path", out var claude) && claude.IndexOfAny(['/', '\\']) >= 0)
+        {
+            full["claude-path"] = Full(claude);
+        }
+
+        return full;
     }
 
     /// <summary>Whether the command is one a build may hand to the build that started the task.</summary>
@@ -506,35 +581,22 @@ public static class Program
                 && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
     }
 
-    private static async Task<Driver> NewDriver(IAgentProvider provider)
+    private async Task<Driver> NewDriver(IAgentProvider provider)
     {
-        ChildProcesses.EndWithThisProcess();
+        _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
-            _toolServer = await McpToolServer.StartAsync();
+            _toolServer = await _toolServers();
         }
 
-        return new Driver(Directory.GetCurrentDirectory(), provider, toolServer: _toolServer, sourceControl: SourceControl)
+        return new Driver(_working, provider, _sourceControl, _clock, _toolServer)
         {
             Driving = _detachedAs is null ? null : Detach,
             Limit = SpendingHere(),
-            DataFolder = SalonHome.Root,
-            Resources = NewQueue(SalonHome.Root),
+            DataFolder = _data,
+            Resources = _queues(_data),
             BuildVersion = KnownBuild(Version, Revision),
         };
-    }
-
-    /// <summary>The machine's queue for memory and processors, kept in the data folder. A budget that cannot be understood is a setup error naming the file.</summary>
-    internal static ResourceQueue NewQueue(string dataFolder)
-    {
-        try
-        {
-            return new ResourceQueue(dataFolder, MachineBudget.Read(dataFolder), readings: MachineReadings.Live);
-        }
-        catch (ResourceQueueException e)
-        {
-            throw new SalonSetupException(SetupError.ConfigInvalid, e.Message);
-        }
     }
 
     /// <summary>The commit an installed build was made from, or "dev" for a build of the source tree.</summary>
@@ -566,62 +628,63 @@ public static class Program
         .Cast<System.Reflection.AssemblyMetadataAttribute>()
         .FirstOrDefault(a => a.Key == key)?.Value;
 
-    private static RepositoryList Repositories => new(SalonHome.Root, SourceControl);
+    private RepositoryList Repositories => new(_data, _sourceControl);
 
-    private static int ListRepositories()
+    private int ListRepositories()
     {
         foreach (var repository in Repositories.Read())
         {
-            Console.Out.WriteLine(Line(repository) + (RepositoryList.IsPresent(repository.Path, SourceControl) ? "" : "  (missing)"));
+            Out.WriteLine(Line(repository) + (RepositoryList.IsPresent(repository.Path, _sourceControl) ? "" : "  (missing)"));
         }
 
         return Ok;
     }
 
-    private static int AddRepository(string folder)
+    private int AddRepository(string folder)
     {
-        Console.Out.WriteLine(Line(Repositories.Add(folder)));
+        Out.WriteLine(Line(Repositories.Add(Full(folder))));
         return Ok;
     }
 
-    private static int RemoveRepository(string keyOrPath)
+    private int RemoveRepository(string keyOrPath)
     {
-        if (Repositories.Remove(keyOrPath) is not { } removed)
+        var given = Repositories.Read().Any(r => r.Key == keyOrPath) ? keyOrPath : Full(keyOrPath);
+        if (Repositories.Remove(given) is not { } removed)
         {
             return Fail(SetupFailed, $"'{keyOrPath}' is not on the list. `salon repos` shows it.");
         }
 
-        Console.Out.WriteLine($"removed {Line(removed)}");
+        Out.WriteLine($"removed {Line(removed)}");
         return Ok;
     }
 
     private static string Line(ListedRepository repository) => $"{repository.Key}  {repository.Path}";
 
-    private static int PrintVersion()
+    private int PrintVersion()
     {
-        Console.Out.WriteLine(Version);
+        Out.WriteLine(Version);
         return Ok;
     }
 
-    private static int Validate(string nameOrPath)
+    private int Validate(string nameOrPath)
     {
         var violations = Validator.Validate(LoadWorkflow(nameOrPath));
         foreach (var v in violations)
         {
-            Console.Error.WriteLine($"{v.Code} {v.Message}");
+            Error.WriteLine($"{v.Code} {v.Message}");
         }
 
         WarnOfClaims();
 
         if (violations.Count == 0)
         {
-            Console.Out.WriteLine("valid");
+            Out.WriteLine("valid");
         }
 
         return violations.Count == 0 ? Ok : Invalid;
     }
 
-    private static async Task<int> RunAsync(string nameOrPath, string[] rest)
+    private async Task<int> TaskAsync(string nameOrPath, string[] rest)
     {
         var flags = ParseFlags(rest);
         if (flags is null || !flags.TryGetValue("provider", out var providerName) || flags.Keys.Any(k => !KnownFlags.Contains(k)))
@@ -645,23 +708,13 @@ public static class Program
             return Fail(Invalid, "Give --description or --description-file, not both.");
         }
 
-        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(descriptionFile) : flags.GetValueOrDefault("description", "");
+        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(Full(descriptionFile)) : flags.GetValueOrDefault("description", "");
         if (string.IsNullOrWhiteSpace(description) && providerName != "fake")
         {
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value);
-        if (providerOptions.TryGetValue("script", out var script))
-        {
-            providerOptions["script"] = Path.GetFullPath(script);
-        }
-
-        // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
-        if (providerOptions.TryGetValue("claude-path", out var claude) && claude.IndexOfAny(['/', '\\']) >= 0)
-        {
-            providerOptions["claude-path"] = Path.GetFullPath(claude);
-        }
+        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -689,13 +742,13 @@ public static class Program
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };
-        var driver = await NewDriver(CreateProvider(providerName, providerOptions));
+        var driver = await NewDriver(_providers(providerName, providerOptions));
         WarnOfClaims();
         return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
     }
 
     /// <summary>Prints a warning for each claim in the repository's salon.json that the machine's budget could never grant.</summary>
-    private static void WarnOfClaims()
+    private void WarnOfClaims()
     {
         string repository;
         try
@@ -707,9 +760,9 @@ public static class Program
             return;
         }
 
-        foreach (var warning in ClaimWarnings.For(repository, SalonHome.Root))
+        foreach (var warning in ClaimWarnings.For(repository, _data))
         {
-            Console.Error.WriteLine($"warning: {warning}");
+            Error.WriteLine($"warning: {warning}");
         }
     }
 
@@ -717,47 +770,47 @@ public static class Program
     private static readonly TimeSpan DeskPatience = TimeSpan.FromSeconds(5);
 
     /// <summary>Allows the current folder's repository more than its limit, for the period now.</summary>
-    private static int Allow(long tokens)
+    private int Allow(long tokens)
     {
         var limit = SpendingHere();
-        Console.WriteLine(limit.Describe(limit.Allow(ConfigLoader.Load(limit.Root), tokens)));
+        Out.WriteLine(limit.Describe(limit.Allow(ConfigLoader.Load(limit.Root), tokens)));
         return 0;
     }
 
-    private static async Task<int> AnswerAsync(string taskId, long question, string text, string? option, bool withdraw)
+    private async Task<int> AnswerAsync(string taskId, long question, string text, string? option, bool withdraw)
     {
         var result = await (await DriverFor(taskId)).AnswerAsync(taskId, question, text, option, withdraw);
-        Console.Out.WriteLine($"question {question}: {(withdraw ? "withdrawn" : "replied to")}");
+        Out.WriteLine($"question {question}: {(withdraw ? "withdrawn" : "replied to")}");
         if (result.KeptFor is { } holder)
         {
-            Console.Out.WriteLine($"Kept, and not yet recorded. {holder} That process records it.");
+            Out.WriteLine($"Kept, and not yet recorded. {holder} That process records it.");
             return Ok;
         }
 
         return Report(result);
     }
 
-    private static async Task<int> RetryAfterAsync(string taskId, string after, string? note)
+    private async Task<int> RetryAfterAsync(string taskId, string after, string? note)
     {
         var result = await (await DriverFor(taskId)).RetryAfterAsync(taskId, after, note);
-        Console.Out.WriteLine($"task {result.TaskId}: waits for {Addresses.Parse(after)} to be merged, then to be retried");
+        Out.WriteLine($"task {result.TaskId}: waits for {Addresses.Parse(after)} to be merged, then to be retried");
         return Ok;
     }
 
-    private static async Task<int> FollowWaitAsync(string taskId, string after)
+    private async Task<int> FollowWaitAsync(string taskId, string after)
     {
         var result = await (await DriverFor(taskId)).FollowWaitAsync(taskId, after);
         var state = TaskState.Fold(ArchiveHere().Events(taskId).ReadFrom(0).Events);
         if (state.WaitEndReason is { } ended)
         {
-            Console.Out.WriteLine($"task {taskId}: not retried. {ended}");
+            Out.WriteLine($"task {taskId}: not retried. {ended}");
             return Ok;
         }
 
         return Report(result);
     }
 
-    private static async Task<int> UpdateAsync(string taskId)
+    private async Task<int> UpdateAsync(string taskId)
     {
         var driver = await DriverFor(taskId);
         await driver.BringUpToDateAsync(taskId);
@@ -767,7 +820,7 @@ public static class Program
             return Fail(SetupFailed, held);
         }
 
-        Console.Out.WriteLine($"task {taskId}: brought up to date");
+        Out.WriteLine($"task {taskId}: brought up to date");
         return Ok;
     }
 
@@ -775,7 +828,7 @@ public static class Program
     /// Gives the owner of a plan of the current folder's repository a turn on what was said to it. With
     /// <paramref name="say"/>, that is said to it first, and what it answers is printed.
     /// </summary>
-    private static async Task<int> OwnerAsync(string address, string? say)
+    private async Task<int> OwnerAsync(string address, string? say)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -799,20 +852,20 @@ public static class Program
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
 
-        var room = new OwnerRoom(SalonHome.Root, listed.Key, listed.Path, plan, model, SourceControl, config);
+        var room = new OwnerRoom(_data, listed.Key, listed.Path, plan, model, _sourceControl, config);
         if (room.Ended() is { } ended)
         {
             return Fail(SetupFailed, ended);
         }
 
-        var provider = CreateProvider(config.Provider, config.ProviderOptions.ToDictionary());
-        ChildProcesses.EndWithThisProcess();
+        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
-            _toolServer = await McpToolServer.StartAsync();
+            _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, toolServer: _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer);
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
@@ -827,7 +880,7 @@ public static class Program
 
         try
         {
-            await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root, sourceControl: SourceControl).Refusal(config));
+            await room.RunTurnAsync(host, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config));
         }
         catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
         {
@@ -839,7 +892,7 @@ public static class Program
         var state = ConversationHost.Read(room.Settings.Directory);
         foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
         {
-            Console.Out.WriteLine(line.Text);
+            Out.WriteLine(line.Text);
         }
 
         return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
@@ -849,7 +902,7 @@ public static class Program
     /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
     /// <paramref name="say"/>, that is said to it first and what it answers is printed.
     /// </summary>
-    private static async Task<int> DeskAsync(string repository, string? say)
+    private async Task<int> DeskAsync(string repository, string? say)
     {
         if (Repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
         {
@@ -857,25 +910,24 @@ public static class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        var (fileName, leading) = Self();
         if ((config.Models.GetValueOrDefault("desk") ?? config.Models.GetValueOrDefault("strong") ?? config.Models.Values.FirstOrDefault()) is not { } model)
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
 
-        var room = new DeskRoom(SalonHome.Root, repository, listed.Path, new TaskLauncher(listed.Path, fileName, leading).Workflows, model, SourceControl, config);
-        var provider = CreateProvider(config.Provider, config.ProviderOptions.ToDictionary());
-        ChildProcesses.EndWithThisProcess();
+        var room = new DeskRoom(_data, repository, listed.Path, new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading).Workflows, model, _sourceControl, config);
+        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
-            _toolServer = await McpToolServer.StartAsync();
+            _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, toolServer: _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer);
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
-            if (string.IsNullOrWhiteSpace(say))
+            if(string.IsNullOrWhiteSpace(say))
             {
                 return Fail(Invalid, "Say something.");
             }
@@ -895,8 +947,8 @@ public static class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => SpendingLimit.Of(listed.Path, SalonHome.Root, sourceControl: SourceControl).Refusal(config))
-                    || ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
+                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => SpendingLimit.Of(listed.Path, _data, _sourceControl, _clock).Refusal(config))
+                    ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;
                 }
@@ -923,22 +975,22 @@ public static class Program
         var state = ConversationHost.Read(room.Settings.Directory);
         foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
         {
-            Console.Out.WriteLine(line.Text);
+            Out.WriteLine(line.Text);
         }
 
         foreach (var proposal in state.Proposals.Where(p => p.Asked.Seq > from))
         {
-            Console.Out.WriteLine($"proposed {proposal.Asked.Id}: {proposal.Asked.Name} ({proposal.Asked.Workflow}); approve or turn it down on the page");
+            Out.WriteLine($"proposed {proposal.Asked.Id}: {proposal.Asked.Name} ({proposal.Asked.Workflow}); approve or turn it down on the page");
         }
 
         return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
     }
 
-    private static Workflow LoadWorkflow(string nameOrPath)
+    private Workflow LoadWorkflow(string nameOrPath)
     {
         try
         {
-            return Templates.Resolve(nameOrPath);
+            return Templates.Resolve(Templates.Names.Contains(nameOrPath) ? nameOrPath : Full(nameOrPath));
         }
         catch (System.Text.Json.JsonException e)
         {
@@ -947,22 +999,14 @@ public static class Program
     }
 
     /// <summary>Ends a task as <c>salon abandon</c> does, by the build that started it.</summary>
-    private static async Task<bool> EndTaskAsync(string taskId, string reason) =>
-        await Main(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
+    private async Task<bool> EndTaskAsync(string taskId, string reason) =>
+        await CommandAsync(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
 
-    private static Task<Driver> DriverFor(string taskId)
+    private Task<Driver> DriverFor(string taskId)
     {
-        var info = Driver.ReadTaskInfo(Directory.GetCurrentDirectory(), taskId, SourceControl);
-        return NewDriver(CreateProvider(info.ProviderName, info.ProviderOptions));
+        var info = Driver.ReadTaskInfo(_working, taskId, _sourceControl);
+        return NewDriver(_providers(info.ProviderName, FullOptions(info.ProviderOptions)));
     }
-
-    private static IAgentProvider CreateProvider(string name, IReadOnlyDictionary<string, string> options) => name switch
-    {
-        "fake" when options.TryGetValue("script", out var script) => new FakeProvider(FakeScript.Load(script)),
-        "fake" => throw new ArgumentException("The fake provider needs --script <script.json>."),
-        ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(options.GetValueOrDefault("claude-path", "claude")),
-        _ => throw new ArgumentException($"Unknown provider '{name}'."),
-    };
 
     private static Dictionary<string, string>? ParseFlags(string[] args)
     {
@@ -980,37 +1024,37 @@ public static class Program
         return flags;
     }
 
-    private static int Report(TaskResult result)
+    private int Report(TaskResult result)
     {
-        Console.Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
-        Console.Out.WriteLine($"branch {result.TaskBranch}");
+        Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
+        Out.WriteLine($"branch {result.TaskBranch}");
         if (result.CatalogueUncommitted is { } uncommitted)
         {
-            Console.Out.WriteLine(uncommitted);
+            Out.WriteLine(uncommitted);
         }
 
         if (result.Fault is { } fault)
         {
-            Console.Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
+            Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
         }
 
         if (result.Outcome == TaskOutcome.ProviderLimit && !result.Declined)
         {
-            Console.Out.WriteLine($"stopped at the provider's usage limit. Once it may be used again: salon resume {result.TaskId}");
+            Out.WriteLine($"stopped at the provider's usage limit. Once it may be used again: salon resume {result.TaskId}");
         }
 
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
         {
-            Console.Out.WriteLine($"summary {summary}");
+            Out.WriteLine($"summary {summary}");
         }
         else if (result.SummaryCommit is not null)
         {
-            Console.Out.WriteLine($"summary git show {result.TaskBranch}:{Driver.RecordPath(result.TaskId, "summary.md")}");
+            Out.WriteLine($"summary git show {result.TaskBranch}:{Driver.RecordPath(result.TaskId, "summary.md")}");
         }
         if (result.Merge is { } merge && !result.Declined)
         {
-            Console.Out.WriteLine(merge.Done
+            Out.WriteLine(merge.Done
                 ? $"merged into {merge.Into} at {merge.Commit}"
                 : $"not merged: {merge.Problem} When that is seen to: salon merge {result.TaskId}");
         }
@@ -1024,9 +1068,9 @@ public static class Program
         };
     }
 
-    private static int Fail(int code, string message)
+    private int Fail(int code, string message)
     {
-        Console.Error.WriteLine(message);
+        Error.WriteLine(message);
         return code;
     }
 }

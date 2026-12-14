@@ -95,6 +95,42 @@ public class ServeWithNothingStartedTests
     }
 
     [Fact]
+    public async Task A_scene_that_is_not_one_is_named_with_the_scenes_there_are()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "serve", "--mock", "no-such-scene");
+
+        Assert.Equal(Program.Invalid, exitCode);
+        Assert.Contains("'no-such-scene'", output);
+        Assert.Contains("quiet-task", output);
+        Assert.False(File.Exists(home.OwnerFile));
+    }
+
+    [Theory]
+    [InlineData("serve", "--port", "nope")]
+    [InlineData("serve", "--port", "70000")]
+    [InlineData("serve", "--open")]
+    [InlineData("repos", "add", "a", "b")]
+    [InlineData("repos", "remove")]
+    [InlineData("run", "direct", "--provider", "fake")]
+    // With --wait, because a task command without it starts a second salon to drive.
+    [InlineData("task", "direct", "--provider", "fake", "--task", "the old flag", "--wait")]
+    public async Task Arguments_a_command_does_not_know_print_the_usage_and_exit_1(params string[] arguments)
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, arguments);
+
+        Assert.Equal(Program.Invalid, exitCode);
+        // A command the person is to type, which shows the usage was printed.
+        Assert.Contains("salon serve", output);
+        Assert.False(File.Exists(Path.Combine(home.Path, ServerLock.LockFile)));
+    }
+
+    [Fact]
     public void The_machines_own_data_folder_is_known_however_it_is_spelled()
     {
         var machine = Salon.Install.SalonHome.Machine;
@@ -106,6 +142,139 @@ public class ServeWithNothingStartedTests
         Assert.False(Salon.Install.SalonHome.IsMachineFolder(machine + "-other"));
         Assert.False(Salon.Install.SalonHome.IsMachineFolder(Path.Combine(machine, "inside")));
         Assert.False(Salon.Install.SalonHome.IsMachine);
+    }
+}
+
+/// <summary>A server run inside the test, on the simulation.</summary>
+// Each test here opens a socket.
+[Trait("Tier", "process")]
+public class ServeInProcessTests
+{
+    private static Task<TaskResult> RunIn(SimulatedTestRepo repo, string taskId) =>
+        repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId });
+
+    private static string Key(SimulatedTestRepo repo) => RepositoryList.KeyFor(Path.GetFileName(repo.Root), []);
+
+    private static async Task ShownAsync(Func<Task<bool>> holds, string what)
+    {
+        for (var waited = 0; !await holds(); waited++)
+        {
+            Assert.True(waited < 600, $"Waited for {what}.");
+            await Task.Delay(50);
+        }
+    }
+
+    [Fact]
+    public async Task Serve_shows_the_tasks_of_every_listed_repository_whichever_folder_it_starts_in()
+    {
+        using var one = new SimulatedTestRepo();
+        using var two = new SimulatedTestRepo(beside: one);
+        await RunIn(one, "in-one");
+        await RunIn(two, "in-two");
+        using var home = new DataFolder();
+        var list = new RepositoryList(home.Path, one.Source);
+        list.Add(one.Root);
+        list.Add(two.Root);
+
+        await using var server = await InProcessSalon.Server.StartAsync(Path.Combine(one.Root, "src"), home.Path, one.Source);
+        using var http = new HttpClient();
+        var html = "";
+        await ShownAsync(
+            async () => (html = await http.GetStringAsync($"{server.Address}/list")).Contains("/tasks/in-one") && html.Contains("/tasks/in-two"),
+            "the tasks of both repositories to show");
+
+        Assert.Equal(["repositories 2"], server.Before);
+        Assert.Contains($"href=\"r/{Key(one)}/tasks/in-one\"", html);
+        Assert.Contains($"href=\"r/{Key(two)}/tasks/in-two\"", html);
+        Assert.Contains("<title>in-one · salon</title>", await http.GetStringAsync($"{server.Address}/r/{Key(one)}/tasks/in-one"));
+        var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"").Groups[1].Value;
+        Assert.Contains("--passed:", await http.GetStringAsync($"{server.Address}/{stylesheet}"));
+    }
+
+    [Fact]
+    public async Task A_repository_added_or_removed_while_the_server_runs_shows_without_a_restart()
+    {
+        using var repo = new SimulatedTestRepo();
+        await RunIn(repo, "added-later");
+        using var home = new DataFolder();
+        await using var server = await InProcessSalon.Server.StartAsync(repo.Root, home.Path, repo.Source);
+        using var http = new HttpClient();
+        Task<string> List() => http.GetStringAsync($"{server.Address}/list");
+        Assert.DoesNotContain("added-later", await List());
+
+        Assert.Equal(Program.Ok, (await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "repos", "add")).ExitCode);
+        await ShownAsync(async () => (await List()).Contains($"href=\"r/{Key(repo)}/tasks/added-later\""), "the added repository's task to show");
+
+        Assert.Equal(Program.Ok, (await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "repos", "remove", Key(repo))).ExitCode);
+        await ShownAsync(async () => !(await List()).Contains("added-later"), "the removed repository to go");
+    }
+
+    [Fact]
+    public async Task Servers_under_different_data_folders_do_not_block_each_other()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var one = new DataFolder();
+        using var two = new DataFolder();
+
+        await using var first = await InProcessSalon.Server.StartAsync(repo.Root, one.Path, repo.Source);
+        await using var second = await InProcessSalon.Server.StartAsync(repo.Root, two.Path, repo.Source);
+
+        Assert.NotEqual(first.Address, second.Address);
+    }
+
+    [Fact]
+    public async Task Serve_with_a_scene_shows_a_made_up_world_and_holds_the_data_folders_lock()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+        await using var server = await InProcessSalon.Server.StartAsync(repo.Root, home.Path, repo.Source, "--mock", "quiet-task");
+        using var http = new HttpClient();
+
+        var html = await http.GetStringAsync($"{server.Address}/list");
+
+        Assert.Equal(["scene quiet-task: one quiet task", "repositories 1"], server.Before);
+        Assert.Contains("Start page greeting", html);
+        Assert.Contains("New task", html);
+        Assert.Contains(server.Address, File.ReadAllText(home.OwnerFile));
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "serve", "--mock", "quiet-task", "--port", "0");
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains(server.Address, output);
+    }
+
+    [Fact]
+    public async Task A_port_held_by_something_else_is_said_to_be_that_and_the_lock_is_let_go()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        var port = ((IPEndPoint)other.LocalEndpoint).Port;
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "serve", "--port", $"{port}");
+
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains($"Port {port} is in use by something that is not this salon server.", output);
+        Assert.DoesNotContain("already serving", output);
+        Assert.False(File.Exists(home.OwnerFile));
+        ServerLock.Take(home.Path).Dispose();
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_read_stops_a_starting_server_naming_the_file()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+        Directory.CreateDirectory(home.Path);
+        var list = new RepositoryList(home.Path, repo.Source);
+        File.WriteAllText(list.FilePath, "not json");
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "serve", "--port", "0");
+
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains(list.FilePath, output);
+        Assert.False(File.Exists(home.OwnerFile));
     }
 }
 
@@ -128,9 +297,6 @@ public class ServeCommandTests
         }
     }
 
-    private static Task<TaskResult> RunIn(TestRepo repo, string taskId) =>
-        repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId });
-
     [Fact]
     public async Task Serve_starts_outside_any_repository_with_nothing_listed()
     {
@@ -148,6 +314,9 @@ public class ServeCommandTests
             Assert.Contains("class=\"primary\">Add repository</button>", html);
             Assert.Contains("class=\"side-add\">&#x2B; Add repository</button>", html);
             Assert.DoesNotContain("New task", html);
+            var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"");
+            Assert.True(stylesheet.Success, html);
+            Assert.Contains("--passed:", await http.GetStringAsync(new Uri(new Uri(address), stylesheet.Groups[1].Value)));
         }
         finally
         {
@@ -155,45 +324,36 @@ public class ServeCommandTests
         }
     }
 
+    // On git: the whole of it is real, from the server through the `salon` it starts to the branch the task lands on.
     [Fact]
-    public async Task Serve_with_a_scene_shows_a_made_up_world_and_holds_the_data_folders_lock()
+    public async Task A_server_starts_the_ready_step_of_an_approved_plan_and_its_task_lands_on_the_plans_branch()
     {
+        var one = new Address("TST", "PL", 1);
+        using var launch = new LaunchRepo();
+        launch.Repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
+        launch.Repo.Commit("A plan");
+        PlanApprovals.Approve(launch.Repo.Root, RealGit.Source, one, 1000, ["src/**", "tests/**"], TimeProvider.System);
         using var home = new TestHome();
-        using var server = home.ServeMock("quiet-task");
+        home.List.Add(launch.Repo.Root);
+
+        using var server = home.Serve();
         try
         {
-            var (address, before) = await TestHome.ListeningAsync(server);
-            using var http = new HttpClient();
-
-            var html = await http.GetStringAsync($"{address}/list");
-
-            Assert.Equal(["scene quiet-task: one quiet task", "repositories 1"], before);
-            Assert.Contains("Start page greeting", html);
-            Assert.Contains("New task", html);
-            Assert.Contains(address, File.ReadAllText(home.OwnerFile));
-
-            var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "serve", "--mock", "quiet-task", "--port", "0");
-            Assert.Equal(Program.SetupFailed, exitCode);
-            Assert.Contains(address, output);
+            await TestHome.ListeningAsync(server);
+            var waited = Stopwatch.StartNew();
+            while (new PlanLog(launch.Repo.Root, one).State() is var state && state.Landing is null)
+            {
+                Assert.True(waited.Elapsed < TimeSpan.FromMinutes(3), "no task of the plan was landed");
+                await Task.Delay(200);
+            }
         }
         finally
         {
             await TestHome.StopAsync(server);
         }
-    }
 
-    [Fact]
-    public void A_scene_that_is_not_one_is_named_with_the_scenes_there_are()
-    {
-        using var home = new TestHome();
-        Directory.CreateDirectory(home.Path);
-
-        var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "serve", "--mock", "no-such-scene");
-
-        Assert.Equal(Program.Invalid, exitCode);
-        Assert.Contains("'no-such-scene'", output);
-        Assert.Contains("quiet-task", output);
-        Assert.False(File.Exists(home.OwnerFile));
+        var task = Assert.Single(new PlanLog(launch.Repo.Root, one).State().Tasks);
+        Assert.Equal(launch.Repo.Git("rev-parse", "tst/pl-1").Trim(), task.Merged);
     }
 
     [Fact]
@@ -209,63 +369,6 @@ public class ServeCommandTests
             Assert.Equal(Program.SetupFailed, exitCode);
             Assert.Contains("A build of the source tree does not serve the machine's own data folder", output);
             Assert.Contains("SALON_HOME", output);
-        }
-    }
-
-    [Fact]
-    public async Task Serve_shows_the_tasks_of_every_listed_repository_whichever_folder_it_starts_in()
-    {
-        using var one = new TestRepo();
-        using var two = new TestRepo();
-        await RunIn(one, "in-one");
-        await RunIn(two, "in-two");
-        using var home = new TestHome().Listing(one, two);
-        using var server = home.Serve(directory: Path.Combine(one.Root, "src"));
-        try
-        {
-            var (address, before) = await TestHome.ListeningAsync(server);
-            using var http = new HttpClient();
-
-            var html = "";
-            HeldTask.WaitFor(
-                () => (html = http.GetStringAsync($"{address}/list").Result).Contains("/tasks/in-one") && html.Contains("/tasks/in-two"),
-                "the tasks of both repositories to show");
-
-            Assert.Equal(["repositories 2"], before);
-            Assert.Contains($"href=\"r/{one.Key()}/tasks/in-one\"", html);
-            Assert.Contains($"href=\"r/{two.Key()}/tasks/in-two\"", html);
-            Assert.Contains("<title>in-one · salon</title>", await http.GetStringAsync($"{address}/r/{one.Key()}/tasks/in-one"));
-            var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"").Groups[1].Value;
-            Assert.Contains("--passed:", await http.GetStringAsync($"{address}/{stylesheet}"));
-        }
-        finally
-        {
-            await TestHome.StopAsync(server);
-        }
-    }
-
-    [Fact]
-    public async Task A_repository_added_or_removed_while_the_server_runs_shows_without_a_restart()
-    {
-        using var repo = new TestRepo();
-        await RunIn(repo, "added-later");
-        using var home = new TestHome();
-        using var server = home.Serve();
-        try
-        {
-            var (address, _) = await TestHome.ListeningAsync(server);
-            using var http = new HttpClient();
-            Assert.DoesNotContain("added-later", await http.GetStringAsync($"{address}/list"));
-
-            Assert.Equal(0, Commands.Run("dotnet", repo.Root, [home.Setting], HeldTask.Cli, "repos", "add").ExitCode);
-            HeldTask.WaitFor(() => http.GetStringAsync($"{address}/list").Result.Contains($"href=\"r/{repo.Key()}/tasks/added-later\""), "the added repository's task to show");
-
-            Assert.Equal(0, Commands.Run("dotnet", home.Path, [home.Setting], HeldTask.Cli, "repos", "remove", repo.Key()).ExitCode);
-            HeldTask.WaitFor(() => !http.GetStringAsync($"{address}/list").Result.Contains("added-later"), "the removed repository to go");
-        }
-        finally
-        {
-            await TestHome.StopAsync(server);
         }
     }
 
@@ -341,66 +444,6 @@ public class ServeCommandTests
         }
     }
 
-    [Fact]
-    public async Task Servers_under_different_data_folders_do_not_block_each_other()
-    {
-        using var one = new TestHome();
-        using var two = new TestHome();
-        using var first = one.Serve();
-        try
-        {
-            using var second = two.Serve();
-            try
-            {
-                var (firstAddress, _) = await TestHome.ListeningAsync(first);
-                var (secondAddress, _) = await TestHome.ListeningAsync(second);
-
-                Assert.NotEqual(firstAddress, secondAddress);
-            }
-            finally
-            {
-                await TestHome.StopAsync(second);
-            }
-        }
-        finally
-        {
-            await TestHome.StopAsync(first);
-        }
-    }
-
-    [Fact]
-    public async Task A_port_held_by_something_else_is_said_to_be_that_and_the_lock_is_let_go()
-    {
-        using var home = new TestHome();
-        using var other = new TcpListener(IPAddress.Loopback, 0);
-        other.Start();
-        var port = ((IPEndPoint)other.LocalEndpoint).Port;
-
-        using var refused = home.Serve(port: port);
-        var (exitCode, error) = await RefusedAsync(refused);
-
-        Assert.Equal(Program.SetupFailed, exitCode);
-        Assert.Contains($"Port {port} is in use by something that is not this salon server.", error);
-        Assert.DoesNotContain("already serving", error);
-        Assert.False(File.Exists(home.OwnerFile));
-        ServerLock.Take(home.Path).Dispose();
-    }
-
-    [Fact]
-    public async Task A_list_that_cannot_be_read_stops_a_starting_server_naming_the_file()
-    {
-        using var home = new TestHome();
-        Directory.CreateDirectory(home.Path);
-        File.WriteAllText(home.List.FilePath, "not json");
-
-        using var server = home.Serve();
-        var (exitCode, error) = await RefusedAsync(server);
-
-        Assert.Equal(Program.SetupFailed, exitCode);
-        Assert.Contains(home.List.FilePath, error);
-        Assert.False(File.Exists(home.OwnerFile));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -431,26 +474,5 @@ public class ServeCommandTests
         {
             await TestHome.StopAsync(server);
         }
-    }
-
-    [Theory]
-    [InlineData("serve", "--port", "nope")]
-    [InlineData("serve", "--port", "70000")]
-    [InlineData("serve", "--open")]
-    [InlineData("repos", "add", "a", "b")]
-    [InlineData("repos", "remove")]
-    [InlineData("run", "direct", "--provider", "fake")]
-    [InlineData("task", "direct", "--provider", "fake", "--task", "the old flag")]
-    public void Arguments_a_command_does_not_know_print_the_usage_and_exit_1(params string[] arguments)
-    {
-        using var home = new TestHome();
-        Directory.CreateDirectory(home.Path);
-
-        var (exitCode, output) = Commands.Run("dotnet", home.Path, [home.Setting], [HeldTask.Cli, .. arguments]);
-
-        Assert.Equal(Program.Invalid, exitCode);
-        // A command the person is to type, which shows the usage was printed.
-        Assert.Contains("salon serve", output);
-        Assert.False(File.Exists(Path.Combine(home.Path, ServerLock.LockFile)));
     }
 }

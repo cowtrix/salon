@@ -37,7 +37,7 @@ internal static class Installer
     /// <summary>
     /// Salon's repository: the one named, else the one this folder is in, else the one the last install was made from.
     /// </summary>
-    public static string Source(string directory, string? from)
+    public static string Source(InstalledBuilds builds, string directory, string? from)
     {
         if (from is not null)
         {
@@ -49,7 +49,7 @@ internal static class Installer
             return here;
         }
 
-        var kept = File.Exists(SalonHome.SourceFile) ? File.ReadAllText(SalonHome.SourceFile).Trim() : "";
+        var kept = File.Exists(builds.SourceFile) ? File.ReadAllText(builds.SourceFile).Trim() : "";
         if (kept.Length == 0)
         {
             throw new InvalidOperationException($"{directory} is not salon's repository, and no install has yet recorded where that is. Name it: salon install --from <path>");
@@ -79,9 +79,9 @@ internal static class Installer
         return Path.GetFullPath(main is null ? top.Trim() : main[prefix.Length..].Trim());
     }
 
-    public static async Task<int> InstallAsync(string directory, string commit, TextWriter output, string? from = null)
+    public static async Task<int> InstallAsync(InstalledBuilds builds, string directory, string commit, TextWriter output, Variables variables, Action endChildrenWithIt, string? from = null)
     {
-        var repository = Source(directory, from);
+        var repository = Source(builds, directory, from);
         output.WriteLine($"from {repository}");
 
         // HEAD is the folder's own, which in a working tree added to the repository is not the repository's.
@@ -98,33 +98,33 @@ internal static class Installer
             output.WriteLine("note: uncommitted changes are not installed; the build is made from the commit.");
         }
 
-        Directory.CreateDirectory(SalonHome.Versions);
+        Directory.CreateDirectory(builds.Versions);
         FileStream held;
         try
         {
-            held = new FileStream(Path.Combine(SalonHome.Root, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            held = new FileStream(Path.Combine(builds.Root, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
         catch (IOException)
         {
-            throw new InvalidOperationException($"Another install is at work in {SalonHome.Root}. Try again when it has finished.");
+            throw new InvalidOperationException($"Another install is at work in {builds.Root}. Try again when it has finished.");
         }
 
         // An install that is killed takes the build and the server it started with it.
-        ChildProcesses.EndWithThisProcess();
+        endChildrenWithIt();
 
-        var launcherPath = Path.Combine(SalonHome.Bin, SalonHome.ExecutableName);
+        var launcherPath = Path.Combine(builds.Bin, SalonHome.ExecutableName);
         using (held)
         {
-            ClearLeftovers();
-            var target = Path.Combine(SalonHome.Versions, version);
+            ClearLeftovers(builds);
+            var target = Path.Combine(builds.Versions, version);
             var built = File.Exists(Path.Combine(target, SalonHome.CompleteMarker));
             var hasLauncher = File.Exists(launcherPath);
             if (!built || !hasLauncher)
             {
-                var work = Path.Combine(SalonHome.Root, ".work-" + Guid.NewGuid().ToString("N")[..12]);
+                var work = Path.Combine(builds.Root, ".work-" + Guid.NewGuid().ToString("N")[..12]);
                 Directory.CreateDirectory(work);
-                var staging = Path.Combine(SalonHome.Versions, ".staging-" + Guid.NewGuid().ToString("N")[..12]);
-                var launcherStaging = Path.Combine(SalonHome.Root, ".bin-" + Guid.NewGuid().ToString("N")[..12]);
+                var staging = Path.Combine(builds.Versions, ".staging-" + Guid.NewGuid().ToString("N")[..12]);
+                var launcherStaging = Path.Combine(builds.Root, ".bin-" + Guid.NewGuid().ToString("N")[..12]);
                 try
                 {
                     var sources = Export(repository, hash.Trim(), work);
@@ -154,9 +154,9 @@ internal static class Installer
 
                     if (launcherBuilt)
                     {
-                        Remove(SalonHome.Bin);
-                        Persistently(() => Directory.Move(launcherStaging, SalonHome.Bin));
-                        output.WriteLine($"launcher {SalonHome.Bin}");
+                        Remove(builds.Bin);
+                        Persistently(() => Directory.Move(launcherStaging, builds.Bin));
+                        output.WriteLine($"launcher {builds.Bin}");
                     }
                 }
                 finally
@@ -167,24 +167,24 @@ internal static class Installer
                 }
             }
 
-            var pending = Path.Combine(SalonHome.Root, "current-" + Guid.NewGuid().ToString("N")[..12]);
+            var pending = Path.Combine(builds.Root, "current-" + Guid.NewGuid().ToString("N")[..12]);
             try
             {
                 File.WriteAllText(pending, version + "\n");
-                Persistently(() => File.Move(pending, SalonHome.CurrentFile, overwrite: true));
+                Persistently(() => File.Move(pending, builds.CurrentFile, overwrite: true));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw new InvalidOperationException($"{version} is built, and {SalonHome.CurrentFile} could not be replaced to put it in use: {e.Message}");
+                throw new InvalidOperationException($"{version} is built, and {builds.CurrentFile} could not be replaced to put it in use: {e.Message}");
             }
             finally
             {
                 File.Delete(pending);
             }
 
-            if (!File.Exists(SalonHome.SourceFile) || File.ReadAllText(SalonHome.SourceFile).Trim() != repository)
+            if (!File.Exists(builds.SourceFile) || File.ReadAllText(builds.SourceFile).Trim() != repository)
             {
-                File.WriteAllText(SalonHome.SourceFile, repository + "\n");
+                File.WriteAllText(builds.SourceFile, repository + "\n");
             }
 
             output.WriteLine($"current {version}");
@@ -192,20 +192,20 @@ internal static class Installer
 
         if (!File.Exists(launcherPath))
         {
-            output.WriteLine($"No launcher was installed: this commit has none. Run this version as {SalonHome.Executable(version)}");
+            output.WriteLine($"No launcher was installed: this commit has none. Run this version as {builds.Executable(version)}");
         }
-        else if (!OnPath(SalonHome.Bin))
+        else if (!OnPath(builds.Bin, variables("PATH")))
         {
             output.WriteLine(OperatingSystem.IsWindows()
-                ? $"To run it as `salon`, add the launcher's folder to your path, in PowerShell.\nFor terminals opened from now on:\n  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';{SalonHome.Bin}', 'User')\nFor this terminal:\n  $env:Path += ';{SalonHome.Bin}'"
-                : $"To run it as `salon`, add the launcher's folder to your path:\n  export PATH=\"$PATH:{SalonHome.Bin}\"");
+                ? $"To run it as `salon`, add the launcher's folder to your path, in PowerShell.\nFor terminals opened from now on:\n  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';{builds.Bin}', 'User')\nFor this terminal:\n  $env:Path += ';{builds.Bin}'"
+                : $"To run it as `salon`, add the launcher's folder to your path:\n  export PATH=\"$PATH:{builds.Bin}\"");
         }
 
         return Program.Ok;
     }
 
-    private static bool OnPath(string folder) =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "")
+    private static bool OnPath(string folder, string? path) =>
+        (path ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Any(p => string.Equals(p.TrimEnd(Path.DirectorySeparatorChar), folder, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
 
@@ -323,16 +323,16 @@ internal static class Installer
     }
 
     /// <summary>What an install that was killed left in the data folder.</summary>
-    private static void ClearLeftovers()
+    private static void ClearLeftovers(InstalledBuilds builds)
     {
-        foreach (var folder in Directory.GetDirectories(SalonHome.Versions, ".staging-*")
-            .Concat(Directory.GetDirectories(SalonHome.Root, ".bin-*"))
-            .Concat(Directory.GetDirectories(SalonHome.Root, ".work-*")))
+        foreach (var folder in Directory.GetDirectories(builds.Versions, ".staging-*")
+            .Concat(Directory.GetDirectories(builds.Root, ".bin-*"))
+            .Concat(Directory.GetDirectories(builds.Root, ".work-*")))
         {
             Remove(folder);
         }
 
-        foreach (var file in Directory.GetFiles(SalonHome.Root, "current-*"))
+        foreach (var file in Directory.GetFiles(builds.Root, "current-*"))
         {
             try
             {

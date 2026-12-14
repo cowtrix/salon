@@ -162,7 +162,7 @@ public sealed class OwnerMendTests : IDisposable
         log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-9", Steps = [] });
         news.Settled(plan, ask, true, "");
         var shown = new StringWriter();
-        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
         Assert.Contains("Under way: TST-TK-9, for a mend of the branch.", shown.ToString());
 
         log.Append(TimeProvider.System, _ => new TaskMerged { TaskId = "m", Commit = "3333" });
@@ -171,7 +171,7 @@ public sealed class OwnerMendTests : IDisposable
         Assert.NotNull(state.TaskEscalation);
         Assert.Null(state.Fixing);
         shown = new StringWriter();
-        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
         Assert.DoesNotContain("Under way", shown.ToString());
         new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "How is it going?");
         await OwnerTurn(repo, "How is it going");

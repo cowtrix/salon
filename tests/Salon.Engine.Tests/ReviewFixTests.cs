@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -175,12 +174,46 @@ public class ReviewFixTests
         await Assert.ThrowsAsync<SalonSetupException>(() => declinedDriver.MergeAsync(declined.TaskId));
         Assert.False(called);
     }
+
+    private static async Task<string> StartByCommand(CommandedRepo commanded)
+    {
+        commanded.Repo.ConfigureUserName("test");
+        return (await commanded.Start(Script(CommandedRepo.Passing))).TaskId;
+    }
+
+    [Fact]
+    public async Task Abandoning_a_task_whose_merge_was_held_says_declined_and_offers_no_merge()
+    {
+        using var commanded = new CommandedRepo();
+        var id = await StartByCommand(commanded);
+        commanded.Repo.DetachHead();
+        await commanded.Salon("decide", id, "approve");
+        commanded.Repo.CheckOutBranch("main");
+        Assert.Single(commanded.Repo.Events(id).OfType<MergeHeld>());
+
+        var result = await commanded.Salon("abandon", id);
+
+        Assert.Contains($"task {id}: Declined (it was Approved)", result.Output);
+        Assert.DoesNotContain("salon merge", result.Output);
+        Assert.DoesNotContain("merged into", result.Output);
+    }
+
+    [Fact]
+    public async Task Abandoning_a_task_at_its_gate_says_declined()
+    {
+        using var commanded = new CommandedRepo();
+        var id = await StartByCommand(commanded);
+
+        var result = await commanded.Salon("abandon", id);
+
+        Assert.Contains($"task {id}: Declined (it was Escalated)", result.Output);
+        Assert.DoesNotContain("salon merge", result.Output);
+    }
 }
 
 /// <summary>
-/// What stays on real git: the two tests that run the salon CLI, the branch.main.mergeOptions setting (git's own
-/// configuration, which the simulation has no counterpart of), and the ref-prefix case "tst", which the simulation's
-/// CreateBranch does not model.
+/// What stays on real git: the branch.main.mergeOptions setting (git's own configuration, which the simulation has no
+/// counterpart of), and the ref-prefix case "tst", which the simulation's CreateBranch does not model.
 /// </summary>
 [Trait("Tier", "process")]
 public class ReviewFixGitTests
@@ -202,73 +235,6 @@ public class ReviewFixGitTests
     }
 
     private static string GitFile(TestRepo repo, string name) => Path.GetFullPath(repo.Git("rev-parse", "--git-path", name), repo.Root);
-
-    private static string CliPath()
-    {
-        var beside = Path.Combine(AppContext.BaseDirectory, "salon.dll");
-        if (File.Exists(Path.ChangeExtension(beside, ".runtimeconfig.json")))
-        {
-            return beside;
-        }
-
-        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        var root = output.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
-        return Path.Combine(root, "src", "Salon.Cli", "bin", output.Parent.Name, output.Name, "salon.dll");
-    }
-
-    private static (int ExitCode, string Output) Salon(TestRepo repo, params string[] arguments)
-    {
-        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        info.Environment["SALON_HOME"] = Path.Combine(repo.Root, ".git", "salon-home");
-        info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments is ["task" or "decide", ..] ? [.. arguments, "--wait"] : arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(info)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output + error.Result);
-    }
-
-    private static string StartByCli(TestRepo repo)
-    {
-        var script = Path.Combine(repo.Root, ".git", "fake-script.json");
-        File.WriteAllText(script, TestRepo.Script(TestRepo.Passing).ToJson());
-        var started = Salon(repo, "task", "direct", "--provider", "fake", "--script", script);
-        return started.Output.Split((char)10).First(l => l.StartsWith("task ", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
-    }
-
-    [Fact]
-    public void Abandoning_a_task_whose_merge_was_held_says_declined_and_offers_no_merge()
-    {
-        using var repo = RepoWithIgnoreRules();
-        var id = StartByCli(repo);
-        repo.Git("checkout", "--quiet", "--detach");
-        Salon(repo, "decide", id, "approve");
-        repo.Git("checkout", "--quiet", "main");
-        Assert.Single(repo.Events(id).OfType<MergeHeld>());
-
-        var result = Salon(repo, "abandon", id);
-
-        Assert.Contains($"task {id}: Declined (it was Approved)", result.Output);
-        Assert.DoesNotContain("salon merge", result.Output);
-        Assert.DoesNotContain("merged into", result.Output);
-    }
-
-    [Fact]
-    public void Abandoning_a_task_at_its_gate_says_declined()
-    {
-        using var repo = RepoWithIgnoreRules();
-        var id = StartByCli(repo);
-
-        var result = Salon(repo, "abandon", id);
-
-        Assert.Contains($"task {id}: Declined (it was Escalated)", result.Output);
-        Assert.DoesNotContain("salon merge", result.Output);
-    }
 
     [Theory]
     [InlineData("--no-commit")]

@@ -4,15 +4,22 @@ using Salon.SourceControl;
 
 namespace Salon.Cli;
 
-/// <summary><c>salon plan check</c>: reads every addressed plan of a repository and says what it is refused for.</summary>
-public static class PlanCheck
+/// <summary>The <c>salon plan</c> commands, and the send-back of a task that was merged into its plan's branch.</summary>
+/// <param name="folder">A folder in the repository. <see cref="Run"/> takes its root.</param>
+/// <param name="output">Where what a command says is written.</param>
+/// <param name="sourceControl">How the repository is reached.</param>
+/// <param name="time">The clock a person's decision is dated by; the system's where none is given.</param>
+public sealed class PlanCheck(string folder, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
 {
-    public static int Run(string repository, TextWriter output, ISourceControl sourceControl)
+    private TimeProvider Clock => time ?? TimeProvider.System;
+
+    /// <summary><c>salon plan check</c>: reads every addressed plan of a repository and says what it is refused for.</summary>
+    public int Run()
     {
-        var opened = new Lazy<IRepository>(() => PlanLandings.Open(repository, sourceControl));
-        var current = CurrentPlans.Read(repository, () => opened.Value);
+        var opened = new Lazy<IRepository>(() => PlanLandings.Open(folder, sourceControl));
+        var current = CurrentPlans.Read(folder, () => opened.Value);
         var plans = current.Documents;
-        WriteUnread(output, current);
+        WriteUnread(current);
         var together = Plans.CheckTogether(plans);
         var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).ToList();
         foreach (var problem in problems)
@@ -29,7 +36,7 @@ public static class PlanCheck
             output.WriteLine(refusal);
         }
 
-        var unapproved = plans.Where(plan => !plan.Finished && !Approved(repository, plan.Address)).ToList();
+        var unapproved = plans.Where(plan => !plan.Finished && !Approved(plan.Address)).ToList();
         foreach (var plan in unapproved.Where(plan => plan.Territory is null))
         {
             output.WriteLine($"{plan.Address} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
@@ -37,7 +44,7 @@ public static class PlanCheck
 
         if (unapproved.Count > 0)
         {
-            var pricing = PlanPricing.Read(repository, sourceControl);
+            var pricing = PlanPricing.Read(folder, sourceControl);
             foreach (var plan in unapproved)
             {
                 output.WriteLine($"{plan.Address}, budget worked out from its steps:");
@@ -49,7 +56,7 @@ public static class PlanCheck
 
             foreach (var plan in unapproved)
             {
-                WriteSideBySide(output, plan, plans, current.OnBranches);
+                WriteSideBySide(plan, plans, current.OnBranches);
             }
         }
 
@@ -65,11 +72,11 @@ public static class PlanCheck
         return refused == 0 ? Program.Ok : Program.Invalid;
     }
 
-    private static bool Approved(string repository, Address plan)
+    private bool Approved(Address plan)
     {
         try
         {
-            return new PlanLog(repository, plan).State().Approved;
+            return new PlanLog(folder, plan).State().Approved;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -77,7 +84,7 @@ public static class PlanCheck
         }
     }
 
-    private static void WriteSideBySide(TextWriter output, PlanDocument plan, IReadOnlyList<PlanDocument> plans, IReadOnlyList<PlanOnBranch> approved)
+    private void WriteSideBySide(PlanDocument plan, IReadOnlyList<PlanDocument> plans, IReadOnlyList<PlanOnBranch> approved)
     {
         if (PlanSideBySide.Lines(plan, plans, approved) is { Count: > 0 } lines)
         {
@@ -89,7 +96,7 @@ public static class PlanCheck
         }
     }
 
-    private static void WriteUnread(TextWriter output, CurrentPlansRead current)
+    private void WriteUnread(CurrentPlansRead current)
     {
         foreach (var unread in current.Unread)
         {
@@ -99,7 +106,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan address</c>: gives a plan's document the next plan address and renames it.</summary>
-    public static int GiveAddress(string folder, string file, TextWriter output, ISourceControl sourceControl)
+    public int GiveAddress(string file)
     {
         var given = PlanAddressing.Give(folder, file, sourceControl);
         if (given is not { Plan: { } plan, Document: { } document })
@@ -121,7 +128,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan finish</c>: moves finished plans' documents into <c>done/</c> and commits the move.</summary>
-    public static int Finish(string folder, IReadOnlyList<string> addresses, TextWriter output, ISourceControl sourceControl)
+    public int Finish(IReadOnlyList<string> addresses)
     {
         var plans = addresses.Select(Addresses.Parse).ToList();
         if (plans.Count == 0 || plans.Any(plan => plan is not { Kind: Addresses.Plan }))
@@ -151,7 +158,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan approve</c>: the person approves a plan as its document is committed, territory and all.</summary>
-    public static int Approve(string folder, string address, IReadOnlyList<string> flags, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+    public int Approve(string address, IReadOnlyList<string> flags)
     {
         var given = new Dictionary<string, string>();
         for (var i = 0; i + 1 < flags.Count; i += 2)
@@ -177,7 +184,7 @@ public static class PlanCheck
             return Program.Invalid;
         }
 
-        var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, time ?? TimeProvider.System);
+        var written = PlanApprovals.AsWritten(folder, sourceControl, plan, budget, Clock);
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped && !s.Choice);
         output.WriteLine($"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch} from {approved.Into}.");
@@ -189,15 +196,15 @@ public static class PlanCheck
 
         var repository = PlanLandings.Open(folder, sourceControl);
         var current = CurrentPlans.Read(repository.MainRootFolder, () => repository);
-        WriteUnread(output, current);
+        WriteUnread(current);
         var plans = current.Documents;
-        WriteSideBySide(output, plans.Single(p => p.Address == plan), plans, current.OnBranches);
+        WriteSideBySide(plans.Single(p => p.Address == plan), plans, current.OnBranches);
 
         return Program.Ok;
     }
 
     /// <summary><c>salon plan done</c>: the person marks a human step or part done.</summary>
-    public static int Done(string folder, string address, string note, TextWriter output, ISourceControl sourceControl)
+    public int Done(string address, string note)
     {
         if (Addresses.ParseStep(address) is not { } step)
         {
@@ -208,7 +215,7 @@ public static class PlanCheck
         try
         {
             var repository = PlanLandings.Open(folder, sourceControl);
-            var marked = PlanMarksDone.Mark(repository, sourceControl, step.Plan, step.Letter, PlanMarksDone.ByCommand, note, TimeProvider.System);
+            var marked = PlanMarksDone.Mark(repository, sourceControl, step.Plan, step.Letter, PlanMarksDone.ByCommand, note, Clock);
             output.WriteLine($"{step.Plan}{step.Letter} is marked done, and ticked on {marked.Branch} at {Short(marked.Commit)}.");
             return Program.Ok;
         }
@@ -221,7 +228,7 @@ public static class PlanCheck
 
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget. Without it the plan's tasks are counted and its owner's turns are not.</param>
-    public static int Show(string folder, string address, TextWriter output, ISourceControl sourceControl, SpendingLimit? spending = null, string? dataFolder = null)
+    public int Show(string address, SpendingLimit? spending = null, string? dataFolder = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -240,7 +247,7 @@ public static class PlanCheck
 
         var tip = repository.ResolveBranch(branch);
         var document = repository.ReadFileAt(tip, state.Document!) is { } text
-            ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)), state,PlanMarksDone.OnInto(repository, plan, state))
+            ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)), state, PlanMarksDone.OnInto(repository, plan, state))
             : null;
         var steps = document?.Steps.Where(s => !s.Dropped && !s.Choice).ToList() ?? [];
         output.WriteLine(document is null
@@ -255,7 +262,7 @@ public static class PlanCheck
             }
         }
 
-        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl)).Plan(plan, state);
+        var spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, Clock)).Plan(plan, state);
         output.WriteLine($"Budget: {spent.Used} of {spent.Budget} weighted tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} weighted tokens of that budget." : "")}");
         foreach (var landed in state.Landed)
         {
@@ -291,7 +298,7 @@ public static class PlanCheck
                 var choice = PlanLandings.AsAsked(repository, tip, step);
                 var answered = state.AnswerTo(choice) is not null;
                 output.WriteLine($"{(answered ? "Choice" : "Waits on you, the choice")} {plan}{choice.Step}: {choice.Text}");
-                WriteChoice(output, plan, state, choice, open: !answered || PlanSchedule.BegunAfter(state, document, choice.Step) is null);
+                WriteChoice(plan, state, choice, open: !answered ||PlanSchedule.BegunAfter(state, document, choice.Step) is null);
             }
         }
 
@@ -412,7 +419,7 @@ public static class PlanCheck
         {
             output.WriteLine($"The check '{escalation.Check}' failed {(escalation.Rerun is null ? "" : "twice ")}on {branch} at {Short(escalation.Commit)}.");
             var of = state.TookInEscalation is not null ? BranchFailure.AfterTakingIn : state.LandingEscalation is not null ? BranchFailure.ForLanding : BranchFailure.AfterTask;
-            WriteCarried(output, state.CarriedAt(of, escalation.Commit));
+            WriteCarried(state.CarriedAt(of, escalation.Commit));
             if (state.Declined is null)
             {
                 output.WriteLine($"  salon plan recheck {plan}");
@@ -424,14 +431,14 @@ public static class PlanCheck
             output.WriteLine($"A landing waits at gate {landing.Gate}: {document?.Find(landing.Gate)?.Text}");
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
             output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
-            WriteCarried(output, carried);
-            if (!new PlanBranches(repository, sourceControl).HoldsAllOf(tip, repository.ResolveBranch(into)))
+            WriteCarried(carried);
+            if (!new PlanBranches(repository, sourceControl, Clock).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }
 
-            WriteQuotes(output, state.QuotesOf(landing));
-            WriteChoices(output, plan, state, landing, open: state.Approving != landing);
+            WriteQuotes(state.QuotesOf(landing));
+            WriteChoices(plan, state, landing, open: state.Approving != landing);
             if (state.Approving == landing)
             {
                 output.WriteLine("  It is approved, and not yet merged.");
@@ -446,16 +453,16 @@ public static class PlanCheck
         else if (state.Approving is { } approving)
         {
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
-            WriteCarried(output, state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
-            WriteQuotes(output, state.QuotesOf(approving));
-            WriteChoices(output, plan, state, approving, open: false);
+            WriteCarried(state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
+            WriteQuotes(state.QuotesOf(approving));
+            WriteChoices(plan, state, approving, open: false);
         }
 
         return Program.Ok;
     }
 
     /// <summary>What a gate quotes, each under the name of what it is quoted from.</summary>
-    private static void WriteQuotes(TextWriter output, IReadOnlyList<GateQuote> quotes)
+    private void WriteQuotes(IReadOnlyList<GateQuote> quotes)
     {
         foreach (var quote in quotes)
         {
@@ -477,7 +484,7 @@ public static class PlanCheck
 
     /// <summary>The choices a gate asks, each with its address and its answer.</summary>
     /// <param name="open">The answers may still be given and changed.</param>
-    private static void WriteChoices(TextWriter output, Address plan, PlanState state, PlanLanding landing, bool open)
+    private void WriteChoices(Address plan, PlanState state, PlanLanding landing, bool open)
     {
         foreach (var finding in state.FindingsOf(landing))
         {
@@ -487,7 +494,7 @@ public static class PlanCheck
         foreach (var choice in state.ChoicesOf(landing))
         {
             output.WriteLine($"  Choice {plan}{choice.Step}: {choice.Text}");
-            WriteChoice(output, plan, state, choice, open);
+            WriteChoice(plan, state, choice, open);
             if (state.Added.SelectMany(added => added.Choices).FirstOrDefault(added => added.Letter == choice.Step) is { Waits.Count: > 0 } held)
             {
                 output.WriteLine($"    Holds: {string.Join(", ", held.Waits.Select(letter => $"{plan}{letter}"))}");
@@ -496,7 +503,7 @@ public static class PlanCheck
     }
 
     /// <summary>What stands under a choice's line: its options, its answer, and how it is given where it may be.</summary>
-    private static void WriteChoice(TextWriter output, Address plan, PlanState state, GateChoice choice, bool open)
+    private void WriteChoice(Address plan, PlanState state, GateChoice choice, bool open)
     {
         foreach (var option in choice.Options)
         {
@@ -525,7 +532,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan answer &lt;choice address&gt; &lt;letter or words&gt;</c>: the person answers a choice that is asked.</summary>
-    public static int Answer(string folder, string address, IReadOnlyList<string> said, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+    public int Answer(string address, IReadOnlyList<string> said)
     {
         if (Addresses.ParseStep(address) is not { } choice)
         {
@@ -534,7 +541,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var answer = PlanLandings.Answer(repository, sourceControl, choice.Plan, choice.Letter, said, time ?? TimeProvider.System);
+        var answer = PlanLandings.Answer(repository, sourceControl, choice.Plan, choice.Letter, said, Clock);
         output.WriteLine($"{address} is answered: {answer.Said()}");
         return Program.Ok;
     }
@@ -550,7 +557,7 @@ public static class PlanCheck
         }
         : "Under way";
 
-    private static void WriteCarried(TextWriter output, CarriedRun? carried)
+    private void WriteCarried(CarriedRun? carried)
     {
         if (carried is not null)
         {
@@ -559,7 +566,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>
-    public static async Task<int> RecheckAsync(string folder, string address, TextWriter output, ISourceControl sourceControl, IResourceQueue? resources = null, TimeProvider? time = null, string? dataFolder = null)
+    public async Task<int> RecheckAsync(string address, IResourceQueue? resources = null, string? dataFolder = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -568,7 +575,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        using var recheck = new PlanBranches(repository, sourceControl, time) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        using var recheck = new PlanBranches(repository, sourceControl, Clock) { Resources = resources, DataFolder = dataFolder }.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
         foreach (var failed in recheck.Failed)
         {
             output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
@@ -598,7 +605,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan budget</c>: the person adds to an approved plan's budget, and is told which of its tasks stopped for it.</summary>
-    public static int Budget(string folder, string address, string tokens, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null, SpendingLimit? spending = null)
+    public int Budget(string address, string tokens, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
             || !long.TryParse(tokens, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var more) || more <= 0)
@@ -608,11 +615,11 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var state = PlanBudgets.Raise(repository, plan, more, time ?? TimeProvider.System);
+        var state = PlanBudgets.Raise(repository, plan, more, Clock);
         PlanSpent spent;
         try
         {
-            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl)).Plan(plan, state);
+            spent = (spending ?? new SpendingLimit(repository.MainRootFolder, sourceControl, Clock)).Plan(plan, state);
         }
         catch (SalonSetupException e)
         {
@@ -638,7 +645,7 @@ public static class PlanCheck
 
     /// <summary><c>salon plan decide &lt;address&gt; approve</c>: the person approves the landing that waits.</summary>
     /// <param name="spending">What counts what the plan has used, for the summary its last landing carries.</param>
-    public static int Decide(string folder, string address, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null, SpendingLimit? spending = null)
+    public int Decide(string address, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -647,7 +654,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var landed = PlanLandings.Approve(repository, plan, time ?? TimeProvider.System, sourceControl, spending);
+        var landed = PlanLandings.Approve(repository, plan, Clock, sourceControl, spending);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         if (landed.Commit is { } commit)
         {
@@ -677,7 +684,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan decide &lt;address&gt; revise --reason &lt;text&gt;</c>: the person sends the landing that waits back with a note.</summary>
-    public static int Revise(string folder, string address, string note, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+    public int Revise(string address, string note)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -685,7 +692,7 @@ public static class PlanCheck
             return Program.Invalid;
         }
 
-        var revised = PlanLandings.Revise(PlanLandings.Open(folder, sourceControl), plan, note, time ?? TimeProvider.System);
+        var revised = PlanLandings.Revise(PlanLandings.Open(folder, sourceControl), plan, note, Clock);
         output.WriteLine($"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
         return Program.Ok;
     }
@@ -694,10 +701,10 @@ public static class PlanCheck
     /// <c>salon decide &lt;task&gt; revise --reason &lt;text&gt;</c> for a task merged into its plan's branch: the note is
     /// recorded for the plan's owner. Null where the task is not such a one, and the command is the task's own.
     /// </summary>
-    public static int? SendBack(string folder, string taskId, string note, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+    public int? SendBack(string taskId, string note)
     {
         var repository = PlanLandings.Open(folder, sourceControl);
-        if (PlanTasks.SendBack(repository, taskId, note, time ?? TimeProvider.System, sourceControl) is not { } sent)
+        if (PlanTasks.SendBack(repository, taskId, note, Clock, sourceControl) is not { } sent)
         {
             return null;
         }
@@ -707,7 +714,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan decide &lt;address&gt; reject</c>: the person rejects the landing that waits, which discards the stretch.</summary>
-    public static int Reject(string folder, string address, string? reason, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+    public int Reject(string address, string? reason)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -716,7 +723,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var rejected = PlanLandings.Reject(repository, plan, reason, time ?? TimeProvider.System);
+        var rejected = PlanLandings.Reject(repository, plan, reason, Clock);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         output.WriteLine($"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}.");
         output.WriteLine($"The plan starts nothing until a change its owner proposes is approved, or it is declined: salon plan decline {plan}");
@@ -724,7 +731,7 @@ public static class PlanCheck
     }
 
     /// <summary><c>salon plan change &lt;address&gt; approve|reject &lt;number&gt;</c>: the person decides the change to a plan that waits.</summary>
-    public static int Change(string folder, string address, bool approve, string number, string? reason, TextWriter output, ISourceControl sourceControl, TimeProvider? time = null)
+    public int Change(string address, bool approve, string number, string? reason)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
             || !int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var change))
@@ -736,12 +743,12 @@ public static class PlanCheck
         var repository = PlanLandings.Open(folder, sourceControl);
         if (!approve)
         {
-            PlanChanges.Reject(repository, plan, change, reason, time ?? TimeProvider.System);
+            PlanChanges.Reject(repository, plan, change, reason, Clock);
             output.WriteLine($"{plan}: change {change} is rejected. The plan stays as it was approved.");
             return Program.Ok;
         }
 
-        var approved = PlanChanges.Approve(repository, plan, change, time ?? TimeProvider.System);
+        var approved = PlanChanges.Approve(repository, plan, change, Clock);
         output.WriteLine($"{plan}: change {change} is approved, and written into the plan's document on {plan.Branch} at {Short(approved.Commit)}.");
         return Program.Ok;
     }
@@ -750,7 +757,7 @@ public static class PlanCheck
     /// <c>salon plan decline</c>: the person ends an approved plan. Each task of it still under way is ended by
     /// <paramref name="end"/>, which answers whether it was.
     /// </summary>
-    public static async Task<int> DeclineAsync(string folder, string address, string? reason, TextWriter output, Func<string, string, Task<bool>> end, ISourceControl sourceControl, TimeProvider? time = null, SpendingLimit? spending = null)
+    public async Task<int> DeclineAsync(string address, string? reason, Func<string, string, Task<bool>> end, SpendingLimit? spending = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -759,7 +766,7 @@ public static class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var ended = await PlanDeclines.DeclineAndEndAsync(repository, plan, reason, end, time ?? TimeProvider.System, sourceControl, spending, declined =>
+        var ended = await PlanDeclines.DeclineAndEndAsync(repository, plan, reason, end, Clock, sourceControl, spending, declined =>
         {
             output.WriteLine($"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
             foreach (var (other, steps) in declined.Stranded)

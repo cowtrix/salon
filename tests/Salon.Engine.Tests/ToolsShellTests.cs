@@ -1,13 +1,13 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 // Each needs a real command: one that outlasts a real timeout, or one that prints what its process was given.
 [Trait("Tier", "process")]
-public class ToolsGitTests
+public class ToolsShellTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
 
@@ -16,7 +16,7 @@ public class ToolsGitTests
     [Fact]
     public async Task A_call_past_the_longest_time_is_stopped_and_says_so()
     {
-        using var repo = new TestRepo(DefaultConfig with { Tools = new ToolsConfig { Test = new ToolCommand { Command = Slow } } });
+        using var repo = new SimulatedTestRepo(DefaultConfig with { Tools = new ToolsConfig { Test = new ToolCommand { Command = Slow } } });
         var attempt = Passing with { ToolCalls = [new FakeToolCall { Tool = "test" }] };
         var driver = repo.Driver(new FakeProvider(Script(attempt)));
         driver.ToolTimeout = TimeSpan.FromSeconds(1);
@@ -43,7 +43,7 @@ public class ToolsGitTests
                 ["test"] = PassingTest,
             },
         };
-        using var repo = new TestRepo(config);
+        using var repo = new SimulatedTestRepo(config);
         Environment.SetEnvironmentVariable("SALON_CHECK_TEST", "leaked");
         try
         {

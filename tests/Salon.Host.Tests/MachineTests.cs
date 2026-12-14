@@ -4,6 +4,7 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
+using Salon.SourceControl.Simulated;
 using Salon.UI;
 using static Salon.Engine.Tests.TestRepo;
 
@@ -264,6 +265,22 @@ public sealed class MachineFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_that_is_not_a_repository_of_its_own_is_missing()
+    {
+        using var repo = Repo();
+        // The simulation leaves no `.git`, so one is made for a look that climbs from the folder to find.
+        Directory.CreateDirectory(Path.Combine(repo.Root, ".git"));
+        var inner = Directory.CreateDirectory(Path.Combine(repo.Root, "src")).FullName;
+        var list = new ChangingList();
+        list.Items.Add(new ListedRepository("inner", inner));
+        // Not told what a repository is, so the feed's own look is what is asked.
+        var feed = new FolderTaskFeed(list, NullLogger<FolderTaskFeed>.Instance, Source);
+
+        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
+        Until.True(() => { feed.Refresh(); return feed.Repositories.Single().Missing; }, "the folder to be found missing");
+    }
+
+    [Fact]
     public async Task A_repository_whose_folder_goes_is_marked_missing_and_its_tasks_go_while_others_stay()
     {
         using var stays = Repo();
@@ -385,7 +402,7 @@ public sealed class MachineFeedTests : IDisposable
     }
 }
 
-// Real git: what is asked is whether the feed's own look takes a folder for a repository.
+// On git: a git folder kept elsewhere is git's own link to it.
 [Trait("Tier", "process")]
 public class MachineFeedGitTests
 {
@@ -418,42 +435,44 @@ public class MachineFeedGitTests
         }
     }
 
-    [Fact]
-    public void A_folder_that_is_not_a_repository_of_its_own_is_missing()
-    {
-        using var repo = new TestRepo();
-        var list = new ChangingList();
-        list.Items.Add(new ListedRepository("inner", Path.Combine(repo.Root, "src")));
-        var feed = Feed(list);
-
-        // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Repositories.Single().Missing; }, "the folder to be found missing");
-    }
 }
 
-// On git: the commands can be given no other source control, and they start `salon` for what they carry out.
+// A command that carries something out starts the stand-in.
 [Trait("Tier", "process")]
 public class MachineCommandsTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", [HeldTask.Cli]);
+    /// <summary>Commands for what starts nothing: the list of repositories.</summary>
+    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, "no-such-salon", []);
 
-    private static void TaskToTheGate(LaunchRepo launch, string taskId)
+    private static MachineCommands For(SimulatedLaunch launch, params ListedRepository[] listed) =>
+        new(new FixedRepositories(listed), null, launch.Repo.Source, launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path);
+
+    private static async Task TaskToTheGate(SimulatedLaunch launch, string taskId)
     {
-        var script = ConfigLoader.Load(launch.Repo.Root).ProviderOptions["script"];
-        var (_, output) = Commands.Run("dotnet", launch.Repo.Root, [], HeldTask.Cli, "task", "direct", "--provider", "fake", "--script", script, "--task-id", taskId, "--wait");
+        var (_, output) = await InProcessSalon.RunAsync(launch.Repo.Root, launch.Home.Path, launch.Repo.Source,
+            "task", "direct", "--provider", "fake", "--script", launch.Script, "--task-id", taskId, "--wait");
         Assert.True(Directory.Exists(launch.Folder(taskId)), output);
         Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(launch, taskId));
     }
 
-    private static TaskOutcome OutcomeOf(LaunchRepo launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.LiveEvents(taskId)).Outcome;
+    private static TaskOutcome OutcomeOf(SimulatedLaunch launch, string taskId) => TaskView.Build(taskId, Templates.Load("direct"), launch.Repo.Events(taskId)).Outcome;
+
+    /// <summary>Does the latest start of a task, which `by` recorded, under the id the stand-in said was driven.</summary>
+    private static async Task StartAsAsked(SimulatedLaunch by, SimulatedLaunch of, string taskId)
+    {
+        var asked = by.StandIn.Launches[^1];
+        var (_, output) = await by.StandIn.RunAsync(asked with { Arguments = [.. asked.Arguments, "--task-id", taskId] }, by.Home.Path, of.Repo.Source);
+        Assert.Equal(taskId, SimulatedLaunch.Driven(output));
+    }
 
     [Fact]
     public async Task A_task_is_started_in_the_repository_named_with_that_repositorys_workflows_and_settings()
     {
-        using var one = new LaunchRepo();
-        using var two = new LaunchRepo();
+        using var one = new SimulatedLaunch();
+        using var two = new SimulatedLaunch(beside: one);
         two.Repo.Write("docs/salon/workflows/mine.json", SalonJson.Serialize(Templates.Load("direct")));
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+        var commands = For(one, new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root));
+        one.StandIn.Says("driving t\n");
 
         Assert.DoesNotContain("mine.json", commands.Workflows("one"));
         Assert.Contains("mine.json", commands.Workflows("two"));
@@ -462,8 +481,8 @@ public class MachineCommandsTests
         var started = await commands.StartAsync("two", "Do it in two", "mine.json", null);
 
         Assert.True(started.Done, started.Message);
-        two.WaitUntilAtRest(started.TaskId!);
-        Assert.Equal("Do it in two", two.LiveEvents(started.TaskId!).OfType<TaskStarted>().Single().Description);
+        await StartAsAsked(one, two, started.TaskId!);
+        Assert.Equal("Do it in two", two.Repo.Events(started.TaskId!).OfType<TaskStarted>().Single().Description);
         Assert.False(Directory.Exists(one.Folder(started.TaskId!)));
 
         var refused = await commands.StartAsync("one", "Do it", "mine.json", null);
@@ -474,16 +493,17 @@ public class MachineCommandsTests
     [Fact]
     public async Task A_decision_reaches_the_task_of_the_repository_named_when_another_has_a_task_of_the_same_id()
     {
-        using var one = new LaunchRepo();
-        using var two = new LaunchRepo();
-        TaskToTheGate(one, "same");
-        TaskToTheGate(two, "same");
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+        using var one = new SimulatedLaunch();
+        using var two = new SimulatedLaunch(beside: one);
+        await TaskToTheGate(one, "same");
+        await TaskToTheGate(two, "same");
+        var commands = For(one, new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root));
+        one.StandIn.Says("driving same\n");
 
         var decided = await commands.DecideAsync("two", "same", approve: false, "not in two");
 
         Assert.True(decided.Done, decided.Message);
-        two.WaitUntilAtRest("same");
+        await one.RunLastAsync();
         Assert.Equal(TaskOutcome.Rejected, OutcomeOf(two, "same"));
         Assert.Equal(TaskOutcome.AwaitingGate, OutcomeOf(one, "same"));
     }
@@ -491,46 +511,48 @@ public class MachineCommandsTests
     [Fact]
     public async Task A_move_reaches_the_task_of_the_repository_named_when_another_has_a_task_of_the_same_id()
     {
-        using var one = new LaunchRepo();
-        using var two = new LaunchRepo();
-        TaskToTheGate(one, "same");
-        TaskToTheGate(two, "same");
+        using var one = new SimulatedLaunch();
+        using var two = new SimulatedLaunch(beside: one);
+        await TaskToTheGate(one, "same");
+        await TaskToTheGate(two, "same");
         var log = Path.Combine(two.Folder("same"), "events.jsonl");
         File.WriteAllLines(log, File.ReadAllLines(log)[..^2]);
-        var before = one.LiveEvents("same").Count;
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root)));
+        var before = one.Repo.Events("same").Count;
+        var commands = For(one, new ListedRepository("one", one.Repo.Root), new ListedRepository("two", two.Repo.Root));
+        one.StandIn.Says("driving same\n");
 
         var moved = await commands.InterveneAsync("two", "same", Salon.UI.Intervention.Resume);
 
         Assert.True(moved.Done, moved.Message);
-        two.WaitUntilAtRest("same");
-        HeldTask.WaitFor(() => two.LiveEvents("same").Any(e => e is GateOpened), "the task of two to reach its gate");
-        Assert.Equal(before, one.LiveEvents("same").Count);
+        await one.RunLastAsync();
+        Assert.Contains(two.Repo.Events("same"), e => e is GateOpened);
+        Assert.Equal(before, one.Repo.Events("same").Count);
     }
 
     [Fact]
     public async Task A_send_back_reaches_the_task_of_the_repository_named_with_its_note()
     {
-        using var one = new LaunchRepo();
+        using var one = new SimulatedLaunch();
         var direct = Templates.Load("direct");
         one.Repo.Write("docs/salon/workflows/late.json", SalonJson.Serialize(direct with { Id = "late", Steps = [.. direct.Steps.Take(3), new Step { Id = "mid", Kind = StepKind.HumanGate }, new Step { Id = "late", Kind = StepKind.Check, Checks = ["build"] }, direct.Steps[3]] }));
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
+        var commands = For(one, new ListedRepository("one", one.Repo.Root));
+        one.StandIn.Says("driving t\n");
         var started = await commands.StartAsync("one", "Do it", "late.json", null);
         Assert.True(started.Done, started.Message);
-        one.WaitUntilAtRest(started.TaskId!);
+        await StartAsAsked(one, one, started.TaskId!);
 
         var moved = await commands.InterveneAsync("one", started.TaskId!, Salon.UI.Intervention.SendBack, "make it smaller");
 
         Assert.True(moved.Done, moved.Message);
-        one.WaitUntilAtRest(started.TaskId!);
-        Assert.Equal("make it smaller", Assert.Single(one.LiveEvents(started.TaskId!).OfType<GateSentBack>()).Note);
+        await one.RunLastAsync();
+        Assert.Equal("make it smaller", Assert.Single(one.Repo.Events(started.TaskId!).OfType<GateSentBack>()).Note);
     }
 
     [Fact]
     public async Task A_repository_that_is_not_listed_gets_no_command()
     {
-        using var one = new LaunchRepo();
-        var commands = For(new FixedRepositories(new ListedRepository("one", one.Repo.Root)));
+        using var one = new SimulatedLaunch();
+        var commands = For(one, new ListedRepository("one", one.Repo.Root));
 
         var started = await commands.StartAsync("One", "Do it", "direct", null);
         var decided = await commands.DecideAsync(one.Repo.Root, "same", approve: true, "");
@@ -539,28 +561,29 @@ public class MachineCommandsTests
         Assert.Equal((false, "No repository 'One' is listed."), (moved.Done, moved.Message));
         Assert.Equal((false, "No repository 'One' is listed."), (started.Done, started.Message));
         Assert.False(decided.Done);
-        Assert.False(Directory.Exists(one.Repo.TasksDirectory) && Directory.EnumerateDirectories(one.Repo.TasksDirectory).Any());
+        Assert.Empty(one.StandIn.Launches);
     }
 
     [Fact]
     public async Task Repositories_are_added_by_whole_path_and_removed_by_key()
     {
-        using var home = new TestHome();
-        using var repo = new TestRepo();
-        var commands = For(home.List, home.List);
+        using var home = new DataFolder();
+        using var repo = new SimulatedTestRepo();
+        var list = new RepositoryList(home.Path, repo.Source);
+        var commands = For(repo, list, list);
 
         var added = await commands.AddRepositoryAsync($"  {Path.Combine(repo.Root, "src")} ");
 
         Assert.True(added.Done, added.Message);
-        Assert.Equal([new ListedRepository(repo.Key(), repo.Root)], home.List.Read());
+        Assert.Equal([new ListedRepository(repo.Key(), repo.Root)], list.Read());
 
         var byPath = await commands.RemoveRepositoryAsync(repo.Root);
         Assert.False(byPath.Done);
-        Assert.Single(home.List.Read());
+        Assert.Single(list.Read());
 
         var removed = await commands.RemoveRepositoryAsync(repo.Key());
         Assert.True(removed.Done, removed.Message);
-        Assert.Empty(home.List.Read());
+        Assert.Empty(list.Read());
         var again = await commands.RemoveRepositoryAsync(repo.Key());
         Assert.Equal((false, $"No repository '{repo.Key()}' is listed."), (again.Done, again.Message));
     }
@@ -568,25 +591,27 @@ public class MachineCommandsTests
     [Fact]
     public async Task A_folder_that_is_no_repository_and_a_list_that_cannot_be_read_are_refused_with_the_reason()
     {
-        using var home = new TestHome();
+        using var home = new DataFolder();
+        using var repo = new SimulatedTestRepo();
         Directory.CreateDirectory(home.Path);
-        var commands = For(home.List, home.List);
+        var list = new RepositoryList(home.Path, repo.Source);
+        var commands = For(repo, list, list);
 
         var outside = await commands.AddRepositoryAsync(home.Path);
         Assert.False(outside.Done);
         Assert.Contains("is not inside a git repository", outside.Message);
 
-        File.WriteAllText(home.List.FilePath, "not json");
+        File.WriteAllText(list.FilePath, "not json");
         var unreadable = await commands.RemoveRepositoryAsync("anything");
         Assert.False(unreadable.Done);
-        Assert.Contains(home.List.FilePath, unreadable.Message);
+        Assert.Contains(list.FilePath, unreadable.Message);
     }
 
     [Fact]
     public async Task A_server_given_its_repositories_cannot_have_them_changed()
     {
-        using var repo = new TestRepo();
-        var commands = For(FixedRepositories.Of(repo.Root, RealGit.Source));
+        using var repo = new SimulatedTestRepo();
+        var commands = For(repo, FixedRepositories.Of(repo.Root, repo.Source));
 
         var added = await commands.AddRepositoryAsync(repo.Root);
         var removed = await commands.RemoveRepositoryAsync(repo.Key());
@@ -600,7 +625,7 @@ public class MachineCommandsTests
 /// <summary>Commands refused before anything would be run.</summary>
 public class MachineCommandsRefusalTests
 {
-    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, "dotnet", []);
+    private static MachineCommands For(IRepositorySource source, RepositoryList? list = null) => new(source, list, new SimulatedSourceControl(), "dotnet", []);
 
     [Fact]
     public async Task A_message_and_an_answer_are_refused_when_there_is_no_data_folder_for_a_desk_to_keep_its_conversation_in()
@@ -633,11 +658,12 @@ public class MachineCommandsRefusalTests
     public async Task A_path_that_is_not_whole_is_refused(string path)
     {
         using var home = new DataFolder();
-        var commands = For(home.List, home.List);
+        var list = new RepositoryList(home.Path, new SimulatedSourceControl());
+        var commands = For(list, list);
 
         var added = await commands.AddRepositoryAsync(path);
 
         Assert.Equal((false, "Give the whole path of a folder in the repository."), (added.Done, added.Message));
-        Assert.Empty(home.List.Read());
+        Assert.Empty(list.Read());
     }
 }

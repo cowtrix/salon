@@ -6,7 +6,6 @@ using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
 using Salon.UI;
-using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
@@ -150,7 +149,7 @@ public class HeldRefreshTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private static Task<TaskResult> RunIn(SimulatedTestRepo repo, string taskId) =>
+    internal static Task<TaskResult> RunIn(SimulatedTestRepo repo, string taskId) =>
         repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId });
 
     [Fact]
@@ -209,28 +208,24 @@ public class HeldRefreshTests
     }
 }
 
-// Real git: the server is built, which can be given no other source control.
 [Trait("Tier", "process")]
 public class HeldRefreshHostTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private static Task<TaskResult> RunIn(TestRepo repo, string taskId) =>
-        repo.Driver(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId });
-
     [Fact]
     public async Task Each_command_is_answered_while_a_refresh_is_held_open_and_what_it_changed_reaches_the_feed_afterwards()
     {
-        using var repo = new TestRepo();
-        using var added = new TestRepo();
-        await RunIn(repo, "a-run");
-        await RunIn(added, "b-run");
+        using var repo = new SimulatedTestRepo();
+        using var added = new SimulatedTestRepo(beside: repo);
+        await HeldRefreshTests.RunIn(repo, "a-run");
+        await HeldRefreshTests.RunIn(added, "b-run");
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, RealGit.Source, new AddingCommands(list, added.Root));
+        await using var app = HostApp.Build(list, port: 0, repo.Source, new AddingCommands(list, added.Root), isRepository: Directory.Exists);
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var commands = app.Services.GetRequiredService<ITaskCommands>();
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Find("one", "a-run") is not null; }, "the task to be read");
+        Until.True(() => { feed.Refresh(); return feed.Find("one", "a-run") is not null; }, "the task to be read");
         var told = 0;
         feed.Changed += () => Interlocked.Increment(ref told);
 
@@ -253,7 +248,7 @@ public class HeldRefreshHostTests
         await held.WaitAsync(Patience);
 
         // The app is not started, so only what the commands asked for reads the list again.
-        HeldTask.WaitFor(() => feed.Find("added", "b-run") is not null, "the added repository to be found");
+        Until.True(() => feed.Find("added", "b-run") is not null, "the added repository to be found");
         Assert.Equal(1 + EveryCommand.Of(commands).Length, feed.Repositories.Count);
         Assert.True(Volatile.Read(ref told) > 0);
     }
@@ -262,17 +257,17 @@ public class HeldRefreshHostTests
     public async Task A_move_on_a_plan_is_answered_while_a_refresh_is_held_open_and_reaches_the_feed_afterwards()
     {
         var plan = new Address("TST", "PL", 1);
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
         repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("A plan");
-        PlanApprovals.Approve(repo.Root, RealGit.Source, plan,100_000, ["src/**", "tests/**"], TimeProvider.System);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         using var list = new HeldList();
         list.Add("one", repo.Root);
-        await using var app = HostApp.Build(list, port: 0, RealGit.Source, new MachineCommands(list, null, "dotnet", [HeldTask.Cli]));
+        await using var app = HostApp.Build(list, port: 0, repo.Source, new MachineCommands(list, null, repo.Source, "no-such-salon", []), isRepository: Directory.Exists);
         var feed = app.Services.GetRequiredService<FolderTaskFeed>();
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         long? Budget() => feed.Plans.SingleOrDefault()?.Plan.Spent?.Budget;
-        HeldTask.WaitFor(() => { feed.Refresh(); return Budget() == 100_000; }, "the plan to be read");
+        Until.True(() => { feed.Refresh(); return Budget() == 100_000; }, "the plan to be read");
 
         var held = list.Hold(feed);
         try
@@ -288,6 +283,6 @@ public class HeldRefreshHostTests
         }
 
         await held.WaitAsync(Patience);
-        HeldTask.WaitFor(() => Budget() == 100_005, "the added budget to show");
+        Until.True(() => Budget() == 100_005, "the added budget to show");
     }
 }

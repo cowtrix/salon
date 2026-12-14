@@ -5,19 +5,19 @@ using Salon.SourceControl;
 namespace Salon.Cli;
 
 /// <summary><c>salon commit</c>: commits what is staged, by the person, with a message of the same form as salon's.</summary>
-public static class CommitCommand
+public sealed class CommitCommand(string folder, TextWriter output, ISourceControl sourceControl)
 {
     private const string Form = "salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]";
     private const string Example = "salon commit docs --for SAL-PL-13 -m \"Say how commits are written\"";
     private const string Forms = "Name a task as in `SAL-TK-136`, a plan as in `SAL-PL-13`, or a step as in `SAL-PL-13a`.";
     private const string OneOfEach = "Give --for at most one task, and either one plan or steps of one plan, as in `--for SAL-TK-136 --for SAL-PL-13a --for SAL-PL-13b`.";
 
-    public static int Run(string folder, IReadOnlyList<string> arguments, TextWriter output, ISourceControl sourceControl)
+    public int Run(IReadOnlyList<string> arguments)
     {
         CommitMessage message;
         try
         {
-            if (Read(arguments, output) is not { } read)
+            if (Read(arguments) is not { } read)
             {
                 return Program.Invalid;
             }
@@ -32,7 +32,7 @@ public static class CommitCommand
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        if (NotGiven(repository, message, sourceControl) is { } refusal)
+        if (NotGiven(repository, message) is { } refusal)
         {
             output.WriteLine(refusal);
             return Program.Invalid;
@@ -57,7 +57,7 @@ public static class CommitCommand
     }
 
     /// <summary>The message the arguments give; null, with the refusal written, where they give none.</summary>
-    private static CommitMessage? Read(IReadOnlyList<string> arguments, TextWriter output)
+    private CommitMessage? Read(IReadOnlyList<string> arguments)
     {
         CommitMessage? Refuse(string why)
         {
@@ -142,7 +142,7 @@ public static class CommitCommand
     }
 
     /// <summary>The refusal of the first address of the message that names nothing here, or null where every one does.</summary>
-    private static string? NotGiven(IRepository repository, CommitMessage message, ISourceControl sourceControl)
+    private string? NotGiven(IRepository repository, CommitMessage message)
     {
         if (message.Task is null && message.Plan is null && message.Steps.Count == 0)
         {

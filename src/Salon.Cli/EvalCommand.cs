@@ -5,6 +5,7 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Eval;
 using Salon.Providers;
+using Salon.SourceControl;
 
 namespace Salon.Cli;
 
@@ -34,17 +35,18 @@ internal sealed record EvalWorld
 
     public string CasesFolder { get; init; } = CaseReader.BesideTheBuild;
 
-    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
+    /// <summary>What makes a task case's fixture a repository, of the kind the command's source control opens.</summary>
+    public IFixtureRepositories Fixtures { get; init; } = new GitFixtureRepositories();
 
-    /// <summary>The tasks of the repository at a root.</summary>
-    public Func<string, TaskArchive> Archive { get; init; } = root => new TaskArchive(root, Program.SourceControl);
+    /// <summary>The time a new run is named by.</summary>
+    public required Func<DateTimeOffset> Now { get; init; }
 }
 
 /// <summary>
 /// <c>salon eval probes</c>, <c>salon eval review</c>, <c>salon eval tasks</c>, <c>salon eval pin</c> and
 /// <c>salon eval reviews</c>. All are the person's: none runs inside a task's step.
 /// </summary>
-internal static class EvalCommand
+internal sealed class EvalCommand(ISourceControl sourceControl, EvalWorld world)
 {
     private const int DefaultRepeats = Baseline.FewestRepeats;
 
@@ -58,17 +60,17 @@ internal static class EvalCommand
         salon eval reviews
         """;
 
-    public static async Task<int> RunAsync(IReadOnlyList<string> args, EvalWorld world)
+    public async Task<int> RunAsync(IReadOnlyList<string> args)
     {
         if (args is not (["probes" or "review" or "tasks", ..] or ["pin", _] or ["reviews"]))
         {
-            return Fail(world, Program.Invalid, Usage);
+            return Fail(Program.Invalid, Usage);
         }
 
         // First, so that nothing is read, spent or written for an agent.
         if (StepMark.Marked(world.Variable))
         {
-            return Fail(world, Program.SetupFailed,
+            return Fail(Program.SetupFailed,
                 $"salon eval {args[0]} is the person's to run, and this is inside a task's step: {StepMark.Variable} is set.");
         }
 
@@ -76,24 +78,24 @@ internal static class EvalCommand
         {
             return args[0] switch
             {
-                "pin" => Pin(args[1], world),
-                "reviews" => Reviews(world),
-                _ => await ProbeAsync(args[0], [.. args.Skip(1)], world),
+                "pin" => Pin(args[1]),
+                "reviews" => Reviews(),
+                _ => await ProbeAsync(args[0], [.. args.Skip(1)]),
             };
         }
         catch (Exception e) when (e is ProbeCaseException or JsonException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            return Fail(world, Program.SetupFailed, e.Message);
+            return Fail(Program.SetupFailed, e.Message);
         }
     }
 
-    private static int Pin(string run, EvalWorld world)
+    private int Pin(string run)
     {
         var root = world.Root();
         var results = new RunResults(root, run);
         if (!File.Exists(results.FilePath))
         {
-            return Fail(world, Program.SetupFailed, $"No results of a run '{run}' are saved: {results.FilePath} is not there.");
+            return Fail(Program.SetupFailed, $"No results of a run '{run}' are saved: {results.FilePath} is not there.");
         }
 
         var saved = results.Read();
@@ -102,9 +104,9 @@ internal static class EvalCommand
         return Program.Ok;
     }
 
-    private static int Reviews(EvalWorld world)
+    private int Reviews()
     {
-        var read = PersonReviews.All(world.Archive(world.Root()));
+        var read = PersonReviews.All(new TaskArchive(world.Root(), sourceControl));
         Say("Only the tasks on this machine are counted.");
         if (read.Tallies.Count == 0)
         {
@@ -145,7 +147,7 @@ internal static class EvalCommand
         static string Held(string value) => value.Length > 0 ? value : "(missing)";
     }
 
-    private static async Task<int> ProbeAsync(string command, IReadOnlyList<string> args, EvalWorld world)
+    private async Task<int> ProbeAsync(string command, IReadOnlyList<string> args)
     {
         var tasks = command == "tasks";
         var names = new List<string>();
@@ -164,7 +166,7 @@ internal static class EvalCommand
             {
                 if (i + 1 == args.Count || args[++i].Split('=', 2) is not [{ Length: > 0 } level, { Length: > 0 } chosen] || !levels.TryAdd(level, chosen))
                 {
-                    return Fail(world, Program.Invalid, "salon eval tasks takes --model <level>=<model>, once for a level.");
+                    return Fail(Program.Invalid, "salon eval tasks takes --model <level>=<model>, once for a level.");
                 }
 
                 continue;
@@ -172,30 +174,30 @@ internal static class EvalCommand
 
             if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
             {
-                return Fail(world, Program.Invalid, Usage);
+                return Fail(Program.Invalid, Usage);
             }
         }
 
         if (!flags.TryGetValue("budget", out var budgetText))
         {
-            return Fail(world, Program.Invalid, $"salon eval {command} needs --budget <weighted tokens>: the most it may spend.");
+            return Fail(Program.Invalid, $"salon eval {command} needs --budget <weighted tokens>: the most it may spend.");
         }
 
         if (!long.TryParse(budgetText, NumberStyles.None, CultureInfo.InvariantCulture, out var budget) || budget <= 0)
         {
-            return Fail(world, Program.Invalid, $"--budget takes a whole number of weighted tokens above zero, not '{budgetText}'.");
+            return Fail(Program.Invalid, $"--budget takes a whole number of weighted tokens above zero, not '{budgetText}'.");
         }
 
         var repeats = DefaultRepeats;
         if (flags.TryGetValue("repeats", out var repeatsText) && (!int.TryParse(repeatsText, NumberStyles.None, CultureInfo.InvariantCulture, out repeats) || repeats <= 0))
         {
-            return Fail(world, Program.Invalid, $"--repeats takes a whole number above zero, not '{repeatsText}'.");
+            return Fail(Program.Invalid, $"--repeats takes a whole number above zero, not '{repeatsText}'.");
         }
 
         var named = flags.GetValueOrDefault("model", "");
         if (!flags.TryGetValue("provider", out var providerName) || (!tasks && !flags.ContainsKey("model")))
         {
-            return Fail(world, Program.Invalid, tasks ? "salon eval tasks needs --provider <provider>." : $"salon eval {command} needs --provider <provider> and --model <model>.");
+            return Fail(Program.Invalid, tasks ? "salon eval tasks needs --provider <provider>." : $"salon eval {command} needs --provider <provider> and --model <model>.");
         }
 
         var root = world.Root();
@@ -208,21 +210,21 @@ internal static class EvalCommand
         if (names.FirstOrDefault(name => all.All(c => c.Name != name)) is { } unknown)
         {
             var kind = tasks ? "task case" : review ? "review case" : "case";
-            return Fail(world, Program.Invalid, $"There is no {kind} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
+            return Fail(Program.Invalid, $"There is no {kind} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
         }
 
         // With no names, probes leaves the review cases to their own command, so that running both pays for them once.
         var cases = all.Where(c => names.Count == 0 ? tasks || review || c is not ReviewCase : names.Contains(c.Name)).ToList();
         if (cases.Count == 0)
         {
-            return Fail(world, Program.SetupFailed, $"There is no case to run in {world.CasesFolder}.");
+            return Fail(Program.SetupFailed, $"There is no case to run in {world.CasesFolder}.");
         }
 
         var run = flags.GetValueOrDefault("resume") ?? NewRun(root, world.Now());
         var results = new RunResults(root, run);
         if (flags.ContainsKey("resume") && !File.Exists(results.FilePath))
         {
-            return Fail(world, Program.SetupFailed, $"No results of a run '{run}' are saved to resume: {results.FilePath} is not there.");
+            return Fail(Program.SetupFailed, $"No results of a run '{run}' are saved to resume: {results.FilePath} is not there.");
         }
 
         var saved = results.Read();
@@ -241,12 +243,12 @@ internal static class EvalCommand
             var used = TaskEvals.Levels(world.CasesFolder, all.OfType<TaskCase>());
             if (levels.Keys.FirstOrDefault(level => !used.Contains(level)) is { } unused)
             {
-                return Fail(world, Program.Invalid, $"No task case uses the level '{unused}'. The levels are: {string.Join(", ", used)}.");
+                return Fail(Program.Invalid, $"No task case uses the level '{unused}'. The levels are: {string.Join(", ", used)}.");
             }
 
             if (used.FirstOrDefault(level => !levels.ContainsKey(level) && !config.Models.ContainsKey(level)) is { } missing)
             {
-                return Fail(world, Program.SetupFailed, $"No model is given for the level '{missing}': give --model {missing}=<model>, or map it under models in {SalonConfig.RelativePath}.");
+                return Fail(Program.SetupFailed, $"No model is given for the level '{missing}': give --model {missing}=<model>, or map it under models in {SalonConfig.RelativePath}.");
             }
 
             var settings = new TaskSettings
@@ -259,7 +261,8 @@ internal static class EvalCommand
                 Changed = changed,
                 Serving = serving,
                 BuildVersion = world.BuildVersion,
-                SourceControl = Program.SourceControl,
+                SourceControl = sourceControl,
+                Fixtures = world.Fixtures,
             };
             model = settings.Model;
             var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);
@@ -317,10 +320,10 @@ internal static class EvalCommand
             }
         }
 
-        Print(world.Out, Comparison.Of(baseline, held), baseline is not null);
+        Print(Comparison.Of(baseline, held), baseline is not null);
         if (review)
         {
-            Print(world.Out, Calibration.Of(all.OfType<ReviewCase>(), held));
+            Print(Calibration.Of(all.OfType<ReviewCase>(), held));
         }
 
         return end.AtLimit ? Program.ProviderLimit : end.NotStarted > 0 ? Program.BudgetExceeded : Program.Ok;
@@ -338,8 +341,9 @@ internal static class EvalCommand
         return run;
     }
 
-    private static void Print(TextWriter output, IReadOnlyList<Comparison> comparisons, bool pinned)
+    private void Print(IReadOnlyList<Comparison> comparisons, bool pinned)
     {
+        var output = world.Out;
         if (!pinned)
         {
             output.WriteLine("No baseline is pinned: there is nothing to compare with. salon eval pin <run> pins one.");
@@ -368,8 +372,9 @@ internal static class EvalCommand
         }
     }
 
-    private static void Print(TextWriter output, IReadOnlyList<Calibration> calibrations)
+    private void Print(IReadOnlyList<Calibration> calibrations)
     {
+        var output = world.Out;
         foreach (var one in calibrations)
         {
             var faulty = one.Kinds.Where(k => k.Kind != FaultKind.Sound).ToList();
@@ -417,7 +422,7 @@ internal static class EvalCommand
 
     private static string Word(EvalOutcome outcome) => outcome == EvalOutcome.OverBudget ? "over budget" : outcome.ToString().ToLowerInvariant();
 
-    private static int Fail(EvalWorld world, int code, string message)
+    private int Fail(int code, string message)
     {
         world.Error.WriteLine(message);
         return code;

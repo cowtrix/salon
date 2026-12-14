@@ -18,7 +18,7 @@ public sealed class PlanFinishingTests : IDisposable
     private (int Code, string Said) Finish(params string[] addresses)
     {
         var output = new StringWriter();
-        var code = PlanCheck.Finish(_repo.Root, addresses, output, _repo.Source);
+        var code = new PlanCheck(_repo.Root, output, _repo.Source).Finish(addresses);
         return (code, output.ToString());
     }
 

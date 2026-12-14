@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using Salon.Core;
 using Salon.Engine;
@@ -312,62 +311,26 @@ public class TaskAddressStartTests
     }
 }
 
-// Needs git: it starts `salon` as a process, which works on a real repository.
-[Trait("Tier", "process")]
-public class TaskAddressCliTests
+public class TaskAddressCommandTests
 {
-    private static string CliPath()
-    {
-        var beside = Path.Combine(AppContext.BaseDirectory, "salon.dll");
-        if (File.Exists(Path.ChangeExtension(beside, ".runtimeconfig.json")))
-        {
-            return beside;
-        }
+    private static FakeScript Script(params FakeAttempt[] attempts) => SimulatedTestRepo.Script(attempts);
 
-        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        var root = output.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
-        return Path.Combine(root, "src", "Salon.Cli", "bin", output.Parent.Name, output.Name, "salon.dll");
-    }
+    private static FakeAttempt Passing => CommandedRepo.Passing;
 
-    private static (int ExitCode, string Output) Salon(TestRepo repo, params string[] arguments)
-    {
-        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..] ? [.. arguments, "--wait"] : arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(info)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output + error.Result);
-    }
-
-    private static string WriteScript(TestRepo repo, FakeScript script)
-    {
-        var path = Path.Combine(repo.Root, ".git", "fake-script.json");
-        File.WriteAllText(path, script.ToJson());
-        return path;
-    }
-
-    private static string TaskIdFrom(string output) =>
-        output.Split('\n').First(l => l.StartsWith("task ", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
-
-    private static string Start(TestRepo repo, string workflow, FakeScript script, params string[] more) =>
-        TaskIdFrom(Salon(repo, ["task", workflow, "--provider", "fake", "--script", WriteScript(repo, script), .. more]).Output);
+    private static async Task<string> Start(CommandedRepo commanded, FakeScript script, params string[] more) =>
+        (await commanded.Start(script, more)).TaskId;
 
     [Theory]
     [InlineData("TST-TK-1")]
     [InlineData("TST-TK-0001")]
-    public void Decide_given_an_address_acts_on_that_task(string address)
+    public async Task Decide_given_an_address_acts_on_that_task(string address)
     {
-        using var repo = new TestRepo();
-        var first = Start(repo, "direct", Script(Passing));
-        var second = Start(repo, "direct", Script(Passing));
+        using var commanded = new CommandedRepo();
+        var repo = commanded.Repo;
+        var first = await Start(commanded, Script(Passing));
+        var second = await Start(commanded, Script(Passing));
 
-        var decide = Salon(repo, "decide", address, "approve");
+        var decide = await commanded.Salon("decide", address, "approve");
 
         Assert.Equal(0, decide.ExitCode);
         Assert.Contains("Approved", decide.Output);
@@ -376,14 +339,15 @@ public class TaskAddressCliTests
     }
 
     [Fact]
-    public void Decide_to_reject_and_to_revise_take_an_address_too()
+    public async Task Decide_to_reject_and_to_revise_take_an_address_too()
     {
-        using var repo = new TestRepo();
-        var first = Start(repo, "direct", Script(Passing));
-        var second = Start(repo, "direct", Script(Passing));
+        using var commanded = new CommandedRepo();
+        var repo = commanded.Repo;
+        var first = await Start(commanded, Script(Passing));
+        var second = await Start(commanded, Script(Passing));
 
-        var rejected = Salon(repo, "decide", "TST-TK-2", "reject", "--reason", "no");
-        var revised = Salon(repo, "decide", "TST-TK-1", "revise", "--reason", "smaller");
+        var rejected = await commanded.Salon("decide", "TST-TK-2", "reject", "--reason", "no");
+        var revised = await commanded.Salon("decide", "TST-TK-1", "revise", "--reason", "smaller");
 
         Assert.Equal(0, revised.ExitCode);
         Assert.Single(repo.Events(first).OfType<GateSentBack>());
@@ -392,26 +356,28 @@ public class TaskAddressCliTests
     }
 
     [Fact]
-    public void Resume_given_an_address_goes_on_with_that_task()
+    public async Task Resume_given_an_address_goes_on_with_that_task()
     {
-        using var repo = new TestRepo();
-        Start(repo, "direct", Script(Passing));
+        using var commanded = new CommandedRepo();
+        await Start(commanded, Script(Passing));
 
-        var resume = Salon(repo, "resume", "TST-TK-1");
+        var resume = await commanded.Salon("resume", "TST-TK-1");
 
         Assert.Equal(0, resume.ExitCode);
         Assert.Contains("AwaitingGate", resume.Output);
     }
 
     [Fact]
-    public void Retry_and_abandon_given_an_address_act_on_that_task_and_not_another()
+    public async Task Retry_and_abandon_given_an_address_act_on_that_task_and_not_another()
     {
-        using var repo = new TestRepo();
-        var first = Start(repo, "reviewed", Script(Failing));
-        var second = Start(repo, "reviewed", Script(Failing));
+        using var commanded = new CommandedRepo();
+        var repo = commanded.Repo;
+        // A step that changes nothing fails, so the task escalates.
+        var first = await Start(commanded, Script(new FakeAttempt()));
+        var second = await Start(commanded, Script(new FakeAttempt()));
 
-        var retried = Salon(repo, "retry", "TST-TK-2", "--note", "again");
-        var gaveUp = Salon(repo, "abandon", "TST-TK-0001", "--reason", "enough");
+        var retried = await commanded.Salon("retry", "TST-TK-2", "--note", "again");
+        var gaveUp = await commanded.Salon("abandon", "TST-TK-0001", "--reason", "enough");
 
         Assert.Equal(2, retried.ExitCode);
         Assert.Equal("again", Assert.Single(repo.Events(second).OfType<Retried>()).Note);
@@ -422,12 +388,12 @@ public class TaskAddressCliTests
     }
 
     [Fact]
-    public void Budget_given_an_address_raises_that_tasks_budget()
+    public async Task Budget_given_an_address_raises_that_tasks_budget()
     {
-        using var repo = new TestRepo();
-        Start(repo, "direct", Script(Passing with { InputTokens = 500 }), "--budget", "100");
+        using var commanded = new CommandedRepo();
+        await Start(commanded, Script(Passing with { InputTokens = 500 }), "--budget", "100");
 
-        var raised = Salon(repo, "budget", "TST-TK-1", "1000");
+        var raised = await commanded.Salon("budget", "TST-TK-1", "1000");
 
         Assert.Equal(0, raised.ExitCode);
         Assert.Contains("AwaitingGate", raised.Output);
@@ -438,10 +404,11 @@ public class TaskAddressCliTests
     [InlineData("TST-TK-0099", "TST-TK-99")]
     [InlineData("OTH-TK-1", "OTH-TK-1")]
     [InlineData("TST-ST-1", "TST-ST-1")]
-    public void An_address_no_task_has_is_refused_by_name_with_a_failing_exit_code_for_every_move(string given, string shown)
+    public async Task An_address_no_task_has_is_refused_by_name_with_a_failing_exit_code_for_every_move(string given, string shown)
     {
-        using var repo = new TestRepo();
-        var taskId = Start(repo, "direct", Script(Passing));
+        using var commanded = new CommandedRepo();
+        var repo = commanded.Repo;
+        var taskId = await Start(commanded, Script(Passing));
         var before = repo.Events(taskId).Count;
         var moves = new[]
         {
@@ -454,7 +421,7 @@ public class TaskAddressCliTests
 
         foreach (var move in moves)
         {
-            var result = Salon(repo, move);
+            var result = await commanded.Salon(move);
 
             Assert.Equal(4, result.ExitCode);
             Assert.Contains($"No task of this repository has the address {shown}.", result.Output);
@@ -464,38 +431,42 @@ public class TaskAddressCliTests
     }
 
     [Fact]
-    public void A_dated_id_still_works_beside_an_address()
+    public async Task A_dated_id_still_works_beside_an_address()
     {
-        using var repo = new TestRepo();
-        var taskId = Start(repo, "direct", Script(Passing));
+        using var commanded = new CommandedRepo();
+        var taskId = await Start(commanded, Script(Passing));
 
-        var decide = Salon(repo, "decide", taskId, "approve");
+        var decide = await commanded.Salon("decide", taskId, "approve");
 
         Assert.Equal(0, decide.ExitCode);
         Assert.Contains("Approved", decide.Output);
     }
 
     [Fact]
-    public void An_address_is_resolved_with_detached_too_and_the_task_is_driven_by_its_id()
+    public async Task An_address_is_resolved_with_detached_too_and_the_task_is_driven_by_its_id()
     {
-        using var repo = new TestRepo();
-        var taskId = Start(repo, "direct", Script(Passing));
+        using var commanded = new CommandedRepo();
+        var repo = commanded.Repo;
+        var taskId = await Start(commanded, Script(Passing));
 
-        var decide = Salon(repo, "--detached", "decide", "TST-TK-1", "approve");
+        var decide = await commanded.Salon("--detached", "decide", "TST-TK-1", "approve");
 
         Assert.Equal(0, decide.ExitCode);
         Assert.Contains($"driving {taskId}", decide.Output);
         Assert.Single(repo.Events(taskId).OfType<GateDecided>());
-        Assert.Contains($"decide {taskId} approve", File.ReadAllText(Path.Combine(repo.TasksDirectory, taskId, "driver.out")));
+        // Run inside the test, salon still has the file open: it closes it by ending its process.
+        using var driven = new FileStream(Path.Combine(repo.TasksDirectory, taskId, "driver.out"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(driven);
+        Assert.Contains($"decide {taskId} approve", reader.ReadToEnd());
     }
 
     [Fact]
-    public void An_unknown_address_with_detached_is_refused_too()
+    public async Task An_unknown_address_with_detached_is_refused_too()
     {
-        using var repo = new TestRepo();
-        Start(repo, "direct", Script(Passing));
+        using var commanded = new CommandedRepo();
+        await Start(commanded, Script(Passing));
 
-        var decide = Salon(repo, "--detached", "decide", "TST-TK-99", "approve");
+        var decide = await commanded.Salon("--detached", "decide", "TST-TK-99", "approve");
 
         Assert.Equal(4, decide.ExitCode);
         Assert.Contains("No task of this repository has the address TST-TK-99.", decide.Output);

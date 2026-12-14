@@ -8,8 +8,10 @@ namespace Salon.Cli;
 /// Lists this machine's folders for a page to choose from. Hidden and system folders and names beginning with a
 /// dot are left out. A folder counts as a repository when it holds a <c>.git</c>, without asking git.
 /// </summary>
-internal sealed class MachineFolders(IRepositorySource repositories) : IFolders
+internal sealed class MachineFolders(IRepositorySource repositories, Func<string, bool>? isRepository = null) : IFolders
 {
+    private readonly Func<string, bool> _isRepository = isRepository ?? (folder => Path.Exists(Path.Combine(folder, ".git")));
+
     private static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -52,7 +54,7 @@ internal sealed class MachineFolders(IRepositorySource repositories) : IFolders
                 .Select(child => Entry(child.Name, child.Path, listed))
                 .ToList();
             var parent = Path.GetDirectoryName(folder) ?? (OperatingSystem.IsWindows() ? "" : null);
-            return new FolderListing(folder, parent, folders, IsRepository(folder), listed.Contains(folder));
+            return new FolderListing(folder, parent, folders, _isRepository(folder), listed.Contains(folder));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException or RepositoryListException)
         {
@@ -60,10 +62,8 @@ internal sealed class MachineFolders(IRepositorySource repositories) : IFolders
         }
     }
 
-    private static FolderEntry Entry(string name, string path, HashSet<string> listed) =>
-        new(name, path, IsRepository(path), listed.Contains(Whole(path)));
-
-    private static bool IsRepository(string folder) => Path.Exists(Path.Combine(folder, ".git"));
+    private FolderEntry Entry(string name, string path, HashSet<string> listed) =>
+        new(name, path, _isRepository(path), listed.Contains(Whole(path)));
 
     private static string Whole(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 

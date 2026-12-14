@@ -3,29 +3,35 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.UI;
-using static Salon.Engine.Tests.TestRepo;
 
 namespace Salon.Host.Tests;
 
-// On git: the launcher starts `salon`, which opens the repository with git.
+// Each test here starts the stand-in; what was asked of it is then done on the simulation.
 [Trait("Tier", "process")]
 public class InterveneLauncherTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
 
-    private static string Written(LaunchRepo launch, string name, Workflow workflow)
+    private static string Written(SimulatedLaunch launch, string name, Workflow workflow)
     {
         launch.Repo.Write($"docs/salon/workflows/{name}.json", SalonJson.Serialize(workflow));
         return name + ".json";
     }
 
-    private static async Task<string> Escalated(LaunchRepo launch)
+    private static async Task<string> Escalated(SimulatedLaunch launch)
     {
-        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        Assert.True(started.Done, started.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
-        Assert.Contains(launch.Repo.Events(started.TaskId!), e => e is Escalated);
-        return started.TaskId!;
+        var taskId = await launch.TaskAsync();
+        Assert.Contains(launch.Repo.Events(taskId), e => e is Escalated);
+        return taskId;
+    }
+
+    /// <summary>Makes a move, holds what was asked to be started to what is expected, and does it.</summary>
+    private static async Task<(int ExitCode, string Output)> Move(SimulatedLaunch launch, string taskId, Intervention what, string note, long tokens, params string[] asked)
+    {
+        var outcome = await launch.Launcher.InterveneAsync(taskId, what, note, tokens);
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal([TaskLauncher.Detached, .. asked], launch.StandIn.Launches[^1].Arguments);
+        return await launch.RunLastAsync();
     }
 
     [Theory]
@@ -33,14 +39,11 @@ public class InterveneLauncherTests
     [InlineData("say \"hi\" & echo %PATH% ^ | $(whoami) `id` ; 'quoted' <tag>\nsecond line")]
     public async Task Trying_again_reaches_the_log_with_its_note_and_runs_the_step(string note)
     {
-        using var launch = new LaunchRepo(fake: Script(Failing));
+        using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(SimulatedTestRepo.Failing));
         var taskId = await Escalated(launch);
 
-        var outcome = await launch.Launcher.InterveneAsync(taskId, Intervention.Retry, note, 0);
+        await Move(launch, taskId, Intervention.Retry, note, 0, note.Length > 0 ? ["retry", taskId, "--note", note] : ["retry", taskId]);
 
-        Assert.True(outcome.Done, outcome.Message);
-        Assert.Equal(taskId, outcome.TaskId);
-        launch.WaitUntilAtRest(taskId);
         var retried = Assert.Single(launch.Repo.Events(taskId).OfType<Retried>());
         Assert.Equal(note.Trim(), retried.Note);
         Assert.Equal(2, launch.Repo.Events(taskId).OfType<Escalated>().Count());
@@ -51,13 +54,11 @@ public class InterveneLauncherTests
     [InlineData("not worth it")]
     public async Task Giving_up_reaches_the_log_and_finishes_the_task(string reason)
     {
-        using var launch = new LaunchRepo(fake: Script(Failing));
+        using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(SimulatedTestRepo.Failing));
         var taskId = await Escalated(launch);
 
-        var outcome = await launch.Launcher.InterveneAsync(taskId, Intervention.GiveUp, reason, 0);
+        await Move(launch, taskId, Intervention.GiveUp, reason, 0, reason.Length > 0 ? ["abandon", taskId, "--reason", reason] : ["abandon", taskId]);
 
-        Assert.True(outcome.Done, outcome.Message);
-        launch.WaitUntilAtRest(taskId);
         Assert.Equal(reason, Assert.Single(launch.Repo.Events(taskId).OfType<GivenUp>()).Reason);
         Assert.Single(launch.Repo.Events(taskId).OfType<TaskFinished>());
         Assert.Single(launch.Repo.Events(taskId).OfType<SummaryRecorded>());
@@ -66,33 +67,26 @@ public class InterveneLauncherTests
     [Fact]
     public async Task Raising_the_budget_reaches_the_log_with_the_number_and_the_task_goes_on()
     {
-        using var launch = new LaunchRepo(fake: Script(Passing with { InputTokens = 100 }));
-        var started = await launch.Launcher.StartAsync("Do it", "direct", 50);
-        launch.WaitUntilAtRest(started.TaskId!);
-        Assert.Contains(launch.Repo.Events(started.TaskId!), e => e is BudgetExceeded);
+        using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { InputTokens = 100 }));
+        var taskId = await launch.TaskAsync(budget: 50);
+        Assert.Contains(launch.Repo.Events(taskId), e => e is BudgetExceeded);
 
-        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, Intervention.RaiseBudget, "", 5000);
+        await Move(launch, taskId, Intervention.RaiseBudget, "", 5000, "budget", taskId, "5000");
 
-        Assert.True(outcome.Done, outcome.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
-        Assert.Equal(5000, Assert.Single(launch.Repo.Events(started.TaskId!).OfType<BudgetRaised>()).Tokens);
-        Assert.Contains(launch.Repo.Events(started.TaskId!), e => e is GateOpened);
+        Assert.Equal(5000, Assert.Single(launch.Repo.Events(taskId).OfType<BudgetRaised>()).Tokens);
+        Assert.Contains(launch.Repo.Events(taskId), e => e is GateOpened);
     }
 
     [Fact]
     public async Task Sending_back_reaches_the_log_with_the_note_and_the_gate_opens_again()
     {
-        using var launch = new LaunchRepo();
+        using var launch = new SimulatedLaunch();
         var late = Direct with { Id = "late", Steps = [.. Direct.Steps.Take(3), new Step { Id = "mid", Kind = StepKind.HumanGate }, new Step { Id = "late", Kind = StepKind.Check, Checks = ["build"] }, Direct.Steps[3]] };
-        var started = await launch.Launcher.StartAsync("Do it", Written(launch, "late", late), null);
-        Assert.True(started.Done, started.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
+        var taskId = await launch.TaskAsync(workflow: Written(launch, "late", late));
 
-        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, Intervention.SendBack, "  make it smaller  ", 0);
+        await Move(launch, taskId, Intervention.SendBack, "  make it smaller  ", 0, "decide", taskId, "revise", "--reason", "make it smaller");
 
-        Assert.True(outcome.Done, outcome.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
-        var events = launch.Repo.Events(started.TaskId!);
+        var events = launch.Repo.Events(taskId);
         Assert.Equal("make it smaller", Assert.Single(events.OfType<GateSentBack>()).Note);
         Assert.Equal(2, events.OfType<GateOpened>().Count());
     }
@@ -100,34 +94,31 @@ public class InterveneLauncherTests
     [Fact]
     public async Task Sending_back_with_no_note_is_refused_with_the_reason_and_changes_nothing()
     {
-        using var launch = new LaunchRepo();
-        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        launch.WaitUntilAtRest(started.TaskId!);
-        var before = launch.Repo.Events(started.TaskId!).Count;
+        using var launch = new SimulatedLaunch();
+        var taskId = await launch.TaskAsync();
+        var before = launch.Repo.Events(taskId).Count;
 
-        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, Intervention.SendBack, "   ", 0);
+        var (exitCode, output) = await Move(launch, taskId, Intervention.SendBack, "   ", 0, "decide", taskId, "revise", "--reason", "");
 
-        Assert.False(outcome.Done);
-        Assert.Contains("note", outcome.Message);
-        Assert.Equal(before, launch.Repo.Events(started.TaskId!).Count);
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("note", output);
+        StandIn.NeverDriving(output);
+        Assert.Equal(before, launch.Repo.Events(taskId).Count);
     }
 
     [Fact]
     public async Task Resuming_a_task_with_nothing_driving_it_reaches_its_gate()
     {
-        using var launch = new LaunchRepo();
-        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        launch.WaitUntilAtRest(started.TaskId!);
-        var log = Path.Combine(launch.Folder(started.TaskId!), "events.jsonl");
+        using var launch = new SimulatedLaunch();
+        var taskId = await launch.TaskAsync();
+        var log = Path.Combine(launch.Folder(taskId), "events.jsonl");
         var lines = File.ReadAllLines(log);
         File.WriteAllLines(log, lines[..^2]);
-        var before = launch.Repo.Events(started.TaskId!).Count(e => e is GateOpened);
+        var before = launch.Repo.Events(taskId).Count(e => e is GateOpened);
 
-        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, Intervention.Resume, "", 0);
+        var (_, output) = await Move(launch, taskId, Intervention.Resume, "", 0, "resume", taskId);
 
-        Assert.True(outcome.Done, outcome.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
-        HeldTask.WaitFor(() => launch.LiveEvents(started.TaskId!).Count(e => e is GateOpened) > before, "the resumed task to reach its gate");
+        Assert.True(launch.Repo.Events(taskId).Count(e => e is GateOpened) > before, output);
     }
 
     [Theory]
@@ -135,30 +126,28 @@ public class InterveneLauncherTests
     [InlineData(Intervention.RaiseBudget)]
     public async Task A_move_on_a_task_at_its_gate_is_refused_with_the_reason_and_changes_nothing(Intervention what)
     {
-        using var launch = new LaunchRepo();
-        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        launch.WaitUntilAtRest(started.TaskId!);
-        var before = launch.Repo.Events(started.TaskId!).Count;
+        using var launch = new SimulatedLaunch();
+        var taskId = await launch.TaskAsync();
+        var before = launch.Repo.Events(taskId).Count;
 
-        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, what, "x", 1_000_000);
+        var (exitCode, output) = await Move(
+            launch, taskId, what, "x", 1_000_000, what == Intervention.Retry ? ["retry", taskId, "--note", "x"] : ["budget", taskId, "1000000"]);
 
-        Assert.False(outcome.Done);
-        Assert.True(outcome.Message.Contains("is not waiting after", StringComparison.Ordinal), outcome.Message);
-        Assert.Equal(before, launch.Repo.Events(started.TaskId!).Count);
+        Assert.NotEqual(0, exitCode);
+        Assert.True(output.Contains("is not waiting after", StringComparison.Ordinal), output);
+        StandIn.NeverDriving(output);
+        Assert.Equal(before, launch.Repo.Events(taskId).Count);
     }
 
     [Fact]
     public async Task Declining_a_task_at_its_gate_ends_it_declined()
     {
-        using var launch = new LaunchRepo();
-        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        launch.WaitUntilAtRest(started.TaskId!);
+        using var launch = new SimulatedLaunch();
+        var taskId = await launch.TaskAsync();
 
-        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, Intervention.GiveUp, "no", 0);
+        await Move(launch, taskId, Intervention.GiveUp, "no", 0, "abandon", taskId, "--reason", "no");
 
-        Assert.True(outcome.Done, outcome.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
-        var state = TaskState.Fold(launch.Repo.Events(started.TaskId!));
+        var state = TaskState.Fold(launch.Repo.Events(taskId));
         Assert.True(state.Finished);
         Assert.True(state.GivenUp);
     }
@@ -170,103 +159,117 @@ public class InterveneLauncherTests
     [InlineData("a/b")]
     public async Task A_name_that_is_not_a_task_id_is_refused_without_starting_anything(string id)
     {
-        using var launch = new LaunchRepo();
+        using var launch = new SimulatedLaunch();
 
         var outcome = await launch.Launcher.InterveneAsync(id, Intervention.Retry, "", 0);
 
         Assert.False(outcome.Done);
         Assert.Equal($"'{id}' is not a task id.", outcome.Message);
+        Assert.Empty(launch.StandIn.Launches);
     }
 
     [Fact]
     public async Task A_move_on_a_task_that_is_being_driven_gives_the_locks_message_and_changes_nothing()
     {
-        using var launch = new LaunchRepo(held: true);
-        var started = await launch.Launcher.StartAsync("Hold on", "direct", null);
-        HeldTask.WaitFor(() => launch.Waiting, "the task to reach its test check");
-        var before = launch.LiveEvents(started.TaskId!).Count;
+        using var launch = new SimulatedLaunch();
+        var taskId = await launch.TaskAsync();
+        var before = launch.Repo.Events(taskId).Count;
 
-        var outcome = await launch.Launcher.InterveneAsync(started.TaskId!, Intervention.Retry, "n", 0);
+        using (TaskLock.Take(launch.Folder(taskId), taskId))
+        {
+            var (exitCode, output) = await Move(launch, taskId, Intervention.Retry, "n", 0, "retry", taskId, "--note", "n");
 
-        Assert.False(outcome.Done);
-        Assert.Matches($@"^Task '{started.TaskId}' is being driven by process \d+ since ", outcome.Message);
-        Assert.Equal(before, launch.LiveEvents(started.TaskId!).Count);
+            Assert.Equal(4, exitCode);
+            Assert.Matches($@"Task '{taskId}' is being driven by process \d+ since ", output);
+            StandIn.NeverDriving(output);
+        }
+
+        Assert.Equal(before, launch.Repo.Events(taskId).Count);
     }
 
-    private static async Task<string> ApprovedUnmerged(LaunchRepo launch)
+    private static async Task<string> ApprovedUnmerged(SimulatedLaunch launch)
     {
-        var started = await launch.Launcher.StartAsync("Do it", "direct", null);
-        Assert.True(started.Done, started.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
-        launch.Repo.Git("checkout", "--quiet", "--detach");
-        var decided = await launch.Launcher.DecideAsync(started.TaskId!, approve: true, "");
-        Assert.True(decided.Done, decided.Message);
-        launch.WaitUntilAtRest(started.TaskId!);
-        Assert.Single(launch.Repo.Events(started.TaskId!).OfType<MergeHeld>());
-        launch.Repo.Git("checkout", "--quiet", "main");
-        return started.TaskId!;
+        var taskId = await launch.TaskAsync();
+        launch.Repo.DetachHead();
+        Assert.True((await launch.Launcher.DecideAsync(taskId, approve: true, "")).Done);
+        await launch.RunLastAsync();
+        Assert.Single(launch.Repo.Events(taskId).OfType<MergeHeld>());
+        launch.Repo.CheckOutBranch("main");
+        return taskId;
     }
 
     [Fact]
     public async Task The_merge_move_reaches_the_log_and_merges_the_held_branch()
     {
-        using var launch = new LaunchRepo();
+        using var launch = new SimulatedLaunch();
         var taskId = await ApprovedUnmerged(launch);
 
-        var outcome = await launch.Launcher.InterveneAsync(taskId, Intervention.Merge, "", 0);
+        await Move(launch, taskId, Intervention.Merge, "", 0, "merge", taskId);
 
-        Assert.True(outcome.Done, outcome.Message);
-        launch.WaitUntilAtRest(taskId);
         var merged = Assert.Single(launch.Repo.Events(taskId).OfType<Merged>());
         Assert.Equal("main", merged.Into);
-        Assert.Equal(launch.Repo.Git("rev-parse", "main"), merged.Commit);
+        Assert.Equal(launch.Repo.Resolve("main"), merged.Commit);
+    }
+}
+
+public class MergeCommandTests
+{
+    private static async Task<string> ApprovedUnmerged(CommandedRepo commanded)
+    {
+        var (_, _, taskId) = await commanded.Start(SimulatedTestRepo.Script(CommandedRepo.Passing));
+        commanded.Repo.DetachHead();
+        await commanded.Salon("decide", taskId, "approve");
+        Assert.Single(commanded.Repo.Events(taskId).OfType<MergeHeld>());
+        commanded.Repo.CheckOutBranch("main");
+        return taskId;
     }
 
     [Fact]
     public async Task Salon_merge_resolves_a_task_by_its_address()
     {
-        using var launch = new LaunchRepo();
-        var taskId = await ApprovedUnmerged(launch);
-        var address = Assert.IsType<TaskStarted>(launch.Repo.Events(taskId)[0]).Address!;
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
+        var address = Assert.IsType<TaskStarted>(commanded.Repo.Events(taskId)[0]).Address!;
 
-        var (exitCode, output) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", address]);
+        var (exitCode, output) = await commanded.Salon("merge", address);
 
         Assert.True(exitCode == 0, output);
         Assert.Contains("merged into main", output);
-        Assert.Single(launch.Repo.Events(taskId).OfType<Merged>());
+        var merged = Assert.Single(commanded.Repo.Events(taskId).OfType<Merged>());
+        Assert.Equal(commanded.Repo.Rev("main"), merged.Commit);
     }
 
     [Fact]
     public async Task Salon_merge_held_again_exits_non_zero_and_says_not_merged()
     {
-        using var launch = new LaunchRepo();
-        var taskId = await ApprovedUnmerged(launch);
-        launch.Repo.Git("checkout", "--quiet", "--detach");
-        var events = launch.Repo.Events(taskId).Count;
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
+        commanded.Repo.DetachHead();
+        var events = commanded.Repo.Events(taskId).Count;
 
-        var (exitCode, output) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", taskId]);
+        var (exitCode, output) = await commanded.Salon("merge", taskId);
 
         Assert.NotEqual(0, exitCode);
         Assert.Contains("not merged:", output);
-        Assert.Empty(launch.Repo.Events(taskId).OfType<Merged>());
-        Assert.Equal(events + 1, launch.Repo.Events(taskId).Count);
+        Assert.Empty(commanded.Repo.Events(taskId).OfType<Merged>());
+        Assert.Equal(events + 1, commanded.Repo.Events(taskId).Count);
     }
 
     [Fact]
     public async Task Salon_abandon_on_a_task_whose_merge_was_held_declines_it_and_salon_merge_then_refuses()
     {
-        using var launch = new LaunchRepo();
-        var taskId = await ApprovedUnmerged(launch);
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
 
-        var (abandoned, abandonOutput) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "abandon", taskId]);
-        var (merged, mergeOutput) = Commands.Run("dotnet", launch.Repo.Root, [], [HeldTask.Cli, "merge", taskId]);
+        var (abandoned, abandonOutput) = await commanded.Salon("abandon", taskId);
+        var (merged, mergeOutput) = await commanded.Salon("merge", taskId);
 
         Assert.True(abandoned == 0, abandonOutput);
         Assert.NotEqual(0, merged);
         Assert.Contains("declined", mergeOutput);
-        var state = TaskState.Fold(launch.Repo.Events(taskId));
+        var state = TaskState.Fold(commanded.Repo.Events(taskId));
         Assert.True(state.GivenUp);
         Assert.Equal(TaskOutcome.Approved, state.Outcome);
-        Assert.Empty(launch.Repo.Events(taskId).OfType<Merged>());
+        Assert.Empty(commanded.Repo.Events(taskId).OfType<Merged>());
     }
 }

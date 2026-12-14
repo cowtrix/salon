@@ -8,7 +8,7 @@ using Salon.UI;
 
 namespace Salon.Host.Tests;
 
-// On git: the commands and plan moves can be given no other source control, and an owner's turn is a started `salon`.
+// An owner's turn starts the stand-in, and is then taken inside the test.
 [Trait("Tier", "process")]
 public sealed class PlanOwnerHostTests : IDisposable
 {
@@ -21,14 +21,13 @@ public sealed class PlanOwnerHostTests : IDisposable
 
     public PlanOwnerHostTests()
     {
-        _world.Launch.Repo.Write(Document, Text);
-        _world.Launch.Repo.Commit("A plan");
-        PlanApprovals.Approve(_world.Launch.Repo.Root, RealGit.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        _world.Repo.Write(Document, Text);
+        _world.Repo.Commit("A plan");
+        PlanApprovals.Approve(_world.Repo.Root, _world.Repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
     }
 
     public void Dispose()
     {
-        WaitUntilNoTurn();
         var plans = PlanNoteFile.Folder(_world.Home, _world.Key);
         _world.Dispose();
         try
@@ -46,13 +45,10 @@ public sealed class PlanOwnerHostTests : IDisposable
 
     private ConversationState State => ConversationHost.Read(Folder);
 
-    private void WaitUntilNoTurn() =>
-        HeldTask.WaitFor(() => TaskLock.Driver(Folder) is null && !File.Exists(Path.Combine(Folder, TaskLock.OwnerFile)), "the owner's turn to end");
-
     private DeskFeed Feed()
     {
-        var tasks = new FolderTaskFeed(_world.List, NullLogger<FolderTaskFeed>.Instance, RealGit.Source);
-        HeldTask.WaitFor(
+        var tasks = _world.Repo.Source.FeedOf(_world.List, dataFolder: _world.Home);
+        Until.True(
             () =>
             {
                 tasks.Refresh();
@@ -68,8 +64,9 @@ public sealed class PlanOwnerHostTests : IDisposable
         var outcome = await _world.Machine.SendAsync(Node, "  ping-owner  ");
 
         Assert.Equal((true, ""), (outcome.Done, outcome.Message));
-        HeldTask.WaitFor(() => State.Lines.Any(l => l.From == ConversationState.Agent), "the owner's answer");
-        WaitUntilNoTurn();
+        var (exitCode, output) = await _world.RunLastAsync();
+        Assert.True(exitCode == Program.Ok, output);
+        Assert.Contains(State.Lines, l => l.From == ConversationState.Agent);
         Assert.Empty(State.Pending);
         Assert.Empty(_world.Log);
 
@@ -84,9 +81,9 @@ public sealed class PlanOwnerHostTests : IDisposable
     [Fact]
     public async Task What_is_said_is_kept_when_no_turn_is_given_and_the_answer_says_so()
     {
-        var commands = new MachineCommands(_world.List, null, "dotnet", [Path.Combine(_world.Home, "no-such.dll")], null, _world.Home);
+        _world.StandIn.Says("", exitCode: Program.SetupFailed, complains: "The owner cannot start.\n");
 
-        var outcome = await commands.SendAsync(Node, "keep this");
+        var outcome = await _world.Machine.SendAsync(Node, "keep this");
 
         Assert.True(outcome.Done, outcome.Message);
         Assert.StartsWith("Said. The owner has not taken its turn: ", outcome.Message);
@@ -109,10 +106,9 @@ public sealed class PlanOwnerHostTests : IDisposable
     [Fact]
     public async Task A_declined_plan_may_not_be_talked_to_and_refuses_with_its_reason()
     {
-        var moves = new PlanMoves(_world.List, _world.Machine, RealGit.Source, _world.Home, () => { });
+        var moves = new PlanMoves(_world.List, _world.Machine, _world.Repo.Source, _world.Home, () => { });
         var declined = await moves.DeclineAsync(_world.Key, One, "not wanted");
         Assert.True(declined.Done, declined.Message);
-        WaitUntilNoTurn();
         var lines = State.Lines.Count;
 
         var outcome = await _world.Machine.SendAsync(Node, "hello");

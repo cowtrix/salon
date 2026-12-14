@@ -411,6 +411,17 @@ No D step is ticked: no reader who did not build them has checked them.
   git stayed tests of the built server and of the machine commands, neither of which can be given
   another source control; tests that start `salon`; tests that ask what git itself does; and the
   page's timing test, whose times are read beside earlier ones taken on git.
+  SAL-PL-33 then moved most of what had stayed. Tests of the built server that needed git only for
+  a repository run a server in their own process on the simulation (SAL-PL-33a). Commands that need
+  no second process run inside the test (SAL-PL-33c). Launches go to a stand-in (SAL-PL-33d). Eval
+  fixtures are made in the simulation (SAL-PL-33q). The other tests that had git only as a fixture
+  moved too, the page's timing test among them (SAL-PL-33e). `RealUseTests` now holds, by name, the
+  classes that may use real git and those that may start the real `salon`.
+  After SAL-PL-33e, 26 classes use real git and 13 start the real `salon`. Both were counted on the
+  tree that step left, once a git implementation that laid nothing out was taken from
+  `TaskCaseTests` and the list of repositories from the plain test data folder, neither of which
+  changed what a test runs. The counts before SAL-PL-33a are not recorded: the step that wrote
+  `RealUseTests` could not read the tree of that time.
 - [ ] D3. The reason a class or test stays on `TestRepo` in `process` is not listed here: it is the
   comment above its `process` mark, which `TestTierTests` requires (see "Tiers").
 - [ ] D4. The process tier's ceiling of threads is set by measuring.

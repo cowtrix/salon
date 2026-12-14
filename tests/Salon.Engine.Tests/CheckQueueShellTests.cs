@@ -2,14 +2,14 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
 using static Salon.Engine.Tests.CheckQueueTests;
-using static Salon.Engine.Tests.TestRepo;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
 // Each needs a real command: a started process for the claim to attach to, the real runner's guard around
 // telling the queue of it, or its output read through the shell.
 [Trait("Tier", "process")]
-public class CheckQueueGitTests
+public class CheckQueueShellTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
 
@@ -17,7 +17,7 @@ public class CheckQueueGitTests
         ? "for /L %i in (1,1,1000) do @echo 0123456789012345678901234567890123456789"
         : "for i in $(seq 1000); do echo 0123456789012345678901234567890123456789; done";
 
-    private static async Task<IReadOnlyList<TaskEvent>> Run(TestRepo repo, IResourceQueue? queue)
+    private static async Task<IReadOnlyList<TaskEvent>> Run(SimulatedTestRepo repo, IResourceQueue? queue)
     {
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         driver.Resources = queue;
@@ -28,7 +28,7 @@ public class CheckQueueGitTests
     [Fact]
     public async Task A_check_claims_attaches_and_releases_after_it_exits()
     {
-        using var repo = new TestRepo(WithBuild(DefaultConfig, "git --version", Small));
+        using var repo = new SimulatedTestRepo(WithBuild(DefaultConfig, "echo ok", Small));
         var queue = new FakeQueue();
 
         var events = await Run(repo, queue);
@@ -36,7 +36,7 @@ public class CheckQueueGitTests
         var request = Assert.Single(queue.Requests);
         Assert.Equal("check", request.Step);
         Assert.Equal(Small, request.Claim);
-        Assert.Equal("git --version", request.Command);
+        Assert.Equal("echo ok", request.Command);
         var claim = Assert.Single(queue.Claims);
         Assert.Equal(1, claim.Disposed);
         Assert.NotNull(claim.Attached);
@@ -46,7 +46,7 @@ public class CheckQueueGitTests
     [Fact]
     public async Task The_claim_is_released_when_telling_the_queue_of_the_command_throws()
     {
-        using var repo = new TestRepo(WithBuild(DefaultConfig, "git --version", Small));
+        using var repo = new SimulatedTestRepo(WithBuild(DefaultConfig, "echo ok", Small));
         var queue = new FakeQueue { Throws = true };
 
         var events = await Run(repo, queue);
@@ -58,7 +58,7 @@ public class CheckQueueGitTests
     [Fact]
     public async Task A_check_keeps_all_its_output_and_a_tool_call_clips_it()
     {
-        using var repo = new TestRepo(WithBuild(DefaultConfig, Lines, null));
+        using var repo = new SimulatedTestRepo(WithBuild(DefaultConfig, Lines, null));
 
         var events = await Run(repo, null);
 
@@ -66,7 +66,7 @@ public class CheckQueueGitTests
         Assert.True(output.Length > 30_000, $"{output.Length} characters");
         Assert.DoesNotContain("characters removed", output);
 
-        var clipped = await ToolProcess.RunShellAsync(Lines, repo.Root, TimeSpan.FromMinutes(1), CancellationToken.None, new Salon.SourceControl.GitSourceControl());
+        var clipped = await ToolProcess.RunShellAsync(Lines, repo.Root, TimeSpan.FromMinutes(1), CancellationToken.None, repo.Source);
         Assert.Contains("characters removed", clipped.Output);
         Assert.True(clipped.Output.Length < 21_000);
     }
