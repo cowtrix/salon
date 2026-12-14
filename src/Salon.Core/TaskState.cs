@@ -239,6 +239,9 @@ public sealed record TaskState
     /// <summary>Since when the task has waited its turn to run, the repository having as many running as may; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
+    /// <summary>A driver died and no step has finished since. The server resumes a stalled task only while this is false.</summary>
+    public bool DiedSinceStep { get; init; }
+
     /// <summary>The tokens the task's steps used, unweighted, by the model that used them: under the empty name where the log names none.</summary>
     public ImmutableDictionary<string, long> TokensByModel { get; init; } = ImmutableDictionary<string, long>.Empty;
 
@@ -330,8 +333,10 @@ public sealed record TaskState
             ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
             FrictionReported x => this with { FrictionReports = FrictionReports.SetItem((x.StepId, x.Attempt), FrictionReports.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             UsageReported x => Counting(x),
+            DriverDied => this with { DiedSinceStep = true },
             StepFinished x => this with
             {
+                DiedSinceStep = false,
                 CurrentStep = x.StepId,
                 Phase = x.Asking ? StepPhase.Asking : x.Succeeded ? StepPhase.Succeeded : StepPhase.Failed,
                 Blocked = x.Blocked,

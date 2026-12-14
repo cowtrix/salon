@@ -803,7 +803,7 @@ public class WorldColumnTests : PlaneContext
         Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
         Assert.NotNull(Column(cut).QuerySelector("button.danger"));
         Assert.Equal(own.Count(t => t.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated or TaskOutcome.BudgetExceeded).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Waiting on you"]);
-        Assert.Equal(own.Count(t => t.Outcome == TaskOutcome.Running).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Running"]);
+        Assert.Equal(own.Count(t => t.Outcome == TaskOutcome.Running && !t.Stalled).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Running"]);
         Assert.Equal(own.Count(t => t.Outcome is TaskOutcome.Approved or TaskOutcome.Rejected).ToString(System.Globalization.CultureInfo.InvariantCulture), counts["Finished"]);
     }
 }

@@ -46,7 +46,7 @@ public class TasksPageTests : BunitContext
     [Fact]
     public void Tasks_at_a_gate_escalated_or_over_budget_are_listed_as_waiting_on_you_before_the_rest()
     {
-        _feed.With(Samples.AtGate(), Samples.Running(), Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
+        _feed.With(Samples.AtGate(), Samples.Running() with { DrivenBy = 4242 }, Samples.Approved(), Samples.Rejected(), Samples.Escalated(), Samples.OverBudget());
 
         var page = Render<TasksPage>();
 
@@ -87,7 +87,7 @@ public class TasksPageTests : BunitContext
     [Fact]
     public void With_nothing_waiting_on_you_there_is_no_such_group()
     {
-        _feed.With(Samples.Running(), Samples.Approved(), Samples.Rejected());
+        _feed.With(Samples.Running() with { DrivenBy = 4242 }, Samples.Approved(), Samples.Rejected());
 
         var page = Render<TasksPage>();
 
@@ -321,7 +321,7 @@ public class TaskPageTests : BunitContext
     public async Task A_running_task_follows_the_feed()
     {
         var page = Open(Samples.Running(said: 2));
-        Assert.Equal("Running", page.Find("g.node.selected text.status").TextContent);
+        Assert.Equal("Stalled", page.Find("g.node.selected text.status").TextContent);
         Assert.Equal(2, page.FindAll(".transcript li").Count);
         Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".banner.failed").TextContent);
 

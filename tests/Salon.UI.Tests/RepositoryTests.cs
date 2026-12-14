@@ -350,7 +350,7 @@ public class RepositoryPageTests : BunitContext
     [Fact]
     public void Only_the_repositorys_own_tasks_are_waiting_on_you_there()
     {
-        _feed.With(Samples.AtGate("first", "In demo"), Samples.Escalated(), In(Other, Samples.AtGate("second", "In other")), In(Other, Samples.Running()));
+        _feed.With(Samples.AtGate("first", "In demo"), Samples.Escalated(), In(Other, Samples.AtGate("second", "In other")), In(Other, Samples.Running() with { DrivenBy = 4242 }));
 
         var page = Open();
 

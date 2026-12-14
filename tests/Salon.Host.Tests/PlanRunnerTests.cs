@@ -263,6 +263,94 @@ public class PlanRunnerSimulatedTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
+    /// <summary>Keeps what was asked to be resumed, and starts nothing.</summary>
+    private sealed class Resuming : IPlanCommands
+    {
+        public List<string> Asked { get; } = [];
+
+        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => Task.FromResult(new CommandOutcome(false, "no"));
+
+        public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId)
+        {
+            Asked.Add(taskId);
+            return Task.FromResult(new CommandOutcome(true, ""));
+        }
+    }
+
+    /// <summary>Drives a task until the step named has started, and leaves it there as a driver that died would.</summary>
+    private static async Task DiesAt(SimulatedTestRepo repo, string step, string id, bool start = false, bool ofPlan = true)
+    {
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)));
+        driver.Probe = (point, at, _) => point == DriverPoint.AfterStepStarted && at == step;
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => start
+            ? driver.StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = id, Steps = ofPlan ? ["TST-PL-1b"] : [] })
+            : driver.ResumeAsync(id));
+    }
+
+    /// <summary>What a server that has just started asks to have resumed, over two looks.</summary>
+    private static async Task<IReadOnlyList<string>> ResumedByANewServer(SimulatedTestRepo repo, Func<string, bool>? gone = null)
+    {
+        var commands = new Resuming();
+        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source)
+        {
+            Scheduling = scheduler => scheduler.AnswerChecks(),
+            Gone = gone,
+        };
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+        await runner.Checks;
+        return commands.Asked;
+    }
+
+    [Fact]
+    public async Task A_new_server_resumes_a_plans_stalled_task_once_until_a_step_of_it_finishes()
+    {
+        using var repo = Approved();
+        await DiesAt(repo, "implement", "planned", start: true);
+        await DiesAt(repo, "implement", "planless", start: true, ofPlan: false);
+
+        Assert.Empty(await ResumedByANewServer(repo, gone: _ => false));
+        Assert.Equal(["planned"], await ResumedByANewServer(repo));
+
+        // Taken up and dead again with no step finished: it is left to the person, however often the server starts.
+        await DiesAt(repo, "implement", "planned");
+        Assert.Empty(await ResumedByANewServer(repo));
+
+        await DiesAt(repo, "review", "planned");
+        Assert.Equal(["planned"], await ResumedByANewServer(repo));
+    }
+
+    [Fact]
+    public async Task A_stalled_task_is_held_back_at_the_repositorys_limit_and_resumed_once_more_is_allowed()
+    {
+        using var repo = Approved();
+        var data = Directory.CreateTempSubdirectory("salon-runner-").FullName;
+        await DiesAt(repo, "review", "planned", start: true);
+        var config = SimulatedTestRepo.DefaultConfig with { Limit = new LimitConfig { Tokens = 1 } };
+        repo.WriteConfig(config);
+        var commands = new Resuming();
+        var clock = new Clock(DateTimeOffset.UtcNow);
+        // What the Desk spent counts too: the task's own log reports no tokens.
+        var desk = new EventStore(Path.Combine(DeskRoom.Folder(data, "repo"), ConversationHost.LogFile));
+        desk.Append(new TurnStarted { Seq = 1, Turn = 1, SessionId = "s", Provider = "fake", Model = "model-a", At = clock.Now });
+        desk.Append(new TurnUsage { Seq = 2, Turn = 1, InputTokens = 100, At = clock.Now });
+        var runner = new PlanRunner(new FixedRepositories(new ListedRepository("repo", repo.Root)), commands, sourceControl: repo.Source, time: clock, dataFolder: data)
+        {
+            Scheduling = scheduler => scheduler.AnswerChecks(),
+        };
+
+        await runner.RunOnceAsync();
+        Assert.Empty(commands.Asked);
+
+        SpendingLimit.Listed(data, "repo", repo.Root, repo.Source, clock).Allow(config, 1000);
+        await runner.RunOnceAsync();
+        await runner.RunOnceAsync();
+        await runner.Checks;
+
+        Assert.Equal(["planned"], commands.Asked);
+        Directory.Delete(data, recursive: true);
+    }
+
     [Fact]
     public async Task A_start_that_is_refused_is_not_made_again_until_a_while_has_passed()
     {

@@ -54,7 +54,8 @@ public static class PlaneShape
         var far = HeldReach(r) - (SignReach * scale);
         var (aslant, top) = step ? (far * Math.Sqrt(0.5), far) : (r * 0.72, r * 0.72);
         var counted = node.Kind == NodeKind.Repository || (node.Kind == NodeKind.Desk && count > 0);
-        if (!counted || node.State == NodeState.Failed)
+        // A stalled mark carries its own sign in place of its state's, which would say it is running.
+        if ((!counted || node.State == NodeState.Failed) && !node.Stalled)
         {
             yield return new PlacedSign(SignKind.State, aslant, -aslant, scale);
         }
@@ -88,7 +89,7 @@ public static class PlaneShape
             reach = Math.Max(reach, HeldReach(r));
         }
 
-        if (!held && (node is { Kind: NodeKind.Task, Progress.Total: > 0 } || node is { Kind: NodeKind.Agent, State: NodeState.Running }))
+        if (!held && (node is { Kind: NodeKind.Task, Progress.Total: > 0 } || node is { Kind: NodeKind.Agent, State: NodeState.Running, Stalled: false }))
         {
             reach = Math.Max(reach, r + 7.5);
         }

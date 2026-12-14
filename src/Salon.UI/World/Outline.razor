@@ -30,6 +30,7 @@
 
     private static string? Group(WorldNode node) => node.Kind != NodeKind.Task ? null
         : node.WaitsOnHuman ? "Waiting on you"
+        : node.Stalled ? "Stalled"
         : node.Live ? "Running"
         : "Finished";
 
@@ -40,7 +41,7 @@
         var open = Open(node);
         var task = node is { Kind: NodeKind.Task, Repository: { } inRepository, TaskId: { } withId }
             ? (Services.GetService(typeof(ITaskFeed)) as ITaskFeed)?.Find(inRepository, withId) : null;
-        var css = task is null ? Format.Css(node.State) : Format.Css(task);
+        var css = task is null ? Format.Css(node) : Format.Css(task);
         var group = Group(node);
         var state = task is null ? WorldSession.StateName(node) : Format.Label(task);
         <div class="branch" @key="node.Id">
@@ -86,11 +87,6 @@
                     else
                     {
                         <span class="what">@Format.Title(node)</span>
-                    }
-
-                    @if (node.Stalled)
-                    {
-                        <span class="problem">Stalled</span>
                     }
 
                     @if (node.WaitingFor is { } waitingFor)

@@ -55,6 +55,9 @@ public sealed record PlanStepView
     /// </summary>
     public bool WaitsInside { get; init; }
 
+    /// <summary>For a part, as <see cref="WorldView"/> gives it: what is under way on it has stalled.</summary>
+    public bool Stalled { get; init; }
+
     /// <summary>The letters of the steps and parts of its own plan it is written after.</summary>
     public IReadOnlyList<string> After { get; init; } = [];
 
