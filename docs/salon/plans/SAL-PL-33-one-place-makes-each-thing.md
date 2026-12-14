@@ -74,25 +74,23 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
 - **Small steps.** The request of 2026-12-14: each step leaves salon building, its tests passing
   and its behaviour unchanged. `Driver.cs` is not split beyond what its dependencies need.
 
-**Choice 35 of SAL-TK-381: Who registers the engine's types.** cowtrix, 2026-12-14, took option a,
-"The engine registers them". `Salon.Engine` holds one registration method and gains a package
-reference to the container's abstractions. A program registers only what differs between programs:
-source control, provider, clock, command runner and data folder. Tests use the same list. No engine
-class takes the container.
-
-**Choice 36 of SAL-TK-381: Which real git runs remain.** cowtrix, 2026-12-14, took option a,
-"Git's own behaviour, kept". Real git stays for the contract suite, the git adapter's tests, the
-comparison of the simulation with git, a small end-to-end set, and each test of what only git does:
-git's settings, links, pruned commits, merging by lines, branch names that clash by prefix, and the
-catalogue under git's reset and clean. A scan holds the number of such classes. The page timing
-test moves to the simulation and no longer compares with its earlier times.
-
-**Choice 37 of SAL-TK-381: Which real salon runs remain.** cowtrix, 2026-12-14, took option a,
-"A few real runs, on git". One real run stays for each thing only a second process shows: a command
-returns while its task goes on; the task lock and stopping a task across processes; two drivers
-sharing one queue; the server starting and refusing a second one; one whole run from the server to a
-landed task; and the page's script tests, which use no git. Launching and handing over elsewhere go
-to a stand-in program.
+- **Choice 35 of SAL-TK-381: Who registers the engine's types.** Option a (cowtrix, 2026-12-14):
+  "The engine registers them". Leads to: `Salon.Engine` holds one registration method and gains a
+  package reference to the container's abstractions. A program registers only what differs between
+  programs (source control, provider, clock, command runner, data folder). Tests use the same list.
+  No engine class takes the container.
+- **Choice 36 of SAL-TK-381: Which real git runs remain.** Option a (cowtrix, 2026-12-14): "Git's
+  own behaviour, kept". Leads to: Real git stays for the contract suite, the git adapter's tests,
+  the comparison of the simulation with git, a small end-to-end set, and each test of what only git
+  does: its settings, links, pruned commits, merging by lines, branch names that clash by prefix,
+  the catalogue under git's reset and clean. A scan holds the number of such classes. The page
+  timing test moves to the simulation and no longer compares with its earlier times.
+- **Choice 37 of SAL-TK-381: Which real salon runs remain.** Option a (cowtrix, 2026-12-14): "A few
+  real runs, on git". Leads to: One real run for each thing only a second process shows: a command
+  returns while its task goes on, the task lock and stopping a task across processes, two drivers
+  sharing one queue, the server starting and refusing a second one, one whole run from the server to
+  a landed task, and the page's script tests (which use no git). Launching and handing over
+  elsewhere go to a stand-in program.
 
 ## The author's choices
 
