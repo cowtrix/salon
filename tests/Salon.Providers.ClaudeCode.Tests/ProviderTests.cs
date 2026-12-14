@@ -173,6 +173,24 @@ public sealed class ProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_step_that_waited_is_stopped_that_much_later()
+    {
+        var watch = Stopwatch.StartNew();
+        // Waits for its first four seconds.
+        var request = Author("hang") with
+        {
+            Timeout = TimeSpan.FromSeconds(1),
+            Waited = () => TimeSpan.FromSeconds(Math.Min(watch.Elapsed.TotalSeconds, 4)),
+        };
+
+        var finished = Assert.IsType<AgentFinished>((await RunAsync(request))[^1]);
+
+        Assert.True(finished.TimedOut);
+        Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(4.5), $"{watch.Elapsed}");
+        Assert.False(StubIsRunning());
+    }
+
+    [Fact]
     public async Task Cancelling_a_step_stops_the_process()
     {
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));

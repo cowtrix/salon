@@ -895,11 +895,6 @@ public sealed class Driver
         }
     }
 
-    /// <summary>A step's own time, and the longest wait where it is offered a command that may wait in the queue.</summary>
-    internal static TimeSpan StepTime(SalonConfig config, IResourceQueue? resources, IReadOnlyList<string> offered) =>
-        TimeSpan.FromMinutes(config.StepTimeoutMinutes)
-        + (resources is not null && offered.Any(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look) ? ResourceQueue.LongestWait : TimeSpan.Zero);
-
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
     /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
     /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
@@ -2652,7 +2647,8 @@ public sealed class Driver
                     WorkingDirectory = worktree.Folder,
                     ScratchDirectory = scratch,
                     CompressAt = config.CompressAt,
-                    Timeout = StepTime(config, driver.Resources, offered),
+                    Timeout = TimeSpan.FromMinutes(config.StepTimeoutMinutes),
+                    Waited = () => tools.Waited,
                     WriteScope = step.WriteScope,
                     Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
                 };

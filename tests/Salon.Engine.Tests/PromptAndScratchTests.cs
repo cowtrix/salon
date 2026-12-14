@@ -400,7 +400,7 @@ public class PromptAndScratchTests
     }
 
     [Fact]
-    public async Task A_step_offered_a_command_that_may_wait_in_the_queue_is_given_its_time_and_the_longest_wait()
+    public async Task A_step_that_has_not_waited_is_given_no_more_than_its_own_time_though_it_may_come_to_wait()
     {
         using var repo = new SimulatedTestRepo(DefaultConfig with { StepTimeoutMinutes = 7 });
         var provider = new FakeProvider(Script(Passing));
@@ -409,11 +409,23 @@ public class PromptAndScratchTests
 
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
 
-        var offered = provider.Requests.Where(r => r.Tools?.Names.Contains(ToolCommands.Test) == true).ToList();
-        Assert.NotEmpty(offered);
-        Assert.All(provider.Requests, request => Assert.Equal(
-            TimeSpan.FromMinutes(7) + (offered.Contains(request) ? ResourceQueue.LongestWait : TimeSpan.Zero),
-            request.Timeout));
+        Assert.Contains(provider.Requests, r => r.Tools?.Names.Contains(ToolCommands.Test) == true);
+        Assert.All(provider.Requests, request => Assert.Equal((TimeSpan.FromMinutes(7), TimeSpan.Zero), (request.Timeout, request.Waited())));
+    }
+
+    [Fact]
+    public async Task A_steps_request_says_how_long_its_calls_waited_in_the_queue()
+    {
+        var test = new ToolCommand { Command = "tool-test", Claims = ToolQueueTests.Small };
+        using var repo = new SimulatedTestRepo(DefaultConfig with { Tools = new ToolsConfig { Test = test } });
+        var provider = new FakeProvider(Script(Passing with { ToolCalls = [new FakeToolCall { Tool = ToolCommands.Test }] }));
+        var driver = repo.DriverWithChecks(provider, new SimulatedChecks(new TableCommandRunner().Answers("tool-test")));
+        driver.Resources = new ToolQueueTests.FakeQueue { Delay = TimeSpan.FromMilliseconds(300) };
+
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        var waited = provider.Requests.Single(r => r.StepId == "implement").Waited();
+        Assert.True(waited >= TimeSpan.FromMilliseconds(200), $"{waited}");
     }
 
     [Fact]

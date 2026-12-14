@@ -262,7 +262,10 @@ public static class PromptBuilder
             sb.Append(step is { Kind: StepKind.Author, WriteScope.Count: > 0 }
                 ? ", keeps what it has written, and runs it once more to go on from there."
                 : ".");
-            sb.Append(tools is { Count: > 0 } ? $" One call of a tool may take {config.ToolTimeoutMinutes} minutes.\n" : "\n");
+            sb.Append(tools is { Count: > 0 } ? $" One call of a tool may take {config.ToolTimeoutMinutes} minutes." : "");
+            sb.Append(tools?.Any(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look) == true
+                ? " Time a call waits in the machine's queue is not counted.\n"
+                : "\n");
         }
 
         if (tools is not null)

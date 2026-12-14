@@ -23,5 +23,7 @@ minutes is answered with its place and, where it can be told, about when its tur
 place is kept for its next call of the same kind, and held two minutes once its turn comes. No
 time is given where a command held or ahead of the call was never measured, where a command held
 has run longer than expected, or where the budget would admit the call, or one ahead of it, now
-and the machine's free memory does not. A step offered such a command is given half an hour more
-than its own time for the waits.
+and the machine's free memory does not. The time an agent's call waits in the queue does not
+count against its step's time, however long it is. Time over which calls wait together counts
+once, and the time between an answer that a call still waits and the agent's next call counts as
+the agent's own.

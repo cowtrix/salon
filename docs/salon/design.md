@@ -1774,9 +1774,13 @@ ahead of it, now and the machine's free memory does not, as when that memory wil
 known. Its place is kept: the agent's next call of the same kind waits on in it. A place whose turn comes while
 no call waits on it is held two minutes, then let go, and every place is let go when the step
 ends. The user, 2026-12-02: "let's keep the agents place in the queue as much as we can, and
-give feedback/place in queue/eta to them if possible." A step offered a command that may wait
-is given half an hour more than its own time, so that a wait up to that is not counted against
-it.
+give feedback/place in queue/eta to them if possible."
+
+The time an agent's call waits in the queue does not count against its step's time: a step has
+`stepTimeoutMinutes`, and its deadline moves on by what it has waited, with no cap. Time over
+which calls wait together counts once. The place is kept after an answer that a call still waits,
+but the time until the agent's next call is the agent's own and counts. So does the time a command
+runs once its claim is granted.
 
 Settled as built, 2026-11-28 and 2026-11-29. Memory and processors are the only resources, in
 whole megabytes and whole processors. The budget is three quarters of what the machine reports,

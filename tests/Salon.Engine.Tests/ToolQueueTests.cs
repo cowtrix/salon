@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Providers;
+using Salon.Providers.Fake;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
@@ -474,6 +476,109 @@ public class ToolQueueTests
         // On a busy machine the claim may be granted as the attempt ends; it is then let go at once.
         Assert.All(queue.Claims, claim => Assert.Equal(1, claim.Disposed));
         Assert.Equal(queue.Claims.Count == 0 ? 1 : 0, queue.Free.CurrentCount);
+    }
+
+    private static async Task<AgentFinished> RunStepAsync(StepTools tools, TimeSpan time)
+    {
+        var call = new FakeToolCall { Tool = ToolCommands.Test };
+        var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [new FakeAttempt { ToolCalls = [call] }] } });
+        var request = new StepRequest
+        {
+            TaskId = "task-1",
+            StepId = "implement",
+            Attempt = 1,
+            Role = "implementer",
+            Prompt = "",
+            Model = "",
+            WorkingDirectory = Path.GetTempPath(),
+            Tools = tools,
+            Timeout = time,
+            Waited = () => tools.Waited,
+        };
+
+        var events = new List<AgentEvent>();
+        await foreach (var e in provider.RunStepAsync(request, CancellationToken.None))
+        {
+            events.Add(e);
+        }
+
+        return Assert.IsType<AgentFinished>(events[^1]);
+    }
+
+    [Fact]
+    public async Task A_step_is_not_stopped_for_time_its_call_waited_in_the_line()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, log) = Tools(repo, WithTest("tool-test", Small), queue);
+
+        var running = RunStepAsync(tools, TimeSpan.FromSeconds(2));
+        await queue.Waiting.WaitAsync(Hung);
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        queue.Free.Release();
+        var finished = await running.WaitAsync(Hung);
+        await tools.DisposeAsync();
+
+        Assert.False(finished.TimedOut);
+        Assert.Equal([ToolCallFinished.Completed], log.OfType<ToolCallFinished>().Select(f => f.End));
+    }
+
+    [Fact]
+    public async Task A_step_whose_call_did_not_wait_is_stopped_at_its_own_time()
+    {
+        using var repo = new SimulatedTestRepo();
+        var table = new TableCommandRunner().HoldsUntilStopped("tool-test");
+        var (tools, _) = Tools(repo, WithTest("tool-test", Small), new FakeQueue(), runner: table);
+
+        var finished = await RunStepAsync(tools, TimeSpan.FromMilliseconds(500)).WaitAsync(Hung);
+        await tools.DisposeAsync();
+
+        Assert.True(finished.TimedOut);
+        Assert.Equal(TimeSpan.Zero, tools.Waited);
+    }
+
+    [Fact]
+    public async Task Calls_that_wait_over_the_same_time_count_it_once()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, _) = Tools(repo, WithTest("tool-test", Small), queue);
+        var watch = Stopwatch.StartNew();
+
+        var first = tools.CallAsync("test", [], CancellationToken.None);
+        var second = tools.CallAsync("test", [], CancellationToken.None);
+        await queue.Waiting.WaitAsync(Hung);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        var underWay = tools.Waited;
+        queue.Free.Release();
+        await first.WaitAsync(Hung);
+        queue.Free.Release();
+        await second.WaitAsync(Hung);
+        var elapsed = watch.Elapsed;
+        await tools.DisposeAsync();
+
+        Assert.True(underWay >= TimeSpan.FromMilliseconds(900), $"{underWay}");
+        Assert.InRange(tools.Waited, underWay, elapsed);
+    }
+
+    [Fact]
+    public async Task The_time_after_an_answer_that_a_call_still_waits_is_not_counted_though_the_place_is_kept()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var (tools, _) = Tools(repo, WithTest("tool-test", Small), queue, callWait: TimeSpan.FromMilliseconds(300));
+
+        await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(Hung);
+        var answered = tools.Waited;
+        await Task.Delay(500);
+        var later = tools.Waited;
+        await tools.DisposeAsync();
+
+        Assert.True(answered >= TimeSpan.FromMilliseconds(200), $"{answered}");
+        Assert.Equal(answered, later);
     }
 
     private static async Task WaitUntil(Func<bool> holds)

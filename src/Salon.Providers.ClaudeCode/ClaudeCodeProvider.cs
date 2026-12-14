@@ -26,6 +26,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             request.Tools is null ? null : request.ToolEndpoint,
             request.ToolTimeout,
             request.Timeout,
+            request.Waited,
             new ClaudeStream(request, time),
             cancellationToken);
 
@@ -37,6 +38,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             request.Tools is null ? null : request.ToolEndpoint,
             request.ToolTimeout,
             request.Timeout,
+            () => TimeSpan.Zero,
             new ClaudeStream(request.WorkingDirectory, verdict: false, time),
             cancellationToken);
 
@@ -49,6 +51,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         ToolEndpoint? endpoint,
         TimeSpan toolTimeout,
         TimeSpan timeout,
+        Func<TimeSpan> waited,
         ClaudeStream stream,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -100,15 +103,10 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         }
 
         using var process = started ?? throw new InvalidOperationException($"Could not start '{executable}'.");
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await using var deadline = new StepDeadline(timeout, waited, cancellationToken);
         var timedOut = false;
         try
         {
-            if (timeout > TimeSpan.Zero)
-            {
-                deadline.CancelAfter(timeout);
-            }
-
             var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
             var written = WriteInputAsync(process, input);
 

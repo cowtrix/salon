@@ -66,6 +66,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly PlanDocumentChange? _planDocument;
     private readonly TimeSpan _callWait;
     private readonly WaitingPlaces _places;
+    private readonly object _waits = new();
+    private TimeSpan _waited;
+    private long _waitingSince;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
@@ -136,6 +139,30 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     /// <summary>Why the agent said the step cannot be done, once it has.</summary>
     public string? Cannot { get; private set; }
+
+    /// <summary>
+    /// How long a call has been waiting in the machine's line, a wait under way included. Calls are carried out one
+    /// at a time, so no two waits are counted over the same time.
+    /// </summary>
+    public TimeSpan Waited
+    {
+        get
+        {
+            lock (_waits)
+            {
+                return _waitingSince == 0 ? _waited : _waited + Stopwatch.GetElapsedTime(_waitingSince);
+            }
+        }
+    }
+
+    private void Waiting(bool now)
+    {
+        lock (_waits)
+        {
+            _waited = Waited;
+            _waitingSince = now ? Stopwatch.GetTimestamp() : 0;
+        }
+    }
 
     /// <summary>
     /// What tool calls wrote and nothing has written since. Complete once the tools are closed.
@@ -301,7 +328,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     place.TellOnce(at => _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = at.Place, Total = at.Total }));
                     using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
                     {
+                        Waiting(!place.Claim.IsCompleted);
                         var first = await Task.WhenAny(place.Claim, Task.Delay(_callWait, waited.Token));
+                        Waiting(false);
                         await waited.CancelAsync();
                         place.TellOnce(null);
                         if (first != place.Claim && !stop.IsCancellationRequested)
