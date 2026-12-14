@@ -12,6 +12,8 @@ internal sealed class TestHome : DataFolder
 
     public (string Name, string Value) Setting => (Variable, Path);
 
+    public RepositoryList List => new(Path, RealGit.Source);
+
     public TestHome Listing(params TestRepo[] repositories)
     {
         foreach (var repository in repositories)
@@ -82,8 +84,6 @@ internal sealed class TestHome : DataFolder
 internal class DataFolder : IDisposable
 {
     public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
-
-    public RepositoryList List => new(Path, RealGit.Source);
 
     public string OwnerFile => System.IO.Path.Combine(Path, "serve.owner");
 

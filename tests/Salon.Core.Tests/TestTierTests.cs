@@ -43,7 +43,7 @@ public partial class TestTierTests
     [GeneratedRegex(@"\bnew\s+(?:\w+\.)*TestRepo\b|\bTestRepo\??\s+\w+(?:\([^)\r\n]*\)|\s*\{[^}\r\n]*\})?\s*=>?\s*new\s*\(")]
     private static partial Regex TestRepoMade();
 
-    private sealed record TypeSource(string File, string Name, string Attributes, string Preamble, string Body)
+    internal sealed record TypeSource(string File, string Name, string Attributes, string Preamble, string Body)
     {
         public bool HasTests => TestAttribute().IsMatch(Body);
     }
@@ -311,13 +311,13 @@ public partial class TestTierTests
 
     private static bool ReachesTestRepo(string text, IEnumerable<string> names) => TestRepoMade().IsMatch(text) || Names(text, names);
 
-    private static bool Names(string text, IEnumerable<string> names) =>
+    internal static bool Names(string text, IEnumerable<string> names) =>
         names.Any(name => Regex.IsMatch(text, $@"\b{Regex.Escape(name)}\b"));
 
     /// <summary>The types that are not tests and start a process, themselves or through another of them.</summary>
     private static HashSet<string> ProcessHelpers(List<TypeSource> types) => Helpers(types, Reaches);
 
-    private static HashSet<string> Helpers(List<TypeSource> types, Func<string, IEnumerable<string>, bool> reaches)
+    internal static HashSet<string> Helpers(List<TypeSource> types, Func<string, IEnumerable<string>, bool> reaches)
     {
         var helpers = new HashSet<string>();
         while (types.Where(t => !t.HasTests && !helpers.Contains(t.Name) && reaches(t.Body, helpers)).ToList() is { Count: > 0 } more)
@@ -329,7 +329,7 @@ public partial class TestTierTests
     }
 
     /// <summary>The types of each test project: those of its own files and of the files it links from another.</summary>
-    private static List<List<TypeSource>> TestProjects()
+    internal static List<List<TypeSource>> TestProjects()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
@@ -346,7 +346,7 @@ public partial class TestTierTests
                 .Where(file => !Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"));
             var linked = LinkedFile().Matches(File.ReadAllText(project)).Select(m => Path.GetFullPath(Path.Combine(folder, m.Groups[1].Value)));
             projects.Add([.. own.Concat(linked)
-                .Where(file => Path.GetFileName(file) != "TestTierTests.cs")
+                .Where(file => Path.GetFileName(file) is not ("TestTierTests.cs" or "RealUseTests.cs"))
                 .SelectMany(file => Split(Path.GetRelativePath(tests, file), File.ReadAllText(file)))]);
         }
 
@@ -354,7 +354,7 @@ public partial class TestTierTests
     }
 
     /// <summary>The types declared at the left margin, each with the attribute and comment lines above it.</summary>
-    private static List<TypeSource> Split(string file, string text)
+    internal static List<TypeSource> Split(string file, string text)
     {
         var declarations = TypeDeclaration().Matches(text);
         var types = new List<TypeSource>();

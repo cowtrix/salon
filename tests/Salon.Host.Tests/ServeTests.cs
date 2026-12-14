@@ -267,12 +267,13 @@ public class ServeInProcessTests
         using var repo = new SimulatedTestRepo();
         using var home = new DataFolder();
         Directory.CreateDirectory(home.Path);
-        File.WriteAllText(home.List.FilePath, "not json");
+        var list = new RepositoryList(home.Path, repo.Source);
+        File.WriteAllText(list.FilePath, "not json");
 
         var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, "serve", "--port", "0");
 
         Assert.Equal(Program.SetupFailed, exitCode);
-        Assert.Contains(home.List.FilePath, output);
+        Assert.Contains(list.FilePath, output);
         Assert.False(File.Exists(home.OwnerFile));
     }
 }

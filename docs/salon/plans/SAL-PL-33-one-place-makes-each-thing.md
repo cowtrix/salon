@@ -320,7 +320,7 @@ Nothing.
   catalogue under git's reset and clean. A moved test still fails for the fault the test caught
   before.
 
-- [ ] [[f]] {after e; small} **The counts are held.** A test in `tests/Salon.Core.Tests`, beside
+- [x] [[f]] {after e; by SAL-TK-397; small} **The counts are held.** A test in `tests/Salon.Core.Tests`, beside
   `TestTierTests`, reads the source of every test project. The test holds a list of the classes
   that may use real git and a list of the classes that may start the real `salon`, and follows
   helper types as `TestTierTests` does. A class that makes eval fixtures with the implementation

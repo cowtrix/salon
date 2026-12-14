@@ -87,6 +87,16 @@ A process test is added only where what the step changed starts git, salon or a 
 it says why the simulated repository will not do. A reviewer asks for that reason. A test of
 behaviour behind such a door tests it from the first tier.
 
+Real git is for the contract suite, the git adapter's tests, the comparison of the simulation with
+git, a few runs from end to end, a started `salon`, installing, and what only git does: its
+settings, links, pruned commits, merging by lines, branch names that clash by prefix, and the
+catalogue under git's reset and clean. The real `salon` is started only for the page's scripts and
+the looker's made-up page, what one process holds or does while another runs, the server as it is
+started, one whole run from server to landed task, and installing. Every other test runs the
+command inside the test or starts the stand-in. `tests/Salon.Core.Tests/RealUseTests.cs` lists the
+classes that may use each and fails when a list is out of date. Add a class only where the above
+allows it, and take one off when it stops.
+
 A change that removes behaviour removes its tests. Fewer tests is no fault in a review.
 
 ## Looking at the page

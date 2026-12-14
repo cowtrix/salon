@@ -34,7 +34,7 @@ public class TaskCaseTests
             Changed = false,
             SourceControl = new Salon.SourceControl.Simulated.SimulatedSourceControl(),
             // Planning lays no fixture out.
-            Fixtures = new GitFixtureRepositories(),
+            Fixtures = null!,
         };
 
         Assert.InRange(cases.Count, 5, 8);

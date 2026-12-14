@@ -658,11 +658,12 @@ public class MachineCommandsRefusalTests
     public async Task A_path_that_is_not_whole_is_refused(string path)
     {
         using var home = new DataFolder();
-        var commands = For(home.List, home.List);
+        var list = new RepositoryList(home.Path, new SimulatedSourceControl());
+        var commands = For(list, list);
 
         var added = await commands.AddRepositoryAsync(path);
 
         Assert.Equal((false, "Give the whole path of a folder in the repository."), (added.Done, added.Message));
-        Assert.Empty(home.List.Read());
+        Assert.Empty(list.Read());
     }
 }
