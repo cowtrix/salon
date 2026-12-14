@@ -19,19 +19,25 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
 - **The command line.** `Program` (`src/Salon.Cli/Program.cs`) matches its arguments by hand. It
   holds `Program.SourceControl`, a static `GitSourceControl`, which `MachineCommands.cs` and
   `EvalCommand.cs` also read. It takes the working folder from `Directory.GetCurrentDirectory()`,
-  writes to `Console`, and reads the data folder from `SalonHome.Root`. `PlanCheck`,
-  `CommitCommand` and `FrictionCommand` are static and are passed the source control.
-  `EvalCommand.cs` also starts `git` itself.
+  writes to `Console`, and reads the data folder from `SalonHome.Root`. `Program.Self` and
+  `HandOver.Run` start another `salon`. `PlanCheck`, `CommitCommand` and `FrictionCommand` are
+  static and are passed the source control. `EvalCommand.cs` also starts `git` itself.
 - **The one container.** `HostApp` (`src/Salon.Host/HostApp.cs`) is the only code that registers
   services. `HostApp.Build` and `HostApp.RunAsync` take an `ISourceControl` from the caller.
-  Inside, `HostApp` gives `TimeProvider.System` to `UsageFeed` and makes `ResourceQueue`s in
-  lambdas.
+  Inside, `HostApp` gives `TimeProvider.System` to `UsageFeed` and makes `ResourceQueue`s,
+  `OwnerNews`, `PlanMoves` and `PlanRunner` in lambdas.
 - **Defaults in the engine.** `Driver` requires source control, but falls back to the system clock
-  and makes its own `ShellCommandRunner`, `PageLooker` and `SpendingLimit`. `StepTools` makes a
+  and makes its own `ShellCommandRunner`, `PageLooker` and `SpendingLimit`. `Driver.DataFolder`,
+  `Driver.Resources` and `Driver.Driving` are null unless a caller sets them. `StepTools` makes a
   runner and a looker where none is given. `PlanBranches` makes a runner. `ConversationHost`,
   `Driver`, `OwnerNews`, `PlanBranches`, `PlanScheduler`, `ResourceQueue`, `SpendingLimit`,
   `FolderTaskFeed`, `PlanMoves` and `PlanRunner` accept no clock. `PlanDeclines`, `PlanLandings`,
-  `PlanSummaries` and `PlanCheck` make a `SpendingLimit` where none is given.
+  `PlanSummaries` and `PlanCheck` make a `SpendingLimit` where none is given. `DeskFeed`
+  (`src/Salon.Host/DeskFeed.cs`) reads `DateTimeOffset.UtcNow`.
+- **The engine makes its own collaborators.** `Driver`, `DeskRoom`, `PlanScheduler`,
+  `PlanAddressing`, `OwnerNews` and others make `TaskArchive`, `Catalogue`, `PlanBranches` and
+  `SpendingLimit` for a repository's folder where they need one. `TaskEvals`
+  (`src/Salon.Eval/TaskEvals.cs`) makes a `Driver` and a `TaskArchive`.
 - **The engine and git.** `Salon.Engine` references no git project, and `Git.cs` is gone.
   `DriverSourceControlSourceTests` and `ProcessSourceTests` scan the engine's source.
 - **Tests of the server.** Host tests call `HostApp.Build` with `RealGit.Source`. Their comments
@@ -39,8 +45,9 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
   `SimulatedHost.cs` builds a `FolderTaskFeed` over the simulation, with a clock that holds no
   answer about branches.
 - **Tests of the program.** A started `salon` always uses git, and the simulation keeps its
-  commits in one process's memory. `TaskLauncher` is given the program it starts. `StubSalon`
-  prints its arguments, exits as told and can hold a check open.
+  commits in one process's memory. `TaskLauncher` is given the program it starts, and so is
+  `MachineCommands`. `StubSalon` (`tests/StubSalon/Program.cs`) prints its arguments, exits as
+  told and can hold a check open.
 - **Tiers.** `TestTierTests` fails a test with no `Tier` that reaches `Process.Start`,
   `HostApp.Build`, `new TaskLauncher` and the like. A server built in a test stays in the
   `process` tier.
@@ -67,33 +74,62 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
 - **Small steps.** The request of 2026-12-14: each step leaves salon building, its tests passing
   and its behaviour unchanged. `Driver.cs` is not split beyond what its dependencies need.
 
+**Choice 35 of SAL-TK-381: Who registers the engine's types.** cowtrix, 2026-12-14, took option a,
+"The engine registers them". `Salon.Engine` holds one registration method and gains a package
+reference to the container's abstractions. A program registers only what differs between programs:
+source control, provider, clock, command runner and data folder. Tests use the same list. No engine
+class takes the container.
+
+**Choice 36 of SAL-TK-381: Which real git runs remain.** cowtrix, 2026-12-14, took option a,
+"Git's own behaviour, kept". Real git stays for the contract suite, the git adapter's tests, the
+comparison of the simulation with git, a small end-to-end set, and each test of what only git does:
+git's settings, links, pruned commits, merging by lines, branch names that clash by prefix, and the
+catalogue under git's reset and clean. A scan holds the number of such classes. The page timing
+test moves to the simulation and no longer compares with its earlier times.
+
+**Choice 37 of SAL-TK-381: Which real salon runs remain.** cowtrix, 2026-12-14, took option a,
+"A few real runs, on git". One real run stays for each thing only a second process shows: a command
+returns while its task goes on; the task lock and stopping a task across processes; two drivers
+sharing one queue; the server starting and refusing a second one; one whole run from the server to a
+landed task; and the page's script tests, which use no git. Launching and handing over elsewhere go
+to a stand-in program.
+
 ## The author's choices
 
-- **Servers move first.** `HostApp.Build` already takes source control, so SAL-PL-33a needs no
-  new seam and makes the process tier smaller at once.
-- **`Salon.Core` stays as it is.** `Salon.Core` does no I/O and knows no container. `Salon.Cli`
-  is a web program, so `Salon.Cli` needs no new reference for a container.
-- **SAL-PL-31 comes after this plan.** SAL-PL-31a now waits on SAL-PL-33e. SAL-PL-32 already
-  waits on SAL-PL-31.
-- **The open steps of `test_tiers_plan.md`.** B2 is already done, since `Git.cs` is gone. B3's
-  engine half is done, and SAL-PL-33b does the program's half. SAL-PL-33d does B5. SAL-PL-21 did
-  D1, D5 and most of D2; SAL-PL-33a and SAL-PL-33c do the rest of D2. D3 asks for no work. D4, a
-  ceiling of threads set by measuring, is not part of this plan.
+- **Tests move first.** `HostApp.Build` already takes source control, so SAL-PL-33a needs no new
+  seam. SAL-PL-33a to SAL-PL-33f make the process tier smaller, and the gate SAL-PL-33g lands
+  them before the engine is rearranged.
+- **Factories for what is made per folder.** `TaskArchive`, `Catalogue`, `PlanBranches`,
+  `SpendingLimit` and `Driver` each belong to one repository's folder, so a container cannot hold
+  one of each. The engine registers a factory class for such a type, and a class that needs one
+  names the factory in its constructor.
+- **What a class may do without is still said.** A null queue or data folder switches something
+  off without a sound. The caller therefore writes the null, and leaving the parameter out does
+  not compile.
+- **Which clock reads the scan refuses.** The scan refuses `TimeProvider.System` and
+  `DateTimeOffset.Now` or `UtcNow`. `Folders.cs`, `GitProcess.cs` and `BrowserProfile.cs` read
+  `DateTime.UtcNow` to wait on files in real time, so the scan leaves `DateTime` alone.
+- **What holds the counts.** The counting test names the classes, and not only their number, so
+  that one class cannot take another's place unseen.
+- **`Salon.Core` and the launcher stay as they are.** `Salon.Core` does no I/O and knows no
+  container. `Salon.Launcher` only starts the installed `salon`, so a container would add nothing.
+  `Salon.Cli` and `Salon.Host` are web builds, and need no new reference for a container.
+- **The `git` that `salon eval` starts stays.** `EvalCommand.Checkout` reads the commit of
+  salon's own source tree. The plan makes no change to the source control contract for one
+  reading.
+- **The contract suite stays whole.** The contract suite against git is kept by choice 36, so the
+  time of `Salon.Core.Tests` in the process tier is not made smaller by this plan.
+- **SAL-PL-31 comes after this plan.** SAL-PL-31a waits on the last gate, SAL-PL-33n. SAL-PL-32
+  already waits on SAL-PL-31.
+- **The open steps of `test_tiers_plan.md`.** B2 needs no work, since `Git.cs` is gone. The
+  engine's half of B3 is done, and SAL-PL-33b does the program's half. SAL-PL-33m does what is
+  left of B5. SAL-PL-21 did D1, D5 and most of D2; SAL-PL-33a, SAL-PL-33c, SAL-PL-33d and
+  SAL-PL-33e do the rest of D2. D3 asks for no work. D4, a ceiling of threads set by measuring,
+  is neither done nor made needless by this plan.
 
 ## Open
 
-**Choice 35 of SAL-TK-381: Who registers the engine's types.** Either `Salon.Engine` registers its
-own types, or each program does. The steps that register the engine's types, such as
-`PageLooker` and `SpendingLimit`, require those types of their users and turn chains of static
-methods into classes wait for this answer, and are not written yet.
-
-**Choice 36 of SAL-TK-381: Which real git runs remain.** The step that holds the number of tests
-on real git, and the moving of the engine's tests that are still on git, wait for this answer, and
-are not written yet.
-
-**Choice 37 of SAL-TK-381: Which real salon runs remain.** The steps that move launching and
-handing over to a stand-in, and that hold the number of real runs, wait for this answer, and are
-not written yet.
+Nothing.
 
 ## Steps
 
@@ -102,42 +138,108 @@ not written yet.
   `SimulatedTestRepo` and its source control in place of `TestRepo` and `RealGit.Source`. Such
   tests are in `HostTests`, `UsageHostTests`, `FolderHostTests`, `DeskHostBuildTests`,
   `DeskPageTests`, `HeldFeedRepositoryTests`, `HeldRefreshHostTests` and `PlanMovesHostTests`. A
-  test that also starts `salon`, or uses `MachineCommands`, stays as it is. The tests keep the
-  `process` mark, because a server is still started, and the comments that say the server takes
+  test that also starts `salon`, or uses `MachineCommands`, stays as it is. The moved tests keep
+  the `process` mark, because a server is still started, and the comments that say the server takes
   no other source control go. Where a test needs the server to see a changed branch at once,
   `src/Salon.Host/HostApp.cs` takes from the caller the clock that `FolderTaskFeed` holds branch
   answers by. The step is correct when no test listed here as moved starts `git`, and each moved
-  test still fails for the fault the test caught before.
+  test still fails for the fault the test caught before. The step's account names each behaviour
+  of a built server over a real repository that no test shows any longer.
 
 - [ ] [[b]] {after a; large} **One place puts `salon` together.** A new file in `src/Salon.Cli`
   defines the program's container. The container registers the source control, the clock, the
-  data folder, the working folder, the output and error writers and the provider's maker.
+  data folder, the working folder, the output and error writers, the queue's maker, the provider's
+  maker and the way `salon` starts another `salon`, which `Program.Self` and `HandOver` use now.
   `Program`, `MachineCommands`, `EvalCommand`, `PlanCheck`, `CommitCommand` and `FrictionCommand`
-  are given these things in constructors, and `Program.SourceControl` is gone. Static methods
-  that only pass source control, folder or writer along become methods of such a class. No class
-  outside the new file takes `IServiceProvider`. `salon` does what it did before, which the
-  existing tests of the program show.
+  are given these things in constructors, and `Program.SourceControl` is gone. Static methods of
+  `src/Salon.Cli` that only pass source control, a folder or a writer along become methods of such
+  a class. No class outside the new file takes `IServiceProvider`. `salon` does what `salon` did
+  before, which the existing tests of the program show.
 
-- [ ] [[c]] {after b; large} **Commands that start nothing run in a test.** `Salon.Cli` offers a
-  way to run a command line in the caller's process with a container that the caller gives, which
-  uses no process-wide working folder, console or `SALON_HOME`. The tests of commands that start
-  no process, such as those of `salon repos`, the plan commands, `validate` and the refusals of
-  usage, run that way on the simulation in the first tier. The tests are in
-  `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`. A command that no real run covers
-  afterwards is named in the step's account. A test fails where a command reads the process's
-  working folder or writes to `Console` in place of what the command was given. The step notes
-  under D2 of `docs/salon/plans/test_tiers_plan.md` what moved.
+- [ ] [[c]] {after b; large} **Commands run inside the test.** `Salon.Cli` offers a way to run a
+  command line in the caller's process with the things that the caller registers, which uses no
+  process-wide working folder, console or `SALON_HOME`. Each test of a command that needs no
+  second process runs the command that way on the simulation, and in the first tier where the
+  test starts nothing. Such tests include those of `salon repos`, the plan commands, `validate`,
+  the refusals of usage and the turns of `salon desk` with the fake provider, in
+  `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`. A test fails where a command reads the
+  process's working folder or writes to `Console` in place of what the command was given. The real
+  reading of a command line by a started `salon`, and `salon`'s exit codes, stay shown by
+  `HandOffTests`. The step's account names each command that no real run covers afterwards.
 
-- [ ] [[d]] {after c; large} **What a class needs is required.** No constructor or method in
-  `src` falls back where the caller leaves out a clock, a command runner, a provider or source
-  control: each is a required parameter, so that leaving one out does not compile. The single
-  place of each program makes them, and `ICommandRunner` and `ShellCommandRunner` in
-  `src/Salon.Engine` are made visible to those places. A test beside
-  `DriverSourceControlSourceTests` scans `src` and fails where code outside those places makes one
-  of these things or reads `TimeProvider.System`, and where a class takes `IServiceProvider`. The
+- [ ] [[d]] {after c} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
+  what `StubSalon` was started with, the description file included, and can say that a task is
+  being driven. Tests of `TaskLauncher`, `MachineCommands`, the Desk's proposals and approvals, a
+  plan's runner and owner, intervening and handing over give the stand-in as the started program,
+  and run over the simulation. The tests still start a process, so the tests keep the `process`
+  mark. The real runs of `salon` that stay, on git, are these: a command returns while the
+  command's task goes on; the task lock and stopping a task across processes; two drivers share
+  one queue; the server starts and refuses a second server; and one whole run goes from the server
+  to a landed task, which the step writes where no present test does so. A test fails where the
+  launcher changes the description, starts anything for a refused start, or leaves old description
+  folders behind. The step's account names each behaviour that no real `salon` shows any longer.
+
+- [ ] [[e]] {after d} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
+  on real git only to have a repository moves to the simulation. Such tests include those that
+  need a real command and no real git, such as `CheckQueueGitTests`, `ToolQueueGitTests` and
+  `ToolsGitTests`, which then use `SimulatedTestRepo` with the real command runner.
+  `PageTimingTests` moves to the simulation and no longer compares with times taken on git. Real
+  git stays for the contract suite, the git adapter's tests, `SimulatedVersusGitTests`,
+  `EndToEndOnGitTests`, the real runs of `salon`, and each test of what only git does: git's
+  settings, links, pruned commits, merging by lines, branch names that clash by prefix, and the
+  catalogue under git's reset and clean. A moved test still fails for the fault the test caught
+  before.
+
+- [ ] [[f]] {after e; small} **The counts are held.** A test in `tests/Salon.Core.Tests`, beside
+  `TestTierTests`, reads the source of every test project. The test holds a list of the classes
+  that may use real git and a list of the classes that may start the real `salon`, and follows
+  helper types as `TestTierTests` does. The test fails where a class that is not listed uses one,
+  and where a listed class no longer does. `AGENTS.md` says under "What to test" which tests may
+  use real git or the real `salon`. `docs/salon/plans/test_tiers_plan.md` records under D2 what
+  moved and how many classes each list holds, before SAL-PL-33a and after SAL-PL-33e.
+
+- [ ] [[g]] {after f; gate} **The person sees the faster tests.** The work so far lands. The person
+  sees where `salon` is put together, the two lists of classes that still use real git and the
+  real `salon`, and can run the process tier to time the tier.
+
+- [ ] [[h]] {after g; large} **The engine registers its types.** `Salon.Engine` defines one
+  registration method, and references `Microsoft.Extensions.DependencyInjection.Abstractions`,
+  whose version `Directory.Packages.props` holds, for that method alone. The method registers the
+  engine's own types, with a factory class for each type that is made for a repository's folder or
+  for one run, such as `Driver`, `TaskArchive`, `Catalogue`, `PlanBranches`, `SpendingLimit` and
+  `StepTools`. `salon`'s container, the composition of `Salon.Eval`'s runs and the tests'
+  composition use the method. Engine and eval classes name the factories that the classes need in
+  their constructors, in place of making the objects. No engine class takes `IServiceProvider`.
+  The step changes `src/Salon.Engine`, `src/Salon.Eval`, `src/Salon.Cli` and `tests`, and salon
+  behaves as before.
+
+- [ ] [[j]] {after h} **The program registers the server.** `HostApp.Build` and `HostApp.RunAsync`
+  (`src/Salon.Host/HostApp.cs`) take the program's registrations in place of the source control
+  and the other things the program makes, and add the engine's registration method that
+  SAL-PL-33h defines. The feeds, `PlanRunner`, `PlanMoves`, `SpendingCommands` and `OwnerNews` get
+  what they need from constructors. `salon serve`, `serve --mock` and the tests' servers each
+  register their own things. A changed server does what the server did before, which the host
+  tests show.
+
+- [ ] [[k]] {after j; large} **Chains of static calls become classes.** Where static methods of
+  `src/Salon.Engine` and `src/Salon.Host` pass source control, a clock or a spending limit on to
+  one another, the methods become methods of classes that are given those things once. Such
+  methods are in `PlanLandings`, `PlanDeclines`, `PlanSummaries`, `PlanBudgets`, `PlanChanges`,
+  `PlanApprovals`, `PlanMarksDone`, `PlanTasks`, `PlanAddressing`, `PlanLog`, `PlanNoteFile` and
+  `OutsideMet`. The classes are registered by the method that SAL-PL-33h defines. A static method
+  that reads nothing but its arguments stays static. Salon behaves as before.
+
+- [ ] [[m]] {after k; large} **What a class needs is required.** No constructor or method in `src`
+  falls back where the caller leaves out a clock, a command runner, a provider, source control, a
+  queue, a data folder or a spending limit: each is a required parameter, so that leaving one out
+  does not compile. A caller that wants no queue or no data folder writes null. `ICommandRunner`
+  and `ShellCommandRunner` in `src/Salon.Engine` are made visible to the places that register
+  them. A test beside `DriverSourceControlSourceTests` scans `src` and fails where code outside
+  the programs' registrations makes one of these things or reads `TimeProvider.System`,
+  `DateTimeOffset.Now` or `DateTimeOffset.UtcNow`, and where a class takes `IServiceProvider`. The
   simulation, the mock and the launcher are excepted only where the test names the file and says
   why. `AGENTS.md` states both rules under "Invariants", and section 5 of `docs/salon/design.md`
   states both. The step marks B5 of `docs/salon/plans/test_tiers_plan.md` with what now holds.
 
-- [ ] [[e]] {after d; gate} **The person looks it over.** The work so far lands, and the person
-  sees where each program is put together and which tests still start a program.
+- [ ] [[n]] {after m; gate} **The person looks it over.** The work so far lands, and the person
+  sees where each program is put together and that leaving a dependency out does not compile.
