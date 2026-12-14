@@ -146,7 +146,7 @@ public sealed class ResourceQueue : IResourceQueue
                     var admitted = Budget.Admitted(held, state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), _readings?.Memory());
                     if (!admitted.Contains(place))
                     {
-                        seen = new QueuePlace(place + 1, state.Waiters.Count, Until(state, place));
+                        seen = new QueuePlace(place + 1, state.Waiters.Count, Until(state, place, admitted));
                         return false;
                     }
 
@@ -186,11 +186,20 @@ public sealed class ResourceQueue : IResourceQueue
     }
 
     /// <summary>About how long until the waiter at <paramref name="place"/> is granted, to the second above; null where that cannot be told.</summary>
-    private TimeSpan? Until(Working state, int place)
+    /// <param name="admitted">The places the queue would grant now.</param>
+    private TimeSpan? Until(Working state, int place, IReadOnlyList<int> admitted)
     {
+        // The forecast knows the budget alone. Where the machine's free memory keeps back what the budget would admit,
+        // when that memory will be free is not known.
+        var byBudget = Budget.Admitted(state.Claims.Select(c => c.Claim), state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList());
+        if (byBudget.Any(i => i <= place && !admitted.Contains(i)))
+        {
+            return null;
+        }
+
         var now = _time.GetUtcNow();
         var held = state.Claims
-            .Select(c => new RunningClaim(c.Claim, c.TakesMs is { } ms ? TimeSpan.FromTicks(Math.Max(0, (c.At + TimeSpan.FromMilliseconds(ms) - now).Ticks)) : null))
+            .Select(c => new RunningClaim(c.Claim, c.TakesMs is { } ms && c.At + TimeSpan.FromMilliseconds(ms) > now ? c.At + TimeSpan.FromMilliseconds(ms) - now : null))
             .ToList();
         var waiters = state.Waiters.Select(w => new WaitingClaim(w.Claim, w.TakesMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null)).ToList();
         return QueueForecast.Until(Budget, held, waiters, place) is { } until ? TimeSpan.FromSeconds(Math.Ceiling(until.TotalSeconds)) : null;

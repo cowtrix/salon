@@ -1767,8 +1767,11 @@ and sets no limit on the job it measures it by. Whoever writes `salon.json` shou
 command's parallel work in the command itself, as `-m` does for `dotnet`: `dotnet build -m:6`.
 
 A call that waits five minutes is answered that it still waits, with its place in line and,
-where every command held and ahead of it has been measured, about when its turn comes. Its place
-is kept: the agent's next call of the same kind waits on in it. A place whose turn comes while
+where it can be told, about when its turn comes. No time is given where a command held or ahead
+of it has never been measured, or where a command held has run longer than expected, as how much
+longer it will run is not known. Nor is one given where the budget would admit the call, or one
+ahead of it, now and the machine's free memory does not, as when that memory will be free is not
+known. Its place is kept: the agent's next call of the same kind waits on in it. A place whose turn comes while
 no call waits on it is held two minutes, then let go, and every place is let go when the step
 ends. The user, 2026-12-02: "let's keep the agents place in the queue as much as we can, and
 give feedback/place in queue/eta to them if possible." A step offered a command that may wait

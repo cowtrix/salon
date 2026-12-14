@@ -20,5 +20,8 @@ of the machine, or what `budget.json` in the data folder says (`{ "memoryMb": N,
 and the runs are kept beside it in `command-runs.json`. A check or tool given `"claims"` in
 `salon.json` claims that instead, and `{}` claims nothing. An agent's call that waits five
 minutes is answered with its place and, where it can be told, about when its turn comes; its
-place is kept for its next call of the same kind, and held two minutes once its turn comes. A
-step offered such a command is given half an hour more than its own time for the waits.
+place is kept for its next call of the same kind, and held two minutes once its turn comes. No
+time is given where a command held or ahead of the call was never measured, where a command held
+has run longer than expected, or where the budget would admit the call, or one ahead of it, now
+and the machine's free memory does not. A step offered such a command is given half an hour more
+than its own time for the waits.
