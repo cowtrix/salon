@@ -6,7 +6,7 @@
     {
         <header class="panel-head">
             <h2 id="step-heading">@Step.Step.Id</h2>
-            <StatusBadge Kind="@Format.Css(Step.Status)" Text="@Format.Label(Step)" />
+            <StatusBadge Kind="@Format.Css(Step.Status, Stalled)" Text="@Format.Label(Step, Stalled)" />
         </header>
     }
 
@@ -293,6 +293,10 @@
     [Parameter]
     public bool Head { get; set; } = true;
 
+    /// <summary>Whether the step's task has stalled: what was under way is then shown as stalled.</summary>
+    [Parameter]
+    public bool Stalled { get; set; }
+
     /// <summary>The number of the attempt to open on. The user may still pick another.</summary>
     [Parameter]
     public int? Attempt { get; set; }
@@ -353,7 +357,7 @@
         Format.Duration(TimeSpan.FromMilliseconds(call.DurationMs));
 
     private string Css(AttemptView attempt) =>
-        Step.Step.Kind == StepKind.HumanGate && attempt is { Decision: null, Interrupted: false } ? "awaiting" : Format.Css(attempt);
+        Step.Step.Kind == StepKind.HumanGate && attempt is { Decision: null, Interrupted: false } ? "awaiting" : Format.Css(attempt, Stalled);
 
     private string State(AttemptView attempt) => (Step.Step.Kind, attempt.Decision) switch
     {
@@ -362,7 +366,7 @@
         (StepKind.HumanGate, { Approved: true }) => "Approved",
         (StepKind.HumanGate, { SentBack: true }) => "Sent back",
         (StepKind.HumanGate, _) => "Rejected",
-        _ => Format.Label(attempt),
+        _ => Format.Label(attempt, Stalled),
     };
 
     /// <summary>The latest attempt, until the user picks one.</summary>

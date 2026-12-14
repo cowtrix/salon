@@ -41,7 +41,7 @@ public class PlanOutlineTests : PlaneContext
     [Fact]
     public void A_plan_is_drawn_with_its_steps_and_their_states_as_text_and_a_task_beneath_its_step()
     {
-        var task = Samples.Running() with { Repository = FakeFeed.Demo };
+        var task = Samples.Running() with { Repository = FakeFeed.Demo, DrivenBy = 4242 };
         var plan = new PlanView
         {
             Address = PlanAddress,

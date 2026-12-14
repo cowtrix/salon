@@ -91,6 +91,30 @@ public sealed class TaskLock : IDisposable
         return ProcessIdentity.IsAlive(owner.ProcessId, owner.StartedAt) ? owner : null;
     }
 
+    /// <summary>
+    /// Whether the process that drove the task has certainly ended. False where it runs, and where that cannot be
+    /// told: unlike <see cref="Driver"/>, a look that fails says nothing.
+    /// </summary>
+    public static bool DriverGone(string taskDirectory)
+    {
+        if (File.Exists(Path.Combine(taskDirectory, OwnerFile))
+            && (ReadOwner(taskDirectory) is not { } owner || ProcessIdentity.IsAlive(owner.ProcessId, owner.StartedAt)))
+        {
+            return false;
+        }
+
+        // IsAlive is also false for a process it may not look at. Only a lock that can be taken says nothing holds the task.
+        try
+        {
+            using var free = new FileStream(Path.Combine(taskDirectory, LockFile), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public bool Released { get; private set; }
 
     /// <summary>Lets the task go. A second call does nothing: by then the owner file may be another holder's.</summary>

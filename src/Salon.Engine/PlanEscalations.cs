@@ -19,7 +19,7 @@ public static class PlanEscalations
                 var read = archive.Events(task.TaskId).ReadFrom(0);
                 if (read.Problem is null)
                 {
-                    views.Add(TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events, weights: weights));
+                    views.Add(TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events, weights: weights) with { DrivenBy = archive.DrivenBy(task.TaskId) });
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

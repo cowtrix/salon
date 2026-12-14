@@ -471,7 +471,7 @@ public static class Desk
     public static string Report(TaskView task, TaskFriction? friction = null)
     {
         var sb = new StringBuilder();
-        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {StandingOf(task) ?? "under way"}.");
+        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {StandingOf(task) ?? (task.Stalled ? "stalled" : "under way")}.");
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } step })
         {
             // The reason is the step's own words, and holds no quotation mark that could end the quoting of it.
@@ -612,7 +612,7 @@ public static class Desk
         foreach (var step in task.Steps)
         {
             var scope = workflow?.FindStep(step.Step.Id)?.WithinTerritory(task.Territory).WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
-            sb.Append($"- `{step.Step.Id}` ({step.Step.Kind}): {step.Status}, {step.Attempts.Count} attempt(s){scope}\n");
+            sb.Append($"- `{step.Step.Id}` ({step.Step.Kind}): {(task.Stalled && step.Status == Salon.Core.StepStatus.Running ? "Stalled" : step.Status.ToString())}, {step.Attempts.Count} attempt(s){scope}\n");
             if (step.Attempts.LastOrDefault() is not { } last)
             {
                 continue;
@@ -715,6 +715,8 @@ public static class Desk
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",
         { Outcome: TaskOutcome.ProviderLimit } => "stopped at the provider's usage limit, waiting to be resumed once it may be used again",
         { WaitsToStart: true, DrivenBy: not null } => "waiting to start, as many of the repository's tasks being under way as may run at once",
+        { LeftStalled: true } => "stalled, nothing driving it, waiting on the user to resume it",
+        { Stalled: true } => $"stalled, nothing driving it{(task.CurrentStep is { } at ? $", at step `{at}`" : "")}",
         _ => $"under way{(task.CurrentStep is { } step ? $", at step `{step}`" : "")}",
     };
 
@@ -727,10 +729,10 @@ public static class Desk
         }
 
         var sb = new StringBuilder();
-        sb.Append($"Step `{step.Step.Id}` ({step.Step.Kind}) of task `{task.Reference}`: {step.Status}, {step.Attempts.Count} attempt(s).\n");
+        sb.Append($"Step `{step.Step.Id}` ({step.Step.Kind}) of task `{task.Reference}`: {(task.Stalled && step.Status == Salon.Core.StepStatus.Running ? "Stalled" : step.Status.ToString())}, {step.Attempts.Count} attempt(s).\n");
         foreach (var attempt in step.Attempts.Reverse())
         {
-            sb.Append($"\nAttempt {attempt.Number}: {attempt.Succeeded switch { true => "passed", false => "failed", null => attempt.Asked ? "asked" : attempt.Interrupted ? "interrupted" : "under way" }}\n");
+            sb.Append($"\nAttempt {attempt.Number}: {attempt.Succeeded switch { true => "passed", false => "failed", null => attempt.Asked ? "asked" : attempt.Interrupted ? "interrupted" : task.Stalled ? "stalled" : "under way" }}\n");
             Said(sb, attempt, FindingsLimit);
         }
 

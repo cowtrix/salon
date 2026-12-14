@@ -251,6 +251,15 @@ public sealed record TaskView
     /// <summary>The task is shown waiting on the person's answers: a step ended asking, or the step a process is running has asked.</summary>
     public bool WaitsOnAnswers => EndedAsking || (RunningStepAsks && DrivenBy is not null);
 
+    /// <summary>Under way with nothing driving it. It means nothing where <see cref="DrivenBy"/> was never read.</summary>
+    public bool Stalled => Outcome == TaskOutcome.Running && !Finished && !GivenUp && DrivenBy is null && !WaitsOnAnswers;
+
+    /// <summary><see cref="TaskState.DiedSinceStep"/>.</summary>
+    public bool DiedSinceStep { get; init; }
+
+    /// <summary>A plan's task that died again after being taken up: the server leaves it, and it waits on the person.</summary>
+    public bool LeftStalled => Stalled && DiedSinceStep && Plan is not null;
+
     /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
     public bool EndedAsking { get; init; }
 
@@ -614,6 +623,7 @@ public sealed record TaskView
             EscalationReason = escalationReason,
             Blocked = state.Blocked,
             EndedAsking = state.WaitsOnAnswers,
+            DiedSinceStep = state.DiedSinceStep,
             RunningStepAsks = state.RunningStepAsks,
             Questions = state.Threads,
             QuestionsNotInPlan = [.. state.NotInPlan.Select(move => move.Question).Distinct().Order()],

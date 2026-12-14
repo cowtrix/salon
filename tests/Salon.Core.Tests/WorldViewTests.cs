@@ -150,6 +150,19 @@ public class WorldViewTests
     }
 
     [Fact]
+    public void Nothing_of_a_stalled_task_is_left_running_and_a_plans_task_that_died_again_waits_on_the_person()
+    {
+        var stalled = In("demo", "mid-step");
+        var running = World(stalled).Nodes.Where(n => n.TaskId == "r" && n.State == NodeState.Running).ToList();
+
+        Assert.Contains(running, n => n.Kind == NodeKind.Attempt);
+        Assert.All(running, n => Assert.True(n.Stalled, n.Id));
+        Assert.False(World(stalled with { DiedSinceStep = true }).Find("demo/r")!.WaitsOnHuman);
+        Assert.False(World(stalled with { Plan = "DEM-PL-1" }).Find("demo/r")!.WaitsOnHuman);
+        Assert.True(World(stalled with { Plan = "DEM-PL-1", DiedSinceStep = true }).Find("demo/r")!.WaitsOnHuman);
+    }
+
+    [Fact]
     public void A_step_shows_its_own_state_and_an_open_gate_waits_on_the_human()
     {
         var world = World(In("demo", "at the gate"));
@@ -277,7 +290,7 @@ public class WorldViewTests
     [Fact]
     public void While_a_step_is_under_way_the_hand_over_to_it_and_its_review_are_live()
     {
-        var reviewing = World(TaskViewTests.ViewOf(TaskViewTests.ToTheGate[..20]) with { Repository = "demo" });
+        var reviewing = World(TaskViewTests.ViewOf(TaskViewTests.ToTheGate[..20]) with { Repository = "demo", DrivenBy = 1 });
 
         Assert.Equal(NodeState.Running, reviewing.Find("demo/r/review")!.State);
         Assert.Equal(LinkState.Live, Link(reviewing, LinkKind.HandsOverTo, "check", "review").State);
@@ -366,7 +379,7 @@ public class WorldViewTests
     {
         Assert.DoesNotContain(World(In("demo", "mid-step")).Links, l => l.Kind == LinkKind.SendsBack);
 
-        var live = Link(World(In("demo", "sent back")), LinkKind.SendsBack, "check", "implement");
+        var live = Link(World(In("demo", "sent back", drivenBy: 1)), LinkKind.SendsBack, "check", "implement");
         var done = Link(World(In("demo", "at the gate")), LinkKind.SendsBack, "check", "implement");
 
         Assert.Equal((LinkState.Live, 1, 2), (live.State, live.Count, live.Limit));
@@ -747,8 +760,8 @@ public class WorldViewTests
                 PStep("b", PlanStepState.Running, "r", "s") with { Parts = parts },
                 PStep("c", PlanStepState.Waiting) with { After = ["b.2", "b"] },
             ]) with { Escalations = [Up("TST-PL-1b.2", step: "b.2")] },
-            In("demo", "mid-step"),
-            In("demo", "mid-step") with { TaskId = "s" });
+            In("demo", "mid-step", drivenBy: 1),
+            In("demo", "mid-step", drivenBy: 2) with { TaskId = "s" });
 
         var b = world.Find(StepId("b"))!;
         Assert.Equal(["a", "b", "c"], world.Nodes.Where(n => n.Kind == NodeKind.PlanStep).Select(n => n.Letter));

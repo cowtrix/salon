@@ -175,7 +175,7 @@ public class DeskRoomReadingTests
         var undriven = await desk.Call(Desk.ListTasks);
 
         Assert.Contains("- `TST-TK-9` later | waiting to start", driven);
-        Assert.Contains("- `TST-TK-9` later | under way", undriven);
+        Assert.Contains("- `TST-TK-9` later | stalled", undriven);
     }
 
     [Fact]

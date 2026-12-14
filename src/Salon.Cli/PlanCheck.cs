@@ -543,7 +543,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
             TaskOutcome.Escalated => "Escalated",
             TaskOutcome.BudgetExceeded => "Over budget",
             TaskOutcome.ProviderLimit => "Provider limit",
-            _ => "Under way",
+            _ => task.Stalled ? "Stalled" : "Under way",
         }
         : "Under way";
 

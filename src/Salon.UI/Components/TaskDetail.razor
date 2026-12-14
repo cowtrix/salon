@@ -216,7 +216,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     default:
         @if (selected is not null)
         {
-            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
+            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Stalled="task.Stalled" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
         }
 
         break;

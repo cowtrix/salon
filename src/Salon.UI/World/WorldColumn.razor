@@ -85,7 +85,7 @@
         {
             <section class="step-above" aria-label="Step">
                 <h3>@over.Letter @StepTitles.Of(over.Text ?? "")</h3>
-                <StatusBadge Kind="@Format.Css(over.State)" Text="@WorldSession.StateName(over)" />
+                <StatusBadge Kind="@Format.Css(over)" Text="@WorldSession.StateName(over)" />
                 @InsideBadge(over.WaitsInside)
                 @Escalated(over)
                 @StepSaid(over)
@@ -117,11 +117,11 @@
                 }
                 else if (step is not null && node.Kind != NodeKind.Attempt)
                 {
-                    <StatusBadge Kind="@Format.Css(step.Status)" Text="@Format.Label(step)" />
+                    <StatusBadge Kind="@Format.Css(step.Status, task!.Stalled)" Text="@Format.Label(step, task!.Stalled)" />
                 }
                 else if (!WorldSession.Idle(node))
                 {
-                    <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node)" />
+                    <StatusBadge Kind="@Format.Css(node)" Text="@WorldSession.StateName(node)" />
                 }
 
                 @if (node.WaitingFor is { } waitingFor)
@@ -178,7 +178,7 @@
                 }
 
                 <dl class="facts desk-facts">
-                    <div><dt>Running</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)</dd></div>
+                    <div><dt>Running</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman && !n.Stalled)</dd></div>
                     <div><dt>Finished</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && !n.Live)</dd></div>
                     @if (held.Any(n => n is { Kind: NodeKind.Plan, Live: true }))
                     {
@@ -196,7 +196,7 @@
                                 <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
                                 @if (one.State != NodeState.AwaitingHuman)
                                 {
-                                    <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                                    <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
                                 }
                                 @InsideBadge(one.WaitsInside)
                             </li>
@@ -263,7 +263,7 @@
                     {
                         <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))">
                             <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @StepTitles.Of(one.Text ?? "")</button>
-                            <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                            <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
                             @InsideBadge(one.WaitsInside)
                         </li>
                     }
@@ -281,7 +281,7 @@
                         {
                             <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one)))">
                                 <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
-                                <StatusBadge Kind="@Format.Css(one.State)" Text="@WorldSession.StateName(one)" />
+                                <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
                             </li>
                         }
                     </ul>
@@ -302,11 +302,11 @@
                     </div>
                 }
 
-                <StepDetail @key="node.Id" Step="step" Head="false" />
+                <StepDetail @key="node.Id" Step="step" Stalled="task.Stalled" Head="false" />
                 <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
                 @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
                 {
-                    <StepDetail @key="@($"{node.Id} {check.Step.Id}")" Step="check" />
+                    <StepDetail @key="@($"{node.Id} {check.Step.Id}")" Step="check" Stalled="task.Stalled" />
                 }
 
                 break;
@@ -316,7 +316,7 @@
                     <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
                 }
 
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
 
                 break;
             default:
@@ -407,7 +407,7 @@
                 {
                     <li @key="part.Letter" @attributes='Tip.On(part.By is { } by ? $"Ticked by {by}" : null)'>
                         <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
-                        <StatusBadge Kind="@Format.Css(WorldView.StateOf(part.State))" Text="@WorldSession.StepStateName(part.State)" />
+                        <StatusBadge Kind="@(part.Stalled ? "awaiting" : Format.Css(WorldView.StateOf(part.State)))" Text="@(part.Stalled ? "stalled" : WorldSession.StepStateName(part.State))" />
                         @InsideBadge(part.WaitsInside)
                     </li>
                 }

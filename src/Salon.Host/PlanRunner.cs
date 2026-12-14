@@ -51,6 +51,8 @@ public interface IPlanCommands
 /// that turn has ended: then it is started here with its line. A task of no plan that waits to be retried after
 /// another is followed here too, in every listed repository; one that cannot be is left for a while. So is a task
 /// stopped at the provider's limit resumed once its reset has passed, asked for once and then left for a while.
+/// A plan's task found stalled at the first look at its repository is resumed too, once, when the repository's
+/// spending limit is not reached.
 /// </summary>
 /// <param name="owners">What tells the owners of a repository's plans. Null, or null for a repository, where plans have none.</param>
 public sealed class PlanRunner(
@@ -76,8 +78,12 @@ public sealed class PlanRunner(
     private readonly Dictionary<(string Repository, WaitDue Wait), DateTimeOffset> _unfollowed = [];
     private readonly Dictionary<string, LimitResets> _resets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
+    private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private CancellationToken _stopping;
+
+    /// <summary>Whether the process that drove the task in that folder has certainly ended; a test answers it.</summary>
+    internal Func<string, bool>? Gone { get; init; }
 
     /// <summary>Told of each repository's scheduler as it is made, so that a test can answer its checks.</summary>
     internal Action<PlanScheduler>? Scheduling { get; init; }
@@ -93,6 +99,7 @@ public sealed class PlanRunner(
         {
             await FollowAsync(repository);
             await ResumeAsync(repository);
+            await ResumeStalledAsync(repository);
 
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
             {
@@ -280,6 +287,57 @@ public sealed class PlanRunner(
             }
         }
     }
+
+    /// <summary>
+    /// Resumes what was stalled at the first look at the repository: what stalls later waits for the person, or for
+    /// the next server. Each is asked for once. While the repository's spending limit is reached none is asked for,
+    /// as no task would be started.
+    /// </summary>
+    private async Task ResumeStalledAsync(ListedRepository repository)
+    {
+        try
+        {
+            if (!_stalled.TryGetValue(repository.Path, out var found))
+            {
+                _stalled[repository.Path] = found = [.. new StalledTasks(repository.Path, sourceControl, Gone).Due()];
+            }
+
+            if (found.Count == 0 || Limit(repository).Refusal(ConfigLoader.Load(repository.Path)) is not null)
+            {
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The stalled tasks of {Repository} could not be read.", repository.Key);
+            return;
+        }
+
+        var due = _stalled[repository.Path];
+        foreach (var task in due.ToList())
+        {
+            due.Remove(task);
+            CommandOutcome outcome;
+            try
+            {
+                outcome = await commands.ResumeTaskAsync(repository.Key, task);
+            }
+            catch (Exception e)
+            {
+                outcome = new CommandOutcome(false, e.Message);
+            }
+
+            if (!outcome.Done)
+            {
+                logger?.LogWarning("Stalled task {Task} of {Repository} was not resumed: {Why}", task, repository.Key, outcome.Message);
+            }
+        }
+    }
+
+    /// <summary>The limit a start in that repository is held to: with salon's data folder, what was allowed beyond it counts.</summary>
+    private SpendingLimit Limit(ListedRepository repository) => dataFolder is null
+        ? new SpendingLimit(repository.Path, sourceControl, _time)
+        : SpendingLimit.Listed(dataFolder, repository.Key, repository.Path, sourceControl, _time);
 
     /// <summary>Does what the owners of a repository's plans have asked for, each thing once, and records how it went.</summary>
     private async Task DoAsync(ListedRepository repository, OwnerNews news)

@@ -280,7 +280,8 @@ public class PlaneShapeTests : PlaneContext
         AssertHeadsOutsideEveryMark(cut, $"{count} steps");
         AssertSteps(cut, world, task, $"{count} steps");
         Assert.EndsWith("…", cut.Find($"[id='{PlaneMark.ElementId(Part(0))}'] > text.label").TextContent);
-        Assert.Equal(3, Signs(cut.Find($"[id='{PlaneMark.ElementId(Part(0))}']")).Count);
+        // Waiting on the person, and stalled in place of its state.
+        Assert.Equal(2, Signs(cut.Find($"[id='{PlaneMark.ElementId(Part(0))}']")).Count);
     }
 
     [Fact]

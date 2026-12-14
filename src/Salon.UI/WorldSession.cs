@@ -387,14 +387,15 @@ public sealed class WorldSession
             name += ", waiting on you";
         }
 
+        // An idle or declined node's state says nothing of this.
+        if (node.Stalled && StateName(node) != "stalled")
+        {
+            name += ", stalled";
+        }
+
         if (node.WaitsInside)
         {
             name += $", {WaitingInside}";
-        }
-
-        if (node.Stalled)
-        {
-            name += ", stalled";
         }
 
         return node.Problem is null ? name : $"{name}, has a problem";
@@ -452,6 +453,7 @@ public sealed class WorldSession
 
     public static string StateName(WorldNode node) => node.GivenUp ? "declined"
         : Idle(node) ? "idle"
+        : node.Stalled ? "stalled"
         : node is { Kind: NodeKind.PlanStep, WaitsOnHuman: true, PlanStepState: not PlanStepState.AtGate } ? "waiting on you"
         : node is { Kind: NodeKind.PlanStep, PlanStepState: { } step } ? StepStateName(step)
         : node is { Kind: NodeKind.Plan, Landed: true } ? "landed"
@@ -524,8 +526,8 @@ public sealed class WorldSession
     {
         NodeKind.Desk => 0,
         NodeKind.Board when node.Parent == node.Repository => 1,
-        NodeKind.Task => node.WaitsOnHuman ? 2 : node.Live ? 3 : 4,
-        NodeKind.Board => 5,
+        NodeKind.Task => node.WaitsOnHuman ? 2 : node.Stalled ? 3 : node.Live ? 4 : 5,
+        NodeKind.Board => 6,
         _ => 0,
     };
 }
