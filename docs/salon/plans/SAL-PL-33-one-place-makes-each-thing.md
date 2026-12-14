@@ -21,17 +21,25 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
   `EvalCommand.cs` also read. It takes the working folder from `Directory.GetCurrentDirectory()`,
   writes to `Console`, and reads the data folder from `SalonHome.Root`. `Program.Self` and
   `HandOver.Run` start another `salon`. `PlanCheck`, `CommitCommand` and `FrictionCommand` are
-  static and are passed the source control. `EvalCommand.cs` also starts `git` itself.
-- **The one container.** `HostApp` (`src/Salon.Host/HostApp.cs`) is the only code that registers
-  services. `HostApp.Build` and `HostApp.RunAsync` take an `ISourceControl` from the caller.
-  Inside, `HostApp` gives `TimeProvider.System` to `UsageFeed` and makes `ResourceQueue`s,
-  `OwnerNews`, `PlanMoves` and `PlanRunner` in lambdas.
+  static and are passed the source control. `EvalCommand.cs` and `Installer.cs` also start `git`
+  themselves. `Program` calls `McpToolServer.StartAsync` in four places.
+- **The containers.** `HostApp` (`src/Salon.Host/HostApp.cs`) registers the server's and the
+  page's services. `HostApp.Build` and `HostApp.RunAsync` take an `ISourceControl` from the
+  caller. Inside, `HostApp` gives `TimeProvider.System` to `UsageFeed` and makes
+  `ResourceQueue`s, `OwnerNews`, `PlanMoves` and `PlanRunner` in lambdas. `McpToolServer`
+  (`src/Salon.Tools.Mcp/McpToolServer.cs`) builds a second `WebApplication` to serve the agents'
+  tools, and registers the HTTP context accessor and the MCP server there.
+- **The page asks the container.** 19 components of `src/Salon.UI` have
+  `@inject IServiceProvider Services` and call `GetService` for what a server may not have, such
+  as `ITaskCommands`, `IFolders`, the further feeds, `IPageClock` and `PageBuild`. Examples are
+  `Layout/CommandBar.razor`, `Pages/UsagePage.razor` and `World/WorldColumn.razor`. The tests in
+  `tests/Salon.UI.Tests` register these services one by one.
 - **Defaults in the engine.** `Driver` requires source control, but falls back to the system clock
   and makes its own `ShellCommandRunner`, `PageLooker` and `SpendingLimit`. `Driver.DataFolder`,
   `Driver.Resources` and `Driver.Driving` are null unless a caller sets them. `StepTools` makes a
   runner and a looker where none is given. `PlanBranches` makes a runner. `ConversationHost`,
   `Driver`, `OwnerNews`, `PlanBranches`, `PlanScheduler`, `ResourceQueue`, `SpendingLimit`,
-  `FolderTaskFeed`, `PlanMoves` and `PlanRunner` accept no clock. `PlanDeclines`, `PlanLandings`,
+  `FolderTaskFeed`, `PlanMoves` and `PlanRunner` accept no clock. `PlanLandings`,
   `PlanSummaries` and `PlanCheck` make a `SpendingLimit` where none is given. `DeskFeed`
   (`src/Salon.Host/DeskFeed.cs`) reads `DateTimeOffset.UtcNow`.
 - **The engine makes its own collaborators.** `Driver`, `DeskRoom`, `PlanScheduler`,
@@ -112,9 +120,20 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
 - **`Salon.Core` and the launcher stay as they are.** `Salon.Core` does no I/O and knows no
   container. `Salon.Launcher` only starts the installed `salon`, so a container would add nothing.
   `Salon.Cli` and `Salon.Host` are web builds, and need no new reference for a container.
-- **The `git` that `salon eval` starts stays.** `EvalCommand.Checkout` reads the commit of
-  salon's own source tree. The plan makes no change to the source control contract for one
-  reading.
+- **The `git` that `salon eval` and `salon install` start stays.** `EvalCommand.Checkout` reads
+  the commit of salon's own source tree, and `Installer` reads and archives a commit of that
+  tree. The plan makes no change to the source control contract for either.
+- **The tests of installing stay real.** `InstallSourceTests`, `InstallTests`,
+  `InstallSourceInstalledTests` and `PublishedBuildTests` test what `salon install` makes from a
+  commit, so `salon` and git are what those tests test. The options of choice 37 did not name
+  installing. The classes are listed by SAL-PL-33f beside the runs that choice 37 names.
+- **The tool server keeps its own container.** `McpToolServer` registers only what the MCP
+  library needs to serve requests, and makes none of the source control, clock, provider or
+  queue. The program's registrations say how the tool server is started.
+- **The page takes one class of optional parts.** A Blazor component is given services by
+  `@inject`, which fails where a service is not registered. So `Salon.UI` defines one class that
+  names everything a server may not have, and each place that registers the page builds the
+  class. The components then take the class and not the container, as the request asks.
 - **The contract suite stays whole.** The contract suite against git is kept by choice 36, so the
   time of `Salon.Core.Tests` in the process tier is not made smaller by this plan.
 - **SAL-PL-31 comes after this plan.** SAL-PL-31a waits on the last gate, SAL-PL-33n. SAL-PL-32
@@ -147,7 +166,8 @@ Nothing.
 - [ ] [[b]] {after a; large} **One place puts `salon` together.** A new file in `src/Salon.Cli`
   defines the program's container. The container registers the source control, the clock, the
   data folder, the working folder, the output and error writers, the queue's maker, the provider's
-  maker and the way `salon` starts another `salon`, which `Program.Self` and `HandOver` use now.
+  maker, the tool server's maker and the way `salon` starts another `salon`, which `Program.Self`
+  and `HandOver` use now.
   `Program`, `MachineCommands`, `EvalCommand`, `PlanCheck`, `CommitCommand` and `FrictionCommand`
   are given these things in constructors, and `Program.SourceControl` is gone. Static methods of
   `src/Salon.Cli` that only pass source control, a folder or a writer along become methods of such
@@ -160,22 +180,28 @@ Nothing.
   second process runs the command that way on the simulation, and in the first tier where the
   test starts nothing. Such tests include those of `salon repos`, the plan commands, `validate`,
   the refusals of usage and the turns of `salon desk` with the fake provider, in
-  `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`. A test fails where a command reads the
-  process's working folder or writes to `Console` in place of what the command was given. The real
-  reading of a command line by a started `salon`, and `salon`'s exit codes, stay shown by
-  `HandOffTests`. The step's account names each command that no real run covers afterwards.
+  `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`. In `HandOffTests`, the test of a
+  command that drives nothing and the test of where `--wait` is refused run that way too. A test
+  fails where a command reads the process's working folder or writes to `Console` in place of what
+  the command was given. The step's account names each command that no real run covers
+  afterwards.
 
-- [ ] [[d]] {after c} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
+- [ ] [[d]] {after c; large} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
   what `StubSalon` was started with, the description file included, and can say that a task is
   being driven. Tests of `TaskLauncher`, `MachineCommands`, the Desk's proposals and approvals, a
   plan's runner and owner, intervening and handing over give the stand-in as the started program,
   and run over the simulation. The tests still start a process, so the tests keep the `process`
-  mark. The real runs of `salon` that stay, on git, are these: a command returns while the
-  command's task goes on; the task lock and stopping a task across processes; two drivers share
-  one queue; the server starts and refuses a second server; and one whole run goes from the server
-  to a landed task, which the step writes where no present test does so. A test fails where the
-  launcher changes the description, starts anything for a refused start, or leaves old description
-  folders behind. The step's account names each behaviour that no real `salon` shows any longer.
+  mark. In `HandOffTests`, the test of `--wait` and the test of a refusal before the task is in
+  hand move to the stand-in too. Only the test of a command that returns while the command's task
+  goes on stays a real run there. The real runs of `salon` that stay, on git, are these: that test
+  of `HandOffTests`; the task lock and stopping a task across processes; two drivers share one
+  queue; the server starts and refuses a second server; one whole run from the server to a landed
+  task, which the step writes where no present test does so; the page's script tests; and the
+  tests of installing, of the published build included. A test fails where the launcher changes
+  the description, starts anything for a refused start, or leaves old description folders behind.
+  The step's account names each behaviour that no real `salon` shows any longer, among them the
+  non-zero exit codes of a started `salon` and a refusal that crosses from a second `salon` to the
+  caller.
 
 - [ ] [[e]] {after d} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
   on real git only to have a repository moves to the simulation. Such tests include those that
@@ -183,7 +209,8 @@ Nothing.
   `ToolsGitTests`, which then use `SimulatedTestRepo` with the real command runner.
   `PageTimingTests` moves to the simulation and no longer compares with times taken on git. Real
   git stays for the contract suite, the git adapter's tests, `SimulatedVersusGitTests`,
-  `EndToEndOnGitTests`, the real runs of `salon`, and each test of what only git does: git's
+  `EndToEndOnGitTests`, the real runs of `salon`, the tests of installing that SAL-PL-33d names,
+  and each test of what only git does: git's
   settings, links, pruned commits, merging by lines, branch names that clash by prefix, and the
   catalogue under git's reset and clean. A moved test still fails for the fault the test caught
   before.
@@ -227,16 +254,25 @@ Nothing.
   `OutsideMet`. The classes are registered by the method that SAL-PL-33h defines. A static method
   that reads nothing but its arguments stays static. Salon behaves as before.
 
-- [ ] [[m]] {after k; large} **What a class needs is required.** No constructor or method in `src`
+- [ ] [[p]] {after k} **The page names what it needs.** `src/Salon.UI` defines one class whose
+  constructor names every service that a server may not have, each as a value that may be null.
+  `HostApp` (`src/Salon.Host/HostApp.cs`) registers the class, and `BunitContext` in
+  `tests/Salon.UI.Tests` builds the class from what a test registered. Each component that has
+  `@inject IServiceProvider Services` takes the class, or injects a service that is always
+  registered, in place of the container. No file of `src/Salon.UI` names `IServiceProvider` when
+  the step is done. A part of the page that is absent where a server lacks a service stays
+  absent, which the page's tests show.
+
+- [ ] [[m]] {after p; large} **What a class needs is required.** No constructor or method in `src`
   falls back where the caller leaves out a clock, a command runner, a provider, source control, a
   queue, a data folder or a spending limit: each is a required parameter, so that leaving one out
   does not compile. A caller that wants no queue or no data folder writes null. `ICommandRunner`
   and `ShellCommandRunner` in `src/Salon.Engine` are made visible to the places that register
-  them. A test beside `DriverSourceControlSourceTests` scans `src` and fails where code outside
-  the programs' registrations makes one of these things or reads `TimeProvider.System`,
-  `DateTimeOffset.Now` or `DateTimeOffset.UtcNow`, and where a class takes `IServiceProvider`. The
-  simulation, the mock and the launcher are excepted only where the test names the file and says
-  why. `AGENTS.md` states both rules under "Invariants", and section 5 of `docs/salon/design.md`
+  them. A test beside `DriverSourceControlSourceTests` scans the `.cs` and `.razor` files of
+  `src`. The test fails where code outside the programs' registrations makes one of these things
+  or reads `TimeProvider.System`, `DateTimeOffset.Now` or `DateTimeOffset.UtcNow`, and where a
+  class or component takes `IServiceProvider`. The files that register services, the simulation,
+  the mock and the launcher are excepted only where the test names the file and says why. `AGENTS.md` states both rules under "Invariants", and section 5 of `docs/salon/design.md`
   states both. The step marks B5 of `docs/salon/plans/test_tiers_plan.md` with what now holds.
 
 - [ ] [[n]] {after m; gate} **The person looks it over.** The work so far lands, and the person
