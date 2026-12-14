@@ -33,6 +33,25 @@ internal delegate IAgentProvider ProviderMaker(string name, IReadOnlyDictionary<
 
 internal delegate Task<McpToolServer> ToolServerMaker();
 
+/// <summary>The environment's variables, as a command reads them.</summary>
+internal delegate string? Variables(string name);
+
+/// <summary>Whether a folder holds a repository, as far as can be told without asking source control.</summary>
+internal delegate bool RepositoryMark(string folder);
+
+/// <summary>Ends a command that otherwise goes on until its process is ended, as a server does.</summary>
+internal sealed record StopSignal(CancellationToken Token);
+
+/// <summary>What a command does to the whole of the process it runs in. A caller that shares its process is left alone.</summary>
+internal sealed record ProcessEffects(
+    Action LeaveTerminal,
+    Action EndChildrenWithIt,
+    Action<TextWriter> TurnConsoleTo,
+    Action IgnoreInterrupt)
+{
+    public static ProcessEffects None { get; } = new(() => { }, () => { }, _ => { }, () => { });
+}
+
 /// <summary>Where <c>salon</c> is put together: what it is made of is made here and nowhere else.</summary>
 internal static class Composition
 {
@@ -51,6 +70,18 @@ internal static class Composition
         .AddSingleton<ProviderMaker>(NewProvider)
         .AddSingleton<ToolServerMaker>(() => McpToolServer.StartAsync())
         .AddSingleton(_ => ThisSalon())
+        .AddSingleton<Variables>(_ => Environment.GetEnvironmentVariable)
+        .AddSingleton<RepositoryMark>(_ => folder => Path.Exists(Path.Combine(folder, ".git")))
+        .AddSingleton(new StopSignal(CancellationToken.None))
+        .AddSingleton(new ProcessEffects(
+            ChildProcesses.LeaveTerminal,
+            ChildProcesses.EndWithThisProcess,
+            writer =>
+            {
+                Console.SetOut(writer);
+                Console.SetError(writer);
+            },
+            () => Console.CancelKeyPress += (_, e) => e.Cancel = true))
         .AddSingleton(services => new Program(
             services.GetRequiredService<ISourceControl>(),
             services.GetRequiredService<TimeProvider>(),
@@ -60,7 +91,24 @@ internal static class Composition
             services.GetRequiredService<QueueMaker>(),
             services.GetRequiredService<ProviderMaker>(),
             services.GetRequiredService<ToolServerMaker>(),
-            services.GetRequiredService<OtherSalon>()));
+            services.GetRequiredService<OtherSalon>(),
+            services.GetRequiredService<Variables>(),
+            services.GetRequiredService<RepositoryMark>(),
+            services.GetRequiredService<StopSignal>(),
+            services.GetRequiredService<ProcessEffects>()));
+
+    /// <summary>
+    /// The registrations of a <c>salon</c> run inside its caller's process: it works in the folders given, writes to the
+    /// writers given, sees no environment variable, leaves the process as it is and can start no other <c>salon</c>. A
+    /// later registration replaces one of these.
+    /// </summary>
+    public static IServiceCollection Inside(string workingFolder, string dataFolder, TextWriter output, TextWriter error) => Services()
+        .AddSingleton(new WorkingFolder(workingFolder))
+        .AddSingleton(new DataFolder(dataFolder))
+        .AddSingleton(new Terminal(output, error))
+        .AddSingleton<Variables>(_ => _ => null)
+        .AddSingleton(ProcessEffects.None)
+        .AddSingleton(new OtherSalon(Path.Combine(dataFolder, "no-other-salon"), []));
 
     /// <summary>Runs one command line with what is registered, and returns its exit code.</summary>
     public static async Task<int> RunAsync(IServiceCollection registrations, string[] args)

@@ -254,6 +254,8 @@ Nothing.
   fails where a command reads the process's working folder or writes to `Console` in place of what
   the command was given. The step's account names each command that no real run covers
   afterwards.
+  - [x] [[c.1]] {by SAL-TK-390} **Commands run inside the test.** `Salon.Cli` offers a way to run a command line in the caller's process with the things that the caller registers, which uses no process-wide working folder, console or `SALON_HOME`; a server can be started that way and stopped by the test. The tests of `salon repos`, the refusals of usage and the tests of `ServeCommandTests` that SAL-PL-33d does not keep real run that way on the simulation, in the first tier where the test starts nothing. A test fails where a command reads the process's working folder or writes to `Console` in place of what the command was given.
+  - [ ] [[c.2]] **The other commands run inside the test.** Each test of the plan commands, `validate` and the turns of `salon desk` with the fake provider that needs no second process, in `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`, and in `HandOffTests` the test of a command that drives nothing and the test of where `--wait` is refused, runs inside the test on the simulation, in the first tier where it starts nothing. The step's account names each command that no real run covers afterwards.
 
 - [ ] [[d]] {after c; large} **Launches go to a stand-in.** `StubSalon` (`tests/StubSalon`) can record
   what `StubSalon` was started with, the description file included, and can say that a task is

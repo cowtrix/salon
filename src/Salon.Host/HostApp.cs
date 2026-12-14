@@ -36,9 +36,10 @@ public static class HostApp
         CancellationToken cancellationToken = default,
         ArchivedTasks? archive = null,
         string? desks = null,
-        string? build = null)
+        string? build = null,
+        Func<string, bool>? isRepository = null)
     {
-        await using var app = Build(repositories, port, sourceControl, commands, folders, archive, desks, build);
+        await using var app = Build(repositories, port, sourceControl, commands, folders, archive, desks, build, isRepository);
         return await ServeAsync(app, output, listening, cancellationToken);
     }
 

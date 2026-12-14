@@ -1,5 +1,24 @@
 namespace Salon.Install;
 
+/// <summary>What is installed under one data folder.</summary>
+internal sealed record InstalledBuilds(string Root)
+{
+    public string Versions => Path.Combine(Root, "versions");
+
+    /// <summary>Holds the launcher, and is the folder to put on the path.</summary>
+    public string Bin => Path.Combine(Root, "bin");
+
+    public string CurrentFile => Path.Combine(Root, "current");
+
+    /// <summary>Names salon's own repository, as the last install found it, so that an install may be asked for anywhere.</summary>
+    public string SourceFile => Path.Combine(Root, "source");
+
+    public string Executable(string version) => Path.Combine(Versions, version, SalonHome.ExecutableName);
+
+    public bool IsInstalled(string version) =>
+        File.Exists(Executable(version)) && File.Exists(Path.Combine(Versions, version, SalonHome.CompleteMarker));
+}
+
 /// <summary>Where installed builds live: a folder per version, and a file naming the one in use.</summary>
 internal static class SalonHome
 {
@@ -19,25 +38,18 @@ internal static class SalonHome
     public static string Root =>
         Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } set ? Path.GetFullPath(set) : Machine;
 
-    public static string Versions => Path.Combine(Root, "versions");
-
-    /// <summary>Holds the launcher, and is the folder to put on the path.</summary>
-    public static string Bin => Path.Combine(Root, "bin");
-
-    public static string CurrentFile => Path.Combine(Root, "current");
-
-    /// <summary>Names salon's own repository, as the last install found it, so that an install may be asked for anywhere.</summary>
-    public static string SourceFile => Path.Combine(Root, "source");
+    public static string Versions => new InstalledBuilds(Root).Versions;
 
     public static string ExecutableName => OperatingSystem.IsWindows() ? "salon.exe" : "salon";
 
-    public static string Executable(string version) => Path.Combine(Versions, version, ExecutableName);
+    public static string Executable(string version) => new InstalledBuilds(Root).Executable(version);
 
     /// <summary>Written last into a version folder, so a folder without it is one that was never finished.</summary>
     public const string CompleteMarker = "complete";
 
-    public static bool IsInstalled(string version) =>
-        File.Exists(Executable(version)) && File.Exists(Path.Combine(Versions, version, CompleteMarker));
+    public static bool IsInstalled(string version) => new InstalledBuilds(Root).IsInstalled(version);
+
+    public static string CurrentFile => new InstalledBuilds(Root).CurrentFile;
 
     /// <summary>The first twelve characters of a commit hash, and so never a path.</summary>
     public static bool IsVersionName(string text) => text.Length == 12 && text.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));

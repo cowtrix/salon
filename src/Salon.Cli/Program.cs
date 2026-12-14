@@ -135,6 +135,10 @@ public sealed class Program
     private readonly ProviderMaker _providers;
     private readonly ToolServerMaker _toolServers;
     private readonly OtherSalon _salon;
+    private readonly Variables _variables;
+    private readonly RepositoryMark _marked;
+    private readonly CancellationToken _stop;
+    private readonly ProcessEffects _process;
 
     internal Program(
         ISourceControl sourceControl,
@@ -145,8 +149,16 @@ public sealed class Program
         QueueMaker queues,
         ProviderMaker providers,
         ToolServerMaker toolServers,
-        OtherSalon salon)
+        OtherSalon salon,
+        Variables variables,
+        RepositoryMark marked,
+        StopSignal stop,
+        ProcessEffects process)
     {
+        _variables = variables;
+        _marked = marked;
+        _stop = stop.Token;
+        _process = process;
         _sourceControl = sourceControl;
         _clock = clock;
         _data = data.Path;
@@ -171,7 +183,7 @@ public sealed class Program
         {
             _detachedAs = args;
             args = args[1..];
-            ChildProcesses.LeaveTerminal();
+            _process.LeaveTerminal();
         }
 
         var waits = _detachedAs is null ? WithoutWait(args) : null;
@@ -233,10 +245,10 @@ public sealed class Program
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
-                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(_working, commit, Out, source),
+                ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(new InstalledBuilds(_data), _working, commit, Out, source is null ? null : Full(source)),
                 ["repos"] => ListRepositories(),
                 ["repos", "add"] => AddRepository(_working),
-                ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(path),
+                ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(Full(path)),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
@@ -297,11 +309,11 @@ public sealed class Program
         Root = () => ArchiveHere().Root,
         Out = Out,
         Error = Error,
-        Variable = Environment.GetEnvironmentVariable,
+        Variable = name => _variables(name),
         Provider = (name, options) =>
         {
-            var provider = _providers(name, options);
-            ChildProcesses.EndWithThisProcess();
+            var provider = _providers(name, FullOptions(options));
+            _process.EndChildrenWithIt();
             return provider;
         },
         Serving = async () =>
@@ -346,7 +358,7 @@ public sealed class Program
 
     private async Task<int> RecheckAsync(string plan)
     {
-        ChildProcesses.EndWithThisProcess();
+        _process.EndChildrenWithIt();
         return await PlanHere().RecheckAsync(plan, _queues(_data), _data);
     }
 
@@ -381,10 +393,12 @@ public sealed class Program
                 _sourceControl,
                 new MachineCommands(repositories, repositories, _sourceControl, _salon.FileName, _salon.Leading, archive, _data, _clock),
                 address => held.Announce(address, Version),
-                new MachineFolders(repositories),
+                new MachineFolders(repositories, folder => _marked(folder)),
+                cancellationToken: _stop,
                 archive: archive,
                 desks: _data,
-                build: BuildLabel(Version, Revision));
+                build: BuildLabel(Version, Revision),
+                isRepository: folder => _marked(folder));
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -440,7 +454,7 @@ public sealed class Program
         {
             Out.WriteLine($"scene {world.Scene}: {world.About}");
             await using var app = MockApp(world, port);
-            return await HostApp.ServeAsync(app, Out, address => held.Announce(address, Version));
+            return await HostApp.ServeAsync(app, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -467,7 +481,7 @@ public sealed class Program
             budget = parsed;
         }
 
-        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(descriptionFile) : flags["description"];
+        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(Full(descriptionFile)) : flags["description"];
         var outcome = await Launcher().StartAsync(description, workflow, budget);
         if (!outcome.Done)
         {
@@ -496,9 +510,9 @@ public sealed class Program
         output.WriteLine($"--- {_clock.GetLocalNow():yyyy-MM-dd HH:mm:ss} salon {Version}: {string.Join(' ', _detachedAs![1..]).ReplaceLineEndings(" ")}");
 
         // The console as well: what a library writes there itself would otherwise be lost with the caller.
-        Console.SetOut(output);
-        Console.SetError(output);
-        _terminal.TurnTo(Console.Out, Console.Error);
+        var shared = TextWriter.Synchronized(output);
+        _process.TurnConsoleTo(shared);
+        _terminal.TurnTo(shared, shared);
     }
 
     /// <summary>The exit code of the task's own build when the command belongs there; null when it is to be done here.</summary>
@@ -510,13 +524,42 @@ public sealed class Program
         }
 
         var version = Driver.ReadTaskInfo(_working, taskId, _sourceControl).Version;
-        return HandOver.Choose(Version, version, SalonHome.IsInstalled) switch
+        var builds = new InstalledBuilds(_data);
+        return HandOver.Choose(Version, version, builds.IsInstalled) switch
         {
-            HandOverKind.Hand => _salon.HandTo(version!, args, Error),
+            HandOverKind.Hand => Handed(builds.Executable(version!), version!, args),
             HandOverKind.Refuse when !SalonHome.IsVersionName(version!) => Fail(SetupFailed, $"Task '{taskId}' names a version of salon in its task.json that is not a version name, and cannot be continued by an installed build."),
-            HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {SalonHome.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
+            HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {builds.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
             _ => null,
         };
+    }
+
+    private int Handed(string executable, string version, string[] args)
+    {
+        // Ctrl+C reaches the other build as well, which decides what to do with it.
+        _process.IgnoreInterrupt();
+        return _salon.HandTo(version, executable, args, Error);
+    }
+
+    /// <summary>A path as the person gave it, which is read from the folder the command is given in.</summary>
+    private string Full(string path) => Path.GetFullPath(path, _working);
+
+    /// <summary>Provider options with their paths made whole. A bare program name is left to be looked up on the path.</summary>
+    private Dictionary<string, string> FullOptions(IReadOnlyDictionary<string, string> options)
+    {
+        var full = options.ToDictionary(o => o.Key, o => o.Value);
+        if (full.TryGetValue("script", out var script))
+        {
+            full["script"] = Full(script);
+        }
+
+        // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
+        if (full.TryGetValue("claude-path", out var claude) && claude.IndexOfAny(['/', '\\']) >= 0)
+        {
+            full["claude-path"] = Full(claude);
+        }
+
+        return full;
     }
 
     /// <summary>Whether the command is one a build may hand to the build that started the task.</summary>
@@ -535,7 +578,7 @@ public sealed class Program
 
     private async Task<Driver> NewDriver(IAgentProvider provider)
     {
-        ChildProcesses.EndWithThisProcess();
+        _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
             _toolServer = await _toolServers();
@@ -594,13 +637,14 @@ public sealed class Program
 
     private int AddRepository(string folder)
     {
-        Out.WriteLine(Line(Repositories.Add(folder)));
+        Out.WriteLine(Line(Repositories.Add(Full(folder))));
         return Ok;
     }
 
     private int RemoveRepository(string keyOrPath)
     {
-        if (Repositories.Remove(keyOrPath) is not { } removed)
+        var given = Repositories.Read().Any(r => r.Key == keyOrPath) ? keyOrPath : Full(keyOrPath);
+        if (Repositories.Remove(given) is not { } removed)
         {
             return Fail(SetupFailed, $"'{keyOrPath}' is not on the list. `salon repos` shows it.");
         }
@@ -659,23 +703,13 @@ public sealed class Program
             return Fail(Invalid, "Give --description or --description-file, not both.");
         }
 
-        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(descriptionFile) : flags.GetValueOrDefault("description", "");
+        var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(Full(descriptionFile)) : flags.GetValueOrDefault("description", "");
         if (string.IsNullOrWhiteSpace(description) && providerName != "fake")
         {
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value);
-        if (providerOptions.TryGetValue("script", out var script))
-        {
-            providerOptions["script"] = Path.GetFullPath(script);
-        }
-
-        // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
-        if (providerOptions.TryGetValue("claude-path", out var claude) && claude.IndexOfAny(['/', '\\']) >= 0)
-        {
-            providerOptions["claude-path"] = Path.GetFullPath(claude);
-        }
+        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -820,7 +854,7 @@ public sealed class Program
         }
 
         var provider = _providers(config.Provider, config.ProviderOptions.ToDictionary());
-        ChildProcesses.EndWithThisProcess();
+        _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
             _toolServer = await _toolServers();
@@ -878,7 +912,7 @@ public sealed class Program
 
         var room = new DeskRoom(_data, repository, listed.Path, new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading).Workflows, model, _sourceControl, config);
         var provider = _providers(config.Provider, config.ProviderOptions.ToDictionary());
-        ChildProcesses.EndWithThisProcess();
+        _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
         {
             _toolServer = await _toolServers();
@@ -947,11 +981,11 @@ public sealed class Program
         return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
     }
 
-    private static Workflow LoadWorkflow(string nameOrPath)
+    private Workflow LoadWorkflow(string nameOrPath)
     {
         try
         {
-            return Templates.Resolve(nameOrPath);
+            return Templates.Resolve(Templates.Names.Contains(nameOrPath) ? nameOrPath : Full(nameOrPath));
         }
         catch (System.Text.Json.JsonException e)
         {

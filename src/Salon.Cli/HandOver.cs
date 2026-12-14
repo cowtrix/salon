@@ -37,12 +37,9 @@ internal static class HandOver
 internal sealed record OtherSalon(string FileName, IReadOnlyList<string> Leading)
 {
     /// <summary>Runs the same command on another installed build and returns what it returned.</summary>
-    public int HandTo(string version, string[] args, TextWriter error)
+    public int HandTo(string version, string executable, string[] args, TextWriter error)
     {
-        // Ctrl+C reaches the other build as well, which decides what to do with it.
-        Console.CancelKeyPress += (_, e) => e.Cancel = true;
-
-        var info = new ProcessStartInfo(SalonHome.Executable(version)) { UseShellExecute = false };
+        var info = new ProcessStartInfo(executable) { UseShellExecute = false };
         foreach (var argument in args)
         {
             info.ArgumentList.Add(argument);
@@ -56,7 +53,7 @@ internal sealed record OtherSalon(string FileName, IReadOnlyList<string> Leading
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            error.WriteLine($"salon {version} could not be started from {SalonHome.Executable(version)}: {e.Message}");
+            error.WriteLine($"salon {version} could not be started from {executable}: {e.Message}");
             return Program.SetupFailed;
         }
     }
