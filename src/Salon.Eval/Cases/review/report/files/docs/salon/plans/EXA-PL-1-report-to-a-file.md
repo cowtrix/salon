@@ -1,4 +1,4 @@
-# A report written to a file
+# report() can write its text to a file
 
 The report can be written to a file as well as returned.
 
@@ -25,5 +25,5 @@ Nothing.
 
 ## Steps
 
-- [ ] [[a]] {small} **Write the report to a file.** `report` in `src/report.py` takes an optional `path`, writes the returned text there as UTF-8, replacing a file already there, and takes a relative path from `REPORT_DIR` where the variable is set. Tests in `tests/test_report.py` cover no path, a new file, a file already there, and a relative path with `REPORT_DIR` set.
-- [ ] [[b]] {after a; gate} **Look at the whole.** The tests in `tests/test_report.py` pass, and the person looks at the change to `src/report.py`.
+- [ ] [[a]] {small} **Write report() output to a file.** `report` in `src/report.py` takes an optional `path`, writes the returned text there as UTF-8, replacing a file already there, and takes a relative path from `REPORT_DIR` where the variable is set. Tests in `tests/test_report.py` cover no path, a new file, a file already there, and a relative path with `REPORT_DIR` set.
+- [ ] [[b]] {after a; gate} **Land report() writing to a file.** The tests in `tests/test_report.py` pass, and the person looks at the change to `src/report.py`.

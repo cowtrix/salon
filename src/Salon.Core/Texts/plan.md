@@ -20,7 +20,7 @@ A plan is a document that salon reads and runs, with one task for each step. The
 
 ## Steps
 
-A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`. The line has the step's letter in double square brackets, then the step's marks in braces, then the step's text. The text begins with the step's title. Begin each step with a title of a few words in bold, at most 40 characters. End the title with a full stop, as in `**Retry after a merge.**`. Name in the title the part that the step changes, and what changes there. Where there is a usual technical term, use the term. A title that could head a different step is too vague. The rest of the step says what is built and how the work is shown to be correct.
+A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`. The line has the step's letter in double square brackets, then the step's marks in braces, then the step's text. The text begins with the step's title. Begin each step with a title of a few words in bold, at most 40 characters. End the title with a full stop, as in `**Retry after a merge.**`. Name in the title the part that the step changes, and what changes there. Where there is a usual technical term, use the term. A title that could head a different step is too vague. The title of a gate names what lands at the gate. The title of a `human` step names what the person is to do. The rest of the step says what is built and how the work is shown to be correct.
 
 - Letter the steps `a`, `b` and so on. Do not use `i`, `l` or `o` as a letter.
 - In the braces, write `after` and what the step waits on. The step may wait on:
