@@ -46,6 +46,12 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
   `PlanAddressing`, `OwnerNews` and others make `TaskArchive`, `Catalogue`, `PlanBranches` and
   `SpendingLimit` for a repository's folder where they need one. `TaskEvals`
   (`src/Salon.Eval/TaskEvals.cs`) makes a `Driver` and a `TaskArchive`.
+- **`salon eval tasks` and git.** `TaskEvals` also starts `git` itself. `LayOut` makes each
+  fixture a repository with `git init`, `config`, `add` and `commit`, and `AnswerAsync` checks out
+  the task's branch with `git worktree add --detach`. `IRepository.AddWorkingCopy` adds such a
+  checkout, and no member of the source control contract makes a repository. Four `process` tests
+  of `EvalTasksCommandTests` (`tests/Salon.Host.Tests`) run real git this way, and their fixture's
+  checks and known-answer command are `git` commands too.
 - **The engine and git.** `Salon.Engine` references no git project, and `Git.cs` is gone.
   `DriverSourceControlSourceTests` and `ProcessSourceTests` scan the engine's source.
 - **Tests of the server.** Host tests call `HostApp.Build` with `RealGit.Source`. Their comments
@@ -56,6 +62,10 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
   commits in one process's memory. `TaskLauncher` is given the program it starts, and so is
   `MachineCommands`. `StubSalon` (`tests/StubSalon/Program.cs`) prints its arguments, exits as
   told and can hold a check open.
+- **Real runs of a server.** `ServeCommandTests` (`tests/Salon.Host.Tests/ServeTests.cs`) starts
+  `salon serve` for each thing the class tests of a server. `PageLookerTests`
+  (`tests/Salon.Engine.Tests`) has one test that looks at `serve --mock plans` from the built
+  `salon.dll`, and starts no git. `MockPageServer` serves the page's script tests the same way.
 - **Tiers.** `TestTierTests` fails a test with no `Tier` that reaches `Process.Start`,
   `HostApp.Build`, `new TaskLauncher` and the like. A server built in a test stays in the
   `process` tier.
@@ -120,9 +130,21 @@ Territory: src/**, tests/**, Directory.Packages.props, AGENTS.md, docs/salon/des
 - **`Salon.Core` and the launcher stay as they are.** `Salon.Core` does no I/O and knows no
   container. `Salon.Launcher` only starts the installed `salon`, so a container would add nothing.
   `Salon.Cli` and `Salon.Host` are web builds, and need no new reference for a container.
-- **The `git` that `salon eval` and `salon install` start stays.** `EvalCommand.Checkout` reads
-  the commit of salon's own source tree, and `Installer` reads and archives a commit of that
-  tree. The plan makes no change to the source control contract for either.
+- **The `git` that reads salon's own source tree stays.** `EvalCommand.Checkout` reads the commit
+  of that tree for `salon eval`, and `Installer` reads and archives a commit of the tree for
+  `salon install`. The plan changes neither, and adds nothing to the source control contract.
+- **Eval fixtures are made behind a seam.** The tests of `salon eval tasks` test what a run saves
+  and when a run stops, not git. So SAL-PL-33q puts the making of a fixture's repository behind an
+  interface of `Salon.Eval`, which the simulation can serve, and adds the known-answer checkout
+  through the contract. Making a repository is not added to the contract, since only
+  `salon eval` does so. One test stays on real git, because making a fixture a git repository is
+  something only git does.
+- **Which tests of a server stay real.** A `ServeCommandTests` test stays real where the test
+  needs a second process, a killed process, or a process's own environment. The others can run
+  the server inside the test.
+- **The made-up page test stays real.** The `PageLookerTests` test shows that `look` can picture
+  salon's page as salon's build serves the page, which the project's `look` tool relies on. The
+  test starts no git. The options of choice 37 did not name the test.
 - **The tests of installing stay real.** `InstallSourceTests`, `InstallTests`,
   `InstallSourceInstalledTests` and `PublishedBuildTests` test what `salon install` makes from a
   commit, so `salon` and git are what those tests test. The options of choice 37 did not name
@@ -181,7 +203,9 @@ Nothing.
   test starts nothing. Such tests include those of `salon repos`, the plan commands, `validate`,
   the refusals of usage and the turns of `salon desk` with the fake provider, in
   `tests/Salon.Host.Tests` and `tests/Salon.Engine.Tests`. In `HandOffTests`, the test of a
-  command that drives nothing and the test of where `--wait` is refused run that way too. A test
+  command that drives nothing and the test of where `--wait` is refused run that way too. A server
+  can be started that way and stopped by the test, and the tests of `ServeCommandTests` that
+  SAL-PL-33d does not keep real run that way. A test
   fails where a command reads the process's working folder or writes to `Console` in place of what
   the command was given. The step's account names each command that no real run covers
   afterwards.
@@ -193,23 +217,49 @@ Nothing.
   and run over the simulation. The tests still start a process, so the tests keep the `process`
   mark. In `HandOffTests`, the test of `--wait` and the test of a refusal before the task is in
   hand move to the stand-in too. Only the test of a command that returns while the command's task
-  goes on stays a real run there. The real runs of `salon` that stay, on git, are these: that test
-  of `HandOffTests`; the task lock and stopping a task across processes; two drivers share one
-  queue; the server starts and refuses a second server; one whole run from the server to a landed
-  task, which the step writes where no present test does so; the page's script tests; and the
-  tests of installing, of the published build included. A test fails where the launcher changes
-  the description, starts anything for a refused start, or leaves old description folders behind.
-  The step's account names each behaviour that no real `salon` shows any longer, among them the
-  non-zero exit codes of a started `salon` and a refusal that crosses from a second `salon` to the
+  goes on stays a real run there. The real runs of `salon` that stay, on git where a repository is
+  used, are these and no others:
+  that test of `HandOffTests`;
+  the task lock and stopping a task across processes (`TaskLockTests`, `StopTaskHostTests`), and
+  the Desk's turn holding its conversation against another process (`DeskTests`);
+  two drivers sharing one queue (`TwoDriverQueueTests`);
+  in `ServeCommandTests`, a server that starts outside any repository and serves the page's
+  stylesheet, a second server refused while the first runs or starts, a server after a killed one,
+  listener settings in the environment, and a source-tree build refused the machine's own data
+  folder;
+  one whole run from the server to a landed task, which the step writes where no present test
+  does so;
+  the page's script tests (`MockPageServer`);
+  the `PageLookerTests` test of salon's made-up page;
+  and the tests of installing (`InstallSourceTests`, `InstallTests`, `InstallSourceInstalledTests`
+  and `PublishedBuildTests`).
+  Every other test that starts the real `salon` runs the command inside the test, as SAL-PL-33c
+  offers, or starts the stand-in. `A_task_outlives_the_process_that_started_it` goes, because the
+  test of `HandOffTests` shows the same behaviour. A test fails where the launcher changes the
+  description, starts anything for a refused start, or leaves old description folders behind. The
+  step's account names each behaviour that no real `salon` shows any longer, among them the
+  non-zero exit codes of a started command and a refusal that crosses from a second `salon` to the
   caller.
 
-- [ ] [[e]] {after d} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
+- [ ] [[q]] {after d; small} **Eval fixtures run on the simulation.** `Salon.Eval` defines an
+  interface that makes a folder of fixture files a repository, and `TaskEvals.LayOut` uses the
+  interface. The implementation on git, in `src/Salon.Eval`, keeps the present `git` calls, and
+  `salon eval` gives that implementation and its source control to `TaskEvals`
+  (`src/Salon.Cli/EvalCommand.cs`). `AnswerAsync` adds the known-answer checkout with
+  `IRepository.AddWorkingCopy` and no longer runs `git worktree add`. In
+  `tests/Salon.Host.Tests/EvalTasksCommandTests.cs`, the test of a task run to its gate stays on
+  real git, in a class of its own. The other three `process` tests make their fixtures in the
+  simulation, with checks and known-answer commands that are not `git` commands. A moved test
+  still fails for the fault the test caught before, and `salon eval tasks` behaves as before.
+
+- [ ] [[e]] {after q} **Only git's behaviour stays on git.** Each test in `tests/**` that is still
   on real git only to have a repository moves to the simulation. Such tests include those that
   need a real command and no real git, such as `CheckQueueGitTests`, `ToolQueueGitTests` and
   `ToolsGitTests`, which then use `SimulatedTestRepo` with the real command runner.
   `PageTimingTests` moves to the simulation and no longer compares with times taken on git. Real
   git stays for the contract suite, the git adapter's tests, `SimulatedVersusGitTests`,
   `EndToEndOnGitTests`, the real runs of `salon`, the tests of installing that SAL-PL-33d names,
+  the one test of `salon eval tasks` that SAL-PL-33q keeps,
   and each test of what only git does: git's
   settings, links, pruned commits, merging by lines, branch names that clash by prefix, and the
   catalogue under git's reset and clean. A moved test still fails for the fault the test caught
@@ -218,7 +268,9 @@ Nothing.
 - [ ] [[f]] {after e; small} **The counts are held.** A test in `tests/Salon.Core.Tests`, beside
   `TestTierTests`, reads the source of every test project. The test holds a list of the classes
   that may use real git and a list of the classes that may start the real `salon`, and follows
-  helper types as `TestTierTests` does. The test fails where a class that is not listed uses one,
+  helper types as `TestTierTests` does. A class that makes eval fixtures with the implementation
+  on git counts as using real git. The list for the real `salon` begins as the classes that
+  SAL-PL-33d names. The test fails where a class that is not listed uses one,
   and where a listed class no longer does. `AGENTS.md` says under "What to test" which tests may
   use real git or the real `salon`. `docs/salon/plans/test_tiers_plan.md` records under D2 what
   moved and how many classes each list holds, before SAL-PL-33a and after SAL-PL-33e.
