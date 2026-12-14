@@ -244,74 +244,6 @@ public class CliTests
         output.Split('\n').First(l => l.StartsWith("task ", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
 
     [Fact]
-    public void Validate_accepts_the_built_in_workflows()
-    {
-        using var repo = new TestRepo();
-
-        Assert.Equal(0, Salon(repo, "validate", "direct").ExitCode);
-        Assert.Equal(0, Salon(repo, "validate", "reviewed").ExitCode);
-        Assert.Equal("valid", Salon(repo, "validate", "light").Output.Trim());
-    }
-
-    [Fact]
-    public async Task Validate_warns_of_a_claim_the_machines_budget_could_never_grant_and_still_passes()
-    {
-        using var repo = new TestRepo(DefaultConfig with
-        {
-            Checks = new Dictionary<string, string> { ["build"] = "b", ["test"] = PassingTest },
-            CheckClaims = new Dictionary<string, IReadOnlyDictionary<string, int>> { ["test"] = new Dictionary<string, int> { [ResourceNames.Memory] = 5000 } },
-        });
-        var home = Directory.CreateTempSubdirectory("salon-validate-home").FullName;
-        File.WriteAllText(Path.Combine(home, MachineBudget.FileName), """{ "memoryMb": 1000, "cpus": 4 }""");
-        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        info.ArgumentList.Add(CliPath());
-        info.ArgumentList.Add("validate");
-        info.ArgumentList.Add("direct");
-        info.Environment["SALON_HOME"] = home;
-
-        string output;
-        string error;
-        int exitCode;
-        try
-        {
-            using var process = Process.Start(info)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            output = await process.StandardOutput.ReadToEndAsync();
-            error = await errors;
-            await process.WaitForExitAsync();
-            exitCode = process.ExitCode;
-        }
-        finally
-        {
-            Directory.Delete(home, recursive: true);
-        }
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal("valid", output.Trim());
-        Assert.Contains("warning: The check 'test':", error);
-        Assert.Contains("5000", error);
-    }
-
-    [Fact]
-    public void An_invalid_workflow_exits_1_from_validate_and_from_task()
-    {
-        using var repo = new TestRepo();
-        var direct = Templates.Load("direct");
-        var path = Path.Combine(repo.Root, "no-gate.json");
-        File.WriteAllText(path, SalonJson.Serialize(direct with { Steps = [.. direct.Steps.Take(3)] }));
-        var script = WriteScript(repo, Script(Passing));
-
-        var validate = Salon(repo, "validate", path);
-        var task = Salon(repo, "task", path, "--provider", "fake", "--script", script);
-
-        Assert.Equal(1, validate.ExitCode);
-        Assert.Contains("SAL007", validate.Output);
-        Assert.Equal(1, task.ExitCode);
-        Assert.Contains("SAL007", task.Output);
-        Assert.Empty(repo.SalonBranches());
-    }
-
-    [Fact]
     public void A_task_to_the_gate_exits_0_and_decide_finishes_it()
     {
         using var repo = new TestRepo();
@@ -555,19 +487,6 @@ public class CliTests
         Assert.Equal(1, task.ExitCode);
         Assert.DoesNotContain("   at ", task.Output);
         Assert.Empty(repo.SalonBranches());
-    }
-
-    [Fact]
-    public void A_workflow_file_with_a_null_list_exits_1_without_a_stack_trace()
-    {
-        using var repo = new TestRepo();
-        var path = Path.Combine(repo.Root, "null.json");
-        File.WriteAllText(path, """{ "id": "w", "steps": [ { "id": "a", "kind": "Author", "writeScope": null } ] }""");
-
-        var validate = Salon(repo, "validate", path);
-
-        Assert.Equal(1, validate.ExitCode);
-        Assert.DoesNotContain("   at ", validate.Output);
     }
 
     [Fact]

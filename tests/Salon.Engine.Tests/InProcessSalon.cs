@@ -1,10 +1,9 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
-using Salon.Engine;
 using Salon.SourceControl;
 
-namespace Salon.Host.Tests;
+namespace Salon.Engine.Tests;
 
 /// <summary>Runs a <c>salon</c> command line inside the test, on the source control the test hands it.</summary>
 internal static class InProcessSalon

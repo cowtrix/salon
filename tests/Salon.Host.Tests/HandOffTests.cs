@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -99,37 +100,56 @@ public class HandOffTests
         Assert.Contains("salon decide", misused.Output);
         Assert.DoesNotContain(": under way", invalid.Output + missing.Output + misused.Output);
     }
+}
 
+/// <summary>What a command that is to hand over nothing does, run inside the test.</summary>
+public class HandOffInsideTests
+{
     [Fact]
-    public void A_command_that_drives_nothing_says_what_it_did_and_returns_its_own_exit_code()
+    public async Task A_command_that_drives_nothing_says_what_it_did_and_returns_its_own_exit_code()
     {
-        using var launch = new LaunchRepo();
-        var workflow = Path.Combine(launch.Repo.Root, ".git", "plan.json");
-        File.WriteAllText(workflow, SalonJson.Serialize(Templates.Load("direct") with { Id = Plans.Workflow }));
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+        Directory.CreateDirectory(home.Path);
+        // A task of documents needs no check, and so starts nothing.
+        var direct = Templates.Load("direct");
+        var workflow = Path.Combine(home.Path, "plan.json");
+        File.WriteAllText(workflow, SalonJson.Serialize(direct with
+        {
+            Id = Plans.Workflow,
+            Steps = [.. direct.Steps.Where(s => s.Kind != StepKind.Check).Select(s => s.Id == "implement" ? s with { WriteScope = ["docs/notes/**"] } : s)],
+        }));
         FakeToolCall Ask(string question) => new() { Tool = Questions.Ask, Select = [question, "", "Step b"] };
-        var script = ScriptIn(launch.Repo, Script(Passing with { ToolCalls = [Ask("Who?"), Ask("When?")] }, Passing));
-        Assert.Equal(0, Salon(launch.Repo.Root, [.. Task(workflow, script, "asks"), "--wait"]).ExitCode);
-        var number = launch.Repo.Events("asks").OfType<QuestionAsked>().First().Seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var document = SimulatedTestRepo.Writes("docs/notes/ok.txt", "pass");
+        var script = Path.Combine(home.Path, "fake-script.json");
+        File.WriteAllText(script, SimulatedTestRepo.Script(document with { ToolCalls = [Ask("Who?"), Ask("When?")] }, document).ToJson());
+        Task<(int ExitCode, string Output)> Run(params string[] arguments) => InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, arguments);
+        var started = await Run("task", workflow, "--provider", "fake", "--script", script, "--task-id", "asks", "--wait");
+        Assert.True(started.ExitCode == 0, started.Output);
+        var number = repo.Events("asks").OfType<QuestionAsked>().First().Seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        var recorded = Salon(launch.Repo.Root, "answer", "asks", number, "Me.");
-        var refused = Salon(launch.Repo.Root, "answer", "asks", "99", "Me.");
+        // As the process the command hands over to is run: what it says there, and how it ends, is what the caller gets.
+        var recorded = await Run("--detached", "answer", "asks", number, "Me.");
+        var refused = await Run("--detached", "answer", "asks", "99", "Me.");
 
         Assert.Equal((0, 4), (recorded.ExitCode, refused.ExitCode));
         Assert.Contains($"question {number}: replied to", recorded.Output);
         Assert.Contains("no question 99", refused.Output);
-        Assert.DoesNotContain("under way", recorded.Output);
-        Assert.Equal("Me.", Assert.Single(launch.Repo.Events("asks").OfType<QuestionReplied>()).Text);
+        // The line that would have the caller say the task is under way.
+        Assert.DoesNotContain(TaskLauncher.DrivingPrefix + "asks", recorded.Output);
+        Assert.Equal("Me.", Assert.Single(repo.Events("asks").OfType<QuestionReplied>()).Text);
     }
 
     [Theory]
     [InlineData("abandon", "r", "--wait")]
     [InlineData("--wait", "validate", "direct")]
     [InlineData("--detached", "resume", "r", "--wait")]
-    public void Wait_is_refused_where_it_means_nothing(params string[] command)
+    public async Task Wait_is_refused_where_it_means_nothing(params string[] command)
     {
-        using var repo = new TestRepo();
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
 
-        var (exitCode, output) = Salon(repo.Root, command);
+        var (exitCode, output) = await InProcessSalon.RunAsync(repo.Root, home.Path, repo.Source, command);
 
         Assert.Equal(1, exitCode);
         // A command the person is to type, which shows the usage was printed.

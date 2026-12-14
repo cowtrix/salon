@@ -1,31 +1,32 @@
 using Salon.Cli;
+using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 
 public sealed class PlanCheckTests : IDisposable
 {
-    private readonly string _repository = Path.Combine(Path.GetTempPath(), "salon-plan-check-" + Guid.NewGuid().ToString("N"));
+    private readonly SimulatedTestRepo _repository = new();
+    private readonly DataFolder _home = new();
 
-    public PlanCheckTests() => Directory.CreateDirectory(Path.Combine(_repository, "docs", "salon", "plans"));
-
-    public void Dispose() => Directory.Delete(_repository, recursive: true);
-
-    private void Plan(string name, string text) => File.WriteAllText(Path.Combine(_repository, "docs", "salon", "plans", name), text);
-
-    private (int Code, string Said) Run()
+    public void Dispose()
     {
-        var output = new StringWriter();
-        return (new PlanCheck(_repository, output, RealGit.Source).Run(), output.ToString());
+        _repository.Dispose();
+        _home.Dispose();
     }
 
+    private void Plan(string name, string text) => _repository.Write($"docs/salon/plans/{name}", text);
+
+    private Task<(int ExitCode, string Output)> Salon(params string[] arguments) =>
+        InProcessSalon.RunAsync(_repository.Root, _home.Path, _repository.Source, arguments);
+
     [Fact]
-    public void Plans_with_addresses_are_read_and_others_left_alone()
+    public async Task Plans_with_addresses_are_read_and_others_left_alone()
     {
         Plan("SAL-PL-1-first.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         Plan("SAL-PL-2-second.md", "- [ ] [[a]] {after SAL-PL-1a} One.\r\n- [ ] [[b]] {gate} Land.\r\n");
         Plan("old_plan.md", "- [ ] [[P1. An old step.]]\n");
 
-        var (code, said) = Run();
+        var (code, said) = await Salon("plan", "check");
 
         Assert.Equal(Program.Ok, code);
         Assert.Contains("2 plans read, nothing refused.", said);
@@ -33,11 +34,11 @@ public sealed class PlanCheckTests : IDisposable
     }
 
     [Fact]
-    public void What_is_refused_is_printed_with_its_plan_and_the_command_fails()
+    public async Task What_is_refused_is_printed_with_its_plan_and_the_command_fails()
     {
         Plan("SAL-PL-1-first.md", "- [ ] [[a]] {after c} One.\n- [ ] [[b]] {after SAL-PL-7a} Two.\n");
 
-        var (code, said) = Run();
+        var (code, said) = await Salon("plan", "check");
 
         Assert.Equal(Program.Invalid, code);
         Assert.Contains("SAL-PL-1: Step a on line 1 comes after c", said);
@@ -53,23 +54,20 @@ public sealed class PlanCheckTests : IDisposable
     [InlineData("SAL-PL-1", "--budget", "10", "--more", "x")]
     [InlineData("SAL-TK-1", "--budget", "10")]
     [InlineData("SAL-PL-1a", "--budget", "10")]
-    public void Approving_with_arguments_that_make_no_sense_says_how_and_touches_nothing(params string[] args)
+    public async Task Approving_with_arguments_that_make_no_sense_says_how_and_touches_nothing(params string[] args)
     {
-        var output = new StringWriter();
-
-        var code = new PlanCheck(_repository, output, RealGit.Source).Approve(args[0], args[1..]);
+        var (code, said) = await Salon(["plan", "approve", .. args]);
 
         Assert.Equal(Program.Invalid, code);
-        Assert.Contains("salon plan approve SAL-PL-1 [--budget", output.ToString());
-        Assert.False(Directory.Exists(Path.Combine(_repository, "docs", "salon", "plan-runs")));
+        Assert.Contains("salon plan approve SAL-PL-1 [--budget", said);
+        Assert.False(Directory.Exists(Path.Combine(_repository.Root, "docs", "salon", "plan-runs")));
     }
 
     [Fact]
-    public void A_repository_with_no_plans_folder_has_nothing_refused()
+    public async Task A_repository_with_no_plans_folder_has_nothing_refused()
     {
-        Directory.Delete(Path.Combine(_repository, "docs"), recursive: true);
-        Directory.CreateDirectory(_repository);
+        var (code, said) = await Salon("plan", "check");
 
-        Assert.Equal(Program.Ok, Run().Code);
+        Assert.True(code == Program.Ok, said);
     }
 }
