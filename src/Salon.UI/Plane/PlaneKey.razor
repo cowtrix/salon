@@ -22,6 +22,7 @@
             var (name, path) = PlaneIcons.Sign(state);
             <li class="@name"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@path" /></svg> @States[state]</li>
         }
+        <li class="checking"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@PlaneIcons.Checking" /></svg> Checking: a plan's checks run</li>
         <li class="stalled"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@PlaneIcons.Stalled" /></svg> Stalled: nothing is driving it</li>
     </ul>
 </details>

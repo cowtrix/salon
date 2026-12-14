@@ -34,7 +34,10 @@ public class PlaneStateTests : PlaneContext
 
         var centres = Marks(cut).Where(m => (Kind(m.Value) == "repository" || (Kind(m.Value) == "desk" && m.Value.QuerySelector(".waiting-count") is not null)) && mock.World.Find(m.Key)!.State != NodeState.Failed).ToList();
         var stalled = Marks(cut).Where(m => !centres.Contains(m) && mock.World.Find(m.Key)!.Stalled).ToList();
-        var shown = Marks(cut).Where(m => !centres.Contains(m)).Except(stalled).ToList();
+        var checking = Marks(cut).Where(m => mock.World.Find(m.Key)!.Checking).ToList();
+        var shown = Marks(cut).Where(m => !centres.Contains(m)).Except(stalled).Except(checking).ToList();
+        // A plan that checks is told from a running task and from a stalled one by its sign.
+        Assert.All(checking, pair => Assert.Equal(PlaneIcons.Checking, StateSign(pair.Value).QuerySelector("path")!.GetAttribute("d")));
         Assert.All(stalled, pair =>
         {
             Assert.DoesNotContain("running", pair.Value.ClassList);

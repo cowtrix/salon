@@ -23,7 +23,8 @@ public class PlaneKeyTests : PlaneContext
         }
 
         Assert.Equal(PlaneIcons.Stalled, cut.Find(".plane-key li.stalled path.sign-shape").GetAttribute("d"));
-        Assert.Equal(Enum.GetValues<NodeState>().Length + 1, cut.FindAll(".plane-key h3 + ul")[1].QuerySelectorAll("li").Length);
+        Assert.Equal(PlaneIcons.Checking, cut.Find(".plane-key li.checking path.sign-shape").GetAttribute("d"));
+        Assert.Equal(Enum.GetValues<NodeState>().Length + 2, cut.FindAll(".plane-key h3 + ul")[1].QuerySelectorAll("li").Length);
         Assert.False(cut.Find("details.plane-key").HasAttribute("open"));
 
         // It draws the glyph of every kind of mark that has one, and none for an attempt, which has no mark.

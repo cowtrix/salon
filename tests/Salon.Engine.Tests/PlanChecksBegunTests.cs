@@ -83,7 +83,8 @@ public class PlanChecksBegunTests
         var shown = new StringWriter();
         new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
 
-        Assert.Contains("Checking on 867d777: build passed, process running since ", shown.ToString());
+        Assert.Contains("Checking after main moved · process, since ", shown.ToString());
+        Assert.Contains("(Commit 867d777)", shown.ToString());
     }
 
     private sealed class Failing : ICommandRunner

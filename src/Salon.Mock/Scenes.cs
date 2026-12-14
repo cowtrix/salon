@@ -168,6 +168,7 @@ public static class Scenes
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
+        (new("quiet-plans", "a plan that is checking after main moved, and one whose next step waits for a free place", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
@@ -797,6 +798,25 @@ public static class Scenes
 
         // A second task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>Two plans that run no task: one checking after <c>main</c> moved, one whose next step waits for a free place.</summary>
+    private static void QuietPlans(MockWorld world)
+    {
+        world.AddRepository("demo");
+
+        world.AddPlan("demo", "The tests run faster", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Builds are shared.** Two checks of one commit build once.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Commands run inside the test.** A test runs a command in its own process.", PlanStepState.Waiting) with { After = ["a"], Next = PlanActivity.Next },
+            Step("c", "**Slow tests are named.** The run says which tests are slow.", PlanStepState.Waiting) with { After = ["a"], Next = PlanActivity.Next },
+            Step("d", "**Landing.** The faster tests land.", PlanStepState.Waiting, gate: true) with { After = ["b", "c"] });
+        world.Doing(new(PlanDoingKind.Checking, "Checking after main moved") { Check = "test", Since = MockWorld.Start.AddMinutes(-2), Next = "b, c", Tip = "Commit 59e2620" });
+
+        world.AddPlan("demo", "Webhooks are kept", finished: false, budget: (300, 20_000),
+            Step("a", "**Webhooks are stored.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 5, 170)),
+            Step("b", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["a"], Next = "No free place" },
+            Step("c", "**Landing.** The webhooks land.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
+        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { Next = "b Webhooks are retried", Tip = "4 tasks may run at once" });
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>

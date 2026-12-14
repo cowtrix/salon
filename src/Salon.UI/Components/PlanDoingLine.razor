@@ -1,0 +1,37 @@
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* What a plan that runs no task is doing: a sign, then why, the check that runs and for how long, and what is next. *@
+<p class="plan-doing @Doing.Kind.ToString().ToLowerInvariant()" role="status" tabindex="0" @attributes="Tip.On(Doing.Tip)">
+    <svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@Sign" /></svg>
+    <span>@Doing.What</span>
+    @if (Doing.Check is { } check)
+    {
+        <span>@(Doing.Since is { } since && Clock is { } clock ? $"{check}, {PlanDoing.Ran(clock.Now - since)}" : check)</span>
+    }
+    @if (Doing.Next is { } next)
+    {
+        <span><b>Next</b> @next</span>
+    }
+</p>
+
+@code {
+    private IDisposable? _tick;
+
+    [Parameter, EditorRequired]
+    public PlanDoing Doing { get; set; } = default!;
+
+    private IPageClock? Clock => Services.GetService(typeof(IPageClock)) as IPageClock;
+
+    private string Sign => Doing.Kind switch
+    {
+        PlanDoingKind.Checking => "M1 -1 A2.5 2.5 0 1 0 -4 -1 A2.5 2.5 0 1 0 1 -1 M0.5 1 L3.5 4",
+        PlanDoingKind.Waiting => "M-3 0 H3",
+        _ => "M-2 -3 V3 M2 -3 V3",
+    };
+
+    protected override void OnInitialized() =>
+        _tick = Clock?.Every(TimeSpan.FromSeconds(15), () => _ = InvokeAsync(StateHasChanged));
+
+    public void Dispose() => _tick?.Dispose();
+}

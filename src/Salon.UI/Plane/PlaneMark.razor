@@ -3,7 +3,7 @@
 @{
     _drawn = Snapshot;
     Drawn?.Invoke(Node.Id);
-    var (sign, signPath) = Node.Stalled ? ("awaiting", PlaneIcons.Stalled) : PlaneIcons.Sign(Node.State);
+    var (sign, signPath) = Node.Stalled ? ("awaiting", PlaneIcons.Stalled) : Node.Checking ? ("running", PlaneIcons.Checking) : PlaneIcons.Sign(Node.State);
     var r = Place.R;
     var glyph = PlaneIcons.Kind(Node);
     var held = Held.Length == 0 ? [] : Held.Split(' ');
@@ -20,7 +20,7 @@
     var toTop = Node.Kind == NodeKind.Plan ? 70 / (5.6 + (0.6 * Math.PI)) : 0;
 }
 
-<g id="@(Proxy is { } key ? ProxyId(key) : ElementId(Node.Id))" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Proxy is null ? "" : "proxy") @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "")"
+<g id="@(Proxy is { } key ? ProxyId(key) : ElementId(Node.Id))" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Proxy is null ? "" : "proxy") @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "") @(Node.Checking ? "checking" : "") @(Node.Next is not null ? "next" : "")"
    style="transform: translate(@(PlaneIcons.N(Place.X))px, @(PlaneIcons.N(Place.Y))px)"
    role="button" aria-label="@SpokenText" aria-pressed="@(Selected ? "true" : "false")" @attributes="Tip.On(NodeTips.Of(Node, After, Joined))"
    @onclick="() => OnSelect.InvokeAsync(Node.Id)" @onclick:stopPropagation="true">

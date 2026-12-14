@@ -95,6 +95,12 @@ public sealed record WorldNode
     /// <summary>Under way with nothing driving it.</summary>
     public bool Stalled { get; init; }
 
+    /// <summary>On a step of a plan that can start: that it is next, or in a few words what holds it.</summary>
+    public string? Next { get; init; }
+
+    /// <summary>On a plan: a check of its branch runs now.</summary>
+    public bool Checking { get; init; }
+
     /// <summary>For a task: not yet finished, or stopped where only the human can move it on.</summary>
     public bool Live { get; init; }
 
@@ -294,6 +300,7 @@ public sealed class WorldView
                 WaitsOnHuman = plan.Unapproved || plan.AskedOfYou.Count > 0,
                 WaitsInside = stoppedPlans.Contains(planId) || plan.Steps.Any(Holds),
                 Live = !ended,
+                Checking = plan.Doing?.Kind == PlanDoingKind.Checking,
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
                 AsksYou = plan.Change is not null || plan.AskedOfYou.Count > 0 || plan.Escalations.Any(e => e.WaitsOnYou),
@@ -315,6 +322,7 @@ public sealed class WorldView
                     Text = step.Text,
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
+                    Next = step.Next,
                     // Nodes compare their lists by reference, so the plan's own is kept where no part is marked.
                     Parts = step.Parts.Any(part => Holds(part) || Stalls(part))
                         ? [.. step.Parts.Select(part => part with { WaitsInside = Holds(part), Stalled = Stalls(part) })] : step.Parts,

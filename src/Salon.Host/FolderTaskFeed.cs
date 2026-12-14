@@ -569,6 +569,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     // What ran checks may be gone with nothing of the log moved.
                     if (before is not null && before.Stamp == stamp && before.Tip == tip
                         && (before.Plan.Plan.Checks?.UnderWay is not { } under || RunningChecks.Lives(under))
+                        // A brief, a free place and a checkout move nothing of the plan's.
+                        && (!before.Plan.Plan.Runs || (before.Plan.Plan.TasksUnderWay && before.Plan.Plan.Steps.All(step => step.Next is null)) || now - before.At < UnmetLook)
                         && (!before.Unmet || now - before.At < UnmetLook))
                     {
                         // What could not be read or counted is also tried again with nothing moved.
@@ -612,6 +614,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
                     var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
                     view = PlanLandings.WithTicks(repository, tip, view);
+                    view = PlanActivityReading.Tell(repository, sourceControl, view, read, RunningChecks.Standing(state), Met, tip, from, dataFolder, key);
                     // A tick by hand on the repository's branch moves neither the log nor the plan's tip.
                     unmet |= view.LeftToYou.Count > 0;
                     _warned.Remove(name);
@@ -867,6 +870,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && PlanChoiceView.Same(a.Choices, b.Choices)
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
+            && a.Doing == b.Doing
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)
             && a.SideBySide.SequenceEqual(b.SideBySide)
             && a.Spent == b.Spent

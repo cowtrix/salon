@@ -36,6 +36,9 @@ internal static class PlaneIcons
 
     public const string Stalled = "M-2 -3 V3 M2 -3 V3";
 
+    /// <summary>A plan whose checks run: a lens.</summary>
+    public const string Checking = "M1 -1 A2.5 2.5 0 1 0 -4 -1 A2.5 2.5 0 1 0 1 -1 M0.5 1 L3.5 4";
+
     /// <summary>A plan's owner.</summary>
     public const string Owner = "M0 -9 a4.5 4.5 0 1 0 0.01 0 Z M-8 9 C-8 -1 8 -1 8 9";
 
