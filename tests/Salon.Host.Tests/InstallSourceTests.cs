@@ -1,4 +1,5 @@
 using Salon.Cli;
+using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 
@@ -44,18 +45,12 @@ public sealed class InstallSourceTests : IDisposable
         return folder;
     }
 
-    private static void Git(string directory, params string[] arguments)
-    {
-        var (exitCode, output) = Commands.Run("git", directory, [], arguments);
-        Assert.True(exitCode == 0, $"git {string.Join(' ', arguments)} failed.\n{output}");
-    }
+    private static void Git(string directory, params string[] arguments) => GitTemplate.Run(directory, arguments);
 
     private string GitRepository(string name, bool salon)
     {
         var folder = Folder(name);
-        Git(folder, "init", "--quiet", "--initial-branch", "main");
-        Git(folder, "config", "user.name", "test");
-        Git(folder, "config", "user.email", "test@localhost");
+        GitTemplate.Initialised.CopyTo(folder);
         var content = salon ? Path.Combine(folder, "src", "Salon.Cli") : Path.Combine(folder, "other");
         Directory.CreateDirectory(content);
         File.WriteAllText(Path.Combine(content, "file.txt"), "x");

@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Text;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -12,19 +10,19 @@ internal sealed class TestRepo : IDisposable
     public static readonly string PassingTest = OperatingSystem.IsWindows() ? "findstr /c:pass src\\ok.txt" : "grep -q pass src/ok.txt";
     public static readonly string FailingCheck = OperatingSystem.IsWindows() ? "echo boom & exit /b 7" : "echo boom; exit 7";
 
+    private static readonly GitTemplate DefaultRepository = new(folder => Begin(folder, DefaultConfig!));
+
     public TestRepo(SalonConfig? config = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N")[..12]);
-        Directory.CreateDirectory(Root);
-        Git("init", "--quiet", "--initial-branch", "main");
-        Git("config", "user.name", "test");
-        Git("config", "user.email", "test@localhost");
-        Git("config", "core.autocrlf", "false");
-        Write("README.md", "readme\n");
-        Write("src/existing.txt", "existing\n");
-        WriteConfig(config ?? DefaultConfig);
-
-        Commit("initial");
+        if (config is null || SalonJson.Serialize(config) == SalonJson.Serialize(DefaultConfig))
+        {
+            DefaultRepository.CopyTo(Root);
+        }
+        else
+        {
+            Begin(Root, config);
+        }
     }
 
     public static SalonConfig DefaultConfig { get; } = new()
@@ -79,46 +77,34 @@ internal sealed class TestRepo : IDisposable
 
     public void WriteConfig(SalonConfig config) => Write(SalonConfig.RelativePath, SalonJson.Serialize(config));
 
-    public void Write(string relative, string content)
+    public void Write(string relative, string content) => WriteIn(Root, relative, content);
+
+    public void Commit(string message) => CommitAll(Root, message);
+
+    public string Git(params string[] arguments) => GitTemplate.Run(Root, arguments);
+
+    public (int ExitCode, string Output) TryGit(params string[] arguments) => GitTemplate.TryRun(Root, arguments);
+
+    private static void Begin(string root, SalonConfig config)
     {
-        var full = Path.Combine(Root, relative);
+        GitTemplate.Initialised.CopyTo(root);
+        WriteIn(root, "README.md", "readme\n");
+        WriteIn(root, "src/existing.txt", "existing\n");
+        WriteIn(root, SalonConfig.RelativePath, SalonJson.Serialize(config));
+        CommitAll(root, "initial");
+    }
+
+    private static void WriteIn(string root, string relative, string content)
+    {
+        var full = Path.Combine(root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, content);
     }
 
-    public void Commit(string message)
+    private static void CommitAll(string root, string message)
     {
-        Git("add", "--all");
-        Git("commit", "--quiet", "--message", message);
-    }
-
-    public string Git(params string[] arguments)
-    {
-        var (exit, output) = TryGit(arguments);
-        return exit == 0 ? output : throw new InvalidOperationException($"git {string.Join(' ', arguments)}: {output}");
-    }
-
-    public (int ExitCode, string Output) TryGit(params string[] arguments)
-    {
-        var info = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = Root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var argument in arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(info)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, (output + error.Result).Trim());
+        GitTemplate.Run(root, "add", "--all");
+        GitTemplate.Run(root, "commit", "--quiet", "--message", message);
     }
 
     public bool BranchHas(string branch, string path) => TryGit("cat-file", "-e", $"{branch}:{path}").ExitCode == 0;
@@ -150,22 +136,5 @@ internal sealed class TestRepo : IDisposable
     public IReadOnlyList<TaskEvent> Events(string taskId) =>
         new EventStore(Path.Combine(TasksDirectory, taskId, "events.jsonl")).ReadAll();
 
-    public void Dispose()
-    {
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
-            Directory.Delete(Root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
+    public void Dispose() => GitTemplate.Remove(Root);
 }

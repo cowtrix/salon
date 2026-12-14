@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Salon.Engine;
 
 namespace Salon.Engine.Tests;
@@ -25,24 +24,8 @@ public sealed class RepositoryListTests : IDisposable
     private string Named(string name)
     {
         var folder = Path.Combine(_home, "repos-" + Guid.NewGuid().ToString("N")[..8], name);
-        Directory.CreateDirectory(folder);
-        Git(folder, "init", "--quiet");
+        GitTemplate.Initialised.CopyTo(folder);
         return folder;
-    }
-
-    private static void Git(string folder, params string[] arguments)
-    {
-        var info = new ProcessStartInfo("git") { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var argument in arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(info)!;
-        process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(process.ExitCode == 0, error);
     }
 
     public void Dispose()
@@ -52,13 +35,7 @@ public sealed class RepositoryListTests : IDisposable
             repo.Dispose();
         }
 
-        try
-        {
-            Directory.Delete(_home, recursive: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-        }
+        GitTemplate.Remove(_home);
     }
 
     [Fact]
@@ -97,7 +74,7 @@ public sealed class RepositoryListTests : IDisposable
         var repo = Repo();
         var worktree = Path.Combine(_home, "linked");
         Directory.CreateDirectory(_home);
-        Git(repo.Root, "worktree", "add", "--quiet", "--detach", worktree);
+        GitTemplate.Run(repo.Root, "worktree", "add", "--quiet", "--detach", worktree);
 
         var refused = Assert.Throws<RepositoryListException>(() => List.Add(worktree));
 
@@ -177,8 +154,8 @@ public sealed class RepositoryListTests : IDisposable
         var bare = Path.Combine(_home, "bare.git");
         var worktree = Path.Combine(_home, "of-bare");
         Directory.CreateDirectory(_home);
-        Git(_home, "clone", "--quiet", "--bare", repo.Root, bare);
-        Git(bare, "worktree", "add", "--quiet", "--detach", worktree);
+        GitTemplate.Run(_home, "clone", "--quiet", "--bare", repo.Root, bare);
+        GitTemplate.Run(bare, "worktree", "add", "--quiet", "--detach", worktree);
 
         var refused = Assert.Throws<RepositoryListException>(() => List.Add(worktree));
 
@@ -190,7 +167,7 @@ public sealed class RepositoryListTests : IDisposable
     {
         var folder = Path.Combine(_home, "work", "apart");
         Directory.CreateDirectory(folder);
-        Git(folder, "init", "--quiet", "--separate-git-dir", Path.Combine(_home, "apart.git"));
+        GitTemplate.Run(folder, "init", "--quiet", "--separate-git-dir", Path.Combine(_home, "apart.git"));
 
         Assert.True(File.Exists(Path.Combine(folder, ".git")));
         Assert.True(RepositoryList.IsPresent(List.Add(folder).Path, Source));

@@ -549,6 +549,34 @@ public sealed class GitSourceControlTests : IDisposable
         Assert.Equal(_source.Head(), inside.Head());
     }
 
+    // Real git: what is tested is the environment salon gives it in the launcher's place.
+    [Fact]
+    public void A_hook_run_by_salons_commit_finds_what_the_launcher_puts_on_the_path()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var cmd = Path.GetFullPath(Path.Combine(_repo.Git("--exec-path"), "..", "..", "..", "cmd"));
+        if (!File.Exists(Path.Combine(cmd, "git.exe")))
+        {
+            return;
+        }
+
+        _repo.Write(".git/hooks/prepare-commit-msg", "#!/bin/sh\ngrep --version >/dev/null\n");
+        // Real git adds the launcher's folders itself only where MSYSTEM is unset.
+        var git = new GitProcess(program: GitProgram.Find(cmd), inherited: environment =>
+        {
+            environment["PATH"] = cmd;
+            environment["MSYSTEM"] = "MSYS";
+        });
+
+        var result = git.Run(["-c", "core.hooksPath=.git/hooks", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "--message", "hooked"], _repo.Root);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+    }
+
     private (int ExitCode, string Output) RunGit(string folder, params string[] arguments)
     {
         var result = new GitProcess().Run(arguments, folder);
