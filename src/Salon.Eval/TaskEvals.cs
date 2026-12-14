@@ -33,6 +33,9 @@ public sealed record TaskSettings
     /// <summary>What salon reaches a fixture's repository through.</summary>
     public required ISourceControl SourceControl { get; init; }
 
+    /// <summary>What makes a fixture a repository that <see cref="SourceControl"/> can open.</summary>
+    public required IFixtureRepositories Fixtures { get; init; }
+
     /// <summary>How long one task may take.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromHours(1);
 
@@ -208,7 +211,7 @@ public static class TaskEvals
         }
     }
 
-    /// <summary>Makes the fixture a git repository of its own, with its configuration in place and the run's models in it.</summary>
+    /// <summary>Makes the fixture a repository of its own, with its configuration in place and the run's models in it.</summary>
     private static void LayOut(TaskSettings settings, TaskCase task, string repository)
     {
         Copy(Beside(settings.CasesFolder, task, task.Repository, folder: true), repository);
@@ -223,13 +226,7 @@ public static class TaskEvals
             File.Move(ignore, Path.Combine(repository, ".gitignore"));
         }
 
-        Git(repository, "init", "--quiet", "--initial-branch=main");
-        Git(repository, "config", "user.name", "salon eval");
-        Git(repository, "config", "user.email", "eval@salon.invalid");
-        Git(repository, "config", "core.autocrlf", "false");
-        Git(repository, "config", "commit.gpgsign", "false");
-        Git(repository, "add", "--all");
-        Git(repository, "commit", "--quiet", "--message", "The fixture");
+        settings.Fixtures.Make(repository);
     }
 
     private static (string Text, SalonConfig Config) Configured(TaskSettings settings, string held)
@@ -252,7 +249,9 @@ public static class TaskEvals
 
     private static async Task<(bool Passed, string Said)> AnswerAsync(TaskSettings settings, TaskCase task, string repository, string checkout, string branch, CancellationToken cancellationToken)
     {
-        Git(repository, "worktree", "add", "--quiet", "--detach", checkout, branch);
+        // Nothing is committed through this, so the author names no commit.
+        var opened = settings.SourceControl.Open(repository, new Signature("salon eval", "eval@salon.invalid"));
+        opened.AddWorkingCopy(checkout, opened.ResolveBranch(branch));
         var target = Path.Combine(checkout, AnswerFolder);
         Remove(target);
         Copy(Beside(settings.CasesFolder, task, task.Answer, folder: true), target);
@@ -290,15 +289,6 @@ public static class TaskEvals
         {
             process.Kill(entireProcessTree: true);
             throw;
-        }
-    }
-
-    private static void Git(string folder, params string[] arguments)
-    {
-        var (exit, output) = RunCommandAsync(folder, ["git", .. arguments], TimeSpan.FromMinutes(1), CancellationToken.None).GetAwaiter().GetResult();
-        if (exit != 0)
-        {
-            throw new InvalidOperationException($"git {arguments[0]} failed: {output}");
         }
     }
 

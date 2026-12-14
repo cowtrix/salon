@@ -35,6 +35,9 @@ internal sealed record EvalWorld
 
     public string CasesFolder { get; init; } = CaseReader.BesideTheBuild;
 
+    /// <summary>What makes a task case's fixture a repository, of the kind the command's source control opens.</summary>
+    public IFixtureRepositories Fixtures { get; init; } = new GitFixtureRepositories();
+
     /// <summary>The time a new run is named by.</summary>
     public required Func<DateTimeOffset> Now { get; init; }
 }
@@ -259,6 +262,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, EvalWorld world)
                 Serving = serving,
                 BuildVersion = world.BuildVersion,
                 SourceControl = sourceControl,
+                Fixtures = world.Fixtures,
             };
             model = settings.Model;
             var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);

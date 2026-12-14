@@ -296,7 +296,7 @@ Nothing.
   escalates, and a second `salon`'s refusal of an invalid workflow, with exit code 1, reaching
   the caller.
 
-- [ ] [[q]] {after d; small} **Eval fixtures run on the simulation.** `Salon.Eval` defines an
+- [x] [[q]] {after d; by SAL-TK-395; small} **Eval fixtures run on the simulation.** `Salon.Eval` defines an
   interface that makes a folder of fixture files a repository, and `TaskEvals.LayOut` uses the
   interface. The implementation on git, in `src/Salon.Eval`, keeps the present `git` calls, and
   `salon eval` gives that implementation and its source control to `TaskEvals`

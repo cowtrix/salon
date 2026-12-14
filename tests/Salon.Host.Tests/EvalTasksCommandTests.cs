@@ -1,53 +1,154 @@
+using System.Text.Json;
 using Salon.Cli;
 using Salon.Eval;
 using Salon.Providers;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
+using Salon.SourceControl.Simulated;
 
 namespace Salon.Host.Tests;
 
-public sealed class EvalTasksCommandTests : IDisposable
+/// <summary>A folder with one task case, and <c>salon eval</c> run on it.</summary>
+public abstract class EvalTasksCase : IDisposable
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("salon-eval-tasks-").FullName;
-    private readonly StringWriter _out = new();
-    private readonly StringWriter _error = new();
-    private readonly Dictionary<string, string> _environment = [];
-    private FakeAttempt _implement = new() { Files = { ["src/answer.txt"] = "fixed\n" }, InputTokens = 60 };
+    protected readonly string Root = Directory.CreateTempSubdirectory("salon-eval-tasks-").FullName;
+    protected readonly StringWriter Out = new();
+    protected readonly StringWriter Error = new();
+    protected readonly Dictionary<string, string> Environment = [];
+    protected FakeAttempt Implement = new() { Files = { ["src/answer.txt"] = "fixed\n" }, InputTokens = 60 };
 
-    public EvalTasksCommandTests()
+    protected EvalTasksCase(string check, params string[] known)
     {
         Write("docs/salon/salon.json", """{ "models": { "strong": "one", "verifier": "two" } }""");
-        Write("cases/repository/salon-config.json", """{ "checks": { "build": { "run": "git --version" }, "test": { "run": "git --version" } } }""");
+        Write("cases/repository/salon-config.json", JsonSerializer.Serialize(new { checks = new { build = new { run = check }, test = new { run = check } } }));
         Write("cases/repository/README.md", "readme\n");
         Write("cases/answer/unused.txt", "");
-        Write("cases/one.case.json", """
+        Write("cases/one.case.json", $$"""
             { "kind": "task", "tag": "regression", "tokens": 100, "description": "Fix it.", "repository": "repository", "answer": "answer",
-              "uses": ["repository", "answer"], "run": ["git", "grep", "-q", "fixed", "--", "src"] }
+              "uses": ["repository", "answer"], "run": {{JsonSerializer.Serialize(known)}} }
             """);
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public virtual void Dispose()
+    {
+        Directory.Delete(Root, recursive: true);
+        GC.SuppressFinalize(this);
+    }
 
     private void Write(string relative, string text)
     {
-        var path = Path.Combine(_root, relative);
+        var path = Path.Combine(Root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
     }
 
-    private Task<int> Eval(params string[] args) => new EvalCommand(RealGit.Source, new EvalWorld
+    private protected abstract ISourceControl SourceControl { get; }
+
+    private protected abstract IFixtureRepositories Fixtures { get; }
+
+    protected Task<int> Eval(params string[] args) => new EvalCommand(SourceControl, new EvalWorld
     {
-        Root = () => _root,
-        Out = _out,
-        Error = _error,
-        Variable = _environment.GetValueOrDefault,
-        Provider = (_, _) => new FakeProvider(new FakeScript { Steps = { ["implement"] = [_implement] } }),
+        Root = () => Root,
+        Out = Out,
+        Error = Error,
+        Variable = Environment.GetValueOrDefault,
+        Provider = (_, _) => new FakeProvider(new FakeScript { Steps = { ["implement"] = [Implement] } }),
         Serving = () => throw new InvalidOperationException("The fake needs nothing served."),
         Salon = _ => ("abc", false),
-        CasesFolder = Path.Combine(_root, "cases"),
+        CasesFolder = Path.Combine(Root, "cases"),
+        Fixtures = Fixtures,
         Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero),
     }).RunAsync(args);
 
-    private IReadOnlyList<EvalResult> Saved() => new RunResults(_root, "20261205-120000").Read();
+    protected IReadOnlyList<EvalResult> Saved() => new RunResults(Root, "20261205-120000").Read();
+}
+
+public sealed class EvalTasksCommandTests : EvalTasksCase
+{
+    private readonly SimulatedSourceControl _simulation = new();
+
+    // The simulation is in this process's memory, so neither the checks nor the known answer may be git's.
+    public EvalTasksCommandTests()
+        : base("exit 0", OperatingSystem.IsWindows() ? ["findstr", "fixed", @"src\answer.txt"] : ["grep", "-q", "fixed", "src/answer.txt"])
+    {
+    }
+
+    public override void Dispose()
+    {
+        _simulation.Dispose();
+        base.Dispose();
+    }
+
+    private protected override ISourceControl SourceControl => _simulation;
+
+    private protected override IFixtureRepositories Fixtures => new Simulated(_simulation);
+
+    // The checks and the known answer are processes.
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task No_task_is_started_past_the_cap_and_a_resumed_run_makes_only_what_is_missing()
+    {
+        Assert.Equal(Program.BudgetExceeded, await Eval("tasks", "--provider", "fake", "--budget", "10", "--repeats", "2"));
+        Assert.Single(Saved());
+
+        Assert.Equal(Program.Ok, await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "2", "--resume", "20261205-120000"));
+        Assert.Equal([1, 2], Saved().Select(r => r.Repeat));
+        Assert.All(Saved(), r => Assert.True(r.Outcome == EvalOutcome.Pass, r.Detail));
+        Assert.Contains("1 repeat(s) to run; 1 held by saved results.", Out.ToString());
+    }
+
+    [Fact]
+    public async Task A_task_whose_agent_gives_no_answer_is_blocked()
+    {
+        Implement = new FakeAttempt { NoAnswer = true };
+
+        await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "1");
+
+        Assert.Equal(EvalOutcome.Blocked, Assert.Single(Saved()).Outcome);
+    }
+
+    [Fact]
+    public async Task No_further_task_is_started_at_the_providers_limit()
+    {
+        Implement = new FakeAttempt { Limit = new FakeLimit() };
+
+        Assert.Equal(Program.ProviderLimit, await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "2"));
+
+        Assert.Equal(EvalOutcome.Blocked, Assert.Single(Saved()).Outcome);
+    }
+
+    [Fact]
+    public async Task Tasks_need_a_cap()
+    {
+        Assert.Equal(Program.Invalid, await Eval("tasks", "--provider", "fake"));
+        Assert.Contains("--budget", Error.ToString());
+    }
+
+    [Fact]
+    public async Task Tasks_are_refused_inside_a_tasks_step()
+    {
+        Environment[StepMark.Variable] = StepMark.Value;
+
+        Assert.Equal(Program.SetupFailed, await Eval("tasks", "--provider", "fake", "--budget", "1000"));
+        Assert.False(Directory.Exists(Path.Combine(Root, "evals")));
+    }
+
+    private sealed class Simulated(SimulatedSourceControl simulation) : IFixtureRepositories
+    {
+        public void Make(string folder) => simulation.AddRepository(
+            folder,
+            Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .ToDictionary(file => Path.GetRelativePath(folder, file), File.ReadAllText),
+            new Signature("salon eval", "eval@salon.invalid"));
+    }
+}
+
+// What `salon eval` runs on: the fixture made a repository by git, and the known answer checked out of it.
+public sealed class EvalTasksOnGitCommandTests() : EvalTasksCase("git --version", "git", "grep", "-q", "fixed", "--", "src")
+{
+    private protected override ISourceControl SourceControl => RealGit.Source;
+
+    private protected override IFixtureRepositories Fixtures => new GitFixtureRepositories();
 
     [Fact]
     [Trait("Tier", "process")]
@@ -61,56 +162,6 @@ public sealed class EvalTasksCommandTests : IDisposable
         Assert.True(result.Columns!.KnownAnswer);
         Assert.Equal(["build pass", "test pass"], result.Columns.Checks);
         Assert.Equal(["review pass"], result.Columns.Reviews);
-        Assert.Contains("known answer: pass", _out.ToString());
-    }
-
-    [Fact]
-    [Trait("Tier", "process")]
-    public async Task No_task_is_started_past_the_cap_and_a_resumed_run_makes_only_what_is_missing()
-    {
-        Assert.Equal(Program.BudgetExceeded, await Eval("tasks", "--provider", "fake", "--budget", "10", "--repeats", "2"));
-        Assert.Single(Saved());
-
-        Assert.Equal(Program.Ok, await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "2", "--resume", "20261205-120000"));
-        Assert.Equal([1, 2], Saved().Select(r => r.Repeat));
-        Assert.Contains("1 repeat(s) to run; 1 held by saved results.", _out.ToString());
-    }
-
-    [Fact]
-    [Trait("Tier", "process")]
-    public async Task A_task_whose_agent_gives_no_answer_is_blocked()
-    {
-        _implement = new FakeAttempt { NoAnswer = true };
-
-        await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "1");
-
-        Assert.Equal(EvalOutcome.Blocked, Assert.Single(Saved()).Outcome);
-    }
-
-    [Fact]
-    [Trait("Tier", "process")]
-    public async Task No_further_task_is_started_at_the_providers_limit()
-    {
-        _implement = new FakeAttempt { Limit = new FakeLimit() };
-
-        Assert.Equal(Program.ProviderLimit, await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "2"));
-
-        Assert.Equal(EvalOutcome.Blocked, Assert.Single(Saved()).Outcome);
-    }
-
-    [Fact]
-    public async Task Tasks_need_a_cap()
-    {
-        Assert.Equal(Program.Invalid, await Eval("tasks", "--provider", "fake"));
-        Assert.Contains("--budget", _error.ToString());
-    }
-
-    [Fact]
-    public async Task Tasks_are_refused_inside_a_tasks_step()
-    {
-        _environment[StepMark.Variable] = StepMark.Value;
-
-        Assert.Equal(Program.SetupFailed, await Eval("tasks", "--provider", "fake", "--budget", "1000"));
-        Assert.False(Directory.Exists(Path.Combine(_root, "evals")));
+        Assert.Contains("known answer: pass", Out.ToString());
     }
 }
