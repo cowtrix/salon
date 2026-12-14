@@ -111,6 +111,10 @@ internal sealed class StandIn : IDisposable
 
     public TaskLauncher Launcher(string repositoryRoot) => new(repositoryRoot, FileName, Leading);
 
+    /// <summary>Holds a refused command to never having said it drives, which a launcher takes as done whatever follows.</summary>
+    public static void NeverDriving(string output) =>
+        Assert.DoesNotContain(output.Split('\n'), line => line.StartsWith(TaskLauncher.DrivingPrefix, StringComparison.Ordinal));
+
     /// <summary>Every start so far, the earliest first.</summary>
     public IReadOnlyList<Launched> Launches =>
         [.. Directory.GetFiles(_folder, "launch-*.json").Order(StringComparer.Ordinal).Select(f => JsonSerializer.Deserialize<Launched>(File.ReadAllText(f))!)];

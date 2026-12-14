@@ -46,7 +46,7 @@ public class PlanRunnerTests
     private static async Task DoAsync(SimulatedLaunch launch, string taskId)
     {
         var asked = launch.StandIn.Launches[^1];
-        var (_, output) = await launch.StandIn.RunAsync(asked with { Arguments = [.. asked.Arguments, "--task-id", taskId] }, launch.Home.Path,launch.Repo.Source);
+        var (_, output) = await launch.StandIn.RunAsync(asked with { Arguments = [.. asked.Arguments, "--task-id", taskId] }, launch.Home.Path, launch.Repo.Source);
         Assert.Equal(taskId, SimulatedLaunch.Driven(output));
     }
 

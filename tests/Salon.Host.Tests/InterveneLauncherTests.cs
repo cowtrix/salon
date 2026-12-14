@@ -102,6 +102,7 @@ public class InterveneLauncherTests
 
         Assert.NotEqual(0, exitCode);
         Assert.Contains("note", output);
+        StandIn.NeverDriving(output);
         Assert.Equal(before, launch.Repo.Events(taskId).Count);
     }
 
@@ -134,6 +135,7 @@ public class InterveneLauncherTests
 
         Assert.NotEqual(0, exitCode);
         Assert.True(output.Contains("is not waiting after", StringComparison.Ordinal), output);
+        StandIn.NeverDriving(output);
         Assert.Equal(before, launch.Repo.Events(taskId).Count);
     }
 
@@ -179,6 +181,7 @@ public class InterveneLauncherTests
 
             Assert.Equal(4, exitCode);
             Assert.Matches($@"Task '{taskId}' is being driven by process \d+ since ", output);
+            StandIn.NeverDriving(output);
         }
 
         Assert.Equal(before, launch.Repo.Events(taskId).Count);

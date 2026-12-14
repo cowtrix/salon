@@ -69,17 +69,22 @@ public class PlanMovesHostTests
         await using var app = HostApp.Build(listed, port: 0, launch.Repo.Source, commands, isRepository: Directory.Exists);
         var moves = app.Services.GetRequiredService<IPlanMoves>();
         Assert.IsType<PlanMoves>(moves);
+        // The command says nothing of driving and ends as escalated, which the server has to count as ended.
+        launch.StandIn.Says("", exitCode: Program.Escalated);
         var outcome = await moves.DeclineAsync("repo", One, "not wanted");
 
         Assert.True(outcome.Done, outcome.Message);
         var abandon = Assert.Single(launch.StandIn.Launches, l => l.Arguments.Contains("abandon"));
-        Assert.Equal(["abandon",taskId, "--reason", "Plan TST-PL-1 was declined."], abandon.Arguments);
-        await launch.StandIn.RunAsync(abandon, launch.Home.Path, launch.Repo.Source);
+        Assert.Equal(["abandon", taskId, "--reason", "Plan TST-PL-1 was declined."], abandon.Arguments);
+        var (exitCode, output) = await launch.StandIn.RunAsync(abandon, launch.Home.Path, launch.Repo.Source);
+        Assert.True(exitCode == Program.Escalated, output);
         Assert.Contains(launch.Repo.Events(taskId), e => e is GivenUp { Reason: "Plan TST-PL-1 was declined." });
         Assert.True(Assert.Single(new PlanLog(launch.Repo.Root, One).State().Tasks).Dropped);
         launch.StandIn.Says("", exitCode: Program.SetupFailed, complains: "The task has ended.\n");
         Assert.False(await commands.EndTaskAsync("repo", taskId, "again"));
-        Assert.NotEqual(Program.Ok, (await launch.RunLastAsync()).ExitCode);
+        var again = await launch.RunLastAsync();
+        Assert.Equal(Program.SetupFailed, again.ExitCode);
+        StandIn.NeverDriving(again.Output);
         Assert.False(await commands.EndTaskAsync("other", taskId, "unlisted"));
     }
 }

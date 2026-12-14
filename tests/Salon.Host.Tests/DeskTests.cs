@@ -338,6 +338,7 @@ public class DeskLauncherTests
         Assert.Contains("No repository 'no-such-key' is listed.", outcome.Message);
         var (_, output) = await world.RunLastAsync();
         Assert.Contains("No repository 'no-such-key' is listed.", output);
+        StandIn.NeverDriving(output);
     }
 }
 
@@ -409,8 +410,9 @@ public class DeskMachineCommandsTests
         world.StandIn.Says("", exitCode: Program.SetupFailed, complains: "The Desk is already taking a turn.\n");
 
         var outcome = await world.Machine.SendAsync(world.NodeId, "while you are busy");
-        var (exitCode, _) = await world.RunLastAsync();
+        var (exitCode, output) = await world.RunLastAsync();
 
+        StandIn.NeverDriving(output);
         Assert.Equal("while you are busy", Assert.Single(world.State.Pending).Text);
         Assert.True(outcome.Done, outcome.Message);
         Assert.Contains("The Desk has not taken its turn: The Desk is already taking a turn.", outcome.Message);
@@ -478,7 +480,7 @@ public class DeskMachineCommandsTests
         Assert.Equal("TST-PL-3", world.StandIn.Launches[^1].After("--rewrites"));
         await world.DoAsAskedAsync();
         var started = Assert.IsType<TaskStarted>(world.Repo.Events(outcome.TaskId!)[0]);
-        Assert.Equal(("TST-PL-3","docs/salon/plans/TST-PL-3-a-plan.md"), (started.WritesPlan, started.RewrittenDocument));
+        Assert.Equal(("TST-PL-3", "docs/salon/plans/TST-PL-3-a-plan.md"), (started.WritesPlan, started.RewrittenDocument));
     }
 
     [Fact]

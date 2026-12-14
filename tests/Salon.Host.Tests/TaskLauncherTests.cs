@@ -243,6 +243,7 @@ public class TaskLauncherTests
         var (exitCode, output) = await launch.RunLastAsync();
         Assert.NotEqual(0, exitCode);
         Assert.Contains("Unknown provider 'nope'.", output);
+        StandIn.NeverDriving(output);
     }
 
     [Fact]
@@ -297,6 +298,7 @@ public class TaskLauncherTests
 
             Assert.Equal(4, exitCode);
             Assert.Matches($@"Task '{taskId}' is being driven by process \d+ since ", output);
+            StandIn.NeverDriving(output);
         }
 
         Assert.Equal(before, launch.Repo.Events(taskId).Count);
@@ -327,6 +329,7 @@ public class TaskLauncherTests
         var (exitCode, output) = await launch.RunLastAsync();
         Assert.Equal(4, exitCode);
         Assert.Contains("Task 'no-such-task' was not found.", output);
+        StandIn.NeverDriving(output);
     }
 
     [Fact]

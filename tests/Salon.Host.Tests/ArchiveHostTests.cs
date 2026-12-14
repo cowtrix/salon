@@ -371,27 +371,30 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     [Fact]
     public async Task A_task_that_is_running_with_a_process_driving_it_is_refused_and_one_nothing_drives_is_not()
     {
-        using var held = new HeldTask();
-        List.Add(held.Repo, "held");
+        // A task under way, driven by whoever holds its lock: here the test itself.
+        var folder = Directory.CreateDirectory(Path.Combine(Repo().TasksDirectory, "under-way")).FullName;
+        File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Templates.Load("direct")));
+        File.WriteAllLines(Path.Combine(folder, "events.jsonl"),
+            [SalonJson.SerializeEvent(new TaskStarted { TaskId = "under-way", WorkflowId = "direct", BaseCommit = "c0", TaskBranch = "salon/under-way", Seq = 1, At = DateTimeOffset.UnixEpoch })]);
+        var driving = TaskLock.Take(folder, "under-way");
         var (feed, commands) = Host(_inner);
         LookFor(feed, 1);
-        Assert.NotNull(feed.Find("held", HeldTask.Id)!.DrivenBy);
+        Assert.NotNull(feed.Find("one", "under-way")!.DrivenBy);
 
-        var refused = await commands.ArchiveAsync("held", HeldTask.Id, true);
+        var refused = await commands.ArchiveAsync("one", "under-way", true);
 
         Assert.False(refused.Done);
         Assert.Contains("running", refused.Message);
         Assert.Empty(_inner.Archives);
         Assert.False(File.Exists(Archive.FilePath));
 
-        held.Driver.Kill();
-        held.Driver.WaitForExit();
-        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Find("held", HeldTask.Id)!.DrivenBy is null; }, "the feed to notice the driver has gone");
+        driving.Dispose();
+        HeldTask.WaitFor(() => { feed.Refresh(); return feed.Find("one", "under-way")!.DrivenBy is null; }, "the feed to notice the driver has gone");
 
-        var allowed = await commands.ArchiveAsync("held", HeldTask.Id, true);
+        var allowed = await commands.ArchiveAsync("one", "under-way", true);
 
         Assert.True(allowed.Done);
-        Assert.Equal([("held", HeldTask.Id, true)], _inner.Archives);
+        Assert.Equal([("one", "under-way", true)], _inner.Archives);
     }
 
     [Fact]

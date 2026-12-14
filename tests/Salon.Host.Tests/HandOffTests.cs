@@ -107,6 +107,7 @@ public class HandOffTests
             Assert.Contains(said, caller.Output);
             Assert.Contains(said, output);
             Assert.DoesNotContain(": under way", caller.Output);
+            StandIn.NeverDriving(output);
         }
 
         await Refused(1, "SAL007", Task(noGate, launch.Script, "never"));
