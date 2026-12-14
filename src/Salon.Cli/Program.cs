@@ -210,7 +210,7 @@ public static class Program
                 ["plan", "address", var file] => PlanCheck.GiveAddress(Directory.GetCurrentDirectory(), file, Console.Out, SourceControl),
                 ["plan", "finish", .. var plans] => PlanCheck.Finish(Directory.GetCurrentDirectory(), plans, Console.Out, SourceControl),
                 ["plan", "approve", var plan, .. var rest] => PlanCheck.Approve(Directory.GetCurrentDirectory(), plan, rest, Console.Out, SourceControl),
-                ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, SpendingHere()),
+                ["plan", "show", var plan] => PlanCheck.Show(Directory.GetCurrentDirectory(), plan, Console.Out, SourceControl, SpendingHere(), SalonHome.Root),
                 ["plan", "done", var step] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, "", Console.Out, SourceControl),
                 ["plan", "done", var step, "--note", var note] => PlanCheck.Done(Directory.GetCurrentDirectory(), step, note, Console.Out, SourceControl),
                 ["plan", "answer", var choice, .. var said] when said.Length > 0 => PlanCheck.Answer(Directory.GetCurrentDirectory(), choice, said, Console.Out, SourceControl),

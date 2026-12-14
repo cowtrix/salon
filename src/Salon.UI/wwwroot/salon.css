@@ -347,6 +347,18 @@ section > h2 { margin-bottom: 0.7rem; }
 .passed { --status: var(--passed); }
 .failed { --status: var(--failed); }
 .escalated { --status: var(--escalated); }
+.next { --status: var(--running); }
+
+/* A step that starts next stands out from those that only wait. */
+.badge.next { border-color: var(--status); }
+
+.plan-doing { align-items: center; display: flex; flex-wrap: wrap; gap: 0.2rem 0.75rem; }
+.plan-doing { --status: var(--waiting); }
+.plan-doing.checking { --status: var(--running); }
+.plan-doing.stopped { --status: var(--awaiting); }
+.plan-doing svg { flex: none; height: 1.1rem; width: 1.1rem; }
+.plan-doing .sign-back { fill: var(--status); }
+.plan-doing .sign-shape { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-width: 1.6; }
 
 .dot {
     background: var(--status, var(--waiting));
@@ -899,7 +911,13 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .sign path { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .mark .sign-running path, .mark .sign-escalated path { fill: var(--panel); }
 .mark .sign-stalled circle, .mark .sign-awaiting.waiting-count circle, .mark .sign-awaiting.waits circle { fill: var(--awaiting); }
-.mark .sign text { dominant-baseline: central; fill: var(--panel); font-size: 10px; font-weight: 700; text-anchor: middle; }
+.mark.checking { --status: var(--running); }
+.bound-checking rect { fill: var(--running); }
+.bound-checking path { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-width: 1.8; }
+.mark.next { --status: var(--running); }
+.mark.checking .sign-running path { fill: none; }
+.plane-key li.checking { --status: var(--running); }
+.mark .sign text {dominant-baseline: central; fill: var(--panel); font-size: 10px; font-weight: 700; text-anchor: middle; }
 .mark .label { dominant-baseline: hanging; fill: var(--text); font-size: 13px; paint-order: stroke; pointer-events: none; stroke: var(--plane); stroke-width: 4; text-anchor: middle; }
 .mark.task .label, .mark.plan .label, .mark.planstep .label { font-size: 21px; font-weight: 600; }
 .mark.desk .label, .mark.repository .label { font-size: 30px; font-weight: 700; }

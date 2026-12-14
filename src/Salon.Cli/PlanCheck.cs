@@ -221,7 +221,7 @@ public static class PlanCheck
 
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget. Without it the plan's tasks are counted and its owner's turns are not.</param>
-    public static int Show(string folder, string address, TextWriter output, ISourceControl sourceControl, SpendingLimit? spending = null)
+    public static int Show(string folder, string address, TextWriter output, ISourceControl sourceControl, SpendingLimit? spending = null, string? dataFolder = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -388,9 +388,19 @@ public static class PlanCheck
             output.WriteLine(PlanChecksText.Dropped(dropped));
         }
 
-        if (live.Checking is { } checking)
+        if (document is not null)
         {
-            output.WriteLine($"{checking.Said(checking.At.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))}");
+            var from = repository.BranchExists(into) ? repository.ResolveBranch(into) : tip;
+            var unread = false;
+            bool Met(After after) => OutsideMet.Holds(repository, sourceControl, tip, after, ref unread) || OutsideMet.Holds(repository, sourceControl, from, after, ref unread);
+            var view = PlanView.Of(document, live, "", Met, tip) with { Spent = spent };
+            var key = dataFolder is null ? null : new RepositoryList(dataFolder, sourceControl).Read()
+                .FirstOrDefault(listed => string.Equals(Path.GetFullPath(listed.Path), Path.GetFullPath(repository.MainRootFolder), StringComparison.OrdinalIgnoreCase))?.Key;
+            view = PlanActivityReading.Tell(repository, sourceControl, view, document, live, Met, tip, from, dataFolder, key);
+            if (view.Doing is { } doing)
+            {
+                output.WriteLine($"{doing.Said(since => $"since {since.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}")}{(doing.Tip is { } told ? $" ({told})" : "")}");
+            }
         }
 
         foreach (var passed in state.PassedUnchanged.TakeLast(3))

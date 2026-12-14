@@ -407,7 +407,7 @@
                 {
                     <li @key="part.Letter" @attributes='Tip.On(part.By is { } by ? $"Ticked by {by}" : null)'>
                         <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
-                        <StatusBadge Kind="@(part.Stalled ? "awaiting" : Format.Css(WorldView.StateOf(part.State)))" Text="@(part.Stalled ? "stalled" : WorldSession.StepStateName(part.State))" />
+                        <StatusBadge Kind="@(part.Stalled ? "awaiting" : part.Next is not null ? "next" : Format.Css(WorldView.StateOf(part.State)))" Text="@(part.Stalled ? "stalled" : part.Next?.ToLowerInvariant() ?? WorldSession.StepStateName(part.State))" />
                         @InsideBadge(part.WaitsInside)
                     </li>
                 }

@@ -558,11 +558,13 @@ public class PlanColumnTests : PlaneContext
     public void A_landing_under_check_says_what_runs_before_there_is_a_landing()
     {
         var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = "d", At = DateTimeOffset.UnixEpoch };
-        var cut = Column(true, Gated(null) with { Checks = new PlanChecksView("d", under, "Started again: main moved (fa03c14).", null) });
+        var doing = new PlanDoing(PlanDoingKind.Checking, "Checking the landing at d") { Check = "process", Next = "gate d" };
+        var cut = Column(true, Gated(null) with { Checks = new PlanChecksView("d", under, "Started again: main moved (fa03c14).", null), Doing = doing });
 
-        var said = cut.Find(".plan-checking").TextContent;
-        Assert.Contains("Checking on 867d777: build passed, process running since ", said);
-        Assert.Contains("Started again: main moved (fa03c14).", said);
+        var said = cut.Find(".plan-doing").TextContent;
+        Assert.Contains("Checking the landing at d", said);
+        Assert.Contains("process", said);
+        Assert.Contains("Started again: main moved (fa03c14).", cut.Find(".plan-checking").TextContent);
         Assert.Empty(cut.FindAll(".plan-landing"));
     }
 
