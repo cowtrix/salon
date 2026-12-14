@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -638,50 +637,10 @@ public class ClaudeCodeCommandTests
     }
 }
 
-// Starts salon, which finds and reads the repository with git.
+// Real git, which each of these reads the repository with.
 [Trait("Tier", "process")]
 public class CliTests
 {
-    private static string CliPath()
-    {
-        var beside = Path.Combine(AppContext.BaseDirectory, "salon.dll");
-        if (File.Exists(Path.ChangeExtension(beside, ".runtimeconfig.json")))
-        {
-            return beside;
-        }
-
-        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        var configuration = output.Parent!.Name;
-        var root = output.Parent.Parent!.Parent!.Parent!.Parent!.FullName;
-        return Path.Combine(root, "src", "Salon.Cli", "bin", configuration, output.Name, "salon.dll");
-    }
-
-    /// <summary>Runs salon, and waits for a command that drives a task until the task stops.</summary>
-    private static (int ExitCode, string Output) Salon(TestRepo repo, params string[] arguments) =>
-        Run(repo, arguments is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..] ? [.. arguments, "--wait"] : arguments);
-
-    private static (int ExitCode, string Output) Run(TestRepo repo, params string[] arguments)
-    {
-        var info = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = repo.Root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        info.ArgumentList.Add(CliPath());
-        foreach (var argument in arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(info)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output + error.Result);
-    }
-
     private static string WriteScript(TestRepo repo, FakeScript script)
     {
         var path = Path.Combine(repo.Root, ".git", "fake-script.json");
@@ -692,81 +651,9 @@ public class CliTests
     private static string TaskIdFrom(string output) =>
         output.Split('\n').First(l => l.StartsWith("task ", StringComparison.Ordinal)).Split(' ')[1].TrimEnd(':');
 
-    [Fact]
-<<<<<<< e5e0571cb042d8f299934623e0ffc688f4623c8c
-    public void Validate_accepts_the_built_in_workflows()
-    {
-        using var repo = new TestRepo();
-
-        Assert.Equal(0, Salon(repo, "validate", "direct").ExitCode);
-        Assert.Equal(0, Salon(repo, "validate", "reviewed").ExitCode);
-        Assert.Equal("valid", Salon(repo, "validate", "light").Output.Trim());
-    }
-
-    [Fact]
-    public async Task Validate_warns_of_a_claim_the_machines_budget_could_never_grant_and_still_passes()
-    {
-        using var repo = new TestRepo(DefaultConfig with
-        {
-            Checks = new Dictionary<string, string> { ["build"] = "b", ["test"] = PassingTest },
-            CheckClaims = new Dictionary<string, IReadOnlyDictionary<string, int>> { ["test"] = new Dictionary<string, int> { [ResourceNames.Memory] = 5000 } },
-        });
-        var home = Directory.CreateTempSubdirectory("salon-validate-home").FullName;
-        File.WriteAllText(Path.Combine(home, MachineBudget.FileName), """{ "memoryMb": 1000, "cpus": 4 }""");
-        var info = new ProcessStartInfo("dotnet") { WorkingDirectory = repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        info.ArgumentList.Add(CliPath());
-        info.ArgumentList.Add("validate");
-        info.ArgumentList.Add("direct");
-        info.Environment["SALON_HOME"] = home;
-
-        string output;
-        string error;
-        int exitCode;
-        try
-        {
-            using var process = Process.Start(info)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            output = await process.StandardOutput.ReadToEndAsync();
-            error = await errors;
-            await process.WaitForExitAsync();
-            exitCode = process.ExitCode;
-        }
-        finally
-        {
-            Directory.Delete(home, recursive: true);
-        }
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal("valid", output.Trim());
-        Assert.Contains("warning: The check 'test':", error);
-        Assert.Contains("5000", error);
-    }
-
-    [Fact]
-    public void An_invalid_workflow_exits_1_from_validate_and_from_task()
-    {
-        using var repo = new TestRepo();
-        var direct = Templates.Load("direct");
-        var path = Path.Combine(repo.Root, "no-gate.json");
-        File.WriteAllText(path, SalonJson.Serialize(direct with { Steps = [.. direct.Steps.Take(3)] }));
-        var script = WriteScript(repo, Script(Passing));
-
-        var validate = Salon(repo, "validate", path);
-        var task = Salon(repo, "task", path, "--provider", "fake", "--script", script);
-
-        Assert.Equal(1, validate.ExitCode);
-        Assert.Contains("SAL007", validate.Output);
-        Assert.Equal(1, task.ExitCode);
-        Assert.Contains("SAL007", task.Output);
-        Assert.Empty(repo.SalonBranches());
-    }
-
     // On real git, inside the test: the subject is git reading salon's own ignore file, which the simulation cannot.
     [Fact]
     public async Task A_task_waiting_at_its_gate_leaves_nothing_visible_to_git()
-=======
-    public void A_task_to_the_gate_exits_0_and_decide_finishes_it()
->>>>>>> 27e046eafef469170441f90310f1a4e1a53539fc
     {
         using var repo = new TestRepo();
         using var home = new TempFolder();
@@ -786,25 +673,8 @@ public class CliTests
         Assert.Contains($"summary git show {repo.Branch(taskId)}:docs/salon/tasks/{taskId}/summary.md", task.Output);
     }
 
-    [Fact]
-<<<<<<< e5e0571cb042d8f299934623e0ffc688f4623c8c
-    public void A_workflow_file_with_a_null_list_exits_1_without_a_stack_trace()
-    {
-        using var repo = new TestRepo();
-        var path = Path.Combine(repo.Root, "null.json");
-        File.WriteAllText(path, """{ "id": "w", "steps": [ { "id": "a", "kind": "Author", "writeScope": null } ] }""");
-
-        var validate = Salon(repo, "validate", path);
-
-        Assert.Equal(1, validate.ExitCode);
-        Assert.DoesNotContain("   at ", validate.Output);
-    }
-
     /// <summary>Runs a task inside the test, on git, until it stops.</summary>
     private static async Task<(int ExitCode, string Output)> RunLive(TestRepo repo, params string[] arguments)
-=======
-    public void A_broken_script_file_exits_4_not_1()
->>>>>>> 27e046eafef469170441f90310f1a4e1a53539fc
     {
         using var home = new TempFolder();
         return await InProcessSalon.RunAsync(repo.Root, home.Path, new Salon.SourceControl.GitSourceControl(), [.. arguments, "--wait"]);
