@@ -228,11 +228,7 @@ public sealed class PlanCheck(string folder, TextWriter output, ISourceControl s
 
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget. Without it the plan's tasks are counted and its owner's turns are not.</param>
-<<<<<<< da1917526c956d1f1d9637fc88e87044d5c47e74
-    public int Show(string address, SpendingLimit? spending = null)
-=======
-    public static int Show(string folder, string address, TextWriter output, ISourceControl sourceControl, SpendingLimit? spending = null, string? dataFolder = null)
->>>>>>> ec36e900fc9b48a4a7d9fff4a0b775214e2facfb
+    public int Show(string address, SpendingLimit? spending = null, string? dataFolder = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
