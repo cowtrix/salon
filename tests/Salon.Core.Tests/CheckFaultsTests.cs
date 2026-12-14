@@ -45,7 +45,7 @@ public class CheckFaultsTests
 
     [Fact]
     public void A_stopped_run_is_a_fault_whatever_reads_it() =>
-        Assert.StartsWith("stopped at its limit", CheckFaults.Of(Config, "other", CheckOutput.Stopped("x", TimeSpan.FromMinutes(2), [], [])));
+        Assert.StartsWith("stopped at its limit", CheckFaults.Of(Config, "other", CheckOutput.Stopped("x", TimeSpan.FromMinutes(2), [], null)));
 
     [Fact]
     public void A_few_failed_tests_are_named_to_run_again_a_theory_without_its_arguments()

@@ -142,7 +142,7 @@ public static class ReportText
             }
         }
 
-        if (report.Projects.Count > 0)
+        if (report.Projects.Count > 0 || report.UnlistedProjects > 0)
         {
             sb.Append("\nProjects:\n");
             foreach (var p in report.Projects.Take(bounds.Projects))
@@ -152,10 +152,10 @@ public static class ReportText
                 sb.Append($"- {Clipped(p.Name, MessageLimit)}{framework}: {p.Passed} passed, {p.Failed} failed, {p.Skipped} skipped{took}\n");
             }
 
-            More(sb, report.Projects.Count, bounds.Projects, "projects");
+            More(sb, report.Projects.Count + report.UnlistedProjects, Math.Min(bounds.Projects, report.Projects.Count), "projects");
         }
 
-        if (report.FailedTests.Count > 0)
+        if (report.FailedTests.Count > 0 || report.UnnamedFailures > 0)
         {
             sb.Append("\nFailed tests:\n");
             foreach (var t in report.FailedTests.Take(bounds.FailedTests))
@@ -176,7 +176,7 @@ public static class ReportText
                 }
             }
 
-            More(sb, report.FailedTests.Count, bounds.FailedTests, "failed tests");
+            More(sb, report.FailedTests.Count + report.UnnamedFailures, Math.Min(bounds.FailedTests, report.FailedTests.Count), "failed tests");
         }
 
         Diagnostics(sb, "Errors", report.Errors, bounds.Errors, bounds.Message);

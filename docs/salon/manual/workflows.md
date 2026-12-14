@@ -48,16 +48,30 @@ A report holds:
 An agent reads the report as text of at most 8,000 characters. The text shows at most 15
 projects, 15 failed tests, 20 errors and 10 warnings, and says how many more there are.
 
+### A run stopped at its time
+
+Where salon stops a check, or a `build` or `test` call, at its time, salon keeps the whole
+output until it has read what had finished. It then adds lines at the end of the output: each
+test project that gave a result, with how many tests passed, failed and were skipped, the name
+of each failed test, and last the time the run was stopped after. A check also says how long
+its recent completed runs took. Salon's lines are under 4,000 characters in all, so a list that
+is too long is shortened, and a line says how many projects or names were left out.
+
+The report is read from those lines and from the rest of the output, and lists each project and
+failed test once. So a failed test whose message was cut out of the output is still in the
+report by its name. The text for an agent says how many more projects and failed tests there
+were than it lists, and the page says how many failed tests it cannot name. Salon reads its lines only at the very end of an output.
+
 ### Readers
 
 There are two readers.
 
 - `dotnet-build` reads the output of `dotnet build`: the errors and the warnings. A run is
   broken off where the build could not start, where the build crashed, or where salon stopped
-  the check at its time limit.
+  the run at its time limit.
 - `dotnet-test` reads the output of `dotnet test` as the VSTest console logger writes it: the
   projects and the failed tests. A run is broken off where the run was aborted, where a test
-  hung, where the build failed and no test ran, or where salon stopped the check at its time
+  hung, where the build failed and no test ran, or where salon stopped the run at its time
   limit. Only this reader can give one failed test's whole message, trace and output, which
   `report` returns.
 
@@ -95,15 +109,18 @@ There is no report where no reader is named, or where the reader does not know t
 A `build` or `test` call answers with how it ended, how long it took, and the files it left
 changed. With a report, the report follows, and the answer gives the number of the call. The
 output itself is left out. Without a report, the output follows. Of an output longer than
-20,000 characters, the agent is given the first 2,000 and the last 18,000.
+20,000 characters, the agent is given, and the task's log keeps, the first 2,000 and the last
+18,000. That holds too where there is no reader for the project's runner.
 
 A call that was stopped has a report only where the reader says the run was broken off. Where
 a call was stopped, or its report gives no reason for breaking off, the last 4,000 characters
-of the output follow the report.
+of the output follow the report. For a call stopped at its time, those end with salon's lines
+of what had finished.
 
 `report` needs a report to give a failed test. For a call without one, `report` refuses a
-test's name, and with `log` it gives the last 4,000 characters of the output. Without `call`,
-`report` takes the latest call that has a report, and with `log` the latest call.
+test's name, and with `log` it gives the last 4,000 characters of the output. It can give no
+more of a failed test whose message was cut out. Without `call`, `report` takes the latest call
+that has a report, and with `log` the latest call.
 
 A failed check is told to the agent that the work goes back to, and to a reviewer, as its
 report followed by the first 2,000 and the last 4,000 characters of what the check printed.

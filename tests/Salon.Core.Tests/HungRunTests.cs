@@ -112,7 +112,7 @@ public class HungRunTests
             Hung(Name),
             TimeSpan.FromMinutes(60),
             [.. Enumerable.Repeat(TimeSpan.FromMinutes(55), 5)],
-            ["Salon.Core.Tests.dll"]));
+            null));
 
         var line = ReportText.Line(report);
 

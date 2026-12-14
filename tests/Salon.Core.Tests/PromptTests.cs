@@ -184,7 +184,13 @@ public class PromptTests
     [Fact]
     public void A_stopped_run_is_told_with_why_it_stopped()
     {
-        var output = CheckOutput.Stopped("started", TimeSpan.FromMinutes(30), [TimeSpan.FromMinutes(12)], ["Salon.Ready.Tests"]);
+        var ready = new CommandReport
+        {
+            Reader = DotnetTestReader.ReaderName,
+            End = ReportEnd.Passed,
+            Projects = [new TestProjectReport("Salon.Ready.Tests", null, 1, 0, 0, null)],
+        };
+        var output = CheckOutput.Stopped("started", TimeSpan.FromMinutes(30), [TimeSpan.FromMinutes(12)], ready);
 
         var prompt = PromptBuilder.Build(Implement, 2, FailedCheck(output), [], config: Reading);
 
