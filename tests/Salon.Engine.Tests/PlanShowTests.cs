@@ -98,13 +98,16 @@ public sealed class PlanShowTests
         Assert.Null(await scheduler.CheckAsync(plan));
     }
 
-    [Fact]
-    public void A_task_that_runs_is_shown_as_under_way()
+    [Theory]
+    [InlineData(true, "Under way")]
+    [InlineData(false, "Stalled")]
+    public void A_task_is_shown_as_under_way_only_while_a_process_drives_it(bool driven, string standing)
     {
         using var repo = Approved();
         Dispatched(repo);
+        using var held = driven ? TaskLock.Take(Path.Combine(repo.TasksDirectory, "t"), "t") : null;
 
-        Assert.Equal("Under way: TST-TK-1, for step a.", TaskLine(repo));
+        Assert.Equal($"{standing}: TST-TK-1, for step a.", TaskLine(repo));
     }
 
     [Fact]
