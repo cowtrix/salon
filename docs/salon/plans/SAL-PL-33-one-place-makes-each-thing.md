@@ -1,4 +1,4 @@
-# One place makes each thing
+# Dependency injection, and fewer tests on real git
 
 Salon's programs are put together in one place each, from a service container, and the tests stop
 starting git and `salon` where that is not what they test. The person, 2026-12-14: "we should

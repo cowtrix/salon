@@ -1,4 +1,4 @@
-# A step's time goes on the work
+# Step timeouts exclude queue waits; better test and check reporting
 
 This plan stops salon wasting a step's time: on selected tests that run into their limit and give nothing, on waits counted against the step, on times that are not true, on failures the task did not cause, and on logs nobody gave the agent. The person agreed to the plan as it was put to them on 2026-12-14: "This sounds like a reasonable course of action."
 
