@@ -81,7 +81,7 @@ public class PlanChecksBegunTests
         Log(repo).Append(TimeProvider.System, _ => new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.AfterTakingIn });
 
         var shown = new StringWriter();
-        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
 
         Assert.Contains("Checking on 867d777: build passed, process running since ", shown.ToString());
     }

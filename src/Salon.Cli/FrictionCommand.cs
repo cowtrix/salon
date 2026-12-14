@@ -4,11 +4,12 @@ using Salon.Engine;
 namespace Salon.Cli;
 
 /// <summary>`salon friction`: what got in the way of the repository's tasks, worked out from their logs on this machine.</summary>
-public static class FrictionCommand
+/// <param name="folder">A folder in the repository.</param>
+/// <param name="output">Where the list is written.</param>
+/// <param name="sourceControl">How the repository is reached.</param>
+public sealed class FrictionCommand(string folder, TextWriter output, Salon.SourceControl.ISourceControl sourceControl)
 {
-    /// <param name="folder">A folder in the repository.</param>
-    /// <param name="sourceControl">How the repository is reached.</param>
-    public static int Run(string folder, TextWriter output, Salon.SourceControl.ISourceControl sourceControl)
+    public int Run()
     {
         var archive = new TaskArchive(folder, sourceControl);
         var friction = FrictionReader.All(archive);

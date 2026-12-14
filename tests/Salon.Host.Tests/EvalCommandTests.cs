@@ -38,7 +38,7 @@ public sealed class EvalCommandTests : IDisposable
         File.WriteAllText(path, text);
     }
 
-    private Task<int> Eval(params string[] args) => EvalCommand.RunAsync(args, new EvalWorld
+    private Task<int> Eval(params string[] args) => new EvalCommand(Simulated(), new EvalWorld
     {
         Root = () => _root,
         Out = _out,
@@ -53,17 +53,13 @@ public sealed class EvalCommandTests : IDisposable
         Salon = _ => ("abc", false),
         CasesFolder = Path.Combine(_root, "cases"),
         Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero),
-        Archive = Simulated,
-    });
+    }).RunAsync(args);
 
     private SimulatedSourceControl? _source;
 
     // Over the simulation no process starts, which keeps this in the first tier.
-    private TaskArchive Simulated(string root)
-    {
-        _source ??= SimulatedSourceControl.Create(root, new Dictionary<string, string> { ["README.md"] = "readme\n" }, new Signature("test", "test@localhost"));
-        return new(root, _source);
-    }
+    private SimulatedSourceControl Simulated() =>
+        _source ??= SimulatedSourceControl.Create(_root, new Dictionary<string, string> { ["README.md"] = "readme\n" }, new Signature("test", "test@localhost"));
 
     private void Log(string id, params TaskEvent[] events)
     {

@@ -84,7 +84,7 @@ public sealed class PlanOwnerHostTests : IDisposable
     [Fact]
     public async Task What_is_said_is_kept_when_no_turn_is_given_and_the_answer_says_so()
     {
-        var commands = new MachineCommands(_world.List, null, "dotnet", [Path.Combine(_world.Home, "no-such.dll")], null, _world.Home);
+        var commands = new MachineCommands(_world.List, null, RealGit.Source, "dotnet",[Path.Combine(_world.Home, "no-such.dll")], null, _world.Home);
 
         var outcome = await commands.SendAsync(Node, "keep this");
 

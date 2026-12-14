@@ -89,7 +89,7 @@ public sealed class FrictionListTests : IDisposable
         File.WriteAllText(Path.Combine(Folder("broken"), "events.jsonl"), "not a line of a log\n");
         var output = new StringWriter();
 
-        Assert.Equal(Program.Ok, FrictionCommand.Run(_repo.Root, output, _repo.Source));
+        Assert.Equal(Program.Ok, new FrictionCommand(_repo.Root, output, _repo.Source).Run());
 
         var said = output.ToString().ReplaceLineEndings("\n");
         Assert.Contains("2026-12-04 12:02Z TST-TK-1 stopped: stopped at the task's budget\n", said);
@@ -103,7 +103,7 @@ public sealed class FrictionListTests : IDisposable
         Task("a", "TST-TK-1");
         var output = new StringWriter();
 
-        Assert.Equal(Program.Ok, FrictionCommand.Run(_repo.Root, output, _repo.Source));
+        Assert.Equal(Program.Ok, new FrictionCommand(_repo.Root, output, _repo.Source).Run());
 
         Assert.Contains("No friction", output.ToString());
         Assert.DoesNotContain("TST-TK-1", output.ToString());

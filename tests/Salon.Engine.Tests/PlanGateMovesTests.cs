@@ -118,7 +118,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.True(repo.BranchHas("tst/pl-1", "src/m.txt"));
         Assert.Contains("- [x] [[a]] {by TST-TK-1} One.", repo.Show("tst/pl-1", Document));
         var output = new StringWriter();
-        PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
+        new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
         Assert.DoesNotContain("was sent back", output.ToString());
 
         // The repository's branch moved meanwhile: it is taken in and checked before the landing's checks.
@@ -142,17 +142,17 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Empty(Log(repo).Read().OfType<LandingRevised>());
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
         Assert.Contains("salon plan decide TST-PL-1 revise --reason <text>", output.ToString());
         Assert.Contains("salon plan decide TST-PL-1 reject [--reason <text>]", output.ToString());
 
         output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Revise(repo.Root, "TST-PL-1", "Name the file better.", output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Revise("TST-PL-1", "Name the file better."));
         Assert.Contains("the landing at gate b is sent back", output.ToString());
-        Assert.Equal(Program.Invalid, PlanCheck.Revise(repo.Root, "TST-TK-1", "x", new StringWriter(), repo.Source));
+        Assert.Equal(Program.Invalid, new PlanCheck(repo.Root, new StringWriter(), repo.Source).Revise("TST-TK-1", "x"));
 
         output = new StringWriter();
-        PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
+        new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
         Assert.Contains("The landing at gate b was sent back by test: Name the file better.", output.ToString());
         Assert.Contains("salon task reviewed --mend TST-PL-1", output.ToString());
         Assert.DoesNotContain("A landing waits", output.ToString());
@@ -259,7 +259,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Single(Log(repo).Read().OfType<LandingRejected>());
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
         Assert.Contains("TST-PL-1 on tst/pl-1, landing in main: 0 of 4 steps done.", output.ToString());
         Assert.Contains("The landing at gate b was rejected by test: Not this way.", output.ToString());
         Assert.Contains($"tst/pl-1 as it stood is tagged {Tag}", output.ToString());
@@ -289,7 +289,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Log(repo).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-9", Steps = [] });
         news.Settled(plan, ask, true, "");
         var output = new StringWriter();
-        PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
+        new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
         Assert.Contains("TST-TK-9 mends it.", output.ToString());
         Assert.Contains("Task TST-TK-9 of TST-PL-1 is still under way", Assert.Throws<SalonSetupException>(() => Log(repo).Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = shown.Commit }) is null ? null : PlanLandings.Reject(Source(repo), One, null, TimeProvider.System)).Message);
         Assert.Null(news.Pass());
@@ -344,7 +344,7 @@ public sealed class PlanGateMovesTests : IDisposable
 
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "u", "TST-PL-1c")).Outcome);
         Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => PlanLandings.Reject(Source(repo), One, null, TimeProvider.System)).Message);
-        Assert.Equal(Program.Invalid, PlanCheck.Reject(repo.Root, "TST-TK-1", null, new StringWriter(), repo.Source));
+        Assert.Equal(Program.Invalid, new PlanCheck(repo.Root, new StringWriter(), repo.Source).Reject("TST-TK-1", null));
     }
 
     [Fact]
@@ -360,7 +360,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Empty(scheduler.Owed(Noon));
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Reject(repo.Root, "TST-PL-1", null, output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Reject("TST-PL-1", null));
 
         Assert.Contains($"the landing at gate b is rejected. tst/pl-1 as it stood is tagged {Tag}, and is set back to main.", output.ToString());
         Assert.Equal(new LandingRejection("b", shown.Commit, Tag, main, "", "test"), State(repo).Rejected);
@@ -427,7 +427,7 @@ public sealed class PlanGateMovesTests : IDisposable
         using var _1 = repo;
         var said = new StringWriter();
 
-        Assert.Equal(Program.Ok, PlanCheck.SendBack(repo.Root, "t", "  Name the file better.  ", said, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).SendBack("t", "  Name the file better.  "));
 
         Assert.Contains("t is sent back. Its work stays merged into tst/pl-1", said.ToString());
         var state = State(repo);
@@ -439,7 +439,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Empty(Next(scheduler));
         Assert.Empty(scheduler.Owed(Noon));
         var output = new StringWriter();
-        PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
+        new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
         Assert.Contains("TST-TK-1 was sent back by test: Name the file better.", output.ToString());
         Assert.Contains("salon task reviewed --mend TST-PL-1", output.ToString());
         Assert.Contains("A landing waits at gate b", output.ToString());
@@ -518,18 +518,18 @@ public sealed class PlanGateMovesTests : IDisposable
         using var _1 = repo;
         var said = new StringWriter();
 
-        Assert.Null(PlanCheck.SendBack(repo.Root, "no-such-task", "A note.", said, repo.Source));
+        Assert.Null(new PlanCheck(repo.Root, said, repo.Source).SendBack("no-such-task", "A note."));
         var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         Assert.Equal(TaskOutcome.Escalated, (await driver.StartAsync(Direct, new TaskOptions { TaskId = "f", Steps = ["TST-PL-1c"] })).Outcome);
-        Assert.Null(PlanCheck.SendBack(repo.Root, "f", "A note.", said, repo.Source));
+        Assert.Null(new PlanCheck(repo.Root, said, repo.Source).SendBack("f", "A note."));
         await driver.GiveUpAsync("f");
-        Assert.Contains("with a note", Assert.Throws<SalonSetupException>(() => PlanCheck.SendBack(repo.Root, "t", "  ", said, repo.Source)).Message);
-        Assert.Contains($"may be at most {PlanLandings.NoteLimit}", Assert.Throws<SalonSetupException>(() => PlanCheck.SendBack(repo.Root, "t", new string('x', PlanLandings.NoteLimit + 1), said, repo.Source)).Message);
+        Assert.Contains("with a note", Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, said, repo.Source).SendBack("t", "  ")).Message);
+        Assert.Contains($"may be at most {PlanLandings.NoteLimit}", Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, said, repo.Source).SendBack("t", new string('x', PlanLandings.NoteLimit + 1))).Message);
         Assert.Empty(State(repo).SentBack);
         Assert.Empty(said.ToString());
 
         PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);
-        Assert.Contains("was discarded when the landing of TST-PL-1 at gate b was rejected", Assert.Throws<SalonSetupException>(() => PlanCheck.SendBack(repo.Root, "t", "A note.", said, repo.Source)).Message);
+        Assert.Contains("was discarded when the landing of TST-PL-1 at gate b was rejected", Assert.Throws<SalonSetupException>(() => new PlanCheck(repo.Root, said, repo.Source).SendBack("t", "A note.")).Message);
 
         PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System);
         Assert.Empty(State(repo).SentBack);
@@ -588,7 +588,7 @@ public sealed class PlanGateMovesTests : IDisposable
         PlanTasks.SendBack(Source(repo), "t", "Kept.", TimeProvider.System, repo.Source);
         PlanTasks.SendBack(Source(repo), "u", "Dropped.", TimeProvider.System, repo.Source);
         var output = new StringWriter();
-        PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source);
+        new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
         Assert.Contains("The plan's owner may start a mend", output.ToString());
 
         PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);

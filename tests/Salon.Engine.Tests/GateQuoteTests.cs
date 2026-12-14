@@ -47,7 +47,7 @@ public sealed class GateQuoteTests
     private static string[] Quoted(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
         var lines = output.ToString().ReplaceLineEndings("\n").Split('\n');
         var from = Array.FindIndex(lines, line => line.StartsWith("A landing waits at gate b", StringComparison.Ordinal));
         var to = Array.IndexOf(lines, "  salon plan decide TST-PL-1 approve");

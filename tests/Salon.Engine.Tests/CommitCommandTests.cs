@@ -45,7 +45,7 @@ public sealed class CommitCommandTests : IDisposable
     private (int Code, string Said) Commit(params string[] arguments)
     {
         var output = new StringWriter();
-        var code = CommitCommand.Run(_repo.Root, arguments, output, _repo.Source);
+        var code = new CommitCommand(_repo.Root, output, _repo.Source).Run(arguments);
         return (code, output.ToString());
     }
 

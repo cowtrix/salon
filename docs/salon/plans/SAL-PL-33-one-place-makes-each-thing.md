@@ -230,7 +230,7 @@ Nothing.
   test still fails for the fault the test caught before. The step's account names each behaviour
   of a built server over a real repository that no test shows any longer.
 
-- [ ] [[b]] {after a; large} **One place puts `salon` together.** A new file in `src/Salon.Cli`
+- [x] [[b]] {after a; by SAL-TK-388; large} **One place puts `salon` together.** A new file in `src/Salon.Cli`
   defines the program's container. The container registers the source control, the clock, the
   data folder, the working folder, the output and error writers, the queue's maker, the provider's
   maker, the tool server's maker and the way `salon` starts another `salon`, which `Program.Self`

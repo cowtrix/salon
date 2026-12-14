@@ -34,7 +34,7 @@ public sealed class EvalTasksCommandTests : IDisposable
         File.WriteAllText(path, text);
     }
 
-    private Task<int> Eval(params string[] args) => EvalCommand.RunAsync(args, new EvalWorld
+    private Task<int> Eval(params string[] args) => new EvalCommand(RealGit.Source, new EvalWorld
     {
         Root = () => _root,
         Out = _out,
@@ -45,7 +45,7 @@ public sealed class EvalTasksCommandTests : IDisposable
         Salon = _ => ("abc", false),
         CasesFolder = Path.Combine(_root, "cases"),
         Now = () => new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero),
-    });
+    }).RunAsync(args);
 
     private IReadOnlyList<EvalResult> Saved() => new RunResults(_root, "20261205-120000").Read();
 

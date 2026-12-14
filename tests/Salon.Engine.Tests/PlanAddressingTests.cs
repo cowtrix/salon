@@ -25,13 +25,13 @@ public sealed class PlanAddressingTests : IDisposable
         _repo.Write("docs/salon/plans/ideation_and_suggestions_plan.md", Steps);
         var said = new StringWriter();
 
-        Assert.Equal(Program.Ok, PlanCheck.GiveAddress(Path.Combine(_repo.Root, "docs"), "salon/plans/ideation_and_suggestions_plan.md", said, _repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(Path.Combine(_repo.Root, "docs"), said, _repo.Source).GiveAddress("salon/plans/ideation_and_suggestions_plan.md"));
 
         Assert.Equal("TST-PL-4 given to docs/salon/plans/TST-PL-4-ideation-and-suggestions.md.", said.ToString().Trim());
         Assert.Equal(["TST-PL-3-earlier.md", "TST-PL-4-ideation-and-suggestions.md"], Names());
         Assert.Equal(Steps, File.ReadAllText(Plans("TST-PL-4-ideation-and-suggestions.md")));
         Assert.Contains("\"PL\": 5", File.ReadAllText(Path.Combine(_repo.Root, Catalogue.RelativePath)));
-        Assert.Equal(Program.Ok, PlanCheck.Run(_repo.Root, new StringWriter(), _repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(_repo.Root, new StringWriter(), _repo.Source).Run());
     }
 
     [Theory]
@@ -78,7 +78,7 @@ public sealed class PlanAddressingTests : IDisposable
         _repo.Write("docs/salon/plans/ideas_plan.md", text);
         var output = new StringWriter();
 
-        Assert.Equal(Program.Invalid, PlanCheck.GiveAddress(_repo.Root, "docs/salon/plans/ideas_plan.md", output, _repo.Source));
+        Assert.Equal(Program.Invalid, new PlanCheck(_repo.Root, output, _repo.Source).GiveAddress("docs/salon/plans/ideas_plan.md"));
 
         Assert.Contains(said, output.ToString());
         Assert.Equal(["ideas_plan.md"], Names());

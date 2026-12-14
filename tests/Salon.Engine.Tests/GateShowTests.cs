@@ -63,7 +63,7 @@ public sealed class GateShowTests : IDisposable
     private static string Show(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Show(repo.Root, "TST-PL-1", output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
         return output.ToString();
     }
 
@@ -214,8 +214,8 @@ public sealed class GateShowTests : IDisposable
         var choice = Assert.Single(Assert.Single(Log(repo).State().Added).Choices).Letter;
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, PlanCheck.Answer(repo.Root, $"TST-PL-1{choice}", ["a"], output, repo.Source));
-        Assert.Equal(Program.Ok, PlanCheck.Decide(repo.Root, "TST-PL-1", output, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Answer($"TST-PL-1{choice}", ["a"]));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1"));
 
         var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
         var document = Plans.Read(One, repository.ReadFileAt(repository.ResolveBranch(Log(repo).State().Into!), Document)!);

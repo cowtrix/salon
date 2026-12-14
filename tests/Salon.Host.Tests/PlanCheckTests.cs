@@ -15,7 +15,7 @@ public sealed class PlanCheckTests : IDisposable
     private (int Code, string Said) Run()
     {
         var output = new StringWriter();
-        return (PlanCheck.Run(_repository, output, RealGit.Source), output.ToString());
+        return (new PlanCheck(_repository, output, RealGit.Source).Run(), output.ToString());
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class PlanCheckTests : IDisposable
     {
         var output = new StringWriter();
 
-        var code = PlanCheck.Approve(_repository, args[0], args[1..], output, RealGit.Source);
+        var code = new PlanCheck(_repository, output, RealGit.Source).Approve(args[0], args[1..]);
 
         Assert.Equal(Program.Invalid, code);
         Assert.Contains("salon plan approve SAL-PL-1 [--budget", output.ToString());

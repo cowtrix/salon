@@ -195,7 +195,7 @@ public class PlanApprovalTests
         Assert.Contains("TST-PL-2, which this plan needs, cannot be read as its branch has it", Refused(repo));
 
         var said = new StringWriter();
-        PlanCheck.Run(repo.Root, said, repo.Source);
+        new PlanCheck(repo.Root, said, repo.Source).Run();
         Assert.Contains("TST-PL-2 is left out of what runs side by side, and read as the checkout has it", said.ToString());
     }
 
@@ -206,7 +206,7 @@ public class PlanApprovalTests
         repo.Write(Needed, "- [ ] [[a]] {bogus} Not what is read.\n");
         var said = new StringWriter();
 
-        Assert.Equal(Program.Ok, PlanCheck.Run(repo.Root, said, repo.Source));
+        Assert.Equal(Program.Ok, new PlanCheck(repo.Root, said, repo.Source).Run());
 
         Assert.Contains("2 plans read, nothing refused.", said.ToString());
     }

@@ -28,9 +28,16 @@ internal static class HandOver
 
         return SalonHome.IsVersionName(taskVersion) && installed(taskVersion) ? HandOverKind.Hand : HandOverKind.Refuse;
     }
+}
 
+/// <summary>
+/// How salon starts another salon: this build again, as <paramref name="FileName"/> with <paramref name="Leading"/>
+/// before the rest, or an installed one.
+/// </summary>
+internal sealed record OtherSalon(string FileName, IReadOnlyList<string> Leading)
+{
     /// <summary>Runs the same command on another installed build and returns what it returned.</summary>
-    public static int Run(string version, string[] args)
+    public int HandTo(string version, string[] args, TextWriter error)
     {
         // Ctrl+C reaches the other build as well, which decides what to do with it.
         Console.CancelKeyPress += (_, e) => e.Cancel = true;
@@ -49,7 +56,7 @@ internal static class HandOver
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            Console.Error.WriteLine($"salon {version} could not be started from {SalonHome.Executable(version)}: {e.Message}");
+            error.WriteLine($"salon {version} could not be started from {SalonHome.Executable(version)}: {e.Message}");
             return Program.SetupFailed;
         }
     }

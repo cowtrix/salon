@@ -187,7 +187,7 @@ public class PlanChecksStoppedTests
         Assert.Null(Log(repo).State().Checking);
 
         var shown = new StringWriter();
-        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
+        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
         Assert.Contains($"Result on {was[..7]} dropped: the branch moved (", shown.ToString());
         Assert.Contains("Started again: a task was merged (", shown.ToString());
     }

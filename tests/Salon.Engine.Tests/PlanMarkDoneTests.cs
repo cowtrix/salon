@@ -60,8 +60,8 @@ public class PlanMarkDoneTests
         await LandAsync(repo);
         var shown = new StringWriter();
 
-        Salon.Cli.PlanCheck.Show(repo.Root, "TST-PL-1", shown, repo.Source);
-        var code = Salon.Cli.PlanCheck.Done(repo.Root, "TST-PL-1c", "", new StringWriter(), repo.Source);
+        new Salon.Cli.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        var code = new Salon.Cli.PlanCheck(repo.Root, new StringWriter(), repo.Source).Done("TST-PL-1c", "");
 
         Assert.Contains("The plan has landed, and is not finished: these wait on you.", shown.ToString());
         Assert.Contains("salon plan done TST-PL-1d", shown.ToString());
