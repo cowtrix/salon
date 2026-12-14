@@ -63,11 +63,11 @@ public sealed class PlanRunner(
     StalledTasksFactory stalledTasks,
     SpendingLimitFactory spending,
     TimeProvider time,
+    Func<IResourceQueue?>? resources,
+    string? dataFolder,
     ILogger<PlanRunner>? logger = null,
     TimeSpan? interval = null,
-    Func<IResourceQueue?>? resources = null,
-    Func<ListedRepository, OwnerNews?>? owners = null,
-    string? dataFolder = null) : BackgroundService
+    Func<ListedRepository, OwnerNews?>? owners = null) : BackgroundService
 {
     private readonly Dictionary<string, OwnerNews?> _news = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn, long Limited)> _asked = [];
@@ -103,18 +103,17 @@ public sealed class PlanRunner(
             await ResumeAsync(repository);
             await ResumeStalledAsync(repository);
 
-            if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
-            {
-                _schedulers[repository.Path] = scheduler = schedulers.For(repository.Path);
-                (scheduler.Resources, scheduler.DataFolder) = (resources, dataFolder);
-                Scheduling?.Invoke(scheduler);
-            }
-
             if (!_news.TryGetValue(repository.Path, out var news))
             {
                 _news[repository.Path] = news = owners?.Invoke(repository);
-                scheduler.Spending ??= news?.Spending;
+            }
+
+            if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
+            {
+                var owned = news;
+                _schedulers[repository.Path] = scheduler = schedulers.For(repository.Path, resources, dataFolder, root => owned?.Spending ?? spending.For(root));
                 scheduler.HoldsGates = news is not null;
+                Scheduling?.Invoke(scheduler);
             }
 
             try

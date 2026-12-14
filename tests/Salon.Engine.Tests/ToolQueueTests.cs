@@ -112,12 +112,12 @@ public class ToolQueueTests
                 }
             },
             new Salon.SourceControl.Simulated.SimulatedSourceControl(),
-            null,
-            false,
-            true,
+            runner ?? new ShellCommandRunner(new Salon.SourceControl.Simulated.SimulatedSourceControl()),
             queue,
-            "task-1",
-            runner: runner,
+            afterStarted: null,
+            naming: false,
+            commands: true,
+            taskId: "task-1",
             callWait: callWait,
             keptGrace: keptGrace);
         return (tools, log);
@@ -356,7 +356,7 @@ public class ToolQueueTests
         var folder = Path.Combine(Path.GetTempPath(), "salon-tq-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4), poll: TimeSpan.FromMilliseconds(20));
+            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4), TimeProvider.System,poll: TimeSpan.FromMilliseconds(20));
             var config = DefaultConfig with
             {
                 Tools = new ToolsConfig { Test = new ToolCommand { Command = "table-test", Selected = "table-test {selection}", Claims = Small } },
@@ -522,7 +522,7 @@ public class ToolQueueTests
         var folder = Path.Combine(Path.GetTempPath(), "salon-tq-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4), poll: TimeSpan.FromMilliseconds(20));
+            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4), TimeProvider.System,poll: TimeSpan.FromMilliseconds(20));
             var whole = new Dictionary<string, int> { [ResourceNames.Memory] = 1000 };
             var told = new List<QueuePlace>();
 
@@ -573,7 +573,7 @@ public class ToolQueueTests
         var folder = Path.Combine(Path.GetTempPath(), "salon-tq-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4));
+            var queue = new ResourceQueue(folder, ResourceBudget.Of(1000, 4), TimeProvider.System);
             var (tools, _) = Tools(repo, WithTest("tool-test", Small), queue);
 
             var result = await tools.CallAsync("test", [], CancellationToken.None);

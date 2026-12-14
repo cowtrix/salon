@@ -134,7 +134,7 @@ public class SummaryTests
         Directory.CreateDirectory(Path.Combine(main.Path, "docs", "salon"));
         var config = SimulatedTestRepo.DefaultConfig;
         File.WriteAllText(Path.Combine(main.Path, SalonConfig.RelativePath), SalonJson.Serialize(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => 3.0) }));
-        driver.Limit = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = main.Path };
+        driver.Limit = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = main.Path };
 
         var result = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
 
@@ -150,7 +150,7 @@ public class SummaryTests
         var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { InputTokens = 100 })));
         Directory.CreateDirectory(Path.Combine(main.Path, "docs", "salon"));
         File.WriteAllText(Path.Combine(main.Path, SalonConfig.RelativePath), "{ not json");
-        driver.Limit = new SpendingLimit(repo.Root, sourceControl: repo.Source) { MainRoot = main.Path };
+        driver.Limit = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = main.Path };
 
         var result = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
 

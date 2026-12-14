@@ -20,13 +20,15 @@ public sealed class DeskRoom
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly string _dataFolder;
+    private readonly TimeProvider _time;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl,
-        TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
+        TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
     {
+        _time = time;
         _catalogues = catalogues;
         _spending = spending;
         _config = config;
@@ -37,7 +39,7 @@ public sealed class DeskRoom
         _archive = archives.For(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository))), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
     }
 
     /// <summary>The bound of the rendered notes in the standing text: every note the file may hold, and the room for the heading, section names, ids and the notice of a cut.</summary>
@@ -47,11 +49,11 @@ public sealed class DeskRoom
     /// The Desk's notes as the standing text carries them: empty where there are none, and one plain line where the
     /// file cannot be read or understood, which does not stop the Desk from starting.
     /// </summary>
-    private static string NotesText(string folder)
+    private static string NotesText(string folder, TimeProvider time)
     {
         try
         {
-            var notes = new DeskNotes(folder);
+            var notes = new DeskNotes(folder, time);
             return notes.Read().Count == 0 ? "" : notes.Render(NotesLimit);
         }
         catch (DeskNotesException e)
@@ -277,7 +279,7 @@ public sealed class DeskRoom
 
         private ToolCallResult Note(string action, string first, string second = "")
         {
-            var notes = new DeskNotes(room.Settings.Directory);
+            var notes = new DeskNotes(room.Settings.Directory, room._time);
             try
             {
                 switch (action)

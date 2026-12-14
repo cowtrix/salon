@@ -50,7 +50,7 @@ public sealed class GateShowTests : IDisposable
     private async Task Turn(SimulatedTestRepo repo, params FakeReply[] replies)
     {
         var room = TestEngine.OwnerRoom(_data.Path, Key, repo.Root, One, "model-a", sourceControl: repo.Source);
-        await room.RunTurnAsync(new ConversationHost(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] })));
+        await room.RunTurnAsync(TestEngine.Conversations(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] })));
         News(repo).ShowGates();
     }
 
@@ -63,7 +63,7 @@ public sealed class GateShowTests : IDisposable
     private static string Show(SimulatedTestRepo repo)
     {
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         return output.ToString();
     }
 
@@ -215,7 +215,7 @@ public sealed class GateShowTests : IDisposable
 
         var output = new StringWriter();
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Answer($"TST-PL-1{choice}", ["a"]));
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
 
         var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
         var document = Plans.Read(One, repository.ReadFileAt(repository.ResolveBranch(Log(repo).State().Into!), Document)!);

@@ -6,7 +6,7 @@ namespace Salon.Engine;
 /// <summary>What a command and everything it started took of the machine.</summary>
 /// <param name="PeakMemoryMb">The most memory they had committed at once, together, in megabytes rounded up.</param>
 /// <param name="ProcessorMs">Their processor time, user and kernel, summed.</param>
-internal sealed record CommandUsage(long PeakMemoryMb, long ProcessorMs);
+public sealed record CommandUsage(long PeakMemoryMb, long ProcessorMs);
 
 /// <summary>
 /// Measures a started process and everything it starts, on Windows by a job object of its own, nested in any job

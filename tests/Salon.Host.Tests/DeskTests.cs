@@ -46,7 +46,7 @@ internal sealed class DeskWorld : IDisposable
 
     public ConversationSettings Settings => new(Folder, Repo.Root, "model-a", "");
 
-    public MachineCommands Machine => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home);
+    public MachineCommands Machine => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home, TimeProvider.System);
 
     public IReadOnlyList<TaskEvent> Log => _world.Log;
 
@@ -110,7 +110,7 @@ internal sealed class GitDeskWorld : IDisposable
     public (int ExitCode, string Output) Salon(params string[] arguments) =>
         Commands.Run("dotnet", Launch.Repo.Root, [], [HeldTask.Cli, .. arguments]);
 
-    public void Say(string text) => new ConversationHost().Say(Settings, ConversationState.Human, text);
+    public void Say(string text) => new ConversationHost(provider: null, TimeProvider.System).Say(Settings, ConversationState.Human, text);
 
     public void Dispose()
     {
@@ -592,7 +592,7 @@ public class DeskMachineCommandsTests
               { "id": "approve", "step": "approve" } ],
               "loops": [ { "from": "check", "backTo": "implement", "limit": 4 } ] }
             """, config, Assembly.Id).Workflow!;
-        new ConversationHost().Record(world.Settings, new TaskProposed { Id = "P1", Name = "Fix it", Description = "Do the thing", Workflow = Assembly.Id, Assembled = assembled });
+        new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new TaskProposed { Id = "P1", Name = "Fix it", Description = "Do the thing", Workflow = Assembly.Id, Assembled = assembled });
 
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", text);
 
@@ -710,7 +710,7 @@ public class DeskMachineCommandsTests
     {
         var (world, id) = await WithOpenProposal();
         using var _ = world;
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Record(world.Settings, new TaskProposed { Id = "P2", Name = "Ghost", Description = "d", Workflow = "no-such-workflow" });
         var before = world.Log.Count;
 
@@ -727,7 +727,7 @@ public class DeskMachineCommandsTests
     {
         var (world, _) = await WithOpenProposal();
         using var _w = world;
-        new ConversationHost().Record(world.Settings, new TaskProposed { Id = "P2", Name = "Blank", Description = "  ", Workflow = "direct" });
+        new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new TaskProposed { Id = "P2", Name = "Blank", Description = "  ", Workflow = "direct" });
 
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "P2", "approve", null);
 
@@ -830,7 +830,7 @@ public class DeskFeedTests : IDisposable
         var tasks = repo.Source.FeedOf(_list);
         // The repository must have been opened before a test reads: until then its look is one more change.
         Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
-        return (tasks, new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance), key);
+        return (tasks, new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System), key);
     }
 
     private ConversationSettings Settings(string key) => new(DeskRoom.Folder(_data, key), _repos[0].Root, "m", "s");
@@ -864,7 +864,7 @@ public class DeskFeedTests : IDisposable
     public void A_desk_runs_while_a_turn_is_open_and_says_it_has_not_answered_while_something_waits()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Say(Settings(key), ConversationState.Human, "hello");
         desks.Refresh();
         Assert.Null(desks.Desk(WorldView.DeskNodeId(key)));
@@ -890,7 +890,7 @@ public class DeskFeedTests : IDisposable
     {
         var (_, desks, key) = Feed();
         var id = WorldView.DeskNodeId(key);
-        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
+        new ConversationHost(provider: null, TimeProvider.System).Say(Settings(key), ConversationState.Human, "hello");
         desks.Refresh();
         var none = desks.Conversation(id)!;
         Assert.Equal((null, null), (none.ContextTokens, none.TurnSince));
@@ -913,7 +913,7 @@ public class DeskFeedTests : IDisposable
     public void A_desk_awaits_the_human_and_waits_on_them_while_a_proposal_is_open_and_not_after_it_is_decided()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Record(Settings(key), new TaskProposed { Id = "P1", Name = "n", Description = "d", Workflow = "direct" });
         desks.Refresh();
 
@@ -945,7 +945,7 @@ public class DeskFeedTests : IDisposable
     public void A_conversation_carries_the_last_turns_problem_until_a_turn_succeeds_and_the_node_carries_none()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         var id = WorldView.DeskNodeId(key);
         host.Say(Settings(key), ConversationState.Human, "hello");
         Turn(key, succeeded: false, "the provider fell over");
@@ -969,7 +969,7 @@ public class DeskFeedTests : IDisposable
     public void A_conversation_taking_a_turn_after_a_failed_one_is_answering_and_carries_no_problem()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Say(Settings(key), ConversationState.Human, "hello");
         Turn(key, succeeded: false, "boom");
         var store = new EventStore(Path.Combine(_data, "desks", key, ConversationHost.LogFile));
@@ -993,11 +993,11 @@ public class DeskFeedTests : IDisposable
     {
         var (_, desks, key) = Feed();
         var id = WorldView.DeskNodeId(key);
-        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
+        new ConversationHost(provider: null, TimeProvider.System).Say(Settings(key), ConversationState.Human, "hello");
         desks.Refresh();
         Assert.False(desks.Conversation(id)!.Unanswered);
 
-        new ConversationHost(time: new Ago(DeskFeed.Grace - TimeSpan.FromSeconds(5))).Say(Settings(key), ConversationState.Human, "again");
+        new ConversationHost(provider: null, time:new Ago(DeskFeed.Grace - TimeSpan.FromSeconds(5))).Say(Settings(key), ConversationState.Human, "again");
         desks.Refresh();
         Assert.False(desks.Conversation(id)!.Unanswered);
     }
@@ -1007,8 +1007,8 @@ public class DeskFeedTests : IDisposable
     {
         var (_, desks, key) = Feed();
         var id = WorldView.DeskNodeId(key);
-        new ConversationHost(time: new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30))).Say(Settings(key), ConversationState.Human, "hello");
-        new ConversationHost().Say(Settings(key), ConversationState.Human, "again");
+        new ConversationHost(provider: null, time:new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30))).Say(Settings(key), ConversationState.Human, "hello");
+        new ConversationHost(provider: null, TimeProvider.System).Say(Settings(key), ConversationState.Human, "again");
         desks.Refresh();
 
         Assert.False(desks.Conversation(id)!.Unanswered);
@@ -1021,7 +1021,7 @@ public class DeskFeedTests : IDisposable
     {
         var (_, desks, key) = Feed();
         var id = WorldView.DeskNodeId(key);
-        new ConversationHost(time: new Ago(DeskFeed.Grace - TimeSpan.FromSeconds(1))).Say(Settings(key), ConversationState.Human, "hello");
+        new ConversationHost(provider: null, time:new Ago(DeskFeed.Grace - TimeSpan.FromSeconds(1))).Say(Settings(key), ConversationState.Human, "hello");
 
         Assert.True(desks.Refresh());
         Assert.False(desks.Conversation(id)!.Unanswered);
@@ -1042,7 +1042,7 @@ public class DeskFeedTests : IDisposable
     public void A_conversation_is_unanswered_only_when_the_person_has_said_something_and_no_turn_is_open_and_the_last_did_not_fail()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost(time: new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30)));
+        var host = new ConversationHost(provider: null, time:new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30)));
         var id = WorldView.DeskNodeId(key);
         desks.Refresh();
         Assert.False(desks.Conversation(id)!.Unanswered);
@@ -1072,7 +1072,7 @@ public class DeskFeedTests : IDisposable
     public void A_conversation_whose_last_turn_failed_is_not_unanswered_and_is_again_once_a_turn_has_gone_well_and_the_person_speaks()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost(time: new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30)));
+        var host = new ConversationHost(provider: null, time:new Ago(DeskFeed.Grace + TimeSpan.FromSeconds(30)));
         var id = WorldView.DeskNodeId(key);
         host.Say(Settings(key), ConversationState.Human, "hello");
         Turn(key, succeeded: false, "boom");
@@ -1122,7 +1122,7 @@ public class DeskFeedTests : IDisposable
     public void A_conversation_gives_lines_and_proposals_in_log_order_with_their_ids_and_who_said_them()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         var s = Settings(key);
         host.Say(s, ConversationState.Human, "hello");
         host.Record(s, new TaskProposed { Id = "P1", Name = "Fix it", Description = "original", Workflow = "direct", Budget = 100, Where = "main", Why = "short" });
@@ -1145,7 +1145,7 @@ public class DeskFeedTests : IDisposable
     {
         var (_, desks, key) = Feed();
         var assembled = Templates.Load("reviewed") with { Id = Assembly.Id };
-        new ConversationHost().Record(Settings(key), new TaskProposed { Id = "P1", Name = "Fix it", Description = "d", Workflow = Assembly.Id, Assembled = assembled });
+        new ConversationHost(provider: null, TimeProvider.System).Record(Settings(key), new TaskProposed { Id = "P1", Name = "Fix it", Description = "d", Workflow = Assembly.Id, Assembled = assembled });
         desks.Refresh();
 
         var widget = Assert.IsType<ProposalWidget>(Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items).Widget);
@@ -1157,7 +1157,7 @@ public class DeskFeedTests : IDisposable
     public void A_decided_proposal_shows_approved_with_its_task_and_the_changed_description_or_declined_with_its_note()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         var s = Settings(key);
         host.Record(s, new TaskProposed { Id = "P1", Name = "a", Description = "original", Workflow = "direct" });
         host.Record(s, new TaskProposed { Id = "P2", Name = "b", Description = "kept", Workflow = "direct" });
@@ -1185,7 +1185,7 @@ public class DeskFeedTests : IDisposable
         Assert.False(desks.Refresh());
         Assert.Equal(0, told);
 
-        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
+        new ConversationHost(provider: null, TimeProvider.System).Say(Settings(key), ConversationState.Human, "hello");
 
         Assert.True(desks.Refresh());
         Assert.Equal(1, told);
@@ -1201,7 +1201,7 @@ public class DeskFeedTests : IDisposable
         var first = desks.World;
         Assert.Same(first, desks.World);
 
-        new ConversationHost().Say(Settings(key), ConversationState.Human, "hello");
+        new ConversationHost(provider: null, TimeProvider.System).Say(Settings(key), ConversationState.Human, "hello");
         desks.Refresh();
 
         Assert.NotSame(first, desks.World);
@@ -1211,7 +1211,7 @@ public class DeskFeedTests : IDisposable
     public void A_conversation_log_that_is_half_written_or_held_does_not_make_the_feed_throw()
     {
         var (_, desks, key) = Feed();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Say(Settings(key), ConversationState.Human, "hello");
         desks.Refresh();
         var path = Path.Combine(_data, "desks", key, ConversationHost.LogFile);
@@ -1292,7 +1292,7 @@ public sealed class DeskPageTests : IDisposable
         var list = FixedRepositories.Of(_repo.Root, _repo.Source);
         var key = list.Read()[0].Key;
         var settings =new ConversationSettings(DeskRoom.Folder(_data, key), _repo.Root, "m", "s");
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Say(settings, ConversationState.Human, "What is going on <b>here</b>?");
         new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile)).Append(new Said { From = ConversationState.Agent, Text = "Nothing much.", Seq = 2, At = DateTimeOffset.UnixEpoch });
         host.Record(settings, new TaskProposed { Id = "P1", Name = "Tidy <i>up</i>", Description = "Tidy the place", Workflow = "direct", Where = "main", Why = "small" });

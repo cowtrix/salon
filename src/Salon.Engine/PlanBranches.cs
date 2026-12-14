@@ -119,21 +119,22 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// Keeps a plan's branch up with the branch the plan lands in. Nothing is checked out, and the repository's
 /// branch does not move.
 /// </summary>
-/// <param name="sourceControl">What <paramref name="repository"/> was opened with, whose variables the checks run without.</param>
-public sealed partial class PlanBranches(IRepository repository, ISourceControl sourceControl, TimeProvider? time = null, GateQuoting? quoting = null)
+public sealed partial class PlanBranches(
+    IRepository repository, TimeProvider time, GateQuoting quoting, ICommandRunner commands,
+    IResourceQueue? resources, string? dataFolder)
 {
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeProvider _time = time;
 
-    private readonly GateQuoting _quoting = quoting ?? new GateQuoting(time ?? TimeProvider.System);
+    private readonly GateQuoting _quoting = quoting;
 
-    public IResourceQueue? Resources { get; set; }
+    public IResourceQueue? Resources { get; set; } = resources;
 
-    internal ICommandRunner Commands { get; set; } = new ShellCommandRunner(sourceControl);
+    internal ICommandRunner Commands { get; set; } = commands;
 
     internal TimeSpan? CheckTimeout { get; set; }
 
     /// <summary>Salon's data folder, where the tests that passed unchanged are kept and checks take turns. Without it none is kept, and no turn is taken.</summary>
-    public string? DataFolder { get; set; }
+    public string? DataFolder { get; set; } = dataFolder;
 
     /// <summary>A gate whose checks pass is held for the plan's owner: set where owners are given turns, which show it after.</summary>
     public bool HoldsGates { get; init; }

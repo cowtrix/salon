@@ -28,7 +28,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     /// <param name="declined">Told as soon as the plan is recorded declined, before any task is ended.</param>
     public async Task<PlanDeclineEnd> DeclineAndEndAsync(
         IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end,
-        SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null)
+        SpendingLimit spending, Action<PlanDeclineResult>? declined = null)
     {
         var result = Decline(repository, plan, reason);
         declined?.Invoke(result);

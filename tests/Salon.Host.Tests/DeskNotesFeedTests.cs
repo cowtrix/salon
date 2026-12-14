@@ -31,7 +31,7 @@ public class DeskNotesFeedTests : IDisposable
         var tasks = _repo.Source.FeedOf(_list);
         // The repository must have been opened before a test reads: until then its look is one more change.
         Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
-        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance);
+        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System);
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class DeskNotesFeedTests : IDisposable
         var raised = 0;
         feed.Changed += () => raised++;
         Directory.CreateDirectory(Folder);
-        var id = new DeskNotes(Folder).Add(DeskNotes.Rules, "List the files first");
+        var id = new DeskNotes(Folder, TimeProvider.System).Add(DeskNotes.Rules, "List the files first");
 
         Assert.Empty(feed.Notes(WorldView.DeskNodeId(Key))!.Entries);
         Assert.True(feed.Refresh());
@@ -104,7 +104,7 @@ public class DeskNotesFeedTests : IDisposable
     {
         var feed = Feed();
         Directory.CreateDirectory(Folder);
-        var store = new DeskNotes(Folder);
+        var store = new DeskNotes(Folder, TimeProvider.System);
         var ids = Enumerable.Range(0, DeskFeed.ChangesShown + 2).Select(i => store.Add(DeskNotes.Facts, $"fact {i}")).ToList();
 
         feed.Refresh();

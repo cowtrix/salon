@@ -48,7 +48,7 @@ public class DeskMergedInLastCommitTests : IDisposable
     }
 
     private async Task<string> Call(string tool, params string[] select) =>
-        (await _room.Tools(new ConversationHost()).CallAsync(tool, select, CancellationToken.None)).Text;
+        (await _room.Tools(TestEngine.Conversations()).CallAsync(tool, select, CancellationToken.None)).Text;
 
     [Fact]
     public async Task A_merged_task_whose_work_is_in_the_last_commit_says_so()

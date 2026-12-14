@@ -65,8 +65,8 @@ public class PlanActivityReadingTests : IDisposable
         Assert.Null(Said());
 
         var settings = new ConversationSettings(OwnerRoom.Folder(_data.Path, "key", One), _repo.Root, "", "");
-        var line = new ConversationHost().Say(settings, ConversationState.Salon, "Step a is ready.");
-        new ConversationHost().Record(settings, new OwnerTold { Key = Owner.ReadyKey("TST-PL-1a"), Line = line });
+        var line = TestEngine.Conversations().Say(settings, ConversationState.Salon, "Step a is ready.");
+        TestEngine.Conversations().Record(settings, new OwnerTold { Key = Owner.ReadyKey("TST-PL-1a"), Line = line });
 
         Assert.Equal("Waiting for the owner's brief", Said());
     }

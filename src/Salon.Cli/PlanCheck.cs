@@ -6,12 +6,12 @@ namespace Salon.Cli;
 
 /// <summary>Makes the <c>salon plan</c> commands over what the program registered.</summary>
 public sealed class PlanCheckFactory(
-    ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory limits, PlanBranchesFactory branches,
+    ISourceControl sourceControl, TaskArchiveFactory archives, PlanBranchesFactory branches,
     PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets, PlanChanges changes,
     PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
 {
     public PlanCheck For(string folder, TextWriter output) =>
-        new(folder, output, sourceControl, archives, limits, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside);
+        new(folder, output, sourceControl, archives, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside);
 }
 
 /// <summary>The <c>salon plan</c> commands, and the send-back of a task that was merged into its plan's branch.</summary>
@@ -21,7 +21,6 @@ public sealed class PlanCheck
     private readonly TextWriter output;
     private readonly ISourceControl sourceControl;
     private readonly TaskArchiveFactory archives;
-    private readonly SpendingLimitFactory limits;
     private readonly PlanBranchesFactory branches;
     private readonly PlanActivityReading activity;
     private readonly PlanAddressing addressing;
@@ -37,7 +36,7 @@ public sealed class PlanCheck
     /// <param name="folder">A folder in the repository. <see cref="Run"/> takes its root.</param>
     /// <param name="output">Where what a command says is written.</param>
     internal PlanCheck(
-        string folder, TextWriter output, ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory limits,
+        string folder, TextWriter output, ISourceControl sourceControl, TaskArchiveFactory archives,
         PlanBranchesFactory branches, PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets,
         PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
     {
@@ -45,7 +44,6 @@ public sealed class PlanCheck
         this.output = output;
         this.sourceControl = sourceControl;
         this.archives = archives;
-        this.limits = limits;
         this.branches = branches;
         this.activity = activity;
         this.addressing = addressing;
@@ -273,8 +271,8 @@ public sealed class PlanCheck
     }
 
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
-    /// <param name="spending">What counts what the plan has used of its budget. Without it the plan's tasks are counted and its owner's turns are not.</param>
-    public int Show(string address, SpendingLimit? spending = null, string? dataFolder = null)
+    /// <param name="spending">What counts what the plan has used of its budget.</param>
+    public int Show(string address, SpendingLimit spending, string? dataFolder)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -308,7 +306,7 @@ public sealed class PlanCheck
             }
         }
 
-        var spent = (spending ?? limits.For(repository.MainRootFolder)).Plan(plan, state);
+        var spent = spending.Plan(plan, state);
         output.WriteLine($"Budget: {spent.Used} of {spent.Budget} weighted tokens used.{(state.DeskAdded > 0 ? $" The Desk added {state.DeskAdded} weighted tokens of that budget." : "")}");
         foreach (var landed in state.Landed)
         {
@@ -478,7 +476,7 @@ public sealed class PlanCheck
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
             output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
             WriteCarried(carried);
-            if (!branches.For(repository).HoldsAllOf(tip, repository.ResolveBranch(into)))
+            if (!branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
             }
@@ -612,7 +610,7 @@ public sealed class PlanCheck
     }
 
     /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>
-    public async Task<int> RecheckAsync(string address, IResourceQueue? resources = null, string? dataFolder = null)
+    public async Task<int> RecheckAsync(string address, IResourceQueue? resources, string? dataFolder)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -621,8 +619,7 @@ public sealed class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var checking = branches.For(repository);
-        (checking.Resources, checking.DataFolder) = (resources, dataFolder);
+        var checking = branches.For(repository, resources, dataFolder);
         using var recheck = checking.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
         foreach (var failed in recheck.Failed)
         {
@@ -653,7 +650,7 @@ public sealed class PlanCheck
     }
 
     /// <summary><c>salon plan budget</c>: the person adds to an approved plan's budget, and is told which of its tasks stopped for it.</summary>
-    public int Budget(string address, string tokens, SpendingLimit? spending = null)
+    public int Budget(string address, string tokens, SpendingLimit spending)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
             || !long.TryParse(tokens, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var more) || more <= 0)
@@ -667,7 +664,7 @@ public sealed class PlanCheck
         PlanSpent spent;
         try
         {
-            spent = (spending ?? limits.For(repository.MainRootFolder)).Plan(plan, state);
+            spent = spending.Plan(plan, state);
         }
         catch (SalonSetupException e)
         {
@@ -693,7 +690,7 @@ public sealed class PlanCheck
 
     /// <summary><c>salon plan decide &lt;address&gt; approve</c>: the person approves the landing that waits.</summary>
     /// <param name="spending">What counts what the plan has used, for the summary its last landing carries.</param>
-    public int Decide(string address, SpendingLimit? spending = null)
+    public int Decide(string address, SpendingLimit spending)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -805,7 +802,7 @@ public sealed class PlanCheck
     /// <c>salon plan decline</c>: the person ends an approved plan. Each task of it still under way is ended by
     /// <paramref name="end"/>, which answers whether it was.
     /// </summary>
-    public async Task<int> DeclineAsync(string address, string? reason, Func<string, string, Task<bool>> end, SpendingLimit? spending = null)
+    public async Task<int> DeclineAsync(string address, string? reason, Func<string, string, Task<bool>> end, SpendingLimit spending)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {

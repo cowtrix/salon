@@ -28,9 +28,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// Has a repository's Desk take a turn, given its key. Called once for each escalation of a task the Desk
     /// dispatched, when the Desk is not taking a turn and has not been told of it. Without it nothing but the person gives a turn.
     /// </param>
-    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, Func<string, Task>? wake = null, TimeProvider? time = null)
+    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, TimeProvider time, Func<string, Task>? wake = null)
     {
-        _time = time ?? TimeProvider.System;
+        _time = time;
         _wake = wake;
         _tasks = tasks;
         _inner = new TaskWorldFeed(tasks);
@@ -79,9 +79,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>The most lines of the change log shown.</summary>
     public const int ChangesShown = 5;
 
-    internal static DeskNotesView ReadNotes(string folder)
+    internal DeskNotesView ReadNotes(string folder)
     {
-        var store = new DeskNotes(folder);
+        var store = new DeskNotes(folder, _time);
         IReadOnlyList<DeskNoteEntry> entries;
         string? problem = null;
         try

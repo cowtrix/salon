@@ -209,7 +209,8 @@ public class PlanLandingTests
         await Start(repo, "t", "TST-PL-1a");
         var was = Tip(repo);
         await Start(repo, "u", "TST-PL-1c");
-        var branches = new PlanBranches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = new SimulatedChecks() };
+        var branches = TestEngine.Branches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source);
+        branches.Commands = new SimulatedChecks();
 
         await branches.CheckLandingAsync(Log(repo), "b", was);
 
@@ -707,7 +708,7 @@ public class PlanLandingTests
         Assert.True(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Waits);
         var byHand = CommitOnPlan(repo);
 
-        Assert.Null(new PlanBranches(Source(repo), repo.Source).TakeIn(Log(repo)));
+        Assert.Null(TestEngine.Branches(Source(repo), repo.Source).TakeIn(Log(repo)));
 
         Assert.Null(Log(repo).State().Approving);
         Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());

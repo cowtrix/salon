@@ -68,7 +68,7 @@ public class PlanDeclineTests
         repo.CommitPath("notes.txt", "Change notes");
         Assert.Empty(Next(scheduler));
         Assert.Empty(scheduler.Owed(Noon));
-        Assert.Null(new PlanBranches(Source(repo), repo.Source).TakeIn(Log(repo)));
+        Assert.Null(TestEngine.Branches(Source(repo), repo.Source).TakeIn(Log(repo)));
         Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
         Assert.Equal(tip, Source(repo).ResolveBranch("tst/pl-1"));
     }
@@ -118,7 +118,7 @@ public class PlanDeclineTests
         {
             ended.Add((task, reason));
             return (await driver.GiveUpAsync(task, reason)).Declined;
-        });
+        }, TestEngine.Counting(repo.Root, repo.Source));
 
         Assert.Equal(Program.Ok, code);
         Assert.Equal([("f", "Plan TST-PL-1 was declined.")], ended);
@@ -128,7 +128,7 @@ public class PlanDeclineTests
         Assert.Empty(PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System).Tasks);
 
         var shown = new StringWriter();
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains("Declined by test: not wanted", shown.ToString());
         Assert.Contains(Tag, shown.ToString());
     }
@@ -158,12 +158,12 @@ public class PlanDeclineTests
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "running", "events.jsonl"), "");
         var said = new StringWriter();
 
-        var code = await TestEngine.PlanCheck(repo.Root, said, repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(false));
+        var code = await TestEngine.PlanCheck(repo.Root, said, repo.Source).DeclineAsync("TST-PL-1", null, (_, _) => Task.FromResult(false), TestEngine.Counting(repo.Root, repo.Source));
 
         Assert.Equal(Program.SetupFailed, code);
         Assert.Contains("Not ended: running.", said.ToString());
         Assert.NotNull(Log(repo).State().Declined);
-        Assert.Equal(Program.Invalid, await TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-TK-1", null, (_, _) => Task.FromResult(true)));
+        Assert.Equal(Program.Invalid, await TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-TK-1", null, (_, _) => Task.FromResult(true), TestEngine.Counting(repo.Root, repo.Source)));
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class PlanDeclineTests
         Assert.Single(Log(repo).Read().OfType<StepsStranded>());
 
         var shown = new StringWriter();
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains("TST-PL-2 was declined, so these steps cannot be met: b, e.", shown.ToString());
 
         // What the declined plan landed is still held, and the rest of the other plan goes on.

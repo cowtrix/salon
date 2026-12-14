@@ -28,6 +28,7 @@ public partial class AuthorCaseTests
         var provider = new FakeProvider(new FakeScript());
         var settings = new ProbeSettings
         {
+            Now = () => DateTimeOffset.UtcNow,
             Provider = provider,
             Model = "model",
             Weights = new SalonConfig(),

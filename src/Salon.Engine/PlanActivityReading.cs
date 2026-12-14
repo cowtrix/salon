@@ -9,7 +9,7 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
 {
     /// <param name="state">Without the checks of a run that is gone, as <see cref="RunningChecks.Standing"/> gives it.</param>
     /// <param name="dataFolder">Where the owners' conversations are, under <paramref name="key"/>; with neither, no brief is known to be waited for.</param>
-    public PlanView Tell(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder = null, string? key = null) =>
+    public PlanView Tell(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key) =>
         view.Runs ? PlanActivity.Told(view, document, state, met, Held(repository, view, document, state, met, tip, from, dataFolder, key), tip) : view;
 
     // What cannot be read holds nothing: the page then says less, never something untrue.
@@ -46,7 +46,7 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
                 };
             }
 
-            if (repository.CheckedOutBranch() == state.Branch && !branches.For(PlanLandings.Open(root, sourceControl)).HoldsAllOf(tip, from))
+            if (repository.CheckedOutBranch() == state.Branch && !branches.For(PlanLandings.Open(root, sourceControl), resources: null, dataFolder: null).HoldsAllOf(tip, from))
             {
                 held = held with { CheckedOut = true };
             }

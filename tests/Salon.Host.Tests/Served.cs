@@ -24,7 +24,8 @@ internal static class PlanRunners
             TestEngine.Of<StalledTasksFactory>(sourceControl, time),
             TestEngine.Of<SpendingLimitFactory>(sourceControl, time),
             time ?? TimeProvider.System,
-            dataFolder: dataFolder)
+            resources: null,
+            dataFolder)
         {
             Scheduling = scheduler => scheduler.AnswerChecks(),
             Gone = gone,
@@ -68,7 +69,7 @@ internal static class Served
         {
             services
                 .AddSingleton(new Salon.Host.DataFolder(data))
-                .AddSingleton<QueueMaker>(folder => new ResourceQueue(folder, MachineBudget.Read(folder), readings: MachineReadings.Live));
+                .AddSingleton<QueueMaker>(folder => new ResourceQueue(folder, MachineBudget.Read(folder), TimeProvider.System, readings: MachineReadings.Live));
         }
 
         if (marked)

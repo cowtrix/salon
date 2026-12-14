@@ -33,7 +33,7 @@ public class ServeWithNothingStartedTests
     public async Task Under_a_scene_the_host_has_only_what_it_was_handed()
     {
         var world = Salon.Mock.Scenes.Load("three-repositories")!;
-        await using var app = Program.MockApp(world, port: 0);
+        await using var app = Program.MockApp(world, port: 0, TimeProvider.System);
 
         Assert.Same(world, app.Services.GetRequiredService<Salon.UI.ITaskFeed>());
         Assert.Same(world, app.Services.GetRequiredService<Salon.UI.IWorldFeed>());

@@ -86,7 +86,7 @@ internal static class TestPlanCalls
         public static Task<PlanDeclineEnd> DeclineAndEndAsync(
             IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end, TimeProvider time,
             ISourceControl sourceControl, SpendingLimit? spending = null, Action<PlanDeclineResult>? declined = null) =>
-            Of<PlanDeclines>(sourceControl, time).DeclineAndEndAsync(repository, plan, reason, end, spending, declined);
+            Of<PlanDeclines>(sourceControl, time).DeclineAndEndAsync(repository, plan, reason, end, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time), declined);
 
         public static PlanDeclineResult Decline(IRepository repository, Address plan, string? reason, TimeProvider time) =>
             Of<PlanDeclines>(time: time).Decline(repository, plan, reason);
@@ -95,7 +95,7 @@ internal static class TestPlanCalls
     extension(PlanLandings)
     {
         public static Landed Approve(IRepository repository, Address plan, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null) =>
-            Of<PlanLandings>(sourceControl, time).Approve(repository, plan, spending);
+            Of<PlanLandings>(sourceControl, time).Approve(repository, plan, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time));
 
         public static ChoiceAnswered Answer(IRepository repository, ISourceControl sourceControl, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time, string? apart = null) =>
             Of<PlanLandings>(sourceControl, time).Answer(repository, plan, choice, said, apart);
@@ -110,7 +110,7 @@ internal static class TestPlanCalls
             Of<PlanLandings>(time: time).Reject(repository, plan, reason);
 
         public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null) =>
-            Of<PlanLandings>(sourceControl, time).Land(repository, log, spending);
+            Of<PlanLandings>(sourceControl, time).Land(repository, log, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time));
     }
 
     extension(PlanMarksDone)
@@ -128,7 +128,7 @@ internal static class TestPlanCalls
     extension(PlanSummaries)
     {
         public static (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit? spending, TimeProvider time, ISourceControl sourceControl) =>
-            Of<PlanSummaries>(sourceControl, time).Declined(repository, plan, spending);
+            Of<PlanSummaries>(sourceControl, time).Declined(repository, plan, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time));
     }
 
     extension(PlanTasks)

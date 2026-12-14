@@ -14,7 +14,7 @@ public sealed record ProcessEnd(int? ExitCode, string ErrorOutput = "", TimeSpan
 /// <param name="workingDirectory">Where the agent works: a file it changes is named relative to this.</param>
 /// <param name="verdict">Whether the session is to end in a verdict, as a Verify step's does.</param>
 /// <param name="clock">What the time a usage limit resets is read against. The machine's when null.</param>
-public sealed partial class ClaudeStream(string workingDirectory, bool verdict = false, TimeProvider? clock = null)
+public sealed partial class ClaudeStream(string workingDirectory, bool verdict, TimeProvider clock)
 {
     private const int ErrorTail = 2_000;
 
@@ -29,7 +29,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
     [GeneratedRegex(@"^(?<hour>1[0-2]|0?[1-9])(?::(?<minute>[0-5]\d))?\s*(?<half>[ap]m)(?:\s*\((?<zone>[^()]+)\))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ResetTime();
 
-    public ClaudeStream(StepRequest request, TimeProvider? clock = null)
+    public ClaudeStream(StepRequest request, TimeProvider clock)
         : this(request.WorkingDirectory, request.Kind == AgentStepKind.Verify, clock)
     {
     }
@@ -181,7 +181,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict =
             return null;
         }
 
-        var time = clock ?? TimeProvider.System;
+        var time = clock;
         var zone = time.LocalTimeZone;
         if (read.Groups["zone"] is { Success: true } named && !TimeZoneInfo.TryFindSystemTimeZoneById(named.Value.Trim(), out zone))
         {

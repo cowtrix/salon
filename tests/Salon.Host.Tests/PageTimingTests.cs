@@ -39,7 +39,8 @@ public class PageTimingTests(ITestOutputHelper output)
         {
             var bytes = Enumerable.Range(0, Tasks).Sum(i => new FileInfo(LogPath(repo, TaskId(i))).Length);
             var feed = new FolderTaskFeed(FixedRepositories.Of(repo.Root, repo.Source), NullLogger<FolderTaskFeed>.Instance, repo.Source,
-                TestEngine.Of<OutsideMet>(repo.Source), TestEngine.Of<PlanActivityReading>(repo.Source), open: repo.Source.ArchiveAt, isRepository: Directory.Exists);
+                TestEngine.Of<OutsideMet>(repo.Source), TestEngine.Of<PlanActivityReading>(repo.Source),
+                TimeProvider.System, dataFolder: null, TestEngine.Of<SpendingLimitFactory>(repo.Source), open: repo.Source.ArchiveAt, isRepository: Directory.Exists);
 
             var calls = 1;
             bool Held() => feed.Tasks.Count >= Tasks && feed.Plans.Count > 0;

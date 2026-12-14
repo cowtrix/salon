@@ -4,7 +4,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>A plan's summary, written when the plan finishes or is declined.</summary>
-public sealed class PlanSummaries(SpendingLimitFactory limits, TimeProvider time)
+public sealed class PlanSummaries(TimeProvider time)
 {
     /// <summary>The summary of a plan as its log stands, with what is about to be recorded.</summary>
     /// <param name="text">The plan's document where the plan ends.</param>
@@ -56,7 +56,7 @@ public sealed class PlanSummaries(SpendingLimitFactory limits, TimeProvider time
     /// was made: the plan is not declined, had finished before it was declined, or its branch is gone or checked
     /// out. Asked again, it commits only a summary that has changed.
     /// </summary>
-    public (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit? spending)
+    public (string? Commit, bool InFolder) Declined(IRepository repository, Address plan, SpendingLimit spending)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         string? commit = null;
@@ -78,7 +78,7 @@ public sealed class PlanSummaries(SpendingLimitFactory limits, TimeProvider time
             }
 
             var path = PlanSummary.PathOf(plan);
-            var text = Text(repository, log, state, written, spending ?? limits.For(repository.MainRootFolder));
+            var text = Text(repository, log, state, written, spending);
             if (repository.ReadFileAt(at, path) == text)
             {
                 commit = at;

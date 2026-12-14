@@ -55,7 +55,7 @@ public sealed class PlanOwnerHostTests : IDisposable
                 return tasks.Plans.Any(p => p.Repository == _world.Key);
             },
             "the plan to be read");
-        return new DeskFeed(tasks, _world.Home, NullLogger<DeskFeed>.Instance);
+        return new DeskFeed(tasks, _world.Home, NullLogger<DeskFeed>.Instance, TimeProvider.System);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class PlanOwnerHostTests : IDisposable
         var moves = new PlanMoves(_world.List, _world.Machine, _world.Repo.Source, TestEngine.Of<PlanBranchesFactory>(_world.Repo.Source), TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source),
             TestEngine.Of<PlanApprovals>(_world.Repo.Source), TestEngine.Of<PlanMarksDone>(_world.Repo.Source), TestEngine.Of<PlanLandings>(_world.Repo.Source),
             TestEngine.Of<PlanChanges>(_world.Repo.Source), TestEngine.Of<PlanBudgets>(_world.Repo.Source), TestEngine.Of<PlanDeclines>(_world.Repo.Source),
-            _world.Home, () => { });
+            _world.Home, resources: null, () => { });
         var declined = await moves.DeclineAsync(_world.Key, One, "not wanted");
         Assert.True(declined.Done, declined.Message);
         var lines = State.Lines.Count;
@@ -163,7 +163,7 @@ public sealed class PlanOwnerFeedTests : IDisposable
                 return tasks.Plans.Any(p => p.Repository == Key);
             },
             "the plan to be read");
-        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance);
+        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System);
     }
 
     [Fact]

@@ -135,8 +135,10 @@ public sealed class Driver
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IResourceQueue? resources, string? dataFolder)
     {
+        Resources = resources;
+        DataFolder = dataFolder;
         _planTasks = planTasks;
         _noteFolders = noteFolders;
         _repo = Open(sourceControl, repositoryPath);
@@ -148,12 +150,12 @@ public sealed class Driver
         _catalogues = catalogues;
         _running = running;
         _tools = tools;
-        Limit = spending.For(_repo.RootFolder, _repo.MainRootFolder);
+        Limit = spending.OfFolder(_repo.RootFolder, dataFolder);
         Commands = runner;
         Looker = looker;
     }
 
-    /// <summary>What the repository may spend. As made here it counts tasks alone; the machine's counts its Desk and what was allowed.</summary>
+    /// <summary>What the repository may spend. Without a data folder it counts tasks alone; with one, its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
 
     /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go, and no check takes turns.</summary>

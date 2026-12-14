@@ -8,8 +8,19 @@ internal static partial class TestEngine
     public static PlanScheduler PlanScheduler(
         string folder, ISourceControl sourceControl, ICommandRunner? commands = null, bool holdsGates = false, string? dataFolder = null, TimeProvider? time = null)
     {
-        var scheduler = Of<PlanSchedulerFactory>(sourceControl, time).For(folder);
-        (scheduler.Commands, scheduler.HoldsGates, scheduler.DataFolder) = (commands, holdsGates, dataFolder);
+        var scheduler = Of<PlanSchedulerFactory>(sourceControl, time).For(folder, resources: null, dataFolder, root => Counting(root, sourceControl, time));
+        (scheduler.Commands, scheduler.HoldsGates) = (commands, holdsGates);
         return scheduler;
+    }
+
+    /// <summary>A repository's plan branches, with no queue and no data folder unless a test hands them one.</summary>
+    public static PlanBranches Branches(
+        IRepository repository, ISourceControl sourceControl, ICommandRunner? commands = null, IResourceQueue? resources = null,
+        string? dataFolder = null, TimeSpan? watchEvery = null)
+    {
+        var branches = Of<PlanBranchesFactory>(sourceControl).For(repository, resources, dataFolder);
+        branches.Commands = commands ?? branches.Commands;
+        branches.WatchEvery = watchEvery ?? branches.WatchEvery;
+        return branches;
     }
 }

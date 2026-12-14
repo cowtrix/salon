@@ -130,7 +130,7 @@ public sealed class CheckTurnTests : IDisposable
     }
 
     private PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands, IResourceQueue queue) =>
-        new(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = commands, Resources = queue, WatchEvery = TimeSpan.FromMilliseconds(5), DataFolder = _data };
+        TestEngine.Branches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source, commands, queue, _data, TimeSpan.FromMilliseconds(5));
 
     private static async Task Until(Func<bool> holds)
     {
@@ -160,7 +160,7 @@ public sealed class CheckTurnTests : IDisposable
         Assert.Equal(0, second.Asked);
         Assert.Single(checks.Table.CommandLines);
         var shown = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-2");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-2", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("build waiting its turn, since ", shown.ToString());
 
         held.Release();

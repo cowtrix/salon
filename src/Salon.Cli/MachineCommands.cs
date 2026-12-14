@@ -12,7 +12,7 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks and plans' owners keep their conversations, neither can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive = null, string? dataFolder = null, TimeProvider? time = null) : ITaskCommands, IPlanCommands, IPlanTaskEnding
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -126,7 +126,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         try
         {
-            new ConversationHost(time: time).Say(desk, ConversationState.Human, text.Trim());
+            new ConversationHost(provider: null, time).Say(desk,ConversationState.Human, text.Trim());
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -167,7 +167,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 return new CommandOutcome(false, ended);
             }
 
-            new ConversationHost(time: time).Say(room.Settings, ConversationState.Human, text.Trim());
+            new ConversationHost(provider: null, time).Say(room.Settings,ConversationState.Human, text.Trim());
         }
         catch (Exception e) when (e is SalonSetupException { Error: SetupError.NothingToActOn })
         {
@@ -201,7 +201,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 return new CommandOutcome(false, "That is not a proposal that waits on you.");
             }
 
-            var host = new ConversationHost(time: time);
+            var host = new ConversationHost(provider: null, time);
             var note = (text ?? "").Trim();
             switch (option)
             {

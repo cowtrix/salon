@@ -49,7 +49,7 @@ public class PlanChecksHeldTests
     private static string Tip(SimulatedTestRepo repo) => Opened(repo).ResolveBranch("tst/pl-1");
 
     private static PlanBranches Runner(SimulatedTestRepo repo, SimulatedChecks checks) =>
-        new(Opened(repo), repo.Source) { Commands = checks, WatchEvery = TimeSpan.FromMilliseconds(5) };
+        TestEngine.Branches(Opened(repo), repo.Source, checks, watchEvery: TimeSpan.FromMilliseconds(5));
 
     private static PlanScheduler Scheduler(SimulatedTestRepo repo, SimulatedChecks checks) => TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
 

@@ -57,7 +57,7 @@ internal sealed class SimulatedDesk : IDisposable
     public Task<(int ExitCode, string Output)> RunAsync(params string[] arguments) =>
         InProcessSalon.RunAsync(Repo.Root, Home, Repo.Source, arguments);
 
-    public void Say(string text) => new ConversationHost().Say(new ConversationSettings(Folder, Repo.Root, "model-a", ""), ConversationState.Human, text);
+    public void Say(string text) => new ConversationHost(provider: null, TimeProvider.System).Say(new ConversationSettings(Folder, Repo.Root, "model-a", ""), ConversationState.Human, text);
 
     /// <summary>A file kept outside the repository.</summary>
     public string Outside(string name, string content)

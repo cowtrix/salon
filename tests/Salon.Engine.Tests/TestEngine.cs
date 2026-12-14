@@ -10,7 +10,7 @@ namespace Salon.Engine.Tests;
 internal static partial class TestEngine
 {
     public static Driver Driver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null) =>
-        Of<DriverFactory>(sourceControl, time).For(repositoryPath, provider, toolServer);
+        Of<DriverFactory>(sourceControl, time).For(repositoryPath, provider, resources: null, dataFolder: null, toolServer);
 
     /// <summary>
     /// A driver over a simulated repository whose steps run no command, which starts no process. TestTierTests
@@ -36,6 +36,14 @@ internal static partial class TestEngine
 
     public static SpendingLimit Spending(string folder, string? dataFolder, ISourceControl sourceControl) =>
         Of<SpendingLimitFactory>(sourceControl).OfFolder(folder, dataFolder);
+
+    /// <summary>A host of conversations, by the machine's clock unless a test hands it one.</summary>
+    public static ConversationHost Conversations(IAgentProvider? provider = null, TimeProvider? time = null, IToolServer? toolServer = null) =>
+        new(provider, time ?? TimeProvider.System, toolServer);
+
+    /// <summary>A limit that counts the repository's tasks alone.</summary>
+    public static SpendingLimit Counting(string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>
+        Of<SpendingLimitFactory>(sourceControl, time).For(repositoryRoot);
 
     public static TaskEvals Evals(ISourceControl sourceControl) =>
         new(sourceControl, Of<DriverFactory>(sourceControl), Of<TaskArchiveFactory>(sourceControl));

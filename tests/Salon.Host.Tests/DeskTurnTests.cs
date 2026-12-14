@@ -174,7 +174,7 @@ public class DeskCorruptConversationTests
     public async Task Approving_a_proposal_whose_decision_cannot_be_written_says_the_task_started_and_not_to_approve_again()
     {
         using var world = new DeskWorld();
-        var host = new ConversationHost();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Record(world.Settings, new TaskProposed { Id = "P1", Name = "Fix it", Description = "Do it", Workflow = "direct" });
         world.Say("after");
         world.Say("after that");

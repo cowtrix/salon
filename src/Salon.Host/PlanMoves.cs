@@ -23,9 +23,9 @@ public sealed class PlanMoves(
     PlanChanges changes,
     PlanBudgets budgets,
     PlanDeclines declines,
-    string? dataFolder = null,
+    string? dataFolder,
+    Func<IResourceQueue>? resources,
     Action? changed = null,
-    Func<IResourceQueue>? resources = null,
     Action<Exception>? broke = null,
     CancellationToken stopping = default) : IPlanMoves
 {
@@ -34,8 +34,7 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var branches = planBranches.For(opened, holdsGates: dataFolder is not null);
-        (branches.Resources, branches.DataFolder) = (resources?.Invoke(), dataFolder);
+        var branches = planBranches.For(opened, resources?.Invoke(), dataFolder, holdsGates: dataFolder is not null);
         var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
 
         // The checks take far longer than a page is to wait for an answer.

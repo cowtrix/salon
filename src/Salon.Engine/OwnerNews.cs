@@ -19,7 +19,7 @@ public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
     TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets)
 {
-    private readonly ConversationHost _host = hosts.For();
+    private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly ISourceControl _sourceControl = sourceControl;
     private readonly TimeProvider _time = time;
     private IRepository? _repository;

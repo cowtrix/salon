@@ -37,7 +37,7 @@ public sealed class LimitDrivingTests : IDisposable
     {
         var driver = repo.Driver(provider, _clock);
         driver.Commands = new SimulatedChecks();
-        driver.Limit = new SpendingLimit(repo.Root, repo.Source, _clock, null, AllowedFile);
+        driver.Limit = new SpendingLimit(repo.Root, repo.Source, _clock, null, AllowedFile, plansFolder: null);
         return driver;
     }
 

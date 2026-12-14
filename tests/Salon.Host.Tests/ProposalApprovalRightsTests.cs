@@ -41,7 +41,7 @@ public sealed class ProposalApprovalRightsTests : IDisposable
         Save(With(Web("other.example.com")));
         var data = Path.Combine(_root, "data");
         var settings = new ConversationSettings(DeskRoom.Folder(data, Key), _root, "", "");
-        new ConversationHost().Record(settings, new TaskProposed
+        new ConversationHost(provider: null, TimeProvider.System).Record(settings, new TaskProposed
         {
             Id = "P1",
             Name = "Fix it",
@@ -50,7 +50,7 @@ public sealed class ProposalApprovalRightsTests : IDisposable
             Named = shownHost is null ? null : With(Web(shownHost)),
         });
         var source = new SimulatedSourceControl();
-        var commands = new MachineCommands(new FixedRepositories(new ListedRepository(Key, _root)), null, source, TestEngine.Of<OwnerRoomFactory>(source), "no-such-salon", [], dataFolder: data);
+        var commands = new MachineCommands(new FixedRepositories(new ListedRepository(Key, _root)), null, source, TestEngine.Of<OwnerRoomFactory>(source), "no-such-salon", [], archive: null, dataFolder: data, TimeProvider.System);
 
         var outcome = await commands.AnswerAsync(WorldView.DeskNodeId(Key), "P1", "approve", null);
 

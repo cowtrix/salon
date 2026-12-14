@@ -111,8 +111,8 @@ public static class HostApp
         services.AddSingleton(provider => new FolderTaskFeed(
             provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ILogger<FolderTaskFeed>>(),
             provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<OutsideMet>(), provider.GetRequiredService<PlanActivityReading>(),
-            provider.GetRequiredService<TimeProvider>(), archive: provider.GetService<ArchivedTasks>(), dataFolder: Data(provider),
-            isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null));
+            provider.GetRequiredService<TimeProvider>(), Data(provider), provider.GetRequiredService<SpendingLimitFactory>(),
+            archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null));
         services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
         if (!desk)
         {
@@ -122,20 +122,25 @@ public static class HostApp
         {
             services.AddSingleton(provider => new DeskFeed(
                 provider.GetRequiredService<FolderTaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<DeskFeed>>(),
-                provider.GetService<ServedCommands>() is { } served ? served.Commands.GiveDeskTurnAsync : null,
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetService<ServedCommands>() is { } served ? served.Commands.GiveDeskTurnAsync : null));
             services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
             services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
-            services.AddSingleton(provider => new MachineFeed(
-                Data(provider)!, provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<ILogger<MachineFeed>>(),
-                readings: MachineReadings.Live, time: provider.GetRequiredService<TimeProvider>()));
+            services.AddSingleton(provider =>
+            {
+                var (data, time) = (Data(provider)!, provider.GetRequiredService<TimeProvider>());
+                return new MachineFeed(
+                    data, provider.GetRequiredService<ITaskFeed>(), budget => new ResourceQueue(data, budget, time),
+                    provider.GetRequiredService<ILogger<MachineFeed>>(), readings: MachineReadings.Live);
+            });
             services.AddSingleton<IMachineFeed>(provider => provider.GetRequiredService<MachineFeed>());
             services.AddHostedService(provider => provider.GetRequiredService<MachineFeed>());
         }
 
         AddHeld(services, provider => new UsageFeed(
             provider.GetRequiredService<ITaskFeed>(), provider.GetService<DeskFeed>(), provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<ISourceControl>(), Data(provider), provider.GetRequiredService<ILogger<UsageFeed>>()));
+            provider.GetRequiredService<SpendingLimitFactory>(), Data(provider),
+            provider.GetRequiredService<ILogger<UsageFeed>>()));
         services.AddSingleton<IUsageFeed>(provider => provider.GetRequiredService<UsageFeed>());
         services.AddSingleton<IFrictionFeed>(provider => new FrictionFeed(
             provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<IUsageFeed>(),
@@ -161,10 +166,9 @@ public static class HostApp
                     provider.GetRequiredService<PlanSchedulerFactory>(), provider.GetRequiredService<RetryWaitsFactory>(),
                     provider.GetRequiredService<LimitResetsFactory>(), provider.GetRequiredService<StalledTasksFactory>(),
                     provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<TimeProvider>(),
+                    Queues(provider), data,
                     provider.GetRequiredService<ILogger<PlanRunner>>(),
-                    resources: Queues(provider),
-                    owners: data is null ? null : repository => owners.For(data, repository.Key, repository.Path),
-                    dataFolder: data);
+                    owners: data is null ? null : repository => owners.For(data, repository.Key, repository.Path));
             });
         }
 
@@ -180,8 +184,8 @@ public static class HostApp
                     provider.GetRequiredService<PlanApprovals>(), provider.GetRequiredService<PlanMarksDone>(), provider.GetRequiredService<PlanLandings>(),
                     provider.GetRequiredService<PlanChanges>(), provider.GetRequiredService<PlanBudgets>(), provider.GetRequiredService<PlanDeclines>(),
                     Data(provider),
+                    Queues(provider),
                     () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh(),
-                    resources: Queues(provider),
                     broke: e => provider.GetRequiredService<ILogger<PlanMoves>>().LogError(e, "Failed checks of a plan could not be run again."),
                     stopping: provider.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping)
                 : new NoPlanMoves());
@@ -239,7 +243,7 @@ public static class HostApp
         builder.Services.AddScoped<SentMoves>();
         builder.Services.AddScoped<OptionalParts>();
         register(builder.Services);
-        builder.Services.TryAddSingleton<IPageClock>(provider => new SystemPageClock(provider.GetService<TimeProvider>() ?? TimeProvider.System));
+        builder.Services.TryAddSingleton<IPageClock>(provider => new SystemPageClock(provider.GetRequiredService<TimeProvider>()));
         var app = builder.Build();
         app.Use(RefuseOtherOrigins);
         app.UseStatusCodePagesWithReExecute("/not-found");

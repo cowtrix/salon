@@ -16,7 +16,7 @@ public sealed class DeskNotesException(string message) : Exception(message);
 /// nothing of repositories or of the Desk's text. Every change is made under a short lock on the folder,
 /// through a pending file moved over the notes, so two writers lose nothing and a failed write leaves the old file.
 /// </summary>
-public sealed class DeskNotes(string folder, TimeProvider? clock = null)
+public sealed class DeskNotes(string folder, TimeProvider clock)
 {
     public const string FileName = "notes.json";
     public const string LogFileName = "notes.log.jsonl";
@@ -47,8 +47,6 @@ public sealed class DeskNotes(string folder, TimeProvider? clock = null)
 
     public const string Heading = "The Desk's own notes (kept by the Desk across tasks; they belong to no task):";
 
-    private static readonly TimeProvider Clock = TimeProvider.System;
-
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -60,7 +58,7 @@ public sealed class DeskNotes(string folder, TimeProvider? clock = null)
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    private readonly TimeProvider _clock = clock ?? Clock;
+    private readonly TimeProvider _clock = clock;
 
     public string FilePath { get; } = Path.Combine(folder, FileName);
 

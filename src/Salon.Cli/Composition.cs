@@ -73,7 +73,11 @@ internal static class Composition
             var clock = services.GetRequiredService<TimeProvider>();
             return dataFolder => NewQueue(dataFolder, clock);
         })
-        .AddSingleton<ProviderMaker>(NewProvider)
+        .AddSingleton<ProviderMaker>(services =>
+        {
+            var clock = services.GetRequiredService<TimeProvider>();
+            return (name, options) => NewProvider(name, options, clock);
+        })
         .AddSingleton<ToolServerMaker>(() => McpToolServer.StartAsync())
         .AddSingleton(_ => ThisSalon())
         .AddSingleton<Variables>(_ => Environment.GetEnvironmentVariable)
@@ -139,7 +143,7 @@ internal static class Composition
     }
 
     /// <summary>A budget that cannot be understood is a setup error naming the file.</summary>
-    internal static ResourceQueue NewQueue(string dataFolder, TimeProvider? time = null)
+    internal static ResourceQueue NewQueue(string dataFolder, TimeProvider time)
     {
         try
         {
@@ -151,11 +155,11 @@ internal static class Composition
         }
     }
 
-    private static IAgentProvider NewProvider(string name, IReadOnlyDictionary<string, string> options) => name switch
+    private static IAgentProvider NewProvider(string name, IReadOnlyDictionary<string, string> options, TimeProvider time) => name switch
     {
         "fake" when options.TryGetValue("script", out var script) => new FakeProvider(FakeScript.Load(script)),
         "fake" => throw new ArgumentException("The fake provider needs --script <script.json>."),
-        ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(options.GetValueOrDefault("claude-path", "claude")),
+        ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(time, options.GetValueOrDefault("claude-path", "claude")),
         _ => throw new ArgumentException($"Unknown provider '{name}'."),
     };
 

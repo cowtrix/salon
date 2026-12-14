@@ -26,7 +26,7 @@ internal sealed class QueueProbes : IDisposable
 
     public string Signals => Path.Combine(_root, "signals");
 
-    public ResourceQueue Queue => new(Data, ResourceBudget.Of(BudgetMb, BudgetCpus), poll: TimeSpan.FromMilliseconds(20));
+    public ResourceQueue Queue => new(Data, ResourceBudget.Of(BudgetMb, BudgetCpus), TimeProvider.System, poll: TimeSpan.FromMilliseconds(20));
 
     public static IReadOnlyDictionary<string, int> Claim(int memoryMb, int cpus = 1) =>
         new Dictionary<string, int> { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = cpus };
@@ -177,7 +177,7 @@ public class ResourceQueueTests
     {
         using var probes = new QueueProbes();
         var readings = new Readings();
-        var queue = new ResourceQueue(probes.Data, ResourceBudget.Of(QueueProbes.BudgetMb, QueueProbes.BudgetCpus), poll: TimeSpan.FromMilliseconds(20), readings: readings);
+        var queue = new ResourceQueue(probes.Data, ResourceBudget.Of(QueueProbes.BudgetMb, QueueProbes.BudgetCpus), TimeProvider.System, poll: TimeSpan.FromMilliseconds(20), readings: readings);
         using var first = await queue.ClaimAsync(new ResourceRequest("a", "t1", "build", QueueProbes.Claim(300)));
         readings.Holding[first.Id] = 100;
 

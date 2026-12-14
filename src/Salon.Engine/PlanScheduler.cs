@@ -30,8 +30,9 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// </summary>
 public sealed class PlanScheduler(
     string folder, ISourceControl sourceControl, TimeProvider time,
-    RunningTasksFactory running, PlanBranchesFactory planBranches, SpendingLimitFactory spending,
-    PlanTasks planTasks, PlanLandings landings, OutsideMet outside)
+    RunningTasksFactory running, PlanBranchesFactory planBranches,
+    PlanTasks planTasks, PlanLandings landings, OutsideMet outside,
+    Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting)
 {
     /// <summary>The workflow a step's task runs, which has a review of its own.</summary>
     public const string Workflow = "reviewed";
@@ -52,17 +53,17 @@ public sealed class PlanScheduler(
     private bool _unmetPlan;
 
     /// <summary>Gives the machine's queue for memory and processors, which a check with a claim waits in.</summary>
-    public Func<IResourceQueue?>? Resources { get; set; }
+    public Func<IResourceQueue?>? Resources { get; set; } = resources;
 
     internal ICommandRunner? Commands { get; set; }
 
     /// <summary><see cref="PlanBranches.DataFolder"/>.</summary>
-    public string? DataFolder { get; set; }
+    public string? DataFolder { get; set; } = dataFolder;
 
     /// <summary><see cref="PlanBranches.HoldsGates"/>.</summary>
     public bool HoldsGates { get; set; }
 
-    /// <summary>What counts what a plan has used of its budget. Where none is given, a plan's tasks are counted and its owner's turns are not.</summary>
+    /// <summary>What counts what a plan has used of its budget, made at the first plan counted.</summary>
     public SpendingLimit? Spending { get; set; }
 
     /// <summary>
@@ -109,8 +110,7 @@ public sealed class PlanScheduler(
         try
         {
             var repository = _repository ?? SourceRepositories.Open(sourceControl, folder);
-            var branches = planBranches.For(repository, HoldsGates);
-            (branches.Resources, branches.DataFolder) = (Resources?.Invoke(), DataFolder);
+            var branches = planBranches.For(repository, Resources?.Invoke(), DataFolder, HoldsGates);
             if (Commands is not null)
             {
                 branches.Commands = Commands;
@@ -181,7 +181,7 @@ public sealed class PlanScheduler(
 
                 // A plan that has used its budget starts nothing; what it has used moves with no branch or log moving.
                 // Where the weights it is counted with cannot be read, a budget stops nothing.
-                var spentOut = (Spending ??= spending.For(root)).TryPlan(plan, state) is { Out: true };
+                var spentOut = (Spending ??= counting(root)).TryPlan(plan, state) is { Out: true };
                 if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
                 {
                     _unmetPlan = false;
@@ -245,7 +245,7 @@ public sealed class PlanScheduler(
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
         {
-            planBranches.For(_repository).TakeIn(log);
+            planBranches.For(_repository, resources: null, dataFolder: null).TakeIn(log);
             return ([], false, null);
         }
 
@@ -364,7 +364,7 @@ public sealed class PlanScheduler(
     }
 
     // Kept from look to look for what it has read of the repository.
-    private PlanBranches Branches() => _branches ??= planBranches.For(_repository!);
+    private PlanBranches Branches() => _branches ??= planBranches.For(_repository!, resources: null, dataFolder: null);
 
     /// <summary>
     /// Merges the landing the person approved, where it can be. Whether the plan's log moved: where it did not,
@@ -374,7 +374,7 @@ public sealed class PlanScheduler(
     {
         try
         {
-            landings.Land(_repository!, log, Spending);
+            landings.Land(_repository!, log, Spending ??= counting(_repository!.MainRootFolder));
         }
         catch (SourceControlException)
         {

@@ -28,7 +28,7 @@ public class PlanChecksBegunTests
     private static PlanLog Log(SimulatedTestRepo repo) => new(repo.Root, One);
 
     private static PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands) =>
-        new(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source) { Commands = commands };
+        TestEngine.Branches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source, commands);
 
     [Fact]
     public async Task A_begin_is_recorded_with_why_and_reads_as_under_way_until_the_run_is_cut_off()
@@ -81,7 +81,7 @@ public class PlanChecksBegunTests
         Log(repo).Append(TimeProvider.System, _ => new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.AfterTakingIn });
 
         var shown = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
 
         Assert.Contains("Checking after main moved · process, since ", shown.ToString());
         Assert.Contains("(Commit 867d777)", shown.ToString());

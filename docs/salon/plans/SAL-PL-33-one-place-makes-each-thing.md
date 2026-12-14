@@ -370,7 +370,7 @@ Nothing.
   the step is done. A part of the page that is absent where a server lacks a service stays
   absent, which the page's tests show.
 
-- [ ] [[m]] {after p; large} **What a class needs is required.** No constructor or method in `src`
+- [x] [[m]] {after p; by SAL-TK-403; large} **What a class needs is required.** No constructor or method in `src`
   falls back where the caller leaves out a clock, a command runner, a provider, source control, a
   queue, a data folder or a spending limit: each is a required parameter, so that leaving one out
   does not compile. A caller that wants no queue or no data folder writes null. `ICommandRunner`

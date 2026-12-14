@@ -36,7 +36,7 @@ public sealed record TaskSettings
     /// <summary>How long one task may take.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromHours(1);
 
-    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
+    public required Func<DateTimeOffset> Now { get; init; }
 
     /// <summary>The models as a result records them, every level, so that only runs on the same ones are compared.</summary>
     public string Model => string.Join(", ", Models.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => $"{m.Key}={m.Value}"));
@@ -138,8 +138,8 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
                 var serving = settings.Provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is { } served
                     ? new Served(served)
                     : null;
-                var driver = drivers.For(repository, settings.Provider, serving);
-                (driver.DataFolder, driver.BuildVersion) = (Path.Combine(root, "data"), settings.BuildVersion);
+                var driver = drivers.For(repository, settings.Provider, resources: null, Path.Combine(root, "data"), serving);
+                driver.BuildVersion = settings.BuildVersion;
                 var ran = await driver.StartAsync(workflow, new TaskOptions
                 {
                     TaskId = TaskId,

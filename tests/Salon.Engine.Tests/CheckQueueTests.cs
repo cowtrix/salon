@@ -271,9 +271,9 @@ public class CheckQueueTests
         try
         {
             var budget = ResourceBudget.Of(1000, 4);
-            var queue = new ResourceQueue(Path.Combine(folder, "q"), budget);
+            var queue = new ResourceQueue(Path.Combine(folder, "q"), budget, TimeProvider.System);
             var one = Run(first, queue, checks);
-            var two = Run(second, new ResourceQueue(Path.Combine(folder, "q"), budget), checks);
+            var two = Run(second, new ResourceQueue(Path.Combine(folder, "q"), budget, TimeProvider.System), checks);
 
             var waited = Stopwatch.StartNew();
             while (queue.Read().Waiters.Count == 0 || checks.Table.Requests.Count == 0)

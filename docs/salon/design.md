@@ -814,6 +814,13 @@ Nor do the two start a process but through the command runner, with two exceptio
 engine: the page's server, which serves while the page is looked at, and the browser, which
 salon talks to while it runs.
 
+**What a class needs is required.** No constructor or method falls back where the caller leaves
+out a clock, a command runner, a provider, source control, a queue, a data folder or a spending
+limit, so leaving one out does not compile. A caller that wants no queue or no data folder writes
+null. Only the registrations make one of these or read the machine's clock. No class or component
+takes `IServiceProvider`: it takes what it needs by name. A test reads the source for both, and
+names each file it excepts and why.
+
 Two families of adapter:
 
 - **Agent harnesses** (Claude Code, Codex CLI, Gemini CLI and others), driven headless as

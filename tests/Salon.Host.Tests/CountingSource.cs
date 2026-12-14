@@ -65,7 +65,9 @@ internal static class SimulatedFeeds
         source,
         TestEngine.Of<OutsideMet>(source),
         TestEngine.Of<PlanActivityReading>(source),
-        time,
+        time ?? TimeProvider.System,
+        dataFolder: null,
+        TestEngine.Of<SpendingLimitFactory>(source, time),
         open: source.ArchiveAt,
         isRepository: Directory.Exists);
 

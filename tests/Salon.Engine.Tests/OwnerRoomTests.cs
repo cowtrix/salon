@@ -51,7 +51,7 @@ public sealed class OwnerRoomTests : IDisposable
 
     private static async Task<bool> Say(OwnerRoom room, FakeProvider provider, string text)
     {
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(room.Settings, ConversationState.Human, text);
         return await room.RunTurnAsync(host);
     }
@@ -105,7 +105,7 @@ public sealed class OwnerRoomTests : IDisposable
 
     private static async Task<bool> Say(OwnerRoom room, Talk.Scripted provider, string text)
     {
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         host.Say(room.Settings, ConversationState.Human, text);
         return await room.RunTurnAsync(host);
     }
@@ -201,7 +201,7 @@ public sealed class OwnerRoomTests : IDisposable
         var there = false;
         var provider = During(request =>
         {
-            refused = Record.Exception(() => Room(repo).RunTurnAsync(new ConversationHost(Provider())).GetAwaiter().GetResult());
+            refused = Record.Exception(() => Room(repo).RunTurnAsync(TestEngine.Conversations(Provider())).GetAwaiter().GetResult());
             there = File.Exists(Path.Combine(request.WorkingDirectory, Document));
         });
 

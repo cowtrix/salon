@@ -142,6 +142,15 @@ Each says the test that holds it. One held by no test is held by these words alo
 - `Salon.Core` and `Salon.Engine` start no process but through the command runner, except the
   page's server (`PageLooker.cs`) and the browser (`BrowserProcess.cs`). `ProcessSourceTests`;
   for Core, `ArchitectureTests`.
+- What a class needs is required. No constructor or method in `src` falls back where the
+  caller leaves out a clock, a command runner, a provider, source control, a queue, a data
+  folder or a spending limit; a caller that wants no queue or no data folder writes null.
+  Only the registrations make one of these or read the machine's clock.
+  `RegisteredThingsSourceTests` in `tests/Salon.Engine.Tests/` finds the making and the
+  clock, and names each file it excepts and why. That no parameter has a fallback is held
+  by these words alone.
+- No class or component takes `IServiceProvider`: it takes what it needs by name. Only
+  `HostApp`'s registrations do. `RegisteredThingsSourceTests`.
 - `Salon.Host` writes no file, starts no process and appends to no task's log: it reads
   and acts through `Salon.Engine`. `HostSourceTests` scans its source for `File.`,
   `FileInfo`, `Process`, `Driver` and the like.

@@ -15,7 +15,7 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
-    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, SpendingLimitFactory limits)
+    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -29,7 +29,7 @@ public sealed class PlanLandings(
     /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits or a choice of the gate has
     /// no answer.
     /// </summary>
-    public Landed Approve(IRepository repository, Address plan, SpendingLimit? spending = null)
+    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -355,8 +355,8 @@ public sealed class PlanLandings(
     /// An approval is withdrawn where the plan's branch is no longer the commit it was for. The plan's last gate
     /// lands with the plan's summary in a commit of its own.
     /// </summary>
-    /// <param name="spending">What counts what the plan has used, for its summary. Without it its owner's turns are not counted.</param>
-    public Landed Land(IRepository repository, PlanLog log, SpendingLimit? spending = null)
+    /// <param name="spending">What counts what the plan has used, for its summary.</param>
+    public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending)
     {
         var landed = new Landed(null, null, true);
         log.Append(time, state =>
@@ -398,7 +398,7 @@ public sealed class PlanLandings(
                 return new LandingWithdrawn { Gate = gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
             }
 
-            if (state.Landing != approving || !branches.For(repository).HoldsAllOf(at, from))
+            if (state.Landing != approving || !branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(at, from))
             {
                 return null;
             }
@@ -429,7 +429,7 @@ public sealed class PlanLandings(
             (tick, var notTicked) = OtherPlansTicks.Tick(repository, log.Plan, tick, [.. answers.SelectMany(a => a.PickedTicks)]);
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
-                var summary = summaries.Text(repository, log, state, marked, spending ?? limits.For(repository.MainRootFolder),
+                var summary = summaries.Text(repository, log, state, marked, spending,
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
                 tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, PlanSummaries.Message(log.Plan, marked));
             }

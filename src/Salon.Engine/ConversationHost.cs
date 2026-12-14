@@ -18,11 +18,11 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
 /// been lost is begun again from the log.
 /// </summary>
 /// <param name="provider">Who the agent is run by. Null for a host that only records what is said and never gives a turn.</param>
-public sealed class ConversationHost(IAgentProvider? provider = null, TimeProvider? time = null, IToolServer? toolServer = null)
+public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time, IToolServer? toolServer = null)
 {
     public const string LogFile = "conversation.jsonl";
 
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeProvider _time = time;
 
     public static ConversationState Read(string directory) => ConversationState.Fold(All(Store(directory)));
 

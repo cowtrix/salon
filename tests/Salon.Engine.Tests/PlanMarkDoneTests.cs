@@ -60,7 +60,7 @@ public class PlanMarkDoneTests
         await LandAsync(repo);
         var shown = new StringWriter();
 
-        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         var code = TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Done("TST-PL-1c", "");
 
         Assert.Contains("The plan has landed, and is not finished: these wait on you.", shown.ToString());

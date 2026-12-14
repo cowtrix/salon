@@ -25,6 +25,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly Func<string, TaskArchive?> _open;
     private readonly ArchivedTasks? _archive;
     private readonly string? _dataFolder;
+    private readonly SpendingLimitFactory _limits;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly OutsideMet _outside;
     private readonly PlanActivityReading _activity;
@@ -46,7 +47,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="sourceControl">The source control the plans are read through.</param>
     /// <param name="isRepository">Whether a folder is a repository. Without it, whether it holds a <c>.git</c>.</param>
     public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        TimeProvider? time = null, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, string? dataFolder = null, Func<string, bool>? isRepository = null)
+        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null)
     {
         _sourceControl = sourceControl;
         _outside = outside;
@@ -56,7 +57,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         _archive = archive;
         _source = source;
         _logger = logger;
-        _time = time ?? TimeProvider.System;
+        _time = time;
+        _limits = spending;
         _open = open ?? (path => RepositoryList.IsPresent(path, sourceControl) ? new TaskArchive(path, sourceControl) : null);
     }
 
@@ -393,7 +395,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
-            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _outside, _activity, Reads, _time, repository.Tasks);
+            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _outside, _activity, Reads, _time, repository.Tasks, _limits);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -442,7 +444,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
     private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        FeedReads reads, TimeProvider time, RepositoryTasks tasks)
+        FeedReads reads, TimeProvider time, RepositoryTasks tasks, SpendingLimitFactory limits)
     {
         private readonly Dictionary<string, Read> _read = [];
 
@@ -758,7 +760,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             {
                 var root = _repository!.MainRootFolder;
                 _tasks ??= new TaskArchive(root, sourceControl);
-                _spending ??= SpendingLimit.ForPlans(root, dataFolder, key, sourceControl);
+                _spending ??= limits.ForPlans(root, dataFolder, key);
                 IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile];
 
                 // Looked at before the files are read, so that what is written meanwhile is seen next time.

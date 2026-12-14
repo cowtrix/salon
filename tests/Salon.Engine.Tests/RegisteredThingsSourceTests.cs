@@ -1,0 +1,101 @@
+using System.Text.RegularExpressions;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>
+/// Only the programs' registrations make the things a program chooses for itself, so that no class can fall back
+/// on one of its own. The scan reads text: it does not see a <c>new(...)</c> whose type is written neither after
+/// <c>new</c> nor where the member or variable is declared.
+/// </summary>
+public class RegisteredThingsSourceTests
+{
+    private const string Clock = "clock";
+    private const string Runner = "command runner";
+    private const string Provider = "provider";
+    private const string SourceControl = "source control";
+    private const string Queue = "queue";
+    private const string DataFolder = "data folder";
+    private const string Limit = "spending limit";
+    private const string Services = "service provider";
+
+    private static readonly (string Kind, Regex Pattern)[] Patterns =
+    [
+        (Clock, new(@"\b(?:TimeProvider\.System|DateTimeOffset\.(?:Utc)?Now)\b")),
+        .. Made(Runner, "ShellCommandRunner"),
+        .. Made(Provider, "ClaudeCodeProvider|FakeProvider"),
+        .. Made(SourceControl, "GitSourceControl|SimulatedSourceControl"),
+        .. Made(Queue, "ResourceQueue"),
+        .. Made(DataFolder, "DataFolder"),
+        (DataFolder, new(@"\bSalonHome\.Root\b")),
+        .. Made(Limit, "SpendingLimit"),
+        (Services, new(@"\bIServiceProvider\b")),
+    ];
+
+    /// <summary>The files that may, each with what it may do there and why.</summary>
+    private static readonly Dictionary<string, (string[] May, string Why)> Excepted = new()
+    {
+        ["Salon.Cli/Composition.cs"] = ([Clock, Provider, Queue, DataFolder], "the command line program's registrations"),
+        ["Salon.Engine/EngineServices.cs"] = ([Runner], "the engine's registrations, which every program adds"),
+        ["Salon.Engine/Factories.cs"] = ([Limit], "the registered factory of spending limits: it makes one from what was registered"),
+        ["Salon.Host/HostApp.cs"] = ([Queue, Services], "the server's registrations"),
+        ["Salon.Launcher/Program.cs"] = ([DataFolder], "the launcher, which registers nothing and looks in salon's folder for the build to start"),
+        ["Salon.SourceControl.Simulated/SimulatedSourceControl.cs"] = ([Clock, SourceControl], "the simulation, which stands in for a repository and dates its own commits"),
+    };
+
+    [Fact]
+    public void Only_the_registrations_make_what_a_class_needs_and_no_class_takes_the_service_provider()
+    {
+        var sources = SalonSources.Folder();
+        var files = Directory.EnumerateFiles(sources, "*", SearchOption.AllDirectories)
+            .Where(file => Path.GetExtension(file) is ".cs" or ".razor")
+            .Select(file => Path.GetRelativePath(sources, file).Replace('\\', '/'))
+            .Where(file => !file.Split('/').Any(part => part is "bin" or "obj"))
+            .ToList();
+        Assert.Contains("Salon.Engine/Driver.cs", files);
+        Assert.Contains(files, file => file.EndsWith(".razor", StringComparison.Ordinal));
+
+        var found = files.SelectMany(file => Found(File.ReadAllText(Path.Combine(sources, file))).Select(one => (File: file, one.Kind, one.Text))).ToList();
+
+        Assert.Empty(found
+            .Where(one => !(Excepted.TryGetValue(one.File, out var excepted) && excepted.May.Contains(one.Kind)))
+            .Select(one => $"{one.File}: {one.Kind}: {one.Text}"));
+        // An exception that no longer excepts anything is taken off the list.
+        Assert.All(
+            Excepted.SelectMany(file => file.Value.May.Select(kind => (File: file.Key, Kind: kind))),
+            one => Assert.Contains(found, f => f.File == one.File && f.Kind == one.Kind));
+    }
+
+    [Theory]
+    [InlineData("_time = time ?? TimeProvider.System;", Clock)]
+    [InlineData("var at = DateTimeOffset.Now;", Clock)]
+    [InlineData("var at = DateTimeOffset.UtcNow;", Clock)]
+    [InlineData("_runner = runner ?? new ShellCommandRunner(sourceControl);", Runner)]
+    [InlineData("_provider = provider ?? new Salon.Providers.ClaudeCode.ClaudeCodeProvider(time);", Provider)]
+    [InlineData("_provider = new Salon.Providers.Fake.FakeProvider(script);", Provider)]
+    [InlineData("public ISourceControl Source { get; } = new SimulatedSourceControl();", SourceControl)]
+    [InlineData("_queue = queue ?? new ResourceQueue(folder, budget, time);", Queue)]
+    [InlineData("private ResourceQueue Own() => new(folder, budget, time);", Queue)]
+    [InlineData("var data = new DataFolder(folder);", DataFolder)]
+    [InlineData("var data = given ?? SalonHome.Root;", DataFolder)]
+    [InlineData("SpendingLimit limit =\n    new(root, sourceControl, time, null, null, null);", Limit)]
+    [InlineData("public sealed class Feed(IServiceProvider services)", Services)]
+    [InlineData("@inject IServiceProvider Services", Services)]
+    public void The_scan_finds_each_thing_it_fails_on(string line, string kind) =>
+        Assert.Equal([kind], Found(line).Select(one => one.Kind));
+
+    [Theory]
+    [InlineData("public sealed class Feed(TimeProvider time, ICommandRunner runner, IResourceQueue? queue)")]
+    [InlineData("var limit = limits.For(root);")]
+    [InlineData("return new ResourceQueueState([], []);")]
+    public void The_scan_passes_taking_one_of_these_things_and_asking_a_factory_for_one(string line) => Assert.Empty(Found(line));
+
+    private static IEnumerable<(string Kind, string Text)> Found(string source) =>
+        Patterns.SelectMany(pattern => pattern.Pattern.Matches(source).Select(match => (pattern.Kind, match.Value)));
+
+    /// <summary>One of the types made: named after <c>new</c>, or where what a bare <c>new</c> fills is declared.</summary>
+    private static (string Kind, Regex Pattern)[] Made(string kind, string types) =>
+    [
+        (kind, new($@"\bnew\s+(?:\w+\.)*(?:{types})\b")),
+        (kind, new($@"\b(?:{types})\??\s+\w+\s*(?:\([^()]*\)\s*)?(?:\{{[^{{}}]*\}}\s*)?=>?\s*new\s*[({{]")),
+    ];
+}

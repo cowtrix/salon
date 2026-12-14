@@ -26,6 +26,7 @@ public class TaskCaseTests
         var cases = Cases();
         var settings = new TaskSettings
         {
+            Now = () => DateTimeOffset.UtcNow,
             Provider = new FakeProvider(new FakeScript()),
             Models = new Dictionary<string, string> { ["cheap"] = "a", ["strong"] = "b", ["verifier"] = "c" },
             Weights = new SalonConfig(),

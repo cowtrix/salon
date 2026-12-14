@@ -18,7 +18,7 @@ internal sealed class DeskFixture : IDisposable
         Repo = new SimulatedTestRepo();
         Data = Path.Combine(Path.GetTempPath(), "salon-tests", "desk-" + Guid.NewGuid().ToString("N")[..12]);
         Room = TestEngine.DeskRoom(Data, Key, Repo.Root, ["direct", "reviewed"], "model-a", sourceControl: Repo.Source);
-        Host = new ConversationHost();
+        Host = TestEngine.Conversations();
     }
 
     public SimulatedTestRepo Repo { get; }
@@ -448,7 +448,7 @@ public class DeskProposalTests
                 new FakeReply { When = "two", ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [.. DeskFixture.Propose(name: "Turn two")] }] },
             ],
         });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         host.Say(desk.Room.Settings, ConversationState.Human, "one");
         await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
@@ -476,7 +476,7 @@ public class DeskProposalTests
                 new FakeReply { When = "zyzzyva", ToolCalls = [new FakeToolCall { Tool = Desk.HandOver, Select = [" the user wants small tasks\n"] }] },
             ],
         });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         host.Say(desk.Room.Settings, ConversationState.Human, "zyzzyva");
         await host.RunTurnAsync(desk.Room.Settings, desk.Room.Tools(host));
@@ -525,7 +525,7 @@ public class DeskProposalTests
                 },
             ],
         });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         var outside = await desk.Result(Desk.HandOver, "a note");
         Assert.Equal("Refused: No turn is under way.", outside.Text);
@@ -617,7 +617,7 @@ public class DeskReportingTests
 
         desk.Room.ReportTasks(desk.Host);
         desk.Room.ReportTasks(desk.Host);
-        desk.Room.ReportTasks(new ConversationHost());
+        desk.Room.ReportTasks(TestEngine.Conversations());
 
         var state = desk.State;
         var told = Assert.Single(state.Lines);
@@ -720,7 +720,7 @@ public class DeskReportingTests
         await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("two", approve: true);
         using var sessions = new TempFolder();
         var provider = new FakeProvider(new FakeScript { Sessions = sessions.Path });
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
 
         desk.Room.ReportTasks(host);
 
@@ -765,7 +765,7 @@ public sealed class ConversationHostSmallFixTests : IDisposable
     public async Task The_provider_is_given_a_full_path_as_home_even_when_the_settings_folder_is_relative()
     {
         var provider = new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true)));
-        var host = new ConversationHost(provider);
+        var host = TestEngine.Conversations(provider);
         var settings = new ConversationSettings(_relative, Path.GetTempPath(), "m", "standing");
         host.Say(settings, ConversationState.Human, "hi");
 
@@ -779,7 +779,7 @@ public sealed class ConversationHostSmallFixTests : IDisposable
     [Fact]
     public void A_tool_call_proposal_decision_and_report_may_be_recorded_and_what_the_conversation_writes_itself_may_not()
     {
-        var host = new ConversationHost();
+        var host = TestEngine.Conversations();
         var settings = new ConversationSettings(Path.Combine(Path.GetTempPath(), "salon-tests", "rec-" + Guid.NewGuid().ToString("N")[..10]), Path.GetTempPath(), "m", "s");
         try
         {
@@ -805,7 +805,7 @@ public sealed class ConversationHostSmallFixTests : IDisposable
     [Fact]
     public async Task A_host_with_no_provider_records_and_says_but_will_not_give_a_turn()
     {
-        var host = new ConversationHost();
+        var host = TestEngine.Conversations();
         var settings = new ConversationSettings(Path.Combine(Path.GetTempPath(), "salon-tests", "np-" + Guid.NewGuid().ToString("N")[..10]), Path.GetTempPath(), "m", "s");
         try
         {
@@ -846,7 +846,7 @@ public class DeskAssembledProposalTests : IDisposable
 
     private readonly SimulatedTestRepo _repo = new();
     private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "deska-" + Guid.NewGuid().ToString("N")[..12]);
-    private readonly ConversationHost _host = new();
+    private readonly ConversationHost _host = TestEngine.Conversations();
 
     private DeskRoom Room => TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct", "reviewed"], "model-a", _repo.Source, Config);
 

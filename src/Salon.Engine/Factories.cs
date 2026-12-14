@@ -20,7 +20,8 @@ public sealed class CatalogueFactory(ISourceControl sourceControl)
 public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvider time)
 {
     /// <summary>Counts the repository's tasks alone.</summary>
-    public SpendingLimit For(string repositoryRoot, string? mainRoot = null) => new(repositoryRoot, sourceControl, time) { MainRoot = mainRoot ?? repositoryRoot };
+    public SpendingLimit For(string repositoryRoot, string? mainRoot = null) =>
+        new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: null) { MainRoot = mainRoot ?? repositoryRoot };
 
     /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
     public SpendingLimit OfFolder(string folder, string? dataFolder)
@@ -44,9 +45,20 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
 
         // A listed repository is its own main checkout: the list takes no worktree.
         return key is null
-            ? new SpendingLimit(repositoryRoot, sourceControl, time, allowedFile: Path.Combine(dataFolder, SpendingLimit.AllowedFileName)) { MainRoot = mainRoot }
+            ? new SpendingLimit(repositoryRoot, sourceControl, time, deskFolder: null, Path.Combine(dataFolder, SpendingLimit.AllowedFileName), plansFolder: null) { MainRoot = mainRoot }
             : Listed(dataFolder, key, repositoryRoot);
     }
+
+    /// <summary>
+    /// For counting a repository's plans over and over: their tasks and, given salon's data folder, their owners.
+    /// It remembers what each log came to.
+    /// </summary>
+    public SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key) =>
+        new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
+
+    /// <summary>For reading what a period allows a repository, without counting what it spent.</summary>
+    public SpendingLimit Allowing(string dataFolder, string repositoryRoot) =>
+        new(repositoryRoot, sourceControl, time, deskFolder: null, Path.Combine(dataFolder, SpendingLimit.AllowedFileName), plansFolder: null);
 
     /// <summary>The limit of a repository on the machine's list, by its key there.</summary>
     public SpendingLimit Listed(string dataFolder, string repository, string repositoryRoot) =>
@@ -55,27 +67,25 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
 
 public sealed class PlanBranchesFactory
 {
-    private readonly ISourceControl _sourceControl;
     private readonly TimeProvider _time;
     private readonly ICommandRunner _runner;
     private readonly GateQuoting _quoting;
 
-    internal PlanBranchesFactory(ISourceControl sourceControl, TimeProvider time, ICommandRunner runner, GateQuoting quoting)
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting)
     {
-        _sourceControl = sourceControl;
         _time = time;
         _runner = runner;
         _quoting = quoting;
     }
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
-    public PlanBranches For(IRepository repository, bool holdsGates = false) =>
-        new(repository, _sourceControl, _time, _quoting) { Commands = _runner, HoldsGates = holdsGates };
+    public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
+        new(repository, _time, _quoting, _runner, resources, dataFolder) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
 {
-    public ConversationHost For(IAgentProvider? provider = null, IToolServer? toolServer = null) => new(provider, time, toolServer);
+    public ConversationHost For(IAgentProvider? provider, IToolServer? toolServer = null) => new(provider, time, toolServer);
 }
 
 public sealed class RunningTasksFactory(ISourceControl sourceControl, TaskArchiveFactory archives)
@@ -107,16 +117,18 @@ public sealed class OwnerNewsFactory(
 }
 
 public sealed class PlanSchedulerFactory(
-    ISourceControl sourceControl, TimeProvider time, RunningTasksFactory running, PlanBranchesFactory branches, SpendingLimitFactory spending,
+    ISourceControl sourceControl, TimeProvider time, RunningTasksFactory running, PlanBranchesFactory branches,
     PlanTasks planTasks, PlanLandings landings, OutsideMet outside)
 {
-    public PlanScheduler For(string folder) => new(folder, sourceControl, time, running, branches, spending, planTasks, landings, outside);
+    /// <param name="counting">What counts what a plan has used of its budget, given the main checkout's folder.</param>
+    public PlanScheduler For(string folder, Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting) =>
+        new(folder, sourceControl, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
 }
 
-public sealed class DeskRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending)
+public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending)
 {
     public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, archives, catalogues, spending, config);
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
@@ -188,6 +200,6 @@ public sealed class DriverFactory
     }
 
     /// <exception cref="GitException">The folder is in no repository.</exception>
-    public Driver For(string repositoryPath, IAgentProvider provider, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders);
+    public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, IToolServer? toolServer = null) =>
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, resources, dataFolder);
 }

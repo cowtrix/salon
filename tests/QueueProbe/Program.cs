@@ -74,7 +74,7 @@ var data = args[1];
 var budget = ResourceBudget.Of(int.Parse(args[2]), int.Parse(args[3]));
 var claim = new Dictionary<string, int> { [ResourceNames.Memory] = int.Parse(args[4]), [ResourceNames.Processors] = int.Parse(args[5]) };
 var signal = args[6];
-var queue = new ResourceQueue(data, budget, poll: TimeSpan.FromMilliseconds(20));
+var queue = new ResourceQueue(data, budget, TimeProvider.System, poll: TimeSpan.FromMilliseconds(20));
 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
 switch (args[0])

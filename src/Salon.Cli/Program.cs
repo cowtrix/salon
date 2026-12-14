@@ -443,7 +443,7 @@ public sealed class Program
     };
 
     /// <summary>The page over a made-up world and nothing else: its tasks, commands and folders are all the world's own.</summary>
-    internal static WebApplication MockApp(MockWorld world, int port, ServerLogging? logging = null)
+    internal static WebApplication MockApp(MockWorld world, int port, TimeProvider time, ServerLogging? logging = null)
     {
         var shown = new ServiceCollection()
             .AddSingleton<ITaskFeed>(world)
@@ -454,7 +454,7 @@ public sealed class Program
             .AddSingleton<IFrictionFeed>(world)
             .AddSingleton<IUnchangedPassFeed>(world)
             .AddSingleton<IMachineFeed>(new MockMachineFeed(world))
-            .AddSingleton<IPageClock>(new SceneClock(world))
+            .AddSingleton<IPageClock>(new SceneClock(world, time))
             .AddSingleton(new PageBuild(BuildLabel(Version, Revision)));
         if (logging is not null)
         {
@@ -465,11 +465,11 @@ public sealed class Program
     }
 
     /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>
-    private sealed class SceneClock(MockWorld world) : IPageClock
+    private sealed class SceneClock(MockWorld world, TimeProvider time) : IPageClock
     {
         public DateTimeOffset Now => world.Moment;
 
-        public IDisposable Every(TimeSpan period, Action tick) => TimeProvider.System.CreateTimer(_ => tick(), null, period, period);
+        public IDisposable Every(TimeSpan period, Action tick) => time.CreateTimer(_ => tick(), null, period, period);
     }
 
     /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>
@@ -493,11 +493,11 @@ public sealed class Program
         }
 
         using var held = ServerLock.Take(_data);
-        using var clock = new Timer(_ => world.Advance(DateTimeOffset.UtcNow), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
+        using var clock = new Timer(_ => world.Advance(_clock.GetUtcNow()), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
         try
         {
             Out.WriteLine($"scene {world.Scene}: {world.About}");
-            await using var app = MockApp(world, port, _logging);
+            await using var app = MockApp(world, port, _clock, _logging);
             return await HostApp.ServeAsync(app, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
@@ -628,11 +628,8 @@ public sealed class Program
             _toolServer = await _toolServers();
         }
 
-        var driver = _drivers.For(_working, provider, _toolServer);
+        var driver = _drivers.For(_working, provider, _queues(_data), _data, _toolServer);
         driver.Driving = _detachedAs is null ? null : Detach;
-        driver.Limit = SpendingHere();
-        driver.DataFolder = _data;
-        driver.Resources = _queues(_data);
         driver.BuildVersion = KnownBuild(Version, Revision);
         return driver;
     }

@@ -38,7 +38,7 @@ public sealed class PlanGateMovesTests : IDisposable
         [.. Conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.Contains($"{tool} said", StringComparison.Ordinal)).Select(l => l.Text)];
 
     private Task<bool> OwnerTurn(SimulatedTestRepo repo, string when = "", params FakeToolCall[] calls) =>
-        Room(repo).RunTurnAsync(new ConversationHost(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [new FakeReply { When = when, ToolCalls = [.. calls] }] })));
+        Room(repo).RunTurnAsync(TestEngine.Conversations(new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [new FakeReply { When = when, ToolCalls = [.. calls] }] })));
 
     private static FakeToolCall Mend(string text) => new() { Tool = Owner.Mend, Select = [text] };
 
@@ -118,7 +118,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.True(repo.BranchHas("tst/pl-1", "src/m.txt"));
         Assert.Contains("- [x] [[a]] {by TST-TK-1} One.", repo.Show("tst/pl-1", Document));
         var output = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.DoesNotContain("was sent back", output.ToString());
 
         // The repository's branch moved meanwhile: it is taken in and checked before the landing's checks.
@@ -142,7 +142,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Empty(Log(repo).Read().OfType<LandingRevised>());
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains("salon plan decide TST-PL-1 revise --reason <text>", output.ToString());
         Assert.Contains("salon plan decide TST-PL-1 reject [--reason <text>]", output.ToString());
 
@@ -152,7 +152,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Equal(Program.Invalid, TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Revise("TST-TK-1", "x"));
 
         output = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("The landing at gate b was sent back by test: Name the file better.", output.ToString());
         Assert.Contains("salon task reviewed --mend TST-PL-1", output.ToString());
         Assert.DoesNotContain("A landing waits", output.ToString());
@@ -163,8 +163,8 @@ public sealed class PlanGateMovesTests : IDisposable
     {
         var (repo, _, news, shown) = await Shown();
         using var _1 = repo;
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = "Before." });
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAskSettled { Ask = Conversation.Asks[0].Seq, Done = true });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = "Before." });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerAskSettled { Ask = Conversation.Asks[0].Seq, Done = true });
         Assert.Equal(1, Conversation.Acts[Owner.MendSubject]);
 
         PlanLandings.Revise(Source(repo), One, "Name the file \"better\".", TimeProvider.System);
@@ -259,7 +259,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Single(Log(repo).Read().OfType<LandingRejected>());
 
         var output = new StringWriter();
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1"));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
         Assert.Contains("TST-PL-1 on tst/pl-1, landing in main: 0 of 4 steps done.", output.ToString());
         Assert.Contains("The landing at gate b was rejected by test: Not this way.", output.ToString());
         Assert.Contains($"tst/pl-1 as it stood is tagged {Tag}", output.ToString());
@@ -289,7 +289,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Log(repo).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-9", Steps = [] });
         news.Settled(plan, ask, true, "");
         var output = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("TST-TK-9 mends it.", output.ToString());
         Assert.Contains("Task TST-TK-9 of TST-PL-1 is still under way", Assert.Throws<SalonSetupException>(() => Log(repo).Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = shown.Commit }) is null ? null : PlanLandings.Reject(Source(repo), One, null, TimeProvider.System)).Message);
         Assert.Null(news.Pass());
@@ -439,7 +439,7 @@ public sealed class PlanGateMovesTests : IDisposable
         Assert.Empty(Next(scheduler));
         Assert.Empty(scheduler.Owed(Noon));
         var output = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("TST-TK-1 was sent back by test: Name the file better.", output.ToString());
         Assert.Contains("salon task reviewed --mend TST-PL-1", output.ToString());
         Assert.Contains("A landing waits at gate b", output.ToString());
@@ -460,8 +460,8 @@ public sealed class PlanGateMovesTests : IDisposable
     {
         var (repo, _, news, _) = await Shown();
         using var _1 = repo;
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = "Before." });
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAskSettled { Ask = Conversation.Asks[0].Seq, Done = true });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = "Before." });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerAskSettled { Ask = Conversation.Asks[0].Seq, Done = true });
         Assert.Equal(1, Conversation.Acts[Owner.MendSubject]);
 
         var sent = PlanTasks.SendBack(Source(repo), "t", "Name the file \"better\".", TimeProvider.System, repo.Source)!.Value;
@@ -588,7 +588,7 @@ public sealed class PlanGateMovesTests : IDisposable
         PlanTasks.SendBack(Source(repo), "t", "Kept.", TimeProvider.System, repo.Source);
         PlanTasks.SendBack(Source(repo), "u", "Dropped.", TimeProvider.System, repo.Source);
         var output = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("The plan's owner may start a mend", output.ToString());
 
         PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);

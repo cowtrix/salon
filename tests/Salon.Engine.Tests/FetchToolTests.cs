@@ -77,6 +77,8 @@ public sealed class FetchToolTests
                 return stamped;
             },
             repo.Source,
+            new ShellCommandRunner(repo.Source),
+            resources: null,
             fetcher: new WebFetcher(transport, new FakeResolver()),
             fetched: fetched);
         return (tools, log, transport);

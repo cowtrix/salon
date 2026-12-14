@@ -43,7 +43,7 @@ public sealed class OwnerMendTests : IDisposable
     private static FakeToolCall Mend(string text) => new() { Tool = Owner.Mend, Select = [text] };
 
     private Task<bool> OwnerTurn(SimulatedTestRepo repo, string when = "", params FakeToolCall[] calls) =>
-        Room(repo).RunTurnAsync(new ConversationHost(Provider(new FakeReply { When = when, ToolCalls = [.. calls] })));
+        Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = when, ToolCalls = [.. calls] })));
 
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step, FakeAttempt attempt) =>
         repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(Direct, new TaskOptions { TaskId = id, Steps = [step] });
@@ -162,7 +162,7 @@ public sealed class OwnerMendTests : IDisposable
         log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-9", Steps = [] });
         news.Settled(plan, ask, true, "");
         var shown = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.Contains("Under way: TST-TK-9, for a mend of the branch.", shown.ToString());
 
         log.Append(TimeProvider.System, _ => new TaskMerged { TaskId = "m", Commit = "3333" });
@@ -171,9 +171,9 @@ public sealed class OwnerMendTests : IDisposable
         Assert.NotNull(state.TaskEscalation);
         Assert.Null(state.Fixing);
         shown = new StringWriter();
-        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1");
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
         Assert.DoesNotContain("Under way", shown.ToString());
-        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "How is it going?");
+        TestEngine.Conversations().Say(Room(repo).Settings, ConversationState.Human, "How is it going?");
         await OwnerTurn(repo, "How is it going");
 
         Assert.Null(news.Pass());
@@ -244,7 +244,7 @@ public sealed class OwnerMendTests : IDisposable
         Assert.NotNull(news.Pass());
         Assert.Equal((Escalations.Branch, Escalations.Owner, Escalations.Unanswered), (State(repo).Passes[0].About, State(repo).Passes[0].From, State(repo).Passes[0].How));
 
-        new ConversationHost().Say(Room(repo).Settings, ConversationState.Human, "Mend it.");
+        TestEngine.Conversations().Say(Room(repo).Settings, ConversationState.Human, "Mend it.");
         await OwnerTurn(repo, "Mend it", Mend("Once more."));
         Assert.Contains("It is no longer yours to act on.", Said(Owner.Mend)[^1]);
     }
@@ -289,7 +289,7 @@ public sealed class OwnerMendTests : IDisposable
         Assert.DoesNotContain(SaidBySalon, line => line.StartsWith("No mend was started", StringComparison.Ordinal));
 
         commands.Outcome = new Salon.UI.CommandOutcome(false, "the plan's branch is gone.");
-        new ConversationHost().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = "Again." });
+        TestEngine.Conversations().Record(Room(repo).Settings, new OwnerAsked { Kind = Owner.Mend, Task = Owner.MendSubject, Note = "Again." });
         await runner.RunOnceAsync();
 
         Assert.Equal("No mend was started, as you asked: the plan's branch is gone.", SaidBySalon[^1]);
