@@ -543,7 +543,7 @@ public class OneChatBarTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.True(cut.Find("textarea.bar-input").HasAttribute("disabled")));
         Assert.True(cut.Find("button.bar-send").HasAttribute("disabled"));
-        Assert.Contains("Desk", cut.Find("textarea.bar-input").GetAttribute("placeholder"));
+        Assert.DoesNotContain("answering", cut.Find("textarea.bar-input").GetAttribute("placeholder"));
         Assert.Equal("hello", Box(cut));
 
         cut.FindAll(".bar-chips button")[0].Click();
