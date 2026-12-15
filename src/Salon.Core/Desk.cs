@@ -9,7 +9,7 @@ namespace Salon.Core;
 /// </summary>
 public sealed record TaskProposed : TaskEvent
 {
-    /// <summary>The task address the proposal was given. An older log holds ids such as <c>P1</c>, which are no address.</summary>
+    /// <summary>The proposal's <c>PR</c> address, such as SAL-PR-3. An older log holds <c>TK</c> ids and ids such as <c>P1</c>, which are no <c>PR</c> address and are read as they are.</summary>
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required string Description { get; init; }

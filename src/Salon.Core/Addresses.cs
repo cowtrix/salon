@@ -96,6 +96,9 @@ public static class Addresses
     /// <summary>The kind of a plan.</summary>
     public const string Plan = "PL";
 
+    /// <summary>The kind of a Desk's proposal.</summary>
+    public const string Proposal = "PR";
+
     public const int PrefixLength = 3;
     public const int KindLength = 2;
 
