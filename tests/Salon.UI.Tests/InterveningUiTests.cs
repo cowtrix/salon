@@ -76,10 +76,15 @@ public class InterveneCommandsTests : BunitContext
     [Fact]
     public void A_task_of_a_plan_is_not_offered_a_task_to_wait_for()
     {
-        var cut = Open(Task(Samples.Escalated()) with { Plan = "SAL-PL-1" });
+        var task = Task(Samples.Escalated()) with { Plan = "SAL-PL-1" };
+        var cut = Open(task);
         cut.Button("Retry with a note").Click();
-
         Assert.Empty(cut.FindAll("input.after"));
+
+        cut.Button("Retry").Click();
+
+        Assert.Empty(_commands.Waited);
+        Assert.Equal([("other", task.TaskId, Intervention.Retry, "", 0L)], _commands.Intervened);
     }
 
     [Theory]

@@ -176,7 +176,7 @@ public static class Scenes
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict", false), Reports),
-        (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished and under way", false), Toolbars),
+        (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
     ];
 
     private static readonly string[] Wanted =
@@ -819,6 +819,14 @@ public static class Scenes
         world.AddTask("demo", workflow, Want(4), Scripts.Of(workflow), 100, Minutes(30));
         world.AddTask("demo", workflow, Want(5), Scripts.Of(workflow, escalatesAt: "check"), 100, Minutes(20));
         world.AddTask("demo", workflow, Want(6), Scripts.Of(workflow, overBudgetAt: "review"), 100, Minutes(10));
+
+        // Two beats leave its first step under way, where its process died.
+        var stalled = world.AddTask("demo", workflow, Want(7), Scripts.Of(workflow), 2, Minutes(6));
+        stalled.Driven = false;
+        stalled.Record(new DriverDied());
+
+        // Stays under way: the merge-held scene's own running task reaches its gate within seconds.
+        world.AddTask("demo", workflow, Want(8), Scripts.Of(workflow), 2, Minutes(8));
     }
 
     /// <summary>A planning task whose author asked two choices, and waits for both before anything else runs.</summary>
