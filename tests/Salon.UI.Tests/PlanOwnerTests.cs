@@ -161,6 +161,7 @@ public class PlanOwnerTests : BunitContext
         Assert.Equal("Mind the <scheduler>.", cut.Find("details.owner-note-fold .owner-note-text").TextContent);
         Assert.Equal("Note for the owner", cut.Find("details.owner-note-fold > summary").TextContent);
         Assert.Empty(cut.FindAll(".owner-note input, .owner-note textarea, .owner-note button"));
+        ColumnOrder.Holds(cut);
     }
 
     [Fact]

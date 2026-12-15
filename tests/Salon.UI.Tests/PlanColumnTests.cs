@@ -706,9 +706,31 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(["c", "d"], cut.FindAll(".step-marks .step-mark").Select(m => m.TextContent));
         Assert.Equal(["c, done", "d, waiting"], cut.FindAll(".step-marks .step-mark").Select(m => m.GetAttribute("aria-label")));
 
-        // What asks the person is above the figures and the marks, and a choice is not among the marks.
-        var html = cut.Markup;
-        Assert.True(html.IndexOf("widget choose", StringComparison.Ordinal) < html.IndexOf("step-marks", StringComparison.Ordinal));
+        ColumnOrder.Holds(cut);
+    }
+
+    [Fact]
+    public void A_plans_column_draws_a_gates_quotes_and_choices_and_a_choice_away_from_a_gate_with_what_it_holds_open_and_above_the_figures()
+    {
+        var landing = Waiting with
+        {
+            Quotes = [new GateQuote("The plan", "Quoted words.", true)],
+            Choices = [Choice("c")],
+        };
+        var plan = Gated(landing) with
+        {
+            Choices = [Choice("e", holds: "d")],
+            Spent = new PlanSpent(100, 0, 5_000),
+        };
+        var cut = Column(true, plan);
+
+        Assert.Single(cut.FindAll(".plan-landing .gate-quote"));
+        Assert.Single(cut.FindAll(".plan-landing .widget.choose"));
+        Assert.Equal("Holds d The moves", cut.Find(".plan-choices .widget.choose .holds").TextContent);
+        Assert.Empty(cut.FindAll("details .plan-choices, details .plan-landing, details .widget.choose"));
+        Assert.NotEmpty(cut.FindAll(".plan-budget"));
+        Assert.NotEmpty(cut.FindAll(".step-marks"));
+        ColumnOrder.Holds(cut);
     }
 
     [Fact]
