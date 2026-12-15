@@ -112,6 +112,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private volatile IReadOnlyDictionary<string, ConversationState> _owners = new Dictionary<string, ConversationState>();
     private volatile IReadOnlyDictionary<string, OwnerNoteView> _ownerNotes = new Dictionary<string, OwnerNoteView>();
 
+    /// <summary>The escalations the Desks passed to the person that this server has drawn, by item id, so that one answered elsewhere is shown ended.</summary>
+    private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
+
     public Conversation? Conversation(string id)
     {
         var agent = "Desk";
@@ -136,6 +139,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
             .Concat(asked)
+            .Concat(agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } desk
+                ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow())
+                : [])
             .ToList();
         return new Conversation(items)
         {

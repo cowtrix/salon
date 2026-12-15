@@ -233,9 +233,17 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
                 conversation = new Conversation([.. conversation.Items, .. asked]);
             }
 
+            // As the Desk's conversation holds the escalations that wait on the person.
+            if (conversation is not null && World.Find(id) is { Kind: NodeKind.Desk, Repository: { } repository })
+            {
+                conversation = new Conversation([.. conversation.Items, .. EscalationWidgets.Items(repository, _shown.Plans, _escalations, Now)]);
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
+
+    private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The made-up turns of an agent: a task's agent has its step's attempts, its context standing for the tokens

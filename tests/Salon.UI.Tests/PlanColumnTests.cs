@@ -918,7 +918,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void An_escalation_with_a_title_and_a_suggested_amount_is_drawn_with_the_toolbars_own_button_and_one_from_before_is_drawn_as_it_was()
+    public void An_escalation_with_a_title_and_a_suggested_amount_is_drawn_in_the_column_without_a_button_for_the_act()
     {
         var plan = Counted(60_000, 60_000) with
         {
@@ -932,26 +932,37 @@ public class PlanColumnTests : PlaneContext
 
         var shown = cut.FindAll(".escalations li");
         Assert.Equal(["Budget used up", "More is needed"], shown.Select(li => li.QuerySelector("b")!.TextContent));
-        Assert.Empty(shown[0].QuerySelectorAll(".suggested"));
-        Assert.Equal(["Add 25,000"], shown[1].QuerySelectorAll(".suggested button").Select(b => b.TextContent.Trim()).Take(1));
-        Assert.Contains("Two gaps were found.", shown[1].QuerySelector(".suggested")!.TextContent);
+        Assert.Empty(cut.FindAll(".escalations .suggested"));
+    }
+
+    private IRenderedComponent<Salon.UI.World.Widgets.EscalationView> Widget(IRenderedComponent<WorldColumn> column, PlanEscalationView escalation, EscalationState state = EscalationState.Open) =>
+        Render<Salon.UI.World.Widgets.EscalationView>(p => p.Add(x => x.Item, new ConversationItem(
+            EscalationWidgets.ItemId(First, escalation.Key),
+            Widget: EscalationWidgets.Of(FakeFeed.Demo, First, escalation, DateTimeOffset.UnixEpoch, state))));
+
+    [Fact]
+    public void An_escalation_in_the_chat_has_the_suggested_act_as_a_button_that_does_the_toolbars_move_once()
+    {
+        var escalation = new PlanEscalationView("budget:1", "budget", "Used up.", Escalations.User) { Open = true, Title = "More", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") };
+        var cut = Widget(Column(true, Counted(60_000, 60_000) with { Escalations = [escalation] }), escalation);
+
+        Assert.Contains("Two gaps.", cut.Find(".suggested").TextContent);
+        cut.FindAll(".suggested button").First(b => b.TextContent.Trim() == "Add 25,000").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["budget TST-PL-1 25000"], _moves.Asked));
     }
 
     [Fact]
-    public void A_suggestion_the_toolbar_does_not_offer_or_an_escalation_not_waiting_on_the_person_is_not_drawn()
+    public void An_escalation_in_the_chat_with_no_suggestion_or_one_the_toolbar_does_not_offer_has_no_button_for_an_act_and_one_that_ended_has_none_either()
     {
-        var plan = Counted(60_000, 60_000) with
-        {
-            Escalations =
-            [
-                new("budget:1", "budget", "Not offered.", Escalations.User) { Open = true, Title = "Merge it", Suggestion = new SuggestedAct("merge", null, "It is done.") },
-                new("budget:2", "budget", "With the Desk.", Escalations.Desk) { Open = true, Title = "More is needed", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") },
-            ],
-        };
-        var cut = Column(true, plan);
+        var none = new PlanEscalationView("budget:1", "budget", "Used up.", Escalations.User) { Open = true };
+        var merge = none with { Suggestion = new SuggestedAct("merge", null, "It is done.") };
+        var gone = none with { Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") };
+        var column = Column(true, Counted(60_000, 60_000) with { Escalations = [none] });
 
-        Assert.Empty(cut.FindAll(".escalations .suggested"));
-        Assert.Equal(["Merge it", "More is needed"], cut.FindAll(".escalations li").Select(li => li.QuerySelector("b")!.TextContent));
+        Assert.Empty(Widget(column, none).FindAll(".suggested"));
+        Assert.Empty(Widget(column, merge).FindAll(".suggested"));
+        Assert.Empty(Widget(column, gone, EscalationState.Ended).FindAll(".suggested"));
     }
 
     [Fact]
@@ -963,20 +974,6 @@ public class PlanColumnTests : PlaneContext
         });
 
         Assert.Contains("Add 25,000", Buttons(cut));
-    }
-
-    [Fact]
-    public void Pressing_the_suggested_button_of_an_escalation_does_what_the_toolbars_own_button_does_and_nothing_more()
-    {
-        var cut = Column(true, Counted(60_000, 60_000) with
-        {
-            Escalations = [new("budget:1", "budget", "Used up.", Escalations.User) { Open = true, Title = "More", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") }],
-        });
-
-        cut.FindAll(".escalations .suggested button").First(b => b.TextContent.Trim() == "Add 25,000").Click();
-
-        Answers(cut, "Answered: budget TST-PL-1 25000");
-        Assert.Equal(["budget TST-PL-1 25000"], _moves.Asked);
     }
 
     [Fact]

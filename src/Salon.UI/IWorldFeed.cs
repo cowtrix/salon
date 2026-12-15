@@ -11,6 +11,7 @@ public static class Widgets
     public const string Ask = "ask";
     public const string Choose = "choose";
     public const string Propose = Desk.ProposeTask;
+    public const string PassUp = Escalations.Tool;
 
     /// <summary>The options a proposal is answered with.</summary>
     public const string Approve = "approve";
@@ -126,6 +127,34 @@ public sealed record ProposalWidget(
     public override string Label => "Proposed task";
 
     public override string Summary => Name;
+}
+
+public enum EscalationState { Open, Ended }
+
+/// <summary>
+/// An escalation of a plan that an agent passed up to the person: who passed it, what it is about and the act suggested.
+/// It is open while it waits on the person, and ended once it no longer does, whoever answered it.
+/// <see cref="TaskId"/> and <see cref="Step"/> say what it is about; both are null for the plan itself.
+/// </summary>
+public sealed record EscalationWidget(
+    string From,
+    DateTimeOffset At,
+    string Title,
+    string Text,
+    string Passing,
+    string Repository,
+    Salon.Core.Address Plan,
+    string Key,
+    string? TaskId,
+    string? Step,
+    SuggestedAct? Suggestion,
+    EscalationState State) : Widget(Widgets.PassUp, From, At)
+{
+    public override bool Open => State == EscalationState.Open;
+
+    public override string Label => "Escalation";
+
+    public override string Summary => Title;
 }
 
 /// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>

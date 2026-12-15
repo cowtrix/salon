@@ -381,12 +381,8 @@
                     @foreach (var escalation in node.Escalations)
                     {
                         <li @key="@($"{node.Id} {escalation.Key}")">
-                            <b>@(escalation.Title.Length > 0 ? escalation.Title : EscalationName(escalation))</b>
+                            <b>@EscalationWidgets.NameOf(escalation)</b>
                             <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
-                            @if (escalation is { WaitsOnYou: true, Suggestion: { } suggestion } && Acts.OfSuggestion(suggestion.Act) is { } act)
-                            {
-                                @Suggested(node, escalation, suggestion, act)
-                            }
                             @foreach (var passing in escalation.Passes)
                             {
                                 <p class="passing">@passing</p>
@@ -405,27 +401,6 @@
                     }
                 </ul>
             </section>
-        }
-    };
-
-    /// <summary>
-    /// The act an agent suggests for an escalation, as the toolbar's own button: the task's where the escalation is of a task,
-    /// the plan's otherwise. The toolbar draws it only where it offers the act now.
-    /// </summary>
-    private RenderFragment Suggested(WorldNode node, PlanEscalationView escalation, SuggestedAct suggestion, ActKind act) => __builder =>
-    {
-        @if (escalation.TaskId is { } taskId)
-        {
-            @if (Tasks.Find(node.Repository ?? "", taskId) is { } suggestedTask)
-            {
-                <Toolbar @key="@($"suggested {node.Id} {escalation.Key}")" Task="suggestedTask" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
-            }
-        }
-        else if (Parts.Moves is { } moves
-            && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository
-                && (node.Kind == NodeKind.Plan ? p.Plan.Address.ToString() == node.Address : WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id)) is { } plan)
-        {
-            <Toolbar @key="@($"suggested {node.Id} {escalation.Key}")" Plan="plan" Moves="moves" MoveState="MovesOn(WorldView.PlanNodeId(plan.Repository, plan.Plan.Address))" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
         }
     };
 
@@ -463,14 +438,6 @@
                 }
             </ul>
         }
-    };
-
-    private static string EscalationName(PlanEscalationView escalation) => escalation.About switch
-    {
-        Escalations.Budget => "Budget used up",
-        Escalations.Branch => "Branch",
-        Escalations.Conflict => "Conflict",
-        _ => $"{(escalation.TaskId is null ? "Step" : "Task")} {escalation.About}",
     };
 
     private static string Holder(PlanEscalationView escalation) => !escalation.Open ? "Plan ended"

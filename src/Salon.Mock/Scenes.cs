@@ -175,7 +175,8 @@ public static class Scenes
         (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
         (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
-        (new("escalations", "a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
+        (new("escalation-chat", "a Desk that has passed up two escalations to the person, one with a suggested amount to add", true), EscalationInChat),
+        (new("escalations","a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
@@ -1223,6 +1224,25 @@ public static class Scenes
             Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done, false, Merged(world, 10, 130)) with { AfterElsewhere = [StepOfPlan(1, "a")] },
             Step("b", "**The page lands.** The list lands.", PlanStepState.Waiting, gate: true) with { After = ["a"], AfterElsewhere = [StepOfPlan(1, "b")] });
         world.Play(export);
+    }
+
+    private static void EscalationInChat(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (60_000, 60_000),
+            Step("a", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Waiting, false));
+        world.Play(task);
+        world.Say(desk, "Desk", "The plan has used its budget, and I cannot add to it. It is yours to settle.");
+        world.Escalate(
+            "budget:plan:suggested",
+            Escalations.Budget,
+            "The plan has used its budget with step a not done.",
+            Escalations.User,
+            "Step a needs more budget",
+            new SuggestedAct("add budget", 25_000, "The review found two gaps, and fixing them needs about this much."));
+        world.Escalate("branch:task:867d7771a2b3", Escalations.Branch, "A check failed on the plan's branch.", Escalations.User, "A check fails");
     }
 
     private static void EscalationsWithoutCommands(MockWorld world)
