@@ -92,6 +92,7 @@ public enum PlanProblemCode
     WaitsOnDoes,
     SettledChoice,
     BadRead,
+    RedundantWait,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -955,8 +956,69 @@ public static partial class Plans
                 $"These steps come after one another in a circle: {string.Join(", ", circle.Select(s => steps[s].Choice ? $"{s.Letter} (a choice on line {steps[s].Line})" : s.Letter))}."));
         }
 
+        CheckRedundantWaits(plan, problems);
         CheckChoices(plan, problems);
         return problems;
+    }
+
+    /// <summary>
+    /// A wait of a step on a letter of its own plan that the step also reaches through another of its written
+    /// waits. Only written waits between steps that are not gates, choices or dropped are examined; implied waits
+    /// are not, and a circle is left to <see cref="Circles"/>.
+    /// </summary>
+    private static void CheckRedundantWaits(PlanDocument plan, List<PlanProblem> problems)
+    {
+        var at = plan.Address;
+        var examined = plan.Steps.DistinctBy(s => s.Letter).Where(s => s is { Gate: false, Choice: false, Dropped: false }).ToDictionary(s => s.Letter);
+        List<string> WrittenWaits(PlanStep step) => [.. step.After.Where(a => a.Thing == at).Select(a => a.Letter!)
+            .Where(l => l != step.Letter && examined.ContainsKey(l)).Distinct()];
+
+        foreach (var step in examined.Values)
+        {
+            var waits = WrittenWaits(step);
+            foreach (var letter in waits)
+            {
+                var parents = new Dictionary<string, string?> { [step.Letter] = null };
+                var queue = new Queue<string>();
+                foreach (var other in waits.Where(w => w != letter))
+                {
+                    parents[other] = step.Letter;
+                    queue.Enqueue(other);
+                }
+
+                var found = false;
+                while (queue.Count > 0 && !found)
+                {
+                    var current = queue.Dequeue();
+                    foreach (var next in WrittenWaits(examined[current]))
+                    {
+                        if (next == letter)
+                        {
+                            found = true;
+                            break;
+                        }
+
+                        if (parents.TryAdd(next, current))
+                        {
+                            queue.Enqueue(next);
+                        }
+                    }
+
+                    if (found)
+                    {
+                        var path = new List<string> { letter };
+                        for (var n = current; n != step.Letter; n = parents[n]!)
+                        {
+                            path.Insert(0, n);
+                        }
+
+                        var named = path[0] + string.Concat(path.Skip(1).Select(n => $", which comes after {n}"));
+                        problems.Add(new(PlanProblemCode.RedundantWait, at, step.Letter, step.Line,
+                            $"{(step.Of is null ? Called(step) : $"Part {step.Letter}")} comes after {letter}, and also after {named}. Remove {step.Letter}'s wait on {letter}."));
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
