@@ -215,7 +215,7 @@ public class RepositoryTests : BunitContext
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "same"));
 
         Assert.Equal("In other", page.Find("h1").TextContent);
-        Assert.Contains(OtherPath, page.Find("dl.facts").TextContent);
+        Assert.Contains(OtherPath, page.Find("dl.facts.wide").TextContent);
         Assert.Contains("other", page.Find(".crumbs").TextContent);
         page.FindAll("[role=tab]").Single(t => t.TextContent == "Change").Click();
         page.WaitForAssertion(() => Assert.DoesNotContain("demo b/demo", page.Markup));
