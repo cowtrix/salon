@@ -58,7 +58,7 @@
   not shown until the owner's turn about it has ended.
 - **An escalation shows its detail in the column and is answered in the bar.** The column
   shows the title its agent gave, or its kind where it gave none, who has it, and the full
-  text from a button, and a `.waits` button that points the bar at the one who passed it up.
+  text from a button, and a `.waits` button that points the bar at the selection's speaker, the owner on a plan.
   There, a pending item (`EscalationView`) draws who passed it up, the reason, and the
   suggested act as a button that carries out the toolbar's act and asks before it acts. An act
   that is no longer offered is not drawn, and the item is ended once the escalation is
@@ -160,6 +160,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `failing-checks` and `reports` the column's escalation detail and a report's way to the bar.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

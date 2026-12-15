@@ -578,7 +578,7 @@ and "Allow archiving, which removes from view unless explicitly searched for".
     in the bar answers none.
   - *The closed bar's sign.* The closed bar shows the count of the listener's open items,
     always, also while a command is typed. Where other agents have open items, it shows their
-    total with the first agent's first name, and pressing it points the bar at that agent.
+    total with the first agent's name, and pressing it points the bar at that agent.
     The column keeps a `.waits` button for each open item of the selection, which points the
     bar at its speaker, and its detail.
   - *The Desk has `choose`,* the same tool as a planning task's, with the same rules (two to
