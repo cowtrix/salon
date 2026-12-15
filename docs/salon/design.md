@@ -1030,6 +1030,27 @@ caps size, time and count, and returns the text marked as untrusted. Each fetch 
 call in the log, and a step without the right is refused. `search`, a query sent to one
 named provider, is planned and not built. Spawning (section 10) is to be a right too.
 
+**Reading a cited log, built 2026-12-15** (plan `SAL-PL-31`). An author or a reviewer whose
+task's description cites a task or a plan is given `read_log`. No right in a workflow or in
+`salon.json` grants it: the citation does. A citation is the address of a task or of a plan,
+a step's address citing its plan, or a task's id, each written as a whole word. Its bounds:
+
+- **Which logs.** Only the log of a task or of a plan run that the description cites, read
+  from the main checkout of the step's own repository. It takes an address or a task's id and
+  no path, and reads nothing through a linked file or folder.
+- **Which events.** Step starts and ends with their results (a result is the last words of the
+  step's agent), tool calls by name with how long each took, waits in the machine's queue,
+  check results with their output, and escalation reasons. Of a plan run: its tasks starting
+  and ending, the checks of its branch, and what stopped it. No conversation text, nothing of
+  the provider's raw stream and no other tool's output is given. The kinds of event let
+  through are named in the code, so that a new kind is left out until it is named.
+- **How much.** At most 20,000 characters a call. The agent asks for the next part, or for
+  one step only. The answer is marked as data and not instructions.
+
+An agent can read a secret which a check printed, and the secret can then reach the model's
+provider. Salon does not try to find secrets in free text; the tool tells the agent to copy
+none into a committed file.
+
 #### Scripts
 
 **Decided 2026-11-25.** Between the fixed tools and a shell sits a third tool, `script`,
@@ -1440,10 +1461,13 @@ break. Where some are, the work goes back and those are named as the base's.
    This is invariant 3 from section 1 applied to configuration.
 2. **Only the driver writes under `tasks/`.** Agents return output through the adapter; the
    driver files it. No agent reads another step's folder unless the workflow names that
-   artifact as its input.
+   artifact as its input. One thing more is given: `read_log` (section 5) gives an author or a
+   reviewer the log events of a task or plan run that its task's description cites.
 3. **Task state is written to the main checkout, never to a step's worktree.** Because `tasks/`
    is ignored, a fresh worktree does not contain it. That gives read isolation between steps
-   for free: a reviewer's worktree has the plan but not the implementer's transcript.
+   for free: a reviewer's worktree has the plan but not the implementer's transcript. A step's
+   worktree still holds no `tasks/`: what `read_log` gives of a cited task or plan run comes
+   through salon, chosen event by event, and holds no transcript.
 4. **No secrets.** Credentials and personal defaults live in the user profile (`~/.salon/`),
    never in the project folder. Transcripts can still capture secrets an agent happens to
    read, which is one reason `tasks/` is ignored by default.

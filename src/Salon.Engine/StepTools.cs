@@ -49,6 +49,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly bool _commands;
     private readonly IResourceQueue? _resources;
     private readonly string _taskId;
+    private readonly string _description;
     private readonly ICommandRunner _runner;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
@@ -82,6 +83,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="keptGrace">How long a place granted while no call waits on it is held for the next call.</param>
     /// <param name="fetched">The fetches the step made in earlier attempts, which count toward the most it may make.</param>
     /// <param name="reported">The reports of friction this attempt left before it was resumed, which count toward the most it may leave.</param>
+    /// <param name="description">The task's description, which says whose logs the step may read.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -108,8 +110,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         TimeSpan? callWait = null,
         TimeSpan? keptGrace = null,
         int fetched = 0,
-        int reported = 0)
+        int reported = 0,
+        string description = "")
     {
+        _description = description;
         _fetches = fetched;
         _reports = reported;
         _callWait = callWait ?? ResourceQueue.CallWait;
@@ -134,7 +138,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description);
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 
@@ -254,6 +258,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == Rights.FetchTool)
             {
                 return await FetchAsync(select, stop.Token);
+            }
+
+            if (tool == Rights.ReadLogTool)
+            {
+                return ReadLog(select);
             }
 
             if (tool == PlanNotes.Tool)
@@ -543,6 +552,42 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 with { DurationMs = (long)watch.Elapsed.TotalMilliseconds });
             return new ToolCallResult($"fetch could not be carried out: {e.Message}", null);
         }
+    }
+
+    /// <summary>
+    /// The arguments are the log, the number of the part and the step, the last two empty where left out. The
+    /// answer is not kept in this task's log, only which part of it was given, so that logs do not nest.
+    /// </summary>
+    private ToolCallResult ReadLog(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(Rights.ReadLogTool))
+        {
+            return Refuse(Rights.ReadLogTool, given, "Only an author or a reviewer whose task description cites a task or a plan is given read_log.");
+        }
+
+        var asked = given.Count > 0 ? given[0].Trim() : "";
+        var step = given.Count > 2 && !string.IsNullOrWhiteSpace(given[2]) ? given[2].Trim() : null;
+        var part = 1;
+        if (given.Count > 1 && !string.IsNullOrWhiteSpace(given[1])
+            && !int.TryParse(given[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out part))
+        {
+            return Refuse(Rights.ReadLogTool, given, "Give the part as a number from 1.");
+        }
+
+        var (log, refusal) = new CitedLogReader(_repository).Of(_description, asked, step);
+        if (log is null)
+        {
+            return Refuse(Rights.ReadLogTool, given, refusal!.Length <= 500 ? refusal : refusal[..500]);
+        }
+
+        if (CitedLogs.Part(log.Log, log.Said, part, out var parts) is not { } text)
+        {
+            return Refuse(Rights.ReadLogTool, given, $"The log of {log.Log} has {parts} {(parts == 1 ? "part" : "parts")}.");
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = Rights.ReadLogTool, Select = Shown(given) });
+        _append(Finished(started, 0, $"Gave part {part} of {parts}, {text.Length} characters.", ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
     }
 
     private ToolCallFinished Finished(TaskEvent started, int exitCode, string output, string end) =>

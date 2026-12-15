@@ -72,7 +72,7 @@ public sealed class TaskArchive
         {
             // Read from the root already found: Driver.ReadTaskInfo would ask git for the root again.
             var path = Path.Combine(Driver.TasksDirectory(Root), taskId, "task.json");
-            if (!File.Exists(path))
+            if (!IsPlainFile(path))
             {
                 throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
             }

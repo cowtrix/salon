@@ -26,6 +26,15 @@ both. The pictures are files in the step's scratch directory, which the agent re
 its picture, `browser` the browser's executable where salon is not to look for one, and
 `claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.
 
+## Reading a cited log
+
+Name a task or a plan in a task's description, as `SAL-TK-4`, `SAL-PL-2` or a task's id, and
+its authors and reviewers are given `read_log`, which reads the log of that task or plan run
+and of no other. It gives step starts and ends with their results, tool calls with their
+times, waits, check results with their output and escalation reasons, and no conversation
+text. An agent can read a secret which a check printed. `docs/salon/design.md`, section 5,
+has the bounds.
+
 ## Failures of the base
 
 When a task's check has failed, salon asks whether the base branch fails in the same way. The
