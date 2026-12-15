@@ -20,6 +20,9 @@ public sealed class PlanChoiceChatTests : IDisposable
         + "- [ ] [[e]] {after a; choice} Which colour?\n  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n"
         + "- [ ] [[c]] {after e} Paint.\n- [ ] [[b]] {after c; gate} Land.\n";
 
+    private const string AtGate = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[n]] {at b; choice, unawaited} Which colour?\n  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n"
+        + "- [ ] [[b]] {after a; gate} Land.\n";
+
     private readonly SimulatedTestRepo _repo = new();
     private readonly string _home = Directory.CreateTempSubdirectory("salon-choice-").FullName;
     private readonly FixedRepositories _list;
@@ -28,10 +31,16 @@ public sealed class PlanChoiceChatTests : IDisposable
     {
         _list = new FixedRepositories(new ListedRepository(Key, _repo.Root));
         _repo.ConfigureUserName("test");
-        _repo.Write(Document, Text);
+    }
+
+    private void Approve(string text)
+    {
+        _repo.Write(Document, text);
         _repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(_repo.Root, _repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
     }
+
+    private Salon.SourceControl.IRepository Source() => _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
 
     public void Dispose()
     {
@@ -72,6 +81,7 @@ public sealed class PlanChoiceChatTests : IDisposable
     [Fact]
     public async Task A_choice_asked_by_the_plan_waits_in_the_owners_conversation_and_answering_it_there_records_the_answer_and_closes_it()
     {
+        Approve(Text);
         Assert.DoesNotContain(Conversation().Items, i => i.Widget is not null);
         await Start("t", "TST-PL-1a");
 
@@ -89,6 +99,7 @@ public sealed class PlanChoiceChatTests : IDisposable
     [Fact]
     public async Task An_answer_from_the_conversation_is_what_salon_plan_show_prints_afterwards()
     {
+        Approve(Text);
         await Start("t", "TST-PL-1a");
         Assert.True((await Chat().AnswerAsync(Node, "TST-PL-1e", "b", "a pale one")).Done);
 
@@ -104,6 +115,7 @@ public sealed class PlanChoiceChatTests : IDisposable
     [Fact]
     public async Task A_choice_of_a_declined_plan_is_ended_and_not_open_and_keeps_its_answer()
     {
+        Approve(Text);
         await Start("t", "TST-PL-1a");
         Assert.Contains(Conversation().OpenWidgets, w => w.Id == "TST-PL-1e");
 
@@ -116,8 +128,32 @@ public sealed class PlanChoiceChatTests : IDisposable
     }
 
     [Fact]
+    public async Task A_choice_asked_at_a_gate_waits_in_the_owners_conversation_and_is_ended_with_its_answer_once_the_plan_has_landed()
+    {
+        Approve(AtGate);
+        var scheduler = TestEngine.Of<PlanSchedulerFactory>(_repo.Source).For(_repo.Root, resources: null, dataFolder: null, root => TestEngine.Counting(root, _repo.Source));
+        scheduler.AnswerChecks();
+        await Start("t", "TST-PL-1a");
+        scheduler.Next(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
+        Assert.Null(await scheduler.CheckAsync(One));
+
+        var asked = Assert.Single(Conversation().OpenWidgets);
+        Assert.Equal("TST-PL-1n", asked.Id);
+        Assert.True((await Chat().AnswerAsync(Node, asked.Id, "b", null)).Done);
+        Assert.Empty(Conversation().OpenWidgets);
+
+        PlanLandings.Approve(Source(), One, TimeProvider.System, _repo.Source);
+
+        var conversation = Conversation();
+        Assert.Empty(conversation.OpenWidgets);
+        var ended = Assert.IsType<ChooseWidget>(Assert.Single(conversation.Items, i => i.Id == "TST-PL-1n").Widget);
+        Assert.Equal((ChooseState.Chosen, "b"), (ended.State, ended.Taken));
+    }
+
+    [Fact]
     public async Task An_answer_from_the_conversation_is_refused_once_a_task_has_begun_on_a_step_that_waits_on_the_choice()
     {
+        Approve(Text);
         await Start("t", "TST-PL-1a");
         Assert.True((await Chat().AnswerAsync(Node, "TST-PL-1e", "a", null)).Done);
         await Start("u", "TST-PL-1c");

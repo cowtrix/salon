@@ -348,9 +348,9 @@ public sealed record PlanView
             LeftToYou = [.. left.Select(step => step.Letter)],
             Choices = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Select(choice => Asked(document, state, choice))],
             EndedChoices = [.. document.Steps
-                .Where(step => step is { Choice: true, Of: null } && document.GateOfChoice(step) is null
-                    && (step.Dropped || landed || declined || state.Rejected is not null)
-                    && state.Steps.Any(approved => approved.Letter == step.Letter))
+                .Where(step => step is { Choice: true, Of: null }
+                    && state.Steps.FirstOrDefault(approved => approved.Letter == step.Letter) is { } approved
+                    && (step.Dropped || approved.Dropped || landed || declined || (state.Rejected is not null && document.GateOfChoice(step) is null)))
                 .Select(step => new PlanChoiceView(GateChoice.Of(step), state.AnswerTo(GateChoice.Of(step)), false))],
             Declined = declined,
             Steps = steps,
