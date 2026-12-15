@@ -39,9 +39,19 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, Wo
 
     public Task<CommandOutcome> SendAsync(string nodeId, string text) => Task.Run(() => inner.SendAsync(nodeId, text));
 
-    /// <summary>An answer to a plan's choice in its owner's conversation is the move <c>salon plan answer</c> makes; any other goes to the commands.</summary>
+    /// <summary>
+    /// An answer to a plan's choice in its owner's conversation is the move <c>salon plan answer</c> makes, and one to a
+    /// question in a task's conversation is the one <c>salon answer</c> makes; any other goes to the commands.
+    /// </summary>
     public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
     {
+        if (feed.Tasks.FirstOrDefault(t => WorldView.TaskNodeId(t.Repository, t.TaskId) == nodeId) is { } task)
+        {
+            return itemId.Length > 1 && itemId[0] == 'q' && long.TryParse(itemId.AsSpan(1), out var question)
+                ? AnswerQuestionAsync(task.Repository, task.TaskId, question, text ?? "", option == Widgets.Withdraw ? null : option, option == Widgets.Withdraw)
+                : Task.FromResult(new CommandOutcome(false, "That cannot be answered here."));
+        }
+
         var slash = nodeId.LastIndexOf('/');
         if (slash > 0 && Addresses.Parse(nodeId[(slash + 1)..]) is { Kind: Addresses.Plan } plan && WorldView.PlanNodeId(nodeId[..nodeId.IndexOf('/', StringComparison.Ordinal)], plan) == nodeId)
         {

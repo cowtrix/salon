@@ -212,6 +212,12 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     {
         lock (_gate)
         {
+            // A task's own conversation holds what its agents put to the person.
+            if (_shown.Tasks.FirstOrDefault(t => WorldView.TaskNodeId(t.Repository, t.TaskId) == id) is { Questions.Count: > 0 } asking)
+            {
+                return new Conversation(QuestionWidgets.Of(asking));
+            }
+
             var conversation = _said.TryGetValue(id, out var items) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. items])
                 : _talkable.Contains(id) ? new Conversation([])
                 : null;
@@ -811,7 +817,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         WorldNode[] nodes =
         [
             .. mapped.Nodes.Where(n => !made.Contains(n.Id)).Select(n => n.TaskId is { } id && n.Address is { } address
-                ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) }
+                ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) || (n.Kind == NodeKind.Task && all.FirstOrDefault(t => t.Repository == n.Repository && t.TaskId == id) is { } asking && QuestionWidgets.Asks(asking)) }
                 : n.Kind == NodeKind.Plan && _talkable.Contains(n.Id) ? n with { MayBeTalkedTo = true }
                 : n),
             .. _extras.Where(n => listed.Contains(n.Repository!)),

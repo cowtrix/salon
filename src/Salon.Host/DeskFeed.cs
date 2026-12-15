@@ -126,7 +126,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         if (state is null)
         {
-            return null;
+            return TaskOf(id) is { } task ? new Conversation(QuestionWidgets.Of(task)) : null;
         }
 
         var items = state.Lines
@@ -146,6 +146,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             TurnSince = state.OpenSince,
         };
     }
+
+    private TaskView? TaskOf(string nodeId) =>
+        _tasks.Tasks.FirstOrDefault(t => WorldView.TaskNodeId(t.Repository, t.TaskId) == nodeId);
 
     /// <summary>
     /// A plan's choice as the owner's conversation holds it, its id the choice's address. One that can no longer be
@@ -358,8 +361,14 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             : null;
 
     /// <summary>A Desk whose repository is there may be talked to; it runs while it takes a turn and waits on the human while a proposal is open.</summary>
-    private static WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks)
+    private WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks)
     {
+        // A task with a question open is where the person is pointed to answer it; it takes no message.
+        if (node is { Kind: NodeKind.Task, Repository: { } repository, TaskId: { } taskId } && _tasks.Find(repository, taskId) is { } asking && QuestionWidgets.Asks(asking))
+        {
+            return node with { MayBeTalkedTo = true };
+        }
+
         // A plan's node is live until the plan is declined or has landed its last gate, which is when it has no owner.
         // A plan awaiting the user is one not yet approved, which has no owner either.
         if (node is { Kind: NodeKind.Plan, Live: true, State: not NodeState.AwaitingHuman })

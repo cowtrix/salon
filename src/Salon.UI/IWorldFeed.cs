@@ -135,7 +135,10 @@ public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IR
 }
 
 /// <summary>One entry of a conversation: a message or a widget, never both. <see cref="Id"/> is unique within its conversation.</summary>
-public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null);
+public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null, ItemTag? Tag = null);
+
+/// <summary>A word set beside an item, with a tip that says more.</summary>
+public sealed record ItemTag(string Text, string Tip);
 
 /// <summary>Everything said or raised between the user and one node, or between the two ends of a link, oldest first.</summary>
 public sealed record Conversation(IReadOnlyList<ConversationItem> Items)

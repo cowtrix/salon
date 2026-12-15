@@ -9,7 +9,7 @@ namespace Salon.UI.Tests;
 public static class ColumnOrder
 {
     /// <summary>What asks the person, wherever the column draws it.</summary>
-    public const string Waiting = ".banner, .questions, .escalations, .plan-landing, .plan-change, .plan-left, .gate-quote, .widget.choose, .talk button.waits";
+    public const string Waiting = ".banner, .escalations, .plan-landing, .plan-change, .plan-left, .gate-quote, .widget.choose, .talk button.waits";
 
     /// <summary>Figures and findings: what comes after what waits.</summary>
     public const string Figures = ".tabs, .step-marks, .plan-budget, .graph-frame";

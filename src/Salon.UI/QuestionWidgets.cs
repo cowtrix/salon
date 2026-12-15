@@ -44,6 +44,35 @@ public static partial class QuestionWidgets
         _ => throw new ArgumentException($"A question of kind {thread.Put.GetType().Name} has no widget.", nameof(thread)),
     };
 
+    /// <summary>A task has a question open that can be answered: it is where the person is pointed to answer it.</summary>
+    public static bool Asks(TaskView task) => !task.Finished && task.Questions.Any(q => q.Open);
+
+    /// <summary>
+    /// What a task's agents put to the person, a widget for each thread, its id <c>q</c> and the question's number.
+    /// A question of a task that has finished can no longer be answered, and is ended as a withdrawn one is.
+    /// </summary>
+    public static IReadOnlyList<ConversationItem> Of(TaskView task) =>
+    [
+        .. task.Questions.Select(thread =>
+        {
+            var widget = Of(thread);
+            if (task.Finished && widget.Open)
+            {
+                widget = widget switch
+                {
+                    AskWidget ask => ask with { State = AskState.Withdrawn },
+                    ChooseWidget choose => choose with { State = ChooseState.Withdrawn },
+                    _ => widget,
+                };
+            }
+
+            var tag = task.QuestionsNotRecorded.Contains(thread.Number) ? new ItemTag("Not yet recorded", "Kept; the task's process records it")
+                : task.QuestionsNotSeen.Contains(thread.Number) ? new ItemTag("Not yet seen", "The step is told at its next attempt")
+                : null;
+            return new ConversationItem($"q{thread.Number}", Widget: widget, Tag: tag);
+        }),
+    ];
+
     /// <summary>A plan's choice and its answer. It has no thread, and words given as an answer are not in the widget.</summary>
     public static ChooseWidget Of(PlanChoiceView choice, Address plan)
     {

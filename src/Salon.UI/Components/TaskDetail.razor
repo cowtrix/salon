@@ -111,11 +111,6 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     </div>
 }
 
-@if (task.Questions.Count > 0)
-{
-    <TaskQuestions @key="@($"questions {task.TaskId}")" Task="task" Folder="@folder" />
-}
-
 @* Not drawn twice: the step below draws the same attempt where it is the one selected. *@
 @if (Account() is var (author, attempted) && !(_tab == "step" && selected?.Step.Id == author.Step.Id))
 {
