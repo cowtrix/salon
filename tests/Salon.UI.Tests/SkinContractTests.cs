@@ -515,8 +515,9 @@ public class SkinSeamTests
 
         Assert.Contains(files, f => f.File == Path.Combine("Pages", "PlanePage.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal));
         Assert.Contains(files, f => f.File == Path.Combine("World", "WorldFrame.razor"));
+        // The conversation's header draws the mark of an agent that lasts, which is the plane's component.
         var found = files
-            .Where(f => f.File != Path.Combine("Pages", "PlanePage.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal))
+            .Where(f => f.File != Path.Combine("Pages", "PlanePage.razor") && f.File != Path.Combine("World", "ConversationView.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal))
             .Select(f => f.File)
             .ToList();
 

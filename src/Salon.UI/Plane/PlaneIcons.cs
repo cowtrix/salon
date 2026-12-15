@@ -10,7 +10,6 @@ internal static class PlaneIcons
     public static string Kind(WorldNode node) => node.Kind switch
     {
         NodeKind.Repository => "M-8 -6 H-2 L0 -3 H8 V7 H-8 Z",
-        NodeKind.Desk => "M-9 -7 H9 V-3 H-9 Z M-7 -3 V7 M7 -3 V7",
         NodeKind.Agent when node.Role == "verify" => "M-2 -8 a6 6 0 1 0 0.01 0 Z M2.5 2.5 L8 8",
         NodeKind.Agent => "M-7 7 L-5 1 L4 -8 L8 -4 L-1 5 Z M2 -6 L6 -2",
         NodeKind.Attempt => "M0 -4 a4 4 0 1 0 0.01 0 Z",
@@ -38,9 +37,6 @@ internal static class PlaneIcons
 
     /// <summary>A plan whose checks run: a lens.</summary>
     public const string Checking = "M1 -1 A2.5 2.5 0 1 0 -4 -1 A2.5 2.5 0 1 0 1 -1 M0.5 1 L3.5 4";
-
-    /// <summary>A plan's owner.</summary>
-    public const string Owner = "M0 -9 a4.5 4.5 0 1 0 0.01 0 Z M-8 9 C-8 -1 8 -1 8 9";
 
     /// <summary>A number as a stylesheet or an SVG attribute takes it, whatever the machine's own way of writing one.</summary>
     public static string N(double value) => Math.Round(value, 2).ToString(CultureInfo.InvariantCulture);
