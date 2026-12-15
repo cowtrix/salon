@@ -1,0 +1,62 @@
+@* A finished attempt of a provider's step, drawn as its report: a reviewer's, or an author's with its verdict. *@
+@{
+    var (verdict, icon, css) = Judged();
+}
+<div class="result @css">
+    <AgentReport Verdict="@verdict" Icon="@icon" Figures="Figures ?? Of(Attempt)" Findings="Attempt.Report"
+                 Account="@(Kind == StepKind.Verify && Attempt is { Succeeded: true, Result: "pass" } ? "" : Attempt.Result)"
+                 AccountClosed="@(!Unjudged && Attempt.Report is { Count: > 0 })" OnOpenChanged="OnOpenChanged" />
+    @if (Task is not null && Attempt.Suggestion is { } suggestion && Acts.OfSuggestion(suggestion.Act) is { } act)
+    {
+        <Toolbar @key="@($"suggested {Task.Repository} {Task.TaskId} {Attempt.Number}")" Task="Task" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" Message="@Message" OnMessage="OnMessage" />
+    }
+</div>
+
+@code {
+    /// <summary>The task the report is of, where it is the latest attempt of its step and so may still be acted on; null draws no suggested act.</summary>
+    [Parameter]
+    public TaskView? Task { get; set; }
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnMessage { get; set; }
+
+    [Parameter, EditorRequired]
+    public StepKind Kind { get; set; }
+
+    [Parameter, EditorRequired]
+    public AttemptView Attempt { get; set; } = default!;
+
+    /// <summary>What salon knows of the work drawn, where that is more than this attempt.</summary>
+    [Parameter]
+    public IReadOnlyList<(string Name, string Value)>? Figures { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnOpenChanged { get; set; }
+
+    /// <summary>A review that judged nothing. An author's attempt passed or failed, whatever made it fail.</summary>
+    private bool Unjudged => Kind == StepKind.Verify && (Attempt.NoVerdict || Attempt.Succeeded is null);
+
+    private (string Word, string Icon, string Css) Judged()
+    {
+        // An attempt salon failed is not drawn as done on its author's word.
+        if (Attempt.Verdict is { } said && (Attempt.Succeeded != false || said == ReportVerdict.NeedsYou))
+        {
+            return VerdictWords.Of(said);
+        }
+
+        return Unjudged ? ("No verdict", "circle-dashed", "waiting")
+            : Attempt.Asked ? ("Asked", "circle-help", "awaiting")
+            : Attempt.Succeeded == true ? ("Passed", "circle-check", "passed")
+            : ("Failed", "circle-x", "failed");
+    }
+
+    /// <summary>What salon knows of an attempt, each only where there is something to say.</summary>
+    private static IReadOnlyList<(string Name, string Value)> Of(AttemptView attempt) => ReportFigures.Of(
+        attempt.Transcript.LastOrDefault(t => t.Call?.Report is { } report && ReportWords.IsTests(report))?.Call?.Report,
+        attempt.FinishedAt is { } finished ? finished - attempt.StartedAt : null,
+        attempt.Files.Count,
+        attempt.HasUsage ? (attempt.InputTokens, attempt.OutputTokens) : null);
+}

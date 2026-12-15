@@ -19,10 +19,18 @@
         { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) ?? owner,
+        { Kind: NodeKind.Repository } => Session.Listener is { Kind: NodeKind.Desk or NodeKind.Plan } listener ? listener : null,
         _ => owner,
     };
+<<<<<<< b7e69af1aaf61f86ec489a6d2dd4fc68b936867d
     // A press of an owner's or a Desk's mark leaves the conversation in the column's place, with its box to write in.
     var conversing = Session.Conversing && commands is not null && speaker is not null && speaker.Id == node?.Id;
+=======
+
+    // A plan and its steps have their own acts, so the message to their owner stands apart from the toolbar.
+    var tooled = node?.Kind is NodeKind.Desk or NodeKind.Repository || (task is not null && node?.Kind is NodeKind.Task or NodeKind.Gate or NodeKind.Merge or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt);
+    var message = speaker is null || commands is null ? null : speaker.Id == node!.Id ? "Message" : $"Message {WorldSession.SpeakerName(speaker)}";
+>>>>>>> c03253f7aebdafc4f74e36e8acade26daadd2363
 }
 
 <aside class="column" aria-label="What is selected">
@@ -145,6 +153,7 @@
             }
         </header>
 
+<<<<<<< b7e69af1aaf61f86ec489a6d2dd4fc68b936867d
         @if (conversing && speaker is not null)
         {
             <TurnFigures @key="@($"figures {speaker.Id}")" ContextTokens="World.Conversation(speaker.Id)?.ContextTokens" Since="World.Conversation(speaker.Id)?.TurnSince" />
@@ -153,15 +162,32 @@
         else
         {
         @if (speaker is not null && commands is not null)
+=======
+        @if (tooled)
+>>>>>>> c03253f7aebdafc4f74e36e8acade26daadd2363
         {
-            var open = World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
-            <div class="talk">
-                <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {WorldSession.SpeakerName(speaker)}")</button>
-                @foreach (var item in open)
-                {
-                    <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
-                }
-            </div>
+            <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk" />
+        }
+
+        @if (message is not null)
+        {
+            // A plan's and a step's toolbar are drawn with their moves, and hold the act themselves.
+            var planned = Parts.Moves is not null && node.Kind is NodeKind.Plan or NodeKind.PlanStep;
+            var open = World.Conversation(speaker!.Id)?.OpenWidgets.ToList() ?? [];
+            if ((!tooled && !planned) || open.Count > 0)
+            {
+                <div class="talk">
+                    @if (!tooled && !planned)
+                    {
+                        <button type="button" class="message" @onclick="Session.Talk">@message</button>
+                    }
+
+                    @foreach (var item in open)
+                    {
+                        <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
+                    }
+                </div>
+            }
         }
 
         @Escalated(node)
@@ -245,11 +271,6 @@
                         <div><dt>Commit</dt><dd><code>@mergedCommit</code></dd></div>
                     }
                 </dl>
-                @if (task is not null && node.WaitsOnHuman)
-                {
-                    <p class="muted">Merge on the task's page, or <code>salon merge @task.Reference</code></p>
-                }
-
                 break;
             case NodeKind.Board:
                 <ConversationView Id="@node.Id" Board="true" />
@@ -258,28 +279,22 @@
                 if (Parts.Moves is { } moves
                     && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
-                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" />
+                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" />
                 }
+
+                @StepMarks(node)
 
                 @if (World.OwnerNote(node.Id) is { } ownerNote)
                 {
-                    <OwnerNotePanel Note="ownerNote" />
+                    <details class="about owner-note-fold">
+                        <summary>Note for the owner</summary>
+                        <OwnerNotePanel Note="ownerNote" />
+                    </details>
                 }
 
-                <h3>Steps</h3>
-                <ul class="waiting-list plan-steps">
-                    @foreach (var one in Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep))
-                    {
-                        <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))">
-                            <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @StepTitles.Of(one.Text ?? "")</button>
-                            <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
-                            @InsideBadge(one.WaitsInside)
-                        </li>
-                    }
-                </ul>
                 break;
             case NodeKind.PlanStep:
-                @StepSaid(node)
+                @StepSaid(node, message)
 
                 var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
@@ -299,19 +314,11 @@
                 break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
-                <ArchiveControl @key="@($"archive {node.Id}")" Task="task" />
-                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Head="false" />
+                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false" />
 
                 break;
             case NodeKind.Gate when task is not null && step is not null:
-                @if (step.Status == StepStatus.AwaitingDecision)
-                {
-                    <div class="banner awaiting">
-                        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@step.Step.Id" NotInPlan="task.QuestionsNotInPlan" Open="task.QuestionsOpenForPlan" />
-                    </div>
-                }
-
-                <StepDetail @key="node.Id" Step="step" Stalled="task.Stalled" Head="false" />
+                <StepDetail @key="node.Id" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Head="false" />
                 <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
                 @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
                 {
@@ -325,7 +332,7 @@
                     <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
                 }
 
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
 
                 break;
             default:
@@ -363,6 +370,21 @@
         }
     };
 
+    /// <summary>A plan's steps as a row of marks. Each is named by its letter and its state in words, so that colour is not all it says.</summary>
+    private RenderFragment StepMarks(WorldNode plan) => __builder =>
+    {
+        <ul class="step-marks" aria-label="Steps">
+            @foreach (var one in Session.World.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep))
+            {
+                var spoken = $"{one.Letter}, {WorldSession.StateName(one)}{(one.WaitsInside ? ", " + WorldSession.WaitingInside : "")}";
+                var marked = one.WaitsInside ? $"step-mark {Format.Css(one)} inside" : $"step-mark {Format.Css(one)}";
+                <li @key="one.Id">
+                    <button type="button" class="@marked" aria-label="@spoken" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))" @onclick="() => Session.Select(one.Id)">@one.Letter</button>
+                </li>
+            }
+        </ul>
+    };
+
     private RenderFragment Escalated(WorldNode node) => __builder =>
     {
         @if (node.Escalations.Count > 0)
@@ -373,14 +395,25 @@
                     @foreach (var escalation in node.Escalations)
                     {
                         <li @key="@($"{node.Id} {escalation.Key}")">
-                            <b>@EscalationName(escalation)</b>
+                            <b>@(escalation.Title.Length > 0 ? escalation.Title : EscalationName(escalation))</b>
                             <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
+                            @if (escalation is { WaitsOnYou: true, Suggestion: { } suggestion } && Acts.OfSuggestion(suggestion.Act) is { } act)
+                            {
+                                @Suggested(node, escalation, suggestion, act)
+                            }
                             @foreach (var passing in escalation.Passes)
                             {
                                 <p class="passing">@passing</p>
                             }
                             <div class="about-escalation">
-                                <LongText Title="Escalation" Text="@escalation.Text" />
+                                @if (escalation.Title.Length > 0)
+                                {
+                                    <LongText Title="@escalation.Title" Text="@escalation.Text" ClosedLabel="Details" />
+                                }
+                                else
+                                {
+                                    <LongText Title="Escalation" Text="@escalation.Text" />
+                                }
                             </div>
                         </li>
                     }
@@ -389,8 +422,29 @@
         }
     };
 
+    /// <summary>
+    /// The act an agent suggests for an escalation, as the toolbar's own button: the task's where the escalation is of a task,
+    /// the plan's otherwise. The toolbar draws it only where it offers the act now.
+    /// </summary>
+    private RenderFragment Suggested(WorldNode node, PlanEscalationView escalation, SuggestedAct suggestion, ActKind act) => __builder =>
+    {
+        @if (escalation.TaskId is { } taskId)
+        {
+            @if (Tasks.Find(node.Repository ?? "", taskId) is { } suggestedTask)
+            {
+                <Toolbar @key="@($"suggested {node.Id} {escalation.Key}")" Task="suggestedTask" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
+            }
+        }
+        else if (Parts.Moves is { } moves
+            && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository
+                && (node.Kind == NodeKind.Plan ? p.Plan.Address.ToString() == node.Address : WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id)) is { } plan)
+        {
+            <Toolbar @key="@($"suggested {node.Id} {escalation.Key}")" Plan="plan" Moves="moves" MoveState="MovesOn(WorldView.PlanNodeId(plan.Repository, plan.Plan.Address))" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
+        }
+    };
+
     /// <summary>A step's text, marks, moves and parts.</summary>
-    private RenderFragment StepSaid(WorldNode node) => __builder =>
+    private RenderFragment StepSaid(WorldNode node, string? message = null) => __builder =>
     {
         @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
         {
@@ -406,7 +460,7 @@
             && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
         {
             var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
-            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" />
+            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" Message="@message" OnMessage="Session.Talk" />
         }
 
         @if (node.Parts.Count > 0)

@@ -140,7 +140,7 @@ public static class PlanActivity
 
         if (state.Rejected is { } rejected)
         {
-            return Stops($"Landing at {rejected.Gate} rejected");
+            return Stops($"Landing at {rejected.Gate} reverted");
         }
 
         var checkedOut = $"Plan's branch is checked out, {into} not taken in";

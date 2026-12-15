@@ -84,6 +84,13 @@
                                 {
                                     <MarkdownText Text="@message.Text" />
                                 }
+                                @if (message.Report is { } report)
+                                {
+                                    var (word, icon, css) = VerdictWords.Of(report.Verdict);
+                                    <div class="result @css">
+                                        <AgentReport Verdict="@word" Icon="@icon" Findings="report.Findings" />
+                                    </div>
+                                }
                             </li>
                         }
                         else if (item.Widget is { } widget)

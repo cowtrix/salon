@@ -10,6 +10,157 @@
         <h1>@Format.Title(task)</h1>
         <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
     </div>
+    <Toolbar @key="@($"toolbar {task.Repository} {task.TaskId}")" Task="task" Folder="@folder" Message="@Message" OnMessage="OnMessage" />
+}
+
+@* What waits on the person comes first, then the figures and findings, then what is folded away. *@
+@if (task.Problem is not null)
+{
+    <div class="banner failed" role="alert"><b>Log cut short.</b> @task.Problem</div>
+}
+
+@if (task.Outcome == TaskOutcome.AwaitingGate)
+{
+    <div class="banner awaiting">
+        <b>At <code>@task.CurrentStep</code></b>
+    </div>
+}
+else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
+{
+    <div class="banner failed">
+        @if (task.GivenUpBy is { Length: > 0 } by)
+        {
+            <b>By @by</b>
+        }
+        @task.GivenUpReason
+        <p class="muted note">Approved, not merged · @task.Merge?.Problem</p>
+    </div>
+}
+else if (task.MergeWaits)
+{
+    <div class="banner awaiting">
+        @task.Merge!.Problem
+    </div>
+}
+else if (task.GivenUp)
+{
+    <div class="banner failed">
+        @if (task.GivenUpBy is { Length: > 0 } who)
+        {
+            <b>By @who</b>
+        }
+        @task.GivenUpReason
+        @if (task.EscalatedStep is not null)
+        {
+            <p class="muted note">Stopped at <code>@task.EscalatedStep</code> · @task.EscalationReason</p>
+        }
+        else if (task.BudgetStop is { } spent)
+        {
+            <p class="muted note" @attributes='Tip.On("Weighted tokens")'>@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
+        }
+        else if (task.ProviderStop is not null)
+        {
+            <p class="muted note">Stopped at the provider's limit</p>
+        }
+    </div>
+}
+else if (task.ProviderStop is { } refused)
+{
+    <div class="banner awaiting">
+        <div><b>Waiting for the provider's limit</b>@(refused.Until is { } resets ? $" · resets {Format.Day(resets)}" : "")</div>
+    </div>
+}
+else if (task.Outcome == TaskOutcome.Escalated)
+{
+    <div class="banner escalated">
+        <b>At <code>@task.EscalatedStep</code></b> @task.EscalationReason
+        @if (!task.Finished && task.WaitsOn is { } awaited)
+        {
+            <p class="note waits-on">Waits for <code>@awaited</code></p>
+        }
+    </div>
+}
+else if (task.BudgetStop is { } stop)
+{
+    <div class="banner escalated">
+        @if (stop.Until is { } until)
+        {
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
+        }
+        else if (stop.Plan is { } plan)
+        {
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
+        }
+        else
+        {
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
+        }
+    </div>
+}
+else if (task.WaitsOnAnswers)
+{
+    <div class="banner awaiting">
+        <b>Questions at <code>@task.CurrentStep</code></b>
+    </div>
+}
+else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCount > 0 && task.DrivenBy is null)
+{
+    <div class="banner failed" role="alert">
+        <b @attributes='Tip.On("No driving process")'>Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
+        @task.LastWords
+    </div>
+}
+
+@if (task.Questions.Count > 0)
+{
+    <TaskQuestions @key="@($"questions {task.TaskId}")" Task="task" Folder="@folder" />
+}
+
+@* Not drawn twice: the step below draws the same attempt where it is the one selected. *@
+@if (Account() is var (author, attempted) && !(_tab == "step" && selected?.Step.Id == author.Step.Id))
+{
+    <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
+                   Task="@(attempted.Number == author.Attempts[^1].Number ? task : null)" Message="@Message" OnMessage="OnMessage"
+                   OnOpenChanged="open => _readingReport = open ? (author.Step.Id, attempted.Number) : null" />
+}
+
+<TaskFriction Task="task" />
+
+@* A short description of a task with no name is its title already. *@
+@if (!string.IsNullOrWhiteSpace(task.Description) && (task.Name is not null || !LongText.IsShort(task.Description)))
+{
+    <div class="task-description">
+        <LongText @key="task.TaskId" Title="Description" Text="@task.Description" />
+    </div>
+}
+
+<TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="Select" />
+
+<div class="tabs" role="tablist" aria-label="Views of the task">
+    @foreach (var (id, label) in Tabs)
+    {
+        <button type="button" role="tab" aria-selected="@(_tab == id ? "true" : "false")" @onclick="() => _tab = id">@label</button>
+    }
+</div>
+
+@switch (_tab)
+{
+    case "budget":
+        <BudgetPanel @key="task.TaskId" Task="task" />
+        break;
+    case "change":
+        <ChangeView @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
+        break;
+    case "records":
+        <RecordsView @key="task.TaskId" Task="task" />
+        break;
+    default:
+        @if (selected is not null)
+        {
+            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
+        }
+
+        break;
 }
 
 <details class="about">
@@ -58,170 +209,6 @@
 </dl>
 </details>
 
-@* A short description of a task with no name is its title already. *@
-@if (!string.IsNullOrWhiteSpace(task.Description) && (task.Name is not null || !LongText.IsShort(task.Description)))
-{
-    <div class="task-description">
-        <LongText @key="task.TaskId" Title="Description" Text="@task.Description" />
-    </div>
-}
-
-<TaskFriction Task="task" />
-
-@if (task.Problem is not null)
-{
-    <div class="banner failed" role="alert"><b>Log cut short.</b> @task.Problem</div>
-}
-
-@if (task.Outcome == TaskOutcome.AwaitingGate)
-{
-    <div class="banner awaiting">
-        <b>At <code>@task.CurrentStep</code></b>
-        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@task.CurrentStep" NotInPlan="task.QuestionsNotInPlan" Open="task.QuestionsOpenForPlan" />
-    </div>
-}
-else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
-{
-    <div class="banner failed">
-        @if (task.GivenUpBy is { Length: > 0 } by)
-        {
-            <b>By @by</b>
-        }
-        @task.GivenUpReason
-        <p class="muted note">Approved, not merged · @task.Merge?.Problem</p>
-    </div>
-}
-else if (task.MergeWaits)
-{
-    <div class="banner awaiting">
-        @task.Merge!.Problem
-        <InterveneCommands @key="@($"merge {task.TaskId}")" Task="task" Folder="@folder" />
-    </div>
-}
-else if (task.GivenUp)
-{
-    <div class="banner failed">
-        @if (task.GivenUpBy is { Length: > 0 } who)
-        {
-            <b>By @who</b>
-        }
-        @task.GivenUpReason
-        @if (task.EscalatedStep is not null)
-        {
-            <p class="muted note">Stopped at <code>@task.EscalatedStep</code> · @task.EscalationReason</p>
-        }
-        else if (task.BudgetStop is { } spent)
-        {
-            <p class="muted note" @attributes='Tip.On("Weighted tokens")'>@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
-        }
-        else if (task.ProviderStop is not null)
-        {
-            <p class="muted note">Stopped at the provider's limit</p>
-        }
-    </div>
-}
-else if (task.ProviderStop is { } refused)
-{
-    <div class="banner awaiting">
-        <div><b>Waiting for the provider's limit</b>@(refused.Until is { } resets ? $" · resets {Format.Day(resets)}" : "")</div>
-        @if (!task.Finished)
-        {
-            <InterveneCommands @key="@($"provider {task.TaskId}")" Task="task" Folder="@folder" />
-        }
-    </div>
-}
-else if (task.Outcome == TaskOutcome.Escalated)
-{
-    <div class="banner escalated">
-        <b>At <code>@task.EscalatedStep</code></b> @task.EscalationReason
-        @if (!task.Finished)
-        {
-            @if (task.WaitsOn is { } awaited)
-            {
-                <p class="note waits-on">Waits for <code>@awaited</code></p>
-            }
-            <InterveneCommands @key="@($"escalated {task.TaskId}")" Task="task" Folder="@folder" />
-        }
-    </div>
-}
-else if (task.BudgetStop is { } stop)
-{
-    <div class="banner escalated">
-        @if (stop.Until is { } until)
-        {
-            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
-        }
-        else if (stop.Plan is { } plan)
-        {
-            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
-        }
-        else
-        {
-            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
-        }
-        @if (!task.Finished)
-        {
-            <InterveneCommands @key="@($"budget {task.TaskId}")" Task="task" Folder="@folder" />
-        }
-    </div>
-}
-else if (task.WaitsOnAnswers)
-{
-    <div class="banner awaiting">
-        <b>Questions at <code>@task.CurrentStep</code></b>
-        <InterveneCommands @key="@($"asking {task.TaskId}")" Task="task" Folder="@folder" />
-    </div>
-}
-else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCount > 0)
-{
-    @if (task.DrivenBy is not null)
-    {
-        <InterveneCommands @key="@($"running {task.TaskId}")" Task="task" Folder="@folder" />
-    }
-    else
-    {
-        <div class="banner failed" role="alert">
-            <b @attributes='Tip.On("No driving process")'>Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
-            @task.LastWords
-            <InterveneCommands @key="@($"stalled {task.TaskId}")" Task="task" Folder="@folder" />
-        </div>
-    }
-}
-
-@if (task.Questions.Count > 0)
-{
-    <TaskQuestions @key="@($"questions {task.TaskId}")" Task="task" Folder="@folder" />
-}
-
-<TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="Select" />
-
-<div class="tabs" role="tablist" aria-label="Views of the task">
-    @foreach (var (id, label) in Tabs)
-    {
-        <button type="button" role="tab" aria-selected="@(_tab == id ? "true" : "false")" @onclick="() => _tab = id">@label</button>
-    }
-</div>
-
-@switch (_tab)
-{
-    case "budget":
-        <BudgetPanel @key="task.TaskId" Task="task" />
-        break;
-    case "change":
-        <ChangeView @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
-        break;
-    case "records":
-        <RecordsView @key="task.TaskId" Task="task" />
-        break;
-    default:
-        @if (selected is not null)
-        {
-            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Stalled="task.Stalled" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
-        }
-
-        break;
-}
-
 @code {
     private static readonly (string Id, string Label)[] Tabs = [("step", "Step"), ("budget", "Budget"), ("change", "Change"), ("records", "Records")];
 
@@ -231,6 +218,9 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
 
     /// <summary>The step a text of which is open, which stays shown though the task goes on to another.</summary>
     private string? _readingStep;
+
+    /// <summary>The attempt whose account is open in the task's report, which stays drawn though another has begun.</summary>
+    private (string Step, int Attempt)? _readingReport;
 
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
@@ -250,6 +240,13 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     [Parameter]
     public bool Head { get; set; } = true;
 
+    /// <summary>The label of the toolbar's act that speaks to the task's agent; null where there is none.</summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnMessage { get; set; }
+
     private static bool StalledAfter(TaskView task) =>
         task.Steps.FirstOrDefault(s => s.Step.Id == task.CurrentStep)?.Status is StepStatus.Passed or StepStatus.Failed;
 
@@ -261,8 +258,21 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
             _shown = shown;
             _selectedStep = Step;
             _readingStep = null;
+            _readingReport = null;
             _tab = Tabs.Any(t => t.Id == Tab) ? Tab! : "step";
         }
+    }
+
+    /// <summary>The task's account: the last attempt an author began, once it has finished.</summary>
+    private (StepView Step, AttemptView Attempt)? Account()
+    {
+        var attempts = Task.Steps.Where(s => s.Step.Kind == StepKind.Author).SelectMany(s => s.Attempts.Select(a => (Step: s, Attempt: a)));
+        if (_readingReport is { } reading)
+        {
+            return attempts.LastOrDefault(a => a.Step.Step.Id == reading.Step && a.Attempt.Number == reading.Attempt) is { Attempt: not null } open ? open : null;
+        }
+
+        return attempts.OrderBy(a => a.Attempt.StartedAt).LastOrDefault() is { Attempt.FinishedAt: not null } last ? last : null;
     }
 
     private void Select(string stepId)

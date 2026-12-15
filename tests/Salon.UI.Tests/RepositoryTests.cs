@@ -215,7 +215,7 @@ public class RepositoryTests : BunitContext
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "same"));
 
         Assert.Equal("In other", page.Find("h1").TextContent);
-        Assert.Contains(OtherPath, page.Find("dl.facts").TextContent);
+        Assert.Contains(OtherPath, page.Find("dl.facts.wide").TextContent);
         Assert.Contains("other", page.Find(".crumbs").TextContent);
         page.FindAll("[role=tab]").Single(t => t.TextContent == "Change").Click();
         page.WaitForAssertion(() => Assert.DoesNotContain("demo b/demo", page.Markup));
@@ -244,7 +244,7 @@ public class RepositoryTests : BunitContext
         _feed.With(Samples.AtGate("same"), In(Other, Samples.AtGate("same")));
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "same"));
 
-        page.FindAll(".banner.awaiting button").Single(b => b.TextContent == "Approve").Click();
+        page.FindAll(".toolbar button").Single(b => b.TextContent == "Approve").Click();
 
         Assert.Equal([(Other, "same", true, "")], _commands.Decided);
     }
@@ -259,7 +259,7 @@ public class RepositoryTests : BunitContext
 
         page.Find("[id='row:other/same'] button.twist").Click();
         page.Find("[id='row:other/same/approve']").Click();
-        page.FindAll("aside.column .banner.awaiting button").Single(b => b.TextContent == "Approve").Click();
+        page.FindAll("aside.column .toolbar button").Single(b => b.TextContent == "Approve").Click();
 
         Assert.Equal([(Other, "same", true, "")], _commands.Decided);
     }
@@ -272,9 +272,9 @@ public class RepositoryTests : BunitContext
 
         var page = Render<TaskPage>(parameters => parameters.Add(p => p.Repository, Other).Add(p => p.TaskId, "20261125-0930-reviewed"));
 
-        var banner = page.Find(".banner.failed");
-        Assert.Contains(OtherPath, banner.TextContent);
-        Assert.Equal(["salon resume 20261125-0930-reviewed", "salon abandon 20261125-0930-reviewed"], banner.QuerySelectorAll(".commands code").Select(c => c.TextContent));
+        var typed = page.Find(".commands");
+        Assert.Contains(OtherPath, typed.TextContent);
+        Assert.Equal(["salon resume 20261125-0930-reviewed", "salon decline 20261125-0930-reviewed"], typed.QuerySelectorAll("code").Select(c => c.TextContent));
     }
 
 }

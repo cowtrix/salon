@@ -37,7 +37,7 @@ public static class Rights
     /// <summary>Put questions and choices to the person, with <see cref="Questions.Ask"/> and <see cref="Questions.Choose"/>.</summary>
     public const string Question = "question";
 
-    /// <summary>Report a review's findings, with <see cref="AgentReports.Tool"/>.</summary>
+    /// <summary>Report how a step went, with <see cref="AgentReports.Tool"/>.</summary>
     public const string SendFindings = "findings";
 
     /// <summary>Say what got in the step's way, with <see cref="ReportFriction.Tool"/>.</summary>
@@ -63,7 +63,7 @@ public static class Rights
         new(PlanNote, "Leave the note for the agent that will own a plan the step writes."),
         new(PlanStep, "Tick the steps of a plan the task builds, and split them into parts."),
         new(Question, "Ask the person a question, or put a choice to them, before the plan is written."),
-        new(SendFindings, "Report the findings of a review."),
+        new(SendFindings, "Report the findings of a step, and an author's verdict."),
         new(SayFriction, "Say what got in the step's way."),
     ];
 
@@ -234,13 +234,9 @@ public static class Rights
             held.Add(Question);
         }
 
-        if (step.Kind == StepKind.Verify)
-        {
-            held.Add(SendFindings);
-        }
-
         if (step.Kind is StepKind.Author or StepKind.Verify)
         {
+            held.Add(SendFindings);
             held.Add(SayFriction);
         }
 

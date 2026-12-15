@@ -9,7 +9,17 @@ public sealed record PlanEscalation(string Key, string About, string Text);
 /// <param name="From">Who passed it: <see cref="Escalations.Owner"/> or <see cref="Escalations.Desk"/>.</param>
 /// <param name="Line">What the agent said of it. Empty where it said nothing.</param>
 /// <param name="How">Whether the agent passed it, ended its turn with nothing done, or had no turn that ended well.</param>
-public sealed record EscalationPass(string Key, string About, string Text, string From, string Line, string How);
+public sealed record EscalationPass(string Key, string About, string Text, string From, string Line, string How)
+{
+    /// <summary>What the agent named it: short. Empty where it gave none, as in every passing logged before titles.</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>The act the agent suggests, only a suggestion; null where it suggested none.</summary>
+    public SuggestedAct? Suggestion { get; init; }
+}
+
+/// <summary>What an agent gave with a passing besides its line, as the conversation keeps it.</summary>
+public sealed record PassedNote(string Title, SuggestedAct? Suggestion);
 
 /// <summary>How an escalation of a plan goes up: its owner, then the repository's Desk, then the user. No I/O.</summary>
 public static class Escalations
@@ -27,6 +37,33 @@ public static class Escalations
 
     /// <summary>The longest line an agent may pass an escalation up with, in characters.</summary>
     public const int LineLimit = 600;
+
+    /// <summary>The longest title an agent may give an escalation, in characters: as long as a finding's.</summary>
+    public const int LongestTitle = AgentReports.LongestTitle;
+
+    /// <summary>
+    /// What an agent gave with <see cref="Tool"/> beyond its line: the title, which may be left out, and the act as JSON,
+    /// under the rules of <see cref="AgentReports.Suggested"/>; or why they are not taken.
+    /// </summary>
+    /// <param name="budget">The plan's budget as it stands.</param>
+    public static (PassedNote? Note, string? Refusal) Noted(string title, string act, long? budget)
+    {
+        title = OneLine(title);
+        if (title.Length > LongestTitle)
+        {
+            return (null, $"The title is {title.Length} characters long, and the most is {LongestTitle}. Say the rest in the line.");
+        }
+
+        var (suggestion, refused) = AgentReports.Suggested(["", "", act], budget);
+        return refused is not null ? (null, refused) : (new PassedNote(title, suggestion), null);
+    }
+
+    /// <summary>What an agent is told of the title and the act it may give with <see cref="Tool"/>, as the tool's text holds it.</summary>
+    public static string Suggesting() => Texts.Fill("pass-up-suggest", new Dictionary<string, string>
+    {
+        ["acts"] = string.Join(", ", AgentReports.Suggestible.Select(act => $"`{act}`")),
+        ["longestReason"] = $"{AgentReports.LongestReason}",
+    }).TrimEnd('\n');
 
     /// <summary>Who has an escalation now.</summary>
     public static string With(IReadOnlyList<EscalationPass> passes, string key) =>

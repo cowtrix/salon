@@ -173,7 +173,7 @@ public class TaskLockTests
     [Theory]
     [InlineData("resume", HeldTask.Id)]
     [InlineData("decide", HeldTask.Id, "approve")]
-    [InlineData("decide", HeldTask.Id, "reject", "--reason", "no")]
+    [InlineData("decide", HeldTask.Id, "decline", "--reason", "no")]
     [InlineData("decide", HeldTask.Id, "revise", "--reason", "no")]
     [InlineData("retry", HeldTask.Id)]
     [InlineData("budget", HeldTask.Id, "1000")]

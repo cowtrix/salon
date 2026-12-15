@@ -172,7 +172,7 @@ public static class PlanSummary
     private static string Name(PlanTask task) => task.Address.Length > 0 ? task.Address : task.TaskId;
 
     private static string Ended(PlanTask task, IReadOnlyList<PlanEvent> events) =>
-        task.Discarded && task.Merged is not null ? "merged, and discarded with a rejected landing."
+        task.Discarded && task.Merged is not null ? "merged, and discarded with a reverted landing."
         : task.Merged is not null ? "merged."
         : task.NeverBegan ? "never began."
         : task.Dropped ? $"ended unmerged.{(events.OfType<TaskDropped>().LastOrDefault(dropped => dropped.TaskId == task.TaskId)?.Reason is { Length: > 0 } reason ? $" {OneLine(reason)}" : "")}"
@@ -185,7 +185,7 @@ public static class PlanSummary
         ChoiceAnswered x => $"- {Stamp(x.At)} {(x.Gate is null ? "" : $"gate {x.Gate}: ")}choice {x.Choice.Step} answered{By(x.By)}: {x.Said()}",
         LandingApproved x => $"- {Stamp(x.At)} gate {x.Gate}: approved{By(x.By)}.",
         LandingRevised x => $"- {Stamp(x.At)} gate {x.Gate}: sent back{By(x.By)}: {OneLine(x.Note)}",
-        LandingRejected x => $"- {Stamp(x.At)} gate {x.Gate}: rejected{By(x.By)}{Why(x.Reason)} The plan's branch as it stood is tagged {x.Tag}.",
+        LandingRejected x => $"- {Stamp(x.At)} gate {x.Gate}: reverted{By(x.By)}{Why(x.Reason)} The plan's branch as it stood is tagged {x.Tag}.",
         LandingWithdrawn x => $"- {Stamp(x.At)} gate {x.Gate}: the approval was withdrawn. {OneLine(x.Reason)}",
         LandingMerged x => $"- {Stamp(x.At)} gate {x.Gate}: landed.",
         _ => null,
@@ -199,7 +199,7 @@ public static class PlanSummary
     {
         ChangeProposed x => $"- {Stamp(x.At)} change {x.Change} proposed: {OneLine(x.Why)}{string.Concat(x.Difference.Select(line => $"\n  - {OneLine(line)}"))}",
         ChangeApproved x => $"- {Stamp(x.At)} change {x.Change}: approved{By(x.By)}.",
-        ChangeRejected x => $"- {Stamp(x.At)} change {x.Change}: rejected{By(x.By)}{Why(x.Reason)}",
+        ChangeRejected x => $"- {Stamp(x.At)} change {x.Change}: declined{By(x.By)}{Why(x.Reason)}",
         _ => null,
     };
 
@@ -217,9 +217,9 @@ public static class PlanSummary
         TaskDropped x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} ended unmerged.",
         TaskSentBack x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} was sent back after it was merged{By(x.By)}: {OneLine(x.Note)}",
         LandingRevised x => $"The landing at gate {x.Gate} was sent back.",
-        LandingRejected x => $"The landing at gate {x.Gate} was rejected.",
+        LandingRejected x => $"The landing at gate {x.Gate} was reverted.",
         LandingWithdrawn x => $"An approval of the landing at gate {x.Gate} was withdrawn.",
-        ChangeRejected x => $"Change {x.Change} was rejected.",
+        ChangeRejected x => $"Change {x.Change} was declined.",
         StepsStranded x => $"{(x.Steps.Count == 1 ? "Step" : "Steps")} {string.Join(", ", x.Steps)} could no longer be met: {x.After} was declined.",
         PlanBudgetRaised x => $"The budget was added to{(x.Desk ? " by the Desk" : "")}.",
         _ => null,

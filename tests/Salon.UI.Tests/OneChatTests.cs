@@ -752,7 +752,7 @@ public class OneChatColumnTests : PlaneContext
         var column = Column();
 
         var talk = column.Find("aside.column .talk");
-        Assert.NotNull(talk.QuerySelector("button.message"));
+        Assert.Single(column.FindAll("aside.column .toolbar button.message"));
         var waits = talk.QuerySelectorAll("button.waits").ToList();
         Assert.Equal(World.Conversation(Agent)!.OpenWidgets.Count(), waits.Count);
         Assert.Equal(2, waits.Count);
@@ -767,7 +767,7 @@ public class OneChatColumnTests : PlaneContext
         Session.Select(TaskNode);
         var column = Column();
 
-        Assert.Equal($"Message {World.World.Find(Agent)!.Label}", column.Find(".talk button.message").TextContent);
+        Assert.Equal($"Message {World.World.Find(Agent)!.Label}", column.Find("button.message").TextContent);
         Assert.Equal(2, column.FindAll(".talk button.waits").Count);
     }
 
@@ -779,7 +779,7 @@ public class OneChatColumnTests : PlaneContext
         var asked = 0;
         Session.TalkAsked += () => asked++;
 
-        column.Find(".talk button.message").Click();
+        column.Find("button.message").Click();
         foreach (var waits in column.FindAll(".talk button.waits"))
         {
             waits.Click();
@@ -867,7 +867,7 @@ public class OneChatColumnTests : PlaneContext
 
         var thrown = Record.Exception(() =>
         {
-            column.Find(".talk button.message").Click();
+            column.Find("button.message").Click();
             Session.Talk();
         });
 

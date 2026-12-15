@@ -7,15 +7,15 @@ namespace Salon.Eval;
 /// <param name="Role">The step of <see cref="StepLibrary"/> the reviewing step was taken from, or else its id.</param>
 public sealed record ReviewGroup(string RoleMark, string TextsMark, string Role, string Model);
 
-/// <summary>A passing review that the person sent back or rejected at a gate.</summary>
+/// <summary>A passing review that the person sent back or declined at a gate.</summary>
 /// <param name="Address">The task's address; empty where it has none.</param>
-/// <param name="BackTo">The step the work was sent back to; null where it was rejected.</param>
+/// <param name="BackTo">The step the work was sent back to; null where it was declined.</param>
 /// <param name="Reason">The person's words, which may be none.</param>
 public sealed record OverruledReview(string TaskId, string Address, string StepId, int Attempt, string Gate, string? BackTo, DateTimeOffset At, string By, string Reason);
 
 /// <summary>The reviews of one group.</summary>
 /// <param name="Approved">Passed, and then approved at a gate.</param>
-/// <param name="Overruled">Passed, and then sent back or rejected at a gate.</param>
+/// <param name="Overruled">Passed, and then sent back or declined at a gate.</param>
 /// <param name="Undecided">Passed, and no decision of the person spoke of it.</param>
 /// <param name="NoAnswer">The reviewer gave no answer.</param>
 public sealed record ReviewTally(ReviewGroup Group, int Approved, IReadOnlyList<OverruledReview> Overruled, int Undecided, int NoAnswer);

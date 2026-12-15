@@ -199,12 +199,14 @@ internal sealed class StepToolCalls
         Call(accessor, DescribeChange.Tool, [text], cancellationToken);
 
     [McpServerTool(Name = AgentReports.Tool)]
-    [Description("Sends a review's findings, which become the step's result. A later call replaces an earlier one. Only a step whose instructions name this tool may call it.")]
+    [Description("Sends your report of this step: its findings, and from an author a verdict. A reviewer's findings become its step's result. A later call replaces an earlier one. A plan's owner or the Desk sends it with the message of its turn, with a verdict, and it is kept with that message. Only an agent whose instructions name this tool may call it.")]
     public static Task<string> SendReport(
         IHttpContextAccessor accessor,
         [Description("The findings, as an array of { \"kind\", \"title\", \"detail\" }. kind is to fix, unverified, follow-up or note; title is at most 60 characters; detail may be any length.")] JsonElement findings,
+        [Description("How an author's step went: done, partly done or needs you. A reviewer leaves it out, and gives pass or fail in its answer.")] string? verdict = null,
+        [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the budget as it stands. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, AgentReports.Tool, [Raw(findings) ?? ""], cancellationToken);
+        Call(accessor, AgentReports.Tool, Raw(suggest) is { } act ? [Raw(findings) ?? "", verdict ?? "", act] : string.IsNullOrEmpty(verdict) ? [Raw(findings) ?? ""] : [Raw(findings) ?? "", verdict], cancellationToken);
 
     [McpServerTool(Name = ReportFriction.Tool)]
     [Description("Says what got in your way that is not part of your task: what it was, what it cost and what would have spared it. At most 600 characters, and at most 2 reports an attempt. Only a step whose instructions name this tool may call it.")]
@@ -310,7 +312,7 @@ internal sealed class StepToolCalls
         Call(accessor, Owner.Mend, [text], cancellationToken);
 
     [McpServerTool(Name = Owner.ProposeChange)]
-    [Description("For a plan's owner: proposes a change to the plan's steps, territory or budget, which the user approves or rejects. Refused from anything else.")]
+    [Description("For a plan's owner: proposes a change to the plan's steps, territory or budget, which the user approves or declines. Refused from anything else.")]
     public static Task<string> ProposeChange(
         IHttpContextAccessor accessor,
         [Description("The step lines to change or add, each as the plan's document writes a step. Empty to change none.")] string lines,
@@ -326,8 +328,10 @@ internal sealed class StepToolCalls
         IHttpContextAccessor accessor,
         [Description("What waits, named as salon named it.")] string about,
         [Description("One line saying why it could not be settled here.")] string line,
+        [Description("What to call it, at most 60 characters. Leave out where the line says it.")] string? title = null,
+        [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the plan's budget. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act. Never write a command for the person to run.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Escalations.Tool, [about, line], cancellationToken);
+        Call(accessor, Escalations.Tool, string.IsNullOrWhiteSpace(title) && Raw(suggest) is null ? [about, line] : [about, line, title ?? "", Raw(suggest) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Desk.AddPlanBudget)]
     [Description("For a repository's Desk: adds to the budget of a plan that used its budget up, once for a plan and by no more than salon said. Salon does it after the call. Refused from anything else.")]

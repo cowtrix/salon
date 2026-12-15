@@ -189,10 +189,10 @@ public class PlanMovesTests
 
         Refused("TST-TK-9 of TST-PL-1 is still under way", await Moves(repo).RejectLandingAsync(Key, One, "no"));
         Log(repo).Append(TimeProvider.System, _ => new TaskDropped { TaskId = "running", Reason = "Gone." });
-        Done("is rejected. tst/pl-1 as it stood is tagged salon/rejected/tst/pl-1", await Moves(repo).RejectLandingAsync(Key, One, "Not this."));
+        Done("is reverted. tst/pl-1 as it stood is tagged salon/rejected/tst/pl-1", await Moves(repo).RejectLandingAsync(Key, One, "Not this."));
 
         Assert.Equal("Not this.", State(repo).Rejected!.Reason);
-        Refused("was rejected", await Moves(repo).ApproveLandingAsync(Key, One));
+        Refused("was reverted", await Moves(repo).ApproveLandingAsync(Key, One));
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class PlanMovesTests
         Assert.Contains("Three again.", repo.Show("tst/pl-1", Document));
 
         Assert.NotNull(PlanChanges.Propose(source, One, "- [ ] [[c]] Three once more.", null, 0, "Needed.", TimeProvider.System).Change);
-        Done("change 2 is rejected", await moves.RejectChangeAsync(Key, One, 2, "No."));
+        Done("change 2 is declined", await moves.RejectChangeAsync(Key, One, 2, "No."));
         Assert.Null(State(repo).Change);
         Assert.DoesNotContain("once more", repo.Show("tst/pl-1", Document));
         Refused("TST-PL-2 is not approved", await moves.ApproveChangeAsync(Key, Two, 1));

@@ -84,6 +84,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(QuestionWithdrawn), "questionWithdrawn")]
 [JsonDerivedType(typeof(QuestionRecorded), "questionRecorded")]
 [JsonDerivedType(typeof(ReportSent), "reportSent")]
+[JsonDerivedType(typeof(MessageReported), "messageReported")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }
@@ -232,6 +233,12 @@ public sealed record ReportSent : TaskEvent
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public required IReadOnlyList<Finding> Findings { get; init; }
+
+    /// <summary>An author's; null for a reviewer's report, whose verdict ends its step.</summary>
+    public ReportVerdict? Verdict { get; init; }
+
+    /// <summary>The act the agent suggests; null where it suggests none, and in logs from before there were any.</summary>
+    public SuggestedAct? Suggestion { get; init; }
 }
 
 /// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>

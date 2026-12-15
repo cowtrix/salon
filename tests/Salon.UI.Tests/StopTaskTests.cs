@@ -1,11 +1,8 @@
-using AngleSharp.Dom;
 using Bunit;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Core;
 using Salon.UI.Components;
-using Salon.UI.Layout;
 using Salon.UI.Pages;
 
 namespace Salon.UI.Tests;
@@ -21,15 +18,15 @@ public class StopTaskCommandsTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private IRenderedComponent<InterveneCommands> Open(TaskView task) =>
-        Render<InterveneCommands>(p => p.Add(x => x.Task, task with { Repository = "other" }).Add(x => x.Folder, FakeFeed.DemoPath));
+    private IRenderedComponent<Toolbar> Open(TaskView task) =>
+        Render<Toolbar>(p => p.Add(x => x.Task, task with { Repository = "other" }).Add(x => x.Folder, FakeFeed.DemoPath));
 
     [Fact]
     public void A_running_task_that_is_being_driven_offers_to_stop_it_and_not_to_resume_it()
     {
         var cut = Open(Samples.Running() with { DrivenBy = 4242 });
 
-        Assert.Equal(["Decline"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Decline"], cut.Labels());
         Assert.Empty(cut.FindAll("input"));
         var button = cut.Find("button");
         Assert.Contains("danger", button.ClassList);
@@ -42,7 +39,7 @@ public class StopTaskCommandsTests : BunitContext
         var task = Samples.Running() with { DrivenBy = 4242, Repository = "other" };
         var cut = Open(task);
 
-        cut.Find("button").Click();
+        cut.Decline();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
         Assert.Contains("Declined", cut.Markup);
@@ -60,26 +57,26 @@ public class StopTaskWithoutCommandsTests : BunitContext
     }
 
     [Fact]
-    public void A_running_task_that_is_being_driven_says_to_abandon_it_and_not_to_resume_it()
+    public void A_running_task_that_is_being_driven_says_to_decline_it_and_not_to_resume_it()
     {
         var task = Samples.Running() with { DrivenBy = 4242 };
 
-        var cut = Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
+        var cut = Render<Toolbar>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
         Assert.Empty(cut.FindAll("button"));
         // The person types these.
-        Assert.Equal([$"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal([$"salon decline {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 
     [Fact]
-    public void A_task_nothing_drives_says_to_resume_it_or_abandon_it()
+    public void A_task_nothing_drives_says_to_resume_it_or_decline_it()
     {
         var task = Samples.Running();
 
-        var cut = Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
+        var cut = Render<Toolbar>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
         // The person types these.
-        Assert.Equal([$"salon resume {task.TaskId}",$"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal([$"salon resume {task.TaskId}",$"salon decline {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 }
 
@@ -126,15 +123,14 @@ public class StopTaskInTheTaskPageTests : BunitContext
         var task = Samples.Running() with { DrivenBy = 4242 };
         var page = Open(task);
 
-        page.FindAll("button").Single(b => b.TextContent == "Decline").Click();
+        page.Decline();
 
         Assert.Equal([(FakeFeed.Demo, task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened.Select(i => (i.Repository, i.TaskId, i.What, i.Note, i.Tokens)));
     }
 
     [Fact]
-    public void A_task_at_a_gate_or_finished_does_not_offer_to_stop_it()
+    public void A_finished_task_does_not_offer_to_stop_it()
     {
-        Assert.DoesNotContain(Open(Samples.AtGate()).FindAll("button"), b => b.TextContent == "Decline");
         Assert.DoesNotContain(Open(Samples.Approved()).FindAll("button"), b => b.TextContent == "Decline");
     }
 }

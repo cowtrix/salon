@@ -58,6 +58,32 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     }
 
     /// <summary>
+    /// The agent's call of <see cref="AgentReports.Tool"/> in the turn under way: kept in the log as the report of
+    /// the message it belongs to, or refused with why. A report is given as an author gives it: findings and a verdict.
+    /// </summary>
+    public ToolCallResult Report(ConversationSettings settings, IReadOnlyList<string> given)
+    {
+        var (findings, verdict, why) = AgentReports.Sent(given, author: true);
+        if (findings is null || verdict is null)
+        {
+            return new ToolCallResult($"Refused: {why}", null, Refused: true);
+        }
+
+        if (Read(settings.Directory).OpenTurn is not { } turn)
+        {
+            return new ToolCallResult("Refused: No turn is under way.", null, Refused: true);
+        }
+
+        // A conversation has no task or plan to draw an act for, so none is kept.
+        Record(settings, new MessageReported { Turn = turn, Verdict = verdict.Value, Findings = findings });
+        return new ToolCallResult(
+            given.Count > 2 && !string.IsNullOrWhiteSpace(given[2])
+                ? "Kept as the report of your message, without the suggested act: a conversation has none to draw it as. Say in the message what you would have the person do."
+                : "Kept as the report of your message. Calling again replaces it.",
+            0);
+    }
+
+    /// <summary>
     /// Gives the agent one turn on whatever has been said to it and not yet answered. False, with no turn given,
     /// unless the person has said something, or <paramref name="wakes"/> says salon has something that cannot
     /// wait (an escalation of a task the Desk dispatched): what else salon alone has to tell waits until the person speaks.

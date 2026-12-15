@@ -67,7 +67,7 @@ a gate waits on the choices asked there, and what comes after another plan's ste
 gate that lands it. Answering writes
 the plan's log alone: the next landing ticks the choice and writes the answer under "Decided". A
 choice changed since it was answered is asked again. Until a landing writes it, an answer to a
-choice not at a gate counts only while all the choice waits on is done, and a rejected landing
+choice not at a gate counts only while all the choice waits on is done, and a reverted landing
 drops those given since the last.
 
 A choice of ticks is answered with the letters of what is done, or `none` (SAL-CN-10).
@@ -91,7 +91,7 @@ task builds or rewrites it.
 stood, `salon/declined/sal/pl-1`, and what it had landed stays landed. Nothing of the plan
 starts, is taken in or lands after that, a task of it whose review passes later is not
 merged, and the plan cannot be approved again. The command then ends each task of the plan
-that is running or waits, as `salon abandon` does; one it could not end is named, and
+that is running or waits, as `salon decline` does; one it could not end is named, and
 declining again ends it. Every other approved plan with a step after something the
 declined plan had not landed has those steps recorded in its log as never to be met, which
 `salon plan show` says; the steps wait, and the rest of that plan goes on.

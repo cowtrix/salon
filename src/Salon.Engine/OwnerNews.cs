@@ -526,7 +526,7 @@ public sealed class OwnerNews(
 
                     if (conversation.Passed.TryGetValue(escalation.Key, out var said))
                     {
-                        Passed(log, escalation, Escalations.Owner, said, Escalations.Said);
+                        Passed(log, escalation, Escalations.Owner, said, Escalations.Said, conversation.PassedWith.GetValueOrDefault(escalation.Key));
                     }
                     else if (!Escalations.Held(conversation, state, escalation)
                         && !Escalations.Rechecking(state, escalation, _time.GetUtcNow())
@@ -554,7 +554,7 @@ public sealed class OwnerNews(
                     }
                     else if (told.Passed.TryGetValue(key, out var said))
                     {
-                        Passed(log, escalation, Escalations.Desk, said, Escalations.Said);
+                        Passed(log, escalation, Escalations.Desk, said, Escalations.Said, told.PassedWith.GetValueOrDefault(key));
                     }
                     else if (Escalations.Ended(told, line, TaskLock.Driver(desk.Directory) is not null, acts: false) is { } how)
                     {
@@ -581,8 +581,8 @@ public sealed class OwnerNews(
     /// <summary>Records that the Desk could not be given a turn, so that what waits on that turn goes up without it.</summary>
     public void DeskRefused(string why) => _host.Refuse(Desk, why);
 
-    private void Passed(PlanLog log, PlanEscalation escalation, string from, string line, string how) =>
+    private void Passed(PlanLog log, PlanEscalation escalation, string from, string line, string how, PassedNote? note = null) =>
         log.Append(_time, state => state.Passes.Any(pass => pass.Key == escalation.Key && pass.From == from)
             ? null
-            : new EscalationPassed { Key = escalation.Key, About = escalation.About, Text = escalation.Text, From = from, Line = line, How = how });
+            : new EscalationPassed { Key = escalation.Key, About = escalation.About, Text = escalation.Text, From = from, Line = line, How = how, Title = note?.Title ?? "", Suggestion = note?.Suggestion });
 }

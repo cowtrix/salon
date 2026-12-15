@@ -34,7 +34,7 @@ public abstract class SkinContract : PlaneContext
 
     protected string Name => Column.QuerySelector(".column-head h2")!.TextContent;
 
-    protected bool HasMessage => Column.QuerySelector(".talk button.message") is not null && Column.QuerySelector("form.say, textarea") is null;
+    protected bool HasMessage => Column.QuerySelector("button.message") is not null && Column.QuerySelector("form.say, textarea") is null;
 
     /// <summary>Opens what a node sits inside, so that a skin that folds things away shows it.</summary>
     protected virtual async Task Reveal(string nodeId)
@@ -207,10 +207,10 @@ public abstract class SkinContract : PlaneContext
         var other = Find(n => n.Kind == NodeKind.Gate && n.State == NodeState.Waiting);
 
         await ClickAt(waiting.Id);
-        Assert.NotNull(Column.QuerySelector(".banner.awaiting"));
+        Assert.Contains(Column.QuerySelectorAll(".toolbar button"), b => b.TextContent == "Approve");
 
         await ClickAt(other.Id);
-        Assert.Null(Column.QuerySelector(".banner.awaiting"));
+        Assert.DoesNotContain(Column.QuerySelectorAll("button"), b => b.TextContent == "Approve");
     }
 
     [Fact]

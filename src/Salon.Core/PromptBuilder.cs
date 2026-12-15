@@ -262,6 +262,7 @@ public static class PromptBuilder
                 sb.Append("- `note`: anything else the reader should know\n\n");
                 sb.Append($"A title says what the finding is, in at most {AgentReports.LongestTitle} characters. The detail says what is wrong and where, and may be as long as it needs. ");
                 sb.Append("Say only what is particular to this review: no title or sentence that would be true of any review. A later call replaces an earlier one. ");
+                sb.Append($"You may suggest one act with `suggest`, such as approve or retry, with a reason of at most {AgentReports.LongestReason} characters that says only what differs this time. What is always true of the act is in the button's tip. ");
                 sb.Append("Where you fail the change and could not send the findings, write what is wrong as plain text before you answer: the author is given that.\n");
             }
             else
@@ -313,6 +314,17 @@ public static class PromptBuilder
                 sb.Append("\n## Saying what you changed\n\n");
                 sb.Append($"Before you end, call `{DescribeChange.Tool}`. Give `text` what your change does, for its commit message: ");
                 sb.Append($"at most {DescribeChange.MostWords} words of plain text, with no line beginning `Salon-`. A later call replaces an earlier one.\n");
+            }
+
+            // A reviewer is asked for its report with its verdict, above.
+            if (step.Kind == StepKind.Author && tools.Contains(AgentReports.Tool))
+            {
+                sb.Append("\n## Your report\n\n").Append(Texts.Fill("author-report", new Dictionary<string, string>
+                {
+                    ["tool"] = AgentReports.Tool,
+                    ["longest"] = $"{AgentReports.LongestTitle}",
+                    ["reasonLongest"] = $"{AgentReports.LongestReason}",
+                })).Append('\n');
             }
 
             if (tools.Contains(PlanNotes.Tool))

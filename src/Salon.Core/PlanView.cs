@@ -128,6 +128,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the plan's owner found, in the owner's own words.</summary>
     public IReadOnlyList<string> Findings { get; init; } = [];
 
+    /// <summary>How many steps and parts lose their ticks if the landing is reverted.</summary>
+    public int Unticks { get; init; }
+
     /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
         this with { Carried = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, Quotes = [], Choices = [], Findings = [] }
@@ -159,6 +162,12 @@ public sealed record PlanEscalationView(string Key, string About, string Text, s
 {
     /// <summary>Each passing of it, first to last, as <c>salon plan show</c> says it.</summary>
     public IReadOnlyList<string> Passes { get; init; } = [];
+
+    /// <summary>What the last agent to name it called it; empty where none did, and it is then named by what it is about.</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>The act the last agent to suggest one named; only a suggestion.</summary>
+    public SuggestedAct? Suggestion { get; init; }
 
     /// <summary>The id of the task it is about; null where it is about none.</summary>
     public string? TaskId { get; init; }
@@ -247,8 +256,8 @@ public sealed record PlanView
     /// <summary>The last checks of the plan's branch that failed, then passed unchanged, the newest last.</summary>
     public IReadOnlyList<PlanPassedCheckView> PassedUnchanged { get; init; } = [];
 
-    /// <summary>A task of the plan has neither merged nor been dropped: declining the plan ends it.</summary>
-    public bool TasksUnderWay { get; init; }
+    /// <summary>How many tasks of the plan have neither merged nor been dropped: declining the plan ends them.</summary>
+    public int TasksUnderWay { get; init; }
 
     /// <summary>Each escalation of the plan that stands, with whoever has it now.</summary>
     public IReadOnlyList<PlanEscalationView> Escalations { get; init; } = [];
@@ -266,6 +275,8 @@ public sealed record PlanView
                 escalation.Key, escalation.About, escalation.Text, Core.Escalations.With(state.Passes, escalation.Key))
             {
                 Passes = [.. state.Passes.Where(pass => pass.Key == escalation.Key).Select(Core.Escalations.Passing)],
+                Title = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.Title.Length > 0)?.Title ?? "",
+                Suggestion = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.Suggestion is not null)?.Suggestion,
                 TaskId = state.Tasks.FirstOrDefault(task => escalation.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal))?.TaskId,
                 Step = escalation.Key.StartsWith("stranded:", StringComparison.Ordinal) ? escalation.Key.Split(':')[1] : null,
                 Open = open,
@@ -332,7 +343,7 @@ public sealed record PlanView
             Choices = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Select(choice => Asked(document, state, choice))],
             Declined = declined,
             Steps = steps,
-            Landing = declined || landed ? null : LandingOf(document, state, tip),
+            Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, onInto) },
             Checks = declined || landed ? null : PlanChecksView.Of(state),
             Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
             FailedChecks = declined || landed
@@ -341,10 +352,18 @@ public sealed record PlanView
                     .Where(of => state.FailureOf(of) is not null)
                     .Select(of => new PlanFailedCheckView(of, state.FailureOf(of)!.Check, state.FailureOf(of)!.Commit, state.FailureOf(of)!.Rerun is not null))],
             PassedUnchanged = [.. state.PassedUnchanged.TakeLast(3).Select(passed => new PlanPassedCheckView(passed.Rerun.Check, passed.Commit, string.Join(", ", passed.Rerun.Tests)))],
-            TasksUnderWay = state.Tasks.Any(task => !task.Dropped && task.Merged is null),
+            TasksUnderWay = state.Tasks.Count(task => !task.Dropped && task.Merged is null),
             Escalations = EscalationsOf(document, state, escalations ?? []),
         };
     }
+
+    /// <summary>
+    /// How many steps and parts lose their ticks where the plan's branch is set back to the repository's: those
+    /// ticked here and not there. A split step is counted by its parts. None where the other document is not read.
+    /// </summary>
+    private static int Unticks(PlanDocument document, PlanDocument? onInto) => onInto is null
+        ? 0
+        : document.Steps.Count(step => !step.Choice && step.Ticked && document.PartsOf(step.Letter).Count == 0 && onInto.Find(step.Letter) is not { Ticked: true });
 
     /// <summary>
     /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be

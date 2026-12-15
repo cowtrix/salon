@@ -57,7 +57,7 @@ public class InterveneLauncherTests
         using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(SimulatedTestRepo.Failing));
         var taskId = await Escalated(launch);
 
-        await Move(launch, taskId, Intervention.GiveUp, reason, 0, reason.Length > 0 ? ["abandon", taskId, "--reason", reason] : ["abandon", taskId]);
+        await Move(launch, taskId, Intervention.GiveUp, reason, 0, reason.Length > 0 ? ["decline", taskId, "--reason", reason] : ["decline", taskId]);
 
         Assert.Equal(reason, Assert.Single(launch.Repo.Events(taskId).OfType<GivenUp>()).Reason);
         Assert.Single(launch.Repo.Events(taskId).OfType<TaskFinished>());
@@ -145,7 +145,7 @@ public class InterveneLauncherTests
         using var launch = new SimulatedLaunch();
         var taskId = await launch.TaskAsync();
 
-        await Move(launch, taskId, Intervention.GiveUp, "no", 0, "abandon", taskId, "--reason", "no");
+        await Move(launch, taskId, Intervention.GiveUp, "no", 0, "decline", taskId, "--reason", "no");
 
         var state = TaskState.Fold(launch.Repo.Events(taskId));
         Assert.True(state.Finished);
@@ -256,15 +256,15 @@ public class MergeCommandTests
     }
 
     [Fact]
-    public async Task Salon_abandon_on_a_task_whose_merge_was_held_declines_it_and_salon_merge_then_refuses()
+    public async Task Salon_decline_on_a_task_whose_merge_was_held_declines_it_and_salon_merge_then_refuses()
     {
         using var commanded = new CommandedRepo();
         var taskId = await ApprovedUnmerged(commanded);
 
-        var (abandoned, abandonOutput) = await commanded.Salon("abandon", taskId);
+        var (declined, declineOutput) = await commanded.Salon("decline", taskId);
         var (merged, mergeOutput) = await commanded.Salon("merge", taskId);
 
-        Assert.True(abandoned == 0, abandonOutput);
+        Assert.True(declined == 0, declineOutput);
         Assert.NotEqual(0, merged);
         Assert.Contains("declined", mergeOutput);
         var state = TaskState.Fold(commanded.Repo.Events(taskId));

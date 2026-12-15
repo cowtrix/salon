@@ -409,10 +409,21 @@ section > h2 { margin-bottom: 0.7rem; }
 .inbox-head a { color: var(--text); font-weight: 600; }
 .inbox-item p { margin: 0.45rem 0 0; }
 
-.commands { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
-.commands code { user-select: all; }
-.commands input[type="text"] { flex: 1 1 14rem; }
-.commands input.after { flex: 0 1 11rem; }
+.toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.8rem; }
+.toolbar code { overflow-wrap: anywhere; user-select: all; }
+.toolbar input[type="text"] { flex: 1 1 14rem; min-width: 0; }
+.toolbar input.after { flex: 0 1 11rem; }
+.toolbar input[type="number"] { width: 10rem; }
+/* The act that ends the thing stands apart from the rest. */
+.toolbar button.ends { margin-left: auto; }
+.toolbar .withheld { color: var(--muted); }
+.toolbar.suggested { margin: 0.6rem 0 0; }
+.toolbar .suggest-reason { color: var(--muted); flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.toolbar .suggest-reason b { color: inherit; margin-right: 0.3rem; }
+.toolbar .act-menu summary { color: var(--muted); cursor: pointer; }
+/* In the flow: laid over the bar, it would cover the next act where the bar wraps. */
+.toolbar .act-menu button { display: block; margin-top: 0.3rem; white-space: nowrap; }
+span.archived { display: inline-block; margin: 0 0.6rem 0.5rem 0; }
 
 .start-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; }
 .start-row input[type="number"] { width: 10rem; }
@@ -719,14 +730,12 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column-crumbs li + li::before { color: var(--muted); content: "/"; margin: 0 0.4rem; }
 .column .step-above { border-bottom: 1px solid var(--line); margin-bottom: 1rem; padding-bottom: 0.2rem; }
 .column .step-above h3 { margin: 0 0 0.4rem; overflow-wrap: anywhere; unicode-bidi: isolate; }
-.archive-control { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0 0 0.8rem; }
-.banner.archived { align-items: center; border-color: var(--line); display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .column-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin-bottom: 0.8rem; padding-right: 5.6rem; }
 .column-head .kind { color: var(--muted); flex-basis: 100%; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0; text-transform: uppercase; }
 .column-head h2 { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; }
 
 /* A name may read right to left; it does not reorder what is drawn beside it. */
-.column-head h2, .task-head h1, .what, .column-crumbs li, .waiting-list li, .bar-list button, .mark .label, .bar-to b, .column .talk .message, .column .facts dd { unicode-bidi: isolate; }
+.column-head h2, .task-head h1, .what, .column-crumbs li, .waiting-list li, .bar-list button, .mark .label, .bar-to b, .column .talk .message, .column .toolbar .message, .column .facts dd { unicode-bidi: isolate; }
 code.address { background: var(--soft); border-radius: 5px; color: var(--muted); font-size: 0.78rem; padding: 0.05rem 0.4rem; }
 .column .task-head h1 { display: none; }
 .column .task-head .badge { display: none; }
@@ -734,10 +743,13 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column h3 { font-size: 0.95rem; margin: 1.4rem 0 0.5rem; }
 .column .doing { margin: 0 0 0.8rem; }
 .column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
-.column .plan-moves .plan-budget, .column .plan-moves .plan-decline { margin-top: 1.4rem; }
+.column .plan-moves .plan-budget { margin-top: 1.4rem; }
+.column .plan-moves .plan-out { margin: 0.4rem 0 1rem; }
+.column .step-marks { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 1rem 0; padding: 0; }
+.column .step-mark { align-items: center; background: transparent; border: 2px solid var(--status, var(--waiting)); border-radius: 50%; color: var(--status, var(--waiting)); cursor: pointer; display: inline-flex; font-size: 0.8rem; font-weight: 700; height: 1.9rem; justify-content: center; padding: 0; width: 1.9rem; }
+.column .step-mark.passed { background: var(--status); color: var(--bg, #fff); }
+.column .step-mark.inside { outline: 2px dotted var(--awaiting); outline-offset: 2px; }
 .column .plan-moves .plan-budget .meter { flex: 1 1 8rem; }
-.column .plan-moves .plan-budget input { width: 9rem; }
-.column .plan-moves .plan-decline { border-top: 1px solid var(--line); padding-top: 1rem; }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-carried { margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-asks { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.8rem; }

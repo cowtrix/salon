@@ -81,7 +81,7 @@ internal static class Format
         TaskOutcome.Approved when task.MergeWaits => "Not merged",
         TaskOutcome.Approved when task.Merge is not null => "Merged",
         TaskOutcome.Approved => "Approved",
-        TaskOutcome.Rejected => "Rejected",
+        TaskOutcome.Rejected => "Declined",
         TaskOutcome.Escalated => "Escalated",
         TaskOutcome.BudgetExceeded => task.BudgetStop is { Until: not null } ? "At limit" : task.BudgetStop is { Plan: not null } ? "Plan over budget" : "Over budget",
         TaskOutcome.ProviderLimit => "Provider limit",
@@ -136,7 +136,7 @@ internal static class Format
     public static string Label(StepView step) => (step.Step.Kind, step.Status) switch
     {
         (StepKind.HumanGate, StepStatus.Passed) => "Approved",
-        (StepKind.HumanGate, StepStatus.Failed) => "Rejected",
+        (StepKind.HumanGate, StepStatus.Failed) => "Declined",
         _ => Label(step.Status),
     };
 

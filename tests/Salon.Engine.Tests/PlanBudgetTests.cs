@@ -266,7 +266,8 @@ public sealed class PlanBudgetTests : IDisposable
 
         var told = Assert.Single(SaidBySalon, line => line.StartsWith("The plan has used", StringComparison.Ordinal));
         Assert.StartsWith("The plan has used 1100 weighted tokens of its budget of 1000: 1100 by its tasks and 0 by your turns.", told);
-        Assert.Contains("`salon plan budget`", told);
+        Assert.Contains("from the plan's page", told);
+        Assert.DoesNotContain("salon plan", told);
 
         Budget(repo, "200");
         news.Due();

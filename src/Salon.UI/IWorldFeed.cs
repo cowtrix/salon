@@ -2,8 +2,8 @@ using Salon.Core;
 
 namespace Salon.UI;
 
-/// <summary>One thing said. <see cref="Mine"/> marks what the user at the page said.</summary>
-public sealed record WorldMessage(string From, string Text, DateTimeOffset At, bool Mine = false);
+/// <summary>One thing said. <see cref="Mine"/> marks what the user at the page said. <see cref="Report"/> is what the agent sent with it.</summary>
+public sealed record WorldMessage(string From, string Text, DateTimeOffset At, bool Mine = false, MessageReport? Report = null);
 
 /// <summary>The names of salon's conversation tools, by which a page chooses how to draw a <see cref="Widget"/>.</summary>
 public static class Widgets

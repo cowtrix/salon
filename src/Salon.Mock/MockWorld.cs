@@ -499,8 +499,10 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             Finished = finished,
             Spent = budget is { } given ? new PlanSpent(0, given.Owner, given.Budget) : null,
             Steps = steps,
-            Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) : null,
-            TasksUnderWay = !finished,
+            Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate
+                ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) { Unticks = steps.Count(s => s.State == PlanStepState.Done) }
+                : null,
+            TasksUnderWay = finished ? 0 : steps.Count(s => s.State == PlanStepState.Running),
         }));
     }
 
@@ -516,11 +518,14 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
                 Landed = true,
                 Finished = false,
                 LeftToYou = letters,
-                TasksUnderWay = false,
+                TasksUnderWay = 0,
                 Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = true } : s)],
             },
         };
     }
+
+    /// <summary>The last plan added is shown as <paramref name="change"/> makes it.</summary>
+    internal void ShownAs(Func<PlanView, PlanView> change) => _plans[^1] = _plans[^1] with { Plan = change(_plans[^1].Plan) };
 
     /// <summary>The waiting landing of the last plan added asks these.</summary>
     internal void AskingAtGate(params GateChoice[] choices)
@@ -599,10 +604,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     }
 
     /// <summary>An escalation of the last plan added stands with its owner, not yet passed up.</summary>
-    internal void Escalate(string key, string about, string text)
+    internal void Escalate(string key, string about, string text, string with = Escalations.Owner, string title = "", SuggestedAct? suggestion = null)
     {
         var plan = _plans[^1];
-        _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, new PlanEscalationView(key, about, text, Escalations.Owner) { Open = true }] } };
+        var escalation = new PlanEscalationView(key, about, text, with) { Open = true, Title = title, Suggestion = suggestion };
+        _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, escalation] } };
     }
 
     /// <summary>The repository's Desk, which may be talked to.</summary>
@@ -662,9 +668,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false)
+    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null)
     {
-        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine), null);
+        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine, report), null);
 
         // What an agent says ends a turn of its own, with a made-up context that grows with the conversation.
         if (!mine)
