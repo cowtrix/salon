@@ -2926,6 +2926,19 @@ execute on a plan basis, not a task basis." Not built.
 - An escalation gives each agent above it a turn in order, which "can either solve (if
   within rights) or escalate further", and reaches the user last.
 
+**Built 2026-12-15** (SAL-PL-32n): escalations without commands. `pass_up` takes `about` and
+`line` as before, and may take a `title` of at most 60 characters and a suggested act as JSON,
+`{ "act", "amount", "reason" }`, under the rules of a report's suggested act: no decline or
+revert, an amount above zero and within the budget, a reason of at most 120 characters. The
+owner's and the Desk's texts say to suggest an act and not to write a `salon` command, and to
+say only what differs this time. The title and the act go with the line from the owner to the
+Desk to the user, in the conversation's `PassedUp` and the plan log's `EscalationPassed`; an
+escalation or a log from before has neither and is drawn as it was. The page draws an
+escalation that waits on the person with its title and holder, its text folded behind a
+button that opens it, and the suggested act as the toolbar's own button with its question
+before acting, only where the toolbar still offers it. A plan out of budget offers the amount
+suggested, else a quarter of the budget or what brings it past what is used, whichever is more.
+
 **Built 2026-11-29** (`plans/done/desk_notes_plan.md`): the Desk keeps notes about its own
 workflows. `notes.json` and its change log `notes.log.jsonl` are in the Desk's folder in the
 machine's data folder, beside its conversation log, never in the repository. They are edited

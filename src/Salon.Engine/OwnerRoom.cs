@@ -135,7 +135,8 @@ public sealed class OwnerRoom
                 Owner.AddBudget when select is [{ } task, { } tokens] => Ask(Owner.AddBudget, task, "", "", tokens),
                 Owner.Mend when select is [{ } text] => Mend(text),
                 Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens),
-                Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line),
+                Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line, "", ""),
+                Escalations.Tool when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Owner.ShowAtGate when select is [{ } quotes, { } findings, { } choices] =>
                     room._gates.Add(room._repository, room._log, quotes, findings, choices) is { } why
                         ? Refused(why)
@@ -415,7 +416,7 @@ public sealed class OwnerRoom
             return new ToolCallResult("Recorded. Salon puts the change to the user, and tells you what they decide.", 0);
         }
 
-        private ToolCallResult PassUp(string about, string line)
+        private ToolCallResult PassUp(string about, string line, string title, string act)
         {
             var state = room._log.State();
             if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
@@ -432,6 +433,12 @@ public sealed class OwnerRoom
             if (line.Length > Escalations.LineLimit)
             {
                 return Refused($"The line is {line.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            var (note, noted) = Escalations.Noted(title, act, state.Budget > 0 ? state.Budget : null);
+            if (noted is not null)
+            {
+                return Refused(noted);
             }
 
             var conversation = ConversationHost.Read(room.Settings.Directory);
@@ -456,7 +463,7 @@ public sealed class OwnerRoom
 
             foreach (var escalation in mine)
             {
-                host.Record(room.Settings, new PassedUp { Key = escalation.Key, Line = line });
+                host.Record(room.Settings, new PassedUp { Key = escalation.Key, Line = line, Title = note!.Title, Suggestion = note.Suggestion });
             }
 
             return new ToolCallResult("Recorded. It goes to the repository's Desk with your line.", 0);

@@ -225,7 +225,7 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
             FailedChecks = whole && runs && plan.FailedChecks.Count > 0,
             Step = Step,
             Yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.YourTurn).Select(one => one.Letter)],
-            Amount = spent is null ? null : Format.Tokens(Offered(spent)),
+            Amount = spent is null ? null : Format.Tokens(Raised(spent)),
             MayAddBudget = whole && runs,
             // A declined plan, or a landed one, may be declined again while that still ends something.
             Decline = whole && (runs || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay > 0 || state.DeclineUnfinished))),
@@ -235,6 +235,12 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
 
     /// <summary>A quarter of the plan's budget, or what brings the budget past what is used, whichever is more.</summary>
     private static long Offered(PlanSpent spent) => Math.Max((spent.Budget + 3) / 4, spent.Used - spent.Budget + 1);
+
+    /// <summary>What the plan's button adds: the amount an agent suggests, where it is above nothing and within the budget, and otherwise <see cref="Offered"/>.</summary>
+    private long Raised(PlanSpent spent) =>
+        (Amount ?? Plan!.Plan.Escalations.LastOrDefault(e => e is { About: Escalations.Budget, WaitsOnYou: true, Suggestion: { Act: "add budget", Amount: not null } })?.Suggestion!.Amount) is > 0 and var given && given <= spent.Budget
+            ? given
+            : Offered(spent);
 
     /// <summary>The name the move of an act is held under, for its sent mark.</summary>
     private string MoveOf(Act act) => act.Kind switch
@@ -255,6 +261,12 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
     {
         var plan = shown.Plan;
         var acts = Acts.For(PlanStands(shown, state));
+        // A suggested act is the plan's own button, drawn only where the plan offers it now and the person may press it.
+        if (Only is { } only)
+        {
+            acts = [.. acts.Where(a => a.Kind == only && a is { Withheld: false, Disabled: false } && (only != ActKind.AddBudget || Amount is not { } given || given > 0 && given <= plan.Spent?.Budget)).Select(a => a with { Main = false })];
+        }
+
         var busy = state.Busy;
         var pressed = state.Pressed;
         var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
@@ -326,10 +338,10 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
                 <button type="button" disabled="@busy" @onclick="Close">Cancel</button>
             </div>
         }
-        else if (acts.Count > 0 || mine)
+        else if (acts.Count > 0 || (Only is null && mine))
         {
             var marked = false;
-            <div class="toolbar" role="group" aria-label="Acts">
+            <div class="@(Only is null ? "toolbar" : "toolbar suggested")" role="group" aria-label="@(Only is null ? "Acts" : "Suggested act")">
                 @foreach (var act in acts)
                 {
                     var button = act;
@@ -352,9 +364,13 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
                     }
                 }
                 @* A move whose button the plan's new state no longer offers is still marked. *@
-                @if (!marked && mine)
+                @if (!marked && mine && Only is null)
                 {
                     <SentMark />
+                }
+                @if (Only is not null && !string.IsNullOrEmpty(Reason))
+                {
+                    <span class="suggest-reason"><b>Suggested</b> @Reason</span>
                 }
             </div>
         }
@@ -389,7 +405,7 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
             case ActKind.CheckAgain:
                 return state.SendAsync(() => moves.RecheckAsync(repository, address), "check");
             case ActKind.AddBudget:
-                return RaiseAsync(moves, state, Offered(Plan.Plan.Spent!));
+                return RaiseAsync(moves, state, Raised(Plan.Plan.Spent!));
             case ActKind.Revert or ActKind.Decline:
                 (_asking, _open, _focus, _note) = (act.Kind, null, true, "");
                 return System.Threading.Tasks.Task.CompletedTask;

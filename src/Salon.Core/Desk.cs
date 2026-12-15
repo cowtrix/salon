@@ -279,6 +279,8 @@ public static class Desk
             ["repositoryState"] = RepositoryState,
             ["passUp"] = PassUp,
             ["lineLimit"] = $"{Escalations.LineLimit}",
+            ["longestTitle"] = $"{Escalations.LongestTitle}",
+            ["suggestion"] = Escalations.Suggesting(),
             ["addPlanBudget"] = AddPlanBudget,
             ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
             ["conditions"] = Conditions(config),

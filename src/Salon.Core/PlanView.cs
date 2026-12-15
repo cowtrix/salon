@@ -163,6 +163,12 @@ public sealed record PlanEscalationView(string Key, string About, string Text, s
     /// <summary>Each passing of it, first to last, as <c>salon plan show</c> says it.</summary>
     public IReadOnlyList<string> Passes { get; init; } = [];
 
+    /// <summary>What the last agent to name it called it; empty where none did, and it is then named by what it is about.</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>The act the last agent to suggest one named; only a suggestion.</summary>
+    public SuggestedAct? Suggestion { get; init; }
+
     /// <summary>The id of the task it is about; null where it is about none.</summary>
     public string? TaskId { get; init; }
 
@@ -269,6 +275,8 @@ public sealed record PlanView
                 escalation.Key, escalation.About, escalation.Text, Core.Escalations.With(state.Passes, escalation.Key))
             {
                 Passes = [.. state.Passes.Where(pass => pass.Key == escalation.Key).Select(Core.Escalations.Passing)],
+                Title = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.Title.Length > 0)?.Title ?? "",
+                Suggestion = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.Suggestion is not null)?.Suggestion,
                 TaskId = state.Tasks.FirstOrDefault(task => escalation.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal))?.TaskId,
                 Step = escalation.Key.StartsWith("stranded:", StringComparison.Ordinal) ? escalation.Key.Split(':')[1] : null,
                 Open = open,

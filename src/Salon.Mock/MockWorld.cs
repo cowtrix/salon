@@ -604,10 +604,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     }
 
     /// <summary>An escalation of the last plan added stands with its owner, not yet passed up.</summary>
-    internal void Escalate(string key, string about, string text)
+    internal void Escalate(string key, string about, string text, string with = Escalations.Owner, string title = "", SuggestedAct? suggestion = null)
     {
         var plan = _plans[^1];
-        _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, new PlanEscalationView(key, about, text, Escalations.Owner) { Open = true }] } };
+        var escalation = new PlanEscalationView(key, about, text, with) { Open = true, Title = title, Suggestion = suggestion };
+        _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, escalation] } };
     }
 
     /// <summary>The repository's Desk, which may be talked to.</summary>

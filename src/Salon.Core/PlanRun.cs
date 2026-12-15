@@ -813,6 +813,11 @@ public sealed record EscalationPassed : PlanEvent
     public required string From { get; init; }
     public string Line { get; init; } = "";
     public string How { get; init; } = Escalations.Said;
+
+    /// <summary>What the agent named it. Empty where it gave none, as in every log written before titles.</summary>
+    public string Title { get; init; } = "";
+
+    public SuggestedAct? Suggestion { get; init; }
 }
 
 /// <summary>A task of a plan, as the plan's log has it.</summary>
@@ -1258,7 +1263,7 @@ public sealed record PlanState
             ChangeRejected x => this with { Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
             PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
-            EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How)] },
+            EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How) { Title = x.Title, Suggestion = x.Suggestion }] },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
             _ => this,
         };

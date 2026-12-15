@@ -328,8 +328,10 @@ internal sealed class StepToolCalls
         IHttpContextAccessor accessor,
         [Description("What waits, named as salon named it.")] string about,
         [Description("One line saying why it could not be settled here.")] string line,
+        [Description("What to call it, at most 60 characters. Leave out where the line says it.")] string? title = null,
+        [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the plan's budget. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act. Never write a command for the person to run.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Escalations.Tool, [about, line], cancellationToken);
+        Call(accessor, Escalations.Tool, string.IsNullOrWhiteSpace(title) && Raw(suggest) is null ? [about, line] : [about, line, title ?? "", Raw(suggest) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Desk.AddPlanBudget)]
     [Description("For a repository's Desk: adds to the budget of a plan that used its budget up, once for a plan and by no more than salon said. Salon does it after the call. Refused from anything else.")]

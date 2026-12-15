@@ -173,6 +173,7 @@ public static class Scenes
         (new("quiet-plans", "a plan that is checking after main moved, and one whose next step waits for a free place", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
+        (new("escalations", "a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
@@ -1204,6 +1205,23 @@ public static class Scenes
 
         world.Play(export);
         world.Play(progress);
+    }
+
+    private static void EscalationsWithoutCommands(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (60_000, 60_000),
+            Step("a", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Waiting, false));
+        world.Play(task);
+        world.Escalate("budget:plan", Escalations.Budget, "The plan has used its budget. Run `salon plan budget 20000` to add to it.", Escalations.User);
+        world.Escalate(
+            "budget:plan:suggested",
+            Escalations.Budget,
+            "The plan has used its budget with step a not done. Half of the rest is the review, which found two gaps.",
+            Escalations.User,
+            "Step a needs more budget",
+            new SuggestedAct("add budget", 25_000, "The review found two gaps, and fixing them needs about this much."));
     }
 
     private static void LongText(MockWorld world)

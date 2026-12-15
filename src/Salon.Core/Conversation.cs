@@ -170,6 +170,11 @@ public sealed record PassedUp : TaskEvent
     public required string Key { get; init; }
 
     public string Line { get; init; } = "";
+
+    /// <summary>What the agent named it. Empty where it gave none, as in every log written before titles.</summary>
+    public string Title { get; init; } = "";
+
+    public SuggestedAct? Suggestion { get; init; }
 }
 
 /// <summary>What the owner of a plan asked for was done, or could not be.</summary>
@@ -295,6 +300,9 @@ public sealed record ConversationState
 
     /// <summary>The escalations the agent has passed up, by the key it was told of each under, with its line.</summary>
     public ImmutableDictionary<string, string> Passed { get; init; } = ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>The title and suggested act the agent gave with each of <see cref="Passed"/>, by the same key.</summary>
+    public ImmutableDictionary<string, PassedNote> PassedWith { get; init; } = ImmutableDictionary<string, PassedNote>.Empty;
 
     /// <summary>
     /// The escalations the owner of a plan has asked something for that is still to be done, or that was done
@@ -446,7 +454,7 @@ public sealed record ConversationState
                     : Acts,
             },
             OwnerActsReset x => this with { Acts = Acts.Remove(x.Task) },
-            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line) },
+            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line), PassedWith = PassedWith.SetItem(x.Key, new PassedNote(x.Title, x.Suggestion)) },
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,

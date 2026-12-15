@@ -331,7 +331,7 @@ public sealed class DeskRoom
             return false;
         }
 
-        private ToolCallResult PassUp(string about, string line)
+        private ToolCallResult PassUp(string about, string line, string title, string act)
         {
             line = Escalations.OneLine(line);
             if (line.Length == 0)
@@ -355,6 +355,12 @@ public sealed class DeskRoom
                 var state = new PlanLog(room._archive.Root, plan).State();
                 var conversation = ConversationHost.Read(room.Settings.Directory);
                 var spent = room._spending.Listed(room._dataFolder, room.Repository, room._archive.Root).TryPlan(plan, state);
+                var (note, noted) = Escalations.Noted(title, act, state.Budget > 0 ? state.Budget : null);
+                if (noted is not null)
+                {
+                    return Refused(noted);
+                }
+
                 var mine = PlanEscalations.Named(room._archive, state, spent, parts[1])
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
                     .Select(e => Escalations.DeskKey(plan, e.Key))
@@ -367,7 +373,7 @@ public sealed class DeskRoom
 
                 foreach (var key in mine)
                 {
-                    host.Record(room.Settings, new PassedUp { Key = key, Line = line });
+                    host.Record(room.Settings, new PassedUp { Key = key, Line = line, Title = note!.Title, Suggestion = note.Suggestion });
                 }
 
                 return new ToolCallResult("Recorded. It goes to the user with your line.", 0);
@@ -466,7 +472,8 @@ public sealed class DeskRoom
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
                 Desk.RepositoryState when select.Count == 0 => State(),
-                Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line),
+                Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line, "", ""),
+                Desk.PassUp when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),

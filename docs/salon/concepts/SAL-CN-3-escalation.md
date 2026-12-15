@@ -71,6 +71,18 @@ after one from a taking in, and has the landing's run again. The owner's mends a
 counted as its acts are, for the branch, until the branch stands clean, and from nothing
 again when the user sends a landing or a merged task back.
 
+`pass_up` takes `about`, a `line` that says only what differs this time, and, where wanted,
+a `title` of at most 60 characters and a suggested act as JSON, `{ "act", "amount", "reason" }`.
+The act is under the rules of a report's suggested act: never decline or revert, an
+amount more than zero and no more than the budget, a reason of at most 120 characters. The
+words of an escalation do not tell the person to run a command. Calls with only `about` and
+`line`, and escalations and logs from before the title, still work and are drawn as they were.
+The page draws an escalation that waits on the person with its title, who has it, its text
+folded behind a button that opens it, and the suggested act as the toolbar's own button, asked
+about before it acts. An act the toolbar no longer offers is not drawn. A plan out of budget
+offers the amount suggested, where one was given, and otherwise a quarter of its budget or
+what brings the budget past what is used, whichever is more.
+
 The Desk's one power over a plan is `add_plan_budget`: once for a plan, when the plan's
 budget being used up has reached it, by at most the part `"escalation": { "topUp": 0.25 }`
 gives of the plan's budget, by more than the plan is over, and by no more than the

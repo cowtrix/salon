@@ -997,6 +997,65 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void An_escalation_with_a_title_and_a_suggested_amount_is_drawn_with_the_toolbars_own_button_and_one_from_before_is_drawn_as_it_was()
+    {
+        var plan = Counted(60_000, 60_000) with
+        {
+            Escalations =
+            [
+                new("budget:1", "budget", "The budget is used up.", Escalations.User) { Open = true },
+                new("budget:2", "budget", "Used up again, with a gap found.", Escalations.User) { Open = true, Title = "More is needed", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps were found.") },
+            ],
+        };
+        var cut = Column(true, plan);
+
+        var shown = cut.FindAll(".escalations li");
+        Assert.Equal(["Budget used up", "More is needed"], shown.Select(li => li.QuerySelector("b")!.TextContent));
+        Assert.Empty(shown[0].QuerySelectorAll(".suggested"));
+        Assert.Equal(["Add 25,000"], shown[1].QuerySelectorAll(".suggested button").Select(b => b.TextContent.Trim()).Take(1));
+        Assert.Contains("Two gaps were found.", shown[1].QuerySelector(".suggested")!.TextContent);
+    }
+
+    [Fact]
+    public void A_suggestion_the_toolbar_does_not_offer_or_an_escalation_not_waiting_on_the_person_is_not_drawn()
+    {
+        var plan = Counted(60_000, 60_000) with
+        {
+            Escalations =
+            [
+                new("budget:1", "budget", "Not offered.", Escalations.User) { Open = true, Title = "Merge it", Suggestion = new SuggestedAct("merge", null, "It is done.") },
+                new("budget:2", "budget", "With the Desk.", Escalations.Desk) { Open = true, Title = "More is needed", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") },
+            ],
+        };
+        var cut = Column(true, plan);
+
+        Assert.Empty(cut.FindAll(".escalations .suggested"));
+        Assert.Equal(["Merge it", "More is needed"], cut.FindAll(".escalations li").Select(li => li.QuerySelector("b")!.TextContent));
+    }
+
+    [Fact]
+    public void A_plan_out_of_budget_offers_the_amount_suggested()
+    {
+        var cut = Column(true, Counted(60_000, 60_000) with
+        {
+            Escalations = [new("budget:1", "budget", "Used up.", Escalations.User) { Open = true, Title = "More", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") }],
+        });
+
+        Assert.Contains("Add 25,000", Buttons(cut));
+    }
+
+    [Fact]
+    public void A_plan_out_of_budget_with_no_amount_suggested_offers_its_own()
+    {
+        var cut = Column(true, Counted(60_000, 60_000) with
+        {
+            Escalations = [new("budget:1", "budget", "Used up.", Escalations.User) { Open = true }],
+        });
+
+        Assert.Contains("Add 15,000", Buttons(cut));
+    }
+
+    [Fact]
     public async Task A_selected_step_lists_its_parts_each_in_its_state_and_one_with_none_lists_none()
     {
         var plan = Running() with

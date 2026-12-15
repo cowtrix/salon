@@ -361,6 +361,8 @@ public static class Owner
             case Core.Escalations.Tool:
                 template = "owner-tool-pass-up";
                 values["lineLimit"] = $"{Core.Escalations.LineLimit}";
+                values["longestTitle"] = $"{Core.Escalations.LongestTitle}";
+                values["suggestion"] = Core.Escalations.Suggesting();
                 break;
             case AgentReports.Tool:
                 template = "report-message";
