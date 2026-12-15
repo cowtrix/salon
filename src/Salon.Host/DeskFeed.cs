@@ -388,7 +388,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Asked.Assembled,
         proposal.Asked.Named,
         proposal.Asked.Builds,
-        proposal.Asked.Rewrites);
+        proposal.Asked.Rewrites,
+        Addresses.Parse(proposal.Asked.Id) is { Kind: Addresses.Proposal } ? proposal.Asked.Id : null);
 
     private static string Who(string from, string agent) => from switch
     {

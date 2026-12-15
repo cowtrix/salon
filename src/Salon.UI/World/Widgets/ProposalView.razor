@@ -11,7 +11,7 @@
             <StatusBadge Kind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
                          Text="@(open ? "Waiting on you" : proposal.State == ProposalState.Approved ? "Approved" : "Declined")" />
         </header>
-        <p class="fork">@proposal.Name</p>
+        <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
         <dl class="facts">
             @if (proposal.Assembled is null)
             {

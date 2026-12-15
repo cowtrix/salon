@@ -1163,6 +1163,22 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_proposal_carries_its_PR_address_and_one_with_an_older_id_carries_none()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var s = Settings(key);
+        host.Record(s, new TaskProposed { Id = "SAL-PR-3", Name = "a", Description = "d", Workflow = "direct" });
+        host.Record(s, new TaskProposed { Id = "P1", Name = "b", Description = "d", Workflow = "direct" });
+        host.Record(s, new TaskProposed { Id = "SAL-TK-4", Name = "c", Description = "d", Workflow = "direct" });
+        desks.Refresh();
+
+        var widgets = desks.Conversation(WorldView.DeskNodeId(key))!.Items.Select(i => (ProposalWidget)i.Widget!).ToList();
+
+        Assert.Equal(["SAL-PR-3", null, null], widgets.Select(w => w.Address));
+    }
+
+    [Fact]
     public void A_proposal_with_a_workflow_assembled_for_it_shows_that_workflow()
     {
         var (_, desks, key) = Feed();
