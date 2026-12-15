@@ -2,7 +2,7 @@
 
 ```
 /                          leads to the skin last opened in this browser, the plane at first
-/plane                     salon as a plane: each repository a tree about its Desk; selecting a plan, a step or a task shows its inside alone
+/plane                     salon as a plane: each repository a circle about its Desk; selecting a plan, a step or a task shows its inside alone
 /list                      the same world as nested lists
 /r/<key>                   one repository's list
 /r/<key>/tasks/<task-id>   one task at full width
@@ -42,6 +42,12 @@
   and part the task covers show "waiting inside" beside their state. On the plane the plan
   and the step carry the waiting sign. The counts of what waits on the person count the task
   alone.
+- **A review is drawn as a form.** A finished attempt of a review step shows its verdict
+  (Passed, Failed, or No verdict where the attempt judged nothing), then what salon knows
+  of the attempt: the tests it ran, its time, files changed and tokens. Each finding the
+  reviewer sent with `send_report` is a row with its kind and title; its detail opens.
+  "Full account" opens the attempt's whole result. A review with no findings shows the
+  first line of its result, with "Open".
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
   how it works: the reader learns that once. No sentence stands on a view to explain it.
@@ -71,6 +77,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`. Scenes with a Desk or a board show proposals, and say so.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`. Scenes with a Desk or a board show proposals, and say so.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

@@ -175,6 +175,7 @@ public static class Scenes
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
+        (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict", false), Reports),
     ];
 
     private static readonly string[] Wanted =
@@ -612,6 +613,94 @@ public static class Scenes
 
         // A second task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", workflow, Want(1), Scripts.Of(workflow), 2, Minutes(2)));
+    }
+
+    /// <summary>A review drawn each way: passed with findings, failed with findings, unreported, and with no verdict.</summary>
+    private static void Reports(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+        var check = workflow.FindStep("check")!;
+        var review = workflow.FindStep("review")!;
+        var gate = workflow.FindStep("approve")!;
+
+        // Each beat is 20 seconds after the one before, which gives the review its time.
+        List<Beat> Reviewed(params Beat[] after) =>
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Check(check, "test", passed: true);
+                task.Finish(check, true, "pass");
+                task.Start(review);
+            },
+            task =>
+            {
+                task.Record(new ToolCallStarted { StepId = review.Id, Attempt = task.Attempt(review), Tool = "test" });
+                task.Record(new ToolCallFinished
+                {
+                    StepId = review.Id, Attempt = task.Attempt(review), Call = task.View.EventCount, ExitCode = 0,
+                    Output = "Passed!  - Failed:     0, Passed:    88, Skipped:     0, Total:     88, Duration: 7 m - Demo.Tests.dll (net10.0)",
+                });
+            },
+            _ => { },
+            _ => { },
+            task => task.Use(review, 48_000, 3_200),
+            .. after,
+        ];
+
+        void Report(MockTask task, params Finding[] findings) =>
+            task.Record(new ReportSent { StepId = review.Id, Attempt = task.Attempt(review), Findings = findings });
+
+        List<Beat> passed = Reviewed(task =>
+        {
+            Report(task,
+                new Finding(FindingKind.Unverified, "Resuming was not tried on a full disk", "No test fills the disk. The write of the offset could fail after the rows are written."),
+                new Finding(FindingKind.FollowUp, "The importer has the same fault", "`Import.cs` keeps its offset in memory too."),
+                new Finding(FindingKind.Note, "The offset file is new", ""));
+            task.Finish(review, true, "- unverified: Resuming was not tried on a full disk");
+            task.Open(gate);
+        });
+
+        List<Beat> failed = Reviewed(task =>
+        {
+            Report(task,
+                new Finding(FindingKind.ToFix, "A resumed export writes its last row twice", "`Export.Resume` starts at the offset of the last row written, not after it.\n\nStart at the offset plus one, and test a resume after one row."),
+                new Finding(FindingKind.ToFix, "The offset file is never deleted", ""));
+            task.Finish(review, false, "- to fix: A resumed export writes its last row twice\n- to fix: The offset file is never deleted");
+            task.Back(workflow.Loops.First(l => l.From == review.Id));
+            task.Start(implement);
+        });
+
+        List<Beat> unreported = Reviewed(task =>
+        {
+            task.Finish(review, true, "The export resumes where it stopped, and the tests cover a resume after one row and after none.\n\nThe importer keeps its offset in memory too, which is outside this task.");
+            task.Open(gate);
+        });
+
+        List<Beat> unanswered = Reviewed(task =>
+        {
+            task.Record(new StepFinished
+            {
+                StepId = review.Id, Attempt = task.Attempt(review), Succeeded = false, NoAnswer = true,
+                Result = "the provider failed: the connection was closed before an answer came",
+            });
+            task.Escalate(review, "The review gave no verdict.");
+        });
+
+        List<Beat>[] scripts = [passed, failed, unreported, unanswered];
+        for (var i = 0; i < scripts.Length; i++)
+        {
+            world.AddTask("demo", workflow, Want(i), scripts[i], scripts[i].Count, Minutes(60 - (10 * i)), budget: 100);
+        }
+
+        // A task under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", workflow, Want(4), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
     private static void AtProviderLimit(MockWorld world)

@@ -621,6 +621,21 @@ be capable of rendering mcp-driven widgets like threads and choices."
   waits, and it is not built. This one asks the human and keeps the name; the boards'
   is to be renamed when it is built.
 
+Changed 2026-12-15, in SAL-PL-32: **what an agent says to the person is drawn from a form.**
+The person, 2026-12-14: "agents can underestimate the mental cost of a human reading large
+paragraphs of text, or even just a sentence, compared to a structured UX object". So far this
+is drawn for reviews only. `AgentReport.razor` draws a verdict with an icon and a colour, the
+figures, a row for each finding with its detail closed, and the whole result one click away.
+
+- The findings are the attempt's own, from `ReportSent`: each attempt keeps its last report,
+  and what was sent before an attempt was cut off and begun again does not count.
+- The figures are salon's: the latest test run the attempt made, its time, the files it
+  changed and its tokens. An agent never gives them.
+- A review with no report shows the verdict, the figures and the first line of its result.
+  Nothing is read out of old texts.
+- An attempt whose agent gave no answer, or that salon failed on other grounds, shows "No
+  verdict", not a fail.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

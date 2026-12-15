@@ -26,6 +26,11 @@ read the stylesheet and has not seen the page.
    `prefers-reduced-motion: reduce`.
 8. **A hint is `data-tip`**, never `title`. A test holds this.
 
+One rule besides: **an agent's words to the person are data for a form.** They are drawn
+as parts with a shape of their own (`AgentReport.razor`: a verdict with an icon and a state's
+colour, figures, a row for each finding with its detail closed), and the whole text opens
+with one click. A block of prose stands only where the agent gave no form.
+
 ## Layers
 
 The person, 2026-11-28: "We should consider the UX like a 3D stack, where the skin is the

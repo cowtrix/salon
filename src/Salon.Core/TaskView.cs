@@ -85,6 +85,13 @@ public sealed record AttemptView
     public bool Interrupted { get; init; }
 
     public string Result { get; init; } = "";
+
+    /// <summary>The findings the attempt's agent last reported. Null where it sent no report; empty is a report that found nothing.</summary>
+    public IReadOnlyList<Finding>? Report { get; init; }
+
+    /// <summary>The attempt finished without judging anything itself: its agent gave no answer, or salon failed it on other grounds.</summary>
+    public bool NoVerdict { get; init; }
+
     public string? Commit { get; init; }
     public string? Model { get; init; }
     public long InputTokens { get; init; }
@@ -461,6 +468,9 @@ public sealed record TaskView
                 case SessionCompressed x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Compressions.Add(x);
                     break;
+                case ReportSent x when Find(x.StepId)?.Latest is { } attempt && attempt.Number == x.Attempt:
+                    attempt.Report = x.Findings;
+                    break;
                 case ScopeViolation x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.ScopeViolations.AddRange(x.Paths);
                     break;
@@ -481,6 +491,7 @@ public sealed record TaskView
                     attempt.Succeeded = x.Asking ? null : x.Succeeded;
                     attempt.Asked = x.Asking;
                     attempt.Result = x.Result;
+                    attempt.NoVerdict = x.NoAnswer || x.Blocked || attempt.ScopeViolations.Count > 0;
                     attempt.Commit = x.Commit;
                     if (x.Files is { } recorded)
                     {
@@ -692,6 +703,8 @@ public sealed record TaskView
         public bool Asked;
         public bool Interrupted;
         public string Result = "";
+        public IReadOnlyList<Finding>? Report;
+        public bool NoVerdict;
         public string? Commit;
         public string? Model;
         public long InputTokens;
@@ -734,6 +747,8 @@ public sealed record TaskView
             Asked = Asked,
             Interrupted = Interrupted,
             Result = Result,
+            Report = Report,
+            NoVerdict = NoVerdict,
             Commit = Commit,
             Model = Model,
             InputTokens = InputTokens,
@@ -768,6 +783,8 @@ public sealed record TaskView
             if (Latest is { FinishedAt: null } unfinished)
             {
                 unfinished.Interrupted = true;
+                // What was found before the cut does not count: the attempt is begun again.
+                unfinished.Report = null;
             }
 
             Attempts.Add(attempt);

@@ -52,14 +52,16 @@
             </div>
         }
 
+        @* A finished review is drawn as its report, which holds its time and tokens. *@
+        var reviewed = Step.Step.Kind == StepKind.Verify && attempt.FinishedAt is not null;
         <div class="attempt">
             <dl class="facts">
                 <div><dt>Started</dt><dd>@Format.Time(attempt.StartedAt)</dd></div>
                 @if (attempt.FinishedAt is { } finished)
                 {
-                    <div><dt>Finished</dt><dd>@Format.Time(finished) <span class="muted">(@Format.Duration(finished - attempt.StartedAt))</span></dd></div>
+                    <div><dt>Finished</dt><dd>@Format.Time(finished)@if (!reviewed) { <span class="muted"> (@Format.Duration(finished - attempt.StartedAt))</span> }</dd></div>
                 }
-                @if (Step.Step.RunsOnProvider)
+                @if (Step.Step.RunsOnProvider && !reviewed)
                 {
                     <div><dt>Tokens</dt><dd>@Format.Tokens(attempt.InputTokens) in · @Format.Tokens(attempt.OutputTokens) out</dd></div>
                 }
@@ -91,6 +93,16 @@
                         <h3>Since @Format.Time(attempt.StartedAt)</h3>
                     </div>
                 }
+            }
+            else if (reviewed)
+            {
+                var (verdict, icon) = Verdict(attempt);
+                var judged = !attempt.NoVerdict && attempt.Succeeded is not null;
+                <div class="result @Css(attempt)">
+                    <AgentReport @key="(Step.Step.Id, attempt.Number)" Verdict="@verdict" Icon="@icon" Figures="Figures(attempt)" Findings="attempt.Report"
+                                 Account="@(attempt is { Succeeded: true, Result: "pass" } ? "" : attempt.Result)"
+                                 AccountClosed="@(judged && attempt.Report is { Count: > 0 })" OnOpenChanged="Reading" />
+                </div>
             }
             else if (attempt.FinishedAt is not null)
             {
@@ -183,7 +195,7 @@
 
             @if (attempt.Files.Count > 0)
             {
-                <h3>Files changed<span class="count">@attempt.Files.Count</span></h3>
+                <h3>Files changed@if (!reviewed) {<span class="count">@attempt.Files.Count</span>}</h3>
                 <ul class="files">
                     @foreach (var path in attempt.Files)
                     {
@@ -369,8 +381,46 @@
     private static string Seconds(ToolCallView call) =>
         Format.Duration(TimeSpan.FromMilliseconds(call.DurationMs));
 
-    private string Css(AttemptView attempt) =>
-        Step.Step.Kind == StepKind.HumanGate && attempt is { Decision: null, Interrupted: false } ? "awaiting" : Format.Css(attempt, Stalled);
+    private string Css(AttemptView attempt) => Step.Step.Kind switch
+    {
+        StepKind.HumanGate when attempt is { Decision: null, Interrupted: false } => "awaiting",
+        StepKind.Verify when Unjudged(attempt) => "waiting",
+        _ => Format.Css(attempt, Stalled),
+    };
+
+    private static bool Unjudged(AttemptView attempt) => attempt.FinishedAt is not null && (attempt.NoVerdict || attempt.Succeeded is null);
+
+    private static (string Word, string Icon) Verdict(AttemptView attempt) =>
+        Unjudged(attempt) ? ("No verdict", "circle-dashed")
+        : attempt.Succeeded == true ? ("Passed", "circle-check")
+        : ("Failed", "circle-x");
+
+    /// <summary>What salon knows of an attempt, each only where there is something to say.</summary>
+    private static IReadOnlyList<(string Name, string Value)> Figures(AttemptView attempt)
+    {
+        var figures = new List<(string, string)>();
+        if (attempt.Transcript.LastOrDefault(t => t.Call?.Report is { } report && ReportWords.IsTests(report))?.Call?.Report is { } tests)
+        {
+            figures.Add(("Tests", ReportWords.Line(tests)));
+        }
+
+        if (attempt.FinishedAt is { } finished)
+        {
+            figures.Add(("Time", Format.Duration(finished - attempt.StartedAt)));
+        }
+
+        if (attempt.Files.Count > 0)
+        {
+            figures.Add(("Files changed", $"{attempt.Files.Count}"));
+        }
+
+        if (attempt.HasUsage)
+        {
+            figures.Add(("Tokens", $"{Format.Tokens(attempt.InputTokens)} in · {Format.Tokens(attempt.OutputTokens)} out"));
+        }
+
+        return figures;
+    }
 
     private string State(AttemptView attempt) => (Step.Step.Kind, attempt.Decision) switch
     {
@@ -379,6 +429,7 @@
         (StepKind.HumanGate, { Approved: true }) => "Approved",
         (StepKind.HumanGate, { SentBack: true }) => "Sent back",
         (StepKind.HumanGate, _) => "Rejected",
+        (StepKind.Verify, _) when Unjudged(attempt) => "No verdict",
         _ => Format.Label(attempt, Stalled),
     };
 

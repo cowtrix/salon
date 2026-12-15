@@ -37,6 +37,20 @@ role of tooltips."
 2. **A sentence stands unasked only when it says what is wrong or what pressing a button
    will end.** What a thing is, how it is used and why it is empty are hints.
 
+Two rules besides, for every text on the page: reports, confirmations, suggested acts and
+the toolbar.
+
+- **A text says only what differs this time.** What is always true of an act goes in its
+  tip or the manual, never beside the live facts. No fixed sentence stands beside a
+  verdict, a finding or a figure.
+  - Right: "Revert 11 steps?". Wrong: "Revert 11 steps? The work is kept under a tag."
+  - The person, 2026-12-14: "This is an example of a dynamic/static message friction."
+- **An agent's words to the person are data for a form.** The agent gives short fields,
+  and salon draws them: a verdict, findings with a kind, a title and a detail that opens.
+  Salon adds the figures from its own data, and reads nothing out of prose.
+  - The person, 2026-12-14: "agents can underestimate the mental cost of a human reading
+    large paragraphs of text, or even just a sentence, compared to a structured UX object".
+
 ### Labels
 
 3. **A field's label is a noun phrase of one to three words**, never a sentence, a

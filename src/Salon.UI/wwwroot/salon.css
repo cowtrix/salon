@@ -544,6 +544,24 @@ button.link:hover { text-decoration: underline; }
 
 .result h3 { color: var(--status); margin-top: 0; }
 
+/* A report drawn as a form: the verdict, the figures, the findings, the full account. */
+/* Named twice over, so that the column's own margin for a heading does not apply. */
+.result .agent-report h3 { align-items: center; display: flex; gap: 0.4rem; margin: 0; }
+.report-figures { display: flex; flex-wrap: wrap; font-size: 0.85rem; gap: 0.1rem 1.2rem; margin: 0.3rem 0 0.5rem; }
+.report-figures > div { display: flex; gap: 0.35rem; min-width: 0; }
+.report-figures dt { color: var(--muted); }
+.report-figures dd { font-variant-numeric: tabular-nums; margin: 0; overflow-wrap: anywhere; }
+.findings { list-style: none; margin: 0.5rem 0; padding: 0; }
+.findings > li { border-top: 1px solid var(--line); display: grid; gap: 0.6rem; grid-template-columns: 6.5rem minmax(0, 1fr); padding: 0.35rem 0; }
+.finding-kind { color: var(--status); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; padding-top: 0.1rem; text-transform: uppercase; }
+.finding-title { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.findings summary { cursor: pointer; }
+
+/* The kind stands over the title, which would else be left a few words to a line. */
+@media (max-width: 640px) {
+    .findings > li { gap: 0.1rem; grid-template-columns: minmax(0, 1fr); }
+}
+
 .files { list-style: none; margin: 0; padding: 0; }
 .files li { padding: 0.12rem 0; }
 .change-kind { border-radius: 3px; display: inline-block; font-family: ui-monospace, monospace; font-weight: 700; margin-right: 0.4rem; text-align: center; width: 1.2rem; }

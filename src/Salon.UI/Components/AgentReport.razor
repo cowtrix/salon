@@ -1,0 +1,90 @@
+@* What an agent reported, drawn as a form: how it went, what salon knows of the work, each finding, and the full account.
+   The verdict and the figures are the caller's, from salon's own data. *@
+<div class="agent-report">
+    <h3><Icon Name="@Icon" />@Verdict</h3>
+
+    @if (Figures.Count > 0)
+    {
+        <dl class="report-figures">
+            @foreach (var (name, value) in Figures)
+            {
+                <div><dt>@name</dt><dd>@value</dd></div>
+            }
+        </dl>
+    }
+
+    @if (Findings is { Count: > 0 })
+    {
+        <ul class="findings">
+            @foreach (var finding in Findings)
+            {
+                <li class="@Css(finding.Kind)">
+                    <span class="finding-kind">@Label(finding.Kind)</span>
+                    @if (finding.Detail.Length == 0)
+                    {
+                        <span class="finding-title">@finding.Title</span>
+                    }
+                    else
+                    {
+                        <details>
+                            <summary class="finding-title">@finding.Title</summary>
+                            <MarkdownText Text="@finding.Detail" />
+                        </details>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Account.Length > 0)
+    {
+        <LongText Title="@Title" Text="@Account" Closed="AccountClosed" OnOpenChanged="OnOpenChanged" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Verdict { get; set; } = "";
+
+    /// <summary>The name of the icon that stands for the verdict.</summary>
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = "";
+
+    [Parameter]
+    public IReadOnlyList<(string Name, string Value)> Figures { get; set; } = [];
+
+    /// <summary>Null and empty are both drawn as no findings.</summary>
+    [Parameter]
+    public IReadOnlyList<Finding>? Findings { get; set; }
+
+    /// <summary>The whole text of the result. Empty where it says nothing the rest does not.</summary>
+    [Parameter]
+    public string Account { get; set; } = "";
+
+    /// <summary>Whether only the button that opens the account is drawn, the findings having said what it says.</summary>
+    [Parameter]
+    public bool AccountClosed { get; set; }
+
+    /// <summary>What heads the dialog that holds the account.</summary>
+    [Parameter]
+    public string Title { get; set; } = "Result";
+
+    [Parameter]
+    public EventCallback<bool> OnOpenChanged { get; set; }
+
+    private static string Label(FindingKind kind) => kind switch
+    {
+        FindingKind.ToFix => "To fix",
+        FindingKind.Unverified => "Unverified",
+        FindingKind.FollowUp => "Follow-up",
+        _ => "Note",
+    };
+
+    private static string Css(FindingKind kind) => kind switch
+    {
+        FindingKind.ToFix => "failed",
+        FindingKind.Unverified => "escalated",
+        FindingKind.FollowUp => "awaiting",
+        _ => "waiting",
+    };
+}
