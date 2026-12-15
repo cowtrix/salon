@@ -1209,7 +1209,6 @@ public static class Scenes
         world.Play(progress);
     }
 
-<<<<<<< b7e69af1aaf61f86ec489a6d2dd4fc68b936867d
     /// <summary>Two running plans whose first steps are both done, the second's after the first's: that link is complete.</summary>
     private static void CompleteLink(MockWorld world)
     {
@@ -1223,7 +1222,8 @@ public static class Scenes
             Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done, false, Merged(world, 10, 130)) with { AfterElsewhere = [StepOfPlan(1, "a")] },
             Step("b", "**The page lands.** The list lands.", PlanStepState.Waiting, gate: true) with { After = ["a"], AfterElsewhere = [StepOfPlan(1, "b")] });
         world.Play(export);
-=======
+    }
+
     private static void EscalationsWithoutCommands(MockWorld world)
     {
         world.AddRepository("demo");
@@ -1239,7 +1239,6 @@ public static class Scenes
             Escalations.User,
             "Step a needs more budget",
             new SuggestedAct("add budget", 25_000, "The review found two gaps, and fixing them needs about this much."));
->>>>>>> c03253f7aebdafc4f74e36e8acade26daadd2363
     }
 
     private static void LongText(MockWorld world)

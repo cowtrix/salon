@@ -22,15 +22,12 @@
         { Kind: NodeKind.Repository } => Session.Listener is { Kind: NodeKind.Desk or NodeKind.Plan } listener ? listener : null,
         _ => owner,
     };
-<<<<<<< b7e69af1aaf61f86ec489a6d2dd4fc68b936867d
     // A press of an owner's or a Desk's mark leaves the conversation in the column's place, with its box to write in.
     var conversing = Session.Conversing && commands is not null && speaker is not null && speaker.Id == node?.Id;
-=======
 
     // A plan and its steps have their own acts, so the message to their owner stands apart from the toolbar.
     var tooled = node?.Kind is NodeKind.Desk or NodeKind.Repository || (task is not null && node?.Kind is NodeKind.Task or NodeKind.Gate or NodeKind.Merge or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt);
     var message = speaker is null || commands is null ? null : speaker.Id == node!.Id ? "Message" : $"Message {WorldSession.SpeakerName(speaker)}";
->>>>>>> c03253f7aebdafc4f74e36e8acade26daadd2363
 }
 
 <aside class="column" aria-label="What is selected">
@@ -153,7 +150,6 @@
             }
         </header>
 
-<<<<<<< b7e69af1aaf61f86ec489a6d2dd4fc68b936867d
         @if (conversing && speaker is not null)
         {
             <TurnFigures @key="@($"figures {speaker.Id}")" ContextTokens="World.Conversation(speaker.Id)?.ContextTokens" Since="World.Conversation(speaker.Id)?.TurnSince" />
@@ -161,10 +157,7 @@
         }
         else
         {
-        @if (speaker is not null && commands is not null)
-=======
         @if (tooled)
->>>>>>> c03253f7aebdafc4f74e36e8acade26daadd2363
         {
             <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk" />
         }
@@ -188,6 +181,7 @@
                     }
                 </div>
             }
+        }
         }
 
         @Escalated(node)
