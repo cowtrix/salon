@@ -61,7 +61,7 @@
                 {
                     <div><dt>Finished</dt><dd>@Format.Time(finished)@if (!reviewed) { <span class="muted"> (@Format.Duration(finished - attempt.StartedAt))</span> }</dd></div>
                 }
-                @if (Step.Step.RunsOnProvider && !reviewed)
+                @if (Step.Step.RunsOnProvider && !reviewed && attempt.HasUsage)
                 {
                     <div><dt>Tokens</dt><dd>@Format.Tokens(attempt.InputTokens) in · @Format.Tokens(attempt.OutputTokens) out</dd></div>
                 }
@@ -195,7 +195,7 @@
 
             @if (attempt.Files.Count > 0)
             {
-                <h3>Files changed@if (!reviewed) {<span class="count">@attempt.Files.Count</span>}</h3>
+                <h3>Files changed @if (!reviewed) {<span class="count">@attempt.Files.Count</span>}</h3>
                 <ul class="files">
                     @foreach (var path in attempt.Files)
                     {
