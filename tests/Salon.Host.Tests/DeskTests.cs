@@ -1247,6 +1247,47 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task An_escalation_the_Desk_passed_to_the_person_is_open_in_the_Desks_chat_and_ended_once_the_plans_budget_is_raised()
+    {
+        var (tasks, desks, key) = Feed();
+        var repo = _repos[0];
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1, ["src/**"], TimeProvider.System);
+        var log = new PlanLog(repo.Root, plan);
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "of-plan" });
+        tasks.Refresh();
+        var budget = Assert.Single(Assert.Single(tasks.Plans).Plan.Escalations, e => e.About == Escalations.Budget);
+        desks.Refresh();
+        Assert.DoesNotContain(desks.Conversation(WorldView.DeskNodeId(key))!.Items, i => i.Widget is EscalationWidget);
+
+        log.Append(TimeProvider.System, _ => new EscalationPassed { Key = budget.Key, About = budget.About, Text = budget.Text, From = Escalations.Owner, Line = "Not mine." });
+        log.Append(TimeProvider.System, _ => new EscalationPassed { Key = budget.Key, About = budget.About, Text = budget.Text, From = Escalations.Desk, Line = "Nor mine." });
+        tasks.Refresh();
+        desks.Refresh();
+
+        var conversation = desks.Conversation(WorldView.DeskNodeId(key))!;
+        var item = Assert.Single(conversation.Items, i => i.Widget is EscalationWidget);
+        var widget = (EscalationWidget)item.Widget!;
+        Assert.True(widget.Open);
+        Assert.Equal(("Desk", plan), (widget.From, widget.Plan));
+        Assert.Contains("Nor mine.", widget.Passing);
+        Assert.Contains(item, conversation.OpenWidgets);
+        Assert.DoesNotContain(desks.Conversation(WorldView.PlanNodeId(key, plan))?.Items ?? [], i => i.Widget is EscalationWidget);
+
+        log.Append(TimeProvider.System, _ => new PlanBudgetRaised { Tokens = 1_000_000 });
+        tasks.Refresh();
+        desks.Refresh();
+
+        conversation = desks.Conversation(WorldView.DeskNodeId(key))!;
+        var ended = Assert.IsType<EscalationWidget>(Assert.Single(conversation.Items, i => i.Widget is EscalationWidget).Widget);
+        Assert.Equal(EscalationState.Ended, ended.State);
+        Assert.DoesNotContain(conversation.OpenWidgets, i => i.Widget is EscalationWidget);
+    }
+
+    [Fact]
     public void A_proposal_carries_its_PR_address_and_one_with_an_older_id_carries_none()
     {
         var (_, desks, key) = Feed();
