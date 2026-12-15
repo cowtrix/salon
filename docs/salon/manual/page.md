@@ -63,6 +63,15 @@
   `Layout/CommandBar.razor`. It is the only place a message is written: focus in it drops
   a panel with the listener's conversation and the commands that apply. `bar.js` opens
   and closes the panel; the server knows only whether it is pinned.
+- **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
+  under the title, the same in the column and on the task page. The Desk and a repository
+  have one that offers Message. The main act is first and is the one prominent button; the
+  act that ends the thing is last and apart. Banners say what is so and hold no buttons.
+  Which acts a state offers is `Acts.cs`, kept apart from the drawing,
+  `Components/Toolbar.razor`. A note's field appears after its act is pressed. Decline asks
+  again, and so does Archive on a task that waits on the person; the question says only how
+  many changed files will not be merged, and what is always so is in the button's tip.
+  With no commands the toolbar says what to type.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.
@@ -78,6 +87,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`. Scenes with a Desk or a board show proposals, and say so.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `toolbar`. Scenes with a Desk or a board show proposals, and say so.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

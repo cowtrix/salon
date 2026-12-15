@@ -91,7 +91,7 @@ public class MergeDetailTests : BunitContext
         var banner = cut.Find(".banner.awaiting");
         Assert.Null(banner.QuerySelector("b"));
         Assert.Contains("It conflicts with main in src/a.cs.", banner.TextContent);
-        Assert.Equal(["Merge", "Decline"], banner.QuerySelectorAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Merge", "Archive", "Decline"], cut.FindAll(".toolbar button").Select(b => b.TextContent));
 
         cut.FindAll("button").Single(b => b.TextContent == "Merge").Click();
 
@@ -107,8 +107,8 @@ public class MergeDetailTests : BunitContext
         var cut = Detail(task, withCommands: false);
 
         Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent == "Merge");
-        Assert.Contains(FakeFeed.DemoPath, cut.Find(".banner.awaiting .commands").TextContent);
-        Assert.Equal([$"salon merge {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll(".banner.awaiting code").Select(c => c.TextContent));
+        Assert.Contains(FakeFeed.DemoPath, cut.Find(".commands").TextContent);
+        Assert.Equal([$"salon merge {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll(".commands code").Select(c => c.TextContent));
     }
 
     [Fact]

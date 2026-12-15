@@ -4,16 +4,19 @@
 @inject WorldSession Session
 
 @* A task at full width: its detail, and beneath it the conversation with its own agent, written to from the bar. *@
-<TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" />
-@if (World.World.Children(WorldView.TaskNodeId(Task.Repository, Task.TaskId)).FirstOrDefault(n => n.MayBeTalkedTo) is { } speaker)
-{
+@{
+    var node = WorldView.TaskNodeId(Task.Repository, Task.TaskId);
+    var own = World.World.Children(node).FirstOrDefault(n => n.MayBeTalkedTo);
     var commands = Parts.Commands;
-    <h3 class="speaker">@speaker.Label</h3>
-    <ConversationView Id="@speaker.Id" Node="speaker" Commands="commands" Writes="false" />
-    @if (commands is not null && Session.Listener?.Id == speaker.Id)
-    {
-        <p><button type="button" class="message" @onclick="Session.Talk">Message @speaker.Label</button></p>
-    }
+    // Who the bar would write to from here: the task's own agent, or the owner of the plan it sits beneath.
+    var speaker = own ?? (Session.Listener is { Kind: NodeKind.Plan } owner ? owner : null);
+    var message = commands is null || speaker is null || Session.Listener?.Id != speaker.Id ? null : $"Message {WorldSession.SpeakerName(speaker)}";
+}
+<TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" Message="@message" OnMessage="Session.Talk" />
+@if (own is not null)
+{
+    <h3 class="speaker">@own.Label</h3>
+    <ConversationView Id="@own.Id" Node="own" Commands="commands" Writes="false" />
 }
 
 @code {

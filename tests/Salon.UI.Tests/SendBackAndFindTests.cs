@@ -17,34 +17,42 @@ public class SendBackTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private IRenderedComponent<DecideCommands> Open() =>
-        Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.Step, "approve"));
+    private static TaskView AtGate() => Samples.AtGate() with { Repository = "other", TaskId = "r1" };
+
+    private IRenderedComponent<Toolbar> Open(TaskView? task = null) =>
+        Render<Toolbar>(p => p.Add(x => x.Task, task ?? AtGate()));
 
     [Fact]
     public void A_gate_with_an_open_question_of_the_plan_names_it_in_place_of_approval()
     {
-        var gate = Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.Open, [4L, 9L]).Add(x => x.NotInPlan, [2L]));
+        var gate = Open(AtGate() with { QuestionsOpenForPlan = [4L, 9L], QuestionsNotInPlan = [2L] });
 
-        var label = gate.Find("span[data-tip]");
+        var label = gate.Find("span.withheld");
         Assert.Equal(("Questions unanswered", "Questions 4, 9"), (label.TextContent, label.GetAttribute("data-tip")));
         Assert.DoesNotContain("approve", gate.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IElement Button(IRenderedComponent<DecideCommands> gate, string label) =>
-        gate.FindAll("button").Single(b => b.TextContent == label);
+    private static IElement Button(IRenderedComponent<Toolbar> gate, string label) => gate.Button(label);
+
+    /// <summary>Opens the note's field, types in it and presses Send back again.</summary>
+    private static void SendBack(IRenderedComponent<Toolbar> gate, string note)
+    {
+        Button(gate, "Send back").Click();
+        gate.Find("input").Change(note);
+        Button(gate, "Send back").Click();
+    }
 
     [Fact]
     public void Send_back_sends_the_reason_as_the_note_once_and_decides_nothing()
     {
         var gate = Open();
-        gate.Find("input").Change("make it smaller");
 
-        Button(gate, "Send back").Click();
+        SendBack(gate, "make it smaller");
 
         Assert.Equal([("other", "r1", Intervention.SendBack, "make it smaller", 0L)], _commands.Intervened);
         Assert.Empty(_commands.Decided);
-        Assert.Single(gate.FindAll("p.muted"));
-        Assert.Empty(gate.FindAll("button"));
+        Assert.Single(gate.FindAll("span.muted"));
+        Assert.Equal(["Archive"], gate.Labels());
     }
 
     [Theory]
@@ -52,22 +60,20 @@ public class SendBackTests : BunitContext
     [InlineData("Questions 4, 9", 4L, 9L)]
     public void A_gate_with_an_answer_not_in_the_plan_says_so_in_place_of_approve_and_names_the_questions(string tip, params long[] questions)
     {
-        var gate = Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.NotInPlan, questions));
+        var gate = Open(AtGate() with { QuestionsNotInPlan = questions });
 
-        Assert.Equal(["Send back", "Reject…"], gate.FindAll("button").Select(b => b.TextContent));
-        var waits = gate.Find(".commands span[data-tip]");
-        Assert.Equal(tip, waits.GetAttribute("data-tip"));
+        Assert.Equal(["Send back", "Archive", "Decline"], gate.Labels());
+        Assert.Equal(tip, gate.Find("span.withheld").GetAttribute("data-tip"));
     }
 
     [Fact]
-    public void A_gate_with_an_answer_not_in_the_plan_still_sends_back_and_rejects()
+    public void A_gate_with_an_answer_not_in_the_plan_still_sends_back_and_declines()
     {
-        var gate = Render<DecideCommands>(p => p.Add(x => x.Repository, "other").Add(x => x.TaskId, "r1").Add(x => x.NotInPlan, [4L]));
+        var gate = Open(AtGate() with { QuestionsNotInPlan = [4L] });
 
-        Button(gate, "Reject…").Click();
+        Button(gate, "Decline").Click();
         Button(gate, "Cancel").Click();
-        gate.Find("input").Change("fold it in");
-        Button(gate, "Send back").Click();
+        SendBack(gate, "fold it in");
 
         Assert.Equal([("other", "r1", Intervention.SendBack, "fold it in", 0L)], _commands.Intervened);
     }
@@ -79,7 +85,7 @@ public class SendBackTests : BunitContext
         context.Services.AddSingleton<ITaskFeed>(new FakeFeed());
         context.JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var gate = context.Render<DecideCommands>(p => p.Add(x => x.Repository, "demo").Add(x => x.TaskId, "r1").Add(x => x.NotInPlan, [4L]));
+        var gate = context.Render<Toolbar>(p => p.Add(x => x.Task, AtGate() with { QuestionsNotInPlan = [4L] }));
 
         // The person types these.
         Assert.Equal(["salon decide r1 reject --reason \"<why>\"", "salon decide r1 revise --reason \"<what to change>\""], gate.FindAll("code").Select(c => c.TextContent));
@@ -91,16 +97,11 @@ public class SendBackTests : BunitContext
     public void Send_back_with_no_reason_asks_for_one_without_calling(string reason)
     {
         var gate = Open();
-        if (reason.Length > 0)
-        {
-            gate.Find("input").Change(reason);
-        }
-
-        Button(gate, "Send back").Click();
+        SendBack(gate, reason);
 
         Assert.Empty(_commands.Intervened);
         Assert.NotEmpty(gate.Find(".banner.failed[role=alert]").TextContent);
-        Assert.Equal(["Approve", "Send back", "Reject…"], gate.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Send back", "Cancel"], gate.Labels());
 
         // The message goes once a move is made.
         gate.Find("input").Change("now a reason");
@@ -115,13 +116,13 @@ public class SendBackTests : BunitContext
     {
         _commands.Answer = new CommandOutcome(false, "Task 'r1' has no open gate.");
         var gate = Open();
-        gate.Find("input").Change("again");
 
-        Button(gate, "Send back").Click();
+        SendBack(gate, "again");
 
         Assert.Equal("Task 'r1' has no open gate.", gate.Find(".banner.failed[role=alert]").TextContent);
-        Assert.Empty(gate.FindAll("p.muted"));
-        Assert.Equal(["Approve", "Send back", "Reject…"], gate.FindAll("button").Select(b => b.TextContent));
+        Assert.Empty(gate.FindAll("span.muted"));
+        Assert.Equal(["Send back", "Cancel"], gate.Labels());
+        Assert.Equal("again", gate.Find("input").GetAttribute("value"));
     }
 
     [Fact]
@@ -129,11 +130,9 @@ public class SendBackTests : BunitContext
     {
         _commands.Pending = new TaskCompletionSource<CommandOutcome>();
         var gate = Open();
-        gate.Find("input").Change("again");
 
+        SendBack(gate, "again");
         Button(gate, "Send back").Click();
-        Button(gate, "Send back").Click();
-        Button(gate, "Approve").Click();
 
         Assert.Single(_commands.Intervened);
         Assert.Empty(_commands.Decided);
@@ -142,15 +141,17 @@ public class SendBackTests : BunitContext
     }
 
     [Fact]
-    public void A_reason_typed_for_approving_is_not_sent_as_a_note_unless_send_back_is_pressed()
+    public void Approve_takes_one_press_and_carries_nothing_typed_for_sending_back()
     {
         var gate = Open();
-        gate.Find("input").Change("looks fine");
+        Button(gate, "Send back").Click();
+        gate.Find("input").Change("not yet");
+        Button(gate, "Cancel").Click();
 
         Button(gate, "Approve").Click();
 
         Assert.Empty(_commands.Intervened);
-        Assert.Equal([("other", "r1", true, "looks fine")], _commands.Decided);
+        Assert.Equal([("other", "r1", true, "")], _commands.Decided);
     }
 
     [Fact]
@@ -160,7 +161,7 @@ public class SendBackTests : BunitContext
         context.Services.AddSingleton<ITaskFeed>(new FakeFeed());
         context.JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var gate = context.Render<DecideCommands>(p => p.Add(x => x.Repository, "demo").Add(x => x.TaskId, "r1"));
+        var gate = context.Render<Toolbar>(p => p.Add(x => x.Task, AtGate()));
 
         Assert.Empty(gate.FindAll("button"));
         // The person types these.

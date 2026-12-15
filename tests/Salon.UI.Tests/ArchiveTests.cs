@@ -17,9 +17,9 @@ public class ArchivingFallsToTheRepositoryTests : PlaneContext
         var task = World.Tasks.First(t => t.Repository != World.Repositories[0].Key && ITaskCommands.MayArchive(t));
         var id = WorldView.TaskNodeId(task.Repository, task.TaskId);
         await cut.InvokeAsync(() => Session.Select(id));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("aside.column").QuerySelector(".archive-control button")));
+        cut.WaitForAssertion(() => Assert.Contains(cut.Find("aside.column").QuerySelectorAll(".toolbar button"), b => b.TextContent == "Archive"));
 
-        cut.Find("aside.column .archive-control button").Click();
+        cut.FindAll("aside.column .toolbar button").Single(b => b.TextContent == "Archive").Click();
 
         cut.WaitForAssertion(() => Assert.Null(World.World.Find(id)));
         Assert.Equal(task.Repository, Session.Selected);
@@ -101,14 +101,14 @@ public class ArchiveControlTests : BunitContext
 
     private static TaskView Driven(string id = "busy") => new() { TaskId = id, Repository = "r", Outcome = TaskOutcome.Running, DrivenBy = 99 };
 
-    private IRenderedComponent<ArchiveControl> Control(TaskView task, bool commands = true, bool banner = false)
+    private IRenderedComponent<Toolbar> Control(TaskView task, bool commands = true)
     {
         if (commands)
         {
             Services.AddSingleton<ITaskCommands>(_commands);
         }
 
-        return Render<ArchiveControl>(p => p.Add(x => x.Task, task).Add(x => x.Banner, banner));
+        return Render<Toolbar>(p => p.Add(x => x.Task, task));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class ArchiveControlTests : BunitContext
         _feed.Tasks = [task];
         var cut = Control(task);
 
-        cut.Find("p.archive-control button").Click();
+        cut.Button("Archive").Click();
 
         Assert.Equal("Archive", cut.Find("button").TextContent);
         Assert.Equal([("r", "done", true)], _commands.Archives);
@@ -155,10 +155,9 @@ public class ArchiveControlTests : BunitContext
         _feed.Archived = [task];
         var cut = Control(task);
 
-        Assert.Equal("Archived", cut.Find(".archive-control span").TextContent);
+        Assert.Equal("Archived", cut.Find("span.archived").TextContent);
         // The person types the command the tip names.
-        Assert.Contains("/find", cut.Find(".archive-control span").GetAttribute("data-tip"));
-        Assert.DoesNotContain("banner", cut.Find("div").ClassList);
+        Assert.Contains("/find", cut.Find("span.archived").GetAttribute("data-tip"));
 
         cut.Find("button").Click();
 
@@ -184,7 +183,7 @@ public class ArchiveControlTests : BunitContext
         var task = Finished();
         _feed.Archived = [task];
 
-        var cut = Control(task, commands: false, banner: true);
+        var cut = Control(task, commands: false);
 
         Assert.Equal("Archived", cut.Find("span").TextContent);
         Assert.Empty(cut.FindAll("button"));
@@ -215,13 +214,13 @@ public class ArchiveControlTests : BunitContext
         var second = Samples.AtGate("20261125-1000-reviewed");
         _feed.Tasks = [first, second];
         var cut = Control(first);
-        cut.Find("button").Click();
-        Assert.Contains("waits on you", cut.Markup);
+        cut.Button("Archive").Click();
+        Assert.Single(cut.FindAll("[role=alertdialog]"));
 
         cut.Render(p => p.Add(x => x.Task, second));
 
-        Assert.DoesNotContain("waits on you", cut.Markup);
-        Assert.Equal("Archive", cut.Find("button").TextContent);
+        Assert.Empty(cut.FindAll("[role=alertdialog]"));
+        Assert.Contains("Archive", cut.Labels());
         Assert.Empty(_commands.Archives);
     }
 
@@ -231,14 +230,15 @@ public class ArchiveControlTests : BunitContext
         var waiting = Samples.AtGate();
         _feed.Tasks = [waiting];
         var cut = Control(waiting);
-        cut.Find("button").Click();
-        Assert.Contains("waits on you", cut.Markup);
+        cut.Button("Archive").Click();
+        Assert.Single(cut.FindAll("[role=alertdialog]"));
 
         var ended = Samples.Approved(waiting.TaskId);
         Assert.False(Format.Waiting(ended));
+        _feed.Tasks = [ended];
         cut.Render(p => p.Add(x => x.Task, ended));
 
-        Assert.DoesNotContain("waits on you", cut.Markup);
+        Assert.Empty(cut.FindAll("[role=alertdialog]"));
         Assert.Empty(_commands.Archives);
     }
 
@@ -283,8 +283,8 @@ public class TaskPageArchiveTests : BunitContext
 
         var page = Page(task);
 
-        Assert.Equal("Archived", page.Find("div.banner.archived span").TextContent);
-        page.Find("div.banner.archived button").Click();
+        Assert.Equal("Archived", page.Find("span.archived").TextContent);
+        page.Button("Unarchive").Click();
         Assert.Equal([(FakeFeed.Demo, task.TaskId, false)], _commands.Archives);
         Assert.NotEmpty(page.FindAll("h1, h2"));
     }
@@ -297,8 +297,8 @@ public class TaskPageArchiveTests : BunitContext
 
         var page = Page(task);
 
-        Assert.Empty(page.FindAll(".banner.archived"));
-        page.Find("p.archive-control button").Click();
+        Assert.Empty(page.FindAll("span.archived"));
+        page.Button("Archive").Click();
         Assert.Equal([(FakeFeed.Demo, task.TaskId, true)], _commands.Archives);
     }
 
@@ -310,7 +310,7 @@ public class TaskPageArchiveTests : BunitContext
 
         var page = Page(task);
 
-        Assert.Empty(page.FindAll(".archive-control"));
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent == "Archive");
     }
 }
 
@@ -332,9 +332,9 @@ public class ColumnArchiveTests : PlaneContext
         var task = World.Tasks.First(t => t.Finished);
         var node = WorldView.TaskNodeId(task.Repository, task.TaskId);
         await cut.InvokeAsync(() => Session.Select(node));
-        cut.WaitForAssertion(() => Assert.NotNull(Column(cut).QuerySelector(".archive-control button")));
+        cut.WaitForAssertion(() => Assert.Contains(Column(cut).QuerySelectorAll(".toolbar button"), b => b.TextContent == "Archive"));
 
-        Column(cut).QuerySelector(".archive-control button")!.Click();
+        Column(cut).QuerySelectorAll(".toolbar button").Single(b => b.TextContent == "Archive").Click();
 
         cut.WaitForAssertion(() => Assert.Null(World.World.Find(node)));
         Assert.DoesNotContain(World.Tasks, t => t.TaskId == task.TaskId);
@@ -351,6 +351,6 @@ public class ColumnArchiveTests : PlaneContext
         await cut.InvokeAsync(() => Session.Select(WorldView.TaskNodeId(task.Repository, task.TaskId)));
 
         cut.WaitForAssertion(() => Assert.NotNull(Column(cut).QuerySelector("a.full-width")));
-        Assert.Empty(Column(cut).QuerySelectorAll(".archive-control"));
+        Assert.DoesNotContain(Column(cut).QuerySelectorAll("button"), b => b.TextContent == "Archive");
     }
 }

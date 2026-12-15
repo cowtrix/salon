@@ -205,7 +205,7 @@ public class TaskPageTests : BunitContext
         Assert.Equal("aaaaaaaa to dddddddd", facts["Commits"]);
         Assert.Matches(@"^800\s+of 1,000$", facts["Tokens"]);
         Assert.StartsWith("29 ", facts["Events"]);
-        Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Find(".banner.awaiting").TextContent);
+        Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Find(".commands").TextContent);
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public class TaskPageTests : BunitContext
         page.Render(parameters => parameters.Add(p => p.TaskId, "second"));
 
         Assert.Equal("Attempt 2 Waiting on you", page.Find(".tabs.small button[aria-selected=true]").TextContent);
-        Assert.Contains("salon decide second approve", page.Find(".banner.awaiting").TextContent);
+        Assert.Contains("salon decide second approve", page.Find(".commands").TextContent);
     }
 
     [Fact]
@@ -323,7 +323,7 @@ public class TaskPageTests : BunitContext
         var page = Open(Samples.Running(said: 2));
         Assert.Equal("Stalled", page.Find("g.node.selected text.status").TextContent);
         Assert.Equal(2, page.FindAll(".transcript li").Count);
-        Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".banner.failed").TextContent);
+        Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".commands").TextContent);
 
         _feed.Publish(Samples.Running(said: 5));
 

@@ -495,6 +495,16 @@ branch the repository is on.**
   budget, at a gate, or approved with its merge held. Archiving a task that waits asks
   first, declines it, and then archives it.
 
+Changed 2026-12-15, in SAL-PL-32: **one toolbar.** Every act on a task, and on its gate,
+merge, agents and attempts, is in one toolbar under the title, the same in the column and on
+the task page. The main act is first and the ending act last and apart. A gate offers
+Approve, Send back and Decline; an escalated task Retry, Retry with a note and Decline; a
+task over its budget the amount to add, Other amount and Decline; a held merge Merge and
+Decline; a stopped or stalled task Resume and Decline; a task under way Message, where an
+agent can be spoken to, and Decline. A finished task offers Archive, an archived one
+Unarchive, and an unfinished one keeps Archive before Decline. A note is typed only after
+its act is pressed, and Approve carries none. Decline asks again.
+
 Changed 2026-11-26, in `plans/done/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal
 search/command/chat input bar at the top of the screen", "Clicking on the canvas shouldn't

@@ -116,11 +116,11 @@ public class DeclineAndArchiveTests : BunitContext
         Services.AddSingleton<ITaskCommands>(_commands);
     }
 
-    private IRenderedComponent<ArchiveControl> Control(TaskView task)
+    private IRenderedComponent<Toolbar> Control(TaskView task)
     {
         var mine = task with { Repository = "r" };
         _feed.Tasks = [mine];
-        return Render<ArchiveControl>(p => p.Add(x => x.Task, mine));
+        return Render<Toolbar>(p => p.Add(x => x.Task, mine));
     }
 
     public static TheoryData<string> Waiting() => ["at a gate", "escalated", "a held merge"];
@@ -132,7 +132,7 @@ public class DeclineAndArchiveTests : BunitContext
         _ => MergeSamples.Held(),
     };
 
-    private static string Buttons(IRenderedComponent<ArchiveControl> cut) => string.Join("|", cut.FindAll("button").Select(b => b.TextContent));
+    private static string Buttons(IRenderedComponent<Toolbar> cut) => string.Join("|", cut.FindAll("button").Select(b => b.TextContent));
 
     [Theory]
     [MemberData(nameof(Waiting))]
@@ -142,7 +142,7 @@ public class DeclineAndArchiveTests : BunitContext
         Assert.True(Format.Waiting(task));
         var cut = Control(task);
 
-        cut.Find("button").Click();
+        cut.Button("Archive").Click();
 
         Assert.Empty(_commands.Calls);
         Assert.Equal("Decline and archive|Cancel", Buttons(cut));
@@ -152,7 +152,7 @@ public class DeclineAndArchiveTests : BunitContext
     public void Decline_and_archive_declines_then_archives_in_that_order()
     {
         var cut = Control(Samples.AtGate());
-        cut.Find("button").Click();
+        cut.Button("Archive").Click();
 
         cut.FindAll("button").Single(b => b.TextContent == "Decline and archive").Click();
 
@@ -164,7 +164,7 @@ public class DeclineAndArchiveTests : BunitContext
     {
         _commands.Decline = new CommandOutcome(false, "Task is not running and does not wait on anyone.");
         var cut = Control(Samples.Escalated());
-        cut.Find("button").Click();
+        cut.Button("Archive").Click();
 
         cut.FindAll("button").Single(b => b.TextContent == "Decline and archive").Click();
 
@@ -176,12 +176,12 @@ public class DeclineAndArchiveTests : BunitContext
     public void Cancel_goes_back_to_the_Archive_button_and_sends_nothing()
     {
         var cut = Control(MergeSamples.Held());
-        cut.Find("button").Click();
+        cut.Button("Archive").Click();
 
         cut.FindAll("button").Single(b => b.TextContent == "Cancel").Click();
 
         Assert.Empty(_commands.Calls);
-        Assert.Equal("Archive", Buttons(cut));
+        Assert.Equal("Merge|Archive|Decline", Buttons(cut));
     }
 
     [Theory]
@@ -198,10 +198,10 @@ public class DeclineAndArchiveTests : BunitContext
         Assert.False(Format.Waiting(task));
         var cut = Control(task);
 
-        cut.Find("button").Click();
+        cut.Button("Archive").Click();
 
         Assert.Equal(["Archive"], _commands.Calls);
-        Assert.DoesNotContain("waits on you", cut.Markup);
+        Assert.DoesNotContain("alertdialog", cut.Markup);
     }
 }
 
@@ -215,14 +215,14 @@ public class DeclineControlsTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private IRenderedComponent<InterveneCommands> Controls(TaskView task, bool commands)
+    private IRenderedComponent<Toolbar> Controls(TaskView task, bool commands)
     {
         if (commands)
         {
             Services.AddSingleton<ITaskCommands>(_commands);
         }
 
-        return Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
+        return Render<Toolbar>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
     }
 
     [Fact]
@@ -230,8 +230,8 @@ public class DeclineControlsTests : BunitContext
     {
         var cut = Controls(MergeSamples.Held(), commands: true);
 
-        Assert.Equal(["Merge", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
-        cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
+        Assert.Equal(["Merge", "Archive", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
+        cut.Decline();
 
         Assert.Equal(["GiveUp"], _commands.Calls);
         Assert.Contains("Declined", cut.Markup);

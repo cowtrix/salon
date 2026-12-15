@@ -176,6 +176,7 @@ public static class Scenes
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict", false), Reports),
+        (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished and under way", false), Toolbars),
     ];
 
     private static readonly string[] Wanted =
@@ -809,6 +810,15 @@ public static class Scenes
 
         // A third task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    private static void Toolbars(MockWorld world)
+    {
+        HeldMerge(world);
+        var workflow = MockWorkflows.Reviewed;
+        world.AddTask("demo", workflow, Want(4), Scripts.Of(workflow), 100, Minutes(30));
+        world.AddTask("demo", workflow, Want(5), Scripts.Of(workflow, escalatesAt: "check"), 100, Minutes(20));
+        world.AddTask("demo", workflow, Want(6), Scripts.Of(workflow, overBudgetAt: "review"), 100, Minutes(10));
     }
 
     /// <summary>A planning task whose author asked two choices, and waits for both before anything else runs.</summary>

@@ -19,8 +19,13 @@
         { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) ?? owner,
+        { Kind: NodeKind.Repository } => Session.Listener is { Kind: NodeKind.Desk or NodeKind.Plan } listener ? listener : null,
         _ => owner,
     };
+
+    // A plan and its steps have their own acts, so the message to their owner stands apart from the toolbar.
+    var tooled = node?.Kind is NodeKind.Desk or NodeKind.Repository || (task is not null && node?.Kind is NodeKind.Task or NodeKind.Gate or NodeKind.Merge or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt);
+    var message = speaker is null || commands is null ? null : speaker.Id == node!.Id ? "Message" : $"Message {WorldSession.SpeakerName(speaker)}";
 }
 
 <aside class="column" aria-label="What is selected">
@@ -143,16 +148,28 @@
             }
         </header>
 
-        @if (speaker is not null && commands is not null)
+        @if (tooled)
         {
-            var open = World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
-            <div class="talk">
-                <button type="button" class="message" @onclick="Session.Talk">Message@(speaker.Id == node.Id ? "" : $" {WorldSession.SpeakerName(speaker)}")</button>
-                @foreach (var item in open)
-                {
-                    <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
-                }
-            </div>
+            <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk" />
+        }
+
+        @if (message is not null)
+        {
+            var open = World.Conversation(speaker!.Id)?.OpenWidgets.ToList() ?? [];
+            if (!tooled || open.Count > 0)
+            {
+                <div class="talk">
+                    @if (!tooled)
+                    {
+                        <button type="button" class="message" @onclick="Session.Talk">@message</button>
+                    }
+
+                    @foreach (var item in open)
+                    {
+                        <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="Session.Talk">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
+                    }
+                </div>
+            }
         }
 
         @Escalated(node)
@@ -236,11 +253,6 @@
                         <div><dt>Commit</dt><dd><code>@mergedCommit</code></dd></div>
                     }
                 </dl>
-                @if (task is not null && node.WaitsOnHuman)
-                {
-                    <p class="muted">Merge on the task's page, or <code>salon merge @task.Reference</code></p>
-                }
-
                 break;
             case NodeKind.Board:
                 <ConversationView Id="@node.Id" Board="true" />
@@ -290,18 +302,10 @@
                 break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
-                <ArchiveControl @key="@($"archive {node.Id}")" Task="task" />
                 <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Head="false" />
 
                 break;
             case NodeKind.Gate when task is not null && step is not null:
-                @if (step.Status == StepStatus.AwaitingDecision)
-                {
-                    <div class="banner awaiting">
-                        <DecideCommands Repository="@task.Repository" TaskId="@task.TaskId" Step="@step.Step.Id" NotInPlan="task.QuestionsNotInPlan" Open="task.QuestionsOpenForPlan" />
-                    </div>
-                }
-
                 <StepDetail @key="node.Id" Step="step" Stalled="task.Stalled" Head="false" />
                 <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
                 @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))

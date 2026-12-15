@@ -167,7 +167,7 @@ public class ChatTests : PlaneContext
         Assert.NotNull(detail.QuerySelector("a.full-width"));
         Assert.NotEmpty(detail.QuerySelectorAll("[role=tab]"));
         var speaker = Session.Children(TaskNode).First(n => n.MayBeTalkedTo).Label;
-        Assert.Equal($"Message {speaker}", column.QuerySelector(".talk button.message")!.TextContent);
+        Assert.Equal($"Message {speaker}", column.QuerySelector("button.message")!.TextContent);
         Assert.Empty(column.QuerySelectorAll("form.say, textarea"));
     }
 
@@ -1000,7 +1000,7 @@ public class TaskDetailParityTests : BunitContext
         _ => Samples.OverBudget(),
     };
 
-    private static string Headless(string markup) => Regex.Replace(markup, @"<div class=""task-head"">.*?</div>\s*", "", RegexOptions.Singleline);
+    private static string Headless(string markup) => Regex.Replace(markup, @"<div class=""(task-head|toolbar)[^""]*""[^>]*>.*?</div>\s*", "", RegexOptions.Singleline);
 
     private static string Plain(string markup) => Regex.Replace(markup, @"blazor:on[a-z]+=""\d+""", "");
 
@@ -1070,10 +1070,10 @@ public class TaskDetailParityTests : BunitContext
     public void A_task_at_its_gate_shows_the_decision_in_the_column()
     {
         var task = Samples.AtGate();
-        var banner = Column(task).Find("aside.column .column-detail .banner.awaiting");
+        var column = Column(task).Find("aside.column");
 
-        Assert.Contains("At approve", banner.TextContent);
-        Assert.Contains($"salon decide {task.TaskId} approve", banner.TextContent);
+        Assert.Contains("At approve", column.QuerySelector(".banner.awaiting")!.TextContent);
+        Assert.Contains($"salon decide {task.TaskId} approve", column.QuerySelector(".commands")!.TextContent);
     }
 
     [Fact]
@@ -1100,10 +1100,10 @@ public class TaskDetailParityTests : BunitContext
     {
         var idle = Samples.Running();
 
-        var note = Column(idle).Find("aside.column .column-detail .banner.failed[role=alert]").TextContent;
+        var column = Column(idle).Find("aside.column");
 
-        Assert.Contains("Stalled", note);
-        Assert.Contains($"salon resume {idle.TaskId}", note);
+        Assert.Contains("Stalled", column.QuerySelector(".banner.failed[role=alert]")!.TextContent);
+        Assert.Contains($"salon resume {idle.TaskId}", column.QuerySelector(".commands")!.TextContent);
     }
 
     [Fact]
