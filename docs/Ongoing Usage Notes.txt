@@ -1,0 +1,33 @@
+Command Bar
+	- Doubling up of text when answering:
+		"To Owner of SAL-PL-32 in salon - Owner of SAL-PL-32 is answering" or something like that
+Plane view:
+	Dependency links:
+		- Don't show in repo scene if the link is completed
+		- In general, directionality can be lost because the arrow point is hidden behind the target. Consider a way to show continuous directionality and state in the line (e.g. regular arrows, a texture, an animation)
+		- External dependencies in plan scene are currently straight lines, consider adding curvature or enforce right angles to make more readable.
+	- Selecting an owner widget in the plan view should open the conversation with that agent
+		- Selecting the Desk gizmo in the repo view should do the same
+	- We should have a consistent visual language to indicate a persistent agent (currently, a person-icon within a circle, which is confusing)
+Dependency construction:
+	- Consider steps A, B and C. If C is dependent on A, and B is dependent on A, then it is redundant (even if perhaps correct) that C also depend on B.
+Left Navbar:
+	- When we collapse the left bar, the salon build number is not displayed well. Consider just keeping the command bar (and top toolbar layout) consistent regardless of left bar expansion state
+	- In left bar, add seperator between views (all repos, spending, friction) and repo list
+	- Resource monitor lives at bottom of this, maybe a bad spot for it. This should perhaps live as a floating popup within the top toolbar.
+- Right sidebar ("Inspector")
+	Agent transcript:
+		- Collapse tool calls like claude code does, show text reflections as the main interprability info
+		- Contained scrollview with max height and search filter, and auto-scroll to bottom behaviour
+	Files changed (and general filepath widget)
+		- Combine with write scope widget, as both convey information about file changes
+		- Show in directory tree structure, both scope and diff
+		- Debug-like header is seen: "Files changed@if (!reviewed) {16}" when a task is in progress, make more human-readable
+	Agent Roles
+		- Role description can be quite long. Roles should be single, descriptive words in the UX, which a longer (inspectable) description behind them that the agent receives.
+	Token Count:
+		- Does not track live values, only available after agent completion. Either it should not be shown while running (as it falsely claims 0 tokens) or a live measure should be taken
+	Repo View:
+		- "Latest changes" section is just a dot-pointed list, where this could be much more structured and refined to show source control history
+	- "Notes for the owner" should be shown in a long-text inspect modal.
+	
