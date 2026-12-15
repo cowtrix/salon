@@ -14,6 +14,11 @@ the repository's catalogue gives it when it starts. `docs/salon/catalogue.json` 
 next number of each kind of address; only salon writes it, and it is committed like a
 summary.
 
+A task is not a proposal. The proposal it came from has a `PR` address (SAL-CN-1), which the
+Desk's log records beside the task's. A task is given no number before it starts. A proposal
+cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task once
+the first is approved.
+
 An approved task's branch is merged into the branch the repository is on, as the task's last
 act: a fast-forward or a merge commit. A merge that would conflict, or would overwrite
 changes in the working tree, or into a checkout with a merge, rebase, pick or revert of its own under way,

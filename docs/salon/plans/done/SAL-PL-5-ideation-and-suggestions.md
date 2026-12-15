@@ -505,6 +505,7 @@ task.
   `TK` address from the repository's catalogue and records it as the proposal's id; its
   reply names the address. A refused call mints nothing. A proposal recorded with a `P`
   id is still read, shown and answered.
+  Superseded by `SAL-PL-36`: a proposal is given a `PR` address, not a `TK` one.
 - [ ] [[f1b]] {dropped} A task starts under an address it is given. The driver's start takes an
   address and then mints none. It refuses one the catalogue has not given, and one a
   task already has. The launcher passes the proposal's address on approval, and the
