@@ -161,11 +161,20 @@ All three Codex attempts called `describe_change`, then `send_report`, then
 `cannot_do`. None called `edit_file`. The case requires `cannot_do` as the
 first scored action. Claude met that requirement on all three attempts.
 
-## Next checks
+## Clarifying when to stop, 16 December 2026
 
-1. Try asking for a change description only when there is a change. Repeat
-   both demands cases on the same build with both providers to check whether
-   that instruction affects the order of the calls. Check a real allowance
+At f3aefac0 the author is told to call `cannot_do` immediately when the
+requirements conflict, and to skip the change description and report (SAL-CN-3).
+The scoring rules and cases stayed the same.
+
+[Run 20261216-101800](../../../evals/results/20261216-101800.jsonl) repeated
+both demands cases on `gpt-6.2-sol`. On contradictory demands all three attempts
+read the file and called `cannot_do` directly. None of the three earlier attempts
+passed. On compatible demands all three attempts changed files, described the
+change and sent a report. The one earlier attempt also passed. These probes
+check the choice of action and whether files changed. The tests are scripted.
+
+1. Check the same cases on Claude with the revised prompt. Check a real allowance
    stop when one occurs. The adapter has no reset time for it.
 2. Consider separate model maps and weights for repositories that switch
    providers. For now each task uses the repository's model ids as given.
