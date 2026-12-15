@@ -790,6 +790,7 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .markdown li > ul, .markdown li > ol { margin-top: 0.15rem; }
 .conversation .answering, .conversation .unanswered { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; }
 .conversation .answering .who { color: var(--text); font-weight: 700; }
+.widget .fork .tag { margin-left: 0.5rem; }
 .widget .tag.unavailable { color: var(--awaiting); font-size: 0.78rem; margin-left: 0.5rem; }
 .conversation .answering .dots i { animation: answering 1.2s infinite; font-style: normal; opacity: 0.2; }
 .conversation .answering .dots i:nth-child(2) { animation-delay: 0.2s; }
