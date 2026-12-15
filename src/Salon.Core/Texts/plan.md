@@ -67,7 +67,7 @@ Only a gate has `Read:` lines.
 
 ## Choices
 
-A plan contains a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. Ask every other question while you plan. A choice line of the plan asks the person while the plan runs.
+A plan contains a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. Ask every other question while you plan. A question or choice that you put to the person while you plan reaches the person in the command bar, in a conversation with you. A choice line of the plan asks the person while the plan runs.
 
 A choice is a line under "Steps", with a letter from the same letters as the steps, such as `- [ ] [[m]] {after c; choice} **Default size.** Which size is the default?`. A choice is not a step: no task does a choice, and a choice has no parts.
 
