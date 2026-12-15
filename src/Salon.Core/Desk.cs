@@ -757,7 +757,7 @@ public static class Desk
 
         if (attempt.ScopeViolations.Count > 0)
         {
-            sb.Append($"  Wrote outside where it may:{Paths(attempt.ScopeViolations)}\n");
+            sb.Append($"  Wrote outside where it may: {Paths(attempt.ScopeViolations)}\n");
         }
 
         if (attempt.PutBack.Count > 0)
