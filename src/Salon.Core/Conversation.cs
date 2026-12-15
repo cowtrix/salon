@@ -35,6 +35,23 @@ public sealed record TurnStarted : TaskEvent
     public string Model { get; init; } = "";
 }
 
+/// <summary>What an agent of a conversation reported with a message: how it went, and its findings.</summary>
+public sealed record MessageReport(ReportVerdict Verdict, IReadOnlyList<Finding> Findings);
+
+/// <summary>
+/// The agent sent its report in the turn <see cref="Turn"/>. It belongs to the last message the agent says in that
+/// turn, whether said before the report or after it. A report in a turn that says nothing belongs to none.
+/// </summary>
+public sealed record MessageReported : TaskEvent
+{
+    public required int Turn { get; init; }
+    public required ReportVerdict Verdict { get; init; }
+    public required IReadOnlyList<Finding> Findings { get; init; }
+
+    /// <summary>The act the agent suggests; null where it suggests none, and in logs from before there were any.</summary>
+    public SuggestedAct? Suggestion { get; init; }
+}
+
 public sealed record TurnFinished : TaskEvent
 {
     public required int Turn { get; init; }
@@ -153,6 +170,11 @@ public sealed record PassedUp : TaskEvent
     public required string Key { get; init; }
 
     public string Line { get; init; } = "";
+
+    /// <summary>What the agent named it. Empty where it gave none, as in every log written before titles.</summary>
+    public string Title { get; init; } = "";
+
+    public SuggestedAct? Suggestion { get; init; }
 }
 
 /// <summary>What the owner of a plan asked for was done, or could not be.</summary>
@@ -188,7 +210,11 @@ public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, s
 public sealed record LimitedTurn(long Seq, DateTimeOffset At, DateTimeOffset? Until);
 
 /// <summary>One thing said, as a conversation's log holds it.</summary>
-public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
+public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
+{
+    /// <summary>What the agent reported with this message. Null for a message sent with none, and in older logs.</summary>
+    public MessageReport? Report { get; init; }
+}
 
 /// <summary>The state of a conversation, rebuilt by folding its log in order. The log is salon's record; a provider's kept session is a copy of it.</summary>
 public sealed record ConversationState
@@ -234,6 +260,12 @@ public sealed record ConversationState
     /// <summary>The number of the last thing said that the session now held was told of, by a turn that finished or not.</summary>
     public long ToldUpTo { get; init; }
 
+    /// <summary>The number in the log of the start of the turn under way.</summary>
+    private long OpenFrom { get; init; }
+
+    /// <summary>The report the turn under way sent. It belongs to the last message the turn says, so it moves to a message said after it.</summary>
+    private MessageReport? Unplaced { get; init; }
+
     public int Compressions { get; init; }
 
     /// <summary>The mark of the standing text the session now held was last given. Null or empty when none is known.</summary>
@@ -268,6 +300,9 @@ public sealed record ConversationState
 
     /// <summary>The escalations the agent has passed up, by the key it was told of each under, with its line.</summary>
     public ImmutableDictionary<string, string> Passed { get; init; } = ImmutableDictionary<string, string>.Empty;
+
+    /// <summary>The title and suggested act the agent gave with each of <see cref="Passed"/>, by the same key.</summary>
+    public ImmutableDictionary<string, PassedNote> PassedWith { get; init; } = ImmutableDictionary<string, PassedNote>.Empty;
 
     /// <summary>
     /// The escalations the owner of a plan has asked something for that is still to be done, or that was done
@@ -330,9 +365,26 @@ public sealed record ConversationState
     {
         var next = e switch
         {
+            Said { From: Agent } x when Unplaced is not null => this with
+            {
+                Lines = Lines
+                    .Select(l => l.Report is not null && l.Seq > OpenFrom ? l with { Report = null } : l)
+                    .Append(new Line(x.Seq, x.At, x.From, x.Text) { Report = Unplaced })
+                    .ToImmutableList(),
+            },
             Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text)) },
+            MessageReported x when x.Turn == OpenTurn =>
+                Lines.FindLastIndex(l => l.From == Agent && l.Seq > OpenFrom) is >= 0 and var at
+                    ? this with
+                    {
+                        Unplaced = new MessageReport(x.Verdict, x.Findings),
+                        Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings) }),
+                    }
+                    : this with { Unplaced = new MessageReport(x.Verdict, x.Findings) },
             TurnStarted x => this with
             {
+                OpenFrom = x.Seq,
+                Unplaced = null,
                 Turns = Math.Max(Turns, x.Turn),
                 OpenTurn = x.Turn,
                 OpenSince = x.At,
@@ -402,7 +454,7 @@ public sealed record ConversationState
                     : Acts,
             },
             OwnerActsReset x => this with { Acts = Acts.Remove(x.Task) },
-            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line) },
+            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line), PassedWith = PassedWith.SetItem(x.Key, new PassedNote(x.Title, x.Suggestion)) },
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,
@@ -417,7 +469,8 @@ public sealed record ConversationState
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
-            TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing, x.Attempts)) },
+            // Older logs hold the word that standing had, and the task is not to be told of again.
+            TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing == "rejected" ? "declined" : x.Standing, x.Attempts)) },
             SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false, SessionTokens = 0 },
             _ => this,
         };

@@ -28,6 +28,21 @@ internal static class HandOver
 
         return SalonHome.IsVersionName(taskVersion) && installed(taskVersion) ? HandOverKind.Hand : HandOverKind.Refuse;
     }
+
+    /// <summary>
+    /// A command in the words of a build from before <c>decline</c>, which knows <c>abandon</c> and
+    /// <c>decide … reject</c>.
+    /// </summary>
+    public static string[] InEarlierWords(string[] args)
+    {
+        string[] leading = args is [TaskLauncher.Detached, ..] ? [TaskLauncher.Detached] : [];
+        return args[leading.Length..] switch
+        {
+            ["decline", .. var rest] => [.. leading, "abandon", .. rest],
+            ["decide", var task, "decline", .. var rest] => [.. leading, "decide", task, "reject", .. rest],
+            _ => args,
+        };
+    }
 }
 
 /// <summary>

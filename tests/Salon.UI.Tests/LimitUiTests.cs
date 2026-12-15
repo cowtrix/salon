@@ -36,8 +36,8 @@ public class LimitUiTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private IRenderedComponent<InterveneCommands> Open(TaskView task) =>
-        Render<InterveneCommands>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
+    private IRenderedComponent<Toolbar> Open(TaskView task) =>
+        Render<Toolbar>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
     [Fact]
     public void A_task_stopped_at_the_limit_with_commands_offers_to_resume_or_decline_and_has_no_budget_input()
@@ -47,7 +47,7 @@ public class LimitUiTests : BunitContext
 
         var cut = Open(task);
 
-        Assert.Equal(["Resume", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Resume", "Archive", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Empty(cut.FindAll("input"));
 
         cut.FindAll("button").Single(b => b.TextContent == "Resume").Click();
@@ -63,7 +63,7 @@ public class LimitUiTests : BunitContext
         var task = LimitSamples.AtLimit() with { Repository = "other" };
         var cut = Open(task);
 
-        cut.FindAll("button").Single(b => b.TextContent == "Decline").Click();
+        cut.Decline();
 
         Assert.Equal([("other", task.TaskId, Intervention.GiveUp, "", 0L)], _commands.Intervened);
     }

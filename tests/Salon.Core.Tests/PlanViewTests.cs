@@ -54,6 +54,29 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void A_waiting_landing_says_how_many_steps_and_parts_lose_their_ticks_if_reverted()
+    {
+        // Lost: b, c.1 and c.2. Not a, ticked on both; not c, counted by its parts; not the choice m.
+        const string branch = """
+            - [x] [[a]] One.
+            - [x] [[b]] Two.
+            - [x] [[c]] Three.
+              - [x] [[c.1]] Half.
+              - [x] [[c.2]] The rest.
+            - [x] [[m]] {after a; choice} Where are they kept?
+              - a) (recommended) Files | Each is a file | A day
+              - b) Rows | Each is a row | A week
+              - Why: Files can be read.
+            - [ ] [[h]] {gate} Land.
+            """;
+        var into = branch.Replace("[x]", "[ ]").Replace("- [ ] [[a]]", "- [x] [[a]]");
+        var shown = Approved(branch) with { Landing = new PlanLanding("h", "abc") };
+
+        Assert.Equal(3, PlanView.Of(Read(branch), shown, "", tip: "abc", onInto: Read(into)).Landing!.Unticks);
+        Assert.Equal(0, PlanView.Of(Read(branch), shown, "", tip: "abc").Landing!.Unticks);
+    }
+
+    [Fact]
     public void A_change_that_waits_and_the_tasks_under_way_are_shown_and_an_ended_plan_has_no_change()
     {
         var waiting = Approved(Text) with
@@ -65,12 +88,12 @@ public class PlanViewTests
         var view = PlanView.Of(Read(Text), waiting, "");
         Assert.Equal((2, "Why."), (view.Change!.Number, view.Change.Why));
         Assert.Equal(["One difference."], view.Change.Difference);
-        Assert.True(view.TasksUnderWay);
+        Assert.NotEqual(0, view.TasksUnderWay);
 
         var declined = PlanView.Of(Read(Text), waiting with { Declined = new PlanDecline("", "", "abc", "tag") }, "");
         Assert.Null(declined.Change);
-        Assert.True(declined.TasksUnderWay);
-        Assert.False(PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
+        Assert.NotEqual(0, declined.TasksUnderWay);
+        Assert.Equal(0, PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
     }
 
     private static EscalationPassed Passed(int seq, string key, string from, string line = "", string how = Escalations.Said) =>

@@ -8,7 +8,7 @@ namespace Salon.Engine;
 /// <param name="Difference">How the plan would differ from what was approved, each difference a line.</param>
 public sealed record PlanChangeRead(string? Text, IReadOnlyList<string> Touched, IReadOnlyList<string> Difference, IReadOnlyList<string> Refusals);
 
-/// <summary>A change to an approved plan: proposed by its owner, and approved or rejected by the person.</summary>
+/// <summary>A change to an approved plan: proposed by its owner, and approved or declined by the person.</summary>
 public sealed class PlanChanges(TimeProvider time)
 {
     /// <summary>A territory as given in one line, its paths separated by commas; null where none is given.</summary>
@@ -186,7 +186,7 @@ public sealed class PlanChanges(TimeProvider time)
         })!;
     }
 
-    /// <summary>The person rejects the change that waits, and the plan stays as approved.</summary>
+    /// <summary>The person declines the change that waits, and the plan stays as approved.</summary>
     public void Reject(IRepository repository, Address plan, int number, string? reason) =>
         new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
         {

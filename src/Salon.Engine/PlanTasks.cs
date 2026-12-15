@@ -59,7 +59,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
 
         if (state.Rejected is { } rejected)
         {
-            throw Refused($"The landing of plan {address} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
+            throw Refused($"The landing of plan {address} at gate {rejected.Gate} was reverted, and the plan starts nothing while that stands.");
         }
 
         string tip;
@@ -288,7 +288,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
 
         if (state.Rejected is { } rejected)
         {
-            throw Refused($"The landing of plan {address} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
+            throw Refused($"The landing of plan {address} at gate {rejected.Gate} was reverted, and the plan starts nothing while that stands.");
         }
 
         if (state.Conflict is not { } conflict)
@@ -382,13 +382,13 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
             if (state.Rejected is { } rejected)
             {
                 throw Refused(task.Discarded
-                    ? $"The work of {name} was discarded when the landing of {plan} at gate {rejected.Gate} was rejected."
-                    : $"The landing of {plan} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
+                    ? $"The work of {name} was discarded when the landing of {plan} at gate {rejected.Gate} was reverted."
+                    : $"The landing of {plan} at gate {rejected.Gate} was reverted, and the plan starts nothing while that stands.");
             }
 
             if (task.Discarded)
             {
-                throw Refused($"The work of {name} was discarded with a landing of {plan} that was rejected.");
+                throw Refused($"The work of {name} was discarded with a landing of {plan} that was reverted.");
             }
 
             var text = repository.BranchExists(branch) ? repository.ReadFileAt(repository.ResolveBranch(branch), document) : null;
@@ -422,7 +422,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
 
         if (state.Rejected is { } rejected)
         {
-            throw Refused($"The landing of plan {state.Plan} at gate {rejected.Gate} was rejected, and the plan starts nothing while that stands.");
+            throw Refused($"The landing of plan {state.Plan} at gate {rejected.Gate} was reverted, and the plan starts nothing while that stands.");
         }
 
         if (start.Mend is { } mend)
@@ -510,7 +510,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
                 if (File.Exists(events) && TaskState.Fold(new EventStore(events).ReadFrom(0).Events) is { Finished: true } ended
                     && (ended.GivenUp || ended.Outcome != TaskOutcome.Approved))
                 {
-                    Drop(log, task.TaskId, ended.GivenUp ? "It was declined." : $"It ended {ended.Outcome}.");
+                    Drop(log, task.TaskId, ended.GivenUp || ended.Outcome == TaskOutcome.Rejected ? "It was declined." : $"It ended {ended.Outcome}.");
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

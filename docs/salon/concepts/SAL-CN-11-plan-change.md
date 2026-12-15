@@ -5,7 +5,7 @@ Kind `CN`: a project term with an agreed meaning.
 ## Definition
 
 A **change** to an approved plan alters its steps, territory or budget. Its owner proposes it,
-and the user approves or rejects it.
+and the user approves or declines it.
 
 ## Rules
 
@@ -22,5 +22,5 @@ what was approved. While it waits the steps it alters do not start, a gate it al
 shown, one shown already being withdrawn, and the rest go on. No change is made to a plan
 whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
 the plan's branch as that then stands, writes it into the plan's document in a commit
-there, and records the steps, territory and budget as approved from then; `reject` leaves
+there, and records the steps, territory and budget as approved from then; `decline` leaves
 the plan as it was. The owner is told which. The user changes a plan by telling its owner.

@@ -165,11 +165,12 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         PlanDocumentChange? planDocument,
         int fetched,
         int reported,
-        string description) =>
+        string description,
+        Func<long>? budget = null) =>
         new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl,
             afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
-            description: description);
+            description: description, budget: budget);
 }
 
 public sealed class DriverFactory

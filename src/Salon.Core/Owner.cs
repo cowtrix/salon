@@ -36,7 +36,7 @@ public static class Owner
     /// <summary>The tool that has salon start one task to mend the plan's branch: a conflict no task mends, or a check that fails on it.</summary>
     public const string Mend = "mend";
 
-    /// <summary>The tool that proposes a change to the plan, which the user approves or rejects.</summary>
+    /// <summary>The tool that proposes a change to the plan, which the user approves or declines.</summary>
     public const string ProposeChange = "propose_change";
 
     /// <summary>What a proposed change is asked under, as an act on a task is under the task.</summary>
@@ -55,7 +55,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -145,7 +145,7 @@ public static class Owner
     /// <summary>
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
     /// merged or ended, a task that waits escalated or stopped, an escalation or a conflict of the plan's branch,
-    /// a merged task sent back, a landing merged, sent back or rejected, a change decided, a step that can no longer be met, the plan's
+    /// a merged task sent back, a landing merged, sent back or reverted, a change decided, a step that can no longer be met, the plan's
     /// budget used up.
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
@@ -187,7 +187,7 @@ public static class Owner
         [.. All(state, waiting, spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text))];
 
     private static string Recheck(PlanState state) =>
-        $" Where it failed for nothing in the code, running it again on that commit is the user's to do, with `salon plan recheck {state.Plan}`, and you have no tool for it.";
+        $" Where it failed for nothing in the code, running it again on that commit is the user's to do, from the plan's page, and you have no tool for it.";
 
     private static string Twice(BranchEscalation failure) => failure.Rerun is not { } rerun
         ? ""
@@ -200,7 +200,7 @@ public static class Owner
         if (spent is { Out: true })
         {
             events.Add((BudgetKey(spent.Budget), $"The plan has used {spent.Used} weighted tokens of its budget of {spent.Budget}: {spent.Tasks} by its tasks and {spent.Owner} by your turns. "
-                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, with `salon plan budget`, and you have no tool for it.", Core.Escalations.Budget));
+                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, from the plan's page, and you have no tool for it.", Core.Escalations.Budget));
         }
 
         foreach (var task in state.Tasks.Where(task => !task.NeverBegan))
@@ -262,7 +262,7 @@ public static class Owner
 
         if (state.Rejected is { } rejected)
         {
-            events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user rejected the landing at gate {Step(rejected.Gate)}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
+            events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user reverted the landing at gate {Step(rejected.Gate)}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
                 + $"The stretch is discarded: the plan's branch is set back to the repository's branch, where its steps are unticked, and what it held is tagged `{rejected.Tag}`. "
                 + $"Nothing of the plan starts until the user approves a change to it, or declines it. Make one proposal with `{ProposeChange}`: changed step lines, or no lines at all to propose the same steps again.", null));
         }
@@ -293,7 +293,7 @@ public static class Owner
         {
             events.Add(($"change:{decided.Number}", decided.Approved
                 ? $"The user approved change {decided.Number} to the plan. It is written into the plan's document on the plan's branch, and the plan goes on as changed."
-                : $"The user rejected change {decided.Number} to the plan{(decided.Reason.Length > 0 ? $": \"{OneLine(decided.Reason).Replace('"', '\'')}\"" : ".")} The plan stays as it was approved.", null));
+                : $"The user declined change {decided.Number} to the plan{(decided.Reason.Length > 0 ? $": \"{OneLine(decided.Reason).Replace('"', '\'')}\"" : ".")} The plan stays as it was approved.", null));
         }
 
         foreach (var stranded in state.Stranded)
@@ -361,6 +361,12 @@ public static class Owner
             case Core.Escalations.Tool:
                 template = "owner-tool-pass-up";
                 values["lineLimit"] = $"{Core.Escalations.LineLimit}";
+                values["longestTitle"] = $"{Core.Escalations.LongestTitle}";
+                values["suggestion"] = Core.Escalations.Suggesting();
+                break;
+            case AgentReports.Tool:
+                template = "report-message";
+                values["longest"] = $"{AgentReports.LongestTitle}";
                 break;
         }
 

@@ -134,7 +134,7 @@ public class PlanActivityTests
         var failed = new BranchEscalation(Tip, "t", "build", "no");
         (PlanState State, string What)[] rows =
         [
-            (Approved with { Rejected = new LandingRejection("d", Tip, "tag", "c0", "No.", "you") }, "Landing at d rejected"),
+            (Approved with { Rejected = new LandingRejection("d", Tip, "tag", "c0", "No.", "you") }, "Landing at d reverted"),
             (Approved with { Conflict = new BranchConflict(Tip, "c2", ["src/a.cs"]) }, "main conflicts with the plan's branch"),
             (Approved with { TaskEscalation = failed }, "build failed on the plan's branch"),
         ];

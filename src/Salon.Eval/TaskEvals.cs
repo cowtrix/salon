@@ -179,7 +179,7 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
             var tokens = state.WeightedTokens(settings.Weights);
             bool? right = unanswered is null ? TaskScore.Right(task, events, columns) : null;
             var detail = unanswered
-                ?? $"the task stopped as {state.Outcome}{(events.OfType<Escalated>().LastOrDefault() is { } stopped ? $": {stopped.Reason}" : "")}"
+                ?? $"the task stopped as {(state.Outcome == TaskOutcome.Rejected ? "Declined" : state.Outcome.ToString())}{(events.OfType<Escalated>().LastOrDefault() is { } stopped ? $": {stopped.Reason}" : "")}"
                     + (known == false && !task.CannotDo ? $"; the check said: {answered}" : "");
             var result = new EvalResult
             {

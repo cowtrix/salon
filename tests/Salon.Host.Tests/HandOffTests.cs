@@ -156,7 +156,7 @@ public class HandOffInsideTests
     }
 
     [Theory]
-    [InlineData("abandon", "r", "--wait")]
+    [InlineData("decline", "r", "--wait")]
     [InlineData("--wait", "validate", "direct")]
     [InlineData("--detached", "resume", "r", "--wait")]
     public async Task Wait_is_refused_where_it_means_nothing(params string[] command)

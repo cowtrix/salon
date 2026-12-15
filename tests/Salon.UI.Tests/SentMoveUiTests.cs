@@ -75,10 +75,7 @@ public class SentMoveComponentTests : BunitContext
 
     private void Refuse(string message) => _commands.Pending!.SetResult(new CommandOutcome(false, message));
 
-    private IRenderedComponent<DecideCommands> Decide(TaskView task) => Render<DecideCommands>(p => p
-        .Add(x => x.Repository, task.Repository)
-        .Add(x => x.TaskId, task.TaskId)
-        .Add(x => x.NotInPlan, []));
+    private IRenderedComponent<Toolbar> Decide(TaskView task) => Render<Toolbar>(p => p.Add(x => x.Task, task));
 
     [Fact]
     public async Task A_decision_stays_sent_through_leaving_and_coming_back_and_shows_the_refusal()
@@ -109,7 +106,7 @@ public class SentMoveComponentTests : BunitContext
         Assert.False(Disabled(back, "Approve"));
     }
 
-    private IRenderedComponent<InterveneCommands> Intervene(TaskView task) => Render<InterveneCommands>(p => p.Add(x => x.Task, task));
+    private IRenderedComponent<Toolbar> Intervene(TaskView task) => Render<Toolbar>(p => p.Add(x => x.Task, task));
 
     [Fact]
     public async Task An_intervention_stays_sent_through_leaving_and_coming_back_and_shows_the_refusal()
@@ -233,7 +230,7 @@ public class SentMoveComponentTests : BunitContext
         var task = Samples.Approved();
         var other = Samples.Approved("20261125-0801-reviewed");
         _feed.With(task, other);
-        IRenderedComponent<ArchiveControl> Control(TaskView of) => Render<ArchiveControl>(p => p.Add(x => x.Task, of));
+        IRenderedComponent<Toolbar> Control(TaskView of) => Render<Toolbar>(p => p.Add(x => x.Task, of));
 
         Press(Control(task), "Archive");
         await DisposeComponentsAsync();

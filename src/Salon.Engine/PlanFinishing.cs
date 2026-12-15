@@ -146,12 +146,12 @@ public static class PlanFinishing
     {
         if (state.Tasks.Where(t => t is { Dropped: false, Discarded: false, Merged: null }).ToList() is [var task, ..])
         {
-            return $"task {(task.Address.Length > 0 ? task.Address : task.TaskId)} is under way. Let it be merged, or end it with `salon abandon {task.TaskId}`.";
+            return $"task {(task.Address.Length > 0 ? task.Address : task.TaskId)} is under way. Let it be merged, or end it with `salon decline {task.TaskId}`.";
         }
 
         if (state.Change is { } change)
         {
-            return $"change {change.Number} waits on you. Decide it first: `salon plan change {plan} approve {change.Number}` or `reject {change.Number}`.";
+            return $"change {change.Number} waits on you. Decide it first: `salon plan change {plan} approve {change.Number}` or `decline {change.Number}`.";
         }
 
         if ((state.Approving ?? state.Landing) is { } landing)

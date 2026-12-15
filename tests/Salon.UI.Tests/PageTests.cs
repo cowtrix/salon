@@ -62,7 +62,7 @@ public class TasksPageTests : BunitContext
             ],
             TaskRows(page).Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
         Assert.Equal(["", "escalated", "escalated", "", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.ClassList.Last() ?? ""));
-        Assert.Equal(["", "Escalated", "Over budget", "", "Approved", "Rejected"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
+        Assert.Equal(["", "Escalated", "Over budget", "", "Approved", "Declined"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
         // Every task is listed once, with what it is to do and its address.
         var rows = TaskRows(page);
         Assert.Equal(6, rows.Select(r => r.GetAttribute("id")).Distinct().Count());
@@ -81,7 +81,7 @@ public class TasksPageTests : BunitContext
 
         var column = page.Find("aside.column");
         Assert.Contains("salon decide 20261125-0900-reviewed approve", column.TextContent);
-        Assert.Contains("salon decide 20261125-0900-reviewed reject --reason \"<why>\"", column.TextContent);
+        Assert.Contains("salon decide 20261125-0900-reviewed decline --reason \"<why>\"", column.TextContent);
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class TaskPageTests : BunitContext
         Assert.Equal("aaaaaaaa to dddddddd", facts["Commits"]);
         Assert.Matches(@"^800\s+of 1,000$", facts["Tokens"]);
         Assert.StartsWith("29 ", facts["Events"]);
-        Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Find(".banner.awaiting").TextContent);
+        Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Find(".commands").TextContent);
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public class TaskPageTests : BunitContext
         page.Render(parameters => parameters.Add(p => p.TaskId, "second"));
 
         Assert.Equal("Attempt 2 Waiting on you", page.Find(".tabs.small button[aria-selected=true]").TextContent);
-        Assert.Contains("salon decide second approve", page.Find(".banner.awaiting").TextContent);
+        Assert.Contains("salon decide second approve", page.Find(".commands").TextContent);
     }
 
     [Fact]
@@ -323,7 +323,7 @@ public class TaskPageTests : BunitContext
         var page = Open(Samples.Running(said: 2));
         Assert.Equal("Stalled", page.Find("g.node.selected text.status").TextContent);
         Assert.Equal(2, page.FindAll(".transcript li").Count);
-        Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".banner.failed").TextContent);
+        Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".commands").TextContent);
 
         _feed.Publish(Samples.Running(said: 5));
 
@@ -530,10 +530,12 @@ public class StepDetailTests : BunitContext
 
         var attempt = Facts(detail, ".attempt > dl.facts");
         Assert.Equal("Attempt 1 Failed", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
-        Assert.Equal("400 in · 50 out", attempt["Tokens"]);
         Assert.Equal(Samples.Start.AddSeconds(10).ToLocalTime().ToString("HH:mm:ss"), attempt["Started"]);
-        Assert.StartsWith(Samples.Start.AddSeconds(80).ToLocalTime().ToString("HH:mm:ss"), attempt["Finished"]);
-        Assert.Contains("(1m 10s)", attempt["Finished"]);
+        Assert.Equal(Samples.Start.AddSeconds(80).ToLocalTime().ToString("HH:mm:ss"), attempt["Finished"]);
+        // The time and tokens of a finished agent's attempt are its report's.
+        var figures = detail.Find(".report-figures").TextContent;
+        Assert.Contains("1m 10s", figures);
+        Assert.Contains("400 in · 50 out", figures);
 
         var items = detail.FindAll(".transcript li");
         // The stylesheet sets what was said apart from a tool's input by the class of the item.
@@ -609,11 +611,11 @@ public class StepDetailTests : BunitContext
         Assert.Equal("Approved", approved.Find(".panel-head .badge").TextContent);
 
         var rejected = Open(Samples.Rejected(), "approve");
-        Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
+        Assert.StartsWith("Declined by Sean at ", rejected.Find(".result.failed h3").TextContent);
         Assert.DoesNotContain("Sent back", rejected.Find(".result.failed h3").TextContent);
         Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed .markdown").TextContent.Trim());
         Assert.Empty(rejected.FindAll("script, .result b"));
-        Assert.Equal("Rejected", rejected.Find(".panel-head .badge").TextContent);
+        Assert.Equal("Declined", rejected.Find(".panel-head .badge").TextContent);
     }
 
     [Fact]
@@ -623,7 +625,7 @@ public class StepDetailTests : BunitContext
         var sent = Open(back, "approve");
 
         Assert.StartsWith("Sent back by Sean at ", sent.Find(".result.failed h3").TextContent);
-        Assert.DoesNotContain("Rejected", sent.Find(".result.failed h3").TextContent);
+        Assert.DoesNotContain("Declined", sent.Find(".result.failed h3").TextContent);
         Assert.Contains("Sent back to implement: smaller", sent.Find(".result.failed").TextContent);
     }
 

@@ -37,18 +37,32 @@
   What the plan's owner found is listed there, each finding marked "Owner". A choice the owner
   added stands with the gate's choices and names the steps it holds (SAL-CN-12). The gate is
   not shown until the owner's turn about it has ended.
+- **An escalation shows a title, who has it and a suggested act.** An escalation that waits on
+  you shows the title its agent gave, or its kind where it gave none. The full text opens
+  from a button. Where the agent suggested an act, the same button the toolbar has is drawn
+  beside the reason, and it asks before it acts. An act that is no longer offered is not
+  drawn. A plan out of budget offers the amount the agent suggested, or else a quarter of its
+  budget, or what brings it past what is used, whichever is more.
 - **A plan shows that something inside it waits.** While a task of a plan is escalated, over
   budget or at its provider's limit, and the person has not ended it, the plan and each step
   and part the task covers show "waiting inside" beside their state. On the plane the plan
   and the step carry the waiting sign. The counts of what waits on the person count the task
   alone.
-- **A review is drawn as a form.** A finished attempt of a review step shows its verdict
-  (Passed, Failed, or No verdict where the attempt judged nothing, as one stopped at its
-  time did not), then what salon knows
+- **A report is drawn as a form.** A finished attempt of a review or an author's step shows
+  its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
+  one stopped at its time did not; an author: Done, Partly done or Needs you as the author
+  said, Passed or Failed where it said nothing), then what salon knows
   of the attempt: the tests it ran, its time, files changed and tokens. Each finding the
-  reviewer sent with `send_report` is a row with its kind and title; its detail opens.
-  "Full account" opens the attempt's whole result. A review with no findings shows the
-  first line of its result, with "Open".
+  agent sent with `send_report` is a row with its kind and title; its detail opens.
+  "Full account" opens the attempt's whole result. An attempt with no findings shows the
+  first line of its result, with "Open". A task shows the report of its last author's step
+  above its steps.
+- **A suggested act.** Where the agent of a task's step suggested an act, it is drawn under
+  that step's report as the toolbar's own button, with "Suggested" and the reason beside it. It
+  is drawn only for the step's latest attempt and only while the toolbar offers that act: once the
+  task has moved on, it is gone. It asks what the toolbar's button asks, and takes only what the
+  person types. Decline and Revert are never suggested. The `reports` scene shows a suggested
+  retry and a suggested amount.
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
   how it works: the reader learns that once. No sentence stands on a view to explain it.
@@ -63,6 +77,34 @@
   `Layout/CommandBar.razor`. It is the only place a message is written: focus in it drops
   a panel with the listener's conversation and the commands that apply. `bar.js` opens
   and closes the panel; the server knows only whether it is pinned.
+- **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
+  under the title, the same in the column and on the task page. The Desk and a repository
+  have one that offers Message. The main act is first and is the one prominent button; the
+  act that ends the thing is last and apart. Banners say what is so and hold no buttons.
+  Which acts a state offers is `Acts.cs`, kept apart from the drawing,
+  `Components/Toolbar.razor`. A note's field appears after its act is pressed. Decline asks
+  again, and so does Archive on a task that waits on the person; the question says only how
+  many changed files will not be merged, and what is always so is in the button's tip.
+  With no commands the toolbar says what to type.
+- **A plan and its steps have the same toolbar.** A plan not approved offers Approve and
+  Other budget. A landing at a gate offers Approve, Send back, Decline and, under "More",
+  Revert…; a landing approved and not merged, Approve again. A running plan offers Message,
+  Add budget and Decline, and one out of budget the amount to add (a quarter of the budget,
+  or what clears what is used, whichever is more), Other amount and Decline. "Add budget"
+  and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
+  again, and a step that is yours offers Complete step. Revert… asks with the number of
+  steps that lose their ticks, and Decline with the number of tasks that end; the landing's
+  work is kept under a tag. A plan change is approved or declined beside the change, and a
+  choice is answered beside its question.
+- **The column leads with the person.** From the top: title and state, the toolbar, what
+  waits on the person, then figures and findings, then what is folded away. What waits is a
+  task's banners and questions, a plan's landing with its quotations and choices, each
+  choice asked away from a gate with the steps it holds, a change, and a widget's "waits"
+  button; none is folded behind the figures. Folded, each opened by its summary: a task's
+  details, an owner's note, a role, a transcript. A plan's steps are a row of small marks,
+  each a letter named, as a tip and to a screen reader, with its state in words; a choice
+  is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
+  and what is kept, as counts and step letters.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.
@@ -78,6 +120,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`. Scenes with a Desk or a board show proposals, and say so.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

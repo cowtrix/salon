@@ -145,6 +145,7 @@ public static class Scenes
         (new("swarm", "a swarm of five with a board", true), Swarm),
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
+        (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
         (new("questions", "threads and choices raised by agents", true), Questions),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
@@ -172,11 +173,61 @@ public static class Scenes
         (new("quiet-plans", "a plan that is checking after main moved, and one whose next step waits for a free place", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
+        (new("escalations", "a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
-        (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict", false), Reports),
+        (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
+        (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
+        (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
     ];
+
+    private static void PlanToolbars(MockWorld world)
+    {
+        static PlanStepView[] Two(PlanStepState first, PlanStepState landing) =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", first),
+            Step("b", "**The landing.** The record lands.", landing, gate: true) with { After = ["a"] },
+        ];
+        static GateChoice Kept(string letter) => new(letter, "How long is a record kept?",
+        [
+            new("a", true, "A week", "Older records are cleared each night", "A setting"),
+            new("b", false, "For ever", "Nothing is cleared", "A clean-up to write"),
+        ])
+        {
+            Text = "**How long is a record kept?**",
+        };
+        void Talks(int number) => world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, number)));
+
+        world.AddRepository("demo");
+        world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Runs = false, Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
+
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.AskingAtGate(Kept("c"));
+        Talks(2);
+
+        world.AddPlan("demo", "The importer reads dates", finished: false, budget: (21_000, 20_000), Two(PlanStepState.Ready, PlanStepState.Waiting));
+        Talks(3);
+
+        world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.Asking(Kept("c"), "a");
+        Talks(4);
+
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.ShownAs(plan => plan with
+        {
+            Landing = plan.Landing! with { Approved = true },
+            Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]),
+        });
+
+        world.AddPlan("demo", "The page is looked over", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Look at the page.** The person looks at the page.", PlanStepState.Waiting) with { Human = true, YourTurn = true },
+            Step("b", "**The landing.** The page lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+        world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.ForLanding, "test", "867d7771a2b3")] });
+        // A task of no plan, under way, so that the scene moves.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
+    }
 
     private static readonly string[] Wanted =
     [
@@ -401,6 +452,32 @@ public static class Scenes
         world.At(TimeSpan.FromSeconds(6), () => world.Play(task));
     }
 
+    private static void MessageReports(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Answering the person.", NodeState.Waiting);
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.Say(desk, "you", "How did the export work go?", mine: true);
+        world.Say(
+            desk,
+            "Desk",
+            "The export is built and its tests pass. Two things need weighing before it lands: a resumed export writes its last row twice, and resuming after a full disk was not tried.",
+            report: new MessageReport(
+                ReportVerdict.PartlyDone,
+                [
+                    new Finding(FindingKind.ToFix, "A resumed export writes its last row twice", "`Export.Resume` starts at the offset of the last row written, not after it."),
+                    new Finding(FindingKind.Unverified, "Resuming on a full disk was not tried", ""),
+                ]));
+        world.Say(desk, "you", "And the importer?", mine: true);
+        world.Say(desk, "Desk", "It is untouched. Nothing is under way on it.");
+        world.Say(desk, "you", "Then land the export.", mine: true);
+        world.Say(
+            desk,
+            "Desk",
+            "It needs you: the export's merge waits on your word, since the checkout moved.",
+            report: new MessageReport(ReportVerdict.NeedsYou, [new Finding(FindingKind.Note, "The checkout moved", "")]));
+    }
+
     private static void Questions(MockWorld world)
     {
         world.AddRepository("demo");
@@ -615,7 +692,10 @@ public static class Scenes
         world.Play(world.AddTask("demo", workflow, Want(1), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
-    /// <summary>A review drawn each way: passed with findings, failed with findings, unreported, and with no verdict.</summary>
+    /// <summary>
+    /// A review drawn each way: passed with findings, failed with findings, unreported, and with no verdict. The last task's
+    /// author reports it partly done.
+    /// </summary>
     private static void Reports(MockWorld world)
     {
         world.AddRepository("demo");
@@ -693,14 +773,87 @@ public static class Scenes
             task.Escalate(review, "The review gave no verdict.");
         });
 
-        List<Beat>[] scripts = [passed, failed, unreported, unanswered];
+        // An author that built only part of what was asked, and says so.
+        List<Beat> partly =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+            },
+            task => task.Use(implement, 61_000, 5_400),
+            task =>
+            {
+                task.Touch(implement, "src/Export.cs");
+                task.Record(new ReportSent
+                {
+                    StepId = implement.Id, Attempt = task.Attempt(implement), Verdict = ReportVerdict.PartlyDone,
+                    Findings =
+                    [
+                        new Finding(FindingKind.ToFix, "A resume after a failed write is not built", "The offset is saved after the rows. A write that fails between the two repeats them."),
+                        new Finding(FindingKind.Unverified, "The importer was not run", ""),
+                        new Finding(FindingKind.FollowUp, "The offset file could live beside the export", ""),
+                    ],
+                });
+                task.Finish(implement, true, "The export now resumes from the last row it wrote.\n\nResuming after a failed write is left undone: it needs the offset and the rows written together.");
+                task.Start(check);
+                task.Check(check, "test", passed: true);
+                task.Finish(check, true, "pass");
+                task.Start(review);
+                task.Finish(review, true, "pass");
+                task.Open(gate);
+            },
+        ];
+
+        List<Beat>[] scripts = [passed, failed, unreported, unanswered, partly];
         for (var i = 0; i < scripts.Length; i++)
         {
             world.AddTask("demo", workflow, Want(i), scripts[i], scripts[i].Count, Minutes(60 - (10 * i)), budget: 100);
         }
 
+        // A review that gave no verdict, whose agent suggests running it again.
+        List<Beat> retry = Reviewed(task =>
+        {
+            task.Record(new ReportSent
+            {
+                StepId = review.Id, Attempt = task.Attempt(review), Findings = [],
+                Suggestion = new SuggestedAct("retry", null, "The connection dropped; the code was not at fault"),
+            });
+            task.Record(new StepFinished
+            {
+                StepId = review.Id, Attempt = task.Attempt(review), Succeeded = false, NoAnswer = true,
+                Result = "the provider failed: the connection was closed before an answer came",
+            });
+            task.Escalate(review, "The review gave no verdict.");
+        });
+        world.AddTask("demo", workflow, Want(scripts.Length), retry, retry.Count, Minutes(25), budget: 100);
+
+        // An author that ran out of budget part-way, and suggests how much to add.
+        List<Beat> short_ =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+            },
+            task => task.Use(implement, 61_000, 5_400),
+            task =>
+            {
+                task.Touch(implement, "src/Export.cs");
+                task.Record(new ReportSent
+                {
+                    StepId = implement.Id, Attempt = task.Attempt(implement), Verdict = ReportVerdict.PartlyDone,
+                    Findings = [new Finding(FindingKind.ToFix, "The importer is not changed", "")],
+                    Suggestion = new SuggestedAct("add budget", 25_000, "The importer needs about this much"),
+                });
+                task.Finish(implement, true, "The export resumes. The importer is left.");
+                task.GoOverBudget();
+            },
+        ];
+        world.AddTask("demo", workflow, Want(scripts.Length + 1), short_, short_.Count, Minutes(15), budget: 50_000);
+
         // A task under way, so that the scene moves as the others do.
-        world.Play(world.AddTask("demo", workflow, Want(4), Scripts.Of(workflow), 2, Minutes(2)));
+        world.Play(world.AddTask("demo", workflow, Want(scripts.Length + 2), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
     private static void AtProviderLimit(MockWorld world)
@@ -809,6 +962,23 @@ public static class Scenes
 
         // A third task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    private static void Toolbars(MockWorld world)
+    {
+        HeldMerge(world);
+        var workflow = MockWorkflows.Reviewed;
+        world.AddTask("demo", workflow, Want(4), Scripts.Of(workflow), 100, Minutes(30));
+        world.AddTask("demo", workflow, Want(5), Scripts.Of(workflow, escalatesAt: "check"), 100, Minutes(20));
+        world.AddTask("demo", workflow, Want(6), Scripts.Of(workflow, overBudgetAt: "review"), 100, Minutes(10));
+
+        // Two beats leave its first step under way, where its process died.
+        var stalled = world.AddTask("demo", workflow, Want(7), Scripts.Of(workflow), 2, Minutes(6));
+        stalled.Driven = false;
+        stalled.Record(new DriverDied());
+
+        // Stays under way: the merge-held scene's own running task reaches its gate within seconds.
+        world.AddTask("demo", workflow, Want(8), Scripts.Of(workflow), 2, Minutes(8));
     }
 
     /// <summary>A planning task whose author asked two choices, and waits for both before anything else runs.</summary>
@@ -1035,6 +1205,23 @@ public static class Scenes
 
         world.Play(export);
         world.Play(progress);
+    }
+
+    private static void EscalationsWithoutCommands(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (60_000, 60_000),
+            Step("a", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Waiting, false));
+        world.Play(task);
+        world.Escalate("budget:plan", Escalations.Budget, "The plan has used its budget. Run `salon plan budget 20000` to add to it.", Escalations.User);
+        world.Escalate(
+            "budget:plan:suggested",
+            Escalations.Budget,
+            "The plan has used its budget with step a not done. Half of the rest is the review, which found two gaps.",
+            Escalations.User,
+            "Step a needs more budget",
+            new SuggestedAct("add budget", 25_000, "The review found two gaps, and fixing them needs about this much."));
     }
 
     private static void LongText(MockWorld world)

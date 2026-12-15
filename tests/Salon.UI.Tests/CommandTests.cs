@@ -259,7 +259,7 @@ public class WithoutCommandsTests : BunitContext
         page.Find(".row.is-task").Click();
 
         Assert.Empty(page.FindAll(".new-task"));
-        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent is "Approve" or "Reject" or "New task" or "Add repository" or "Remove repository");
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent is "Approve" or "Decline" or "New task" or "Add repository" or "Remove repository");
         // The person types this command, in the folder named with it.
         Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Markup);
         Assert.Contains(FakeFeed.DemoPath, page.Find(".commands").TextContent);
@@ -277,23 +277,21 @@ public class DecideTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private IRenderedComponent<DecideCommands> Open() =>
-        Render<DecideCommands>(parameters => parameters.Add(p => p.Repository, "other").Add(p => p.TaskId, "r1").Add(p => p.Step, "approve"));
+    private IRenderedComponent<Toolbar> Open() =>
+        Render<Toolbar>(parameters => parameters.Add(p => p.Task, Samples.AtGate() with { Repository = "other", TaskId = "r1" }));
 
-    private static AngleSharp.Dom.IElement Button(IRenderedComponent<DecideCommands> gate, string label) =>
-        gate.FindAll("button").Single(b => b.TextContent == label);
+    private static AngleSharp.Dom.IElement Button(IRenderedComponent<Toolbar> gate, string label) => gate.Button(label);
 
     [Fact]
-    public void Approve_sends_the_decision_once_with_its_reason_and_does_not_ask()
+    public void Approve_sends_the_decision_once_and_does_not_ask()
     {
         var gate = Open();
-        gate.Find("input").Change("looks right");
 
         Button(gate, "Approve").Click();
 
-        Assert.Equal([("other", "r1", true, "looks right")], _commands.Decided);
+        Assert.Equal([("other", "r1", true, "")], _commands.Decided);
         Assert.Contains("Decision sent", gate.Markup);
-        Assert.Empty(gate.FindAll("button"));
+        Assert.Equal(["Archive"], gate.Labels());
     }
 
     [Fact]
@@ -313,11 +311,11 @@ public class DecideTests : BunitContext
     }
 
     [Fact]
-    public void Reject_asks_first_with_the_focus_on_keeping_the_task_open()
+    public void Decline_asks_first_with_the_focus_on_keeping_the_task_open()
     {
         var gate = Open();
 
-        Button(gate, "Reject…").Click();
+        Button(gate, "Decline").Click();
 
         Assert.Empty(_commands.Decided);
         Assert.Single(gate.FindAll("[role=alertdialog]"));
@@ -327,27 +325,28 @@ public class DecideTests : BunitContext
     }
 
     [Fact]
-    public void Confirming_a_rejection_sends_it_once_with_its_reason()
+    public void Confirming_a_decline_sends_it_once_with_its_reason()
     {
         var gate = Open();
+        Button(gate, "Decline").Click();
         gate.Find("input").Change("wrong approach");
-        Button(gate, "Reject…").Click();
 
-        Button(gate, "Reject").Click();
+        Button(gate, "Decline").Click();
 
         Assert.Equal([("other", "r1", false, "wrong approach")], _commands.Decided);
     }
 
     [Fact]
-    public void Backing_out_of_a_rejection_sends_nothing_and_keeps_the_reason()
+    public void Backing_out_of_a_decline_sends_nothing_and_keeps_the_reason()
     {
         var gate = Open();
+        Button(gate, "Decline").Click();
         gate.Find("input").Change("not sure");
-        Button(gate, "Reject…").Click();
 
         Button(gate, "Cancel").Click();
 
         Assert.Empty(_commands.Decided);
+        Button(gate, "Decline").Click();
         Assert.Equal("not sure", gate.Find("input").GetAttribute("value"));
     }
 

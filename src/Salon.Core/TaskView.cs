@@ -89,6 +89,12 @@ public sealed record AttemptView
     /// <summary>The findings the attempt's agent last reported. Null where it sent no report; empty is a report that found nothing.</summary>
     public IReadOnlyList<Finding>? Report { get; init; }
 
+    /// <summary>How the attempt's author said it went. Null for a reviewer's and where no report was sent.</summary>
+    public ReportVerdict? Verdict { get; init; }
+
+    /// <summary>The act the attempt's agent suggests, as it was sent; not yet checked against what the toolbar offers.</summary>
+    public SuggestedAct? Suggestion { get; init; }
+
     /// <summary>The attempt finished without judging anything itself: its agent gave no answer, or salon failed it on other grounds.</summary>
     public bool NoVerdict { get; init; }
 
@@ -470,6 +476,8 @@ public sealed record TaskView
                     break;
                 case ReportSent x when Find(x.StepId)?.Latest is { } attempt && attempt.Number == x.Attempt:
                     attempt.Report = x.Findings;
+                    attempt.Verdict = x.Verdict;
+                    attempt.Suggestion = x.Suggestion;
                     break;
                 case ScopeViolation x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.ScopeViolations.AddRange(x.Paths);
@@ -704,6 +712,8 @@ public sealed record TaskView
         public bool Interrupted;
         public string Result = "";
         public IReadOnlyList<Finding>? Report;
+        public ReportVerdict? Verdict;
+        public SuggestedAct? Suggestion;
         public bool NoVerdict;
         public string? Commit;
         public string? Model;
@@ -748,6 +758,8 @@ public sealed record TaskView
             Interrupted = Interrupted,
             Result = Result,
             Report = Report,
+            Verdict = Verdict,
+            Suggestion = Suggestion,
             NoVerdict = NoVerdict,
             Commit = Commit,
             Model = Model,
@@ -785,6 +797,8 @@ public sealed record TaskView
                 unfinished.Interrupted = true;
                 // What was found before the cut does not count: the attempt is begun again.
                 unfinished.Report = null;
+                unfinished.Verdict = null;
+                unfinished.Suggestion = null;
             }
 
             Attempts.Add(attempt);

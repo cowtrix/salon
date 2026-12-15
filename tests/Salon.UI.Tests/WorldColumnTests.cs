@@ -174,7 +174,7 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal(desk.Label, Name(cut));
         Assert.Equal("Idle.", Column(cut).QuerySelector(".doing")!.TextContent);
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say, textarea"));
-        Assert.Equal("Message", Column(cut).QuerySelector(".talk button.message")!.TextContent);
+        Assert.Equal("Message", Column(cut).QuerySelector("button.message")!.TextContent);
         Assert.Equal(desk.Address, Column(cut).QuerySelector("code.address")!.TextContent);
         Assert.Null(Column(cut).QuerySelector(".column-head .unavailable"));
     }
@@ -228,7 +228,7 @@ public class WorldColumnTests : PlaneContext
 
         NoKind(cut);
         Assert.Equal("Watching one task.", Column(cut).QuerySelector(".doing")!.TextContent);
-        Assert.Equal("Message", Column(cut).QuerySelector(".talk button.message")!.TextContent);
+        Assert.Equal("Message", Column(cut).QuerySelector("button.message")!.TextContent);
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say"));
         Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
     }
@@ -244,7 +244,7 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal($"r/demo/tasks/{task.TaskId}", Column(cut).QuerySelector("a.full-width")!.GetAttribute("href"));
         Assert.Single(cut.FindComponents<TaskDetail>());
         var speaker = Session.Children(task.Id).First(n => n.MayBeTalkedTo);
-        Assert.Equal($"Message {speaker.Label}", Column(cut).QuerySelector(".talk button.message")!.TextContent);
+        Assert.Equal($"Message {speaker.Label}", Column(cut).QuerySelector("button.message")!.TextContent);
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say, p.chat-with"));
     }
 
@@ -292,7 +292,7 @@ public class WorldColumnTests : PlaneContext
         Assert.Contains(Head(cut), new[] { "Author", "Review" });
         Assert.Single(cut.FindComponents<StepDetail>());
         Assert.Equal(World.Conversation(plan.Id)!.Messages.Count, BarSaid(bar).Count);
-        Assert.Equal("Message", Column(cut).QuerySelector(".talk button.message")!.TextContent);
+        Assert.Equal("Message", Column(cut).QuerySelector("button.message")!.TextContent);
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say"));
 
         await Select(cut, worker.Id);
@@ -338,11 +338,9 @@ public class WorldColumnTests : PlaneContext
 
         var task = World.Find(gate.Repository!, gate.TaskId!)!;
         Assert.Equal("Gate", Head(cut));
-        Assert.NotEmpty(cut.FindComponents<DecideCommands>());
-        Assert.Single(Column(cut).QuerySelectorAll(".banner.awaiting"));
         Assert.Single(cut.FindComponents<ChangeView>());
         Assert.Equal(1 + task.Steps.Count(s => s.Step.Kind == StepKind.Check), cut.FindComponents<StepDetail>().Count);
-        Assert.Contains(Column(cut).QuerySelectorAll(".banner.awaiting button"), b => b.TextContent == "Approve");
+        Assert.Contains(Column(cut).QuerySelectorAll(".toolbar button"), b => b.TextContent == "Approve");
     }
 
     [Theory]
@@ -357,9 +355,9 @@ public class WorldColumnTests : PlaneContext
         var task = World.Find(gate.Repository!, gate.TaskId!)!;
         var answered = Assert.Single(task.Questions, q => q.Replies.Count > 0);
         Assert.Equal([answered.Number], task.QuestionsNotInPlan);
-        var banner = Assert.Single(Column(cut).QuerySelectorAll(".banner.awaiting"));
-        Assert.Equal($"Question {answered.Number}", banner.QuerySelector(".commands span[data-tip]")!.GetAttribute("data-tip"));
-        Assert.Equal(["Send back", "Reject…"], banner.QuerySelectorAll(".commands button").Select(b => b.TextContent));
+        var toolbar = Assert.Single(Column(cut).QuerySelectorAll(".toolbar"));
+        Assert.Equal($"Question {answered.Number}", toolbar.QuerySelector("span.withheld")!.GetAttribute("data-tip"));
+        Assert.Equal(["Send back", "Archive", "Decline"], toolbar.QuerySelectorAll("button:not(.message)").Select(b => b.TextContent));
     }
 
     [Fact]
@@ -369,7 +367,7 @@ public class WorldColumnTests : PlaneContext
         var gate = Find(n => n.Kind == NodeKind.Gate && n.State == NodeState.Waiting);
         await Select(cut, gate.Id);
 
-        Assert.Empty(cut.FindComponents<DecideCommands>());
+        Assert.DoesNotContain(Column(cut).QuerySelectorAll("button"), b => b.TextContent == "Approve");
         Assert.Empty(Column(cut).QuerySelectorAll(".banner.awaiting"));
         Assert.Single(cut.FindComponents<ChangeView>());
     }
@@ -482,8 +480,9 @@ public class WorldColumnTests : PlaneContext
         {
             await Select(with, node.Id);
 
-            var speaks = node.MayBeTalkedTo || (node.Kind == NodeKind.Task && Session.Children(node.Id).Any(c => c.MayBeTalkedTo));
-            Assert.Equal(speaks, Column(with).QuerySelector(".talk button.message") is not null);
+            // A repository is written to through its Desk.
+            var speaks = node.MayBeTalkedTo || node.Kind == NodeKind.Repository ||(node.Kind == NodeKind.Task && Session.Children(node.Id).Any(c => c.MayBeTalkedTo));
+            Assert.Equal(speaks, Column(with).QuerySelector("button.message") is not null);
             Assert.Empty(Column(with).QuerySelectorAll("form.say, textarea"));
         }
     }
@@ -576,7 +575,7 @@ public class WorldColumnTests : PlaneContext
         var gate = Find(n => n.Kind == NodeKind.Gate && n.State == NodeState.AwaitingHuman);
         await Select(cut, gate.Id);
 
-        Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Approve").Click();
+        Column(cut).QuerySelectorAll(".toolbar button").Single(b => b.TextContent == "Approve").Click();
 
         Assert.Equal([(gate.Repository!, gate.TaskId!, true, "")], commands.Decided);
     }
@@ -591,10 +590,10 @@ public class WorldColumnTests : PlaneContext
         var gate = Find(n => n.Kind == NodeKind.Gate && n.State == NodeState.AwaitingHuman);
         await Select(cut, gate.Id);
 
-        Column(cut).QuerySelector(".banner.awaiting input")!.Change("Not wanted");
-        Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Reject…").Click();
+        Column(cut).QuerySelectorAll(".toolbar button").Single(b => b.TextContent == "Decline").Click();
         Assert.Empty(commands.Decided);
-        Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Reject").Click();
+        Column(cut).QuerySelector("[role=alertdialog] input")!.Change("Not wanted");
+        Column(cut).QuerySelectorAll("[role=alertdialog] button").Single(b => b.TextContent == "Decline").Click();
 
         Assert.Equal([(gate.Repository!, gate.TaskId!, false, "Not wanted")], commands.Decided);
     }
@@ -606,9 +605,9 @@ public class WorldColumnTests : PlaneContext
         var gate = Find(n => n.Kind == NodeKind.Gate && n.State == NodeState.AwaitingHuman);
         await Select(cut, gate.Id);
 
-        Column(cut).QuerySelectorAll(".banner.awaiting button").Single(b => b.TextContent == "Approve").Click();
+        Column(cut).QuerySelectorAll(".toolbar button").Single(b => b.TextContent == "Approve").Click();
 
-        cut.WaitForAssertion(() => Assert.Empty(Column(cut).QuerySelectorAll(".banner.awaiting")));
+        cut.WaitForAssertion(() => Assert.DoesNotContain(Column(cut).QuerySelectorAll("button"), b => b.TextContent == "Approve"));
     }
 
     [Fact]
@@ -666,7 +665,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal(inColumn.Instance.Task, onPage.Instance.Task);
         Assert.Equal(inColumn.Instance.Folder, onPage.Instance.Folder);
-        Assert.Equal(Plain(inColumn.Markup), System.Text.RegularExpressions.Regex.Replace(Plain(onPage.Markup), @"<div class=""task-head"">.*?</div>\s*", "", System.Text.RegularExpressions.RegexOptions.Singleline));
+        Assert.Equal(Plain(inColumn.Markup), System.Text.RegularExpressions.Regex.Replace(Plain(onPage.Markup), @"<div class=""(task-head|toolbar)""[^>]*>.*?</div>\s*", "", System.Text.RegularExpressions.RegexOptions.Singleline));
     }
 
     [Theory]
@@ -763,7 +762,7 @@ public class WorldColumnTests : PlaneContext
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say, ol.said, .talk"));
 
         await Select(cut, plan.Id);
-        Assert.NotNull(Column(cut).QuerySelector(".talk button.message"));
+        Assert.NotNull(Column(cut).QuerySelector("button.message"));
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say"));
     }
 

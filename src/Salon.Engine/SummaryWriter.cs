@@ -98,7 +98,7 @@ public static class SummaryWriter
             _ => "",
         });
         Section(sb, "Waits ended without a retry", events.OfType<WaitEnded>(), w => $"- {OneLine(w.Reason)}");
-        Section(sb, "Gate decisions", events.OfType<GateDecided>(), g => $"- {g.StepId}: {(g.Approved ? "approved" : "rejected")}");
+        Section(sb, "Gate decisions", events.OfType<GateDecided>(), g => $"- {g.StepId}: {(g.Approved ? "approved" : "declined")}");
         Section(sb, "What the human did", events.Where(e => e is GateSentBack or Retried or WaitSet or BudgetRaised or GivenUp), e => e switch
         {
             WaitSet x => $"- had the task wait for {x.Address} to be merged before it is retried{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
@@ -286,14 +286,14 @@ public static class OutcomeWriter
 
         sb.Append("---\n");
         sb.Append($"task: {state.TaskId}\n");
-        sb.Append($"decision: {(decision.Approved ? "accepted" : "rejected")}\n");
+        sb.Append($"decision: {(decision.Approved ? "accepted" : "declined")}\n");
         sb.Append($"by: {by}\n");
         sb.Append($"at: {SummaryWriter.Stamp(decision.At)}\n");
         sb.Append($"ran: worktree, branch {state.TaskBranch}\n");
         sb.Append($"change: {change ?? "none"}\n");
         sb.Append("---\n\n");
         sb.Append($"# Outcome of task {state.TaskId}\n\n");
-        sb.Append($"{(decision.Approved ? "Accepted" : "Rejected")} by {by} at gate `{decision.StepId}`.\n");
+        sb.Append($"{(decision.Approved ? "Accepted" : "Declined")} by {by} at gate `{decision.StepId}`.\n");
         if (decision.Reason.Length > 0)
         {
             sb.Append("\n## Reason\n\n").Append(decision.Reason.ReplaceLineEndings("\n").Trim()).Append('\n');

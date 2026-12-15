@@ -108,7 +108,7 @@ public class GivenUpUiTests : BunitContext
     private static string BadgeOf(AngleSharp.Dom.IElement element) => element.QuerySelector(".badge")!.TextContent;
 
     [Fact]
-    public void The_list_row_badge_reads_declined_for_a_declined_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
+    public void The_list_row_badge_reads_declined_for_a_task_ended_or_declined_at_its_gate_and_escalated_for_a_waiting_one()
     {
         var (given, rejected, waiting) = (GivenUp(), Samples.Rejected(), Samples.Escalated());
         _feed.With(given, rejected, waiting);
@@ -116,19 +116,19 @@ public class GivenUpUiTests : BunitContext
         var page = Render<TasksPage>();
 
         Assert.Equal("Declined", BadgeOf(page.Find($"[id='row:{NodeId(given)}']")));
-        Assert.Equal("Rejected", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
+        Assert.Equal("Declined", BadgeOf(page.Find($"[id='row:{NodeId(rejected)}']")));
         Assert.Equal("Escalated", BadgeOf(page.Find($"[id='row:{NodeId(waiting)}']")));
     }
 
     [Fact]
-    public async Task The_column_badge_reads_declined_for_a_declined_task_failed_for_a_rejected_one_and_escalated_for_a_waiting_one()
+    public async Task The_column_badge_reads_declined_for_a_task_ended_or_declined_at_its_gate_and_escalated_for_a_waiting_one()
     {
         var (given, rejected, waiting) = (GivenUp(), Samples.Rejected(), Samples.Escalated());
         _feed.With(given, rejected, waiting);
         var page = Render<TasksPage>();
         var session = Services.GetRequiredService<WorldSession>();
 
-        foreach (var (task, text) in new[] { (given, "Declined"), (rejected, "Rejected"), (waiting, "Escalated") })
+        foreach (var (task, text) in new[] { (given, "Declined"), (rejected, "Declined"), (waiting, "Escalated") })
         {
             await page.InvokeAsync(() => session.Select(NodeId(task)));
             page.WaitForAssertion(() => Assert.Equal(text, page.Find("aside.column .column-head .badge").TextContent));

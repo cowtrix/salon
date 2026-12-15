@@ -53,6 +53,8 @@ public sealed class EscalationTests : IDisposable
 
     private static FakeToolCall PassUp(string about, string line) => new() { Tool = Escalations.Tool, Select = [about, line] };
 
+    private static FakeToolCall PassUp(string about, string line, string title, string act) => new() { Tool = Escalations.Tool, Select = [about, line, title, act] };
+
     private Task<bool> OwnerTurn(SimulatedTestRepo repo, params FakeReply[] replies) => Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(replies)));
 
     private async Task<bool> DeskTurn(SimulatedTestRepo repo, params FakeReply[] replies)
@@ -395,6 +397,52 @@ public sealed class EscalationTests : IDisposable
         Assert.Contains("names nothing salon has told you of", answers[5]);
         Assert.Null(news.Pass());
         Assert.Equal("By its id.", Passes(repo)[1].Line);
+    }
+
+    [Fact]
+    public async Task Passing_up_is_refused_for_a_title_that_is_too_long_and_for_a_suggested_act_that_is_never_offered()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        var good = "{\"act\":\"retry\",\"reason\":\"The failure was a fault of the machine.\"}";
+
+        await OwnerTurn(repo, Calls(
+            "escalated",
+            PassUp("TST-TK-2", "Why.", new string('t', AgentReports.LongestTitle + 1), good),
+            PassUp("TST-TK-2", "Why.", "Title", "{\"act\":\"decline\",\"reason\":\"No.\"}"),
+            PassUp("TST-TK-2", "Why.", "Title", "{\"act\":\"revert\",\"reason\":\"No.\"}"),
+            PassUp("TST-TK-2", "Why.", "Title", "{\"act\":\"add budget\",\"amount\":0,\"reason\":\"More.\"}"),
+            PassUp("TST-TK-2", "Why.", "Title", "{\"act\":\"add budget\",\"amount\":999999999,\"reason\":\"More.\"}"),
+            PassUp("TST-TK-2", "Why.", "Title", $"{{\"act\":\"retry\",\"reason\":\"{new string('r', AgentReports.LongestReason + 1)}\"}}"),
+            PassUp("TST-TK-2", "Why.", "Title", good)));
+
+        var answers = Conversation.Lines.Where(l => l.From == ConversationState.Agent && l.Text.Contains("pass_up said", StringComparison.Ordinal)).Select(l => l.Text).ToList();
+        Assert.Equal(7, answers.Count);
+        Assert.Contains($"{AgentReports.LongestTitle + 1} characters", answers[0]);
+        Assert.Contains("Decline is never suggested", answers[1]);
+        Assert.Contains("Revert is never suggested", answers[2]);
+        Assert.Contains("more than zero", answers[3]);
+        Assert.Contains("more than the budget", answers[4]);
+        Assert.Contains($"{AgentReports.LongestReason + 1} characters", answers[5]);
+        Assert.Contains("Recorded.", answers[6]);
+        Assert.NotNull(news.Pass());
+        var pass = Assert.Single(Passes(repo));
+        Assert.Equal("Title", pass.Title);
+        Assert.Equal("retry", pass.Suggestion?.Act);
+    }
+
+    [Fact]
+    public async Task An_escalation_passed_up_with_two_arguments_has_no_title_and_no_suggestion()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+
+        await OwnerTurn(repo, Calls("escalated", PassUp("TST-TK-2", "Why.")));
+        Assert.NotNull(news.Pass());
+
+        var pass = Assert.Single(Passes(repo));
+        Assert.Equal("", pass.Title);
+        Assert.Null(pass.Suggestion);
     }
 
     [Fact]

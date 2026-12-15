@@ -138,7 +138,7 @@ public class DirectionTests : PlaneContext
         Session.Select(task.Id);
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
-        Assert.NotNull(column.FindAll(".talk .message").FirstOrDefault());
+        Assert.NotNull(column.FindAll(".toolbar .message").FirstOrDefault());
         AssertEveryPlaceIsolated(column.Nodes, 2);
 
         var desk = _named.Nodes.First(n => n.Kind == NodeKind.Desk && n.Repository == task.Repository);

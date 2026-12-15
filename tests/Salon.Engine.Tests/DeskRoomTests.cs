@@ -629,7 +629,7 @@ public class DeskReportingTests
     }
 
     [Fact]
-    public async Task A_rejected_task_is_told_as_rejected()
+    public async Task A_task_declined_at_its_gate_is_told_as_declined()
     {
         using var desk = new DeskFixture();
         await desk.Start("t", Passing);
@@ -637,8 +637,21 @@ public class DeskReportingTests
 
         desk.Room.ReportTasks(desk.Host);
 
-        Assert.Equal([("t", "rejected")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
-        Assert.StartsWith("Task `TST-TK-1`: rejected.", Assert.Single(desk.State.Lines).Text);
+        Assert.Equal([("t", "declined")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.StartsWith("Task `TST-TK-1`: declined.", Assert.Single(desk.State.Lines).Text);
+    }
+
+    [Fact]
+    public async Task A_task_an_earlier_build_told_as_rejected_is_not_told_again()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing);
+        await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("t", approve: false, "no");
+        desk.Host.Record(desk.Room.Settings, new TaskReported { TaskId = "t", Standing = "rejected", Attempts = Desk.Attempts(desk.Room.Tasks().Single()) });
+
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Empty(desk.State.Lines);
     }
 
     [Fact]
@@ -729,6 +742,61 @@ public class DeskReportingTests
         Assert.Empty(provider.Turns);
         Assert.Null(desk.State.OpenTurn);
         Assert.Equal(2, desk.State.Pending.Count());
+    }
+}
+
+public class DeskMessageReportTests
+{
+    private const string Findings = """[{ "kind": "to fix", "title": "The total is wrong", "detail": "It rounds down." }]""";
+
+    private static void Write(DeskFixture desk, params TaskEvent[] events)
+    {
+        Directory.CreateDirectory(desk.ConversationFolder);
+        var store = new EventStore(Path.Combine(desk.ConversationFolder, ConversationHost.LogFile));
+        foreach (var e in events)
+        {
+            store.Append(e with { Seq = store.ReadAll().Count + 1, At = DateTimeOffset.UtcNow });
+        }
+    }
+
+    private static void Turn(DeskFixture desk, params TaskEvent[] events) =>
+        Write(
+            desk,
+            [
+                new Said { From = ConversationState.Human, Text = "how is it?" },
+                new TurnStarted { Turn = 1, SessionId = "11111111-1111-4111-8111-111111111111", Fresh = true },
+                .. events,
+            ]);
+
+    [Fact]
+    public async Task A_report_the_desk_sends_is_kept_with_the_last_message_of_its_turn()
+    {
+        using var desk = new DeskFixture();
+        Turn(desk, new Said { From = ConversationState.Agent, Text = "first" });
+
+        var result = await desk.Result(AgentReports.Tool, Findings, "needs you");
+        Write(desk, new Said { From = ConversationState.Agent, Text = "second" });
+
+        Assert.False(result.Refused);
+        Assert.Equal(["first", "second"], desk.State.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text));
+        var report = Assert.IsType<MessageReport>(desk.State.Lines.Single(l => l.Text == "second").Report);
+        Assert.Equal(ReportVerdict.NeedsYou, report.Verdict);
+        Assert.Equal("The total is wrong", Assert.Single(report.Findings).Title);
+        Assert.Null(desk.State.Lines.Single(l => l.Text == "first").Report);
+    }
+
+    [Fact]
+    public async Task A_report_with_no_verdict_or_outside_a_turn_is_refused_and_keeps_nothing()
+    {
+        using var desk = new DeskFixture();
+
+        var outside = await desk.Result(AgentReports.Tool, Findings, "done");
+        Turn(desk, new Said { From = ConversationState.Agent, Text = "first" });
+        var unjudged = await desk.Result(AgentReports.Tool, Findings);
+
+        Assert.True(outside.Refused);
+        Assert.True(unjudged.Refused);
+        Assert.Empty(desk.Log.OfType<MessageReported>());
     }
 }
 

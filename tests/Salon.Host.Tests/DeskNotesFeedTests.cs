@@ -35,6 +35,32 @@ public class DeskNotesFeedTests : IDisposable
     }
 
     [Fact]
+    public void The_conversation_the_feed_gives_carries_a_report_on_the_message_that_it_belongs_to_only()
+    {
+        var feed = Feed();
+        Directory.CreateDirectory(Folder);
+        var store = new EventStore(Path.Combine(Folder, ConversationHost.LogFile));
+        TaskEvent[] events =
+        [
+            new Said { From = ConversationState.Human, Text = "how is it?" },
+            new TurnStarted { Turn = 1, SessionId = "11111111-1111-4111-8111-111111111111", Fresh = true },
+            new Said { From = ConversationState.Agent, Text = "I'll look." },
+            new MessageReported { Turn = 1, Verdict = ReportVerdict.NeedsYou, Findings = [new Finding(FindingKind.ToFix, "A title", "")] },
+            new Said { From = ConversationState.Agent, Text = "The account." },
+            new TurnFinished { Turn = 1, Succeeded = true },
+        ];
+        foreach (var e in events)
+        {
+            store.Append(e with { Seq = store.ReadAll().Count + 1, At = DateTimeOffset.UtcNow });
+        }
+
+        feed.Refresh();
+
+        var messages = feed.Conversation(WorldView.DeskNodeId(Key))!.Items.Select(i => i.Message!).ToList();
+        Assert.Equal([null, null, "A title"], messages.Select(m => m.Report?.Findings[0].Title));
+    }
+
+    [Fact]
     public void No_notes_file_gives_no_entries_and_no_problem()
     {
         var notes = Feed().Notes(WorldView.DeskNodeId(Key))!;

@@ -165,7 +165,7 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Contains("is change 2, not 1", Assert.Throws<SalonSetupException>(() => PlanChanges.Approve(Source(repo), One, 1, TimeProvider.System)).Message);
         output = new StringWriter();
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Change("TST-PL-1", false, "2", "Not now."));
-        Assert.Contains("change 2 is rejected", output.ToString());
+        Assert.Contains("change 2 is declined", output.ToString());
         Assert.Null(State(repo).Change);
         Assert.Equal([new ChangeDecision(2, false, "Not now.")], State(repo).Decided);
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
@@ -330,7 +330,7 @@ public sealed class PlanChangeTests : IDisposable
         Propose(repo, "- [ ] [[g]] Seven.\n- [ ] [[d]] {after c, e, g; gate} Land.");
         PlanChanges.Reject(Source(repo), One, 2, "Too \"much\".", TimeProvider.System);
         news.Due();
-        Assert.Equal("The user rejected change 2 to the plan: \"Too 'much'.\" The plan stays as it was approved.", SaidBySalon[^1]);
+        Assert.Equal("The user declined change 2 to the plan: \"Too 'much'.\" The plan stays as it was approved.", SaidBySalon[^1]);
     }
 
     private sealed class Starting : Salon.Host.IPlanCommands
@@ -354,7 +354,7 @@ public sealed class PlanChangeTests : IDisposable
 
         news.Due();
         Assert.Contains($"Make one proposal with `{Owner.ProposeChange}`", SaidBySalon[^1]);
-        await OwnerTurn(repo, "rejected the landing", Proposes("", "The same steps, done another way."));
+        await OwnerTurn(repo, "reverted the landing", Proposes("", "The same steps, done another way."));
         var (plan, ask) = Assert.Single(news.Asks());
         Assert.Equal((true, "It is change 1."), news.Propose(plan, ask));
         Assert.Equal(["The same steps again."], State(repo).Change!.Difference);

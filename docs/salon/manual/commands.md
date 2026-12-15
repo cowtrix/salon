@@ -5,13 +5,13 @@ What salon's command does, by what it acts on. What each term means is in `docs/
 ## Tasks
 
 ```
-salon decide <task-id> approve|reject [--reason <text>]       at a gate
+salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
 salon decide <task-id> revise --reason <text>                 a task merged into its plan's branch: gives the plan's owner the note
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
-salon abandon <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
+salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
 salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon answer <task-id> <question> <text>                      a planning task's question, by its number: answers it, or follows it up
@@ -33,9 +33,9 @@ salon plan answer <choice address> <letter or words>          answers a choice t
 salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds; refused while a choice there has no answer
 salon plan decide <address> revise --reason <text>            at a plan's gate: sends the landing back with a note, the work kept
-salon plan decide <address> reject [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
+salon plan decide <address> revert [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
 salon plan change <address> approve <number>                  approves the change to a plan that waits, by its number
-salon plan change <address> reject <number> [--reason <text>] rejects it, and the plan stays as approved
+salon plan change <address> decline <number> [--reason <text>] declines it, and the plan stays as approved
 salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```

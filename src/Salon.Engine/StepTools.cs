@@ -62,6 +62,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private int _fetches;
     private int _reports;
     private readonly string? _planNotes;
+    private readonly Func<long>? _budget;
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
     private readonly PlanDocumentChange? _planDocument;
@@ -111,8 +112,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         TimeSpan? keptGrace = null,
         int fetched = 0,
         int reported = 0,
-        string description = "")
+        string description = "",
+        Func<long>? budget = null)
     {
+        _budget = budget;
         _description = description;
         _fetches = fetched;
         _reports = reported;
@@ -964,22 +967,20 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     {
         if (!Names.Contains(AgentReports.Tool))
         {
-            return Refuse(AgentReports.Tool, given, "Only a reviewer sends findings.");
+            return Refuse(AgentReports.Tool, given, "This step is not given send_report.");
         }
 
-        if (given is not [{ } json])
-        {
-            return Refuse(AgentReports.Tool, given, "Give the findings.");
-        }
-
-        var (findings, why) = AgentReports.Read(json);
+        var (findings, verdict, why) = AgentReports.Sent(given, _step.Kind == StepKind.Author);
         if (findings is null)
         {
             return Refuse(AgentReports.Tool, given, why!);
         }
 
-        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings });
-        return new ToolCallResult("Kept as this step's findings. Calling again replaces them.", 0);
+        var (suggestion, refused) = AgentReports.Suggested(given, _budget?.Invoke());
+        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings, Verdict = verdict, Suggestion = suggestion });
+        return new ToolCallResult(
+            refused is null ? "Kept as this step's report. Calling again replaces it." : $"Kept as this step's report, without the suggested act: {refused} Call again to replace it.",
+            0);
     }
 
     private ToolCallResult FrictionSaid(IReadOnlyList<string> given)

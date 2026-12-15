@@ -1,7 +1,7 @@
 @implements IDisposable
 
-@* The moves the person may make on a plan, each only where it applies, and what the last one answered. Drawn for a
-   step of the plan, they are only those of a landing that waits there. *@
+@* A plan's toolbar, what the last move answered, and what the moves are about. Drawn for a step of the plan, it holds
+   only what is the step's: a landing that waits there, and the step's completion. *@
 @{
     var plan = Plan.Plan;
     var repository = Plan.Repository;
@@ -11,7 +11,7 @@
     var shownLanding = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
     var checks = runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
     var doing = whole || checks?.UnderWay is not null ? plan.Doing : null;
-    var answered = whole || shownLanding is not null || State.LandingGate == Step ? State.Answer : null;
+    var answered = whole || shownLanding is not null || State.LandingGate == Step || State.MarkedFrom == Step ? State.Answer : null;
 
     var asked = whole && runs ? plan.Choices : [];
     // An answer to a choice that is drawn is shown by the choice itself.
@@ -20,30 +20,21 @@
         answered = null;
     }
 
-    var unanswered = shownLanding?.Choices.Count(one => one.Answer is null) ?? 0;
-
-    var yours = whole ? [] : plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.YourTurn).ToList();
-    if (!whole && _marked == Step)
-    {
-        answered = State.Answer;
-    }
-
-    // A declined plan, or a landed one, may be declined again while that still ends something. A landed plan that
-    // only waits on the person's steps is not offered it.
-    var mayDecline = whole && (runs || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay || State.DeclineUnfinished)));
-    var endTip = runs ? "Ends the plan and every task of it still running." : "Ends every task of it still running.";
+    var yours = !whole && plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Any(one => one.YourTurn);
     var busy = State.Busy;
     var pressed = State.Pressed;
     RenderFragment Beside(string button) => @<text>@if (pressed == button) { <SentMark /> }</text>;
 }
 
-@if (whole || shownLanding is not null || checks is not null || answered is not null || yours.Count > 0)
+@if (whole || shownLanding is not null || checks is not null || answered is not null || yours || Message is not null)
 {
 <div class="plan-moves">
     @if (answered is { } answer)
     {
         <div class="banner plan-answer @(answer.Done ? "passed" : "failed")" role="@(answer.Done ? "status" : "alert")">@answer.Message</div>
     }
+
+    <Toolbar Plan="Plan" Moves="Moves" MoveState="State" Step="@Step" Message="@Message" OnMessage="OnMessage" />
 
     @if (whole && plan.LeftToYou.Count > 0)
     {
@@ -56,18 +47,6 @@
                 }
             </ul>
         </section>
-    }
-
-    @if (yours.Count > 0)
-    {
-        <div class="commands plan-done" role="group" aria-label="Your step">
-            <input type="text" aria-label="Note on the step" placeholder="Note, if any" @bind="_doneNote" />
-            @foreach (var mine in yours)
-            {
-                <button type="button" disabled="@busy" @onclick="() => MarkDoneAsync(repository, address, mine.Letter)">@(mine.Letter == Step ? "Complete step" : $"Complete {mine.Letter}")</button>
-                @Beside($"done {mine.Letter}")
-            }
-        </div>
     }
 
     @if (whole && plan.Unapproved)
@@ -118,31 +97,6 @@
                         }
                     </ul>
                 </details>
-            }
-            <div class="commands">
-                <input type="number" min="1" step="1000" aria-label="Budget in tokens" placeholder="Other budget" @attributes="Tip.On(WeightedTip)" @bind="_budget" @bind:event="oninput" />
-                <button type="button" disabled="@(busy || plan.Refusals.Count > 0 || _budget is <= 0 || (_budget ?? plan.Budget ?? plan.WorkedOut?.Total) is null)"
-                        @onclick='() => State.SendAsync(() => Moves.ApprovePlanAsync(repository, address, _budget), "approve")'>Approve</button>
-                @Beside("approve")
-            </div>
-        </section>
-    }
-
-    @if (doing is not null)
-    {
-        <PlanDoingLine Doing="doing" />
-    }
-
-    @if (checks is { Restarted: not null } or { Dropped: not null })
-    {
-        <section class="plan-checking" aria-label="Checks under way">
-            @if (checks.Restarted is { } restarted)
-            {
-                <p>@restarted</p>
-            }
-            @if (checks.Dropped is { } dropped)
-            {
-                <p class="muted">@dropped</p>
             }
         </section>
     }
@@ -198,34 +152,43 @@
             @if (landing.Approved)
             {
                 <p class="muted">Approved, not yet merged.</p>
-                @if (landing.Waits)
-                {
-                    <div class="commands">
-                        <button type="button" disabled="@busy" @attributes="Tip.On(ApproveTip)" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">Approve again</button>
-                        @Beside("land")
-                    </div>
-                }
             }
-            else if (_discarding)
+        </section>
+    }
+
+    @if (whole && runs && plan.Change is { } change)
+    {
+        var number = change.Number;
+        <section class="plan-change" aria-label="Change">
+            <h3>Change @number</h3>
+            <div class="why"><LongText @key="(address, number)" Title="Reason" Text="@change.Why" /></div>
+            <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
+            <div class="commands">
+                <input type="text" aria-label="Reason for declining the change" placeholder="Reason, if any" @bind="_changeReason" />
+                <button type="button" class="primary" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
+                @Beside("approve change")
+                <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason), "decline change")'>Decline</button>
+                @Beside("decline change")
+            </div>
+        </section>
+    }
+
+    @* Figures and findings come after what waits on the person. *@
+    @if (doing is not null)
+    {
+        <PlanDoingLine Doing="doing" />
+    }
+
+    @if (checks is { Restarted: not null } or { Dropped: not null })
+    {
+        <section class="plan-checking" aria-label="Checks under way">
+            @if (checks.Restarted is { } restarted)
             {
-                <div class="commands plan-discard" role="alertdialog" aria-label="Confirm discarding the landing">
-                    <span><b>Discard?</b> @DiscardTip</span>
-                    <input type="text" aria-label="Note or reason" placeholder="Note or reason" @bind="_note" />
-                    <button type="button" class="danger" disabled="@busy" @onclick="() => DiscardAsync(repository, address, landing.Gate)">Discard</button>
-                    <button type="button" @ref="_keepLanding" @onclick="() => _discarding = false">Cancel</button>
-                </div>
+                <p>@restarted</p>
             }
-            else
+            @if (checks.Dropped is { } dropped)
             {
-                <div class="commands">
-                    <input type="text" aria-label="Note or reason" placeholder="Note or reason" @bind="_note" />
-                    <button type="button" disabled="@(busy || unanswered > 0)" @attributes="Tip.On(ApproveTip)" @onclick="() => ApproveLandingAsync(repository, address, landing.Gate)">@(unanswered == 0 ? "Approve" : unanswered == 1 ? "1 choice to answer" : $"{unanswered} choices to answer")</button>
-                    @Beside("land")
-                    <button type="button" disabled="@busy" @attributes="Tip.On(SendBackTip)" @onclick="() => SendBackAsync(repository, address, landing.Gate)">Send back</button>
-                    @Beside("send back")
-                    <button type="button" class="danger" disabled="@busy" @attributes="Tip.On(DiscardTip)" @onclick="AskToDiscard">Discard…</button>
-                    @Beside("discard")
-                </div>
+                <p class="muted">@dropped</p>
             }
         </section>
     }
@@ -239,10 +202,6 @@
                     <li><code>@failed.Check</code> failed @(failed.Twice ? "twice " : "")@After(failed.Of), at @failed.Commit[..Math.Min(12, failed.Commit.Length)]</li>
                 }
             </ul>
-            <div class="commands">
-                <button type="button" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RecheckAsync(repository, address), "check")'>Check again</button>
-                @Beside("check")
-            </div>
         </section>
     }
 
@@ -258,95 +217,31 @@
         </section>
     }
 
-    @if (whole && runs && plan.Change is { } change)
-    {
-        var number = change.Number;
-        <section class="plan-change" aria-label="Change">
-            <h3>Change @number</h3>
-            <div class="why"><LongText @key="(address, number)" Title="Reason" Text="@change.Why" /></div>
-            <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
-            <div class="commands">
-                <input type="text" aria-label="Reason for rejecting the change" placeholder="Reason, if any" @bind="_changeReason" />
-                <button type="button" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
-                @Beside("approve change")
-                <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason), "reject change")'>Reject</button>
-                @Beside("reject change")
-            </div>
-        </section>
-    }
-
-    @if (whole && runs)
+    @if (whole && runs && plan.Spent is { } spent)
     {
         <div class="commands plan-budget" role="group" aria-label="Budget">
             <b tabindex="0" @attributes="Tip.On(WeightedTip)">Budget</b>
-            @if (plan.Spent is { } spent)
-            {
-                <UsageMeter Used="spent.Used" Limit="spent.Budget" Label="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" Tip="@BudgetTip(spent)" />
-                @if (spent.Budget > 0)
-                {
-                    @foreach (var percent in Raises)
-                    {
-                        var more = ShareOf(spent.Budget, percent);
-                        <button type="button" disabled="@busy" @attributes='Tip.On($"Adds {Number(more)} tokens")' @onclick="() => AddAsync(repository, address, more)">+@(percent)%</button>
-                    }
-                }
-            }
-            <button type="button" disabled="@busy" aria-expanded="@(_other ? "true" : "false")" @onclick="() => _other = !_other">Other…</button>
-            @if (_other)
-            {
-                <input type="number" min="1" step="1000" disabled="@busy" aria-label="Tokens to add to the budget" placeholder="Tokens" @attributes="Tip.On(WeightedTip)" @bind="_tokens" />
-                <button type="button" disabled="@busy" @onclick="() => AddAsync(repository, address, _tokens ?? 0)">Add</button>
-            }
-            @Beside("budget")
+            <UsageMeter Used="spent.Used" Limit="spent.Budget" Label="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" Tip="@BudgetTip(spent)" />
         </div>
-    }
-
-    @if (mayDecline)
-    {
-        @if (_declining)
+        @if (spent.Out)
         {
-            <div class="commands plan-decline" role="alertdialog" aria-label="@(runs ? "Confirm ending the plan" : "Confirm ending the plan's tasks")">
-                <span><b>@(runs ? "End the plan?" : "End its tasks?")</b> @endTip</span>
-                <input type="text" aria-label="Reason for ending" placeholder="Reason, if any" @bind="_declineReason" />
-                <button type="button" class="danger" disabled="@busy" @onclick="() => DeclineAsync(repository, address)">@(runs ? "End plan" : "End tasks")</button>
-                <button type="button" @ref="_keepPlan" @onclick="() => _declining = false">Cancel</button>
-            </div>
-        }
-        else
-        {
-            <div class="commands plan-decline">
-                <button type="button" class="danger" disabled="@busy" @attributes="Tip.On(endTip)" @onclick="AskToDecline">End plan…</button>
-                @Beside("end")
-            </div>
+            var left = plan.Steps.Where(one => one.State is not (PlanStepState.Done or PlanStepState.Dropped)).Select(one => one.Letter).ToList();
+            var kept = plan.Steps.Where(one => one.State == PlanStepState.Done).Select(one => one.Letter).ToList();
+            <dl class="facts plan-out" aria-label="Out of budget">
+                <div><dt>Left to do</dt><dd>@left.Count@(left.Count > 0 ? $" · {string.Join(", ", left)}" : "")</dd></div>
+                <div><dt>Kept</dt><dd>@kept.Count@(kept.Count > 0 ? $" · {string.Join(", ", kept)}" : "")</dd></div>
+            </dl>
         }
     }
 </div>
 }
 
 @code {
-    private const string ApproveTip = "Lands this work on the repository's branch.";
-    private const string SendBackTip = "Keeps the work and gives the owner your note.";
-    private const string DiscardTip = "Throws away this stretch's work and holds the plan.";
     private const string WeightedTip = "Weighted tokens";
 
-    private static readonly int[] Raises = [10, 25, 50];
-
     private PlanMoveState? _watching;
-    private string _note = "";
-    private (string, Address, string, string)? _landing;
-    private bool _discarding;
-    private ElementReference _keepLanding;
-    private bool _focusKeepLanding;
     private string _changeReason = "";
     private int? _change;
-    private bool _other;
-    private long? _tokens;
-    private long? _budget;
-    private (string, Address)? _of;
-    private bool _declining;
-    private string _declineReason = "";
-    private ElementReference _keepPlan;
-    private bool _focusKeepPlan;
 
     [Parameter, EditorRequired]
     public IPlanMoves Moves { get; set; } = default!;
@@ -360,6 +255,13 @@
 
     [Parameter, EditorRequired]
     public PlanMoveState State { get; set; } = default!;
+
+    /// <summary>The label of the act that speaks to the plan's owner; null where there is none to speak to.</summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnMessage { get; set; }
 
     protected override void OnParametersSet()
     {
@@ -375,31 +277,6 @@
         {
             _change = Plan.Plan.Change?.Number;
             _changeReason = "";
-        }
-
-        // Nor a budget typed for one plan.
-        if (_of != (Plan.Repository, Plan.Plan.Address))
-        {
-            _of = (Plan.Repository, Plan.Plan.Address);
-            _budget = null;
-            _marked = null;
-            _doneNote = "";
-            _tokens = null;
-            _other = false;
-        }
-
-        // Nor a note typed for one landing, and a question asked of it is not answered for another.
-        var landing = Plan.Plan.Landing is { } shown ? (Plan.Repository, Plan.Plan.Address, shown.Gate, shown.Commit) : ((string, Address, string, string)?)null;
-        if (_landing != landing)
-        {
-            _landing = landing;
-            _note = "";
-            _discarding = false;
-        }
-
-        if (Plan.Plan.Landing is { Approved: true })
-        {
-            _discarding = false;
         }
     }
 
@@ -426,67 +303,4 @@
         : Tip.Titled(WeightedTip, new TipRow("Used", Number(spent.Used)));
 
     private static string Number(long tokens) => tokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>Rounded up, so that a share of a small budget is never nought, which is refused.</summary>
-    private static long ShareOf(long budget, int percent) => (long)Math.Ceiling((decimal)budget * percent / 100);
-
-    private string _doneNote = "";
-
-    /// <summary>The step whose button was last pressed here, so that its answer stays once the button is gone.</summary>
-    private string? _marked;
-
-    private Task MarkDoneAsync(string repository, Address address, string letter)
-    {
-        _marked = Step;
-        return State.SendAsync(() => Moves.MarkStepDoneAsync(repository, address, letter, _doneNote), $"done {letter}");
-    }
-
-    private Task AddAsync(string repository, Address address, long tokens) =>
-        State.SendAsync(() => Moves.AddPlanBudgetAsync(repository, address, tokens), "budget");
-
-    private Task ApproveLandingAsync(string repository, Address address, string gate) =>
-        State.SendAsync(() => Moves.ApproveLandingAsync(repository, address), "land", landingGate: gate);
-
-    private Task SendBackAsync(string repository, Address address, string gate) =>
-        State.SendAsync(() => Moves.SendBackLandingAsync(repository, address, _note), "send back", landingGate: gate);
-
-    private void AskToDiscard()
-    {
-        _discarding = true;
-        _focusKeepLanding = true;
-    }
-
-    private Task DiscardAsync(string repository, Address address, string gate)
-    {
-        _discarding = false;
-        return State.SendAsync(() => Moves.RejectLandingAsync(repository, address, _note), "discard", landingGate: gate);
-    }
-
-    private void AskToDecline()
-    {
-        _declining = true;
-        _focusKeepPlan = true;
-    }
-
-    private Task DeclineAsync(string repository, Address address)
-    {
-        _declining = false;
-        return State.SendAsync(() => Moves.DeclineAsync(repository, address, _declineReason), "end", decline: true);
-    }
-
-    /// <summary>The button that was pressed is gone, so the question takes the focus, on the answer that changes nothing.</summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_focusKeepLanding && _discarding)
-        {
-            _focusKeepLanding = false;
-            await _keepLanding.FocusAsync();
-        }
-
-        if (_focusKeepPlan && _declining)
-        {
-            _focusKeepPlan = false;
-            await _keepPlan.FocusAsync();
-        }
-    }
 }

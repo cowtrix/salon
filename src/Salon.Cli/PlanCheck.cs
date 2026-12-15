@@ -365,7 +365,7 @@ public sealed class PlanCheck
 
         if (state.Rejected is { } rejected)
         {
-            output.WriteLine($"The landing at gate {rejected.Gate} was rejected{(rejected.By.Length > 0 ? $" by {rejected.By}" : "")}{(rejected.Reason.Length > 0 ? $": {rejected.Reason}" : ".")}");
+            output.WriteLine($"The landing at gate {rejected.Gate} was reverted{(rejected.By.Length > 0 ? $" by {rejected.By}" : "")}{(rejected.Reason.Length > 0 ? $": {rejected.Reason}" : ".")}");
             output.WriteLine($"  {branch} as it stood is tagged {rejected.Tag}, and was set back to {into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
             output.WriteLine($"  salon plan decline {plan}");
         }
@@ -379,7 +379,7 @@ public sealed class PlanCheck
             }
 
             output.WriteLine($"  salon plan change {plan} approve {change.Number}");
-            output.WriteLine($"  salon plan change {plan} reject {change.Number} [--reason <text>]");
+            output.WriteLine($"  salon plan change {plan} decline {change.Number} [--reason <text>]");
         }
 
         if (state.Revising is { } revising)
@@ -491,7 +491,7 @@ public sealed class PlanCheck
             {
                 output.WriteLine($"  salon plan decide {plan} approve");
                 output.WriteLine($"  salon plan decide {plan} revise --reason <text>");
-                output.WriteLine($"  salon plan decide {plan} reject [--reason <text>]");
+                output.WriteLine($"  salon plan decide {plan} revert [--reason <text>]");
             }
         }
         else if (state.Approving is { } approving)
@@ -758,24 +758,24 @@ public sealed class PlanCheck
         return Program.Ok;
     }
 
-    /// <summary><c>salon plan decide &lt;address&gt; reject</c>: the person rejects the landing that waits, which discards the stretch.</summary>
-    public int Reject(string address, string? reason)
+    /// <summary><c>salon plan decide &lt;address&gt; revert</c>: the person reverts the landing that waits, which discards the stretch.</summary>
+    public int Revert(string address, string? reason)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
-            output.WriteLine("A landing is rejected by its plan's address: salon plan decide SAL-PL-1 reject --reason \"why\"");
+            output.WriteLine("A landing is reverted by its plan's address: salon plan decide SAL-PL-1 revert --reason \"why\"");
             return Program.Invalid;
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
         var rejected = landings.Reject(repository, plan, reason);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
-        output.WriteLine($"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}.");
+        output.WriteLine($"{plan}: the landing at gate {rejected.Gate} is reverted. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}.");
         output.WriteLine($"The plan starts nothing until a change its owner proposes is approved, or it is declined: salon plan decline {plan}");
         return Program.Ok;
     }
 
-    /// <summary><c>salon plan change &lt;address&gt; approve|reject &lt;number&gt;</c>: the person decides the change to a plan that waits.</summary>
+    /// <summary><c>salon plan change &lt;address&gt; approve|decline &lt;number&gt;</c>: the person decides the change to a plan that waits.</summary>
     public int Change(string address, bool approve, string number, string? reason)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
@@ -789,7 +789,7 @@ public sealed class PlanCheck
         if (!approve)
         {
             changes.Reject(repository, plan, change, reason);
-            output.WriteLine($"{plan}: change {change} is rejected. The plan stays as it was approved.");
+            output.WriteLine($"{plan}: change {change} is declined. The plan stays as it was approved.");
             return Program.Ok;
         }
 

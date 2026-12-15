@@ -339,20 +339,22 @@ public class TaskAddressCommandTests
     }
 
     [Fact]
-    public async Task Decide_to_reject_and_to_revise_take_an_address_too()
+    public async Task Decide_to_decline_and_to_revise_take_an_address_too()
     {
         using var commanded = new CommandedRepo();
         var repo = commanded.Repo;
         var first = await Start(commanded, Script(Passing));
         var second = await Start(commanded, Script(Passing));
 
-        var rejected = await commanded.Salon("decide", "TST-TK-2", "reject", "--reason", "no");
+        var declined = await commanded.Salon("decide", "TST-TK-2", "decline", "--reason", "no");
         var revised = await commanded.Salon("decide", "TST-TK-1", "revise", "--reason", "smaller");
 
         Assert.Equal(0, revised.ExitCode);
         Assert.Single(repo.Events(first).OfType<GateSentBack>());
-        Assert.Equal("no", Assert.Single(repo.Events(second).OfType<GateDecided>()).Reason);
-        Assert.NotEqual(1, rejected.ExitCode);
+        var decided = Assert.Single(repo.Events(second).OfType<GateDecided>());
+        Assert.False(decided.Approved);
+        Assert.Equal("no", decided.Reason);
+        Assert.Contains($"task {second}: Declined", declined.Output);
     }
 
     [Fact]
@@ -368,7 +370,7 @@ public class TaskAddressCommandTests
     }
 
     [Fact]
-    public async Task Retry_and_abandon_given_an_address_act_on_that_task_and_not_another()
+    public async Task Retry_and_decline_given_an_address_act_on_that_task_and_not_another()
     {
         using var commanded = new CommandedRepo();
         var repo = commanded.Repo;
@@ -377,7 +379,7 @@ public class TaskAddressCommandTests
         var second = await Start(commanded, Script(new FakeAttempt()));
 
         var retried = await commanded.Salon("retry", "TST-TK-2", "--note", "again");
-        var gaveUp = await commanded.Salon("abandon", "TST-TK-0001", "--reason", "enough");
+        var gaveUp = await commanded.Salon("decline", "TST-TK-0001", "--reason", "enough");
 
         Assert.Equal(2, retried.ExitCode);
         Assert.Equal("again", Assert.Single(repo.Events(second).OfType<Retried>()).Note);
@@ -416,7 +418,7 @@ public class TaskAddressCommandTests
             new[] { "resume", given },
             new[] { "retry", given },
             new[] { "budget", given, "100" },
-            new[] { "abandon", given },
+            new[] { "decline", given },
         };
 
         foreach (var move in moves)

@@ -38,12 +38,12 @@ else in the file changes. A step ticked meanwhile, no longer found, or of a plan
 which ticks its own steps, is not ticked: `salon plan decide` and `salon plan show` say so, and the
 plan lands all the same.
 
-Approving is refused while a choice has no answer, and the refusal names those. Sending back and
-rejecting are not. Where an approval waits for the repository's branch to be taken in and the
+Approving is refused while a choice has no answer, and the refusal names those. Sending back,
+reverting and declining are not. Where an approval waits for the repository's branch to be taken in and the
 gate as then shown has a choice with no answer, nothing is merged: the approval is withdrawn and
 the gate stays shown. The landing's commit ticks each answered choice and writes its answer under
 "Decided" in the plan's document, headed with the choice's address and title, so that what waits
-on a choice starts after that. A rejected landing's answers are not kept: those given at its
+on a choice starts after that. A reverted landing's answers are not kept: those given at its
 gate, and those to choices not at a gate given since the last landing. The page does not yet
 show or take answers.
 
@@ -76,7 +76,7 @@ owner before it is shown, and the repository's branch is not taken in meanwhile.
 with `show_at_gate` (SAL-CN-12): references as `Read:` lines write them, findings, marked as
 the owner's, and choices. An added choice takes the next free letter and holds the steps it
 names. It is kept in the plan's log until the landing's commit writes it into the plan's
-document. A rejected landing drops it. `salon plan recheck` run from the command line holds
+document. A reverted landing drops it. `salon plan recheck` run from the command line holds
 no gate.
 
 ## Rules
@@ -117,13 +117,18 @@ the plan's log and given to the plan's owner as an escalation of the branch, for
 may dispatch one mend; `salon task <workflow> --mend` starts one too. The note stands
 until a mend of the branch started after it is merged, whatever that mend was told, and
 `salon plan show` says it meanwhile. A note the owner dispatches no mend for goes up as any escalation does. A task
-whose work a rejected landing discarded is not sent back, nor one of a plan that has
+whose work a reverted landing discarded is not sent back, nor one of a plan that has
 ended.
 
-`salon plan decide SAL-PL-1 reject` discards the stretch. The plan's branch is tagged where
+`salon plan decide SAL-PL-1 revert` reverts the landing, and the stretch is discarded. The plan's branch is tagged where
 it stood, `salon/rejected/sal/pl-1`, and set back to the repository's branch, where the steps
 of the stretch are unticked; a plan's branch that is checked out is not moved, and the
-rejection is refused, as it is while a task of the plan is under way. The owner is told the
+revert is refused, as it is while a task of the plan is under way. The owner is told the
 reason and may propose a change, or the same steps again. Nothing of the plan starts, is
-taken in or lands while the rejection stands. It ends when the user approves that change,
+taken in or lands while the revert stands. It ends when the user approves that change,
 and the steps of the stretch are then started again; `salon plan decline` ends the plan.
+
+On the page a gate's acts are in the plan's toolbar: Approve, Send back and Decline, with
+Revert… in a menu, which asks with the number of steps that lose their ticks. While a choice
+of the gate has no answer Approve is off and says how many wait. A choice is answered beside
+its question, by its own options, never from the toolbar.

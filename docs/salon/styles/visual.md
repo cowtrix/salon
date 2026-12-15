@@ -94,9 +94,9 @@ a hint and a spoken name, and never stands alone for an act that ends something.
     `--space-1` between them and `--space-4` between fields. A read-only pair is the same
     label above its value, or label left and value right in a list of many; one form in
     one view.
-14. **One primary button in a view**, filled with `--accent`, last in its row. `danger`
-    is outlined, never filled, and never beside the primary without a gap. Everything else
-    is plain.
+14. **One primary button in a view**, filled with `--accent`, the main act, first in its
+    row. The act that ends the thing is last and apart. `danger` is outlined, never filled,
+    and never beside the primary without a gap. Everything else is plain.
 15. **Uppercase is for section heads only** (`h3`), never a button or a field's label.
 16. **A panel holds one subject**: head, then body, with nothing nested inside it but a
     disclosure.

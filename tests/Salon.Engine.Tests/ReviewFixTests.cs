@@ -191,7 +191,7 @@ public class ReviewFixTests
         commanded.Repo.CheckOutBranch("main");
         Assert.Single(commanded.Repo.Events(id).OfType<MergeHeld>());
 
-        var result = await commanded.Salon("abandon", id);
+        var result = await commanded.Salon("decline", id);
 
         Assert.Contains($"task {id}: Declined (it was Approved)", result.Output);
         Assert.DoesNotContain("salon merge", result.Output);
@@ -199,12 +199,12 @@ public class ReviewFixTests
     }
 
     [Fact]
-    public async Task Abandoning_a_task_at_its_gate_says_declined()
+    public async Task Declining_a_task_at_its_gate_says_declined()
     {
         using var commanded = new CommandedRepo();
         var id = await StartByCommand(commanded);
 
-        var result = await commanded.Salon("abandon", id);
+        var result = await commanded.Salon("decline", id);
 
         Assert.Contains($"task {id}: Declined (it was Escalated)", result.Output);
         Assert.DoesNotContain("salon merge", result.Output);

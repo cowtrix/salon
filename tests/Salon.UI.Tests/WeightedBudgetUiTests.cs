@@ -59,7 +59,8 @@ public class WeightedBudgetUiTests : BunitContext
     [Fact]
     public void The_box_for_tokens_to_add_has_the_tip_and_offers_the_budget_where_the_use_is_not_known()
     {
-        var cut = Render<InterveneCommands>(p => p.Add(x => x.Task, Samples.OverBudget() with { WeightedTokens = null }));
+        var cut = Render<Toolbar>(p => p.Add(x => x.Task, Samples.OverBudget() with { WeightedTokens = null }));
+        cut.Button("Other amount").Click();
 
         var box = cut.Find("input[type=number]");
         Assert.NotEmpty(box.GetAttribute("data-tip")!);

@@ -174,7 +174,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, HandOver, Note, RepositoryState, PassUp, AddPlanBudget];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, AgentReports.Tool];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -279,7 +279,10 @@ public static class Desk
             ["repositoryState"] = RepositoryState,
             ["passUp"] = PassUp,
             ["lineLimit"] = $"{Escalations.LineLimit}",
+            ["longestTitle"] = $"{Escalations.LongestTitle}",
+            ["suggestion"] = Escalations.Suggesting(),
             ["addPlanBudget"] = AddPlanBudget,
+            ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
             ["conditions"] = Conditions(config),
             ["planFirst"] = PlanFirst(workflows),
         });
@@ -420,7 +423,7 @@ public static class Desk
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"approved, and merged into `{into}`",
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: not null } => "approved, but not merged: its branch waits on the user",
         { Finished: true, Outcome: TaskOutcome.Approved } => "approved",
-        { Finished: true, Outcome: TaskOutcome.Rejected } => "rejected",
+        { Finished: true, Outcome: TaskOutcome.Rejected } => "declined",
         { Finished: true, Outcome: TaskOutcome.Escalated } => "declined by the user after escalating",
         { Finished: true, Outcome: TaskOutcome.BudgetExceeded } => "declined by the user after stopping for budget",
         { Finished: true, Outcome: TaskOutcome.ProviderLimit } => "declined by the user after stopping at the provider's limit",
@@ -794,7 +797,7 @@ public static class Desk
     }
 
     private static void Decided(StringBuilder sb, GateDecision decision) =>
-        sb.Append($"  The user {(decision.SentBack ? "sent it back" : decision.Approved ? "approved it" : "rejected it")}{(decision.Reason.Length > 0 ? $", saying:\n{SetIn(decision.Reason, AccountLimit, "    ")}" : ".")}\n");
+        sb.Append($"  The user {(decision.SentBack ? "sent it back" : decision.Approved ? "approved it" : "declined it")}{(decision.Reason.Length > 0 ? $", saying:\n{SetIn(decision.Reason, AccountLimit, "    ")}" : ".")}\n");
 
     /// <summary>The most paths a list gives, and the most characters of one.</summary>
     public const int PathsShown = 40;
