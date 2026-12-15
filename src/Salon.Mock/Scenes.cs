@@ -478,6 +478,7 @@ public static class Scenes
             "Desk",
             "It needs you: the export's merge waits on your word, since the checkout moved.",
             report: new MessageReport(ReportVerdict.NeedsYou, [new Finding(FindingKind.Note, "The checkout moved", "")]));
+        world.Propose(desk, "Desk", "Keep a retried charge's first id", "DEM-PR-1", Salon.UI.ProposalState.Approved, "DEM-TK-9");
     }
 
     private static void Questions(MockWorld world)
@@ -537,8 +538,6 @@ public static class Scenes
             proceedsMeanwhile: false);
         world.Take(desk, settledChoice, "before", "you");
         world.Raise(desk, "Desk", "estimate", [new("task", "Make the export resumable"), new("size", "about two hours")]);
-        world.Propose(desk, "Desk", "Make the export resumable", "DEM-PR-1", Salon.UI.ProposalState.Open);
-        world.Propose(desk, "Desk", "Keep a retried charge's first id", "DEM-PR-2", Salon.UI.ProposalState.Approved, "DEM-TK-9");
 
         world.Play(task);
         world.At(TimeSpan.FromSeconds(4), () => world.Ask(agent, "implement", "May the importer write its rejects to a file in the repository?", "A rejects file would let the user fix the rows by hand.", "the importer's output"));
