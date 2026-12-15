@@ -159,7 +159,7 @@
         {
             // A plan's and a step's toolbar are drawn with their moves, and hold the act themselves.
             var planned = Parts.Moves is not null && node.Kind is NodeKind.Plan or NodeKind.PlanStep;
-            var open = World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
+            var open = commands is null ? new List<ConversationItem>() : World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
             var drawn = message is not null && !tooled && !planned;
             if (drawn || open.Count > 0)
             {

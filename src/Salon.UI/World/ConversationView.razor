@@ -3,7 +3,6 @@
 @using Salon.UI.World.Widgets
 @implements IAsyncDisposable
 @inject IWorldFeed World
-@inject ITaskFeed Tasks
 @inject IJSRuntime Script
 @inject SentMoves Sent
 
@@ -118,7 +117,7 @@
         @if (Node is { Kind: NodeKind.Task, TaskId: { } taskId } && Commands is null && waiting.Count > 0)
         {
             <div class="commands">
-                <span class="muted">In a terminal in @(Tasks.Repositories.FirstOrDefault(r => r.Key == Node.Repository)?.Path ?? Node.Repository):</span>
+                <span class="muted">In a terminal in @(Folder ?? Node.Repository):</span>
                 <code>salon answer @taskId &lt;number&gt; "&lt;reply&gt;"</code>
                 <code>salon answer @taskId &lt;number&gt; --option &lt;letter&gt;</code>
                 <code>salon answer @taskId &lt;number&gt; --withdraw</code>
@@ -164,6 +163,10 @@
 
     [Parameter]
     public ITaskCommands? Commands { get; set; }
+
+    /// <summary>The repository's folder, named where a task's question is answered in a terminal.</summary>
+    [Parameter]
+    public string? Folder { get; set; }
 
     /// <summary>Set where the conversation has a part of the column to itself and scrolls within it.</summary>
     [Parameter]
