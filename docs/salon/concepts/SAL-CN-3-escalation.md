@@ -77,9 +77,12 @@ The act is under the rules of a report's suggested act: never decline or revert,
 amount more than zero and no more than the budget, a reason of at most 120 characters. The
 words of an escalation do not tell the person to run a command. Calls with only `about` and
 `line`, and escalations and logs from before the title, still work and are drawn as they were.
-The page draws an escalation that waits on the person with its title, who has it, its text
-folded behind a button that opens it, and the suggested act as the toolbar's own button, asked
-about before it acts. An act the toolbar no longer offers is not drawn. A plan out of budget
+The person answers in the command bar: an escalation that waits on the person is a pending
+item in the conversation of the one who passed it up, with its title, the reason and the
+suggested act as its button, asked about before it acts. The column keeps the detail (title,
+who has it, its text folded behind a button that opens it) and a way to the bar, and draws no
+suggested act. An act the toolbar no longer offers is not drawn, and the item ends once the
+escalation is answered elsewhere. A plan out of budget
 offers the amount suggested, where one was given, and otherwise a quarter of its budget or
 what brings the budget past what is used, whichever is more.
 

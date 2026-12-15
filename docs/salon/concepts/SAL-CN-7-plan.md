@@ -64,7 +64,8 @@ The plan's check refuses, naming the line and the choice:
 
 A choice written `at` a gate is asked there (SAL-CN-10), and the gate is not approved without
 the answer. A choice written `after` steps is asked once everything it waits on is done. The
-user answers either with `salon plan answer`. The answer of one not at a gate may be changed
+user answers either in the command bar, in the owner's conversation, or with `salon plan answer`,
+which change the same record. The answer of one not at a gate may be changed
 until a task has begun on a step that waits on it.
 
 No step that waits on an unanswered choice, directly or through other steps, is started, by
