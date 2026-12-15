@@ -266,22 +266,16 @@
                     <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" />
                 }
 
+                @StepMarks(node)
+
                 @if (World.OwnerNote(node.Id) is { } ownerNote)
                 {
-                    <OwnerNotePanel Note="ownerNote" />
+                    <details class="about owner-note-fold">
+                        <summary>Note for the owner</summary>
+                        <OwnerNotePanel Note="ownerNote" />
+                    </details>
                 }
 
-                <h3>Steps</h3>
-                <ul class="waiting-list plan-steps">
-                    @foreach (var one in Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep))
-                    {
-                        <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))">
-                            <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)"><b>@one.Letter</b> @StepTitles.Of(one.Text ?? "")</button>
-                            <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
-                            @InsideBadge(one.WaitsInside)
-                        </li>
-                    }
-                </ul>
                 break;
             case NodeKind.PlanStep:
                 @StepSaid(node, message)
@@ -357,6 +351,21 @@
         {
             <StatusBadge Kind="awaiting" Text="@WorldSession.WaitingInside" />
         }
+    };
+
+    /// <summary>A plan's steps as a row of marks. Each is named by its letter and its state in words, so that colour is not all it says.</summary>
+    private RenderFragment StepMarks(WorldNode plan) => __builder =>
+    {
+        <ul class="step-marks" aria-label="Steps">
+            @foreach (var one in Session.World.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep))
+            {
+                var spoken = $"{one.Letter}, {WorldSession.StateName(one)}{(one.WaitsInside ? ", " + WorldSession.WaitingInside : "")}";
+                var marked = one.WaitsInside ? $"step-mark {Format.Css(one)} inside" : $"step-mark {Format.Css(one)}";
+                <li @key="one.Id">
+                    <button type="button" class="@marked" aria-label="@spoken" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))" @onclick="() => Session.Select(one.Id)">@one.Letter</button>
+                </li>
+            }
+        </ul>
     };
 
     private RenderFragment Escalated(WorldNode node) => __builder =>

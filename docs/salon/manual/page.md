@@ -84,6 +84,15 @@
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. A plan change is approved or declined beside the change, and a
   choice is answered beside its question.
+- **The column leads with the person.** From the top: title and state, the toolbar, what
+  waits on the person, then figures and findings, then what is folded away. What waits is a
+  task's banners and questions, a plan's landing with its quotations and choices, each
+  choice asked away from a gate with the steps it holds, a change, and a widget's "waits"
+  button; none is folded behind the figures. Folded, each opened by its summary: a task's
+  details, an owner's note, a role, a transcript. A plan's steps are a row of small marks,
+  each a letter named, as a tip and to a screen reader, with its state in words; a choice
+  is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
+  and what is kept, as counts and step letters.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.

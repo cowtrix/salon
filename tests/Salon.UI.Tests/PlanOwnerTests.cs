@@ -158,7 +158,8 @@ public class PlanOwnerTests : BunitContext
 
         var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
 
-        Assert.Equal("Mind the <scheduler>.", cut.Find(".owner-note-text").TextContent);
+        Assert.Equal("Mind the <scheduler>.", cut.Find("details.owner-note-fold .owner-note-text").TextContent);
+        Assert.Equal("Note for the owner", cut.Find("details.owner-note-fold > summary").TextContent);
         Assert.Empty(cut.FindAll(".owner-note input, .owner-note textarea, .owner-note button"));
     }
 

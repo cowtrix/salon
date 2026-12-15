@@ -694,6 +694,38 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_plans_steps_are_marks_named_by_letter_and_state_and_a_choice_is_not_one_of_them()
+    {
+        var plan = Running() with
+        {
+            Steps = [new PlanStepView { Letter = "c", Text = "Three.", State = PlanStepState.Done }, new PlanStepView { Letter = "d", Text = "Four.", State = PlanStepState.Waiting }],
+            Choices = [Choice("e", holds: "d")],
+        };
+        var cut = Column(true, plan);
+
+        Assert.Equal(["c", "d"], cut.FindAll(".step-marks .step-mark").Select(m => m.TextContent));
+        Assert.Equal(["c, done", "d, waiting"], cut.FindAll(".step-marks .step-mark").Select(m => m.GetAttribute("aria-label")));
+
+        // What asks the person is above the figures and the marks, and a choice is not among the marks.
+        var html = cut.Markup;
+        Assert.True(html.IndexOf("widget choose", StringComparison.Ordinal) < html.IndexOf("step-marks", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_plan_out_of_budget_shows_its_meter_and_what_is_left_and_kept_by_name()
+    {
+        var plan = Running() with
+        {
+            Steps = [new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Done }, new PlanStepView { Letter = "b", Text = "Two.", State = PlanStepState.Waiting }, new PlanStepView { Letter = "c", Text = "Three.", State = PlanStepState.Ready }],
+            Spent = new PlanSpent(5_000, 500, 5_000),
+        };
+        var cut = Column(true, plan);
+
+        Assert.Single(cut.FindAll(".plan-budget .meter.over"));
+        Assert.Equal(["Left to do2 · b, c", "Kept1 · a"], cut.FindAll(".plan-out > div").Select(d => d.TextContent));
+    }
+
+    [Fact]
     public void What_a_running_plan_has_used_is_shown_as_a_bar_with_its_figures_as_a_tip()
     {
         var cut = Column(true, Running() with { Spent = new PlanSpent(1_000, 200, 5_000) });
@@ -965,7 +997,7 @@ public class PlanColumnTests : PlaneContext
         };
         var cut = Column(false, plan);
 
-        Assert.Equal(["b", "c"], cut.FindAll(".plan-steps li b").Select(b => b.TextContent));
+        Assert.Equal(["b", "c"], cut.FindAll(".step-marks .step-mark").Select(b => b.TextContent));
 
         await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
         cut.Render();
@@ -983,7 +1015,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_step_is_listed_by_letter_and_title_and_selected_shows_its_title_as_a_heading_with_the_rest_beneath()
+    public async Task A_step_selected_shows_its_title_as_a_heading_with_the_rest_beneath()
     {
         var plan = Running() with
         {
@@ -999,8 +1031,6 @@ public class PlanColumnTests : PlaneContext
             ],
         };
         var cut = Column(false, plan);
-
-        Assert.Equal(["b Retry after a merge", "c The check runs over every plan there…"], cut.FindAll(".plan-steps li .as-link").Select(b => b.TextContent.Trim()));
 
         await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
         cut.Render();

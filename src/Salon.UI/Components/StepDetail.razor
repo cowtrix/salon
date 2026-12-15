@@ -218,7 +218,8 @@
             @if (Step.Step.RunsOnProvider)
             {
                 var hidden = FirstShown(attempt);
-                <h3>Transcript <span class="count">@attempt.Transcript.Count</span></h3>
+                <details class="about transcript-fold">
+                <summary>Transcript <span class="count">@attempt.Transcript.Count</span></summary>
                 @if (attempt.Transcript.Count == 0)
                 {
                     <p class="muted">Nothing said yet.</p>
@@ -283,6 +284,7 @@
                         }
                     </ol>
                 }
+                </details>
             }
         </div>
     }

@@ -101,25 +101,6 @@
         </section>
     }
 
-    @if (doing is not null)
-    {
-        <PlanDoingLine Doing="doing" />
-    }
-
-    @if (checks is { Restarted: not null } or { Dropped: not null })
-    {
-        <section class="plan-checking" aria-label="Checks under way">
-            @if (checks.Restarted is { } restarted)
-            {
-                <p>@restarted</p>
-            }
-            @if (checks.Dropped is { } dropped)
-            {
-                <p class="muted">@dropped</p>
-            }
-        </section>
-    }
-
     @if (asked.Count > 0)
     {
         <section class="plan-choices" aria-label="Choices">
@@ -175,6 +156,43 @@
         </section>
     }
 
+    @if (whole && runs && plan.Change is { } change)
+    {
+        var number = change.Number;
+        <section class="plan-change" aria-label="Change">
+            <h3>Change @number</h3>
+            <div class="why"><LongText @key="(address, number)" Title="Reason" Text="@change.Why" /></div>
+            <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
+            <div class="commands">
+                <input type="text" aria-label="Reason for declining the change" placeholder="Reason, if any" @bind="_changeReason" />
+                <button type="button" class="primary" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
+                @Beside("approve change")
+                <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason), "decline change")'>Decline</button>
+                @Beside("decline change")
+            </div>
+        </section>
+    }
+
+    @* Figures and findings come after what waits on the person. *@
+    @if (doing is not null)
+    {
+        <PlanDoingLine Doing="doing" />
+    }
+
+    @if (checks is { Restarted: not null } or { Dropped: not null })
+    {
+        <section class="plan-checking" aria-label="Checks under way">
+            @if (checks.Restarted is { } restarted)
+            {
+                <p>@restarted</p>
+            }
+            @if (checks.Dropped is { } dropped)
+            {
+                <p class="muted">@dropped</p>
+            }
+        </section>
+    }
+
     @if (whole && runs && plan.FailedChecks.Count > 0)
     {
         <section class="plan-checks" aria-label="Failed checks">
@@ -199,29 +217,21 @@
         </section>
     }
 
-    @if (whole && runs && plan.Change is { } change)
-    {
-        var number = change.Number;
-        <section class="plan-change" aria-label="Change">
-            <h3>Change @number</h3>
-            <div class="why"><LongText @key="(address, number)" Title="Reason" Text="@change.Why" /></div>
-            <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
-            <div class="commands">
-                <input type="text" aria-label="Reason for declining the change" placeholder="Reason, if any" @bind="_changeReason" />
-                <button type="button" class="primary" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
-                @Beside("approve change")
-                <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason), "decline change")'>Decline</button>
-                @Beside("decline change")
-            </div>
-        </section>
-    }
-
     @if (whole && runs && plan.Spent is { } spent)
     {
         <div class="commands plan-budget" role="group" aria-label="Budget">
             <b tabindex="0" @attributes="Tip.On(WeightedTip)">Budget</b>
             <UsageMeter Used="spent.Used" Limit="spent.Budget" Label="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" Tip="@BudgetTip(spent)" />
         </div>
+        @if (spent.Out)
+        {
+            var left = plan.Steps.Where(one => one.State is not (PlanStepState.Done or PlanStepState.Dropped)).Select(one => one.Letter).ToList();
+            var kept = plan.Steps.Where(one => one.State == PlanStepState.Done).Select(one => one.Letter).ToList();
+            <dl class="facts plan-out" aria-label="Out of budget">
+                <div><dt>Left to do</dt><dd>@left.Count@(left.Count > 0 ? $" · {string.Join(", ", left)}" : "")</dd></div>
+                <div><dt>Kept</dt><dd>@kept.Count@(kept.Count > 0 ? $" · {string.Join(", ", kept)}" : "")</dd></div>
+            </dl>
+        }
     }
 </div>
 }

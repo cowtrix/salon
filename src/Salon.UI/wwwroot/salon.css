@@ -741,6 +741,11 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .doing { margin: 0 0 0.8rem; }
 .column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
 .column .plan-moves .plan-budget { margin-top: 1.4rem; }
+.column .plan-moves .plan-out { margin: 0.4rem 0 1rem; }
+.column .step-marks { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 1rem 0; padding: 0; }
+.column .step-mark { align-items: center; background: transparent; border: 2px solid var(--status, var(--waiting)); border-radius: 50%; color: var(--status, var(--waiting)); cursor: pointer; display: inline-flex; font-size: 0.8rem; font-weight: 700; height: 1.9rem; justify-content: center; padding: 0; width: 1.9rem; }
+.column .step-mark.passed { background: var(--status); color: var(--bg, #fff); }
+.column .step-mark.inside { outline: 2px dotted var(--awaiting); outline-offset: 2px; }
 .column .plan-moves .plan-budget .meter { flex: 1 1 8rem; }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-carried { margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
