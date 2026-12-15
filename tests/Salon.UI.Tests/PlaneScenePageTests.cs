@@ -1203,7 +1203,7 @@ public class PlaneScenePageTests : PlaneContext
             var drawn = Number(proxies[p.Key].QuerySelector("circle.body")!.GetAttribute("r"));
             Assert.All(layout.Marks, m => Assert.True(drawn < m.R, $"{p.Key} is as large as {m.Id}"));
             Assert.True(drawn < PlaneLayout.Of(world).Find(desk)!.R);
-            Assert.Equal(PlaneIcons.Kind(world.Find(desk)!), proxies[p.Key].QuerySelector("path.glyph")!.GetAttribute("d"));
+            Assert.Single(proxies[p.Key].QuerySelectorAll("circle.persistent-ring"));
             Assert.Equal("button", proxies[p.Key].GetAttribute("role"));
         });
         Assert.Empty(cut.FindAll($"[id='{PlaneMark.ElementId(desk)}']"));
