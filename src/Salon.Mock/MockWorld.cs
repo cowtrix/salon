@@ -215,6 +215,18 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             var conversation = _said.TryGetValue(id, out var items) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. items])
                 : _talkable.Contains(id) ? new Conversation([])
                 : null;
+            if (conversation is not null && PlanOf(id) is { } owned)
+            {
+                // As the owner's conversation holds them: the choices of the plan, ended where they can no longer be answered.
+                var plan = owned.Plan;
+                var asked = plan.Choices.Concat(plan.Landing?.Choices ?? []).Concat(plan.EndedChoices).Select(choice =>
+                {
+                    var widget = QuestionWidgets.Of(choice, plan.Address);
+                    return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget);
+                });
+                conversation = new Conversation([.. conversation.Items, .. asked]);
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
@@ -313,7 +325,28 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             ? new CommandOutcome(true, "")
             : new CommandOutcome(false, $"No repository '{repository}' is listed."));
 
-    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => Do(() =>
+    /// <summary>The plan shown whose node has the id, where it is one that may be talked to.</summary>
+    private RepositoryPlan? PlanOf(string nodeId) =>
+        _talkable.Contains(nodeId) ? _plans.FirstOrDefault(p => WorldView.PlanNodeId(p.Repository, p.Plan.Address) == nodeId) : null;
+
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
+    {
+        // A choice of a plan is answered in its owner's conversation as `salon plan answer` answers it.
+        RepositoryPlan? owner;
+        lock (_gate)
+        {
+            owner = PlanOf(nodeId);
+        }
+
+        if (owner is { } owned && itemId.StartsWith(owned.Plan.Address.ToString(), StringComparison.Ordinal))
+        {
+            return AnswerChoiceAsync(owned.Repository, owned.Plan.Address, itemId[owned.Plan.Address.ToString().Length..], option, text);
+        }
+
+        return AnswerInConversationAsync(nodeId, itemId, option, text);
+    }
+
+    private Task<CommandOutcome> AnswerInConversationAsync(string nodeId, string itemId, string? option, string? text) => Do(() =>
     {
         if (!_talkable.Contains(nodeId) || World.Find(nodeId) is null)
         {

@@ -48,90 +48,12 @@ public class PlanColumnTests : PlaneContext
         return new PlanChoiceView(asked, answer, mayAnswer) { Holds = holds };
     }
 
-    /// <summary>The page is told of the plan again, as it is after a move.</summary>
-    private async Task Told(IRenderedComponent<WorldColumn> cut, PlanView plan)
-    {
-        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, plan)];
-        await cut.InvokeAsync(() => Session.Show(WorldView.Of([new(FakeFeed.Demo)], [], _feed.Plans)));
-        cut.Render();
-    }
-
-    private static AngleSharp.Dom.IElement Approval(IRenderedComponent<WorldColumn> cut) =>
-        cut.FindAll(".plan-moves .toolbar button").Single(b => b.TextContent == "Approve" || b.TextContent.EndsWith("to answer", StringComparison.Ordinal));
-
     [Fact]
-    public async Task A_gates_choice_is_answered_and_answered_again_on_the_page_and_approve_waits_for_it()
-    {
-        var cut = Column(true, Gated(Waiting with { Choices = [Choice("c")] }));
-        Assert.Equal("1 choice to answer", Approval(cut).TextContent);
-        Assert.True(Approval(cut).HasAttribute("disabled"));
-
-        Press(cut, ".widget.choose li:first-child", "Choose");
-        await Told(cut, Gated(Waiting with { Choices = [Choice("c", taken: "a")] }));
-
-        Assert.Equal("Approve", Approval(cut).TextContent);
-        Assert.False(Approval(cut).HasAttribute("disabled"));
-        Assert.Contains("Taken by you", cut.Find(".widget.choose li:first-child").TextContent);
-        // The option taken is not offered again; the other is.
-        Press(cut, ".widget.choose", "Choose");
-        Assert.Equal(["answer TST-PL-1c a ''", "answer TST-PL-1c b ''"], _moves.Asked);
-    }
-
-    [Fact]
-    public async Task Ticks_are_picked_and_sent_together_and_the_set_sent_can_be_changed_to_none()
-    {
-        var asked = new GateChoice("e", "Which are done?", [])
-        {
-            Text = "Which are done?",
-            Does = ["Does: R1, R2, R3 of `docs/hand.md`"],
-            Ticks = [.. new[] { "a", "b", "c" }.Select((letter, at) => new PlanTick(letter, null, $"R{at + 1}", "docs/hand.md") { Line = $"- [ ] R{at + 1}. Sweep." })],
-        };
-        var cut = Column(true, Gated(Waiting with { Choices = [new PlanChoiceView(asked, null, true)] }));
-
-        cut.FindAll(".widget.choose input[type=checkbox]")[2].Change(true);
-        cut.FindAll(".widget.choose input[type=checkbox]")[0].Change(true);
-        Press(cut, ".widget.choose", "Send");
-        var answer = new ChoiceAnswered { Choice = asked, Picked = ["a", "c"], By = "you" };
-        await Told(cut, Gated(Waiting with { Choices = [new PlanChoiceView(asked, answer, true)] }));
-
-        Assert.Equal([true, false, true], cut.FindAll(".widget.choose input[type=checkbox]").Select(box => box.HasAttribute("checked")));
-        Assert.True(cut.Find(".widget.choose .send-ticks").HasAttribute("disabled"));
-
-        cut.FindAll(".widget.choose input[type=checkbox]")[0].Change(false);
-        cut.FindAll(".widget.choose input[type=checkbox]")[2].Change(false);
-        cut.Find(".widget.choose textarea").Input("a b");
-        Press(cut, ".widget.choose", "Send none");
-
-        Assert.Equal(["answer TST-PL-1e a,c ''", "answer TST-PL-1e none 'a b'"], _moves.Asked);
-    }
-
-    [Fact]
-    public void A_refused_answer_is_said_in_its_choice()
-    {
-        var cut = Column(true, Gated(Waiting with { Choices = [Choice("c")] }));
-        _moves.Refuses = true;
-
-        Press(cut, ".widget.choose li:first-child", "Choose");
-
-        cut.WaitForAssertion(() => Assert.Contains("Answered: answer TST-PL-1c a ''", cut.Find(".widget.choose [role=alert]").TextContent));
-        Assert.Empty(cut.FindAll(".plan-answer"));
-    }
-
-    [Fact]
-    public void A_choice_that_can_no_longer_change_offers_no_answer()
-    {
-        var cut = Column(true, Running() with { Choices = [Choice("e", taken: "b", mayAnswer: false)] });
-
-        Assert.Contains("Taken by you", cut.Find(".widget.choose").TextContent);
-        Assert.Empty(cut.FindAll(".widget.choose button, .widget.choose textarea"));
-    }
-
-    [Fact]
-    public void A_choice_asked_away_from_a_gate_names_what_it_holds_and_its_plan_waits_on_the_person()
+    public void A_choice_asked_away_from_a_gate_is_not_drawn_in_the_column_and_its_plan_waits_on_the_person()
     {
         var cut = Column(true, Gated(null) with { Choices = [Choice("e", holds: "d")] });
 
-        Assert.Equal("Holds d The moves", cut.Find(".widget.choose .holds").TextContent);
+        Assert.Empty(cut.FindAll(".widget.choose"));
         Assert.True(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!.WaitsOnHuman);
     }
 
@@ -710,7 +632,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void A_plans_column_draws_a_gates_quotes_and_choices_and_a_choice_away_from_a_gate_with_what_it_holds_open_and_above_the_figures()
+    public void A_plans_column_draws_a_gates_quotes_open_and_above_the_figures_and_no_choice()
     {
         var landing = Waiting with
         {
@@ -725,9 +647,8 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, plan);
 
         Assert.Single(cut.FindAll(".plan-landing .gate-quote"));
-        Assert.Single(cut.FindAll(".plan-landing .widget.choose"));
-        Assert.Equal("Holds d The moves", cut.Find(".plan-choices .widget.choose .holds").TextContent);
-        Assert.Empty(cut.FindAll("details .plan-choices, details .plan-landing, details .widget.choose"));
+        Assert.Empty(cut.FindAll(".widget.choose"));
+        Assert.Empty(cut.FindAll("details .plan-landing"));
         Assert.NotEmpty(cut.FindAll(".plan-budget"));
         Assert.NotEmpty(cut.FindAll(".step-marks"));
         ColumnOrder.Holds(cut);

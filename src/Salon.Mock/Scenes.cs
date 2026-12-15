@@ -1282,7 +1282,7 @@ public static class Scenes
 
     /// <summary>
     /// A running plan at a gate that quotes one passage, names another that is not there and asks three choices, the
-    /// last of them of ticks, and that asks a fourth away from the gate.
+    /// last of them of ticks, and that asks a fourth away from the gate. Its owner's conversation holds the choices.
     /// </summary>
     private static void GateAsks(MockWorld world)
     {
@@ -1350,6 +1350,7 @@ public static class Scenes
                 Text = "**Where is a resumed export written?**",
             },
             "f");
+        world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1)));
     }
 
     /// <summary>A running plan whose step b is split, with the task of its second part escalated, and c under way.</summary>
