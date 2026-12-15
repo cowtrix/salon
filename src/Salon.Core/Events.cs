@@ -443,9 +443,20 @@ public sealed record CheckResult : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Commit { get; init; }
 
+    /// <summary>How the run was slower than usual, where it was.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SlowCheck? Slower { get; init; }
+
     [JsonIgnore]
     public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
 }
+
+/// <summary>A check's run that took longer than usual.</summary>
+/// <param name="UsualMs">The median of the earlier runs it was compared with.</param>
+/// <param name="Projects">The test projects that were slower by the same measure.</param>
+public sealed record SlowCheck(long TakenMs, long UsualMs, IReadOnlyList<SlowProject> Projects);
+
+public sealed record SlowProject(string Name, string? Framework, long TakenMs, long UsualMs);
 
 public sealed record StepFinished : TaskEvent
 {

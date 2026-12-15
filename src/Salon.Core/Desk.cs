@@ -747,9 +747,17 @@ public static class Desk
             sb.Append($"  Check `{check.Result.Name}` failed: {(check.Report is { } report ? ReportText.Line(report) : $"exit code {check.Result.ExitCode}")}\n");
         }
 
+        foreach (var check in attempt.Checks.OrderBy(c => c.Seq))
+        {
+            if (check.Slower is { } slower)
+            {
+                Slow(sb, check.Name, slower);
+            }
+        }
+
         if (attempt.ScopeViolations.Count > 0)
         {
-            sb.Append($"  Wrote outside where it may: {Paths(attempt.ScopeViolations)}\n");
+            sb.Append($"  Wrote outside where it may:{Paths(attempt.ScopeViolations)}\n");
         }
 
         if (attempt.PutBack.Count > 0)
@@ -766,6 +774,23 @@ public static class Desk
         {
             sb.Append($"  It said at its end:\n{SetIn(attempt.Result, limit, "    ")}\n");
         }
+    }
+
+    private static void Slow(StringBuilder sb, string check, SlowCheck slower)
+    {
+        static string Took(long ms) => ReportText.Duration(TimeSpan.FromMilliseconds(ms));
+
+        const int most = 10;
+        sb.Append($"  Check `{check}` was slower than usual: it took {Took(slower.TakenMs)}, where it usually takes {Took(slower.UsualMs)}.");
+        if (slower.Projects.Count > 0)
+        {
+            var named = slower.Projects.Take(most).Select(p =>
+                $"{Format(p.Name, 100)}{(p.Framework is { } framework ? $" ({Format(framework, 20)})" : "")} {Took(p.TakenMs)}, usually {Took(p.UsualMs)}");
+            var more = slower.Projects.Count > most ? $"; and {slower.Projects.Count - most} more" : "";
+            sb.Append($" Slower projects: {string.Join("; ", named)}{more}.");
+        }
+
+        sb.Append('\n');
     }
 
     private static void Decided(StringBuilder sb, GateDecision decision) =>

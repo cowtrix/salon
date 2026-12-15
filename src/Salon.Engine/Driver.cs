@@ -135,8 +135,9 @@ public sealed class Driver
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IResourceQueue? resources, string? dataFolder)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder)
     {
+        Readings = readings;
         Resources = resources;
         DataFolder = dataFolder;
         _planTasks = planTasks;
@@ -169,6 +170,9 @@ public sealed class Driver
 
     /// <summary>What runs checks and an agent's tool commands. Tests give one that answers from a table and starts no process.</summary>
     internal ICommandRunner Commands { get; set; }
+
+    /// <summary>What is read of the machine to tell what other work took while a check ran.</summary>
+    internal IMachineReadings Readings { get; set; }
 
     internal IPageLooker Looker { get; set; }
 
@@ -2145,12 +2149,13 @@ public sealed class Driver
                         void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
                         Begin();
                         CheckOutcome outcome;
+                        var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
                         using (var turn = new CheckTurn(driver.DataFolder, () => Begin(true), () => Begin()))
                         {
                             outcome = await CheckReruns.RunAsync(
                                 config,
                                 name,
-                                selected => RunCheckAsync(name, worktree.Folder, null, turn, cancellationToken, selected),
+                                selected => RunCheckAsync(name, worktree.Folder, null, turn, timing, cancellationToken, selected),
                                 () => CheckReruns.Changed(Repo, log.State(), commit));
                         }
 
@@ -2456,11 +2461,11 @@ public sealed class Driver
         /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
         /// with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CancellationToken cancellationToken, string? selected = null)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null)
         {
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
-                config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, taskId, of?.StepId ?? "plan",
+                config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
                 (place, claim) =>
                 {
                     waitingSince = Stopwatch.GetTimestamp();
@@ -2500,12 +2505,13 @@ public sealed class Driver
             foreach (var name in step.Checks)
             {
                 CheckOutcome outcome;
+                var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
                 using (var turn = new CheckTurn(driver.DataFolder))
                 {
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, cancellationToken, selected),
+                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected),
                         () => ChangedUpTo(head));
                 }
 
@@ -2522,6 +2528,7 @@ public sealed class Driver
                     ProcessorMs = usage?.ProcessorMs,
                     Rerun = outcome.Rerun,
                     Commit = outcome.Rerun is null ? null : head,
+                    Slower = timing?.Slower,
                 });
                 if (outcome.PassedUnchanged)
                 {

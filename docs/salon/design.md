@@ -1387,6 +1387,35 @@ tasks whose logs could not be read; `task_status` gives a task's items in what r
 the status leaves; and salon's report of a task the Desk dispatched says how many there are.
 Every item is cut to a bound, and the log's free text in it stands quoted.
 
+### Check times
+
+Built 2026-12-15, for SAL-PL-31. The person asked: "Salon keeps how long each check took, and
+says where the person and the Desk will see it when a check has become slower by more than a
+margin."
+
+Salon keeps, for each check of each repository, how long its recent passed runs took, in
+`check-times.json` in its data folder on the machine, not in this folder. Each run has the
+command's own time, without any wait in the queue or for a turn, the time of each test project
+where the check's reader gives one, and the share of the processors that other work took while
+it ran. That share is the machine's busy time over the run less the command's own processor
+time. A changed command line starts the check's history anew.
+
+- A run is kept only where it passed and ran the whole check, not a few named tests, and only
+  where the share can be told.
+- A run is counted and compared only where other work took at most a quarter of the processors,
+  so that a busy machine does not look like a slowdown. No check is run a second time to measure.
+- A counted run is slower where it took more than one and a half times the median of up to ten
+  earlier counted runs, and at least 30 seconds longer. At least five earlier runs are needed.
+- The checks of tasks, of a plan's branch and at landing all add to the history. A slower run of
+  a task's check step is recorded on the step's check result, with the time taken, the usual
+  time and the test projects that were slower by the same measure. The Desk's `task_status`
+  says it. A run that is not slower adds nothing.
+
+What the figures cannot show: a slowdown that had happened before the history began; one that
+creeps by less than the margin, since each slower run joins what the next is compared with; and
+a test project that slowed without making the whole check slower by the margin. Where a
+command's processor time is not measured, which is everywhere but on Windows, no run is kept.
+
 ### Rules
 
 1. **Agents cannot change the rules they run under.** `salon.json`, `workflows/` and `roles/`
