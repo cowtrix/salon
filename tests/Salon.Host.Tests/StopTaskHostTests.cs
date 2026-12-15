@@ -18,14 +18,14 @@ public class StopTaskHostTests
     }
 
     [Fact]
-    public void Abandoning_a_task_driven_by_another_process_ends_it_and_what_it_started_and_records_it_stopped_then_given_up()
+    public void Declining_a_task_driven_by_another_process_ends_it_and_what_it_started_and_records_it_stopped_then_given_up()
     {
         using var held = new HeldTask();
         var waiter = held.WaiterId;
         Assert.True(HeldTask.IsRunning(held.Driver.Id));
         Assert.True(HeldTask.IsRunning(waiter));
 
-        var (exitCode, output) = held.Salon("abandon", HeldTask.Id, "--reason", "not wanted");
+        var (exitCode, output) = held.Salon("decline",HeldTask.Id, "--reason", "not wanted");
 
         Assert.True(exitCode == 2, output);
         Assert.Contains("task held: Declined (it was Escalated)", output);
@@ -45,13 +45,13 @@ public class StopTaskHostTests
     }
 
     [Fact]
-    public void A_task_that_was_abandoned_while_driven_cannot_be_abandoned_again()
+    public void A_task_that_was_declined_while_driven_cannot_be_declined_again()
     {
         using var held = new HeldTask();
-        held.Salon("abandon", HeldTask.Id);
+        held.Salon("decline", HeldTask.Id);
         var before = held.Repo.Events(HeldTask.Id).Count;
 
-        var (exitCode, output) = held.Salon("abandon", HeldTask.Id);
+        var (exitCode, output) = held.Salon("decline", HeldTask.Id);
 
         Assert.Equal(4, exitCode);
         Assert.Contains("is not running", output);
@@ -59,7 +59,7 @@ public class StopTaskHostTests
     }
 
     [Fact]
-    public void Abandoning_a_task_whose_driver_has_already_gone_ends_it_without_a_process_to_stop()
+    public void Declining_a_task_whose_driver_has_already_gone_ends_it_without_a_process_to_stop()
     {
         using var held = new HeldTask();
         var waiter = held.WaiterId;
@@ -68,7 +68,7 @@ public class StopTaskHostTests
         HeldTask.WaitFor(() => !HeldTask.IsRunning(waiter), "the killed driver's check to end");
         Assert.Null(TaskLock.Driver(held.Folder));
 
-        var (exitCode, output) = held.Salon("abandon", HeldTask.Id, "--reason", "it stalled");
+        var (exitCode, output) = held.Salon("decline", HeldTask.Id, "--reason", "it stalled");
 
         Assert.True(exitCode == 2, output);
         var events = held.Repo.Events(HeldTask.Id);
@@ -78,14 +78,14 @@ public class StopTaskHostTests
     }
 
     [Fact]
-    public void Abandoning_a_task_at_its_gate_declines_it_and_exits_as_an_escalated_task_does()
+    public void Declining_a_task_at_its_gate_declines_it_and_exits_as_an_escalated_task_does()
     {
         using var held = new HeldTask();
         held.LetGo();
         WaitForEnd(held.Driver);
         Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(held.Repo.Events(HeldTask.Id)).Outcome);
 
-        var (exitCode, output) = held.Salon("abandon", HeldTask.Id);
+        var (exitCode, output) = held.Salon("decline",HeldTask.Id);
 
         Assert.True(exitCode == 2, output);
         var state = TaskState.Fold(held.Repo.Events(HeldTask.Id));
@@ -97,7 +97,7 @@ public class StopTaskHostTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Abandoning_a_task_that_waits_leaves_the_process_holding_it_alive(bool escalated)
+    public async Task Declining_a_task_that_waits_leaves_the_process_holding_it_alive(bool escalated)
     {
         using var repo = new TestRepo();
         var script = Path.Combine(repo.Root, ".git", "fake-script.json");
@@ -131,7 +131,7 @@ public class StopTaskHostTests
                 JsonSerializer.Serialize(new { processId = holder.Id, startedAt = new DateTimeOffset(holder.StartTime.ToUniversalTime()) }));
             Assert.Equal(holder.Id, TaskLock.Driver(folder)?.ProcessId);
 
-            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], [HeldTask.Cli, "abandon", "r"]);
+            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [], [HeldTask.Cli, "decline", "r"]);
 
             Assert.Equal(4, exitCode);
             Assert.Contains($"process {holder.Id}", output);

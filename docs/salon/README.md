@@ -41,7 +41,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 
 | File | Read it for |
 |---|---|
-| `manual/commands.md` | `salon decide`, `retry`, `abandon` and the rest; `salon plan` and its commands |
+| `manual/commands.md` | `salon decide`, `retry`, `decline` and the rest; `salon plan` and its commands |
 | `manual/workflows.md` | the built-in workflows, `docs` and `plan`, and `look` |
 | `manual/server.md` | `salon serve`, `salon repos`, the data folder, the Desk's notes, rights |
 | `manual/page.md` | the page's paths, its three layers, the plane, the bar, archiving, `serve --mock` and its scenes |

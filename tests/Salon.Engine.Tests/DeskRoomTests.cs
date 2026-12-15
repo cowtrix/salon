@@ -629,7 +629,7 @@ public class DeskReportingTests
     }
 
     [Fact]
-    public async Task A_rejected_task_is_told_as_rejected()
+    public async Task A_task_declined_at_its_gate_is_told_as_declined()
     {
         using var desk = new DeskFixture();
         await desk.Start("t", Passing);
@@ -637,8 +637,8 @@ public class DeskReportingTests
 
         desk.Room.ReportTasks(desk.Host);
 
-        Assert.Equal([("t", "rejected")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
-        Assert.StartsWith("Task `TST-TK-1`: rejected.", Assert.Single(desk.State.Lines).Text);
+        Assert.Equal([("t", "declined")], desk.State.Reported.Select(r => (r.TaskId, r.Standing)));
+        Assert.StartsWith("Task `TST-TK-1`: declined.", Assert.Single(desk.State.Lines).Text);
     }
 
     [Fact]

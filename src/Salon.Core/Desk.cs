@@ -420,7 +420,7 @@ public static class Desk
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"approved, and merged into `{into}`",
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: not null } => "approved, but not merged: its branch waits on the user",
         { Finished: true, Outcome: TaskOutcome.Approved } => "approved",
-        { Finished: true, Outcome: TaskOutcome.Rejected } => "rejected",
+        { Finished: true, Outcome: TaskOutcome.Rejected } => "declined",
         { Finished: true, Outcome: TaskOutcome.Escalated } => "declined by the user after escalating",
         { Finished: true, Outcome: TaskOutcome.BudgetExceeded } => "declined by the user after stopping for budget",
         { Finished: true, Outcome: TaskOutcome.ProviderLimit } => "declined by the user after stopping at the provider's limit",
@@ -794,7 +794,7 @@ public static class Desk
     }
 
     private static void Decided(StringBuilder sb, GateDecision decision) =>
-        sb.Append($"  The user {(decision.SentBack ? "sent it back" : decision.Approved ? "approved it" : "rejected it")}{(decision.Reason.Length > 0 ? $", saying:\n{SetIn(decision.Reason, AccountLimit, "    ")}" : ".")}\n");
+        sb.Append($"  The user {(decision.SentBack ? "sent it back" : decision.Approved ? "approved it" : "declined it")}{(decision.Reason.Length > 0 ? $", saying:\n{SetIn(decision.Reason, AccountLimit, "    ")}" : ".")}\n");
 
     /// <summary>The most paths a list gives, and the most characters of one.</summary>
     public const int PathsShown = 40;

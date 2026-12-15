@@ -336,8 +336,8 @@ public class CommandTests
 
         var retried = await commanded.Salon("retry", taskId, "--note", "use the other way");
         var plain = await commanded.Salon("retry", taskId);
-        var gaveUp = await commanded.Salon("abandon", taskId, "--reason", "not worth it");
-        var again = await commanded.Salon("abandon", taskId);
+        var gaveUp = await commanded.Salon("decline", taskId, "--reason", "not worth it");
+        var again = await commanded.Salon("decline", taskId);
 
         Assert.Equal(2, retried.ExitCode);
         Assert.Contains("Escalated", retried.Output);

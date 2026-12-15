@@ -62,7 +62,7 @@ public class TasksPageTests : BunitContext
             ],
             TaskRows(page).Select(r => r.QuerySelector("a.open")!.GetAttribute("href")));
         Assert.Equal(["", "escalated", "escalated", "", "passed", "failed"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.ClassList.Last() ?? ""));
-        Assert.Equal(["", "Escalated", "Over budget", "", "Approved", "Rejected"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
+        Assert.Equal(["", "Escalated", "Over budget", "", "Approved", "Declined"], TaskRows(page).Select(r => r.QuerySelector(".badge")?.TextContent ?? ""));
         // Every task is listed once, with what it is to do and its address.
         var rows = TaskRows(page);
         Assert.Equal(6, rows.Select(r => r.GetAttribute("id")).Distinct().Count());
@@ -81,7 +81,7 @@ public class TasksPageTests : BunitContext
 
         var column = page.Find("aside.column");
         Assert.Contains("salon decide 20261125-0900-reviewed approve", column.TextContent);
-        Assert.Contains("salon decide 20261125-0900-reviewed reject --reason \"<why>\"", column.TextContent);
+        Assert.Contains("salon decide 20261125-0900-reviewed decline --reason \"<why>\"", column.TextContent);
     }
 
     [Fact]
@@ -591,11 +591,11 @@ public class StepDetailTests : BunitContext
         Assert.Equal("Approved", approved.Find(".panel-head .badge").TextContent);
 
         var rejected = Open(Samples.Rejected(), "approve");
-        Assert.StartsWith("Rejected by Sean at ", rejected.Find(".result.failed h3").TextContent);
+        Assert.StartsWith("Declined by Sean at ", rejected.Find(".result.failed h3").TextContent);
         Assert.DoesNotContain("Sent back", rejected.Find(".result.failed h3").TextContent);
         Assert.Equal($"Not wanted. {Samples.Markup}", rejected.Find(".result.failed .markdown").TextContent.Trim());
         Assert.Empty(rejected.FindAll("script, .result b"));
-        Assert.Equal("Rejected", rejected.Find(".panel-head .badge").TextContent);
+        Assert.Equal("Declined", rejected.Find(".panel-head .badge").TextContent);
     }
 
     [Fact]
@@ -605,7 +605,7 @@ public class StepDetailTests : BunitContext
         var sent = Open(back, "approve");
 
         Assert.StartsWith("Sent back by Sean at ", sent.Find(".result.failed h3").TextContent);
-        Assert.DoesNotContain("Rejected", sent.Find(".result.failed h3").TextContent);
+        Assert.DoesNotContain("Declined", sent.Find(".result.failed h3").TextContent);
         Assert.Contains("Sent back to implement: smaller", sent.Find(".result.failed").TextContent);
     }
 

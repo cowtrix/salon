@@ -448,7 +448,7 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
                 {
                     <code>salon decide @id approve</code>
                 }
-                <code>salon decide @id reject --reason "&lt;why&gt;"</code>
+                <code>salon decide @id decline --reason "&lt;why&gt;"</code>
                 <code>salon decide @id revise --reason "&lt;what to change&gt;"</code>
             </div>
         }
@@ -486,7 +486,7 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
                 {
                     <code>salon resume @id</code>
                 }
-                <code>salon abandon @id</code>
+                <code>salon decline @id</code>
             </div>
         }
     };

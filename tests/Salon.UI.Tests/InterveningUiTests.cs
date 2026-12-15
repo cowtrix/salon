@@ -228,10 +228,10 @@ public class InterveneWithoutCommandsTests : BunitContext
 
     // The person types these at the salon command line, which reads them word for word.
     [Theory]
-    [InlineData("escalated", "salon retry {task} --note \"<what to do differently>\"", "salon abandon {task}")]
-    [InlineData("over its budget", "salon budget {task} <tokens to add>", "salon abandon {task}")]
-    [InlineData("stalled", "salon resume {task}", "salon abandon {task}")]
-    [InlineData("at the limit", "salon resume {task}", "salon allow <tokens>", "salon abandon {task}")]
+    [InlineData("escalated", "salon retry {task} --note \"<what to do differently>\"", "salon decline {task}")]
+    [InlineData("over its budget", "salon budget {task} <tokens to add>", "salon decline {task}")]
+    [InlineData("stalled", "salon resume {task}", "salon decline {task}")]
+    [InlineData("at the limit", "salon resume {task}", "salon allow <tokens>", "salon decline {task}")]
     public void A_task_that_stopped_says_what_to_type_where_nothing_can_be_pressed(string state, params string[] commands)
     {
         var task = state switch
@@ -355,7 +355,7 @@ public class InterveneInTheTaskPageTests : BunitContext
         else
         {
             Assert.DoesNotContain("salon resume", page.Markup);
-            Assert.Contains("salon abandon", page.Markup);
+            Assert.Contains("salon decline", page.Markup);
         }
     }
 

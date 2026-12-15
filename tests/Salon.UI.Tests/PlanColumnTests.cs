@@ -643,7 +643,7 @@ public class PlanColumnTests : PlaneContext
         Press(cut, ".plan-change", "Approve");
         Answers(cut, "Answered: approve change TST-PL-1 3");
         cut.Find(".plan-change input").Change("Not now.");
-        Press(cut, ".plan-change", "Reject");
+        Press(cut, ".plan-change", "Decline");
         Answers(cut, "Answered: reject change TST-PL-1 3 'Not now.'");
     }
 

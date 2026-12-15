@@ -7,7 +7,7 @@ namespace Salon.Host;
 public interface IPlanTaskEnding
 {
     /// <summary>
-    /// Ends a task of the listed repository of that key as <c>salon abandon</c> does, and answers once it has
+    /// Ends a task of the listed repository of that key as <c>salon decline</c> does, and answers once it has
     /// ended: true when it was.
     /// </summary>
     Task<bool> EndTaskAsync(string repository, string taskId, string reason);

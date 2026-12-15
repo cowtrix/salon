@@ -379,7 +379,7 @@ public sealed class PlanCheck
             }
 
             output.WriteLine($"  salon plan change {plan} approve {change.Number}");
-            output.WriteLine($"  salon plan change {plan} reject {change.Number} [--reason <text>]");
+            output.WriteLine($"  salon plan change {plan} decline {change.Number} [--reason <text>]");
         }
 
         if (state.Revising is { } revising)
@@ -775,7 +775,7 @@ public sealed class PlanCheck
         return Program.Ok;
     }
 
-    /// <summary><c>salon plan change &lt;address&gt; approve|reject &lt;number&gt;</c>: the person decides the change to a plan that waits.</summary>
+    /// <summary><c>salon plan change &lt;address&gt; approve|decline &lt;number&gt;</c>: the person decides the change to a plan that waits.</summary>
     public int Change(string address, bool approve, string number, string? reason)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan
@@ -789,7 +789,7 @@ public sealed class PlanCheck
         if (!approve)
         {
             changes.Reject(repository, plan, change, reason);
-            output.WriteLine($"{plan}: change {change} is rejected. The plan stays as it was approved.");
+            output.WriteLine($"{plan}: change {change} is declined. The plan stays as it was approved.");
             return Program.Ok;
         }
 

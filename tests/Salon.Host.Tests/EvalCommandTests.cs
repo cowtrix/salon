@@ -90,8 +90,8 @@ public sealed class EvalCommandTests : IDisposable
 
         var said = _out.ToString().ReplaceLineEndings("\n");
         Assert.Contains("review on model, instructions aaa, templates (missing):\n", said);
-        Assert.Contains("  passed, then approved at a gate: 0\n  passed, then sent back or rejected at a gate: 1\n", said);
-        Assert.Contains("    EXA-TK-1 (judged), review attempt 1: rejected at gate approve, 2026-12-05 12:04Z, by someone: \"not  [2Jthis\"\n", said);
+        Assert.Contains("  passed, then approved at a gate: 0\n  passed, then sent back or declined at a gate: 1\n", said);
+        Assert.Contains("    EXA-TK-1 (judged), review attempt 1: declined at gate approve, 2026-12-05 12:04Z, by someone: \"not  [2Jthis\"\n", said);
         Assert.Contains("  passed, with no decision of a person: 0\n  no answer: 0\n", said);
         Assert.Contains("Skipped, as their logs could not be read:\n  broken: \"", said);
         Assert.Equal(0, _providers);

@@ -88,7 +88,7 @@ public class SendBackTests : BunitContext
         var gate = context.Render<Toolbar>(p => p.Add(x => x.Task, AtGate() with { QuestionsNotInPlan = [4L] }));
 
         // The person types these.
-        Assert.Equal(["salon decide r1 reject --reason \"<why>\"", "salon decide r1 revise --reason \"<what to change>\""], gate.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal(["salon decide r1 decline --reason \"<why>\"","salon decide r1 revise --reason \"<what to change>\""], gate.FindAll("code").Select(c => c.TextContent));
         Assert.Single(gate.FindAll("span[data-tip]"));
     }
 
@@ -165,7 +165,7 @@ public class SendBackTests : BunitContext
 
         Assert.Empty(gate.FindAll("button"));
         // The person types these.
-        Assert.Equal(["salon decide r1 approve","salon decide r1 reject --reason \"<why>\"", "salon decide r1 revise --reason \"<what to change>\""], gate.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal(["salon decide r1 approve","salon decide r1 decline --reason \"<why>\"", "salon decide r1 revise --reason \"<what to change>\""], gate.FindAll("code").Select(c => c.TextContent));
     }
 }
 

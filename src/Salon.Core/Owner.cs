@@ -36,7 +36,7 @@ public static class Owner
     /// <summary>The tool that has salon start one task to mend the plan's branch: a conflict no task mends, or a check that fails on it.</summary>
     public const string Mend = "mend";
 
-    /// <summary>The tool that proposes a change to the plan, which the user approves or rejects.</summary>
+    /// <summary>The tool that proposes a change to the plan, which the user approves or declines.</summary>
     public const string ProposeChange = "propose_change";
 
     /// <summary>What a proposed change is asked under, as an act on a task is under the task.</summary>
@@ -293,7 +293,7 @@ public static class Owner
         {
             events.Add(($"change:{decided.Number}", decided.Approved
                 ? $"The user approved change {decided.Number} to the plan. It is written into the plan's document on the plan's branch, and the plan goes on as changed."
-                : $"The user rejected change {decided.Number} to the plan{(decided.Reason.Length > 0 ? $": \"{OneLine(decided.Reason).Replace('"', '\'')}\"" : ".")} The plan stays as it was approved.", null));
+                : $"The user declined change {decided.Number} to the plan{(decided.Reason.Length > 0 ? $": \"{OneLine(decided.Reason).Replace('"', '\'')}\"" : ".")} The plan stays as it was approved.", null));
         }
 
         foreach (var stranded in state.Stranded)

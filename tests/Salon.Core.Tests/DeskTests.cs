@@ -91,7 +91,7 @@ public class DeskStandingTests
         { "mid-step", null },
         { "at the gate", null },
         { "approved", "approved" },
-        { "rejected", "rejected" },
+        { "rejected", "declined" },
         { "escalated, waiting", "escalated" },
         { "over budget, waiting", "stopped for budget" },
         { "escalated", "declined by the user after escalating" },

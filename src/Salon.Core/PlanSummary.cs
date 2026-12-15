@@ -199,7 +199,7 @@ public static class PlanSummary
     {
         ChangeProposed x => $"- {Stamp(x.At)} change {x.Change} proposed: {OneLine(x.Why)}{string.Concat(x.Difference.Select(line => $"\n  - {OneLine(line)}"))}",
         ChangeApproved x => $"- {Stamp(x.At)} change {x.Change}: approved{By(x.By)}.",
-        ChangeRejected x => $"- {Stamp(x.At)} change {x.Change}: rejected{By(x.By)}{Why(x.Reason)}",
+        ChangeRejected x => $"- {Stamp(x.At)} change {x.Change}: declined{By(x.By)}{Why(x.Reason)}",
         _ => null,
     };
 
@@ -219,7 +219,7 @@ public static class PlanSummary
         LandingRevised x => $"The landing at gate {x.Gate} was sent back.",
         LandingRejected x => $"The landing at gate {x.Gate} was rejected.",
         LandingWithdrawn x => $"An approval of the landing at gate {x.Gate} was withdrawn.",
-        ChangeRejected x => $"Change {x.Change} was rejected.",
+        ChangeRejected x => $"Change {x.Change} was declined.",
         StepsStranded x => $"{(x.Steps.Count == 1 ? "Step" : "Steps")} {string.Join(", ", x.Steps)} could no longer be met: {x.After} was declined.",
         PlanBudgetRaised x => $"The budget was added to{(x.Desk ? " by the Desk" : "")}.",
         _ => null,

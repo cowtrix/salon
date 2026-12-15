@@ -266,11 +266,11 @@
             <div class="why"><LongText @key="(address, number)" Title="Reason" Text="@change.Why" /></div>
             <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
             <div class="commands">
-                <input type="text" aria-label="Reason for rejecting the change" placeholder="Reason, if any" @bind="_changeReason" />
+                <input type="text" aria-label="Reason for declining the change" placeholder="Reason, if any" @bind="_changeReason" />
                 <button type="button" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
                 @Beside("approve change")
-                <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason), "reject change")'>Reject</button>
-                @Beside("reject change")
+                <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => Moves.RejectChangeAsync(repository, address, number, _changeReason), "decline change")'>Decline</button>
+                @Beside("decline change")
             </div>
         </section>
     }

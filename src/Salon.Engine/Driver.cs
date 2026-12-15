@@ -56,6 +56,9 @@ public sealed record TaskInfo
     /// <summary>The build of salon that started the task; null in tasks from before this was recorded.</summary>
     public string? Version { get; init; }
 
+    /// <summary>The build that started the task knows <c>decline</c>; false in tasks from before builds did.</summary>
+    public bool KnowsDecline { get; init; }
+
     /// <summary>The task's address; null in tasks from before addresses were given.</summary>
     public string? Address { get; init; }
 
@@ -325,6 +328,7 @@ public sealed class Driver
             ProviderName = options.ProviderName,
             ProviderOptions = options.ProviderOptions,
             Version = options.Version,
+            KnowsDecline = true,
             Address = address.ToString(),
             WritesPlan = writes?.ToString(),
         };
@@ -2972,7 +2976,7 @@ public sealed class Driver
 
             if (State.Finished && (State.GivenUp || State.Outcome != TaskOutcome.Approved))
             {
-                driver._planTasks.Drop(Plan, taskId, State.GivenUp ? "It was declined." : $"It ended {State.Outcome}.");
+                driver._planTasks.Drop(Plan, taskId, State.GivenUp || State.Outcome == TaskOutcome.Rejected ? "It was declined." : $"It ended {State.Outcome}.");
             }
 
             if (State is { Finished: true, Tag: null, TaskBranch: { } branch } && (State.GivenUp || State.Outcome == TaskOutcome.Rejected))

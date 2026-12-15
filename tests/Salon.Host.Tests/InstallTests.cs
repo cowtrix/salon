@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
@@ -357,7 +358,7 @@ public class InstallTests(InstalledSalon salon)
 
     [Theory]
     [InlineData("resume", "r")]
-    [InlineData("abandon", "r", "--reason", "not \"worth\" it")]
+    [InlineData("decline", "r", "--reason", "not \"worth\" it")]
     public void A_command_for_a_task_of_another_installed_build_is_handed_to_that_build(params string[] command)
     {
         using var repo = TaskAtGate(Other);
@@ -365,7 +366,7 @@ public class InstallTests(InstalledSalon salon)
         try
         {
             var before = repo.Events("r").Count;
-            var drives = command[0] != "abandon";
+            var drives = command[0] != "decline";
 
             // An older build knows --detached, which the server gives it, and not --wait.
             var waited = InstalledIn(repo, drives ? [.. command, "--wait"] : command);
@@ -383,6 +384,31 @@ public class InstallTests(InstalledSalon salon)
     }
 
     private static IEnumerable<string> Lines(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'));
+
+    // A process, since the handing over is done by an installed build, whose version is built into it.
+    [Fact]
+    public void A_task_from_before_decline_is_declined_in_the_words_its_build_knows()
+    {
+        using var repo = TaskAtGate(Other);
+        var record = Path.Combine(repo.TasksDirectory, "r", "task.json");
+        var info = JsonNode.Parse(File.ReadAllText(record))!.AsObject();
+        Assert.True(info.Remove("knowsDecline"), "the record of what the build knows is not in task.json");
+        File.WriteAllText(record, info.ToJsonString());
+        var stub = Commands.InstallStub(salon.Home, Other);
+        try
+        {
+            var declined = InstalledIn(repo, "decline", "r", "--reason", "no");
+            // As the page asks for it.
+            var atGate = InstalledIn(repo, "--detached", "decide", "r", "decline", "--reason", "no");
+
+            Assert.Equal(["[abandon]", "[r]", "[--reason]", "[no]"], Lines(declined.Output));
+            Assert.Equal(["[--detached]", "[decide]", "[r]", "[reject]", "[--reason]", "[no]"], Lines(atGate.Output));
+        }
+        finally
+        {
+            Directory.Delete(stub, recursive: true);
+        }
+    }
 
     [Fact]
     public void A_command_for_a_task_of_a_build_that_is_not_installed_is_refused()
@@ -424,7 +450,7 @@ public class InstallTests(InstalledSalon salon)
 
             Assert.Equal(1, exitCode);
             // A command the person is to type, which shows the usage was printed.
-            Assert.Contains("salon decide <task-id> approve|reject", output);
+            Assert.Contains("salon decide <task-id> approve|decline", output);
         }
         finally
         {
@@ -591,14 +617,14 @@ public class HandOverTests
     [Theory]
     [InlineData("resume", "r")]
     [InlineData("decide", "r", "approve")]
-    [InlineData("decide", "r", "reject", "--reason", "not \"this\" one")]
+    [InlineData("decide", "r", "decline", "--reason", "not \"this\" one")]
     [InlineData("decide", "r", "revise", "--reason", "make \"it\" smaller")]
     [InlineData("decide", "r", "revise", "--reason", "smaller", "--to", "implement")]
     [InlineData("retry", "r")]
     [InlineData("retry", "r", "--note", "use the other way")]
     [InlineData("budget", "r", "5000")]
-    [InlineData("abandon", "r")]
-    [InlineData("abandon", "r", "--reason", "not worth it")]
+    [InlineData("decline", "r")]
+    [InlineData("decline", "r", "--reason", "not worth it")]
     public void A_command_for_a_task_is_one_that_may_be_handed_to_the_build_that_started_it(params string[] command)
     {
         Assert.True(Salon.Cli.Program.IsHandable(command));
@@ -616,11 +642,27 @@ public class HandOverTests
     [InlineData("retry", "r", "extra")]
     [InlineData("budget", "r")]
     [InlineData("budget", "r", "5000", "extra")]
-    [InlineData("abandon", "r", "extra")]
-    [InlineData("abandon", "r", "--reason")]
+    [InlineData("decline", "r", "extra")]
+    [InlineData("decline", "r", "--reason")]
+    [InlineData("abandon", "r")]
+    [InlineData("decide", "r", "reject")]
     public void Anything_else_is_not_handed_to_the_build_that_started_the_task(params string[] command)
     {
         Assert.False(Salon.Cli.Program.IsHandable(command));
+    }
+
+    [Theory]
+    [InlineData("decline r", "abandon r")]
+    [InlineData("decline r --reason no", "abandon r --reason no")]
+    [InlineData("--detached decline r --reason no", "--detached abandon r --reason no")]
+    [InlineData("decide r decline", "decide r reject")]
+    [InlineData("--detached decide r decline --reason no", "--detached decide r reject --reason no")]
+    [InlineData("decide r approve", "decide r approve")]
+    [InlineData("decide r revise --reason decline", "decide r revise --reason decline")]
+    [InlineData("resume decline", "resume decline")]
+    public void A_build_from_before_decline_is_asked_in_its_own_words(string asked, string handed)
+    {
+        Assert.Equal(handed.Split(' '), HandOver.InEarlierWords(asked.Split(' ')));
     }
 
     private const string Own = "aaaaaaaaaaaa";

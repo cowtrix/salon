@@ -263,7 +263,7 @@ public class PlanMovesTests
         Assert.Contains("Three again.", repo.Show("tst/pl-1", Document));
 
         Assert.NotNull(PlanChanges.Propose(source, One, "- [ ] [[c]] Three once more.", null, 0, "Needed.", TimeProvider.System).Change);
-        Done("change 2 is rejected", await moves.RejectChangeAsync(Key, One, 2, "No."));
+        Done("change 2 is declined",await moves.RejectChangeAsync(Key, One, 2, "No."));
         Assert.Null(State(repo).Change);
         Assert.DoesNotContain("once more", repo.Show("tst/pl-1", Document));
         Refused("TST-PL-2 is not approved", await moves.ApproveChangeAsync(Key, Two, 1));

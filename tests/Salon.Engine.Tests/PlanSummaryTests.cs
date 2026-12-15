@@ -358,7 +358,7 @@ public class PlanSummaryTests
         Assert.Contains("gate b: rejected by ann: No.", summary);
         Assert.Contains("salon/rejected/tst/pl-1", summary);
         Assert.Contains("change 1 proposed: Try again.\n  - The same steps again.\n  - Budget: 500 weighted tokens more, 1500 in all.", summary);
-        Assert.Contains("change 1: rejected by ann: Not yet.", summary);
+        Assert.Contains("change 1: declined by ann: Not yet.", summary);
         Assert.Contains("change 2: approved by ann.", summary);
         Assert.Contains("- Task TST-TK-1 waits escalated.\n  It went as far as the user.\n  The plan's owner passed it up, saying: \"It needs a 'key'.\"\n  The Desk ended its turn", summary);
         Assert.Contains("750 of 1,750 weighted tokens used: 700 by its tasks, 50 by its owner's turns.\n- Approved with 1,000 weighted tokens by ann.\n- 500 weighted tokens added with change 2.\n- 250 weighted tokens added by the Desk.", summary);
@@ -368,7 +368,7 @@ public class PlanSummaryTests
         Assert.Contains("- The check 'build' failed for the landing at gate b.", summary);
         Assert.Contains("- The landing at gate b was sent back.", summary);
         Assert.Contains("- The landing at gate b was rejected.", summary);
-        Assert.Contains("- Change 1 was rejected.", summary);
+        Assert.Contains("- Change 1 was declined.", summary);
         Assert.Contains("- Step a could no longer be met: TST-PL-2 was declined.", summary);
         Assert.Contains("- The budget was added to by the Desk.", summary);
     }

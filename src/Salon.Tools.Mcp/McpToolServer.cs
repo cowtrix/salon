@@ -310,7 +310,7 @@ internal sealed class StepToolCalls
         Call(accessor, Owner.Mend, [text], cancellationToken);
 
     [McpServerTool(Name = Owner.ProposeChange)]
-    [Description("For a plan's owner: proposes a change to the plan's steps, territory or budget, which the user approves or rejects. Refused from anything else.")]
+    [Description("For a plan's owner: proposes a change to the plan's steps, territory or budget, which the user approves or declines. Refused from anything else.")]
     public static Task<string> ProposeChange(
         IHttpContextAccessor accessor,
         [Description("The step lines to change or add, each as the plan's document writes a step. Empty to change none.")] string lines,

@@ -266,7 +266,7 @@ public class TaskLauncherTests
     {
         using var launch = new SimulatedLaunch();
         var taskId = await launch.TaskAsync();
-        var word = approve ? "approve" : "reject";
+        var word = approve ? "approve" : "decline";
 
         var outcome = await launch.Launcher.DecideAsync(taskId, approve, reason);
 

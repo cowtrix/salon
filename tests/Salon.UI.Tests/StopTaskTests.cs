@@ -57,7 +57,7 @@ public class StopTaskWithoutCommandsTests : BunitContext
     }
 
     [Fact]
-    public void A_running_task_that_is_being_driven_says_to_abandon_it_and_not_to_resume_it()
+    public void A_running_task_that_is_being_driven_says_to_decline_it_and_not_to_resume_it()
     {
         var task = Samples.Running() with { DrivenBy = 4242 };
 
@@ -65,18 +65,18 @@ public class StopTaskWithoutCommandsTests : BunitContext
 
         Assert.Empty(cut.FindAll("button"));
         // The person types these.
-        Assert.Equal([$"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal([$"salon decline {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 
     [Fact]
-    public void A_task_nothing_drives_says_to_resume_it_or_abandon_it()
+    public void A_task_nothing_drives_says_to_resume_it_or_decline_it()
     {
         var task = Samples.Running();
 
         var cut = Render<Toolbar>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
 
         // The person types these.
-        Assert.Equal([$"salon resume {task.TaskId}",$"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal([$"salon resume {task.TaskId}",$"salon decline {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 }
 

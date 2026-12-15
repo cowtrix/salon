@@ -259,7 +259,7 @@ public class WithoutCommandsTests : BunitContext
         page.Find(".row.is-task").Click();
 
         Assert.Empty(page.FindAll(".new-task"));
-        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent is "Approve" or "Reject" or "New task" or "Add repository" or "Remove repository");
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent is "Approve" or "Decline" or "New task" or "Add repository" or "Remove repository");
         // The person types this command, in the folder named with it.
         Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Markup);
         Assert.Contains(FakeFeed.DemoPath, page.Find(".commands").TextContent);

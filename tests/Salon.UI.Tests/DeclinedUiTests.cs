@@ -238,12 +238,12 @@ public class DeclineControlsTests : BunitContext
     }
 
     [Fact]
-    public void A_held_merge_with_no_commands_says_to_type_merge_or_abandon()
+    public void A_held_merge_with_no_commands_says_to_type_merge_or_decline()
     {
         var task = MergeSamples.Held();
 
         var cut = Controls(task, commands: false);
 
-        Assert.Equal([$"salon merge {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
+        Assert.Equal([$"salon merge {task.TaskId}", $"salon decline {task.TaskId}"], cut.FindAll("code").Select(c => c.TextContent));
     }
 }

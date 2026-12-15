@@ -510,7 +510,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
                 if (File.Exists(events) && TaskState.Fold(new EventStore(events).ReadFrom(0).Events) is { Finished: true } ended
                     && (ended.GivenUp || ended.Outcome != TaskOutcome.Approved))
                 {
-                    Drop(log, task.TaskId, ended.GivenUp ? "It was declined." : $"It ended {ended.Outcome}.");
+                    Drop(log, task.TaskId, ended.GivenUp || ended.Outcome == TaskOutcome.Rejected ? "It was declined." : $"It ended {ended.Outcome}.");
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

@@ -33,13 +33,13 @@ public sealed class Program
                   [--budget <weighted tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
         A task is named by its id or by its address, such as SAL-TK-7.
-        salon decide <task-id> approve|reject [--reason <text>]
+        salon decide <task-id> approve|decline [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
         salon retry <task-id> [--note <text>]
         salon retry <task-id> --after <task address> [--note <text>]
         salon budget <task-id> <weighted tokens>
         salon update <task-id>
-        salon abandon <task-id> [--reason <text>]
+        salon decline <task-id> [--reason <text>]
         salon resume <task-id>
         salon merge <task-id>
         salon answer <task-id> <question> <text>
@@ -67,7 +67,7 @@ public sealed class Program
         salon plan decide <address> revise --reason <text>
         salon plan decide <address> reject [--reason <text>]
         salon plan change <address> approve <number>
-        salon plan change <address> reject <number> [--reason <text>]
+        salon plan change <address> decline <number> [--reason <text>]
         salon plan decline <address> [--reason <text>]
         salon plan owner <address> [<text>]
         salon desk say <repository> <text>
@@ -206,7 +206,7 @@ public sealed class Program
 
     internal async Task<int> CommandAsync(string[] args)
     {
-        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "abandon" or "merge" or "answer" or "desk" or "plan", ..])
+        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "decline" or "merge" or "answer" or "desk" or "plan", ..])
         {
             _detachedAs = args;
             args = args[1..];
@@ -224,7 +224,7 @@ public sealed class Program
             }
 
             // A task may be named by its address wherever it is named by its id.
-            if (args is ["decide" or "resume" or "retry" or "budget" or "abandon" or "merge" or "update" or "answer", var named, ..] && Addresses.Parse(named) is { } address)
+            if (args is ["decide" or "resume" or "retry" or "budget" or "decline" or "merge" or "update" or "answer", var named, ..] && Addresses.Parse(named) is { } address)
             {
                 if (ArchiveHere().TaskIdOf(address) is not { } id)
                 {
@@ -243,10 +243,10 @@ public sealed class Program
                 ["validate", var workflow] => Validate(workflow),
                 ["task", var workflow, .. var rest] => await TaskAsync(workflow, rest),
                 ["decide", var taskId, "revise", "--reason", var note] when PlanHere().SendBack(taskId, note) is { } sentBack => sentBack,
-                ["decide" or "resume" or "retry" or "budget" or "abandon" or "update" or "answer", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
+                ["decide" or "resume" or "retry" or "budget" or "decline" or "update" or "answer", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
-                ["decide", var taskId, "approve" or "reject"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
-                ["decide", var taskId, "approve" or "reject", "--reason", var reason] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason)),
+                ["decide", var taskId, "approve" or "decline"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
+                ["decide", var taskId, "approve" or "decline", "--reason", var reason] =>Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason)),
                 ["decide", var taskId, "revise", "--reason", var note] => Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note)),
                 ["decide", var taskId, "revise", "--reason", var note, "--to", var step] => Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note, step)),
                 ["retry", var taskId] => Report(await (await DriverFor(taskId)).RetryAsync(taskId)),
@@ -258,8 +258,8 @@ public sealed class Program
                 ["retry", var taskId, "--waited", var after] => await FollowWaitAsync(taskId, after),
                 ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, more)),
                 ["update", var taskId] => await UpdateAsync(taskId),
-                ["abandon", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
-                ["abandon", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
+                ["decline", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
+                ["decline", var taskId, "--reason", var reason] =>Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
                 ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
@@ -295,8 +295,8 @@ public sealed class Program
                 ["plan", "decide", var plan, "reject"] => PlanHere().Reject(plan, null),
                 ["plan", "decide", var plan, "reject", "--reason", var reason] => PlanHere().Reject(plan, reason),
                 ["plan", "change", var plan, "approve", var number] => PlanHere().Change(plan, true, number, null),
-                ["plan", "change", var plan, "reject", var number] => PlanHere().Change(plan, false, number, null),
-                ["plan", "change", var plan, "reject", var number, "--reason", var reason] => PlanHere().Change(plan, false, number, reason),
+                ["plan", "change", var plan, "decline", var number] => PlanHere().Change(plan, false, number, null),
+                ["plan", "change", var plan, "decline", var number, "--reason", var reason] =>PlanHere().Change(plan, false, number, reason),
                 ["plan", "owner", var plan] => await OwnerAsync(plan, null),
                 ["plan", "owner", var plan, var text] => await OwnerAsync(plan, text),
                 ["plan", "decline", var plan] => await PlanHere().DeclineAsync(plan, null, EndTaskAsync, SpendingHere()),
@@ -567,11 +567,12 @@ public sealed class Program
             return null;
         }
 
-        var version = Driver.ReadTaskInfo(_working, taskId, _sourceControl).Version;
+        var info = Driver.ReadTaskInfo(_working, taskId, _sourceControl);
+        var version = info.Version;
         var builds = new InstalledBuilds(_data);
         return HandOver.Choose(Version, version, builds.IsInstalled) switch
         {
-            HandOverKind.Hand => Handed(builds.Executable(version!), version!, args),
+            HandOverKind.Hand => Handed(builds.Executable(version!), version!, info.KnowsDecline ? args : HandOver.InEarlierWords(args)),
             HandOverKind.Refuse when !SalonHome.IsVersionName(version!) => Fail(SetupFailed, $"Task '{taskId}' names a version of salon in its task.json that is not a version name, and cannot be continued by an installed build."),
             HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {builds.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
             _ => null,
@@ -611,10 +612,10 @@ public sealed class Program
     {
         var asked = args is [TaskLauncher.Detached, ..] ? args[1..] : args;
         return asked
-            is ["resume", _] or ["decide", _, "approve" or "reject"] or ["decide", _, "approve" or "reject", "--reason", _]
+            is ["resume", _] or ["decide", _, "approve" or "decline"] or ["decide", _, "approve" or "decline", "--reason", _]
             or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
             or ["retry", _] or ["retry", _, "--note", _] or ["retry", _, "--after", _] or ["retry", _, "--after", _, "--note", _]
-            or ["retry", _, "--note", _, "--after", _] or ["retry", _, "--waited", _] or ["update", _] or ["abandon", _] or ["abandon", _, "--reason", _]
+            or ["retry", _, "--note", _, "--after", _] or ["retry", _, "--waited", _] or ["update", _] or ["decline", _] or ["decline", _, "--reason", _]
             || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _))
             || (asked is ["answer", _, var question, var first, ..] && long.TryParse(question, out _)
                 && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
@@ -1033,9 +1034,9 @@ public sealed class Program
         }
     }
 
-    /// <summary>Ends a task as <c>salon abandon</c> does, by the build that started it.</summary>
+    /// <summary>Ends a task as <c>salon decline</c> does, by the build that started it.</summary>
     private async Task<bool> EndTaskAsync(string taskId, string reason) =>
-        await CommandAsync(["abandon", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
+        await CommandAsync(["decline", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
 
     private Task<Driver> DriverFor(string taskId)
     {
@@ -1061,7 +1062,8 @@ public sealed class Program
 
     private int Report(TaskResult result)
     {
-        Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {result.Outcome})" : $"task {result.TaskId}: {result.Outcome}");
+        var outcome = result.Outcome == TaskOutcome.Rejected ? "Declined" : result.Outcome.ToString();
+        Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {outcome})" : $"task {result.TaskId}: {outcome}");
         Out.WriteLine($"branch {result.TaskBranch}");
         if (result.CatalogueUncommitted is { } uncommitted)
         {

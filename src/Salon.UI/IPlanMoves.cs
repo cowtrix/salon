@@ -39,7 +39,7 @@ public interface IPlanMoves
     /// <summary>Approves the change to the plan that waits, named by its number.</summary>
     Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => Refused();
 
-    /// <summary>Rejects the change to the plan that waits, named by its number. The reason may be empty.</summary>
+    /// <summary>Declines the change to the plan that waits, named by its number. The reason may be empty.</summary>
     Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => Refused();
 
     /// <summary>

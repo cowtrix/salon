@@ -417,7 +417,8 @@ public sealed record ConversationState
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
-            TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing, x.Attempts)) },
+            // Older logs hold the word that standing had, and the task is not to be told of again.
+            TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing == "rejected" ? "declined" : x.Standing, x.Attempts)) },
             SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false, SessionTokens = 0 },
             _ => this,
         };

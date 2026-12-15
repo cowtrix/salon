@@ -108,7 +108,7 @@ public class MergeDetailTests : BunitContext
 
         Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent == "Merge");
         Assert.Contains(FakeFeed.DemoPath, cut.Find(".commands").TextContent);
-        Assert.Equal([$"salon merge {task.TaskId}", $"salon abandon {task.TaskId}"], cut.FindAll(".commands code").Select(c => c.TextContent));
+        Assert.Equal([$"salon merge {task.TaskId}", $"salon decline {task.TaskId}"], cut.FindAll(".commands code").Select(c => c.TextContent));
     }
 
     [Fact]

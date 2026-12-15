@@ -172,7 +172,7 @@ public class RecordsTests
         Assert.Equal(TaskOutcome.Rejected, decided.Outcome);
         Assert.Equal(head, repo.Rev(task.TaskBranch));
         var outcome = File.ReadAllText(Path.Combine(task.TaskDirectory, "outcome.md"));
-        Assert.StartsWith($"---\ntask: r1\ndecision: rejected\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch {task.TaskBranch}\nchange: {change}\n---\n\n# Outcome of task r1\n\n", outcome);
+        Assert.StartsWith($"---\ntask: r1\ndecision: declined\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch {task.TaskBranch}\nchange: {change}\n---\n\n# Outcome of task r1\n\n", outcome);
         Assert.Contains("`approve`", outcome);
         Assert.EndsWith("\n\n## Reason\n\nwrong approach\n", outcome);
         Assert.Equal(
@@ -230,8 +230,8 @@ public class RecordsTests
         var summary = File.ReadAllText(Path.Combine(task.TaskDirectory, "summary.md"));
         Assert.Equal(TaskOutcome.Rejected, decided.Outcome);
         Assert.Contains("stopped: gate", summary);
-        Assert.DoesNotContain("rejected", summary, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Rejected by test at gate `mid`.", File.ReadAllText(Path.Combine(task.TaskDirectory, "outcome.md")));
+        Assert.DoesNotContain("declined", summary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Declined by test at gate `mid`.", File.ReadAllText(Path.Combine(task.TaskDirectory, "outcome.md")));
         Assert.False(repo.BranchHas(task.TaskBranch, Summary(task.TaskId)));
     }
 

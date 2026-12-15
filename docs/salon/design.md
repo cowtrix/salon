@@ -425,7 +425,7 @@ could not write where its work lay; its agent said so, and its step passed.
 - An author's agent is given a tool, `cannot_do`, for work that cannot be done as asked.
   The step finishes failed and *blocked* (`StepFinished.Blocked`), nothing it wrote is
   kept, and a blocked step escalates at once: no loop runs it again.
-- `abandon` also ends a task that is running. The process driving it is ended with what it
+- `decline` also ends a task that is running. The process driving it is ended with what it
   started, and the log records an escalation ("Stopped while it ran") and the giving up.
 - The Desk is told where each workflow writes and what a blocked task means. It learns of
   an escalation at its next turn, as before.
@@ -480,15 +480,15 @@ branch the repository is on.**
 - Built 2026-11-28: on the plane every task ends in a `Merge` node after its gate, joined
   to the gate by a link, and its state is read from the task's merge standing: waiting
   until the task is approved, passed when merged, waiting on the user when held, failed
-  when the branch is not to be merged (rejected, or declined). It has a spoken name ("Merge into <branch>"), an icon and an entry
+  when the branch is not to be merged (the task was declined, at a gate or otherwise). It has a spoken name ("Merge into <branch>"), an icon and an entry
   in the key.
 - A task approved by a build from before this is not merged when it is approved or
   resumed; `salon merge` merges it.
 - A task's branch is named from its address, `sal/tk-5` for SAL-TK-5, and is kept after it
   is merged.
 - Work that is not to come back is tagged at the commit the task ended on:
-  `salon/rejected/<branch>` for work a person turned down at a gate,
-  `salon/declined/<branch>` for a task a person declined. A tag is never moved; where the
+  `salon/rejected/<branch>` for work a person declined at a gate,
+  `salon/declined/<branch>` for a task a person declined otherwise. A tag is never moved; where the
   name is taken by another commit, a number follows it. Declined is how a task ended and is in its log; archived is where this machine shows
   it and is nowhere in the repository.
 - A person may decline a task that waits on them wherever it waits: escalated, stopped for
@@ -1338,7 +1338,7 @@ Each task leaves one committed file, `tasks/<task-id>/summary.md`. The `.gitigno
 
 **Decided 2026-11-24: the summary records the process, not the outcome.** It describes how
 the work was produced, up to the point the task stops and hands over to a human. Whether the
-change was then merged or rejected is a separate thing and is not written into the summary.
+change was then merged or declined is a separate thing and is not written into the summary.
 The summary is therefore complete before the final gate and never needs rewriting after it.
 
 **Decided 2026-11-25: every task has a stored outcome, wherever it ran.** Git alone is not
@@ -1349,14 +1349,14 @@ section 4). The outcome has to be stored the same way for both.
 The shape, confirmed the same day: a second committed file, `tasks/<task-id>/outcome.md`,
 written by the driver when the human decides.
 
-- **What it holds:** the decision (accepted or rejected), who made it and when, the
+- **What it holds:** the decision (accepted or declined), who made it and when, the
   reason if one was given, where the task ran (worktree and branch, or main tree), and the
   commit that holds the change at the moment of the decision, if there is one.
 - **It records the decision, not the merge.** Whether an accepted task branch was later merged
   is a fact git already holds, and the driver does not see it happen.
 - **Where it is written:** with the change when there is one to travel with. For an accepted
   worktree task, the driver adds it to the task branch as a last commit, after the summary. For
-  a main-tree task, it is written beside the change in the main tree. For a rejected
+  a main-tree task, it is written beside the change in the main tree. For a declined
   task, it is written to the main checkout for the human to commit. A task that is given up
   after it escalated or stopped for budget has no outcome file: its summary says what the
   human did, and salon commits it in the main checkout (below).
@@ -1401,8 +1401,8 @@ written by the driver when the human decides.
   summary is written in the main checkout and that one file is committed there. Salon commits
   nothing where the main checkout has no branch checked out, is on a task's or a plan's
   branch, or is in the middle of a merge or a like operation, and where a commit fails: the
-  file is left written, and the decline stands. A rejected task's records are still left for
-  the human to commit.
+  file is left written, and the decline stands. The records of a task declined at a gate are
+  still left for the human to commit.
 - **Never edited after the fact.** If a merged change is later reverted, that is a new event in
   git history, not a rewrite of the summary.
 - Transcripts, diffs and prompts stay ignored, so the summary contains nothing lifted from
@@ -1830,7 +1830,7 @@ Windows a console of its own, elsewhere a session of its own.
   `driving <task-id>` once the task is in hand. A task of another installed build is handed to
   that build in this form, never with `--wait`, which an older build does not know.
 
-`abandon`, `merge`, `update` and the `plan` commands run in the shell as before.
+`decline`, `merge`, `update` and the `plan` commands run in the shell as before.
 
 ### Two rules of state
 
@@ -2033,7 +2033,7 @@ from, or else its id) and its model, as `StepStarted` records them. A mark or mo
 not hold is shown as missing. For each such group it counts:
 
 - reviews that passed and were then approved at a gate;
-- reviews that passed and were then sent back or rejected at a gate, each listed with its task,
+- reviews that passed and were then sent back or declined at a gate, each listed with its task,
   step, attempt, gate, date, and the person's reason or note;
 - reviews that passed and that no decision of a person spoke of;
 - reviews whose `StepFinished` says the reviewer gave no answer.
@@ -2045,7 +2045,7 @@ A review is matched to a decision by following the log in order. A passing revie
 its step starts again, or its work is run again by a loop, a retry or a conflict: those run
 every step from the one they go back to, and a review before that step still stands. A decision
 speaks of the reviews that stand when it is made, and no later one speaks of them again, so each
-attempt is counted once. `GateDecided` approves or rejects all of them. `GateSentBack` counts as
+attempt is counted once. `GateDecided` approves or declines all of them. `GateSentBack` counts as
 sent back those of the step it goes back to and of the steps after it; one before that step
 waits for a later decision. A send-back that salon records itself, to carry replies into a plan,
 is told by how its note opens and judges nothing: the reviews it runs again are left undecided.
@@ -2536,7 +2536,7 @@ What salon takes from it:
 - **A stopped step can be taken up again** where the provider allows it, and the summary says
   whether it was.
 
-The page can start tasks and decide gates (section 11). Rejecting at a gate ends a task and
+The page can start tasks and decide gates (section 11). Declining at a gate ends a task and
 asks first; nothing on the page can stop work that is under way yet. This applies from the
 first control that can.
 

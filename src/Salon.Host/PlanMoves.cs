@@ -136,7 +136,7 @@ public sealed class PlanMoves(
     public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => MakeAsync(repository, plan, (opened, _) =>
     {
         changes.Reject(opened, plan, number, reason);
-        return new CommandOutcome(true, $"{plan}: change {number} is rejected. The plan stays as it was approved.");
+        return new CommandOutcome(true, $"{plan}: change {number} is declined. The plan stays as it was approved.");
     });
 
     public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => MakeAsync(repository, plan, (opened, folder) =>

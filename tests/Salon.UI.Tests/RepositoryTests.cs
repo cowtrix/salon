@@ -274,7 +274,7 @@ public class RepositoryTests : BunitContext
 
         var typed = page.Find(".commands");
         Assert.Contains(OtherPath, typed.TextContent);
-        Assert.Equal(["salon resume 20261125-0930-reviewed", "salon abandon 20261125-0930-reviewed"], typed.QuerySelectorAll("code").Select(c => c.TextContent));
+        Assert.Equal(["salon resume 20261125-0930-reviewed", "salon decline 20261125-0930-reviewed"], typed.QuerySelectorAll("code").Select(c => c.TextContent));
     }
 
 }
