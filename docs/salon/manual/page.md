@@ -26,12 +26,13 @@
   and a plan's owner are drawn so (`PersistentMark`), on the plane, in its key and in the
   header of their conversation. A task's agents keep one ring and a glyph for their role.
   The signs of state (running, waiting on you) stay as they were.
-- **Pressing an agent that lasts opens its conversation.** Pressing a plan's owner in the
-  plan's scene, or a Desk's mark, selects it and the column shows that conversation with its
-  box to write in, in place of the plan's or the Desk's detail (`WorldSession.Converse`,
-  `Conversing`). The command bar's target is the same agent. Where it may not be talked to,
-  the press selects as before and no box is drawn. Selecting the plan or the Desk any other
-  way shows its detail.
+- **Pressing an agent that lasts opens its conversation in the command bar.** Pressing a
+  plan's owner in the plan's scene, or a Desk's mark, selects it, so the column shows its
+  detail as for any selection. Where it may be talked to, the press also points the command
+  bar at that agent and opens the bar's panel with the box focused (`WorldSession.SelectToTalk`).
+  Where it may not be talked to, the press only selects.
+- **The column never holds a chat.** Conversations with agents take place in the command bar
+  at the top of the screen. The column shows the detail of what is selected.
 - **A link shows its direction by small arrowheads.** Each link of the plane carries open
   arrowheads repeated along its path at an even spacing, so that the direction shows where
   the end marker is hidden behind the mark it reaches. They follow bent, curved and routed

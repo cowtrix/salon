@@ -114,7 +114,7 @@
                 {
                     var conversation = Feed.Conversation(owned);
                     <PlaneOwner @key="@((owned, "owner"))" Plan="@owned" Name="@WorldSession.SpeakerName(plan)" Place="owner" Selected="@(Session.Selected == owned)"
-                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.Converse" />
+                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.SelectToTalk" />
                 }
             }
         </g>
@@ -123,12 +123,12 @@
 </div>
 
 @code {
-    /// <summary>A Desk's mark opens its conversation; any other mark selects its node.</summary>
+    /// <summary>A Desk's mark opens the bar to talk to it; any other mark selects its node.</summary>
     private void Pressed(string id)
     {
         if (Session.World.Find(id) is { Kind: NodeKind.Desk })
         {
-            Session.Converse(id);
+            Session.SelectToTalk(id);
         }
         else
         {

@@ -149,60 +149,43 @@ public class PlanOwnerTests : BunitContext
         Assert.Equal(label, cut.Find("button.message").TextContent);
     }
 
-    [Fact]
-    public void Pressing_the_owner_leaves_the_column_on_its_conversation_with_a_box_to_write_in()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Pressing_the_owner_or_the_desk_keeps_its_detail_in_the_column_and_points_the_bar_at_it_and_opens_it(bool desk)
     {
-        Serve(World(PlanId));
-        _session.Converse(PlanId);
+        var id = desk ? DeskId : PlanId;
+        Serve(World(id));
+        var asked = 0;
+        _session.TalkAsked += () => asked++;
 
-        var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
+        _session.SelectToTalk(id);
 
-        Assert.Equal("Message to Owner of TST-PL-1", cut.Find(".conversation textarea").GetAttribute("aria-label"));
-        Assert.Empty(cut.FindAll(".step-marks"));
-        Assert.Equal(PlanId, _session.Listener?.Id);
-    }
-
-    [Fact]
-    public void Pressing_the_desk_leaves_the_column_on_its_conversation_with_a_box_to_write_in()
-    {
-        Serve(World(DeskId));
-        _session.Converse(DeskId);
-
-        var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
-
-        Assert.NotEmpty(cut.FindAll(".conversation textarea"));
-        Assert.Empty(cut.FindAll(".desk-facts"));
-        Assert.Equal(DeskId, _session.Listener?.Id);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
+        var bar = Render<CommandBar>();
+        Assert.Equal(id, _session.Listener?.Id);
+        Assert.Equal(1, asked);
+        Assert.Empty(column.FindAll(".conversation textarea"));
+        Assert.NotEmpty(column.FindAll(desk ? ".desk-facts" : ".step-marks"));
+        Assert.StartsWith(desk ? "A message to Desk" : "A message to Owner of TST-PL-1", bar.Find(".bar-panel textarea.bar-input").GetAttribute("aria-label"));
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void An_agent_that_cannot_be_talked_to_is_selected_with_no_box_to_write_in(bool desk)
+    public void An_agent_that_cannot_be_talked_to_is_only_selected_by_a_press(bool desk)
     {
         Serve(World());
-        _session.Converse(desk ? DeskId : PlanId);
+        var asked = 0;
+        _session.TalkAsked += () => asked++;
+        _session.SelectToTalk(desk ? DeskId : PlanId);
 
         var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
 
-        Assert.False(_session.Conversing);
+        Assert.Equal(0, asked);
         Assert.Equal(desk ? DeskId : PlanId, _session.Selected);
         Assert.Empty(cut.FindAll("textarea"));
         Assert.NotEmpty(cut.FindAll(desk ? ".desk-facts" : ".step-marks"));
-    }
-
-    [Fact]
-    public void Selecting_the_plan_in_any_other_way_leaves_its_detail_in_the_column()
-    {
-        Serve(World(PlanId));
-        _session.Converse(PlanId);
-        _session.Select(StepId);
-        _session.Select(PlanId);
-
-        var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
-
-        Assert.NotEmpty(cut.FindAll(".step-marks"));
-        Assert.Empty(cut.FindAll(".conversation textarea"));
     }
 
     [Fact]

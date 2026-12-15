@@ -189,7 +189,7 @@ public class PlaneOwnerMarkTests : PlaneContext
 
         Assert.Equal(Plan, Session.Selected);
         Assert.Equal(Plan, Session.Scope);
-        Assert.Equal(World.World.Find(Plan)!.MayBeTalkedTo, Session.Conversing);
+        Assert.Equal(World.World.Find(Plan)!.MayBeTalkedTo, Session.Listener?.Id == Plan);
         cut.WaitForAssertion(() => Assert.Equal("true", cut.Find(".mark.owner").GetAttribute("aria-pressed")));
     }
 }

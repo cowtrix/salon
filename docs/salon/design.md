@@ -529,6 +529,10 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   bar"). Focus in it drops a panel that holds the conversation with the listener and the
   commands that apply, as buttons. The panel is not modal and can be pinned. The column
   holds detail and a way to the bar, and no conversation.
+- Conversations with agents take place in the command bar and never in the column, whatever
+  opens them. Pressing a plan's owner or a Desk's mark selects it, so the column shows its
+  detail; where it may be talked to, the press also points the bar at it and opens the
+  bar's panel, as the "Message" button does.
 - A press on the empty plane selects nothing and clears nothing. Zooming out until the
   selected thing would fit the view twice over steps the selection out to what holds it.
   The column carries the way down to the selection and a Close.
