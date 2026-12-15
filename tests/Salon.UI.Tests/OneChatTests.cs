@@ -523,6 +523,7 @@ public class OneChatBarTests : BunitContext
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".bar-fake > .bar-state.answering")));
         Assert.Equal("status", cut.Find(".bar-state.answering").GetAttribute("role"));
         Assert.Single(cut.FindAll(".bar-panel p.answering"));
+        Assert.DoesNotContain("answering", cut.Find(".bar-fake-box").TextContent);
 
         _feed.Conversations["r/@desk"] = OneChat.Said("desk words", "reply");
         _feed.Raise();

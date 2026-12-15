@@ -504,6 +504,24 @@ public class StepDetailTests : BunitContext
     }
 
     [Fact]
+    public void A_running_attempt_shows_its_file_count_as_a_count_and_no_tokens_before_any_are_reported()
+    {
+        TaskEvent[] events =
+        [
+            new TaskStarted { TaskId = "r", WorkflowId = "direct", BaseCommit = "c0", TaskBranch = "salon/r", Seq = 1 },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "m", Seq = 2 },
+            new FileChanged { StepId = "implement", Attempt = 1, Path = "a.txt", Seq = 3 },
+        ];
+
+        var detail = Open(TaskView.Build("r", Samples.Reviewed, events), "implement");
+
+        Assert.DoesNotContain("@if", detail.Markup);
+        Assert.Equal("1", detail.Find("h3 .count").TextContent);
+        Assert.DoesNotContain("0 in", detail.Markup);
+        Assert.False(Facts(detail, ".attempt > dl.facts").ContainsKey("Tokens"));
+    }
+
+    [Fact]
     public void A_chosen_attempt_shows_transcript_files_tokens_violations_compressions_and_result()
     {
         var detail = Open(Samples.AtGate(), "implement");
