@@ -28,6 +28,7 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
   - a step of another plan, such as `SAL-PL-2c`
   - a task, such as `SAL-TK-7`
   - a whole plan, such as `SAL-PL-2`
+- A step does not wait on a step that the step already waits on through another step. The plan check refuses such a wait. Leave the earlier step out: where `c` waits on `a` and `b`, and `b` waits on `a`, write `{after b}` for `c`.
 - After a `;` in the braces, write the step's marks:
   - `human` for work that the person is to do. What the person is to decide is not a `human` step. Write a decision as a choice line.
   - `spends` for a step that spends money
