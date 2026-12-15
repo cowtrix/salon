@@ -2702,7 +2702,7 @@ left it; where anything is under way (a merge, a rebase, a cherry-pick, a revert
 picks, or paths left unmerged); where the address is asked for from a linked worktree and
 not the main checkout; and where the commit cannot be made (an index lock, a refusal by git,
 an ignore rule over a file not yet committed). Only the last is reported: with the task's
-start, and by `plan address`. The next address that can
+start, in the answer to a Desk's proposal, and by `plan address`. The next address that can
 be committed takes the file as it then stands. The mark, not the commit, is what keeps a
 number from being given twice. A Desk's proposal is given its `PR` number by the same
 allocator, when it is proposed, and never twice. The task that comes of it is given its `TK`
