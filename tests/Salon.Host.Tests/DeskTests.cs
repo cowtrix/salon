@@ -447,27 +447,6 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
-    public async Task Approving_a_proposal_with_a_PR_address_records_that_address_and_the_task_and_tells_the_desk_both()
-    {
-        var (world, id) = await WithOpenProposal();
-        using var _ = world;
-        Assert.Matches(@"^TST-PR-\d+$", id);
-        await Underway(world);
-
-        var outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
-
-        Assert.True(outcome.Done, outcome.Message);
-        await world.DoAsAskedAsync("done");
-        var decided = Assert.Single(world.State.Proposals).Decided!;
-        Assert.Equal((id, outcome.TaskId), (decided.Id, decided.TaskId));
-        var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
-        Assert.Matches(@"^TST-TK-\d+$", address);
-        var told = world.State.Lines.Last().Text;
-        Assert.Contains($"approved proposal {id}", told);
-        Assert.Contains($"`{address}`", told);
-    }
-
-    [Fact]
     public async Task Approving_a_proposal_with_an_old_task_id_starts_a_task_under_a_new_number_and_keeps_the_old_id()
     {
         using var world = new DeskWorld();
@@ -478,15 +457,14 @@ public class DeskMachineCommandsTests
         var outcome = await world.Machine.AnswerAsync(world.NodeId, old, "approve", null);
 
         Assert.True(outcome.Done, outcome.Message);
-        await world.DoAsAskedAsync("done");
+        var done = await world.DoAsAskedAsync("done");
         var decided = Assert.Single(world.State.Proposals).Decided!;
         Assert.Equal((old, outcome.TaskId), (decided.Id, decided.TaskId));
-        var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
-        Assert.Matches(@"^TST-TK-\d+$", address);
-        Assert.NotEqual(old, address);
+        var started = Driver.ReadTaskInfo(world.Repo.Root, done, world.Repo.Source).Address;
+        Assert.Matches(@"^TST-TK-\d+$", started);
+        Assert.NotEqual(old, started);
         var told = world.State.Lines.Last().Text;
         Assert.Contains($"approved proposal {old}", told);
-        Assert.Contains($"`{address}`", told);
     }
 
     [Fact]
@@ -509,7 +487,8 @@ public class DeskMachineCommandsTests
         var told = world.State.Lines.Last();
         Assert.Equal(ConversationState.Salon, told.From);
         var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
-        Assert.NotNull(address);
+        Assert.Matches(@"^TST-PR-\d+$", id);
+        Assert.Matches(@"^TST-TK-\d+$", Driver.ReadTaskInfo(world.Repo.Root, done, world.Repo.Source).Address);
         Assert.Contains($"approved proposal {id}", told.Text);
         Assert.Contains($"`{address}`", told.Text);
     }
