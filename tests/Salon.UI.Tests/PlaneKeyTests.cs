@@ -27,10 +27,10 @@ public class PlaneKeyTests : PlaneContext
         Assert.Equal(Enum.GetValues<NodeState>().Length + 2, cut.FindAll(".plane-key h3 + ul")[1].QuerySelectorAll("li").Length);
         Assert.False(cut.Find("details.plane-key").HasAttribute("open"));
 
-        // It draws the glyph of every kind of mark that has one, and none for an attempt, which has no mark.
+        // It draws the glyph of every kind of mark that has one, and none for an attempt, which has no mark, or for the Desk, which has the double ring.
         var drawn = cut.FindAll(".plane-key path.glyph").Select(p => p.GetAttribute("d")!).ToList();
 
-        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Attempt)))
+        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Attempt or NodeKind.Desk)))
         {
             var glyph = PlaneIcons.Kind(new WorldNode { Id = "", Kind = kind });
             Assert.Contains(glyph, drawn);

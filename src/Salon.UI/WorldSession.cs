@@ -163,6 +163,7 @@ public sealed class WorldSession
         if (Selected is { } selected && world.Find(selected) is null && world.FindLink(selected) is null)
         {
             Selected = Surviving(before.FindLink(selected)?.From ?? selected);
+            Conversing = false;
         }
 
         Focus = Focus is { } focus ? Surviving(focus) : null;
@@ -208,10 +209,25 @@ public sealed class WorldSession
     /// Selects a node or a link by id and puts focus on a selected node. A step that holds exactly one task selects the
     /// task; where that task has no inside to show, the focus is on the step. An id of nothing in the world selects nothing.
     /// </summary>
-    public void Select(string? id)
+    public void Select(string? id) => Select(id, false);
+
+    /// <summary>
+    /// Whether the column shows the selected node's own conversation in place of its detail: set by pressing an
+    /// agent's mark that may be talked to, cleared by any other selection.
+    /// </summary>
+    public bool Conversing { get; private set; }
+
+    /// <summary>
+    /// Selects a node that stands for an agent, a plan's owner or a Desk, and opens its conversation to write in
+    /// where it may be talked to. Where it may not, this selects as <see cref="Select(string?)"/> does.
+    /// </summary>
+    public void Converse(string id) => Select(id, true);
+
+    private void Select(string? id, bool conversing)
     {
         var node = id is null ? null : OnlyTask(id) ?? World.Find(id);
         Selected = node?.Id ?? (id is not null && World.FindLink(id) is not null ? id : null);
+        Conversing = conversing && node is { MayBeTalkedTo: true } && node.Kind is NodeKind.Plan or NodeKind.Desk;
         if (node is not null)
         {
             Focus = HoldsScene(node.Id) ? node.Id : StepOfOnly(node.Id)?.Id ?? node.Id;

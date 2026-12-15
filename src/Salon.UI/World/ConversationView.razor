@@ -24,6 +24,13 @@
 @if (said is not null || mayWrite)
 {
     <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Board ? "Messages on the board" : Node is null ? "Conversation" : $"Conversation with {name}")">
+        @if (Node is { Kind: NodeKind.Desk or NodeKind.Plan })
+        {
+            <header class="speaker">
+                <svg class="speaker-mark" viewBox="-12 -12 24 24" aria-hidden="true"><Salon.UI.Plane.PersistentMark R="10" /></svg>
+                <strong>@name</strong>
+            </header>
+        }
         @if (mayWrite && Writes)
         {
             <form class="say" @onsubmit="SendAsync">

@@ -1,0 +1,18 @@
+@namespace Salon.UI.Plane
+
+@* The mark of an agent that lasts beyond a task, the Desk or a plan's owner: a circle with a second ring inside it and no glyph.
+   A task's agents are drawn with the one ring. Drawn about (0, 0). *@
+<circle class="@Body" r="@PlaneIcons.N(R)" />
+<circle class="persistent-ring" r="@PlaneIcons.N(R * InnerRatio)" />
+
+@code {
+    /// <summary>The inner ring's radius as a part of the outer's.</summary>
+    internal const double InnerRatio = 0.7;
+
+    [Parameter, EditorRequired]
+    public double R { get; set; }
+
+    /// <summary>The class of the outer ring, which a caller styles for where the mark is drawn.</summary>
+    [Parameter]
+    public string Body { get; set; } = "body";
+}

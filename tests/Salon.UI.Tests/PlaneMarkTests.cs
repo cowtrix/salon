@@ -43,6 +43,19 @@ public class PlaneLabelTests : PlaneContext
     }
 
     [Fact]
+    public async Task Pressing_a_desk_that_may_be_talked_to_opens_its_conversation()
+    {
+        var cut = await Drawn("swarm");
+        var desk = World.World.Nodes.Single(n => n.Kind == NodeKind.Desk);
+        Assert.True(desk.MayBeTalkedTo);
+
+        cut.Find(".mark.desk").Click();
+
+        Assert.Equal(desk.Id, Session.Selected);
+        Assert.True(Session.Conversing);
+    }
+
+    [Fact]
     public async Task A_tasks_label_is_its_name_under_its_mark_and_a_small_finished_task_has_none()
     {
         var cut = await Drawn("sixty-finished");

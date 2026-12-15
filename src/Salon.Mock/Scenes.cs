@@ -172,6 +172,8 @@ public static class Scenes
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
         (new("quiet-plans", "a plan that is checking after main moved, and one whose next step waits for a free place", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
+        (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
+        (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
         (new("escalations", "a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
@@ -1205,6 +1207,21 @@ public static class Scenes
 
         world.Play(export);
         world.Play(progress);
+    }
+
+    /// <summary>Two running plans whose first steps are both done, the second's after the first's: that link is complete.</summary>
+    private static void CompleteLink(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] },
+            Step("c", "**The landing.** The export lands.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000),
+            Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done, false, Merged(world, 10, 130)) with { AfterElsewhere = [StepOfPlan(1, "a")] },
+            Step("b", "**The page lands.** The list lands.", PlanStepState.Waiting, gate: true) with { After = ["a"], AfterElsewhere = [StepOfPlan(1, "b")] });
+        world.Play(export);
     }
 
     private static void EscalationsWithoutCommands(MockWorld world)

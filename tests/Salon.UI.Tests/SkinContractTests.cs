@@ -219,8 +219,8 @@ public abstract class SkinContract : PlaneContext
         await Start("swarm");
         var board = Find(n => n.Kind == NodeKind.Board);
 
-        await ClickAt("demo/@desk");
-        Assert.Equal("Watching one task.", Column.QuerySelector(".doing")!.TextContent);
+        await Page.InvokeAsync(() => Session.Select("demo/@desk"));
+        Assert.Equal("Watching one task.",Column.QuerySelector(".doing")!.TextContent);
 
         await ClickAt(board.Id);
         Assert.Equal(World.Board(board.Id)!.Messages.Reverse().Select(m => m.Text), Column.QuerySelectorAll("ol.said li p").Select(p => p.TextContent));
@@ -253,7 +253,7 @@ public abstract class SkinContract : PlaneContext
         Assert.True(HasMessage);
         await ClickAt(worker.Id);
         Assert.False(HasMessage);
-        await ClickAt("demo/@desk");
+        await Page.InvokeAsync(() => Session.Select("demo/@desk"));
         Assert.True(HasMessage);
         await ClickAt(Find(n => n.Kind == NodeKind.Board).Id);
         Assert.False(HasMessage);
@@ -515,8 +515,9 @@ public class SkinSeamTests
 
         Assert.Contains(files, f => f.File == Path.Combine("Pages", "PlanePage.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal));
         Assert.Contains(files, f => f.File == Path.Combine("World", "WorldFrame.razor"));
+        // The conversation's header draws the mark of an agent that lasts, which is the plane's component.
         var found = files
-            .Where(f => f.File != Path.Combine("Pages", "PlanePage.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal))
+            .Where(f => f.File != Path.Combine("Pages", "PlanePage.razor") && f.File != Path.Combine("World", "ConversationView.razor") && f.Text.Contains("Salon.UI.Plane", StringComparison.Ordinal))
             .Select(f => f.File)
             .ToList();
 

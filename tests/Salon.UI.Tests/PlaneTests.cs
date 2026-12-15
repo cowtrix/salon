@@ -430,7 +430,7 @@ public abstract class PlaneContext : BunitContext
     /// with one end in it and the other outside, but for the wait of a step outside on one in it.
     /// </summary>
     protected static List<WorldLink> LinksDrawn(WorldView world, ICollection<string> marks, bool scene) =>
-        [.. world.Links.Where(l => (StandsFor(world, marks, l.From), StandsFor(world, marks, l.To)) is var (a, b) && a != b
+        [.. world.Links.Where(l => (scene || l.State != LinkState.Done) && (StandsFor(world, marks, l.From), StandsFor(world, marks, l.To)) is var (a, b) && a != b
             && (b is not null ? scene || a is not null : scene && !PlaneLayout.BetweenSteps(world, l)))];
 
     /// <summary>The first and the last point of a drawn path.</summary>

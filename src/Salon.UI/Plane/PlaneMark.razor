@@ -29,6 +29,10 @@
     {
         <rect class="body" x="@PlaneIcons.N(-r)" y="@PlaneIcons.N(-r)" width="@PlaneIcons.N(2 * r)" height="@PlaneIcons.N(2 * r)" rx="@PlaneIcons.N(r * 0.3)" />
     }
+    else if (Node.Kind == NodeKind.Desk)
+    {
+        <PersistentMark R="r" />
+    }
     else
     {
         <circle class="body" r="@PlaneIcons.N(r)" />
@@ -60,6 +64,9 @@
     @if (glyph.Length > 0)
     {
         <path class="glyph" d="@glyph" transform="@(lift)scale(@PlaneIcons.N(Step ? PlaneShape.GlyphScale(r) : r / 20))" />
+    }
+    else if (Node.Kind == NodeKind.Desk)
+    {
     }
     else if (Node is { Kind: NodeKind.PlanStep, Letter: { Length: > 0 } letter })
     {

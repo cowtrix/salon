@@ -73,6 +73,7 @@
                         {
                             <path @key="@((id, "join"))" class="join @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant()" data-of="@id" d="@path" style="d: path('@path')"
                                   marker-end="url(#plane-arrow)" role="img" aria-label="@Session.SpokenName(link)" />
+                            <path @key="@((id, "join-chevrons"))" class="chevrons @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant()" data-of="@id" d="@PlaneChevrons.Along(path)" aria-hidden="true" />
                         }
                     }
                 }
@@ -83,6 +84,8 @@
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
                           d="@path" style="@style" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
+                    <path @key="@((link.Id, "chevrons"))" class="chevrons @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
+                          data-of="@link.Id" d="@PlaneChevrons.Along(path)" aria-hidden="true" />
                 }
 
                 @* Where links run along together, a press takes them in turn. *@
@@ -95,7 +98,7 @@
                 {
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
                                Label="@Label(node, layout)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
-                               After="@NodeTips.After(world, node)" OnSelect="Session.Select" Drawn="OnMarkDrawn" />
+                               After="@NodeTips.After(world, node)" OnSelect="Pressed" Drawn="OnMarkDrawn" />
                 }
 
                 @foreach (var proxy in layout.Proxies)
@@ -111,7 +114,7 @@
                 {
                     var conversation = Feed.Conversation(owned);
                     <PlaneOwner @key="@((owned, "owner"))" Plan="@owned" Name="@WorldSession.SpeakerName(plan)" Place="owner" Selected="@(Session.Selected == owned)"
-                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.Select" />
+                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.Converse" />
                 }
             }
         </g>
@@ -120,6 +123,19 @@
 </div>
 
 @code {
+    /// <summary>A Desk's mark opens its conversation; any other mark selects its node.</summary>
+    private void Pressed(string id)
+    {
+        if (Session.World.Find(id) is { Kind: NodeKind.Desk })
+        {
+            Session.Converse(id);
+        }
+        else
+        {
+            Session.Select(id);
+        }
+    }
+
     private ElementReference _element;
     private IJSObjectReference? _module;
     private DotNetObjectReference<Plane>? _self;
@@ -429,6 +445,12 @@
             var to = b is null ? layout.ProxyFor(world, link.To)?.Mark : layout.Find(b);
             // A wait between two steps that are both outside a scene says nothing of what is in it.
             if (a == b || from is null || to is null || (a is null && b is null && PlaneLayout.BetweenSteps(world, link)))
+            {
+                continue;
+            }
+
+            // At the top a link that is complete has done its work and is not drawn, nor does it join the line of the waits; in a scene it is dimmed.
+            if (layout.Scope is null && link.State == LinkState.Done)
             {
                 continue;
             }

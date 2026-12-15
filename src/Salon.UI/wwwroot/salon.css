@@ -936,6 +936,12 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.running > .body { animation: plane-pulse 2s ease-in-out infinite; }
 .mark .glyph.state { stroke-width: 0.9; }
 .mark .glyph { fill: none; pointer-events: none; stroke: var(--status); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+.persistent-ring { fill: none; pointer-events: none; stroke: var(--status); stroke-width: 2.5; }
+.mark.desk .persistent-ring { stroke-width: 4; }
+.plane-key .persistent-ring { stroke: var(--muted); stroke-width: 1.6; }
+.speaker-mark { flex: none; height: 1.4rem; width: 1.4rem; }
+.speaker-mark .body, .speaker-mark .persistent-ring { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.conversation .speaker { align-items: center; display: flex; gap: 0.5rem; margin: 0 0 0.4rem; }
 .mark .icon { dominant-baseline: central; pointer-events: none; text-anchor: middle; }
 .mark .sign { pointer-events: none; }
 .mark .sign circle { fill: var(--status); stroke: var(--panel); stroke-width: 1.5; }
@@ -983,6 +989,20 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .link.holds, .join.holds { stroke-dasharray: 14 5 3 5; }
 .link.live.talksto, .link.live.handsoverto { animation: plane-flow 1.2s linear infinite; stroke-dasharray: 7 3; }
 .link.selected { opacity: 1; stroke: var(--accent); stroke-width: 5; }
+.link.done:not(.selected), .join.done { opacity: 0.45; }
+/* Arrowheads along a link: they show its direction where the end marker is behind its target. Still, and never pressed. */
+.chevrons { fill: none; pointer-events: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.chevrons.waiting { opacity: 0.85; }
+.chevrons.live { stroke: var(--running); stroke-width: 2.6px; }
+.chevrons.refused { stroke: var(--failed); }
+.chevrons.sendsback { stroke: var(--awaiting); }
+.chevrons.comesbefore.done { stroke: var(--passed); }
+.chevrons.done { opacity: 0.6; }
+.chevrons.selected { opacity: 1; stroke: var(--accent); stroke-width: 3px; }
+@media (max-width: 640px) {
+    .chevrons { stroke-width: 1.6px; }
+    .chevrons.live { stroke-width: 2px; }
+}
 .shared { cursor: pointer; fill: none; pointer-events: stroke; stroke: transparent; stroke-width: 12; }
 
 @keyframes plane-turn { to { transform: rotate(360deg); } }

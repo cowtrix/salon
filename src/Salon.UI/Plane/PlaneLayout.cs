@@ -753,7 +753,7 @@ public sealed class PlaneLayout
             foreach (var link in group)
             {
                 var to = Find(link.To)!;
-                _across[link.Id] = Straight(chosen, to with { R = to.R + 3 });
+                _across[link.Id] = Bent(chosen, to with { R = to.R + 3 }, [.. _marks.Values, .. _proxies.Select(p => p.Mark)]);
                 lines.Add((chosen, to));
             }
         }
@@ -802,6 +802,58 @@ public sealed class PlaneLayout
         var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
         var (ux, uy) = (dx / length, dy / length);
         return $"M{PlaneIcons.N(from.X + (ux * from.R))} {PlaneIcons.N(from.Y + (uy * from.R))} L{PlaneIcons.N(to.X - (ux * to.R))} {PlaneIcons.N(to.Y - (uy * to.R))}";
+    }
+
+    /// <summary>How far clear of a mark's circle a link that must pass it keeps.</summary>
+    internal const double BendClearance = 12;
+
+    /// <summary>
+    /// A cubic bezier from the edge of one mark to the edge of another, leaving and arriving on the straight line
+    /// between them. Where no other mark is near that line the curve is the line; otherwise it bends to the side
+    /// away from the nearest mark, just far enough to keep <see cref="BendClearance"/> from every mark on that side.
+    /// </summary>
+    internal static string Bent(Mark from, Mark to, IReadOnlyCollection<Mark> others)
+    {
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
+        var (ux, uy) = (dx / length, dy / length);
+        var (x1, y1) = (from.X + (ux * from.R), from.Y + (uy * from.R));
+        var (x2, y2) = (to.X - (ux * to.R), to.Y - (uy * to.R));
+        var (cx, cy) = (x2 - x1, y2 - y1);
+
+        // The offset of a cubic with both controls pushed by o is 3t(1-t)o at t along it.
+        var (left, right) = (0d, 0d);
+        foreach (var mark in others.Where(m => m.Id != from.Id && m.Id != to.Id))
+        {
+            var t = (((mark.X - x1) * cx) + ((mark.Y - y1) * cy)) / Math.Max(1, (cx * cx) + (cy * cy));
+            if (t <= 0 || t >= 1)
+            {
+                continue;
+            }
+
+            var side = ((mark.X - x1) * cy) - ((mark.Y - y1) * cx);
+            var apart = Math.Abs(side) / Math.Sqrt(Math.Max(1, (cx * cx) + (cy * cy)));
+            var need = mark.R + BendClearance - apart;
+            if (need <= 0)
+            {
+                continue;
+            }
+
+            var push = need / Math.Max(0.3, 3 * t * (1 - t));
+            if (side > 0)
+            {
+                right = Math.Max(right, push);
+            }
+            else
+            {
+                left = Math.Max(left, push);
+            }
+        }
+
+        // The bend goes the way of the larger need, away from the marks it would pass; a positive offset is along (-uy, ux).
+        var offset = Math.Clamp(left >= right ? -left : right, -length * 0.8, length * 0.8);
+        var (nx, ny) = (-uy * offset, ux * offset);
+        return $"M{PlaneIcons.N(x1)} {PlaneIcons.N(y1)} C{PlaneIcons.N(x1 + (cx / 3) + nx)} {PlaneIcons.N(y1 + (cy / 3) + ny)} {PlaneIcons.N(x1 + (2 * cx / 3) + nx)} {PlaneIcons.N(y1 + (2 * cy / 3) + ny)} {PlaneIcons.N(x2)} {PlaneIcons.N(y2)}";
     }
 
     /// <summary>One repository, drawn about (0, 0).</summary>
