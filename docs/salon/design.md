@@ -1085,6 +1085,31 @@ directory that git ignores. It may not change anything else; that stays a scope 
   it.
 - Worktrees are still removed when a step's work is done, probes included.
 
+### Reports
+
+**Built 2026-12-15** (plan `SAL-PL-32`, step `SAL-PL-32a`). An agent's report is a list of
+findings, sent as a form and not as free text, so that salon can later draw it. Each finding has
+a kind, a title of at most 60 characters and a detail of any length, which may be empty. The
+kinds are `to fix`, `unverified`, `follow-up` and `note`. A longer title or another kind is
+refused. Only reviewers send a report today; authors, planners, a plan's owner and the Desk do
+not yet, and nothing draws one on the page.
+
+- **The tool.** A reviewer sends its findings with `send_report`. A later call replaces an
+  earlier one. The report is kept in the task's log with the attempt. (`report` is the tool
+  that reads a build's or a test's report.)
+- **The verdict stays apart.** A reviewer still answers with `pass` or `fail` in the provider's
+  structured answer, so a workflow's loops are unchanged.
+- **The result is made from the report.** The step's result is the findings as text, which the
+  author sent back, later agents, the friction list and `salon eval` read as before. A passed
+  review with no findings has the result `pass`.
+- **Asked for, never required.** A step that sends no report is not failed for it. A failed
+  review that sent none, or sent an empty one, has for its result what the reviewer wrote as
+  text before its verdict, at most its last 8,000 characters. Only where it wrote nothing does
+  the result say that no findings were given. That text is less orderly than a list of findings,
+  and may hold the reviewer's remarks on its own work.
+- **What is said.** A title and a detail say only what is particular to this review, and no
+  sentence that would be true of any review.
+
 ### Enforcement belongs to salon, not the provider
 
 The spec leaned on Claude Code hooks, which are fragile, fail open by default, and are skipped

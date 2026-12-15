@@ -202,6 +202,11 @@ public static class Probes
                 : finished.TimedOut ? "the probe ran past its time"
                 : finished.NoAnswer ? $"there was no answer: {finished.Result}"
                 : null);
+        if (unanswered is null && prepared.Tools.Findings is { } findings)
+        {
+            finished = finished! with { Result = AgentReports.Result(findings, finished.Succeeded, finished.Result) };
+        }
+
         bool? right = null;
         var detail = unanswered ?? "";
         if (unanswered is null)

@@ -66,6 +66,13 @@ public sealed record TaskState
     public string? ChangeOf(string step, int attempt) =>
         ChangesDescribed.TryGetValue(step, out var said) && said.Attempt == attempt ? said.Text : null;
 
+    /// <summary>Per step, the findings an agent last reported, and in which attempt.</summary>
+    public ImmutableDictionary<string, ReportSent> ReportsSent { get; init; } = ImmutableDictionary<string, ReportSent>.Empty;
+
+    /// <summary>What that attempt of the step reported; null where it sent no report.</summary>
+    public IReadOnlyList<Finding>? ReportOf(string step, int attempt) =>
+        ReportsSent.TryGetValue(step, out var sent) && sent.Attempt == attempt ? sent.Findings : null;
+
     /// <summary>What the task's agents have put to the person, in the order put.</summary>
     public ImmutableList<QuestionPut> Questions { get; init; } = [];
 
@@ -310,6 +317,7 @@ public sealed record TaskState
             },
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
             ChangeDescribed x => this with { ChangesDescribed = ChangesDescribed.SetItem(x.StepId, x) },
+            ReportSent x => this with { ReportsSent = ReportsSent.SetItem(x.StepId, x) },
             QuestionPut x => this with { Questions = Questions.Add(x) },
             QuestionMove x => this with { Answers = Answers.Add(x) },
             QuestionRecorded x => this with { Recorded = Recorded.Add(x.Question), Head = x.Commit },
@@ -325,8 +333,10 @@ public sealed record TaskState
                 AttemptModels = AttemptModels.SetItem((x.StepId, x.Attempt), x.Model ?? ""),
                 // An attempt cut off after its violation was recorded is run again under the same number.
                 Violating = false,
+                // Findings sent before the attempt was cut off are not those of the agent that now begins.
+                ReportsSent = ReportsSent.Remove(x.StepId),
             },
-            ScopeViolation => this with { Violating = true },
+            ScopeViolation =>this with { Violating = true },
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
             ToolCallStarted { Tool: ToolCommands.Look } x => this with { Looks = Looks.Add(LookMade.Of(x)) },

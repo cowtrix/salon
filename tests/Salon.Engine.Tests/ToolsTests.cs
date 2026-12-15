@@ -82,7 +82,7 @@ public class ToolsTests
 
         Assert.All(provider.Requests, request =>
         {
-            Assert.Equal(request.StepId == "implement" ? [DeleteFiles.Tool, "build", "test", "report", "name_task", "cannot_do", "describe_change", "report_friction"] : ["build", "test", "report", "report_friction"], request.Tools!.Names);
+            Assert.Equal(request.StepId == "implement" ? [DeleteFiles.Tool, "build", "test", "report", "name_task", "cannot_do", "describe_change", "report_friction"] : ["build", "test", "report", "send_report", "report_friction"], request.Tools!.Names);
             Assert.Null(request.ToolEndpoint);
             Assert.Contains("## Running things", request.Prompt);
             Assert.Contains("- `build`", request.Prompt);

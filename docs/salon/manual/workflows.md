@@ -193,6 +193,14 @@ started from. It is told to check first whether each finding of the last review 
 report each one that is not among its findings, and to read the whole change once before it
 passes the work. This holds for every Verify step.
 
+A reviewer answers with a verdict, `pass` or `fail`, and sends its findings with `send_report`.
+Each finding has a kind (`to fix`, `unverified`, `follow-up` or `note`), a title of at most 60
+characters and a detail of any length. A longer title or another kind is refused, and a later
+call replaces an earlier one. The findings are the step's result, which the author sent back is
+given. A passed review with none has the result `pass`. A reviewer is not failed for sending no
+report: a failed review then has for its result what the reviewer wrote as text, at most the
+last 8,000 characters.
+
 An author run again, on its second attempt or later, is given its own result under "Your
 account last time", and is told that its last message takes the place of that one. The result
 is that of its last attempt that gave an account. An attempt gave none if it gave no answer,

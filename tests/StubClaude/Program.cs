@@ -70,11 +70,13 @@ switch (mode)
         var reviewed = File.Exists(Path.Combine("src", "ok.txt")) ? File.ReadAllText(Path.Combine("src", "ok.txt")) : "";
         var sawDiff = File.Exists(Path.Combine(scratch, "change.diff"));
         var pass = reviewed.Contains("v2") && sawDiff;
-        Result(isError: false, "", structured: new
+        if (!pass)
         {
-            verdict = pass ? "pass" : "fail",
-            findings = pass ? Array.Empty<string>() : [sawDiff ? "src/ok.txt must say v2" : "no change.diff was provided"],
-        });
+            // It sends no report, so what it writes is what the author is given.
+            Line(Assistant(new { type = "text", text = sawDiff ? "src/ok.txt must say v2" : "no change.diff was provided" }));
+        }
+
+        Result(isError: false, "", structured: new { verdict = pass ? "pass" : "fail" });
         return 0;
 
     default:

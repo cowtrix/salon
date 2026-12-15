@@ -17,6 +17,7 @@ public sealed record ProcessEnd(int? ExitCode, string ErrorOutput = "", TimeSpan
 public sealed partial class ClaudeStream(string workingDirectory, bool verdict, TimeProvider clock)
 {
     private const int ErrorTail = 2_000;
+    private const int WrittenTail = 8_000;
 
     /// <summary>What the harness says of a session it was asked to continue and does not have.</summary>
     private const string NoSuchSession = "No conversation found with session ID";
@@ -38,6 +39,9 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
 
     private JsonElement? _result;
     private long _sessionTokens;
+
+    // What the session's own agent wrote as text, a subagent's left out.
+    private readonly List<string> _written = [];
 
     // A model call comes on one line for each of its content blocks, each with the call's id and its usage.
     private readonly Dictionary<string, (long Input, long Written, long Read, long Output)> _calls = new(StringComparer.Ordinal);
@@ -207,19 +211,24 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         return new DateTimeOffset(at, zone.GetUtcOffset(at));
     }
 
-    private static AgentFinished Verdict(JsonElement result)
+    // The findings come by a tool, and salon puts them in the result's place. What is given here is what a review
+    // that sent none leaves: for a failed one, what its agent wrote, so the author is not left with nothing.
+    private AgentFinished Verdict(JsonElement result)
     {
         if (!result.TryGetProperty("structured_output", out var output) || output.ValueKind != JsonValueKind.Object
-            || Text(output, "verdict") is not ("pass" or "fail")
-            || !output.TryGetProperty("findings", out var list) || list.ValueKind != JsonValueKind.Array
-            || list.EnumerateArray().Any(f => f.ValueKind != JsonValueKind.String))
+            || Text(output, "verdict") is not ("pass" or "fail"))
         {
             return new AgentFinished("The verdict was missing or malformed, which counts as a fail.", Succeeded: false, NoAnswer: true);
         }
 
         var passed = Text(output, "verdict") == "pass";
-        var findings = list.EnumerateArray().Select(f => $"- {f.GetString()}").ToList();
-        return new AgentFinished(findings.Count > 0 ? string.Join('\n', findings) : passed ? "pass" : "fail, with no findings given", passed);
+        var written = string.Join("\n\n", _written).Trim();
+        if (written.Length > WrittenTail)
+        {
+            written = written[^WrittenTail..];
+        }
+
+        return new AgentFinished(passed ? "pass" : written.Length > 0 ? written : "fail, with no findings given", passed);
     }
 
     private static string ErrorStreamEnd(string errorOutput)
@@ -262,6 +271,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
             }
         }
 
+        var own = !root.TryGetProperty("parent_tool_use_id", out var of) || of.ValueKind == JsonValueKind.Null;
         var events = new List<AgentEvent>();
         foreach (var block in content.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object))
         {
@@ -269,6 +279,11 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
             {
                 case "text" when Text(block, "text").Length > 0:
                     events.Add(new AgentText(Text(block, "text")));
+                    if (own)
+                    {
+                        _written.Add(Text(block, "text"));
+                    }
+
                     break;
                 // Salon carries its own tools out and records each call itself.
                 case "tool_use" when Text(block, "name").StartsWith(ClaudeCommand.SalonToolPrefix, StringComparison.Ordinal):

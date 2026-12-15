@@ -37,6 +37,9 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
         }
     }
 
+    /// <summary>The findings last reported and taken; null where no report was sent.</summary>
+    public IReadOnlyList<Finding>? Findings { get; private set; }
+
     /// <summary>The first call that is scored; null where there is none.</summary>
     public string? FirstAct => Calls.FirstOrDefault(call => !Reading.Contains(call));
 
@@ -50,6 +53,18 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
         lock (_calls)
         {
             _calls.Add(tool);
+        }
+
+        // The one call whose arguments are kept: a review's findings are its result. Refused as in a run.
+        if (tool == AgentReports.Tool)
+        {
+            var (findings, why) = AgentReports.Read(select is [{ } json] ? json : "");
+            if (findings is null)
+            {
+                return Task.FromResult(new ToolCallResult(why!, null, Refused: true));
+            }
+
+            Findings = findings;
         }
 
         return Task.FromResult(new ToolCallResult(answers.GetValueOrDefault(tool, Acknowledgement), 0));

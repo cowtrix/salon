@@ -30,7 +30,7 @@ public static class ClaudeCommand
     public const string ConversationTools = "Read,Glob,Grep";
 
     public const string VerdictSchema =
-        """{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"findings":{"type":"array","items":{"type":"string"}}},"required":["verdict","findings"],"additionalProperties":false}""";
+        """{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]}},"required":["verdict"],"additionalProperties":false}""";
 
     /// <summary>The name the harness gives one of salon's tools.</summary>
     public const string SalonToolPrefix = "mcp__salon__";

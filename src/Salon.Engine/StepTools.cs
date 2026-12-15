@@ -250,6 +250,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Described(select);
             }
 
+            if (tool == AgentReports.Tool)
+            {
+                return Reported(select);
+            }
+
             if (tool == ReportFriction.Tool)
             {
                 return FrictionSaid(select);
@@ -953,6 +958,28 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         _append(new ChangeDescribed { StepId = _step.Id, Attempt = _attempt, Text = text });
         return new ToolCallResult("Kept for the message of this attempt's commit. Calling again replaces it.", 0);
+    }
+
+    private ToolCallResult Reported(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(AgentReports.Tool))
+        {
+            return Refuse(AgentReports.Tool, given, "Only a reviewer sends findings.");
+        }
+
+        if (given is not [{ } json])
+        {
+            return Refuse(AgentReports.Tool, given, "Give the findings.");
+        }
+
+        var (findings, why) = AgentReports.Read(json);
+        if (findings is null)
+        {
+            return Refuse(AgentReports.Tool, given, why!);
+        }
+
+        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings });
+        return new ToolCallResult("Kept as this step's findings. Calling again replaces them.", 0);
     }
 
     private ToolCallResult FrictionSaid(IReadOnlyList<string> given)

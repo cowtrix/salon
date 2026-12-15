@@ -2782,6 +2782,12 @@ public sealed class Driver
             Check(DriverPoint.AfterProvider, action);
             var ranOut = timedOut && !succeeded;
 
+            // A reviewer's findings are what it reported, where it answered at all.
+            if (!noAnswer && State.ReportOf(step.Id, action.Attempt) is { } findings)
+            {
+                result = AgentReports.Result(findings, succeeded, result);
+            }
+
             if (tools.Cannot is { } why)
             {
                 Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, NoAnswer = noAnswer, StoppedAtTime = ranOut, Result = why });

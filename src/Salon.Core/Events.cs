@@ -83,6 +83,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(QuestionReplied), "questionReplied")]
 [JsonDerivedType(typeof(QuestionWithdrawn), "questionWithdrawn")]
 [JsonDerivedType(typeof(QuestionRecorded), "questionRecorded")]
+[JsonDerivedType(typeof(ReportSent), "reportSent")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }
@@ -223,6 +224,14 @@ public sealed record ChangeDescribed : TaskEvent
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public required string Text { get; init; }
+}
+
+/// <summary>An agent sent its report. A later one of the same attempt replaces an earlier.</summary>
+public sealed record ReportSent : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required IReadOnlyList<Finding> Findings { get; init; }
 }
 
 /// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>

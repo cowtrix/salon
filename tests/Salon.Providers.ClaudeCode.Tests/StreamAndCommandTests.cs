@@ -54,7 +54,7 @@ public class StreamTests
     }
 
     [Fact]
-    public void A_recorded_verdict_session_ends_with_the_verdict_and_its_findings()
+    public void A_recorded_verdict_session_ends_with_the_verdict()
     {
         var events = Replay("verdict.jsonl", Requests.Verify());
 
@@ -62,8 +62,7 @@ public class StreamTests
         Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480, CachedInputTokens: 7770, SessionTokens: 8156), events[^2]);
         var finished = Assert.IsType<AgentFinished>(events[^1]);
         Assert.Equal((true, false), (finished.Succeeded, finished.NoAnswer));
-        Assert.Equal(2, finished.Result.Split('\n').Length);
-        Assert.StartsWith("- Read a.txt: it contains \"hello\" (line 1), so the pass condition is met.\n- Attempted to create c.txt", finished.Result);
+        Assert.Equal("pass", finished.Result);
     }
 
     [Fact]
@@ -282,10 +281,7 @@ public class StreamTests
     [Theory]
     [InlineData("""{"type":"result","is_error":false,"result":"x"}""")]
     [InlineData("""{"type":"result","is_error":false,"structured_output":"pass"}""")]
-    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"maybe","findings":[]}}""")]
-    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"pass"}}""")]
-    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"pass","findings":"none"}}""")]
-    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"pass","findings":[1]}}""")]
+    [InlineData("""{"type":"result","is_error":false,"structured_output":{"verdict":"maybe"}}""")]
     public void A_missing_or_malformed_verdict_is_a_fail(string line)
     {
         var finished = End(Requests.Verify(), new ProcessEnd(0), line);
@@ -296,13 +292,16 @@ public class StreamTests
     }
 
     [Fact]
-    public void A_fail_verdict_fails_the_step_and_its_findings_are_the_result()
+    public void A_fail_verdict_fails_the_step_and_what_the_reviewer_wrote_is_left_for_the_author()
     {
         var finished = End(Requests.Verify(), new ProcessEnd(0),
-            """{"type":"result","is_error":false,"structured_output":{"verdict":"fail","findings":["a is wrong","b is missing"]}}""");
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"a is wrong"}]}}""",
+            """{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"content":[{"type":"text","text":"a subagent's words"}]}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"b is missing"}]}}""",
+            """{"type":"result","is_error":false,"structured_output":{"verdict":"fail"}}""");
 
         Assert.Equal((false, false), (finished.Succeeded, finished.NoAnswer));
-        Assert.Equal("- a is wrong\n- b is missing", finished.Result);
+        Assert.Equal("a is wrong\n\nb is missing", finished.Result);
     }
 }
 
@@ -338,7 +337,7 @@ public class CommandTests
             [.. Common, "--tools", "Read,Glob,Grep,Write", .. Tail, "--json-schema", ClaudeCommand.VerdictSchema],
             ClaudeCommand.Arguments(Requests.Verify()));
         using var schema = System.Text.Json.JsonDocument.Parse(ClaudeCommand.VerdictSchema);
-        Assert.Equal(["verdict", "findings"], schema.RootElement.GetProperty("required").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["verdict"], schema.RootElement.GetProperty("required").EnumerateArray().Select(e => e.GetString()));
     }
 
     [Theory]

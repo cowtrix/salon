@@ -563,7 +563,7 @@ public class ClaudeCodeCommandTests
         Assert.Equal(
             [("implement", 1, true), ("check", 1, true), ("review", 1, false), ("implement", 2, true), ("check", 2, true), ("review", 2, true)],
             events.OfType<StepFinished>().Select(f => (f.StepId, f.Attempt, f.Succeeded)));
-        Assert.Equal("- src/ok.txt must say v2", events.OfType<StepFinished>().First(f => f.StepId == "review").Result);
+        Assert.Equal("src/ok.txt must say v2", events.OfType<StepFinished>().First(f => f.StepId == "review").Result);
         Assert.Equal("review", Assert.Single(events.OfType<LoopIteration>()).From);
         Assert.Equal("pass v2", repo.Show(repo.Branch(taskId), "src/ok.txt"));
         Assert.Equal(4 * 65, events.OfType<UsageReported>().Sum(u => u.InputTokens + u.OutputTokens));

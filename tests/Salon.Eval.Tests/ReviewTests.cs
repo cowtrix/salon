@@ -82,6 +82,15 @@ public class ReviewTests
         Assert.Equal(MissKind.FileNotNamed, Assert.Single(counted.Misses).What);
     }
 
+    [Fact]
+    public async Task The_findings_a_probes_reviewer_sends_are_its_result()
+    {
+        var sent = """[{ "kind": "to fix", "title": "The total is wrong", "detail": "src/discount.py rounds down." }]""";
+        var attempt = Failed("fail, with no findings given") with { ToolCalls = [new FakeToolCall { Tool = AgentReports.Tool, Select = [sent] }] };
+
+        Assert.Empty((await Counted(Faulty, attempt)).Misses);
+    }
+
     [Theory]
     [InlineData("- src/discount.py:3 rounds the wrong way.")]
     [InlineData("- In `Discount.py`, the total is wrong.")]
