@@ -61,11 +61,7 @@
                 {
                     <div><dt>Finished</dt><dd>@Format.Time(finished)@if (!reported) { <span class="muted"> (@Format.Duration(finished - attempt.StartedAt))</span> }</dd></div>
                 }
-<<<<<<< 34c9599c89c37cff302dab576a753bd019cd82de
-                @if (Step.Step.RunsOnProvider && !reported)
-=======
-                @if (Step.Step.RunsOnProvider && !reviewed && attempt.HasUsage)
->>>>>>> a7bb2eab88314263dcd7b2f5047dfeb8fdcce14c
+                @if (Step.Step.RunsOnProvider && !reported && attempt.HasUsage)
                 {
                     <div><dt>Tokens</dt><dd>@Format.Tokens(attempt.InputTokens) in · @Format.Tokens(attempt.OutputTokens) out</dd></div>
                 }
@@ -193,7 +189,6 @@
 
             @if (attempt.Files.Count > 0)
             {
-<<<<<<< 34c9599c89c37cff302dab576a753bd019cd82de
                 <h3>
                     Files changed
                     @if (!reported)
@@ -201,9 +196,6 @@
                         <span class="count">@attempt.Files.Count</span>
                     }
                 </h3>
-=======
-                <h3>Files changed @if (!reviewed) {<span class="count">@attempt.Files.Count</span>}</h3>
->>>>>>> a7bb2eab88314263dcd7b2f5047dfeb8fdcce14c
                 <ul class="files">
                     @foreach (var path in attempt.Files)
                     {
