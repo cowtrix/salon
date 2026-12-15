@@ -443,7 +443,50 @@ public class DeskMachineCommandsTests
         var outcome = await SendAndWait(world, "please propose something");
         Assert.True(outcome.Done, outcome.Message);
         Assert.Single(world.State.Proposals);
-        return (world, "TST-TK-1");
+        return (world, "TST-PR-1");
+    }
+
+    [Fact]
+    public async Task Approving_a_proposal_with_a_PR_address_records_that_address_and_the_task_and_tells_the_desk_both()
+    {
+        var (world, id) = await WithOpenProposal();
+        using var _ = world;
+        Assert.Matches(@"^TST-PR-\d+$", id);
+        await Underway(world);
+
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        await world.DoAsAskedAsync("done");
+        var decided = Assert.Single(world.State.Proposals).Decided!;
+        Assert.Equal((id, outcome.TaskId), (decided.Id, decided.TaskId));
+        var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
+        Assert.Matches(@"^TST-TK-\d+$", address);
+        var told = world.State.Lines.Last().Text;
+        Assert.Contains($"approved proposal {id}", told);
+        Assert.Contains($"`{address}`", told);
+    }
+
+    [Fact]
+    public async Task Approving_a_proposal_with_an_old_task_id_starts_a_task_under_a_new_number_and_keeps_the_old_id()
+    {
+        using var world = new DeskWorld();
+        const string old = "TST-TK-77";
+        new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new TaskProposed { Id = old, Name = "Fix it", Description = "Do the thing", Workflow = "direct" });
+        await Underway(world);
+
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, old, "approve", null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        await world.DoAsAskedAsync("done");
+        var decided = Assert.Single(world.State.Proposals).Decided!;
+        Assert.Equal((old, outcome.TaskId), (decided.Id, decided.TaskId));
+        var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
+        Assert.Matches(@"^TST-TK-\d+$", address);
+        Assert.NotEqual(old, address);
+        var told = world.State.Lines.Last().Text;
+        Assert.Contains($"approved proposal {old}", told);
+        Assert.Contains($"`{address}`", told);
     }
 
     [Fact]
@@ -492,7 +535,7 @@ public class DeskMachineCommandsTests
         Assert.True((await SendAndWait(world, "please propose something")).Done);
         Assert.Single(world.State.Proposals);
 
-        var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "approve", null);
 
         Assert.True(outcome.Done, outcome.Message);
         Assert.Equal("TST-PL-3", world.StandIn.Launches[^1].After("--rewrites"));
@@ -747,10 +790,10 @@ public class DeskWholeRunTests
 
         var said = await world.RunAsync("desk", "say", world.Key, "please propose something");
         Assert.Equal(Program.Ok, said.ExitCode);
-        Assert.Contains("proposed TST-TK-1", said.Output);
+        Assert.Contains("proposed TST-PR-1", said.Output);
 
         world.StandIn.Says("driving whole\n");
-        var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
+        var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
         var taskId = await world.DoAsAskedAsync(approved.TaskId!);
         Assert.Contains(world.Repo.Events(taskId), e => e is GateOpened);
@@ -761,7 +804,7 @@ public class DeskWholeRunTests
         Assert.DoesNotContain(world.State.Lines, l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
         var gateTurn = world.Sessioned.Last();
         Assert.DoesNotContain("Task `", gateTurn);
-        Assert.Contains("The user approved proposal TST-TK-1", gateTurn);
+        Assert.Contains("The user approved proposal TST-PR-1", gateTurn);
 
         var decide = await world.RunAsync("decide", taskId, "approve", "--wait");
         Assert.Equal(Program.Ok, decide.ExitCode);
