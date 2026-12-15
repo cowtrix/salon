@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using Salon.Core;
 using Salon.Providers;
 
 namespace Salon.Tools.Mcp.Tests;
@@ -68,12 +69,13 @@ public sealed class ServerTests : IAsyncLifetime
         var built = await client.CallToolAsync("build");
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
+        await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B" }, ["everyTier"] = true });
 
         Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "delete", "describe_change", "fetch", "hand_over", "list_friction", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "report", "report_friction", "repository_state", "retry_task", "show_at_gate", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
-        Assert.Equal(["build", "test A.B,C", "test"], _tools.Calls);
+        Assert.Equal(["build", "test A.B,C", "test", $"test A.B,{ToolCommands.EveryTier}"], _tools.Calls);
     }
 
     [Fact]

@@ -78,6 +78,7 @@ public sealed class FetchToolTests
             },
             repo.Source,
             new ShellCommandRunner(repo.Source),
+            TimeProvider.System,
             resources: null,
             fetcher: new WebFetcher(transport, new FakeResolver()),
             fetched: fetched);

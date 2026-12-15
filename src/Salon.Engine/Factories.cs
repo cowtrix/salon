@@ -70,9 +70,11 @@ public sealed class PlanBranchesFactory
     private readonly TimeProvider _time;
     private readonly ICommandRunner _runner;
     private readonly GateQuoting _quoting;
+    private readonly IMachineReadings _readings;
 
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting)
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings)
     {
+        _readings = readings;
         _time = time;
         _runner = runner;
         _quoting = quoting;
@@ -80,7 +82,7 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-        new(repository, _time, _quoting, _runner, resources, dataFolder) { HoldsGates = holdsGates };
+        new(repository, _time, _quoting, _runner, _readings, resources, dataFolder) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
@@ -150,6 +152,7 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         Func<IReadOnlyList<string>, IReadOnlyList<string>> outsideScope,
         Func<TaskEvent, TaskEvent> append,
         ICommandRunner runner,
+        TimeProvider time,
         IPageLooker looker,
         Action? afterStarted,
         bool naming,
@@ -161,10 +164,12 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         bool asking,
         PlanDocumentChange? planDocument,
         int fetched,
-        int reported) =>
+        int reported,
+        string description) =>
         new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl,
-            afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner,
-            planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported);
+            afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
+            planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
+            description: description);
 }
 
 public sealed class DriverFactory
@@ -180,12 +185,14 @@ public sealed class DriverFactory
     private readonly IPageLooker _looker;
     private readonly PlanTasks _planTasks;
     private readonly PlanNoteFolders _noteFolders;
+    private readonly IMachineReadings _readings;
 
     internal DriverFactory(
         ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, TaskArchiveFactory archives,
         CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker,
-        PlanTasks planTasks, PlanNoteFolders noteFolders)
+        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings)
     {
+        _readings = readings;
         _planTasks = planTasks;
         _noteFolders = noteFolders;
         _sourceControl = sourceControl;
@@ -201,5 +208,5 @@ public sealed class DriverFactory
 
     /// <exception cref="GitException">The folder is in no repository.</exception>
     public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, resources, dataFolder);
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder);
 }

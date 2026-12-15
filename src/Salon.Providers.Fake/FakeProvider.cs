@@ -197,12 +197,23 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             await File.WriteAllTextAsync(full, content, cancellationToken);
         }
 
-        foreach (var call in attempt.ToolCalls)
+        // Only calls to tools take the fake any time, so the step's time is held to around them.
+        var stopped = false;
+        await using (var deadline = new StepDeadline(request.Timeout, request.Waits, cancellationToken))
         {
-            var called = request.Tools is null
-                ? "no tools were offered"
-                : (await request.Tools.CallAsync(call.Tool, call.Select, cancellationToken)).Text;
-            yield return new AgentText($"fake: {call.Tool} said: {called}");
+            foreach (var call in attempt.ToolCalls)
+            {
+                var called = request.Tools is null
+                    ? "no tools were offered"
+                    : (await request.Tools.CallAsync(call.Tool, call.Select, deadline.Token)).Text;
+                yield return new AgentText($"fake: {call.Tool} said: {called}");
+
+                stopped = deadline.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+                if (stopped)
+                {
+                    break;
+                }
+            }
         }
 
         for (var i = 0; i < attempt.Compressions; i++)
@@ -220,9 +231,10 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             throw new InvalidOperationException(attempt.Throw);
         }
 
-        var unanswered = attempt.NoAnswer || attempt.TimedOut;
+        var timedOut = attempt.TimedOut || stopped;
+        var unanswered = attempt.NoAnswer || timedOut;
         yield return attempt.Limit is { } reached
             ? new AgentFinished("fake: at the limit", Succeeded: false, Limit: new ProviderLimit(reached.ResetsAt), NoAnswer: true)
-            : new AgentFinished(attempt.Result, attempt.Succeeded && !unanswered, attempt.TimedOut, NoAnswer: unanswered);
+            : new AgentFinished(attempt.Result, attempt.Succeeded && !unanswered, timedOut, NoAnswer: unanswered);
     }
 }

@@ -135,8 +135,9 @@ public sealed class Driver
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IResourceQueue? resources, string? dataFolder)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder)
     {
+        Readings = readings;
         Resources = resources;
         DataFolder = dataFolder;
         _planTasks = planTasks;
@@ -169,6 +170,9 @@ public sealed class Driver
 
     /// <summary>What runs checks and an agent's tool commands. Tests give one that answers from a table and starts no process.</summary>
     internal ICommandRunner Commands { get; set; }
+
+    /// <summary>What is read of the machine to tell what other work took while a check ran.</summary>
+    internal IMachineReadings Readings { get; set; }
 
     internal IPageLooker Looker { get; set; }
 
@@ -894,11 +898,6 @@ public sealed class Driver
             throw;
         }
     }
-
-    /// <summary>A step's own time, and the longest wait where it is offered a command that may wait in the queue.</summary>
-    internal static TimeSpan StepTime(SalonConfig config, IResourceQueue? resources, IReadOnlyList<string> offered) =>
-        TimeSpan.FromMinutes(config.StepTimeoutMinutes)
-        + (resources is not null && offered.Any(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look) ? ResourceQueue.LongestWait : TimeSpan.Zero);
 
     /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
     /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
@@ -1863,9 +1862,9 @@ public sealed class Driver
             return new() { StepId = SentBackTo(failed), From = failed, Note = note, By = by };
         }
 
-        // A check that faulted said nothing of the work, so it is the check that runs again.
+        // A check that faulted, or failed only as the base does, said nothing of the work, so it is the check that runs again.
         private string SentBackTo(string failed) =>
-            State is { Faulted: true, Phase: StepPhase.Failed } ? failed : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+            State is { Phase: StepPhase.Failed } and ({ Faulted: true } or { BaseFailed: true }) ? failed :workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
 
         /// <summary>
         /// Where the steps run again from after the last author: its first check, or where it has none the step next
@@ -2150,12 +2149,13 @@ public sealed class Driver
                         void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
                         Begin();
                         CheckOutcome outcome;
+                        var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
                         using (var turn = new CheckTurn(driver.DataFolder, () => Begin(true), () => Begin()))
                         {
                             outcome = await CheckReruns.RunAsync(
                                 config,
                                 name,
-                                selected => RunCheckAsync(name, worktree.Folder, null, turn, cancellationToken, selected),
+                                selected => RunCheckAsync(name, worktree.Folder, null, turn, timing, cancellationToken, selected),
                                 () => CheckReruns.Changed(Repo, log.State(), commit));
                         }
 
@@ -2461,11 +2461,11 @@ public sealed class Driver
         /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
         /// with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CancellationToken cancellationToken, string? selected = null)
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null)
         {
             var waitingSince = 0L;
             return await CheckRuns.RunAsync(
-                config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, taskId, of?.StepId ?? "plan",
+                config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
                 (place, claim) =>
                 {
                     waitingSince = Stopwatch.GetTimestamp();
@@ -2502,15 +2502,17 @@ public sealed class Driver
             var result = "checks passed";
             var succeeded = true;
             var faulted = false;
+            var baseFailed = false;
             foreach (var name in step.Checks)
             {
                 CheckOutcome outcome;
+                var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
                 using (var turn = new CheckTurn(driver.DataFolder))
                 {
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, cancellationToken, selected),
+                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected),
                         () => ChangedUpTo(head));
                 }
 
@@ -2527,6 +2529,7 @@ public sealed class Driver
                     ProcessorMs = usage?.ProcessorMs,
                     Rerun = outcome.Rerun,
                     Commit = outcome.Rerun is null ? null : head,
+                    Slower = timing?.Slower,
                 });
                 if (outcome.PassedUnchanged)
                 {
@@ -2540,6 +2543,14 @@ public sealed class Driver
                     result = faulted
                         ? FailedCheckText.Faulted(outcome.Rerun!)
                         : $"check failed: {name}{(ReportText.Of(config, name, outcome.Output) is { } report ? $": {ReportText.Line(report)}" : "")}";
+                    if (!faulted && await SharedWithBaseAsync(name, outcome.Output, worktree, (step.Id, attempt), cancellationToken) is { } shared)
+                    {
+                        baseFailed = shared.All;
+                        result = shared.All
+                            ? FailedCheckText.AllOfBase(name, State.BaseCommit!, shared.Named)
+                            : $"{result}\n{FailedCheckText.SomeOfBase(State.BaseCommit!, shared.Named)}";
+                    }
+
                     break;
                 }
             }
@@ -2551,7 +2562,62 @@ public sealed class Driver
                 Succeeded = succeeded,
                 Result = result,
                 Faulted = faulted,
+                BaseFailed = baseFailed,
             });
+        }
+
+        /// <summary>
+        /// The failures of a failed check that the same check has on the commit of the base the task last took in, run
+        /// there where no result of the last hour is kept. Null where it has none, or nothing can be told: the run names
+        /// no failure, or the base's run is a fault or cannot be made.
+        /// </summary>
+        private async Task<SharedFailures?> SharedWithBaseAsync(string name, string output, string worktree, (string StepId, int Attempt) of, CancellationToken cancellationToken)
+        {
+            if (BaseFailures.Of(config, name, output, worktree) is not { } failed)
+            {
+                return null;
+            }
+
+            var commit = State.BaseCommit!;
+            var command = config.Checks[name];
+            var store = driver.DataFolder is { } folder ? new BaseResultStore(folder, driver._time) : null;
+            var bases = store?.Of(Repo.MainRootFolder, name, command, commit);
+            if (bases is null)
+            {
+                bases = await RunOnBaseAsync(name, commit, of, cancellationToken);
+                if (bases is null)
+                {
+                    return null;
+                }
+
+                store?.Keep(Repo.MainRootFolder, name, command, commit, bases);
+            }
+
+            return BaseFailures.Shared(failed, bases);
+        }
+
+        // Not the task's check: no result is recorded, its time is not kept, and it is never run again.
+        private async Task<IReadOnlyList<NamedFailure>?> RunOnBaseAsync(string name, string commit, (string StepId, int Attempt) of, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var copy = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"base-{Guid.NewGuid():N}"[..13]), commit);
+                try
+                {
+                    using var turn = new CheckTurn(driver.DataFolder);
+                    var (exitCode, output, _) = await RunCheckAsync(name, copy.Folder, of, turn, null, cancellationToken);
+                    return exitCode == 0 ? [] : BaseFailures.Of(config, name, output, copy.Folder)?.Named;
+                }
+                finally
+                {
+                    Repo.RemoveWorkingCopy(copy.Folder);
+                }
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException
+                or ResourceQueueException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                return null;
+            }
         }
 
         private void KeepPasses(string check, CheckOutcome outcome, string commit) =>
@@ -2610,6 +2676,7 @@ public sealed class Driver
                 paths => OutsideScope(step, _protectedPaths, paths, State.Territory, PlanDocumentIn(worktree)),
                 Append,
                 driver.Commands,
+                driver._time,
                 driver.Looker,
                 () => Check(DriverPoint.DuringToolCall, action),
                 naming,
@@ -2621,7 +2688,8 @@ public sealed class Driver
                 asking: Questions.OfferedTo(step, workflow),
                 planDocument: PlanDocumentIn(worktree),
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
-                reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)));
+                reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
+                description: State.Description);
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -2652,7 +2720,8 @@ public sealed class Driver
                     WorkingDirectory = worktree.Folder,
                     ScratchDirectory = scratch,
                     CompressAt = config.CompressAt,
-                    Timeout = StepTime(config, driver.Resources, offered),
+                    Timeout = TimeSpan.FromMinutes(config.StepTimeoutMinutes),
+                    Waits = new StepWaits(driver._time, () => tools.Waited),
                     WriteScope = step.WriteScope,
                     Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
                 };

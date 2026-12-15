@@ -233,6 +233,9 @@ public sealed record TaskState
     /// <summary>The step last finished had a check that was a fault both times it was run.</summary>
     public bool Faulted { get; init; }
 
+    /// <summary>The step last finished had a check whose every failure was the base's too.</summary>
+    public bool BaseFailed { get; init; }
+
     /// <summary>The commit the task started from, which bringing it up to date does not move.</summary>
     public string? StartCommit { get; init; }
 
@@ -341,6 +344,7 @@ public sealed record TaskState
                 Phase = x.Asking ? StepPhase.Asking : x.Succeeded ? StepPhase.Succeeded : StepPhase.Failed,
                 Blocked = x.Blocked,
                 Faulted = x.Faulted,
+                BaseFailed = x.BaseFailed,
                 CurrentBaseCommit = null,
                 Head = x.Commit ?? Head,
                 FinishedAttempts = FinishedAttempts.SetItem(x.StepId, x.Attempt),

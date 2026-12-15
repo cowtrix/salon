@@ -144,11 +144,85 @@ internal sealed class QueueProbes : IDisposable
     }
 }
 
+/// <summary>What a waiter is told of its turn, on a clock the test moves. No process is started and nothing is waited for.</summary>
+public sealed class QueueEstimateTests : IDisposable
+{
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "estimate-" + Guid.NewGuid().ToString("N")[..12]);
+    private readonly Clock _clock = new();
+    private readonly ResourceQueueTests.Readings _readings = new();
+
+    private ResourceQueue Queue => new(_data, ResourceBudget.Of(1000, 4), _clock, readings: _readings);
+
+    public void Dispose() => Directory.Delete(_data, recursive: true);
+
+    [Fact]
+    public async Task A_claim_that_has_outrun_its_expected_time_leaves_no_estimate()
+    {
+        var queue = Queue;
+        using var holder = await queue.ClaimAsync(Request(600, TimeSpan.FromMinutes(3)));
+
+        _clock.Now += TimeSpan.FromSeconds(150);
+        Assert.Equal(TimeSpan.FromSeconds(30), (await Told(queue, 600)).Until);
+
+        _clock.Now += TimeSpan.FromSeconds(90);
+        Assert.Null((await Told(queue, 600)).Until);
+    }
+
+    [Fact]
+    public async Task A_waiter_the_budget_would_admit_and_free_memory_keeps_back_has_no_estimate()
+    {
+        var queue = Queue;
+        using var holder = await queue.ClaimAsync(Request(300, TimeSpan.FromMinutes(3)));
+        _readings.Now = new MemoryReading(FreeMb: 500, TotalMb: 2000);
+
+        Assert.Null((await Told(queue, 600)).Until);
+    }
+
+    [Fact]
+    public async Task A_waiter_behind_one_that_free_memory_keeps_back_has_no_estimate()
+    {
+        var queue = Queue;
+        using var holder = await queue.ClaimAsync(Request(300, TimeSpan.FromMinutes(3)));
+        _readings.Now = new MemoryReading(FreeMb: 500, TotalMb: 2000);
+        using var cancel = new CancellationTokenSource();
+        var ahead = queue.ClaimAsync(Request(600, TimeSpan.FromSeconds(30)), cancel.Token);
+
+        var told = await Told(queue, 600);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ahead);
+
+        Assert.Equal((2, (TimeSpan?)null), (told.Place, told.Until));
+    }
+
+    /// <summary>What a claim that has to wait is first told, after which it leaves the line.</summary>
+    private static async Task<QueuePlace> Told(ResourceQueue queue, int memoryMb)
+    {
+        using var cancel = new CancellationTokenSource();
+        var told = default(QueuePlace);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queue.ClaimAsync(Request(memoryMb), cancel.Token, place =>
+        {
+            told = place;
+            cancel.Cancel();
+        }));
+        return told;
+    }
+
+    private static ResourceRequest Request(int memoryMb, TimeSpan? takes = null) =>
+        new("a", "t1", "build", new Dictionary<string, int> { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = 1 }, takes);
+}
+
 [Trait("Tier", "process")]
 public class ResourceQueueTests
 {
     /// <summary>A machine whose free memory a test sets, and whose commands hold what it says.</summary>
-    private sealed class Readings : IMachineReadings
+    internal sealed class Readings : IMachineReadings
     {
         public volatile MemoryReading? Now = new(FreeMb: 100_000, TotalMb: 100_000);
 

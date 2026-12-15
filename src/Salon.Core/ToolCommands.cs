@@ -15,6 +15,10 @@ public sealed record ToolCommand
     /// <summary>What goes between selected names.</summary>
     public string Join { get; init; } = " ";
 
+    /// <summary>A filter every selection of tests is put inside, where <c>{selection}</c> marks it. Null filters nothing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Within { get; init; }
+
     /// <summary>What a call claims of the machine. Null uses the claims of the check of the tool's name.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, int>? Claims { get; init; }
@@ -103,6 +107,9 @@ public static class ToolCommands
     public const string StepsPrefix = "steps:";
     public const string NamePlaceholder = "{name}";
     public const string SelectionPlaceholder = "{selection}";
+
+    /// <summary>Stands among the names of a call to <c>test</c> that leaves the project's <c>within</c> out. No name has a ':'.</summary>
+    public const string EveryTier = "everyTier:true";
     public const int LongestName = 200;
     public const int MostNames = 20;
 
@@ -264,12 +271,16 @@ public static class ToolCommands
             return Refuse($"There is no tool called '{Shown(tool)}'.");
         }
 
-        if (select.Count == 0)
+        var settings = Settings(config, tool);
+        var (names, everyTier) = Selection(select);
+        if (names.Count == 0)
         {
-            return new ToolPlan(command, null);
+            // The whole command has a filter of its own, which everyTier does not reach.
+            return everyTier && settings.Within is not null
+                ? Refuse("everyTier applies to a selection. Give select with it, or leave it out.")
+                : new ToolPlan(command, null);
         }
 
-        var settings = Settings(config, tool);
         if (tool != Test || settings.Selected is null)
         {
             return Refuse(tool == Test
@@ -277,21 +288,42 @@ public static class ToolCommands
                 : $"The {tool} tool takes no selection.");
         }
 
-        if (select.Count > MostNames)
+        if (names.Count > MostNames)
         {
-            return Refuse($"At most {MostNames} names can be selected; {select.Count} were given.");
+            return Refuse($"At most {MostNames} names can be selected; {names.Count} were given.");
         }
 
-        var bad = select.FirstOrDefault(name => !IsName(name));
+        var bad = names.FirstOrDefault(name => !IsName(name));
         if (bad is not null)
         {
             return Refuse($"'{Shown(bad)}' is not a test name. A name is 1 to {LongestName} letters, digits, '.' and '_'.");
         }
 
-        var selection = string.Join(settings.Join, select.Select(name => settings.Each.Replace(NamePlaceholder, name, StringComparison.Ordinal)));
+        var selection = string.Join(settings.Join, names.Select(name => settings.Each.Replace(NamePlaceholder, name, StringComparison.Ordinal)));
+        if (!everyTier)
+        {
+            selection = Within(settings, selection);
+        }
+
         var quoted = windowsShell ? $"\"{selection}\"" : $"'{selection}'";
         return new ToolPlan(settings.Selected.Replace(SelectionPlaceholder, quoted, StringComparison.Ordinal), null);
     }
+
+    /// <summary>The names a call to <c>test</c> selects, and whether it leaves <c>within</c> out.</summary>
+    public static (IReadOnlyList<string> Names, bool EveryTier) Selection(IReadOnlyList<string> select) =>
+        ([.. select.Where(name => name != EveryTier)], select.Contains(EveryTier));
+
+    /// <summary>The note on the answer to a call whose selection was run inside <c>within</c>, else null.</summary>
+    public static string? Filtered(SalonConfig config, string tool, IReadOnlyList<string> select)
+    {
+        var (names, everyTier) = Selection(select);
+        return tool == Test && names.Count > 0 && !everyTier && config.Tools.Test.Within is { } within
+            ? $"The selection ran only what also matches the project's filter, `{within}`. A selected test that the filter leaves out did not run: it has not passed. Give everyTier as true to run the selection without the filter."
+            : null;
+    }
+
+    private static string Within(ToolCommand settings, string selection) =>
+        settings.Within?.Replace(SelectionPlaceholder, selection, StringComparison.Ordinal) ?? selection;
 
     /// <summary>
     /// What a call to the tool would claim of the machine: the tool's own claims, else those of the check of the
@@ -362,12 +394,20 @@ public static class ToolCommands
                 return $"tools.{tool}.each must contain {NamePlaceholder} exactly once.";
             }
 
-            var plain = settings.Each.Replace(NamePlaceholder, "", StringComparison.Ordinal) + settings.Join;
+            if (settings.Within is { } within && (tool != Test || Count(within, SelectionPlaceholder) != 1))
+            {
+                return tool == Test
+                    ? $"tools.test.within must contain {SelectionPlaceholder} exactly once."
+                    : "Only tools.test may have a within.";
+            }
+
+            var plain = settings.Each.Replace(NamePlaceholder, "", StringComparison.Ordinal) + settings.Join
+                + settings.Within?.Replace(SelectionPlaceholder, "", StringComparison.Ordinal);
             if (plain.Any(c => !IsTemplateCharacter(c)))
             {
                 var bad = plain.First(c => !IsTemplateCharacter(c));
                 var shown = char.IsControl(bad) ? $"U+{(int)bad:X4}" : bad.ToString();
-                return $"tools.{tool}: '{shown}' may not be used in each or join. Letters, digits, space and {TemplatePunctuation.Trim()} may.";
+                return $"tools.{tool}: '{shown}' may not be used in each, join or within. Letters, digits, space and {TemplatePunctuation.Trim()} may.";
             }
         }
 
@@ -390,7 +430,7 @@ public static class ToolCommands
     /// <summary>The command <see cref="Test"/> runs given a selection, the names shown as <c>&lt;name&gt;</c>; null where tests cannot be selected.</summary>
     public static string? SelectedCommand(SalonConfig config) =>
         config.Tools.Test is { Selected: { } selected } settings
-            ? selected.Replace(SelectionPlaceholder, $"\"{settings.Each.Replace(NamePlaceholder, "<name>", StringComparison.Ordinal)}{settings.Join}…\"", StringComparison.Ordinal)
+            ? selected.Replace(SelectionPlaceholder, $"\"{Within(settings, $"{settings.Each.Replace(NamePlaceholder, "<name>", StringComparison.Ordinal)}{settings.Join}…")}\"", StringComparison.Ordinal)
             : null;
 
     private static ToolPlan Refuse(string reason) => new(null, reason);

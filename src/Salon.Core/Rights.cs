@@ -241,7 +241,8 @@ public static class Rights
     /// <summary>The names of salon's tools a step is offered, in a fixed order.</summary>
     /// <param name="asking">Whether the step may put questions to the person: <see cref="Questions.OfferedTo"/>.</param>
     /// <param name="planSteps">Whether the step's task builds steps of a plan, and may say so in the plan.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false)
+    /// <param name="description">The task's description: what it cites decides <see cref="ReadLogTool"/>.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "")
     {
         var held = Held(step, checks, naming, asking, planSteps);
         var tools = new List<string>();
@@ -290,8 +291,19 @@ public static class Rights
             tools.Add(FetchTool);
         }
 
+        if (CitedLogs.Offered(step, description))
+        {
+            tools.Add(ReadLogTool);
+        }
+
         return tools;
     }
+
+    /// <summary>
+    /// The name of the tool that reads a log the task's description cites. No right of a workflow or of the
+    /// repository grants it: the citation does, to an author or a reviewer.
+    /// </summary>
+    public const string ReadLogTool = "read_log";
 
     /// <summary>The name of the tool that reads a page, offered by <see cref="WebRead"/>.</summary>
     public const string FetchTool = "fetch";

@@ -941,6 +941,15 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
 - **Parameters are salon's, not the build tool's.** Test selection is a named parameter that
   salon validates and translates. A project on another build system configures a different
   translation and the agent's call does not change.
+- **A selection stays inside the project's filter.** `tools.test.within` in `salon.json` is a
+  filter that holds `{selection}` once, and otherwise only the characters `each` and `join`
+  may hold. Salon puts the joined selection inside it, then quotes the whole, so a selected
+  name cannot run a test the filter leaves out. Where `join` is an "or", the project writes
+  parentheses around `{selection}`, or every name after the first escapes the filter. The
+  `test` tool's `everyTier` leaves `within` out, and is refused without `select`, since the
+  whole command keeps its own filter. The answer to a filtered selection says that the
+  filter applied, so a test that did not run is not taken as passed. The rerun of a check's
+  failed tests always leaves `within` out. Without `within`, a selection is not filtered.
 - **Every call is an event** in the task log, with its result, so the GUI can show an agent
   building and testing as it works.
 - **These calls inform the agent; they do not judge it.** The driver's own Check step still
@@ -960,8 +969,9 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   check's step result, the task summary and the Desk's line say what failed. An agent's
   `build` or `test` call returns the report; a third tool, `report`, gives one failed
   test's whole message, trace and output, or the tail of the log. The page shows a check or
-  a call as a line with its failures, and the log behind a disclosure. Not built: a check
-  whose run broke off is not run again.
+  a call as a line with its failures, and the log behind a disclosure. A check recorded as
+  slower than usual also has a line with the time it took and the usual time, seen while
+  the check is closed. Not built: a check whose run broke off is not run again.
 - **Built 2026-12-01** (`plans/done/look_plan.md`): **`look` takes pictures of the project's
   page.** A project that has a page says in `tools.look` of `salon.json` what command
   serves it. Salon starts that command in the step's worktree on a free port, has a
@@ -1019,6 +1029,27 @@ refuses local, private, link-local and metadata addresses, checks each redirect 
 caps size, time and count, and returns the text marked as untrusted. Each fetch is a tool
 call in the log, and a step without the right is refused. `search`, a query sent to one
 named provider, is planned and not built. Spawning (section 10) is to be a right too.
+
+**Reading a cited log, built 2026-12-15** (plan `SAL-PL-31`). An author or a reviewer whose
+task's description cites a task or a plan is given `read_log`. No right in a workflow or in
+`salon.json` grants it: the citation does. A citation is the address of a task or of a plan,
+a step's address citing its plan, or a task's id, each written as a whole word. Its bounds:
+
+- **Which logs.** Only the log of a task or of a plan run that the description cites, read
+  from the main checkout of the step's own repository. It takes an address or a task's id and
+  no path, and reads nothing through a linked file or folder.
+- **Which events.** Step starts and ends with their results (a result is the last words of the
+  step's agent), tool calls by name with how long each took, waits in the machine's queue,
+  check results with their output, and escalation reasons. Of a plan run: its tasks starting
+  and ending, the checks of its branch, and what stopped it. No conversation text, nothing of
+  the provider's raw stream and no other tool's output is given. The kinds of event let
+  through are named in the code, so that a new kind is left out until it is named.
+- **How much.** At most 20,000 characters a call. The agent asks for the next part, or for
+  one step only. The answer is marked as data and not instructions.
+
+An agent can read a secret which a check printed, and the secret can then reach the model's
+provider. Salon does not try to find secrets in free text; the tool tells the agent to copy
+none into a committed file.
 
 #### Scripts
 
@@ -1378,6 +1409,51 @@ tasks whose logs could not be read; `task_status` gives a task's items in what r
 the status leaves; and salon's report of a task the Desk dispatched says how many there are.
 Every item is cut to a bound, and the log's free text in it stands quoted.
 
+### Check times
+
+Built 2026-12-15, for SAL-PL-31. The person asked: "Salon keeps how long each check took, and
+says where the person and the Desk will see it when a check has become slower by more than a
+margin."
+
+Salon keeps, for each check of each repository, how long its recent passed runs took, in
+`check-times.json` in its data folder on the machine, not in this folder. Each run has the
+command's own time, without any wait in the queue or for a turn, the time of each test project
+where the check's reader gives one, and the share of the processors that other work took while
+it ran. That share is the machine's busy time over the run less the command's own processor
+time. A changed command line starts the check's history anew.
+
+- A run is kept only where it passed and ran the whole check, not a few named tests, and only
+  where the share can be told.
+- A run is counted and compared only where other work took at most a quarter of the processors,
+  so that a busy machine does not look like a slowdown. No check is run a second time to measure.
+- A counted run is slower where it took more than one and a half times the median of up to ten
+  earlier counted runs, and at least 30 seconds longer. At least five earlier runs are needed.
+- The checks of tasks, of a plan's branch and at landing all add to the history. A slower run of
+  a task's check step is recorded on the step's check result, with the time taken, the usual
+  time and the test projects that were slower by the same measure. The Desk's `task_status`
+  says it. A run that is not slower adds nothing.
+
+What the figures cannot show: a slowdown that had happened before the history began; one that
+creeps by less than the margin, since each slower run joins what the next is compared with; and
+a test project that slowed without making the whole check slower by the margin. Where a
+command's processor time is not measured, which is everywhere but on Windows, no run is kept.
+
+### Failures of the base
+
+Built 2026-12-15, for SAL-PL-31. A task whose base branch already fails a check is not charged
+for it. Where a task's check has failed and its reader names the failures, salon runs the same
+check at the commit of the base that the task's branch last took in. Where every failure is the
+base's, the task waits at once: sending it back would spend a turn on what its author did not
+break. Where some are, the work goes back and those are named as the base's.
+`manual/workflows.md`, "Failures of the base", says the rest.
+
+- The base is run only after a failure, so a task that passes pays nothing.
+- Excusing a task's own failure is the worse mistake, so it must be shown that a failure is the
+  base's. A run that does not name everything it counted is never all the base's.
+- The base's result is kept for an hour and no longer, because an outside advisory can appear
+  on an unchanged commit.
+- Checks of a plan's branch and at landing are not compared.
+
 ### Rules
 
 1. **Agents cannot change the rules they run under.** `salon.json`, `workflows/` and `roles/`
@@ -1385,10 +1461,13 @@ Every item is cut to a bound, and the log's free text in it stands quoted.
    This is invariant 3 from section 1 applied to configuration.
 2. **Only the driver writes under `tasks/`.** Agents return output through the adapter; the
    driver files it. No agent reads another step's folder unless the workflow names that
-   artifact as its input.
+   artifact as its input. One thing more is given: `read_log` (section 5) gives an author or a
+   reviewer the log events of a task or plan run that its task's description cites.
 3. **Task state is written to the main checkout, never to a step's worktree.** Because `tasks/`
    is ignored, a fresh worktree does not contain it. That gives read isolation between steps
-   for free: a reviewer's worktree has the plan but not the implementer's transcript.
+   for free: a reviewer's worktree has the plan but not the implementer's transcript. A step's
+   worktree still holds no `tasks/`: what `read_log` gives of a cited task or plan run comes
+   through salon, chosen event by event, and holds no transcript.
 4. **No secrets.** Credentials and personal defaults live in the user profile (`~/.salon/`),
    never in the project folder. Transcripts can still capture secrets an agent happens to
    read, which is one reason `tasks/` is ignored by default.
@@ -1758,13 +1837,20 @@ and sets no limit on the job it measures it by. Whoever writes `salon.json` shou
 command's parallel work in the command itself, as `-m` does for `dotnet`: `dotnet build -m:6`.
 
 A call that waits five minutes is answered that it still waits, with its place in line and,
-where every command held and ahead of it has been measured, about when its turn comes. Its place
-is kept: the agent's next call of the same kind waits on in it. A place whose turn comes while
+where it can be told, about when its turn comes. No time is given where a command held or ahead
+of it has never been measured, or where a command held has run longer than expected, as how much
+longer it will run is not known. Nor is one given where the budget would admit the call, or one
+ahead of it, now and the machine's free memory does not, as when that memory will be free is not
+known. Its place is kept: the agent's next call of the same kind waits on in it. A place whose turn comes while
 no call waits on it is held two minutes, then let go, and every place is let go when the step
 ends. The user, 2026-12-02: "let's keep the agents place in the queue as much as we can, and
-give feedback/place in queue/eta to them if possible." A step offered a command that may wait
-is given half an hour more than its own time, so that a wait up to that is not counted against
-it.
+give feedback/place in queue/eta to them if possible."
+
+The time an agent's call waits in the queue does not count against its step's time: a step has
+`stepTimeoutMinutes`, and its deadline moves on by what it has waited, with no cap. Time over
+which calls wait together counts once. The place is kept after an answer that a call still waits,
+but the time until the agent's next call is the agent's own and counts. So does the time a command
+runs once its claim is granted.
 
 Settled as built, 2026-11-28 and 2026-11-29. Memory and processors are the only resources, in
 whole megabytes and whole processors. The budget is three quarters of what the machine reports,

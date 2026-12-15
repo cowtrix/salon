@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Providers;
+using Salon.Providers.Fake;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
@@ -87,15 +89,15 @@ public class ToolQueueTests
         }
     }
 
-    private static (StepTools Tools, List<TaskEvent> Log) Tools(SimulatedTestRepo repo, SalonConfig config, IResourceQueue? queue, TimeSpan? timeout = null, TimeSpan? callWait = null, TimeSpan? keptGrace = null, ICommandRunner? runner = null)
+    private static (StepTools Tools, List<TaskEvent> Log) Tools(SimulatedTestRepo repo, SalonConfig config, IResourceQueue? queue, TimeSpan? timeout = null, TimeSpan? callWait = null, TimeSpan? keptGrace = null, ICommandRunner? runner = null, TimeProvider? time = null)
     {
         var (repository, copy) = repo.AddCopy();
-        return Tools(repository, copy, config, queue, runner ?? new TableCommandRunner().Answers("tool-test"), timeout, callWait, keptGrace);
+        return Tools(repository, copy, config, queue, runner ?? new TableCommandRunner().Answers("tool-test"), timeout, callWait, keptGrace, time);
     }
 
     internal static (StepTools Tools, List<TaskEvent> Log) Tools(
         Salon.SourceControl.IRepository repository, Salon.SourceControl.WorkingCopy copy, SalonConfig config, IResourceQueue? queue,
-        ICommandRunner? runner, TimeSpan? timeout = null, TimeSpan? callWait = null, TimeSpan? keptGrace = null)
+        ICommandRunner? runner, TimeSpan? timeout = null, TimeSpan? callWait = null, TimeSpan? keptGrace = null, TimeProvider? time = null)
     {
         var log = new List<TaskEvent>();
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
@@ -113,6 +115,7 @@ public class ToolQueueTests
             },
             new Salon.SourceControl.Simulated.SimulatedSourceControl(),
             runner ?? new ShellCommandRunner(new Salon.SourceControl.Simulated.SimulatedSourceControl()),
+            time ?? TimeProvider.System,
             queue,
             afterStarted: null,
             naming: false,
@@ -474,6 +477,122 @@ public class ToolQueueTests
         // On a busy machine the claim may be granted as the attempt ends; it is then let go at once.
         Assert.All(queue.Claims, claim => Assert.Equal(1, claim.Disposed));
         Assert.Equal(queue.Claims.Count == 0 ? 1 : 0, queue.Free.CurrentCount);
+    }
+
+    private static readonly TimeSpan StepTime = TimeSpan.FromMinutes(10);
+
+    // Longer than a step's time, so that only a wait the step is not charged for outlasts it.
+    private static readonly TimeSpan CallWaits = TimeSpan.FromHours(2);
+
+    private static async Task<AgentFinished> RunStepAsync(StepTools tools, HandTime time)
+    {
+        var call = new FakeToolCall { Tool = ToolCommands.Test };
+        var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [new FakeAttempt { ToolCalls = [call] }] } });
+        var request = new StepRequest
+        {
+            TaskId = "task-1",
+            StepId = "implement",
+            Attempt = 1,
+            Role = "implementer",
+            Prompt = "",
+            Model = "",
+            WorkingDirectory = Path.GetTempPath(),
+            Tools = tools,
+            Timeout = StepTime,
+            Waits = new StepWaits(time, () => tools.Waited),
+        };
+
+        var events = new List<AgentEvent>();
+        await foreach (var e in provider.RunStepAsync(request, CancellationToken.None))
+        {
+            events.Add(e);
+        }
+
+        return Assert.IsType<AgentFinished>(events[^1]);
+    }
+
+    [Fact]
+    public async Task A_step_is_not_stopped_for_time_its_call_waited_in_the_line()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var time = new HandTime();
+        var (tools, log) = Tools(repo, WithTest("tool-test", Small), queue, callWait: CallWaits, time: time);
+
+        var running = RunStepAsync(tools, time);
+        await time.ArmedAsync(CallWaits);
+        time.Advance(TimeSpan.FromHours(1));
+        // The step's time has seemed to run out; it goes on once it has been asked for again.
+        await time.ArmedAsync(StepTime, orEnded: running);
+        queue.Free.Release();
+        var finished = await running.WaitAsync(Hung);
+        await tools.DisposeAsync();
+
+        Assert.False(finished.TimedOut);
+        Assert.Equal([ToolCallFinished.Completed], log.OfType<ToolCallFinished>().Select(f => f.End));
+    }
+
+    [Fact]
+    public async Task A_step_whose_call_did_not_wait_is_stopped_at_its_own_time()
+    {
+        using var repo = new SimulatedTestRepo();
+        var table = new TableCommandRunner().HoldsUntilStopped("tool-test");
+        var time = new HandTime();
+        var (tools, _) = Tools(repo, WithTest("tool-test", Small), new FakeQueue(), runner: table, time: time);
+
+        var running = RunStepAsync(tools, time);
+        await table.ArrivedAsync(Hung);
+        time.Advance(StepTime);
+        var finished = await running.WaitAsync(Hung);
+        await tools.DisposeAsync();
+
+        Assert.True(finished.TimedOut);
+        Assert.Equal(TimeSpan.Zero, tools.Waited);
+    }
+
+    [Fact]
+    public async Task Calls_that_wait_over_the_same_time_count_it_once()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var time = new HandTime();
+        var (tools, _) = Tools(repo, WithTest("tool-test", Small), queue, callWait: CallWaits, time: time);
+
+        var first = tools.CallAsync("test", [], CancellationToken.None);
+        var second = tools.CallAsync("test", [], CancellationToken.None);
+        await time.ArmedAsync(CallWaits);
+        time.Advance(TimeSpan.FromMinutes(1));
+        var underWay = tools.Waited;
+        queue.Free.Release();
+        await first.WaitAsync(Hung);
+        queue.Free.Release();
+        await second.WaitAsync(Hung);
+        await tools.DisposeAsync();
+
+        Assert.Equal(TimeSpan.FromMinutes(1), underWay);
+        Assert.Equal(underWay, tools.Waited);
+    }
+
+    [Fact]
+    public async Task The_time_after_an_answer_that_a_call_still_waits_is_not_counted_though_the_place_is_kept()
+    {
+        using var repo = new SimulatedTestRepo();
+        var queue = new FakeQueue { HoldUntilReleased = true };
+        await queue.Free.WaitAsync();
+        var time = new HandTime();
+        var (tools, _) = Tools(repo, WithTest("tool-test", Small), queue, callWait: CallWaits, time: time);
+
+        var call = tools.CallAsync("test", [], CancellationToken.None);
+        await time.ArmedAsync(CallWaits);
+        time.Advance(CallWaits);
+        await call.WaitAsync(Hung);
+        time.Advance(TimeSpan.FromHours(1));
+        var later = tools.Waited;
+        await tools.DisposeAsync();
+
+        Assert.Equal(CallWaits, later);
     }
 
     private static async Task WaitUntil(Func<bool> holds)

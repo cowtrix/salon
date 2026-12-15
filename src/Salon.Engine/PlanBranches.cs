@@ -24,6 +24,7 @@ internal static class CheckRuns
         ICommandRunner commands,
         IResourceQueue? resources,
         TimeSpan? checkTimeout,
+        CheckTiming? timing,
         string taskId,
         string stepId,
         Action<QueuePlace, IReadOnlyDictionary<string, int>>? queued,
@@ -85,6 +86,7 @@ internal static class CheckRuns
                 turn?.Attach(command);
                 held?.Attach(command);
             };
+            var begun = selected is null ? timing?.Begin() : null;
             var result = await commands.RunAsync(
                 new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, started, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
@@ -92,6 +94,7 @@ internal static class CheckRuns
             if (selected is null)
             {
                 MeasuredClaims.Record(resources, repositoryRoot, kind, result);
+                timing?.Ran(config, name, repositoryRoot, begun, result);
             }
 
             if (result.End != ToolProcessEnd.TimedOut)
@@ -99,8 +102,8 @@ internal static class CheckRuns
                 return (result.ExitCode, result.Output, result.Usage);
             }
 
-            List<string> gave = [.. ReportText.Of(config, name, result.Output)?.Projects.Select(p => p.Name).Distinct() ?? []];
-            return (-1, CheckOutput.Stopped(result.Output, timeout, selected is null ? MeasuredClaims.Recent(resources, repositoryRoot, kind) : [], gave), result.Usage);
+            var finished = ReportText.Of(config, name, result.Output);
+            return (-1, CheckOutput.Stopped(result.Output, timeout, selected is null ? MeasuredClaims.Recent(resources, repositoryRoot, kind) : [], finished), result.Usage);
         }
         finally
         {
@@ -121,9 +124,12 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// </summary>
 public sealed partial class PlanBranches(
     IRepository repository, TimeProvider time, GateQuoting quoting, ICommandRunner commands,
-    IResourceQueue? resources, string? dataFolder)
+    IMachineReadings readings, IResourceQueue? resources, string? dataFolder)
 {
     private readonly TimeProvider _time = time;
+
+    /// <summary>What is read of the machine to tell what other work took while a check ran.</summary>
+    internal IMachineReadings Readings { get; set; } = readings;
 
     private readonly GateQuoting _quoting = quoting;
 
@@ -451,7 +457,7 @@ public sealed partial class PlanBranches(
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, plan.ToString(), "plan", null, null, cancellationToken, selected: selected, turn: turn),
+                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), "plan", null, null, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 

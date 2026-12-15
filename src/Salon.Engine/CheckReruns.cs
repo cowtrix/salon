@@ -51,7 +51,8 @@ internal static class CheckReruns
                 return once;
             }
 
-            selected = ToolCommands.Plan(config, CheckFaults.Tool, named, OperatingSystem.IsWindows()).CommandLine;
+            // A check may run tiers that a selection leaves out, and a failed test filtered out would not run again.
+            selected = ToolCommands.Plan(config, CheckFaults.Tool, [.. named, ToolCommands.EveryTier], OperatingSystem.IsWindows()).CommandLine;
             if (selected is null)
             {
                 return once;

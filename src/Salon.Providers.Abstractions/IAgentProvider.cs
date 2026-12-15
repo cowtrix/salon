@@ -26,7 +26,7 @@ public interface IStepTools
 {
     IReadOnlyList<string> Names { get; }
 
-    /// <param name="select">For a test tool, the names of the tests to run; empty runs them all. For the tool that names the task, the name and then the icon.</param>
+    /// <param name="select">For a test tool, the names of the tests to run, and the mark that leaves the project's filter out; empty runs them all.For the tool that names the task, the name and then the icon.</param>
     Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken);
 }
 
@@ -60,8 +60,14 @@ public sealed record StepRequest
     /// <summary>Session size in tokens at which the provider should compress. Null leaves it to the provider.</summary>
     public long? CompressAt { get; init; }
 
-    /// <summary>The provider stops the agent, and fails the step, after this long.</summary>
+    /// <summary>The provider stops the agent, and fails the step, after this long, not counting <see cref="Waits"/>.</summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+
+    /// <summary>
+    /// The step's waits in the machine's queue. They grow while the step runs, so they are asked again when
+    /// <see cref="Timeout"/> seems to have passed. Null for a step that never waits.
+    /// </summary>
+    public StepWaits? Waits { get; init; }
 
     /// <summary>The tools salon offers this step. Null when it offers none.</summary>
     public IStepTools? Tools { get; init; }

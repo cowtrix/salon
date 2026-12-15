@@ -245,7 +245,8 @@ internal sealed class PreparedProbe : IDisposable
         var names = Rights.ToolsOf(config, step,
             Rights.ChecksOffered(step, workflow),
             Rights.NamingOffered(step, workflow, 1, state.Name is not null),
-            Questions.OfferedTo(step, workflow));
+            Questions.OfferedTo(step, workflow),
+            description: probe.Description);
         Offer(probe, names, settings);
         Text = PromptBuilder.Build(step, 1, state, context, diffPath, Offered ? names : [], ToolCommands.CanSelect(config), config, workflow, inWorktree: true);
         Step = new StepRequest

@@ -553,6 +553,7 @@ button.link:hover { text-decoration: underline; }
 
 .check { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 0.4rem; padding: 0.45rem 0.7rem; }
 .check .output { border-top: 1px solid var(--line); margin-top: 0.45rem; max-height: 24rem; overflow: auto; padding-top: 0.45rem; }
+.check .slower { display: block; font-variant-numeric: tabular-nums; }
 
 /* A command's report: a line, its failures each opening to a message, the log behind a disclosure. */
 .check .verdict, .report-line .verdict { color: var(--status); font-weight: 700; }

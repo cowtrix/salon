@@ -41,7 +41,7 @@ public class CheckRerunTests
         CheckReruns.RunAsync(
             config,
             "test",
-            selected => CheckRuns.RunAsync(config, "test", Path.GetTempPath(), Path.GetTempPath(), table, null, null, "task", "check", null, null, CancellationToken.None, selected: selected),
+            selected => CheckRuns.RunAsync(config, "test", Path.GetTempPath(), Path.GetTempPath(), table, null, null, null, "task", "check", null, null, CancellationToken.None, selected: selected),
             () => changed);
 
     [Fact]
@@ -57,6 +57,17 @@ public class CheckRerunTests
         Assert.Equal(["A.FooTests.One"], outcome.Rerun!.Tests);
         Assert.Contains("Failed A.FooTests.One", outcome.Rerun.First);
         Assert.Contains("Passed!", outcome.Rerun.Second);
+    }
+
+    [Fact]
+    public async Task A_failed_test_the_project_would_filter_out_of_a_selection_is_still_run_again()
+    {
+        var config = Named with { Tools = new ToolsConfig { Test = Named.Tools.Test with { Within = "T!=slow&({selection})" } } };
+        var table = new TableCommandRunner().Answers(Whole, 1, Failure()).AnswersMatching(Selected, 0, OnePassed);
+
+        await Run(table, config);
+
+        Assert.DoesNotContain("T!=slow", table.CommandLines[1]);
     }
 
     [Theory]

@@ -49,6 +49,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly bool _commands;
     private readonly IResourceQueue? _resources;
     private readonly string _taskId;
+    private readonly string _description;
     private readonly ICommandRunner _runner;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
@@ -66,6 +67,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly PlanDocumentChange? _planDocument;
     private readonly TimeSpan _callWait;
     private readonly WaitingPlaces _places;
+    private readonly TimeProvider _time;
+    private readonly object _waits = new();
+    private TimeSpan _waited;
+    private long? _waitingSince;
 
     /// <param name="outsideScope">Of the given changed paths, those the step may not keep.</param>
     /// <param name="append">Appends an event to the task's log and returns it as stamped.</param>
@@ -78,6 +83,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="keptGrace">How long a place granted while no call waits on it is held for the next call.</param>
     /// <param name="fetched">The fetches the step made in earlier attempts, which count toward the most it may make.</param>
     /// <param name="reported">The reports of friction this attempt left before it was resumed, which count toward the most it may leave.</param>
+    /// <param name="description">The task's description, which says whose logs the step may read.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -89,6 +95,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Func<TaskEvent, TaskEvent> append,
         SourceControl.ISourceControl sourceControl,
         ICommandRunner runner,
+        TimeProvider time,
         IResourceQueue? resources,
         Action? afterStarted = null,
         bool naming = false,
@@ -103,8 +110,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         TimeSpan? callWait = null,
         TimeSpan? keptGrace = null,
         int fetched = 0,
-        int reported = 0)
+        int reported = 0,
+        string description = "")
     {
+        _description = description;
         _fetches = fetched;
         _reports = reported;
         _callWait = callWait ?? ResourceQueue.CallWait;
@@ -115,6 +124,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _planNotes = planNotes;
         _fetcher = fetcher;
         _runner = runner;
+        _time = time;
         _resources = resources;
         _taskId = taskId;
         _naming = naming;
@@ -128,7 +138,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description);
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 
@@ -136,6 +146,30 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     /// <summary>Why the agent said the step cannot be done, once it has.</summary>
     public string? Cannot { get; private set; }
+
+    /// <summary>
+    /// How long a call has been waiting in the machine's line, a wait under way included. Calls are carried out one
+    /// at a time, so no two waits are counted over the same time.
+    /// </summary>
+    public TimeSpan Waited
+    {
+        get
+        {
+            lock (_waits)
+            {
+                return _waitingSince is { } since ? _waited + _time.GetElapsedTime(since) : _waited;
+            }
+        }
+    }
+
+    private void Waiting(bool now)
+    {
+        lock (_waits)
+        {
+            _waited = Waited;
+            _waitingSince = now ? _time.GetTimestamp() : null;
+        }
+    }
 
     /// <summary>
     /// What tool calls wrote and nothing has written since. Complete once the tools are closed.
@@ -226,6 +260,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return await FetchAsync(select, stop.Token);
             }
 
+            if (tool == Rights.ReadLogTool)
+            {
+                return ReadLog(select);
+            }
+
             if (tool == PlanNotes.Tool)
             {
                 return PlanNote(select);
@@ -279,7 +318,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     : $"These files are outside where this step may write: {string.Join(", ", outside)}. Undo that before calling {tool}.");
             }
 
-            var kind = CommandKinds.Tool(tool, selected: tool == ToolCommands.Test && select.Count > 0);
+            var kind = CommandKinds.Tool(tool, selected: tool == ToolCommands.Test && ToolCommands.Selection(select).Names.Count > 0);
             var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, ToolCommands.DeclaredClaims(_config, tool));
             var queued = _resources is not null && claim.Count > 0;
             if (queued && _resources!.Budget.Refusal(claim) is { } tooBig)
@@ -301,7 +340,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     place.TellOnce(at => _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = at.Place, Total = at.Total }));
                     using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
                     {
-                        var first = await Task.WhenAny(place.Claim, Task.Delay(_callWait, waited.Token));
+                        Waiting(!place.Claim.IsCompleted);
+                        var first = await Task.WhenAny(place.Claim, Task.Delay(_callWait, _time, waited.Token));
+                        Waiting(false);
                         await waited.CancelAsync();
                         place.TellOnce(null);
                         if (first != place.Claim && !stop.IsCancellationRequested)
@@ -334,9 +375,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 }
 
                 var result = look is null
-                    ? await _runner.RunAsync(
-                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, null, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
-                        stop.Token)
+                    ? Bounded(tool, await _runner.RunAsync(
+                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
+                        stop.Token))
                     : Looked(await _looker.LookAsync(
                         new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach),
                         stop.Token));
@@ -370,7 +411,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     _calls.Add(new RecordedCall(number, tool, result.Output, report));
                 }
 
-                return new ToolCallResult(Describe(tool, result, changed, report, number), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
+                return new ToolCallResult(Describe(tool, result, changed, report, number, ToolCommands.Filtered(_config, tool, select)), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
             catch (OperationCanceledException) when (held is null && stop.IsCancellationRequested)
             {
@@ -513,6 +554,42 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The arguments are the log, the number of the part and the step, the last two empty where left out. The
+    /// answer is not kept in this task's log, only which part of it was given, so that logs do not nest.
+    /// </summary>
+    private ToolCallResult ReadLog(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(Rights.ReadLogTool))
+        {
+            return Refuse(Rights.ReadLogTool, given, "Only an author or a reviewer whose task description cites a task or a plan is given read_log.");
+        }
+
+        var asked = given.Count > 0 ? given[0].Trim() : "";
+        var step = given.Count > 2 && !string.IsNullOrWhiteSpace(given[2]) ? given[2].Trim() : null;
+        var part = 1;
+        if (given.Count > 1 && !string.IsNullOrWhiteSpace(given[1])
+            && !int.TryParse(given[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out part))
+        {
+            return Refuse(Rights.ReadLogTool, given, "Give the part as a number from 1.");
+        }
+
+        var (log, refusal) = new CitedLogReader(_repository).Of(_description, asked, step);
+        if (log is null)
+        {
+            return Refuse(Rights.ReadLogTool, given, refusal!.Length <= 500 ? refusal : refusal[..500]);
+        }
+
+        if (CitedLogs.Part(log.Log, log.Said, part, out var parts) is not { } text)
+        {
+            return Refuse(Rights.ReadLogTool, given, $"The log of {log.Log} has {parts} {(parts == 1 ? "part" : "parts")}.");
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = Rights.ReadLogTool, Select = Shown(given) });
+        _append(Finished(started, 0, $"Gave part {part} of {parts}, {text.Length} characters.", ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
+    }
+
     private ToolCallFinished Finished(TaskEvent started, int exitCode, string output, string end) =>
         new() { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, ExitCode = exitCode, Output = output, End = end };
 
@@ -534,6 +611,20 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             .Concat(before.Keys.Except(after, StringComparer.Ordinal).Where(path => before[path] != FileMark.Of(_worktree.Folder, path)))
             .Distinct(StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// The result of a build or test as it is recorded and answered, with the middle of a long output cut out. What
+    /// had finished in a run stopped at its time is read from the whole output first.
+    /// </summary>
+    private ToolProcessResult Bounded(string tool, ToolProcessResult result)
+    {
+        var cut = new CutText(ToolProcess.OutputHead, ToolProcess.OutputLimit - ToolProcess.OutputHead);
+        cut.Append(result.Output);
+        var output = result.End == ToolProcessEnd.TimedOut
+            ? CheckOutput.StoppedCall(cut.ToString(), _timeout, ReportText.Of(_config, tool, result.Output))
+            : cut.ToString();
+        return result with { Output = output };
     }
 
     /// <summary>
@@ -651,7 +742,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private static List<string> Shown(IReadOnlyList<string> given) =>
         given.Take(ToolCommands.MostNames + 1).Select(g => g is null ? "" : g.Length <= ToolCommands.LongestName ? g : g[..ToolCommands.LongestName]).ToList();
 
-    private string Describe(string tool, ToolProcessResult result, IReadOnlyList<string> changed, CommandReport? report, int number)
+    /// <param name="filtered">What is said of a selection that was filtered, or null.</param>
+    private string Describe(string tool, ToolProcessResult result, IReadOnlyList<string> changed, CommandReport? report, int number, string? filtered)
     {
         var seconds = result.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
         var head = result.End switch
@@ -661,6 +753,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             _ when tool == ToolCommands.Look => $"look took {seconds} seconds.",
             _ => $"{tool} exited with code {result.ExitCode} after {seconds} seconds.",
         };
+        if (filtered is not null)
+        {
+            head = $"{head}\n{filtered}";
+        }
+
         var left = changed.Count == 0
             ? ""
             : $"\nIt left these files changed: {string.Join(", ", changed)}. If they are as it left them when you finish, the attempt is discarded.";

@@ -181,6 +181,46 @@ public class ToolsTests
     }
 
     [Fact]
+    public async Task The_answer_to_a_filtered_selection_says_so_even_where_nothing_was_left_to_run()
+    {
+        var config = DefaultConfig with
+        {
+            Tools = new ToolsConfig { Test = new ToolCommand { Selected = "echo selected {selection}", Within = "T!=slow&({selection})" } },
+        };
+        using var repo = new SimulatedTestRepo(config);
+        var checks = new SimulatedChecks();
+        checks.Table.AnswersMatching("^echo selected ", 0, "No test matches the given testcase filter.");
+        var everyTier = Call("test", "A", ToolCommands.EveryTier);
+
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test", "A"), everyTier))), checks).StartAsync(Direct, new TaskOptions());
+
+        var answers = Texts(repo.Events(result.TaskId)).Where(t => t.StartsWith("fake: test said:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, answers.Count);
+        Assert.Contains("did not run: it has not passed", answers[0]);
+        Assert.DoesNotContain("did not run", answers[1]);
+        var lines = checks.Table.CommandLines.Where(l => l.StartsWith("echo selected ", StringComparison.Ordinal)).ToList();
+        Assert.Contains("T!=slow&(A)", lines[0]);
+        Assert.DoesNotContain("T!=slow", lines[1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_prompt_says_a_selection_is_filtered_only_where_the_project_filters_it(bool filtered)
+    {
+        var config = DefaultConfig with
+        {
+            Tools = new ToolsConfig { Test = new ToolCommand { Selected = "echo {selection}", Within = filtered ? "T!=slow&({selection})" : null } },
+        };
+        using var repo = new SimulatedTestRepo(config);
+        var provider = new FakeProvider(Script(Passing));
+
+        await Driven(repo, provider).StartAsync(Direct, new TaskOptions());
+
+        Assert.Equal(filtered, provider.Requests[0].Prompt.Contains("`everyTier`", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_file_a_call_leaves_behind_fails_the_attempt_and_is_not_committed_even_inside_the_scope()
     {
         using var repo = new SimulatedTestRepo(WithTest("leave"));
@@ -510,6 +550,7 @@ public class ToolsTests
             },
             repo.Source,
             checks,
+            TimeProvider.System,
             resources: null,
             afterStarted);
         return (tools, log);

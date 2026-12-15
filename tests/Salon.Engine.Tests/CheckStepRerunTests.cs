@@ -105,8 +105,8 @@ public class CheckStepRerunTests
 
         Assert.Single(repo.Events("t").OfType<LoopIteration>());
         Assert.Null(result.Fault);
-        // The failed check ran twice, and the one after the work was sent back once.
-        Assert.Equal(3, Tests(checks));
+        // The failed check ran twice and once on the base, and the one after the work was sent back once.
+        Assert.Equal(4, Tests(checks));
     }
 
     private static int Tests(SimulatedChecks checks) => checks.Table.CommandLines.Count(line => line != Build);
