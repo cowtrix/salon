@@ -128,7 +128,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
 
         var items = state.Lines
-            .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human))))
+            .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report))))
             .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p)))))
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)

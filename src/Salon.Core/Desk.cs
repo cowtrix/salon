@@ -174,7 +174,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, HandOver, Note, RepositoryState, PassUp, AddPlanBudget];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, AgentReports.Tool];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -280,6 +280,7 @@ public static class Desk
             ["passUp"] = PassUp,
             ["lineLimit"] = $"{Escalations.LineLimit}",
             ["addPlanBudget"] = AddPlanBudget,
+            ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
             ["conditions"] = Conditions(config),
             ["planFirst"] = PlanFirst(workflows),
         });

@@ -145,7 +145,8 @@ public static class Scenes
         (new("swarm", "a swarm of five with a board", true), Swarm),
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
-        (new("questions", "threads and choices raised by agents", true), Questions),
+        (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
+        (new("questions","threads and choices raised by agents", true), Questions),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
@@ -448,6 +449,32 @@ public static class Scenes
             world.SetState(desk, NodeState.Waiting, "Idle.");
         });
         world.At(TimeSpan.FromSeconds(6), () => world.Play(task));
+    }
+
+    private static void MessageReports(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Answering the person.", NodeState.Waiting);
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.Say(desk, "you", "How did the export work go?", mine: true);
+        world.Say(
+            desk,
+            "Desk",
+            "The export is built and its tests pass. Two things need weighing before it lands: a resumed export writes its last row twice, and resuming after a full disk was not tried.",
+            report: new MessageReport(
+                ReportVerdict.PartlyDone,
+                [
+                    new Finding(FindingKind.ToFix, "A resumed export writes its last row twice", "`Export.Resume` starts at the offset of the last row written, not after it."),
+                    new Finding(FindingKind.Unverified, "Resuming on a full disk was not tried", ""),
+                ]));
+        world.Say(desk, "you", "And the importer?", mine: true);
+        world.Say(desk, "Desk", "It is untouched. Nothing is under way on it.");
+        world.Say(desk, "you", "Then land the export.", mine: true);
+        world.Say(
+            desk,
+            "Desk",
+            "It needs you: the export's merge waits on your word, since the checkout moved.",
+            report: new MessageReport(ReportVerdict.NeedsYou, [new Finding(FindingKind.Note, "The checkout moved", "")]));
     }
 
     private static void Questions(MockWorld world)

@@ -1129,7 +1129,7 @@ findings, sent as a form and not as free text, so that salon can later draw it. 
 a kind, a title of at most 60 characters and a detail of any length, which may be empty. The
 kinds are `to fix`, `unverified`, `follow-up` and `note`. A longer title or another kind is
 refused. Reviewers send a report, and since `SAL-PL-32j` authors do, planners among them, and so
-every author step, mends included. A plan's owner and the Desk do not yet.
+every author step, mends included. Since `SAL-PL-32k` a plan's owner and the Desk do, with a message.
 
 - **The tool.** A step sends its findings with `send_report`. A later call replaces an
   earlier one. The report is kept in the task's log with the attempt. (`report` is the tool
@@ -1150,6 +1150,18 @@ every author step, mends included. A plan's owner and the Desk do not yet.
   and may hold the reviewer's remarks on its own work.
 - **What is said.** A title and a detail say only what is particular to this review, and no
   sentence that would be true of any review.
+- **An owner's or the Desk's report belongs to a message.** It is the same tool, with the same
+  kinds of finding and verdict words (`done`, `partly done`, `needs you`), and a verdict is
+  required. It is kept in the conversation's log as `messageReported`, with the turn it was sent
+  in, and is drawn under its message by `AgentReport.razor` in the conversation and in the
+  plan's column. The message stays the full account. A short reply needs no report, and a
+  message with none is drawn as before; old logs hold none and read as they did.
+- **Which message.** The log's order settles it. A report belongs to the last message the agent
+  said in its turn before the report; where it said none yet, to the first it says after.
+  A turn that says nothing leaves its report belonging to none, and it never moves to a later
+  turn. A second report in a turn replaces the first. Salon adds no figures to it, since it has
+  none of its own that are about one message, and it reads nothing out of the text. A report
+  suggests no act: what the person may do is as it was.
 
 ### Enforcement belongs to salon, not the provider
 

@@ -35,6 +35,21 @@ public sealed record TurnStarted : TaskEvent
     public string Model { get; init; } = "";
 }
 
+/// <summary>What an agent of a conversation reported with a message: how it went, and its findings.</summary>
+public sealed record MessageReport(ReportVerdict Verdict, IReadOnlyList<Finding> Findings);
+
+/// <summary>
+/// The agent sent its report in the turn <see cref="Turn"/>. It belongs to the last message the agent said before it
+/// in that turn, or where it said none before, to the first it says after. A report with no message in its turn
+/// belongs to none.
+/// </summary>
+public sealed record MessageReported : TaskEvent
+{
+    public required int Turn { get; init; }
+    public required ReportVerdict Verdict { get; init; }
+    public required IReadOnlyList<Finding> Findings { get; init; }
+}
+
 public sealed record TurnFinished : TaskEvent
 {
     public required int Turn { get; init; }
@@ -188,7 +203,11 @@ public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, s
 public sealed record LimitedTurn(long Seq, DateTimeOffset At, DateTimeOffset? Until);
 
 /// <summary>One thing said, as a conversation's log holds it.</summary>
-public sealed record Line(long Seq, DateTimeOffset At, string From, string Text);
+public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
+{
+    /// <summary>What the agent reported with this message. Null for a message sent with none, and in older logs.</summary>
+    public MessageReport? Report { get; init; }
+}
 
 /// <summary>The state of a conversation, rebuilt by folding its log in order. The log is salon's record; a provider's kept session is a copy of it.</summary>
 public sealed record ConversationState
@@ -233,6 +252,12 @@ public sealed record ConversationState
 
     /// <summary>The number of the last thing said that the session now held was told of, by a turn that finished or not.</summary>
     public long ToldUpTo { get; init; }
+
+    /// <summary>The number in the log of the start of the turn under way.</summary>
+    private long OpenFrom { get; init; }
+
+    /// <summary>A report the turn under way sent before it said anything, which belongs to the first message it says.</summary>
+    private MessageReport? Unplaced { get; init; }
 
     public int Compressions { get; init; }
 
@@ -330,9 +355,15 @@ public sealed record ConversationState
     {
         var next = e switch
         {
-            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text)) },
+            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text) { Report = x.From == Agent ? Unplaced : null }), Unplaced = x.From == Agent ? null : Unplaced },
+            MessageReported x when x.Turn == OpenTurn =>
+                Lines.FindLastIndex(l => l.From == Agent && l.Seq > OpenFrom) is >= 0 and var at
+                    ? this with { Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings) }) }
+                    : this with { Unplaced = new MessageReport(x.Verdict, x.Findings) },
             TurnStarted x => this with
             {
+                OpenFrom = x.Seq,
+                Unplaced = null,
                 Turns = Math.Max(Turns, x.Turn),
                 OpenTurn = x.Turn,
                 OpenSince = x.At,

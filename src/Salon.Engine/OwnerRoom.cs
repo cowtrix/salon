@@ -140,6 +140,7 @@ public sealed class OwnerRoom
                     room._gates.Add(room._repository, room._log, quotes, findings, choices) is { } why
                         ? Refused(why)
                         : new ToolCallResult("Recorded. The user sees it with the gate when this turn ends.", 0),
+                AgentReports.Tool => host.Report(room.Settings, select),
                 Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });

@@ -30,12 +30,7 @@
         // An attempt salon failed is not drawn as done on its author's word.
         if (Attempt.Verdict is { } said && (Attempt.Succeeded != false || said == ReportVerdict.NeedsYou))
         {
-            return said switch
-            {
-                ReportVerdict.Done => ("Done", "circle-check", "passed"),
-                ReportVerdict.PartlyDone => ("Partly done", "circle-dashed-check", "escalated"),
-                _ => ("Needs you", "hand", "awaiting"),
-            };
+            return VerdictWords.Of(said);
         }
 
         return Unjudged ? ("No verdict", "circle-dashed", "waiting")

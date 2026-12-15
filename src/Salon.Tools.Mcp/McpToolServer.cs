@@ -199,7 +199,7 @@ internal sealed class StepToolCalls
         Call(accessor, DescribeChange.Tool, [text], cancellationToken);
 
     [McpServerTool(Name = AgentReports.Tool)]
-    [Description("Sends your report of this step: its findings, and from an author a verdict. A reviewer's findings become its step's result. A later call replaces an earlier one. Only a step whose instructions name this tool may call it.")]
+    [Description("Sends your report of this step: its findings, and from an author a verdict. A reviewer's findings become its step's result. A later call replaces an earlier one. A plan's owner or the Desk sends it with the message of its turn, with a verdict, and it is kept with that message. Only an agent whose instructions name this tool may call it.")]
     public static Task<string> SendReport(
         IHttpContextAccessor accessor,
         [Description("The findings, as an array of { \"kind\", \"title\", \"detail\" }. kind is to fix, unverified, follow-up or note; title is at most 60 characters; detail may be any length.")] JsonElement findings,

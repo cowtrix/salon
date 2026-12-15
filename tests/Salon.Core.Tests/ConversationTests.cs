@@ -21,6 +21,20 @@ public class ConversationEventTests
         { new TurnUsage { Turn = 2, InputTokens = 3, SessionTokens = 9 }, "turnUsage" },
     };
 
+    [Fact]
+    public void A_message_report_is_one_line_and_comes_back_with_its_verdict_and_findings()
+    {
+        var finding = new Finding(FindingKind.ToFix, "A title", "line\none");
+        var line = SalonJson.SerializeEvent(new MessageReported { Turn = 2, Verdict = ReportVerdict.PartlyDone, Findings = [finding] } with { Seq = 7, At = At });
+
+        var parsed = Assert.IsType<MessageReported>(SalonJson.ParseEvent(line));
+
+        Assert.DoesNotContain('\n', line);
+        Assert.Contains("\"messageReported\"", line);
+        Assert.Equal((2, ReportVerdict.PartlyDone), (parsed.Turn, parsed.Verdict));
+        Assert.Equal([finding], parsed.Findings);
+    }
+
     [Theory]
     [MemberData(nameof(Events))]
     public void Each_conversation_event_is_one_line_with_its_discriminator_and_comes_back_whole(TaskEvent e, string discriminator)
@@ -66,6 +80,64 @@ public class ConversationFoldTests
     private static TurnFinished End(int turn, bool ok = true, string problem = "") => new() { Turn = turn, Succeeded = ok, Problem = problem };
 
     private static TurnUsage Held(int turn, long tokens) => new() { Turn = turn, InputTokens = 100_000, SessionTokens = tokens };
+
+    private static MessageReported Reported(int turn, string title) => new()
+    {
+        Turn = turn,
+        Verdict = ReportVerdict.Done,
+        Findings = [new Finding(FindingKind.Note, title, "")],
+    };
+
+    private static string Titles(ConversationState state) =>
+        string.Join(",", state.Lines.Select(l => l.Report?.Findings[0].Title ?? "-"));
+
+    [Fact]
+    public void A_report_sent_after_its_message_belongs_to_that_message_and_not_to_the_next_turn()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Agent("first"), Reported(1, "one"), End(1), Human("b"), Begin(2, 5), Agent("second"), End(2));
+
+        Assert.Equal("-,one,-,-", Titles(state));
+    }
+
+    [Fact]
+    public void A_report_sent_before_its_message_belongs_to_the_message_that_follows_in_its_turn()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Reported(1, "one"), Agent("first"), Agent("second"), End(1));
+
+        Assert.Equal("-,one,-", Titles(state));
+    }
+
+    [Fact]
+    public void A_report_belongs_to_the_last_message_of_its_turn_when_it_follows_several()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Agent("first"), Agent("second"), Reported(1, "one"), End(1));
+
+        Assert.Equal("-,-,one", Titles(state));
+    }
+
+    [Fact]
+    public void A_report_in_a_turn_that_said_nothing_belongs_to_no_message_and_not_to_a_later_turn()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Reported(1, "one"), End(1, ok: false), Human("b"), Begin(2, 4), Agent("second"), End(2));
+
+        Assert.All(state.Lines, l => Assert.Null(l.Report));
+    }
+
+    [Fact]
+    public void A_second_report_in_a_turn_replaces_the_first_on_the_same_message()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Agent("first"), Reported(1, "one"), Reported(1, "two"), End(1));
+
+        Assert.Equal("-,two", Titles(state));
+    }
+
+    [Fact]
+    public void A_log_with_no_report_events_folds_with_no_report_on_any_message()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Agent("first"), End(1));
+
+        Assert.All(state.Lines, l => Assert.Null(l.Report));
+    }
 
     [Fact]
     public void A_turn_under_way_is_known_by_when_it_began_until_it_ends()

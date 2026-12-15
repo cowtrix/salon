@@ -55,7 +55,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -361,6 +361,10 @@ public static class Owner
             case Core.Escalations.Tool:
                 template = "owner-tool-pass-up";
                 values["lineLimit"] = $"{Core.Escalations.LineLimit}";
+                break;
+            case AgentReports.Tool:
+                template = "report-message";
+                values["longest"] = $"{AgentReports.LongestTitle}";
                 break;
         }
 

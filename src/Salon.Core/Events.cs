@@ -84,6 +84,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(QuestionWithdrawn), "questionWithdrawn")]
 [JsonDerivedType(typeof(QuestionRecorded), "questionRecorded")]
 [JsonDerivedType(typeof(ReportSent), "reportSent")]
+[JsonDerivedType(typeof(MessageReported), "messageReported")]
 public abstract record TaskEvent
 {
     public long Seq { get; init; }

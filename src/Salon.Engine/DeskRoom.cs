@@ -468,6 +468,7 @@ public sealed class DeskRoom
                 Desk.RepositoryState when select.Count == 0 => State(),
                 Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
+                AgentReports.Tool => host.Report(room.Settings, select),
                 Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };

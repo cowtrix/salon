@@ -65,6 +65,33 @@ internal static class Source
             .Where(f => extensions.Contains(Path.GetExtension(f)));
 }
 
+/// <summary>A report an agent sent with a message is drawn under that message and under no other.</summary>
+public class MessageReportDrawingTests : PlaneContext
+{
+    public MessageReportDrawingTests() => Open("message-reports");
+
+    [Fact]
+    public void A_report_is_drawn_under_the_message_it_was_sent_with_and_the_replies_without_one_are_drawn_as_before()
+    {
+        var items = World.Conversation("demo/@desk")!.Items;
+        var cut = Render<ConversationView>(p => p.Add(x => x.Id, "demo/@desk").Add(x => x.Node, World.World.Find("demo/@desk")!));
+
+        var drawn = cut.FindAll(".said > li")
+            .Where(li => !li.ClassList.Contains("mine"))
+            .ToDictionary(li => li.QuerySelector("p")?.TextContent ?? li.TextContent, li => li.QuerySelector(".agent-report") is not null);
+        var sent = items.Where(i => i.Message is { Mine: false }).ToDictionary(i => i.Message!.Text, i => i.Message!.Report is not null);
+
+        Assert.Equal(3, sent.Count);
+        Assert.Equal(2, sent.Values.Count(r => r));
+        foreach (var (text, reported) in sent)
+        {
+            Assert.Equal(reported, drawn.Single(d => d.Key.Contains(text)).Value);
+        }
+
+        Assert.Equal(2, cut.FindAll(".agent-report").Count);
+    }
+}
+
 /// <summary>The conversation in the column: docked beneath the detail, newest at the bottom, with the widgets agents raise.</summary>
 public class ChatTests : PlaneContext
 {

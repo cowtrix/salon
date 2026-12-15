@@ -667,9 +667,9 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false)
+    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null)
     {
-        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine), null);
+        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine, report), null);
 
         // What an agent says ends a turn of its own, with a made-up context that grows with the conversation.
         if (!mine)
