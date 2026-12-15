@@ -66,6 +66,28 @@ public static partial class QuestionWidgets
         };
     }
 
+    /// <summary>A fork the Desk put and its answer. Words given with an option are in the widget as a reply; words alone are its answer.</summary>
+    public static ChooseWidget Of(Fork fork)
+    {
+        var (put, answer) = (fork.Put, fork.Answer);
+        var by = answer is null ? null : answer.By is ConversationState.Human or "" ? "you" : answer.By;
+        return new ChooseWidget(
+            "Desk",
+            put.At,
+            put.Fork,
+            [.. put.Options.Select(o => new ChoiceOption(o.Id, o.Label, o.LeadsTo, o.CostToUndo))],
+            put.Elevated,
+            put.Why,
+            put.Stake,
+            ProceedsMeanwhile: false,
+            answer is null ? ChooseState.Open : answer.Option is null ? ChooseState.Answered : ChooseState.Chosen,
+            answer?.Option,
+            by)
+        {
+            Replies = answer is { Words.Length: > 0 } ? [new WorldMessage(by!, answer.Words, answer.At, Mine: true)] : [],
+        };
+    }
+
     private static WorldMessage Message(QuestionReplied reply) => new(Who(reply), reply.Text, reply.At, Mine: true);
 
     private static string Who(QuestionMove move) => move.By.Length > 0 ? move.By : "you";

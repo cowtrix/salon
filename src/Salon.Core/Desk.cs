@@ -71,6 +71,22 @@ public sealed record ProposalDecided : TaskEvent
     public string Note { get; init; } = "";
 }
 
+/// <summary>
+/// The person answered a fork the Desk put: with an option's letter, with words, or with both. It closes the fork.
+/// The Desk is told of it with its next turn and is not woken by it.
+/// </summary>
+public sealed record ForkAnswered : TaskEvent
+{
+    public required string Id { get; init; }
+
+    /// <summary>The letter of the option taken; null where the answer is in words only.</summary>
+    public string? Option { get; init; }
+    public string Words { get; init; } = "";
+
+    /// <summary>Who answered.</summary>
+    public string By { get; init; } = "";
+}
+
 /// <summary>The Desk has been told how one of the tasks it dispatched stands, so that it is told once.</summary>
 public sealed record TaskReported : TaskEvent
 {
@@ -87,10 +103,10 @@ public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
     public bool Open => Decided is null;
 }
 
-/// <summary>A fork as a conversation's log holds it. <paramref name="Answer"/> is empty until the person answers it.</summary>
-public sealed record Fork(ForkPut Put, string Answer)
+/// <summary>A fork as a conversation's log holds it. <paramref name="Answer"/> is null until the person answers it.</summary>
+public sealed record Fork(ForkPut Put, ForkAnswered? Answer)
 {
-    public bool Open => Answer.Length == 0;
+    public bool Open => Answer is null;
 }
 
 /// <summary>
@@ -114,6 +130,22 @@ public static class Desk
     public const string Note = "note";
     public const string RepositoryState = "repository_state";
     public const string PassUp = Escalations.Tool;
+
+    /// <summary>What salon says to the Desk of an answer to one of its forks. An answer in words only is told as words.</summary>
+    public static string ForkAnswerLine(ForkPut put, ForkAnswered answer)
+    {
+        var taken = answer.Option is { Length: > 0 } letter
+            ? $"option {letter}{(put.Options.FirstOrDefault(o => o.Id == letter) is { } option ? $" ({OneLine(option.Label)})" : "")}"
+            : "";
+        var words = answer.Words.Trim();
+        var said = (taken.Length, words.Length) switch
+        {
+            (> 0, > 0) => $"took {taken}, saying: {OneLine(words)}",
+            (> 0, _) => $"took {taken}",
+            _ => $"answered in words, taking none of the options: {OneLine(words)}",
+        };
+        return $"The user answered fork {put.Id}, \"{OneLine(put.Fork)}\": they {said}.";
+    }
 
     /// <summary>The tool by which a Desk adds to the budget of a plan that has used its own up, once for a plan.</summary>
     public const string AddPlanBudget = "add_plan_budget";

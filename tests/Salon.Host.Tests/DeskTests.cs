@@ -342,6 +342,90 @@ public class DeskLauncherTests
     }
 }
 
+// The machine's commands are built over the stand-in, which a test of them starts.
+[Trait("Tier", "process")]
+public class DeskForkAnswerTests
+{
+    private static DeskWorld WithOpenFork()
+    {
+        var world = new DeskWorld();
+        new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new ForkPut
+        {
+            Id = "TST-PR-1",
+            Fork = "Which way?",
+            Options = [new ForkOption("a", "Split it", "Two tasks", "Low"), new ForkOption("b", "Keep it whole", "One task", "Medium")],
+        });
+        return world;
+    }
+
+    /// <summary>What the Desk's next turn is told, and what the turn after that is told once the first has ended well.</summary>
+    private static (string Next, string After) TurnsTell(DeskWorld world)
+    {
+        var state = world.State;
+        var next = state.Message(first: false, "standing");
+        state = state.Apply(new TurnStarted { Turn = 1, SessionId = "s", UpTo = state.LastSeq } with { Seq = state.LastSeq + 1 });
+        state = state.Apply(new TurnFinished { Turn = 1, Succeeded = true } with { Seq = state.LastSeq + 1 });
+        return (next, state.Message(first: false, "standing"));
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_fork_is_recorded_once_and_a_second_answer_is_refused_saying_it_is_answered()
+    {
+        using var world = WithOpenFork();
+
+        var first = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "b", "smaller");
+        var after = world.Log.Count;
+        var second = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "a", null);
+
+        Assert.True(first.Done, first.Message);
+        var answer = Assert.Single(world.Log.OfType<ForkAnswered>());
+        Assert.Equal(("TST-PR-1", "b", "smaller"), (answer.Id, answer.Option, answer.Words));
+        Assert.False(world.State.Forks.Single().Open);
+        Assert.Equal((false, "Fork TST-PR-1 is already answered."), (second.Done, second.Message));
+        Assert.Equal(after, world.Log.Count);
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_fork_with_no_such_option_or_nothing_in_it_is_refused_and_leaves_it_open()
+    {
+        using var world = WithOpenFork();
+
+        var wrong = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "c", null);
+        var withdrawn = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "withdraw", null);
+        var empty = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", null, "  ");
+
+        Assert.Equal((false, "Fork TST-PR-1 has no option c."), (wrong.Done, wrong.Message));
+        Assert.False(withdrawn.Done);
+        Assert.False(empty.Done);
+        Assert.True(world.State.Forks.Single().Open);
+    }
+
+    [Fact]
+    public async Task The_next_turn_of_the_desk_is_told_an_answer_to_a_fork_and_the_turn_after_is_not()
+    {
+        using var world = WithOpenFork();
+
+        await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "b", null);
+
+        var (next, after) = TurnsTell(world);
+
+        Assert.Contains("option b (Keep it whole)", next);
+        Assert.DoesNotContain("Which way?", after);
+        Assert.False(world.State.Asked);
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_fork_in_words_only_is_told_as_words()
+    {
+        using var world = WithOpenFork();
+
+        await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", null, "Neither: do it later");
+
+        Assert.Contains("answered in words, taking none of the options: Neither: do it later", TurnsTell(world).Next);
+        Assert.Null(world.Log.OfType<ForkAnswered>().Single().Option);
+    }
+}
+
 // Each test here starts the stand-in.
 [Trait("Tier", "process")]
 public class DeskMachineCommandsTests
@@ -1211,6 +1295,29 @@ public class DeskFeedTests : IDisposable
         Assert.Equal((ProposalState.Approved, "t-2", "kept"), (widgets[1].State, widgets[1].TaskId, widgets[1].Description));
         Assert.Equal((ProposalState.Declined, null, "third", "no thanks"), (widgets[2].State, widgets[2].TaskId, widgets[2].Description, widgets[2].Note));
         Assert.All(widgets, w => Assert.False(w.Open));
+    }
+
+    [Fact]
+    public void A_fork_is_drawn_as_an_open_choice_until_it_is_answered_and_then_shows_the_answer()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var s = Settings(key);
+        host.Record(s, new ForkPut { Id = "TST-PR-1", Fork = "Which way?", Options = [new ForkOption("a", "Split it", "Two tasks", "Low"), new ForkOption("b", "Keep it whole", "One task", "Medium")] });
+        desks.Refresh();
+
+        var open = Assert.IsType<ChooseWidget>(Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items).Widget);
+
+        Assert.True(open.Open);
+        Assert.Equal(["a", "b"], open.Options.Select(o => o.Id));
+
+        host.Record(s, new ForkAnswered { Id = "TST-PR-1", Option = "b", Words = "It is smaller", By = ConversationState.Human });
+        desks.Refresh();
+
+        var answered = Assert.IsType<ChooseWidget>(Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items).Widget);
+        Assert.False(answered.Open);
+        Assert.Equal((ChooseState.Chosen, "b", "you"), (answered.State, answered.Taken, answered.TakenBy));
+        Assert.Equal("It is smaller", Assert.Single(answered.Replies).Text);
     }
 
     [Fact]
