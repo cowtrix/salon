@@ -158,7 +158,7 @@ public class PlanOwnerTests : BunitContext
         var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
 
         Assert.Equal("Message to Owner of TST-PL-1", cut.Find(".conversation textarea").GetAttribute("aria-label"));
-        Assert.Empty(cut.FindAll(".plan-steps"));
+        Assert.Empty(cut.FindAll(".step-marks"));
         Assert.Equal(PlanId, _session.Listener?.Id);
     }
 
@@ -188,7 +188,7 @@ public class PlanOwnerTests : BunitContext
         Assert.False(_session.Conversing);
         Assert.Equal(desk ? DeskId : PlanId, _session.Selected);
         Assert.Empty(cut.FindAll("textarea"));
-        Assert.NotEmpty(cut.FindAll(desk ? ".desk-facts" : ".plan-steps"));
+        Assert.NotEmpty(cut.FindAll(desk ? ".desk-facts" : ".step-marks"));
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public class PlanOwnerTests : BunitContext
 
         var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
 
-        Assert.NotEmpty(cut.FindAll(".plan-steps"));
+        Assert.NotEmpty(cut.FindAll(".step-marks"));
         Assert.Empty(cut.FindAll(".conversation textarea"));
     }
 
