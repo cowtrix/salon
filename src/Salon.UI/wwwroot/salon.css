@@ -417,10 +417,9 @@ section > h2 { margin-bottom: 0.7rem; }
 /* The act that ends the thing stands apart from the rest. */
 .toolbar button.ends { margin-left: auto; }
 .toolbar .withheld { color: var(--muted); }
-.toolbar .act-menu { position: relative; }
 .toolbar .act-menu summary { color: var(--muted); cursor: pointer; }
-/* Laid over what is under it, so that opening the menu moves nothing. */
-.toolbar .act-menu button { left: 0; margin-top: 0.3rem; position: absolute; top: 100%; white-space: nowrap; z-index: 1; }
+/* In the flow: laid over the bar, it would cover the next act where the bar wraps. */
+.toolbar .act-menu button { display: block; margin-top: 0.3rem; white-space: nowrap; }
 span.archived { display: inline-block; margin: 0 0.6rem 0.5rem 0; }
 
 .start-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; }

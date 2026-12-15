@@ -199,7 +199,7 @@ public static class Scenes
 
         world.AddRepository("demo");
         world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
-        world.ShownAs(plan => plan with { Runs = false,Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
+        world.ShownAs(plan => plan with { Runs = false, Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
 
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
         world.AskingAtGate(Kept("c"));

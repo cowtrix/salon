@@ -54,6 +54,29 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void A_waiting_landing_says_how_many_steps_and_parts_lose_their_ticks_if_reverted()
+    {
+        // Lost: b, c.1 and c.2. Not a, ticked on both; not c, counted by its parts; not the choice m.
+        const string branch = """
+            - [x] [[a]] One.
+            - [x] [[b]] Two.
+            - [x] [[c]] Three.
+              - [x] [[c.1]] Half.
+              - [x] [[c.2]] The rest.
+            - [x] [[m]] {after a; choice} Where are they kept?
+              - a) (recommended) Files | Each is a file | A day
+              - b) Rows | Each is a row | A week
+              - Why: Files can be read.
+            - [ ] [[h]] {gate} Land.
+            """;
+        var into = branch.Replace("[x]", "[ ]").Replace("- [ ] [[a]]", "- [x] [[a]]");
+        var shown = Approved(branch) with { Landing = new PlanLanding("h", "abc") };
+
+        Assert.Equal(3, PlanView.Of(Read(branch), shown, "", tip: "abc", onInto: Read(into)).Landing!.Unticks);
+        Assert.Equal(0, PlanView.Of(Read(branch), shown, "", tip: "abc").Landing!.Unticks);
+    }
+
+    [Fact]
     public void A_change_that_waits_and_the_tasks_under_way_are_shown_and_an_ended_plan_has_no_change()
     {
         var waiting = Approved(Text) with

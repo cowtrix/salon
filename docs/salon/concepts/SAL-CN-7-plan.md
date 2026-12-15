@@ -67,7 +67,7 @@ a gate waits on the choices asked there, and what comes after another plan's ste
 gate that lands it. Answering writes
 the plan's log alone: the next landing ticks the choice and writes the answer under "Decided". A
 choice changed since it was answered is asked again. Until a landing writes it, an answer to a
-choice not at a gate counts only while all the choice waits on is done, and a rejected landing
+choice not at a gate counts only while all the choice waits on is done, and a reverted landing
 drops those given since the last.
 
 A choice of ticks is answered with the letters of what is done, or `none` (SAL-CN-10).

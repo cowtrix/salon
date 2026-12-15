@@ -577,7 +577,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     if (before is not null && before.Stamp == stamp && before.Tip == tip
                         && (before.Plan.Plan.Checks?.UnderWay is not { } under || RunningChecks.Lives(under))
                         // A brief, a free place and a checkout move nothing of the plan's.
-                        && (!before.Plan.Plan.Runs || (before.Plan.Plan.TasksUnderWay > 0 &&before.Plan.Plan.Steps.All(step => step.Next is null)) || now - before.At < UnmetLook)
+                        && (!before.Plan.Plan.Runs || (before.Plan.Plan.TasksUnderWay > 0 && before.Plan.Plan.Steps.All(step => step.Next is null)) || now - before.At < UnmetLook)
                         && (!before.Unmet || now - before.At < UnmetLook))
                     {
                         // What could not be read or counted is also tried again with nothing moved.
