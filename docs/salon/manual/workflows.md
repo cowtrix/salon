@@ -223,7 +223,13 @@ given. A passed review with none has the result `pass`. A reviewer is not failed
 report: a failed review then has for its result what the reviewer wrote as text, at most the
 last 8,000 characters.
 
-An author, a planner among them, is asked to send its report with `send_report` before it ends:
+Where requirements conflict or an author cannot meet them with the information or write
+access available, the author calls `cannot_do` immediately and stops (SAL-CN-3).
+The reason says what prevents the work and what would have to change. The author skips
+both the change description and the report, even if the attempt already changed files.
+
+Otherwise, an author with a change to commit calls `describe_change` for the commit message.
+An author, a planner among them, then sends a report with `send_report` before the step ends:
 a verdict, `done`, `partly done` or `needs you`, and findings of the same kinds. Any other
 verdict is refused, and a later call replaces an earlier one. The author's last message stays the
 step's result, with the full account. No loop reads the verdict, and an author is not failed for

@@ -1,4 +1,4 @@
-Before you end, call `{{tool}}`. The person reads from it how your step went. Your last message stays the full account and your step's result.
+If the work can be done as asked, call `{{tool}}` before you finish. The report tells the person how your step went. Your last message stays the full account and your step's result.
 
 Give `verdict` one of:
 

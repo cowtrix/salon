@@ -195,7 +195,7 @@ internal sealed class StepToolCalls
         Call(accessor, TaskNames.Tool, [name, icon], cancellationToken);
 
     [McpServerTool(Name = CannotDo.Tool)]
-    [Description("Says that the work this step was asked for cannot be done as asked, and ends the attempt: nothing it wrote is kept, and the task goes back to whoever asked for it. Only a step whose instructions name this tool may call it.")]
+    [Description("If the work cannot be done as asked, call cannot_do immediately. Skip describe_change and send_report. The attempt ends and salon discards its changes. Only a step offered cannot_do may call it.")]
     public static Task<string> Cannot(
         IHttpContextAccessor accessor,
         [Description("What stands in the way, and what would have to change for the work to be done.")] string reason,
@@ -211,7 +211,7 @@ internal sealed class StepToolCalls
         Call(accessor, DeleteFiles.Tool, paths ?? [], cancellationToken);
 
     [McpServerTool(Name = DescribeChange.Tool)]
-    [Description("Says what your change does, for its commit message. At most 100 words of plain text. Call it before you end; a later call replaces an earlier one.")]
+    [Description("If you have a change for salon to commit, call describe_change before you finish. Skip describe_change if you must call cannot_do. Describe the change in at most 100 words of plain text. A later call replaces an earlier one.")]
     public static Task<string> Describe(
         IHttpContextAccessor accessor,
         [Description("What your change does.")] string text,
