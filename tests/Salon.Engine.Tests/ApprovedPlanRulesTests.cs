@@ -65,6 +65,37 @@ public class ApprovedPlanRulesTests
         Assert.Equal((0, "1 plan read, nothing refused."), await PlansCheck(worktree.Path, repo.Root));
     }
 
+    private const string RedundantText = "Territory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after a, b} Three.\n- [ ] [[d]] {after c; gate} Land.\n";
+
+    [Fact]
+    public async Task An_approved_plan_is_not_refused_for_a_wait_that_is_now_redundant()
+    {
+        using var repo = ApprovedBeforeTheRule(RedundantText);
+        using var worktree = new TempFolder();
+        Directory.CreateDirectory(Path.Combine(worktree.Path, Plans.Folder));
+        File.WriteAllText(Path.Combine(worktree.Path, Old), RedundantText);
+
+        var said = new StringWriter();
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
+        Assert.Contains("2 plans read, nothing refused.", said.ToString());
+        Assert.Equal((0, "1 plan read, nothing refused."), await PlansCheck(worktree.Path, repo.Root));
+    }
+
+    [Fact]
+    public void A_change_is_refused_for_a_redundant_wait_it_adds_and_not_for_one_that_was_there()
+    {
+        using var repo = ApprovedBeforeTheRule(RedundantText);
+
+        var (refused, refusals) = PlanChanges.Propose(Source(repo), One, "- [ ] [[e]] {after a, b} Four.", null, 0, "More.", TimeProvider.System);
+        Assert.Null(refused);
+        Assert.StartsWith("Step e on line 6 comes after a, and also after b", Assert.Single(refusals));
+
+        var (change, none) = PlanChanges.Propose(Source(repo), One, "- [ ] [[e]] {after c} Four.", null, 0, "More.", TimeProvider.System);
+        Assert.Empty(none);
+        PlanChanges.Approve(Source(repo), One, change!.Number, TimeProvider.System);
+        Assert.Contains("[[e]]", repo.Show(One.Branch, Old));
+    }
+
     [Fact]
     public async Task A_plan_not_approved_is_refused_for_its_long_title_as_ever()
     {
