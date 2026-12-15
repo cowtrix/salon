@@ -1045,6 +1045,20 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void Pressing_the_suggested_button_of_an_escalation_does_what_the_toolbars_own_button_does_and_nothing_more()
+    {
+        var cut = Column(true, Counted(60_000, 60_000) with
+        {
+            Escalations = [new("budget:1", "budget", "Used up.", Escalations.User) { Open = true, Title = "More", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") }],
+        });
+
+        cut.FindAll(".escalations .suggested button").First(b => b.TextContent.Trim() == "Add 25,000").Click();
+
+        Answers(cut, "Answered: budget TST-PL-1 25000");
+        Assert.Equal(["budget TST-PL-1 25000"], _moves.Asked);
+    }
+
+    [Fact]
     public void A_plan_out_of_budget_with_no_amount_suggested_offers_its_own()
     {
         var cut = Column(true, Counted(60_000, 60_000) with

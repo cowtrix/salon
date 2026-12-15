@@ -187,7 +187,7 @@ public static class Owner
         [.. All(state, waiting, spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text))];
 
     private static string Recheck(PlanState state) =>
-        $" Where it failed for nothing in the code, running it again on that commit is the user's to do, with `salon plan recheck {state.Plan}`, and you have no tool for it.";
+        $" Where it failed for nothing in the code, running it again on that commit is the user's to do, from the plan's page, and you have no tool for it.";
 
     private static string Twice(BranchEscalation failure) => failure.Rerun is not { } rerun
         ? ""
@@ -200,7 +200,7 @@ public static class Owner
         if (spent is { Out: true })
         {
             events.Add((BudgetKey(spent.Budget), $"The plan has used {spent.Used} weighted tokens of its budget of {spent.Budget}: {spent.Tasks} by its tasks and {spent.Owner} by your turns. "
-                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, with `salon plan budget`, and you have no tool for it.", Core.Escalations.Budget));
+                + "Each of its tasks stops before its next agent step, and no step starts, until the budget is raised. Raising it is the user's to do, from the plan's page, and you have no tool for it.", Core.Escalations.Budget));
         }
 
         foreach (var task in state.Tasks.Where(task => !task.NeverBegan))
