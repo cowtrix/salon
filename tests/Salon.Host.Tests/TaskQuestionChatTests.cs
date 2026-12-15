@@ -98,7 +98,7 @@ public sealed class TaskQuestionChatTests : IDisposable
     public async Task Answering_in_the_conversation_makes_the_move_salon_answer_makes()
     {
         var number = await StartAsync();
-        var feed = Feed(out var tasks);
+        Feed(out var tasks);
         var inner = new Recording();
         var commands = new FreshCommands(inner, tasks, new WorkflowFeed(tasks, inner), moves: null);
 
@@ -109,7 +109,6 @@ public sealed class TaskQuestionChatTests : IDisposable
         Assert.Equal(
             [(Key, Id, number, "The team.", (string?)null, false), (Key, Id, number, "", "b", false), (Key, Id, number, "", null, true)],
             inner.Answered);
-        Assert.NotNull(feed.Conversation(Node));
     }
 
     [Fact]
@@ -134,6 +133,7 @@ public sealed class TaskQuestionChatTests : IDisposable
         var conversation = Conversation();
 
         Assert.Empty(conversation.OpenWidgets);
+        Assert.True(Feed(out _).World.Nodes.Single(n => n.Id == Node).MayBeTalkedTo);
         Assert.Equal(AskState.Answered, Assert.IsType<AskWidget>(Assert.Single(conversation.Items).Widget).State);
     }
 }

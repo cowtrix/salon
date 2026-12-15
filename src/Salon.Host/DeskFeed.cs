@@ -126,7 +126,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         if (state is null)
         {
-            return TaskOf(id) is { } task ? new Conversation(QuestionWidgets.Of(task)) : null;
+            return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) : null;
         }
 
         var items = state.Lines

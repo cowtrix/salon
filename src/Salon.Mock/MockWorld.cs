@@ -349,6 +349,12 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             return AnswerChoiceAsync(owned.Repository, owned.Plan.Address, itemId[owned.Plan.Address.ToString().Length..], option, text);
         }
 
+        // A task's questions are made-up threads; the mock records no answer to them.
+        if (World.Find(nodeId) is { Kind: NodeKind.Task })
+        {
+            return Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+        }
+
         return AnswerInConversationAsync(nodeId, itemId, option, text);
     }
 

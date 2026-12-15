@@ -44,8 +44,8 @@ public static partial class QuestionWidgets
         _ => throw new ArgumentException($"A question of kind {thread.Put.GetType().Name} has no widget.", nameof(thread)),
     };
 
-    /// <summary>A task has a question open that can be answered: it is where the person is pointed to answer it.</summary>
-    public static bool Asks(TaskView task) => !task.Finished && task.Questions.Any(q => q.Open);
+    /// <summary>A task that has not finished and has put a question, open or answered: the bar may be pointed at it to answer or follow up.</summary>
+    public static bool Asks(TaskView task) => !task.Finished && task.Questions.Count > 0;
 
     /// <summary>
     /// What a task's agents put to the person, a widget for each thread, its id <c>q</c> and the question's number.
