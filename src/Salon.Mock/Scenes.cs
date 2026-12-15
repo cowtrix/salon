@@ -150,6 +150,7 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
+        (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
         (new("plan-waits-on-you", "a plan that has landed with a human step left to the person, beside a plan that runs", false), world =>
@@ -571,6 +572,46 @@ public static class Scenes
         world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(900));
         world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(45));
         world.AddUnchangedPass("demo", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
+    }
+
+    private static void SlowChecks(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+        var check = workflow.FindStep("check")!;
+        var review = workflow.FindStep("review")!;
+
+        List<Beat> slow =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Finish(implement, true, "Done.");
+                task.Start(check);
+                task.Record(new CheckResult
+                {
+                    StepId = check.Id, Attempt = task.Attempt(check), Name = "build", ExitCode = 0, Commit = "c1",
+                    Rerun = new CheckRerun { Check = "build", Fault = "the build server stopped", First = "MSB4166: Child node exited prematurely.", Second = "" },
+                    Slower = new SlowCheck(192_000, 74_000, []),
+                });
+                task.Record(new CheckResult
+                {
+                    StepId = check.Id, Attempt = task.Attempt(check), Name = "test", ExitCode = 0,
+                    Output = "Passed!  - Failed:     0, Passed:    88, Skipped:     0, Total:     88, Duration: 7 m - Demo.Tests.dll (net10.0)",
+                    Slower = new SlowCheck(431_000, 185_000, []),
+                });
+                task.Finish(check, true, "pass");
+                task.Start(review);
+                task.Finish(review, true, "pass");
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(0), slow, 100, Minutes(20));
+
+        // A second task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", workflow, Want(1), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
     private static void AtProviderLimit(MockWorld world)

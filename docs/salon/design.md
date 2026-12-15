@@ -969,8 +969,9 @@ tried first. (`research_notes/Multi agent coding orchestrator lessons/openhands.
   check's step result, the task summary and the Desk's line say what failed. An agent's
   `build` or `test` call returns the report; a third tool, `report`, gives one failed
   test's whole message, trace and output, or the tail of the log. The page shows a check or
-  a call as a line with its failures, and the log behind a disclosure. Not built: a check
-  whose run broke off is not run again.
+  a call as a line with its failures, and the log behind a disclosure. A check recorded as
+  slower than usual also has a line with the time it took and the usual time, seen while
+  the check is closed. Not built: a check whose run broke off is not run again.
 - **Built 2026-12-01** (`plans/done/look_plan.md`): **`look` takes pictures of the project's
   page.** A project that has a page says in `tools.look` of `salon.json` what command
   serves it. Salon starts that command in the step's worktree on a free port, has a

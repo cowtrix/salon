@@ -158,6 +158,10 @@
                                 <span class="verdict"><span aria-hidden="true">@ReportWords.Sign(report.End)</span> @if (ReportWords.VerdictWord(report).Length > 0) {<span class="word">@ReportWords.VerdictWord(report)</span>}</span>
                                 <span class="line">@ReportWords.Line(report)</span>
                                 <span class="muted">exit @check.ExitCode at @Format.Time(check.At)</span>
+                                @if (check.Slower is { } slow)
+                                {
+                                    <span class="slower">@SlowText(slow)</span>
+                                }
                             </summary>
                             <ReportView Report="report" Log="@check.Output" />
                         </details>
@@ -165,7 +169,13 @@
                     }
 
                     <details class="check @(check.ExitCode == 0 ? "passed" : "failed")" open="@(check.ExitCode != 0)">
-                        <summary><span class="dot" aria-hidden="true"></span><b>@check.Name</b> exit @check.ExitCode <span class="muted">at @Format.Time(check.At)</span></summary>
+                        <summary>
+                            <span class="dot" aria-hidden="true"></span><b>@check.Name</b> exit @check.ExitCode <span class="muted">at @Format.Time(check.At)</span>
+                            @if (check.Slower is { } slower)
+                            {
+                                <span class="slower">@SlowText(slower)</span>
+                            }
+                        </summary>
                         <pre class="output">@(check.Output.Length == 0 ? "No output" : check.Output)</pre>
                     </details>
                 }
@@ -316,6 +326,9 @@
         _reading = open && Step.Attempts.Count > 0 ? (Step.Attempts.ToList().IndexOf(Chosen), FirstShown(Chosen)) : null;
         return OnReading.InvokeAsync(open);
     }
+
+    private static string SlowText(SlowCheck slower) =>
+        $"Took {ReportText.Duration(TimeSpan.FromMilliseconds(slower.TakenMs))}, usually {ReportText.Duration(TimeSpan.FromMilliseconds(slower.UsualMs))}";
 
     private IPageClock? Clock => Parts.Clock;
 
