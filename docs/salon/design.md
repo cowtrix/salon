@@ -2704,7 +2704,10 @@ not the main checkout; and where the commit cannot be made (an index lock, a ref
 an ignore rule over a file not yet committed). Only the last is reported: with the task's
 start, in the answer to a Desk's proposal, and by `plan address`. The next address that can
 be committed takes the file as it then stands. The mark, not the commit, is what keeps a
-number from being given twice.
+number from being given twice. A Desk's proposal is given its `PR` number by the same
+allocator, when it is proposed, and never twice. The task that comes of it is given its `TK`
+number only when it starts. A proposal cannot be named in `after`: chaining is not built, and
+the Desk proposes a dependent task once the first is approved.
 
 The lock orders one address's commit against another's, not against salon's other git
 commands in the main checkout. A task's merge or a landing's there at the same moment may
@@ -2723,12 +2726,13 @@ back from a landing's checks.
 | Finding | `FN` | Something a verifier or reviewer raised |
 | Question | `QN` | Something put to the human |
 | Task | `TK` | A request made to salon |
+| Proposal | `PR` | A Desk's preview of a task, put to the person |
 | Concept | `CN` | A project term with an agreed meaning |
 | Desk | `DK` | A repository's long-running agent (section 16) |
 | Interface | `IF` | A contract other work depends on |
 | Resource | `RS` | Something external: a document, service, dataset |
 
-The list of kinds is fixed by salon, and a project may add to it in `salon.json`.
+Salon fixes the list of kinds. No project setting adds kinds.
 
 Mechanics:
 

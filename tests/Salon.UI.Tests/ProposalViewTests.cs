@@ -58,6 +58,20 @@ public class ProposalViewTests : BunitContext
         Assert.Empty(cut.FindAll(".description"));
     }
 
+    [Theory]
+    [InlineData(ProposalState.Open)]
+    [InlineData(ProposalState.Approved)]
+    [InlineData(ProposalState.Declined)]
+    public void A_proposal_shows_its_address_beside_its_name_in_every_state_and_nothing_where_it_has_none(ProposalState state)
+    {
+        var with = Render(Open() with { State = state, Address = "SAL-PR-7" });
+        var without = Render(Open() with { State = state });
+
+        Assert.Equal("SAL-PR-7", with.Find("p.fork .tag").TextContent);
+        Assert.Empty(without.FindAll("p.fork .tag"));
+        Assert.Equal("Fix the login", without.Find("p.fork").TextContent);
+    }
+
     [Fact]
     public void A_budget_of_nothing_is_the_repositorys_own_and_with_no_why_there_is_no_why()
     {

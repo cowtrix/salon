@@ -221,7 +221,7 @@ public class DeskRoomReadingTests
 public class DeskProposalTests
 {
     [Fact]
-    public async Task A_proposal_is_put_in_the_conversation_under_the_next_task_address_and_starts_nothing()
+    public async Task A_proposal_is_put_in_the_conversation_under_the_next_proposal_address_and_starts_nothing()
     {
         using var desk = new DeskFixture();
         await desk.Start("existing", Passing);
@@ -234,10 +234,10 @@ public class DeskProposalTests
         var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second"));
 
         Assert.False(first.Refused);
-        Assert.Contains("TST-TK-2", first.Text);
-        Assert.Contains("TST-TK-3", second.Text);
+        Assert.Contains("TST-PR-1", first.Text);
+        Assert.Contains("TST-PR-2", second.Text);
         var proposals = desk.State.Proposals;
-        Assert.Equal(["TST-TK-2", "TST-TK-3"], proposals.Select(p => p.Asked.Id));
+        Assert.Equal(["TST-PR-1", "TST-PR-2"], proposals.Select(p => p.Asked.Id));
         Assert.Equal(("Fix it", "Do the thing\nin full", "direct", 5000L, "alongside", "nothing is near it"),
             (proposals[0].Asked.Name, proposals[0].Asked.Description, proposals[0].Asked.Workflow, proposals[0].Asked.Budget, proposals[0].Asked.Where, proposals[0].Asked.Why));
         Assert.All(proposals, p => Assert.True(p.Open));
@@ -248,25 +248,41 @@ public class DeskProposalTests
     }
 
     [Fact]
-    public async Task A_proposal_recorded_with_a_P_id_stays_and_the_next_one_is_given_an_address()
+    public async Task A_proposal_recorded_with_a_P_id_or_a_task_address_stays_and_the_next_one_is_given_a_proposal_address()
     {
         using var desk = new DeskFixture();
         desk.Host.Record(desk.Room.Settings, new TaskProposed { Id = "P1", Name = "Old", Description = "d", Workflow = "direct" });
+        desk.Host.Record(desk.Room.Settings, new TaskProposed { Id = "TST-TK-9", Name = "Older", Description = "d", Workflow = "direct" });
 
         await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
 
-        Assert.Equal(["P1", "TST-TK-1"], desk.State.Proposals.Select(p => p.Asked.Id));
+        Assert.Equal(["P1", "TST-TK-9", "TST-PR-1"], desk.State.Proposals.Select(p => p.Asked.Id));
     }
 
     [Fact]
     public async Task A_proposals_address_is_not_given_again_where_the_catalogue_is_lost()
     {
         using var desk = new DeskFixture();
-        desk.Host.Record(desk.Room.Settings, new TaskProposed { Id = "TST-TK-7", Name = "Lost", Description = "d", Workflow = "direct" });
+        desk.Host.Record(desk.Room.Settings, new TaskProposed { Id = "TST-PR-7", Name = "Lost", Description = "d", Workflow = "direct" });
 
         await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
 
-        Assert.Equal("TST-TK-8", desk.State.Proposals[^1].Asked.Id);
+        Assert.Equal("TST-PR-8", desk.State.Proposals[^1].Asked.Id);
+    }
+
+    [Fact]
+    public async Task A_task_started_after_proposals_were_made_takes_the_next_task_number()
+    {
+        using var desk = new DeskFixture();
+        var first = await desk.Start("first", Passing);
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose("One"));
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose("Two"));
+        desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = false });
+
+        var second = await desk.Start("second", Passing);
+
+        Assert.Equal("TST-TK-1", Assert.IsType<TaskStarted>(desk.Repo.Events(first.TaskId)[0]).Address);
+        Assert.Equal("TST-TK-2", Assert.IsType<TaskStarted>(desk.Repo.Events(second.TaskId)[0]).Address);
     }
 
     public static TheoryData<string[], string> Refusals() => new()
@@ -310,12 +326,12 @@ public class DeskProposalTests
         var result = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", " tst-pl-3b "]);
         var ticked = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3a"]);
 
-        Assert.StartsWith("Put to the user as proposal TST-TK-1.", result.Text);
+        Assert.StartsWith("Put to the user as proposal TST-PR-1.", result.Text);
         Assert.Equal(["TST-PL-3b"], Assert.Single(desk.State.Proposals).Asked.Builds);
         Assert.Contains("TST-PL-3a is done already.", ticked.Text);
 
         var twice = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
-        Assert.Equal("Refused: Proposal TST-TK-1, which waits on the user, builds TST-PL-3b.", twice.Text);
+        Assert.Equal("Refused: Proposal TST-PR-1, which waits on the user, builds TST-PL-3b.", twice.Text);
         Assert.Single(desk.State.Proposals);
     }
 
@@ -412,8 +428,8 @@ public class DeskProposalTests
         await desk.Call(Desk.ProposeTask, DeskFixture.Propose(name: ""));
         var third = await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
 
-        Assert.Contains("proposal TST-TK-2", third);
-        Assert.Equal(["TST-TK-1", "TST-TK-2"], desk.State.Proposals.Select(p => p.Asked.Id));
+        Assert.Contains("proposal TST-PR-2", third);
+        Assert.Equal(["TST-PR-1", "TST-PR-2"],desk.State.Proposals.Select(p => p.Asked.Id));
     }
 
     [Fact]
@@ -929,7 +945,7 @@ public class DeskAssembledProposalTests : IDisposable
         var result = await Propose("", $$"""{ "steps": {{Steps}}, "loops": [ { "from": "check", "backTo": "implement", "limit": 3 } ] }""");
 
         Assert.False(result.Refused, result.Text);
-        Assert.Contains("proposal TST-TK-1", result.Text);
+        Assert.Contains("proposal TST-PR-1", result.Text);
         var asked = Assert.Single(Proposals).Asked;
         Assert.Equal("assembled", asked.Workflow);
         Assert.Equal("assembled", asked.Assembled!.Id);

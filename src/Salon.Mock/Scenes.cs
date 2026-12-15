@@ -478,6 +478,7 @@ public static class Scenes
             "Desk",
             "It needs you: the export's merge waits on your word, since the checkout moved.",
             report: new MessageReport(ReportVerdict.NeedsYou, [new Finding(FindingKind.Note, "The checkout moved", "")]));
+        world.Propose(desk, "Desk", "Keep a retried charge's first id", "DEM-PR-1", Salon.UI.ProposalState.Approved, "DEM-TK-9");
     }
 
     private static void Questions(MockWorld world)

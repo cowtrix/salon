@@ -443,7 +443,28 @@ public class DeskMachineCommandsTests
         var outcome = await SendAndWait(world, "please propose something");
         Assert.True(outcome.Done, outcome.Message);
         Assert.Single(world.State.Proposals);
-        return (world, "TST-TK-1");
+        return (world, "TST-PR-1");
+    }
+
+    [Fact]
+    public async Task Approving_a_proposal_with_an_old_task_id_starts_a_task_under_a_new_number_and_keeps_the_old_id()
+    {
+        using var world = new DeskWorld();
+        const string old = "TST-TK-77";
+        new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new TaskProposed { Id = old, Name = "Fix it", Description = "Do the thing", Workflow = "direct" });
+        await Underway(world);
+
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, old, "approve", null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        var done = await world.DoAsAskedAsync("done");
+        var decided = Assert.Single(world.State.Proposals).Decided!;
+        Assert.Equal((old, outcome.TaskId), (decided.Id, decided.TaskId));
+        var started = Driver.ReadTaskInfo(world.Repo.Root, done, world.Repo.Source).Address;
+        Assert.Matches(@"^TST-TK-\d+$", started);
+        Assert.NotEqual(old, started);
+        var told = world.State.Lines.Last().Text;
+        Assert.Contains($"approved proposal {old}", told);
     }
 
     [Fact]
@@ -466,7 +487,8 @@ public class DeskMachineCommandsTests
         var told = world.State.Lines.Last();
         Assert.Equal(ConversationState.Salon, told.From);
         var address = Driver.ReadTaskInfo(world.Repo.Root, outcome.TaskId!, world.Repo.Source).Address;
-        Assert.NotNull(address);
+        Assert.Matches(@"^TST-PR-\d+$", id);
+        Assert.Matches(@"^TST-TK-\d+$", Driver.ReadTaskInfo(world.Repo.Root, done, world.Repo.Source).Address);
         Assert.Contains($"approved proposal {id}", told.Text);
         Assert.Contains($"`{address}`", told.Text);
     }
@@ -492,7 +514,7 @@ public class DeskMachineCommandsTests
         Assert.True((await SendAndWait(world, "please propose something")).Done);
         Assert.Single(world.State.Proposals);
 
-        var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "approve", null);
 
         Assert.True(outcome.Done, outcome.Message);
         Assert.Equal("TST-PL-3", world.StandIn.Launches[^1].After("--rewrites"));
@@ -747,10 +769,10 @@ public class DeskWholeRunTests
 
         var said = await world.RunAsync("desk", "say", world.Key, "please propose something");
         Assert.Equal(Program.Ok, said.ExitCode);
-        Assert.Contains("proposed TST-TK-1", said.Output);
+        Assert.Contains("proposed TST-PR-1", said.Output);
 
         world.StandIn.Says("driving whole\n");
-        var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
+        var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "approve", null);
         Assert.True(approved.Done, approved.Message);
         var taskId = await world.DoAsAskedAsync(approved.TaskId!);
         Assert.Contains(world.Repo.Events(taskId), e => e is GateOpened);
@@ -761,7 +783,7 @@ public class DeskWholeRunTests
         Assert.DoesNotContain(world.State.Lines, l => l.Text.StartsWith("Task `", StringComparison.Ordinal));
         var gateTurn = world.Sessioned.Last();
         Assert.DoesNotContain("Task `", gateTurn);
-        Assert.Contains("The user approved proposal TST-TK-1", gateTurn);
+        Assert.Contains("The user approved proposal TST-PR-1", gateTurn);
 
         var decide = await world.RunAsync("decide", taskId, "approve", "--wait");
         Assert.Equal(Program.Ok, decide.ExitCode);
@@ -1138,6 +1160,22 @@ public class DeskFeedTests : IDisposable
         Assert.Equal(("Desk", "Fix it", "original", "direct", 100L, "main", "short", ProposalState.Open, null, ""), (widget.From, widget.Name, widget.Description, widget.Workflow, widget.Budget, widget.Where, widget.Why, widget.State, widget.TaskId, widget.Note));
         Assert.Equal(["P1"], desks.Conversation(WorldView.DeskNodeId(key))!.OpenWidgets.Select(i => i.Id));
         Assert.Null(widget.Assembled);
+    }
+
+    [Fact]
+    public void A_proposal_carries_its_PR_address_and_one_with_an_older_id_carries_none()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var s = Settings(key);
+        host.Record(s, new TaskProposed { Id = "SAL-PR-3", Name = "a", Description = "d", Workflow = "direct" });
+        host.Record(s, new TaskProposed { Id = "P1", Name = "b", Description = "d", Workflow = "direct" });
+        host.Record(s, new TaskProposed { Id = "SAL-TK-4", Name = "c", Description = "d", Workflow = "direct" });
+        desks.Refresh();
+
+        var widgets = desks.Conversation(WorldView.DeskNodeId(key))!.Items.Select(i => (ProposalWidget)i.Widget!).ToList();
+
+        Assert.Equal(["SAL-PR-3", null, null], widgets.Select(w => w.Address));
     }
 
     [Fact]

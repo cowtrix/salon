@@ -26,6 +26,10 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   is set; off by default), no query strings, no local, private or metadata addresses, caps on 
   size, time and count. A grant is an event and is named in the task summary. A verifier holds 
   none. `search` is planned, not built.
+- **Approving a proposal.** The Desk's log records the proposal's `PR` address (`ProposalDecided.Id`)
+  beside the task started (`TaskId`). The task is given its `TK` address only then. A proposal
+  cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
+  once the first is approved.
 
 ## How the feed reads
 

@@ -115,6 +115,9 @@
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. A plan change is approved or declined beside the change, and a
   choice is answered beside its question.
+- **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
+  name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
+  `P1`, shows none.
 - **The column leads with the person.** From the top: title and state, the toolbar, what
   waits on the person, then figures and findings, then what is folded away. What waits is a
   task's banners and questions, a plan's landing with its quotations and choices, each

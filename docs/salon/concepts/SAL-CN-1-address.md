@@ -23,7 +23,7 @@ The written form of an address is its **shortcode**:
 - `PREFIX`: three capital letters or digits. It belongs to the repository: the one its
   `salon.json` gives, else the first three letters and digits of its name, filled out with `X`.
 - `KIND`: two capital letters, the kind of thing. The kinds are fixed by salon (the table in
-  design.md section 15), and a project may add kinds in `salon.json`.
+  design.md section 15). No project setting adds kinds.
 - `number`: a sequential number within the prefix and kind, written with no leading zeroes:
   `SAL-TK-7`, not `SAL-TK-0007`. It is at least 1. An address written with leading zeroes is
   still read as the same address.
@@ -54,8 +54,11 @@ Files and symbols keep their paths and names, which are already single.
 - An address is never reused. Within one clone of a repository the allocator gives no number
   twice; two clones that both allocate can collide, which design.md section 16 records as not
   yet dealt with.
-- A task is named by its address or by its dated id. It is given an address when it starts
-  and keeps its dated id as the name of its folder and branch.
+- A task is named by its address or by its dated id. Its `TK` address is given when it starts,
+  and is its only one; it keeps its dated id as the name of its folder and branch.
+- A Desk's proposal has a `PR` address, given when the Desk proposes it. The task that comes
+  of it is given its own `TK` address when it starts. A proposal cannot be named in `after`:
+  chaining is not built, and the Desk proposes a dependent task once the first is approved.
 - A task from before the Catalogue has no address, and its id serves.
 - A repository has no address. A link has none and is named by its ends.
 - A Desk's address has the kind `DK` (`plans/done/canvas_plan.md`).
@@ -69,7 +72,7 @@ or an id: a task's dated id is a different name, kept beside its address.
 
 Salon is to give every address, of every kind, as it gives tasks' and plans'. It does not
 yet for concepts: nothing in salon asks the allocator for a `CN` address. It gives only
-tasks' (`TK`, in `Driver.cs` and `DeskRoom.cs`) and plans' (`PL`, in `Driver.cs` and
+tasks' (`TK`, in `Driver.cs`), proposals' (`PR`, in `DeskRoom.cs`) and plans' (`PL`, in `Driver.cs` and
 `PlanAddressing.cs`). SAL-CN-1 to SAL-CN-13 were numbered by hand, and on 2026-12-08
 `"CN": 14` was written into `docs/salon/catalogue.json` with them, so the allocator knows they are
 taken and would not give them again.
