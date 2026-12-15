@@ -5,57 +5,96 @@ using System.Text.RegularExpressions;
 namespace Salon.UI.Plane;
 
 /// <summary>
-/// The small arrowheads repeated along a link at an even spacing, which show its direction where the end marker is
-/// hidden behind the mark it reaches. They are one path of open heads, not moving, drawn over a path of any shape
-/// the plane writes: moves, lines, quadratic and cubic bends and circular arcs.
+/// The small arrowheads along a link, of one shape from its middle to its end, which show its direction. They are
+/// one path of open heads, not moving, drawn over a path of any shape the plane writes: moves, lines, quadratic and
+/// cubic bends and circular arcs.
 /// </summary>
 internal static partial class PlaneChevrons
 {
     /// <summary>The distance along a link between two heads, about.</summary>
-    internal const double Spacing = 44;
+    internal const double Spacing = 88;
 
     /// <summary>How far back from its tip each arm of a head reaches, and how far it spreads to the side.</summary>
     internal const double Reach = 10, Spread = 7;
 
-    /// <summary>The path of the heads along <paramref name="path"/>; empty where it has no length.</summary>
-    internal static string Along(string path)
+    /// <summary>The turn, in radians, within a head's reach above which no head stands there.</summary>
+    internal const double SharpTurn = Math.PI * 40 / 180;
+
+    /// <summary>
+    /// The path of the heads along <paramref name="path"/>; empty where it has no length. One head ends the link, its
+    /// tip at the end of the path; the others stand at the middles of equal parts, and not where the path turns sharply.
+    /// </summary>
+    internal static string Along(string path) => Heads(path, true);
+
+    /// <summary>The one head that ends <paramref name="path"/>; empty where it has no length.</summary>
+    internal static string Head(string path) => Heads(path, false);
+
+    private static string Heads(string path, bool middles)
     {
         var points = Flatten(path);
-        var length = 0d;
+        var from = new List<double> { 0 };
         for (var i = 1; i < points.Count; i++)
         {
-            length += Apart(points[i - 1], points[i]);
+            from.Add(from[^1] + Apart(points[i - 1], points[i]));
         }
 
+        var length = from[^1];
         if (length < 1)
         {
             return "";
         }
 
-        // Heads at the middles of equal parts: one part where the link is short.
-        var count = Math.Max(1, (int)Math.Round(length / Spacing));
         var written = new StringBuilder();
-        var (segment, before) = (1, 0d);
-        for (var n = 0; n < count; n++)
+        if (middles)
         {
-            var at = (n + 0.5) * length / count;
-            while (segment < points.Count - 1 && before + Apart(points[segment - 1], points[segment]) < at)
+            var count = (int)(length / Spacing);
+            for (var n = 0; n < count; n++)
             {
-                before += Apart(points[segment - 1], points[segment]);
+                var at = (n + 0.5) * length / count;
+                var (before, there, after) = (At(at - Reach).Point, At(at).Point, At(at + Reach).Point);
+                if (Turn((there.X - before.X, there.Y - before.Y), (after.X - there.X, after.Y - there.Y)) <= SharpTurn)
+                {
+                    Write(at);
+                }
+            }
+        }
+
+        Write(length);
+        return written.ToString();
+
+        void Write(double at)
+        {
+            var ((tx, ty), (ux, uy)) = At(at);
+            // The tip leads: the head sits across the path with its point forward.
+            var (bx, by) = (tx - (ux * Reach), ty - (uy * Reach));
+            written.Append(CultureInfo.InvariantCulture, $"{(written.Length == 0 ? "" : " ")}M{PlaneIcons.N(bx - (uy * Spread))} {PlaneIcons.N(by + (ux * Spread))} L{PlaneIcons.N(tx)} {PlaneIcons.N(ty)} L{PlaneIcons.N(bx + (uy * Spread))} {PlaneIcons.N(by - (ux * Spread))}");
+        }
+
+        // The point at a distance along the path, and the direction of the piece it is on.
+        ((double X, double Y) Point, (double X, double Y) Direction) At(double distance)
+        {
+            distance = Math.Clamp(distance, 0, length);
+            var segment = 1;
+            while (segment < points.Count - 1 && from[segment] < distance)
+            {
                 segment++;
             }
 
             var (a, b) = (points[segment - 1], points[segment]);
             var run = Math.Max(1e-9, Apart(a, b));
-            var along = Math.Clamp((at - before) / run, 0, 1);
-            var (ux, uy) = ((b.X - a.X) / run, (b.Y - a.Y) / run);
-            var (tx, ty) = (a.X + ((b.X - a.X) * along), a.Y + ((b.Y - a.Y) * along));
-            // The tip leads: the head sits across the path with its point forward.
-            var (bx, by) = (tx - (ux * Reach), ty - (uy * Reach));
-            written.Append(CultureInfo.InvariantCulture, $"{(n == 0 ? "" : " ")}M{PlaneIcons.N(bx - (uy * Spread))} {PlaneIcons.N(by + (ux * Spread))} L{PlaneIcons.N(tx)} {PlaneIcons.N(ty)} L{PlaneIcons.N(bx + (uy * Spread))} {PlaneIcons.N(by - (ux * Spread))}");
+            var part = Math.Clamp((distance - from[segment - 1]) / run, 0, 1);
+            return ((a.X + ((b.X - a.X) * part), a.Y + ((b.Y - a.Y) * part)),((b.X - a.X) / run, (b.Y - a.Y) / run));
+        }
+    }
+
+    private static double Turn((double X, double Y) a, (double X, double Y) b)
+    {
+        if ((a.X == 0 && a.Y == 0) || (b.X == 0 && b.Y == 0))
+        {
+            return 0;
         }
 
-        return written.ToString();
+        return Math.Abs(Math.Atan2((a.X * b.Y) - (a.Y * b.X), (a.X * b.X) + (a.Y * b.Y)));
     }
 
     /// <summary>The points of a path close together along it, from its start to its end.</summary>
