@@ -2693,7 +2693,8 @@ public sealed class Driver
                 planDocument: PlanDocumentIn(worktree),
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
-                description: State.Description);
+                description: State.Description,
+                budget: () => State.Budget);
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

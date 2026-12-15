@@ -44,4 +44,20 @@ public class SendReportRunTests
         Assert.Equal((1, ReportVerdict.PartlyDone), (sent.Attempt, sent.Verdict));
         Assert.Equal("I built the first half.", repo.Events("task").OfType<StepFinished>().Single(f => f.StepId == "implement").Result);
     }
+
+    [Theory]
+    [InlineData(500, true)]
+    [InlineData(5_000, false)]
+    public async Task An_amount_to_add_is_kept_only_where_the_task_budget_as_it_stands_allows_it(long amount, bool kept)
+    {
+        using var repo = new SimulatedTestRepo();
+        var script = Script(Passing);
+        var suggest = $$"""{ "act": "add budget", "amount": {{amount}}, "reason": "It needs more" }""";
+        script.Steps["implement"] = [script.Steps["implement"][0] with { ToolCalls = [new FakeToolCall { Tool = AgentReports.Tool, Select = ["[]", "done", suggest] }] }];
+
+        await repo.DriverWithChecks(new FakeProvider(script)).StartAsync(Reviewed, new TaskOptions { TaskId = "task", Budget = 1_000 });
+
+        var sent = Assert.Single(repo.Events("task").OfType<ReportSent>(), r => r.StepId == "implement");
+        Assert.Equal(kept ? amount : null, sent.Suggestion?.Amount);
+    }
 }

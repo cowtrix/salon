@@ -1155,8 +1155,11 @@ every author step, mends included. Since `SAL-PL-32k` a plan's owner and the Des
   Merge, Resume, Archive and Message: those the toolbar offers that end and undo nothing. Retry with
   a note is among them, because it only runs the step again. Decline and Revert are never
   suggested: an agent can only say so in words. An act outside the list, an amount of zero or
-  below, an amount above the budget as it stands (checked when the page draws it) and a reason
-  beyond 120 characters are refused with a reason to the agent, and the rest of the report is kept.
+  below, an amount above the budget as it stands (checked when the agent calls the tool, and again
+  when the page draws it) and a reason beyond 120 characters are refused with a reason to the
+  agent, and the rest of the report is kept. Only the reports of a task's steps carry one: the
+  owner's and the Desk's are asked for none and keep none, for a conversation has no act to draw
+  it as.
   An amount is for Add budget only; where none is given, salon offers its own. The act is drawn
   as the toolbar's own button, marked as suggested with the reason beside it, and only where the
   toolbar offers it now: a suggestion that has gone stale is not drawn. A suggestion passes no note
@@ -1173,7 +1176,7 @@ every author step, mends included. Since `SAL-PL-32k` a plan's owner and the Des
   tools does not take it. The texts ask for the message first, then the report. A turn that says nothing leaves its report belonging to none, and it never moves to a later
   turn. A second report in a turn replaces the first. Salon adds no figures to it, since it has
   none of its own that are about one message, and it reads nothing out of the text. A report
-  suggests no act: what the person may do is as it was.
+  suggests no act: what the person may do is as it was; what it would have done it says in words.
 
 ### Enforcement belongs to salon, not the provider
 

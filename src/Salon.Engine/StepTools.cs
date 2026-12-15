@@ -62,6 +62,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private int _fetches;
     private int _reports;
     private readonly string? _planNotes;
+    private readonly Func<long>? _budget;
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
     private readonly PlanDocumentChange? _planDocument;
@@ -111,8 +112,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         TimeSpan? keptGrace = null,
         int fetched = 0,
         int reported = 0,
-        string description = "")
+        string description = "",
+        Func<long>? budget = null)
     {
+        _budget = budget;
         _description = description;
         _fetches = fetched;
         _reports = reported;
@@ -973,8 +976,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(AgentReports.Tool, given, why!);
         }
 
-        // The budget as it stands is the page's to check when it draws; here an amount is held only to be above zero.
-        var (suggestion, refused) = AgentReports.Suggested(given, null);
+        var (suggestion, refused) = AgentReports.Suggested(given, _budget?.Invoke());
         _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings, Verdict = verdict, Suggestion = suggestion });
         return new ToolCallResult(
             refused is null ? "Kept as this step's report. Calling again replaces it." : $"Kept as this step's report, without the suggested act: {refused} Call again to replace it.",
