@@ -120,16 +120,23 @@ public sealed class CheckTimesTests : IDisposable
     [Theory]
     [InlineData(0.5)]
     [InlineData(null)]
-    public async Task A_run_on_a_busy_machine_or_one_that_cannot_be_read_is_neither_told_nor_counted(double? otherShare)
+    public async Task A_slow_run_on_a_busy_machine_or_one_that_cannot_be_read_is_not_told(double? otherShare)
+    {
+        await Earlier(5);
+
+        Assert.Null((await Checked(200, otherShare)).Slower);
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(null)]
+    public async Task A_run_on_a_busy_machine_or_one_that_cannot_be_read_is_not_counted(double? otherShare)
     {
         await Earlier(4);
-        var busy = await Checked(200, otherShare);
+        await Checked(200, otherShare);
 
         // Had that run counted, it would have been the fifth.
-        var next = await Checked(200);
-
-        Assert.Null(busy.Slower);
-        Assert.Null(next.Slower);
+        Assert.Null((await Checked(200)).Slower);
     }
 
     [Fact]
