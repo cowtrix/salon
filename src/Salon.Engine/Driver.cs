@@ -2694,7 +2694,9 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
-                budget: () => State.Budget);
+                budget: () => State.Budget,
+                files: StepFiles.For(driver._provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
+                    worktree.PrivateEntry, cancellationToken));
             var capabilities = driver._provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";

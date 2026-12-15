@@ -69,13 +69,17 @@ public sealed class ServerTests : IAsyncLifetime
         var built = await client.CallToolAsync("build");
         var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B", "C" } });
         var all = await client.CallToolAsync("test");
+        await client.CallToolAsync("list_files");
+        await client.CallToolAsync("edit_file", new Dictionary<string, object?> { ["path"] = "src/new.txt", ["before"] = "", ["after"] = "abc" });
+        await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "docs/rules.md", ["part"] = 2 });
+        await client.CallToolAsync("search_files", new Dictionary<string, object?> { ["query"] = "Dispatch", ["prefix"] = "docs/" });
         await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B" }, ["everyTier"] = true });
 
-        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "delete", "describe_change", "fetch", "hand_over", "list_friction", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "read_log", "report", "report_friction", "repository_state", "retry_task", "send_report", "show_at_gate", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
-        Assert.Equal(["build", "test A.B,C", "test", $"test A.B,{ToolCommands.EveryTier}"], _tools.Calls);
+        Assert.Equal(["build", "test A.B,C", "test", "list_files ", "edit_file src/new.txt,,abc", "read_file docs/rules.md,2", "search_files Dispatch,docs/", $"test A.B,{ToolCommands.EveryTier}"], _tools.Calls);
     }
 
     [Fact]

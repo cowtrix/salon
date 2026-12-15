@@ -105,6 +105,26 @@ public sealed class McpToolServer : IToolServer, IAsyncDisposable
 [McpServerToolType]
 internal sealed class StepToolCalls
 {
+    [McpServerTool(Name = ToolCommands.ListFiles)]
+    [Description("List the step's text files. Optionally restrict paths to a prefix.")]
+    public static Task<string> ListFiles(IHttpContextAccessor accessor, string? prefix = null, CancellationToken cancellationToken = default) =>
+        Call(accessor, ToolCommands.ListFiles, [prefix ?? ""], cancellationToken);
+
+    [McpServerTool(Name = ToolCommands.ReadFile)]
+    [Description("Read a listed path or the full path of a review diff. Parts start at 1.")]
+    public static Task<string> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default) =>
+        Call(accessor, ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+
+    [McpServerTool(Name = ToolCommands.SearchFiles)]
+    [Description("Find a literal, case-sensitive query in lines of text files. Optionally restrict paths to a prefix.")]
+    public static Task<string> SearchFiles(IHttpContextAccessor accessor, string query, string? prefix = null, CancellationToken cancellationToken = default) =>
+        Call(accessor, ToolCommands.SearchFiles, [query, prefix ?? ""], cancellationToken);
+
+    [McpServerTool(Name = ToolCommands.EditFile)]
+    [Description("Replace one exact occurrence of before with after in a writable project file. Use an empty before to create a new file. Give a relative path with forward slashes.")]
+    public static Task<string> EditFile(IHttpContextAccessor accessor, string path, string before, string after, CancellationToken cancellationToken) =>
+        Call(accessor, ToolCommands.EditFile, [path, before, after], cancellationToken);
+
     [McpServerTool(Name = "build")]
     [Description("Builds the project in your working directory and returns the exit code and a report of what failed and where when one can be made from the output, otherwise the whole output. Takes no arguments.")]
     public static Task<string> Build(IHttpContextAccessor accessor, CancellationToken cancellationToken) =>
