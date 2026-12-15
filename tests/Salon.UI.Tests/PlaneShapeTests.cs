@@ -53,22 +53,11 @@ public class PlaneShapeTests : PlaneContext
         return edges.Max();
     }
 
-    /// <summary>The three corners of the head at a path's end, from the sizes of the marker: its tip first.</summary>
-    private static (double X, double Y)[] Head(IElement marker, string d)
+    /// <summary>The three points of the head at a path's end: one arm's end, the tip, the other arm's end.</summary>
+    private static (double X, double Y)[] Head(string d)
     {
-        var box = Numbers(marker.GetAttribute("viewBox") ?? marker.GetAttribute("viewbox")!)[2];
-        double Of(string name) => Number(marker.GetAttribute(name) ?? marker.GetAttribute(name.ToLowerInvariant()));
-        var scale = Of("markerWidth") / box;
-        var (length, half, back) = (box * scale, box * scale / 2, Of("refX") * scale);
-
-        // The line comes in from the last point written before its end: a straight run's start or a bend's control.
-        var n = Numbers(d);
-        var (x, y) = (n[^2], n[^1]);
-        var (dx, dy) = (x - n[^4], y - n[^3]);
-        var run = Math.Sqrt((dx * dx) + (dy * dy));
-        var (ux, uy) = (dx / run, dy / run);
-        var (bx, by) = (x - (ux * back), y - (uy * back));
-        return [(bx + (ux * length), by + (uy * length)), (bx - (uy * half), by + (ux * half)), (bx + (uy * half), by - (ux * half))];
+        var n = Numbers(PlaneChevrons.Head(d));
+        return [(n[0], n[1]), (n[2], n[3]), (n[4], n[5])];
     }
 
     private static double FromSegment((double X, double Y) point, (double X, double Y) a, (double X, double Y) b)
@@ -80,18 +69,17 @@ public class PlaneShapeTests : PlaneContext
 
     private static void AssertHeadsOutsideEveryMark(IRenderedComponent<SkinPlane> cut, string what)
     {
-        var marker = cut.Find("marker#plane-arrow");
         var marks = cut.FindAll(".mark").ToList();
-        var lines = cut.FindAll("path[marker-end]").ToList();
+        var lines = cut.FindAll("path.link, path.spoke").ToList();
         Assert.NotEmpty(lines);
         foreach (var line in lines)
         {
             var d = line.GetAttribute("d")!;
-            var head = Head(marker, d);
+            var head = Head(d);
             foreach (var mark in marks)
             {
                 var (centre, edge) = (Centre(mark), Edge(mark));
-                var nearest = Enumerable.Range(0, 3).Min(i => FromSegment(centre, head[i], head[(i + 1) % 3]));
+                var nearest = Enumerable.Range(0, 2).Min(i => FromSegment(centre, head[i], head[i + 1]));
                 Assert.True(nearest > edge, $"{what}: {mark.GetAttribute("id")}, which reaches {edge:0.0}, covers the head of '{line.GetAttribute("aria-label") ?? line.GetAttribute("data-of")}', {nearest:0.0} from it");
             }
         }
