@@ -39,9 +39,8 @@ public sealed record TurnStarted : TaskEvent
 public sealed record MessageReport(ReportVerdict Verdict, IReadOnlyList<Finding> Findings);
 
 /// <summary>
-/// The agent sent its report in the turn <see cref="Turn"/>. It belongs to the last message the agent said before it
-/// in that turn, or where it said none before, to the first it says after. A report with no message in its turn
-/// belongs to none.
+/// The agent sent its report in the turn <see cref="Turn"/>. It belongs to the last message the agent says in that
+/// turn, whether said before the report or after it. A report in a turn that says nothing belongs to none.
 /// </summary>
 public sealed record MessageReported : TaskEvent
 {
@@ -256,7 +255,7 @@ public sealed record ConversationState
     /// <summary>The number in the log of the start of the turn under way.</summary>
     private long OpenFrom { get; init; }
 
-    /// <summary>A report the turn under way sent before it said anything, which belongs to the first message it says.</summary>
+    /// <summary>The report the turn under way sent. It belongs to the last message the turn says, so it moves to a message said after it.</summary>
     private MessageReport? Unplaced { get; init; }
 
     public int Compressions { get; init; }
@@ -355,10 +354,21 @@ public sealed record ConversationState
     {
         var next = e switch
         {
-            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text) { Report = x.From == Agent ? Unplaced : null }), Unplaced = x.From == Agent ? null : Unplaced },
+            Said { From: Agent } x when Unplaced is not null => this with
+            {
+                Lines = Lines
+                    .Select(l => l.Report is not null && l.Seq > OpenFrom ? l with { Report = null } : l)
+                    .Append(new Line(x.Seq, x.At, x.From, x.Text) { Report = Unplaced })
+                    .ToImmutableList(),
+            },
+            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text)) },
             MessageReported x when x.Turn == OpenTurn =>
                 Lines.FindLastIndex(l => l.From == Agent && l.Seq > OpenFrom) is >= 0 and var at
-                    ? this with { Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings) }) }
+                    ? this with
+                    {
+                        Unplaced = new MessageReport(x.Verdict, x.Findings),
+                        Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings) }),
+                    }
                     : this with { Unplaced = new MessageReport(x.Verdict, x.Findings) },
             TurnStarted x => this with
             {

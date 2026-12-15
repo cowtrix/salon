@@ -100,11 +100,19 @@ public class ConversationFoldTests
     }
 
     [Fact]
-    public void A_report_sent_before_its_message_belongs_to_the_message_that_follows_in_its_turn()
+    public void A_report_sent_before_its_message_belongs_to_the_last_message_that_follows_in_its_turn()
     {
         var state = Fold(Human("a"), Begin(1, 1, fresh: true), Reported(1, "one"), Agent("first"), Agent("second"), End(1));
 
-        Assert.Equal("-,one,-", Titles(state));
+        Assert.Equal("-,-,one", Titles(state));
+    }
+
+    [Fact]
+    public void A_report_between_a_preamble_and_the_account_belongs_to_the_account()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Agent("I'll look."), Reported(1, "one"), Agent("The account."), End(1));
+
+        Assert.Equal("-,-,one", Titles(state));
     }
 
     [Fact]

@@ -1157,8 +1157,8 @@ every author step, mends included. Since `SAL-PL-32k` a plan's owner and the Des
   plan's column. The message stays the full account. A short reply needs no report, and a
   message with none is drawn as before; old logs hold none and read as they did.
 - **Which message.** The log's order settles it. A report belongs to the last message the agent
-  said in its turn before the report; where it said none yet, to the first it says after.
-  A turn that says nothing leaves its report belonging to none, and it never moves to a later
+  says in its turn, whether said before the report or after it, so a preamble before the
+  tools does not take it. The texts ask for the message first, then the report. A turn that says nothing leaves its report belonging to none, and it never moves to a later
   turn. A second report in a turn replaces the first. Salon adds no figures to it, since it has
   none of its own that are about one message, and it reads nothing out of the text. A report
   suggests no act: what the person may do is as it was.

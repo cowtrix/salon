@@ -769,7 +769,7 @@ public class DeskMessageReportTests
             ]);
 
     [Fact]
-    public async Task A_report_the_desk_sends_is_kept_with_the_message_it_followed_and_not_with_a_later_one()
+    public async Task A_report_the_desk_sends_is_kept_with_the_last_message_of_its_turn()
     {
         using var desk = new DeskFixture();
         Turn(desk, new Said { From = ConversationState.Agent, Text = "first" });
@@ -779,10 +779,10 @@ public class DeskMessageReportTests
 
         Assert.False(result.Refused);
         Assert.Equal(["first", "second"], desk.State.Lines.Where(l => l.From == ConversationState.Agent).Select(l => l.Text));
-        var report = Assert.IsType<MessageReport>(desk.State.Lines.Single(l => l.Text == "first").Report);
+        var report = Assert.IsType<MessageReport>(desk.State.Lines.Single(l => l.Text == "second").Report);
         Assert.Equal(ReportVerdict.NeedsYou, report.Verdict);
         Assert.Equal("The total is wrong", Assert.Single(report.Findings).Title);
-        Assert.Null(desk.State.Lines.Single(l => l.Text == "second").Report);
+        Assert.Null(desk.State.Lines.Single(l => l.Text == "first").Report);
     }
 
     [Fact]

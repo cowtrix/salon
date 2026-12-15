@@ -146,7 +146,7 @@ public static class Scenes
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
         (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
-        (new("questions","threads and choices raised by agents", true), Questions),
+        (new("questions", "threads and choices raised by agents", true), Questions),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
