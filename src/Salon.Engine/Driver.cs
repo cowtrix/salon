@@ -1996,7 +1996,7 @@ public sealed class Driver
 
                     if (plan.Rejected is not null)
                     {
-                        held = $"The landing of plan {State.Plan} was rejected, and nothing is merged into its branch while that stands.";
+                        held = $"The landing of plan {State.Plan} was reverted, and nothing is merged into its branch while that stands.";
                         return null;
                     }
 

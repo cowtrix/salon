@@ -33,7 +33,7 @@ public interface IPlanMoves
     /// <summary>Sends the landing that waits back with a note saying what is to change.</summary>
     Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => Refused();
 
-    /// <summary>Rejects the landing that waits, which discards the stretch. The reason may be empty.</summary>
+    /// <summary>Reverts the landing that waits, which sets the stretch back. The reason may be empty.</summary>
     Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => Refused();
 
     /// <summary>Approves the change to the plan that waits, named by its number.</summary>

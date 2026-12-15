@@ -65,7 +65,7 @@ public sealed class Program
         salon plan answer <choice address> <letters or none>
         salon plan decide <address> approve
         salon plan decide <address> revise --reason <text>
-        salon plan decide <address> reject [--reason <text>]
+        salon plan decide <address> revert [--reason <text>]
         salon plan change <address> approve <number>
         salon plan change <address> decline <number> [--reason <text>]
         salon plan decline <address> [--reason <text>]
@@ -292,8 +292,8 @@ public sealed class Program
                 ["plan", "budget", var plan, var tokens] => PlanHere().Budget(plan, tokens, SpendingHere()),
                 ["plan", "decide", var plan, "approve"] => PlanHere().Decide(plan, SpendingHere()),
                 ["plan", "decide", var plan, "revise", "--reason", var note] => PlanHere().Revise(plan, note),
-                ["plan", "decide", var plan, "reject"] => PlanHere().Reject(plan, null),
-                ["plan", "decide", var plan, "reject", "--reason", var reason] => PlanHere().Reject(plan, reason),
+                ["plan", "decide", var plan, "revert"] => PlanHere().Revert(plan, null),
+                ["plan", "decide", var plan, "revert", "--reason", var reason] => PlanHere().Revert(plan, reason),
                 ["plan", "change", var plan, "approve", var number] => PlanHere().Change(plan, true, number, null),
                 ["plan", "change", var plan, "decline", var number] => PlanHere().Change(plan, false, number, null),
                 ["plan", "change", var plan, "decline", var number, "--reason", var reason] => PlanHere().Change(plan, false, number, reason),

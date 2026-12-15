@@ -65,12 +65,12 @@ public class PlanViewTests
         var view = PlanView.Of(Read(Text), waiting, "");
         Assert.Equal((2, "Why."), (view.Change!.Number, view.Change.Why));
         Assert.Equal(["One difference."], view.Change.Difference);
-        Assert.True(view.TasksUnderWay);
+        Assert.NotEqual(0, view.TasksUnderWay);
 
         var declined = PlanView.Of(Read(Text), waiting with { Declined = new PlanDecline("", "", "abc", "tag") }, "");
         Assert.Null(declined.Change);
-        Assert.True(declined.TasksUnderWay);
-        Assert.False(PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
+        Assert.NotEqual(0, declined.TasksUnderWay);
+        Assert.Equal(0, PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
     }
 
     private static EscalationPassed Passed(int seq, string key, string from, string line = "", string how = Escalations.Said) =>

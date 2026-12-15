@@ -354,7 +354,7 @@ public sealed class PlanChangeTests : IDisposable
 
         news.Due();
         Assert.Contains($"Make one proposal with `{Owner.ProposeChange}`", SaidBySalon[^1]);
-        await OwnerTurn(repo, "rejected the landing", Proposes("", "The same steps, done another way."));
+        await OwnerTurn(repo, "reverted the landing", Proposes("", "The same steps, done another way."));
         var (plan, ask) = Assert.Single(news.Asks());
         Assert.Equal((true, "It is change 1."), news.Propose(plan, ask));
         Assert.Equal(["The same steps again."], State(repo).Change!.Difference);

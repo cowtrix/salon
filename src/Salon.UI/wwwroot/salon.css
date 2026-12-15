@@ -417,6 +417,10 @@ section > h2 { margin-bottom: 0.7rem; }
 /* The act that ends the thing stands apart from the rest. */
 .toolbar button.ends { margin-left: auto; }
 .toolbar .withheld { color: var(--muted); }
+.toolbar .act-menu { position: relative; }
+.toolbar .act-menu summary { color: var(--muted); cursor: pointer; }
+/* Laid over what is under it, so that opening the menu moves nothing. */
+.toolbar .act-menu button { left: 0; margin-top: 0.3rem; position: absolute; top: 100%; white-space: nowrap; z-index: 1; }
 span.archived { display: inline-block; margin: 0 0.6rem 0.5rem 0; }
 
 .start-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; }
@@ -737,10 +741,8 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column h3 { font-size: 0.95rem; margin: 1.4rem 0 0.5rem; }
 .column .doing { margin: 0 0 0.8rem; }
 .column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
-.column .plan-moves .plan-budget, .column .plan-moves .plan-decline { margin-top: 1.4rem; }
+.column .plan-moves .plan-budget { margin-top: 1.4rem; }
 .column .plan-moves .plan-budget .meter { flex: 1 1 8rem; }
-.column .plan-moves .plan-budget input { width: 9rem; }
-.column .plan-moves .plan-decline { border-top: 1px solid var(--line); padding-top: 1rem; }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-carried { margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-asks { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.8rem; }

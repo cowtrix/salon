@@ -20,6 +20,8 @@ public class DeclineCommandTests
             ["decide", taskId, "reject"],
             ["decide", taskId, "reject", "--reason", "no"],
             ["plan", "change", "TST-PL-1", "reject", "1"],
+            ["plan", "decide", "TST-PL-1", "reject"],
+            ["plan", "decide", "TST-PL-1", "reject", "--reason", "no"],
         ];
         foreach (var command in old)
         {

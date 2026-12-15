@@ -145,7 +145,7 @@ public static class Owner
     /// <summary>
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
     /// merged or ended, a task that waits escalated or stopped, an escalation or a conflict of the plan's branch,
-    /// a merged task sent back, a landing merged, sent back or rejected, a change decided, a step that can no longer be met, the plan's
+    /// a merged task sent back, a landing merged, sent back or reverted, a change decided, a step that can no longer be met, the plan's
     /// budget used up.
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
@@ -262,7 +262,7 @@ public static class Owner
 
         if (state.Rejected is { } rejected)
         {
-            events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user rejected the landing at gate {Step(rejected.Gate)}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
+            events.Add(($"rejected:{rejected.Gate}:{rejected.Commit}", $"The user reverted the landing at gate {Step(rejected.Gate)}{(rejected.Reason.Length > 0 ? $": \"{OneLine(rejected.Reason).Replace('"', '\'')}\"" : ".")} "
                 + $"The stretch is discarded: the plan's branch is set back to the repository's branch, where its steps are unticked, and what it held is tagged `{rejected.Tag}`. "
                 + $"Nothing of the plan starts until the user approves a change to it, or declines it. Make one proposal with `{ProposeChange}`: changed step lines, or no lines at all to propose the same steps again.", null));
         }

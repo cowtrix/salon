@@ -72,6 +72,16 @@
   again, and so does Archive on a task that waits on the person; the question says only how
   many changed files will not be merged, and what is always so is in the button's tip.
   With no commands the toolbar says what to type.
+- **A plan and its steps have the same toolbar.** A plan not approved offers Approve and
+  Other budget. A landing at a gate offers Approve, Send back, Decline and, under "More",
+  Revert…; a landing approved and not merged, Approve again. A running plan offers Message,
+  Add budget and Decline, and one out of budget the amount to add (a quarter of the budget,
+  or what clears what is used, whichever is more), Other amount and Decline. "Add budget"
+  and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
+  again, and a step that is yours offers Complete step. Revert… asks with the number of
+  steps that lose their ticks, and Decline with the number of tasks that end; the landing's
+  work is kept under a tag. A plan change is approved or declined beside the change, and a
+  choice is answered beside its question.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.
@@ -87,6 +97,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `toolbar`. Scenes with a Desk or a board show proposals, and say so.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

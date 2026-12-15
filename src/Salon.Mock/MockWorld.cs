@@ -499,8 +499,10 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             Finished = finished,
             Spent = budget is { } given ? new PlanSpent(0, given.Owner, given.Budget) : null,
             Steps = steps,
-            Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) : null,
-            TasksUnderWay = !finished,
+            Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate
+                ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) { Unticks = steps.Count(s => s.State == PlanStepState.Done) }
+                : null,
+            TasksUnderWay = finished ? 0 : steps.Count(s => s.State == PlanStepState.Running),
         }));
     }
 
@@ -516,11 +518,14 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
                 Landed = true,
                 Finished = false,
                 LeftToYou = letters,
-                TasksUnderWay = false,
+                TasksUnderWay = 0,
                 Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = true } : s)],
             },
         };
     }
+
+    /// <summary>The last plan added is shown as <paramref name="change"/> makes it.</summary>
+    internal void ShownAs(Func<PlanView, PlanView> change) => _plans[^1] = _plans[^1] with { Plan = change(_plans[^1].Plan) };
 
     /// <summary>The waiting landing of the last plan added asks these.</summary>
     internal void AskingAtGate(params GateChoice[] choices)

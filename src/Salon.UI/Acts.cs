@@ -16,14 +16,65 @@ public enum ActKind
     Archive,
     Unarchive,
     Decline,
+    OtherBudget,
+    ApproveAgain,
+    CheckAgain,
+    CompleteStep,
+    Revert,
 }
 
 /// <param name="Main">The one prominent act, first in its list.</param>
 /// <param name="Withheld">Not to be had now: the label says why, and nothing is pressed.</param>
-public sealed record Act(ActKind Kind, string Label, string? Tip = null, bool Main = false, bool Withheld = false)
+/// <param name="Disabled">Shown as a button that cannot be pressed yet.</param>
+/// <param name="Part">The letter of the step or part the act is on, where the list holds one for each.</param>
+public sealed record Act(ActKind Kind, string Label, string? Tip = null, bool Main = false, bool Withheld = false, bool Disabled = false, string? Part = null)
 {
     /// <summary>Whether it ends the thing: such an act is last, apart, and asks again.</summary>
     public bool Ends => Kind == ActKind.Decline;
+
+    /// <summary>Whether it is offered behind a menu.</summary>
+    public bool InMenu => Kind == ActKind.Revert;
+}
+
+/// <summary>A plan, or a step of one, as the list of its acts needs it told.</summary>
+public sealed record PlanActState
+{
+    public string? Message { get; init; }
+
+    /// <summary>The plan waits for its approval.</summary>
+    public bool Unapproved { get; init; }
+
+    /// <summary>Approval is refused whatever budget is given.</summary>
+    public bool Refused { get; init; }
+
+    /// <summary>Approval has a budget to go by without one being given.</summary>
+    public bool Budgeted { get; init; }
+
+    /// <summary>A landing waits to be decided.</summary>
+    public bool Landing { get; init; }
+
+    /// <summary>The choices of that landing's gate with no answer.</summary>
+    public int Unanswered { get; init; }
+
+    /// <summary>A landing was approved, is not merged, and waits to be approved again.</summary>
+    public bool ApproveAgain { get; init; }
+
+    public bool FailedChecks { get; init; }
+
+    /// <summary>The step the toolbar is drawn for; null where drawn for the plan.</summary>
+    public string? Step { get; init; }
+
+    /// <summary>The letters of that step and its parts that are the person's to complete now.</summary>
+    public IReadOnlyList<string> Yours { get; init; } = [];
+
+    /// <summary>The budget offered to a plan that has used its own up, as shown; null where it has not.</summary>
+    public string? Amount { get; init; }
+
+    public bool MayAddBudget { get; init; }
+
+    public bool Decline { get; init; }
+
+    public string? DeclineTip { get; init; }
 }
 
 /// <summary>What a thing waits for, as far as that settles what may be done to it.</summary>
@@ -118,6 +169,74 @@ public static class Acts
         if (state.Stands is Stands.Gate or Stands.Escalated or Stands.OverBudget or Stands.HeldMerge or Stands.Stopped or Stands.UnderWay)
         {
             acts.Add(new Act(ActKind.Decline, "Decline", state.DeclineTip));
+        }
+
+        return acts;
+    }
+
+    public static IReadOnlyList<Act> For(PlanActState state)
+    {
+        var acts = new List<Act>();
+        void Add(ActKind kind, string label, string? tip = null, bool disabled = false, string? part = null) =>
+            acts.Add(new Act(kind, label, tip, Main: acts.Count == 0, Disabled: disabled, Part: part));
+
+        if (state.Unapproved)
+        {
+            Add(ActKind.Approve, "Approve", disabled: state.Refused || !state.Budgeted);
+            Add(ActKind.OtherBudget, "Other budget", disabled: state.Refused);
+        }
+
+        if (state.Landing)
+        {
+            var label = state.Unanswered switch
+            {
+                0 => "Approve",
+                1 => "1 choice to answer",
+                var count => $"{count} choices to answer",
+            };
+            Add(ActKind.Approve, label, "Lands this work on the repository's branch", disabled: state.Unanswered > 0);
+            Add(ActKind.SendBack, "Send back", "The note goes to the owner");
+        }
+
+        if (state.ApproveAgain)
+        {
+            Add(ActKind.ApproveAgain, "Approve again", "Lands this work on the repository's branch");
+        }
+
+        if (state.FailedChecks)
+        {
+            Add(ActKind.CheckAgain, "Check again");
+        }
+
+        foreach (var letter in state.Yours)
+        {
+            Add(ActKind.CompleteStep, letter == state.Step ? "Complete step" : $"Complete {letter}", part: letter);
+        }
+
+        if (state.Amount is { } amount)
+        {
+            Add(ActKind.AddBudget, $"Add {amount}", "Weighted tokens");
+            Add(ActKind.OtherAmount, "Other amount");
+        }
+
+        if (state.Message is { } message)
+        {
+            Add(ActKind.Message, message);
+        }
+
+        if (state.Amount is null && state.MayAddBudget)
+        {
+            Add(ActKind.OtherAmount, "Add budget", "Weighted tokens");
+        }
+
+        if (state.Landing)
+        {
+            Add(ActKind.Revert, "Revert…", "The work is kept under a tag");
+        }
+
+        if (state.Decline)
+        {
+            Add(ActKind.Decline, "Decline", state.DeclineTip);
         }
 
         return acts;

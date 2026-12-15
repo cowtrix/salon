@@ -33,7 +33,7 @@ salon plan answer <choice address> <letter or words>          answers a choice t
 salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds; refused while a choice there has no answer
 salon plan decide <address> revise --reason <text>            at a plan's gate: sends the landing back with a note, the work kept
-salon plan decide <address> reject [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
+salon plan decide <address> revert [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
 salon plan change <address> approve <number>                  approves the change to a plan that waits, by its number
 salon plan change <address> decline <number> [--reason <text>] declines it, and the plan stays as approved
 salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way

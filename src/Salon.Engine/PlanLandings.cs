@@ -260,9 +260,9 @@ public sealed class PlanLandings(
     }
 
     /// <summary>
-    /// Rejects the landing that waits: the plan's branch is tagged where it stands and set back to the
+    /// Reverts the landing that waits: the plan's branch is tagged where it stands and set back to the
     /// repository's branch, so the steps of the stretch are unticked on it, and the plan starts nothing while
-    /// that stands. A rejection cut off after the branch was set back is recorded when asked again. Throws
+    /// that stands. A revert cut off after the branch was set back is recorded when asked again. Throws
     /// <see cref="SalonSetupException"/> when no landing waits or the plan's branch is checked out.
     /// </summary>
     public LandingRejection Reject(IRepository repository, Address plan, string? reason)
@@ -284,7 +284,7 @@ public sealed class PlanLandings(
             var landing = Waiting(repository, plan, state, setBack: true);
             if (state.Tasks.FirstOrDefault(task => task is { Dropped: false, Merged: null }) is { } running)
             {
-                throw Refused($"Task {(running.Address.Length > 0 ? running.Address : running.TaskId)} of {plan} is still under way. A landing is rejected once it has ended.");
+                throw Refused($"Task {(running.Address.Length > 0 ? running.Address : running.TaskId)} of {plan} is still under way. A landing is reverted once it has ended.");
             }
 
             var branch = state.Branch!;
@@ -328,7 +328,7 @@ public sealed class PlanLandings(
 
         if (state.Rejected is { } rejected)
         {
-            throw Refused($"The landing of {plan} at gate {rejected.Gate} was rejected.");
+            throw Refused($"The landing of {plan} at gate {rejected.Gate} was reverted.");
         }
 
         var at = repository.ResolveBranch(branch);

@@ -29,6 +29,39 @@ public class ActsTests
 
         Assert.Equal(expected, string.Join("|", Acts.For(state).Select(a => a.Main ? $"{a.Label}*" : a.Label)));
     }
+
+    // A dash marks an act that is shown and cannot be pressed.
+    [Theory]
+    [InlineData("unapproved", "Approve*|Other budget")]
+    [InlineData("at a gate", "Approve*|Send back|Message|Add budget|Revert…|Decline")]
+    [InlineData("one choice unanswered", "-1 choice to answer*|Send back|Message|Add budget|Revert…|Decline")]
+    [InlineData("two choices unanswered", "-2 choices to answer*|Send back|Message|Add budget|Revert…|Decline")]
+    [InlineData("out of budget", "Add 500*|Other amount|Message|Decline")]
+    [InlineData("running", "Message*|Add budget|Decline")]
+    [InlineData("failed checks", "Check again*|Message|Add budget|Decline")]
+    [InlineData("approved and not merged", "Approve again*|Message|Add budget|Decline")]
+    [InlineData("the person's step", "Complete step*")]
+    [InlineData("ended with tasks under way", "Decline*")]
+    public void Each_state_of_a_plan_offers_its_acts(string stands, string expected)
+    {
+        var running = new PlanActState { Message = "Message", MayAddBudget = true, Decline = true };
+        var gate = running with { Landing = true };
+        var state = stands switch
+        {
+            "unapproved" => new PlanActState { Unapproved = true, Budgeted = true },
+            "at a gate" => gate,
+            "one choice unanswered" => gate with { Unanswered = 1 },
+            "two choices unanswered" => gate with { Unanswered = 2 },
+            "out of budget" => running with { Amount = "500" },
+            "running" => running,
+            "failed checks" => running with { FailedChecks = true },
+            "approved and not merged" => running with { ApproveAgain = true },
+            "the person's step" => new PlanActState { Step = "b", Yours = ["b"] },
+            _ => new PlanActState { Decline = true },
+        };
+
+        Assert.Equal(expected, string.Join("|", Acts.For(state).Select(a => $"{(a.Disabled ? "-" : "")}{a.Label}{(a.Main ? "*" : "")}")));
+    }
 }
 
 public class ToolbarAskingTests : BunitContext

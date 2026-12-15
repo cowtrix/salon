@@ -189,10 +189,10 @@ public class PlanMovesTests
 
         Refused("TST-TK-9 of TST-PL-1 is still under way", await Moves(repo).RejectLandingAsync(Key, One, "no"));
         Log(repo).Append(TimeProvider.System, _ => new TaskDropped { TaskId = "running", Reason = "Gone." });
-        Done("is rejected. tst/pl-1 as it stood is tagged salon/rejected/tst/pl-1", await Moves(repo).RejectLandingAsync(Key, One, "Not this."));
+        Done("is reverted. tst/pl-1 as it stood is tagged salon/rejected/tst/pl-1", await Moves(repo).RejectLandingAsync(Key, One, "Not this."));
 
         Assert.Equal("Not this.", State(repo).Rejected!.Reason);
-        Refused("was rejected", await Moves(repo).ApproveLandingAsync(Key, One));
+        Refused("was reverted", await Moves(repo).ApproveLandingAsync(Key, One));
     }
 
     [Fact]

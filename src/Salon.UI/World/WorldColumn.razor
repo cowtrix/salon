@@ -155,11 +155,13 @@
 
         @if (message is not null)
         {
+            // A plan's and a step's toolbar are drawn with their moves, and hold the act themselves.
+            var planned = Parts.Moves is not null && node.Kind is NodeKind.Plan or NodeKind.PlanStep;
             var open = World.Conversation(speaker!.Id)?.OpenWidgets.ToList() ?? [];
-            if (!tooled || open.Count > 0)
+            if ((!tooled && !planned) || open.Count > 0)
             {
                 <div class="talk">
-                    @if (!tooled)
+                    @if (!tooled && !planned)
                     {
                         <button type="button" class="message" @onclick="Session.Talk">@message</button>
                     }
@@ -261,7 +263,7 @@
                 if (Parts.Moves is { } moves
                     && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
-                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" />
+                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" />
                 }
 
                 @if (World.OwnerNote(node.Id) is { } ownerNote)
@@ -282,7 +284,7 @@
                 </ul>
                 break;
             case NodeKind.PlanStep:
-                @StepSaid(node)
+                @StepSaid(node, message)
 
                 var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
@@ -384,7 +386,7 @@
     };
 
     /// <summary>A step's text, marks, moves and parts.</summary>
-    private RenderFragment StepSaid(WorldNode node) => __builder =>
+    private RenderFragment StepSaid(WorldNode node, string? message = null) => __builder =>
     {
         @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
         {
@@ -400,7 +402,7 @@
             && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
         {
             var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
-            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" />
+            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" Message="@message" OnMessage="Session.Talk" />
         }
 
         @if (node.Parts.Count > 0)

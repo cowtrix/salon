@@ -262,13 +262,13 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       cannot take it without touching other work: the plan's branch is checked out, the
       document is not where it was, or a change to it is not committed.
     - A tick on the plan's branch moves it. A landing shown or approved is withdrawn, and
-      checks under way are dropped as for any moved branch; the checks run again. A rejected
+      checks under way are dropped as for any moved branch; the checks run again. A reverted
       landing sets the branch back, so the marks made since the last landing no longer count.
     - A plan has **landed** once its last gate has. That ends its owner and every change and
       meets what other plans wait on. It is **finished**, and folded away, once no human step
       is left neither ticked nor dropped. A human step may follow the last gate. A tick made
       by hand on the repository's branch counts too. A landed plan that still waits is not
-      offered "End plan".
+      offered "Decline".
     - The summary written at the landing has the outcome `landed` and names the steps that
       waited then. It is not rewritten when they are marked.
 16. **A step waits for its choices.** 2026-12-14, SAL-TK-374. A step that waits on a choice,
@@ -504,6 +504,15 @@ Decline; a stopped or stalled task Resume and Decline; a task under way Message,
 agent can be spoken to, and Decline. A finished task offers Archive, an archived one
 Unarchive, and an unfinished one keeps Archive before Decline. A note is typed only after
 its act is pressed, and Approve carries none. Decline asks again.
+
+A plan and its step have the same toolbar. A plan not approved offers Approve and Other
+budget; a landing at a gate Approve, Send back, Decline and, in a menu, Revert…; a plan out of
+budget the amount to add (a quarter of the budget, or what clears what is used, whichever is
+more), Other amount and Decline; a running plan Message, Add budget and Decline; a plan with
+failed checks Check again; a landing approved and not merged Approve again; a step that is the
+person's Complete step. A plan change is decided beside the change, Approve then Decline, and a
+choice beside its question. Revert replaces "Discard" and the command
+`salon plan decide <plan> reject`: it asks with the number of steps that lose their ticks.
 
 Changed 2026-11-26, in `plans/done/bar_and_archive_plan.md`: **one bar for messages and commands,
 selection let go by zooming out, and archived tasks.** The human: "A universal

@@ -177,7 +177,55 @@ public static class Scenes
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict", false), Reports),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
+        (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
     ];
+
+    private static void PlanToolbars(MockWorld world)
+    {
+        static PlanStepView[] Two(PlanStepState first, PlanStepState landing) =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", first),
+            Step("b", "**The landing.** The record lands.", landing, gate: true) with { After = ["a"] },
+        ];
+        static GateChoice Kept(string letter) => new(letter, "How long is a record kept?",
+        [
+            new("a", true, "A week", "Older records are cleared each night", "A setting"),
+            new("b", false, "For ever", "Nothing is cleared", "A clean-up to write"),
+        ])
+        {
+            Text = "**How long is a record kept?**",
+        };
+        void Talks(int number) => world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, number)));
+
+        world.AddRepository("demo");
+        world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Runs = false,Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
+
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.AskingAtGate(Kept("c"));
+        Talks(2);
+
+        world.AddPlan("demo", "The importer reads dates", finished: false, budget: (21_000, 20_000), Two(PlanStepState.Ready, PlanStepState.Waiting));
+        Talks(3);
+
+        world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.Asking(Kept("c"), "a");
+        Talks(4);
+
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.ShownAs(plan => plan with
+        {
+            Landing = plan.Landing! with { Approved = true },
+            Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]),
+        });
+
+        world.AddPlan("demo", "The page is looked over", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Look at the page.** The person looks at the page.", PlanStepState.Waiting) with { Human = true, YourTurn = true },
+            Step("b", "**The landing.** The page lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+        world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.ForLanding, "test", "867d7771a2b3")] });
+        // A task of no plan, under way, so that the scene moves.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
+    }
 
     private static readonly string[] Wanted =
     [

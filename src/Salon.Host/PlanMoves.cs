@@ -124,7 +124,7 @@ public sealed class PlanMoves(
     {
         var rejected = landings.Reject(opened, plan, reason);
         var state = new PlanLog(opened.MainRootFolder, plan).State();
-        return new CommandOutcome(true, $"{plan}: the landing at gate {rejected.Gate} is rejected. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
+        return new CommandOutcome(true, $"{plan}: the landing at gate {rejected.Gate} is reverted. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
     });
 
     public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => MakeAsync(repository, plan, (opened, _) =>

@@ -2,7 +2,7 @@
 @inject OptionalParts Parts
 @inject ITaskFeed Feed
 
-@* The one place for what the human may do to a task, or to whoever can be spoken to. With no commands it says what to type. *@
+@* The one place for what the human may do to a task, a plan, a plan's step, or whoever can be spoken to. With no commands it says what to type. *@
 @{
     var commands = Parts.Commands;
     var task = Task;
@@ -41,7 +41,11 @@
     <span class="archived" @attributes='Tip.On("Hidden; /find still finds it")'><b>Archived</b></span>
 }
 
-@if (commands is null)
+@if (Plan is { } shownPlan && Moves is { } moves && MoveState is { } moveState)
+{
+    @PlanRow(shownPlan, moves, moveState)
+}
+else if (commands is null)
 {
     @if (task is not null && !archived)
     {
@@ -160,6 +164,260 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
     [Parameter]
     public EventCallback OnMessage { get; set; }
 
+    /// <summary>The plan acted on, with <see cref="Moves"/> and <see cref="MoveState"/>; null where no plan is.</summary>
+    [Parameter]
+    public RepositoryPlan? Plan { get; set; }
+
+    [Parameter]
+    public IPlanMoves? Moves { get; set; }
+
+    [Parameter]
+    public PlanMoveState? MoveState { get; set; }
+
+    /// <summary>The letter of the plan's step the toolbar is drawn for; null where drawn for the plan.</summary>
+    [Parameter]
+    public string? Step { get; set; }
+
+    private static readonly int[] Raises = [10, 25, 50];
+
+    private (string, Address, string?, string?, string?) _ofPlan;
+    private string? _part;
+    private long? _more;
+    private long? _budget;
+
+    private PlanActState PlanStands(RepositoryPlan shown, PlanMoveState state)
+    {
+        var plan = shown.Plan;
+        var whole = Step is null;
+        var runs = plan.Runs;
+        var landing = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
+        var spent = whole && runs && plan.Spent is { Budget: > 0 } counted && counted.Used >= counted.Budget ? counted : null;
+        return new PlanActState
+        {
+            Message = Message,
+            Unapproved = whole && plan.Unapproved,
+            Refused = plan.Refusals.Count > 0,
+            Budgeted = (plan.Budget ?? plan.WorkedOut?.Total) is not null,
+            Landing = landing is { Approved: false },
+            Unanswered = landing?.Choices.Count(one => one.Answer is null) ?? 0,
+            ApproveAgain = landing is { Approved: true, Waits: true },
+            FailedChecks = whole && runs && plan.FailedChecks.Count > 0,
+            Step = Step,
+            Yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.YourTurn).Select(one => one.Letter)],
+            Amount = spent is null ? null : Format.Tokens(Offered(spent)),
+            MayAddBudget = whole && runs,
+            // A declined plan, or a landed one, may be declined again while that still ends something.
+            Decline = whole && (runs || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay > 0 || state.DeclineUnfinished))),
+            DeclineTip = runs ? "Ends the plan and its tasks" : "Ends its tasks",
+        };
+    }
+
+    /// <summary>A quarter of the plan's budget, or what brings the budget past what is used, whichever is more.</summary>
+    private static long Offered(PlanSpent spent) => Math.Max((spent.Budget + 3) / 4, spent.Used - spent.Budget + 1);
+
+    /// <summary>The name the move of an act is held under, for its sent mark.</summary>
+    private string MoveOf(Act act) => act.Kind switch
+    {
+        ActKind.Approve => Plan!.Plan.Unapproved ? "approve" : "land",
+        ActKind.OtherBudget => "approve",
+        ActKind.ApproveAgain => "land",
+        ActKind.SendBack => "send back",
+        ActKind.Revert => "revert",
+        ActKind.CheckAgain => "check",
+        ActKind.AddBudget or ActKind.OtherAmount => "budget",
+        ActKind.CompleteStep => $"done {act.Part}",
+        ActKind.Decline => "end",
+        _ => "",
+    };
+
+    private RenderFragment PlanRow(RepositoryPlan shown, IPlanMoves moves, PlanMoveState state) => __builder =>
+    {
+        var plan = shown.Plan;
+        var acts = Acts.For(PlanStands(shown, state));
+        var busy = state.Busy;
+        var pressed = state.Pressed;
+        var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
+        var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true;
+
+        @if (_asking is { } asking && acts.Any(a => a.Kind == asking))
+        {
+            var reverts = asking == ActKind.Revert;
+            var steps = plan.Landing?.Unticks ?? 0;
+            var tasks = plan.TasksUnderWay;
+            <div class="toolbar" role="alertdialog" aria-label="@(reverts ? "Confirm reverting the landing" : "Confirm declining the plan")">
+                <span>
+                    @if (reverts)
+                    {
+                        <b>@(steps == 0 ? "Revert?" : $"Revert {steps} {(steps == 1 ? "step" : "steps")}?")</b>
+                    }
+                    else
+                    {
+                        <b>Decline?</b>
+                        @if (tasks > 0)
+                        {
+                            @($" {tasks} {(tasks == 1 ? "task ends" : "tasks end")}")
+                        }
+                    }
+                </span>
+                <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_note" />
+                <button type="button" class="danger" disabled="@busy" @onclick="() => ConfirmPlanAsync(moves, state, asking)">@(reverts ? "Revert" : "Decline")</button>
+                <button type="button" @ref="_keep" @onclick="Close">Cancel</button>
+            </div>
+        }
+        else if (opened is not null)
+        {
+            <div class="toolbar" role="group" aria-label="@opened.Label">
+                @if (opened.Kind == ActKind.OtherAmount)
+                {
+                    if (plan.Spent is { Budget: > 0 } spent)
+                    {
+                        foreach (var percent in Raises)
+                        {
+                            // Rounded up, so that a share of a small budget is never nought, which is refused.
+                            var more = (long)Math.Ceiling((decimal)spent.Budget * percent / 100);
+                            <button type="button" disabled="@busy" @attributes='Tip.On($"Adds {more.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} tokens")' @onclick="() => RaiseAsync(moves, state, more)">+@(percent)%</button>
+                        }
+                    }
+
+                    <input type="number" min="1" step="1000" disabled="@busy" aria-label="Tokens to add to the budget" placeholder="Tokens" @attributes='Tip.On("Weighted tokens")' @ref="_field" @bind="_more" />
+                    <button type="button" class="primary" disabled="@busy" @onclick="() => RaiseAsync(moves, state, _more ?? 0)">Add</button>
+                }
+                else if (opened.Kind == ActKind.OtherBudget)
+                {
+                    <input type="number" min="1" step="1000" disabled="@busy" aria-label="Budget in tokens" placeholder="Budget" @attributes='Tip.On("Weighted tokens")' @ref="_field" @bind="_budget" @bind:event="oninput" />
+                    <button type="button" class="primary" disabled="@(busy || _budget is not > 0)" @onclick="() => ApprovePlanAsync(moves, state, _budget)">Approve</button>
+                }
+                else if (opened.Kind == ActKind.SendBack)
+                {
+                    <input type="text" aria-label="Note for the owner" placeholder="What to change" disabled="@busy" @ref="_field" @bind="_note" />
+                    <button type="button" class="primary" disabled="@busy" @onclick="() => SendLandingBackAsync(moves, state)">Send back</button>
+                }
+                else
+                {
+                    <input type="text" aria-label="Note on the step" placeholder="Note, if any" disabled="@busy" @ref="_field" @bind="_note" />
+                    <button type="button" class="primary" disabled="@busy" @onclick="() => CompleteAsync(moves, state, opened.Part!)">@opened.Label</button>
+                }
+
+                @if (pressed == MoveOf(opened))
+                {
+                    <SentMark />
+                }
+                <button type="button" disabled="@busy" @onclick="Close">Cancel</button>
+            </div>
+        }
+        else if (acts.Count > 0 || mine)
+        {
+            var marked = false;
+            <div class="toolbar" role="group" aria-label="Acts">
+                @foreach (var act in acts)
+                {
+                    var button = act;
+                    if (act.InMenu)
+                    {
+                        <details @key="act.Kind" class="act-menu">
+                            <summary>More</summary>
+                            <button type="button" class="danger" disabled="@busy" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button)">@act.Label</button>
+                        </details>
+                    }
+                    else
+                    {
+                        <button @key="(act.Kind, act.Part)" type="button" class="@Css(act)" disabled="@(act.Disabled || (busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button)">@act.Label</button>
+                    }
+
+                    if (!marked && pressed is not null && pressed == MoveOf(act))
+                    {
+                        marked = true;
+                        <SentMark @key="@($"sent {pressed}")" />
+                    }
+                }
+                @* A move whose button the plan's new state no longer offers is still marked. *@
+                @if (!marked && mine)
+                {
+                    <SentMark />
+                }
+            </div>
+        }
+
+        @if (_message is not null)
+        {
+            <div class="banner failed" role="alert">@_message</div>
+        }
+    };
+
+    private System.Threading.Tasks.Task PressPlanAsync(IPlanMoves moves, PlanMoveState state, Act act)
+    {
+        if (act.Kind == ActKind.Message)
+        {
+            return OnMessage.InvokeAsync();
+        }
+
+        // A press that lands while a move is under way does nothing.
+        if (state.Busy || act.Disabled)
+        {
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        _message = null;
+        var (repository, address) = (Plan!.Repository, Plan.Plan.Address);
+        switch (act.Kind)
+        {
+            case ActKind.Approve when Plan.Plan.Unapproved:
+                return ApprovePlanAsync(moves, state, null);
+            case ActKind.Approve or ActKind.ApproveAgain:
+                return state.SendAsync(() => moves.ApproveLandingAsync(repository, address), "land", landingGate: Plan.Plan.Landing?.Gate);
+            case ActKind.CheckAgain:
+                return state.SendAsync(() => moves.RecheckAsync(repository, address), "check");
+            case ActKind.AddBudget:
+                return RaiseAsync(moves, state, Offered(Plan.Plan.Spent!));
+            case ActKind.Revert or ActKind.Decline:
+                (_asking, _open, _focus, _note) = (act.Kind, null, true, "");
+                return System.Threading.Tasks.Task.CompletedTask;
+            default:
+                (_open, _part, _focus) = (act.Kind, act.Part, true);
+                return System.Threading.Tasks.Task.CompletedTask;
+        }
+    }
+
+    private System.Threading.Tasks.Task ApprovePlanAsync(IPlanMoves moves, PlanMoveState state, long? budget)
+    {
+        var (repository, address) = (Plan!.Repository, Plan.Plan.Address);
+        return state.SendAsync(() => moves.ApprovePlanAsync(repository, address, budget), "approve");
+    }
+
+    private System.Threading.Tasks.Task RaiseAsync(IPlanMoves moves, PlanMoveState state, long tokens)
+    {
+        var (repository, address) = (Plan!.Repository, Plan.Plan.Address);
+        return state.SendAsync(() => moves.AddPlanBudgetAsync(repository, address, tokens), "budget");
+    }
+
+    private System.Threading.Tasks.Task SendLandingBackAsync(IPlanMoves moves, PlanMoveState state)
+    {
+        if (string.IsNullOrWhiteSpace(_note))
+        {
+            _message = "Give a note first.";
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        _message = null;
+        var (repository, address, note) = (Plan!.Repository, Plan.Plan.Address, _note);
+        return state.SendAsync(() => moves.SendBackLandingAsync(repository, address, note), "send back", landingGate: Plan.Plan.Landing?.Gate);
+    }
+
+    private System.Threading.Tasks.Task CompleteAsync(IPlanMoves moves, PlanMoveState state, string letter)
+    {
+        var (repository, address, note) = (Plan!.Repository, Plan.Plan.Address, _note);
+        return state.SendAsync(() => moves.MarkStepDoneAsync(repository, address, letter, note), $"done {letter}", step: Step);
+    }
+
+    private System.Threading.Tasks.Task ConfirmPlanAsync(IPlanMoves moves, PlanMoveState state, ActKind asked)
+    {
+        var (repository, address, note) = (Plan!.Repository, Plan.Plan.Address, _note);
+        _asking = null;
+        return asked == ActKind.Revert
+            ? state.SendAsync(() => moves.RejectLandingAsync(repository, address, note), "revert", landingGate: Plan.Plan.Landing?.Gate)
+            : state.SendAsync(() => moves.DeclineAsync(repository, address, note), "end", decline: true);
+    }
+
     private static string DecideKey(TaskView task) => $"decide {task.Repository} {task.TaskId}";
 
     private static string InterveneKey(TaskView task) => $"intervene {task.Repository} {task.TaskId}";
@@ -202,6 +460,20 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
     /// <summary>What was opened or typed for a task, or for how it stood, is not carried to another.</summary>
     protected override void OnParametersSet()
     {
+        if (Plan is { } of)
+        {
+            // Nor what was typed for one plan, or for one landing, to another; an approved landing is asked about no more.
+            var landing = of.Plan.Landing;
+            var key = (of.Repository, of.Plan.Address, Step, landing?.Gate, landing is null ? null : $"{landing.Commit} {landing.Approved}");
+            if (_ofPlan != key)
+            {
+                _ofPlan = key;
+                (_open, _part, _asking, _message, _note, _more, _budget) = (null, null, null, null, "", null, null);
+            }
+
+            return;
+        }
+
         var current = Task is { } given ? Feed.Find(given.Repository, given.TaskId) ?? given : null;
         var shown = (current is null ? null : $"{current.Repository} {current.TaskId}", current is null ? Stands.Idle : Acts.StandsOf(current));
         if (_shown != shown)
@@ -346,7 +618,7 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
         _lost = files.Count;
     }
 
-    private void Close() => (_open, _asking, _message) = (null, null, null);
+    private void Close() => (_open, _part, _asking, _message) = (null, null, null, null);
 
     /// <summary>The button that was pressed is gone, so what took its place takes the focus: on a question, the answer that changes nothing.</summary>
     protected override async System.Threading.Tasks.Task OnAfterRenderAsync(bool firstRender)

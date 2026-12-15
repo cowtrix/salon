@@ -32,7 +32,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | SAL-CN-7 | Plan | the plan's document, marks, territory, approval, declining, its summary |
 | SAL-CN-8 | Plan step | tasks of a plan, `--builds`, when the server starts a step, `plan_step` |
 | SAL-CN-9 | Plan's branch | taking in the repository's branch, conflicts, mends |
-| SAL-CN-10 | Gate | landings, and approving, sending back or rejecting them |
+| SAL-CN-10 | Gate | landings, and approving, sending back or reverting them |
 | SAL-CN-11 | Plan change | `propose_change`, and approving one |
 | SAL-CN-12 | Plan owner | its note, its turns, `brief` |
 | SAL-CN-13 | Plan budget | what a plan may spend, and what stops at it |

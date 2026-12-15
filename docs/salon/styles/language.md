@@ -118,7 +118,8 @@ the page today.
 
 | Use | Not |
 |---|---|
-| Decline (end a task that waits or runs, at a gate too; turn down a proposal or a plan change) | Stop task, `abandon`; Reject, but for a plan's landing until its own command replaces `reject` |
+| Decline (end a task that waits or runs, at a gate too; turn down a proposal or a plan change) | Stop task, `abandon`; Reject |
+| Revert (turn down a plan's landing: the plan's branch is set back) | Discard, Reject |
 | Send back | revise, "Have the work changed" |
 | Retry | Try again |
 | Resume | Go on, Carry on |

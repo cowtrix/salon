@@ -355,7 +355,7 @@ public class PlanSummaryTests
         Assert.Contains("TST-TK-1 (200 weighted tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 weighted tokens): merged, and discarded", summary);
         Assert.Contains("## Mends\n\n- TST-TK-3: merged, and discarded", summary);
         Assert.Contains("- 2026-11-30T12:13:00Z gate b: sent back by ann: Name it better", summary);
-        Assert.Contains("gate b: rejected by ann: No.", summary);
+        Assert.Contains("gate b: reverted by ann: No.", summary);
         Assert.Contains("salon/rejected/tst/pl-1", summary);
         Assert.Contains("change 1 proposed: Try again.\n  - The same steps again.\n  - Budget: 500 weighted tokens more, 1500 in all.", summary);
         Assert.Contains("change 1: declined by ann: Not yet.", summary);
@@ -367,7 +367,7 @@ public class PlanSummaryTests
         Assert.Contains("- main conflicted with the plan's branch in src/a.cs.", summary);
         Assert.Contains("- The check 'build' failed for the landing at gate b.", summary);
         Assert.Contains("- The landing at gate b was sent back.", summary);
-        Assert.Contains("- The landing at gate b was rejected.", summary);
+        Assert.Contains("- The landing at gate b was reverted.", summary);
         Assert.Contains("- Change 1 was declined.", summary);
         Assert.Contains("- Step a could no longer be met: TST-PL-2 was declined.", summary);
         Assert.Contains("- The budget was added to by the Desk.", summary);
