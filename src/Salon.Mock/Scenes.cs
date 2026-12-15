@@ -175,7 +175,7 @@ public static class Scenes
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
-        (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict", false), Reports),
+        (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, and a task its author reports partly done", false), Reports),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
     ];
@@ -664,7 +664,10 @@ public static class Scenes
         world.Play(world.AddTask("demo", workflow, Want(1), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
-    /// <summary>A review drawn each way: passed with findings, failed with findings, unreported, and with no verdict.</summary>
+    /// <summary>
+    /// A review drawn each way: passed with findings, failed with findings, unreported, and with no verdict. The last task's
+    /// author reports it partly done.
+    /// </summary>
     private static void Reports(MockWorld world)
     {
         world.AddRepository("demo");
@@ -742,14 +745,46 @@ public static class Scenes
             task.Escalate(review, "The review gave no verdict.");
         });
 
-        List<Beat>[] scripts = [passed, failed, unreported, unanswered];
+        // An author that built only part of what was asked, and says so.
+        List<Beat> partly =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+            },
+            task => task.Use(implement, 61_000, 5_400),
+            task =>
+            {
+                task.Touch(implement, "src/Export.cs");
+                task.Record(new ReportSent
+                {
+                    StepId = implement.Id, Attempt = task.Attempt(implement), Verdict = ReportVerdict.PartlyDone,
+                    Findings =
+                    [
+                        new Finding(FindingKind.ToFix, "A resume after a failed write is not built", "The offset is saved after the rows. A write that fails between the two repeats them."),
+                        new Finding(FindingKind.Unverified, "The importer was not run", ""),
+                        new Finding(FindingKind.FollowUp, "The offset file could live beside the export", ""),
+                    ],
+                });
+                task.Finish(implement, true, "The export now resumes from the last row it wrote.\n\nResuming after a failed write is left undone: it needs the offset and the rows written together.");
+                task.Start(check);
+                task.Check(check, "test", passed: true);
+                task.Finish(check, true, "pass");
+                task.Start(review);
+                task.Finish(review, true, "pass");
+                task.Open(gate);
+            },
+        ];
+
+        List<Beat>[] scripts = [passed, failed, unreported, unanswered, partly];
         for (var i = 0; i < scripts.Length; i++)
         {
             world.AddTask("demo", workflow, Want(i), scripts[i], scripts[i].Count, Minutes(60 - (10 * i)), budget: 100);
         }
 
         // A task under way, so that the scene moves as the others do.
-        world.Play(world.AddTask("demo", workflow, Want(4), Scripts.Of(workflow), 2, Minutes(2)));
+        world.Play(world.AddTask("demo", workflow, Want(scripts.Length), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
     private static void AtProviderLimit(MockWorld world)

@@ -199,12 +199,13 @@ internal sealed class StepToolCalls
         Call(accessor, DescribeChange.Tool, [text], cancellationToken);
 
     [McpServerTool(Name = AgentReports.Tool)]
-    [Description("Sends a review's findings, which become the step's result. A later call replaces an earlier one. Only a step whose instructions name this tool may call it.")]
+    [Description("Sends your report of this step: its findings, and from an author a verdict. A reviewer's findings become its step's result. A later call replaces an earlier one. Only a step whose instructions name this tool may call it.")]
     public static Task<string> SendReport(
         IHttpContextAccessor accessor,
         [Description("The findings, as an array of { \"kind\", \"title\", \"detail\" }. kind is to fix, unverified, follow-up or note; title is at most 60 characters; detail may be any length.")] JsonElement findings,
+        [Description("How an author's step went: done, partly done or needs you. A reviewer leaves it out, and gives pass or fail in its answer.")] string? verdict = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, AgentReports.Tool, [Raw(findings) ?? ""], cancellationToken);
+        Call(accessor, AgentReports.Tool, string.IsNullOrEmpty(verdict) ? [Raw(findings) ?? ""] : [Raw(findings) ?? "", verdict], cancellationToken);
 
     [McpServerTool(Name = ReportFriction.Tool)]
     [Description("Says what got in your way that is not part of your task: what it was, what it cost and what would have spared it. At most 600 characters, and at most 2 reports an attempt. Only a step whose instructions name this tool may call it.")]

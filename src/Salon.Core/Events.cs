@@ -232,6 +232,9 @@ public sealed record ReportSent : TaskEvent
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public required IReadOnlyList<Finding> Findings { get; init; }
+
+    /// <summary>An author's; null for a reviewer's report, whose verdict ends its step.</summary>
+    public ReportVerdict? Verdict { get; init; }
 }
 
 /// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>

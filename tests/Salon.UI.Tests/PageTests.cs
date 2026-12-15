@@ -512,10 +512,12 @@ public class StepDetailTests : BunitContext
 
         var attempt = Facts(detail, ".attempt > dl.facts");
         Assert.Equal("Attempt 1 Failed", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
-        Assert.Equal("400 in · 50 out", attempt["Tokens"]);
         Assert.Equal(Samples.Start.AddSeconds(10).ToLocalTime().ToString("HH:mm:ss"), attempt["Started"]);
-        Assert.StartsWith(Samples.Start.AddSeconds(80).ToLocalTime().ToString("HH:mm:ss"), attempt["Finished"]);
-        Assert.Contains("(1m 10s)", attempt["Finished"]);
+        Assert.Equal(Samples.Start.AddSeconds(80).ToLocalTime().ToString("HH:mm:ss"), attempt["Finished"]);
+        // The time and tokens of a finished agent's attempt are its report's.
+        var figures = detail.Find(".report-figures").TextContent;
+        Assert.Contains("1m 10s", figures);
+        Assert.Contains("400 in · 50 out", figures);
 
         var items = detail.FindAll(".transcript li");
         // The stylesheet sets what was said apart from a tool's input by the class of the item.

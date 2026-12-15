@@ -24,4 +24,15 @@ public class AgentReportsTests
         Assert.Null(findings);
         Assert.Contains("to fix, unverified, follow-up, note", why);
     }
+
+    [Theory]
+    [InlineData("mostly done")]
+    [InlineData(null)]
+    public void An_authors_verdict_outside_the_three_is_refused(string? verdict)
+    {
+        var (findings, _, why) = AgentReports.Sent(verdict is null ? ["[]"] : ["[]", verdict], author: true);
+
+        Assert.Null(findings);
+        Assert.Contains("done, partly done, needs you", why);
+    }
 }

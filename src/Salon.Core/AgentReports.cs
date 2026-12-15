@@ -15,7 +15,15 @@ public enum FindingKind
 /// <summary>One finding: a short title, and a detail that may be empty.</summary>
 public sealed record Finding(FindingKind Kind, string Title, string Detail);
 
-/// <summary>An agent's report, a list of findings: what makes one acceptable, and the text made of it.</summary>
+/// <summary>How an author says its step went.</summary>
+public enum ReportVerdict
+{
+    Done,
+    PartlyDone,
+    NeedsYou,
+}
+
+/// <summary>An agent's report, a list of findings and an author's verdict: what makes one acceptable, and the text made of it.</summary>
 public static class AgentReports
 {
     /// <summary>The tool by which an agent sends its report. `report` is taken by the build and test reports.</summary>
@@ -27,6 +35,47 @@ public static class AgentReports
         [("to fix", FindingKind.ToFix), ("unverified", FindingKind.Unverified), ("follow-up", FindingKind.FollowUp), ("note", FindingKind.Note)];
 
     private static readonly string Shape = "Give the findings as an array, each { \"kind\", \"title\", \"detail\" }.";
+
+    private static readonly (string Name, ReportVerdict Verdict)[] Verdicts =
+        [("done", ReportVerdict.Done), ("partly done", ReportVerdict.PartlyDone), ("needs you", ReportVerdict.NeedsYou)];
+
+    /// <summary>
+    /// What a call of the tool gave, the findings and then any verdict, or why it is not taken. An author gives a
+    /// verdict; a reviewer gives its own in its answer, and none here.
+    /// </summary>
+    public static (IReadOnlyList<Finding>? Findings, ReportVerdict? Verdict, string? Refusal) Sent(IReadOnlyList<string> given, bool author)
+    {
+        if (given is not ([_] or [_, _]))
+        {
+            return (null, null, "Give the findings.");
+        }
+
+        ReportVerdict? verdict = null;
+        var said = given.Count > 1 ? given[1] : null;
+        var names = string.Join(", ", Verdicts.Select(v => v.Name));
+        if (!author && said is not null)
+        {
+            return (null, null, "A review's verdict is given in your answer. Send the findings alone.");
+        }
+
+        if (author)
+        {
+            if (said is null)
+            {
+                return (null, null, $"Give the verdict, one of: {names}.");
+            }
+
+            if (Array.FindIndex(Verdicts, v => v.Name == said.Trim()) is not (>= 0 and var at))
+            {
+                return (null, null, $"The verdict is not one of: {names}.");
+            }
+
+            verdict = Verdicts[at].Verdict;
+        }
+
+        var (findings, why) = Read(given[0]);
+        return (findings, findings is null ? null : verdict, why);
+    }
 
     /// <summary>The findings in the JSON given, or why they are not taken. None at all is a report too.</summary>
     public static (IReadOnlyList<Finding>? Findings, string? Refusal) Read(string json)

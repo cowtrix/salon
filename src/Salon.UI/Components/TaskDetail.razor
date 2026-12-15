@@ -171,6 +171,13 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     <TaskQuestions @key="@($"questions {task.TaskId}")" Task="task" Folder="@folder" />
 }
 
+@* Not drawn twice: the step below draws the same attempt where it is the one selected. *@
+@if (Account() is var (author, attempted) && !(_tab == "step" && selected?.Step.Id == author.Step.Id))
+{
+    <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
+                   OnOpenChanged="open => _readingReport = open ? (author.Step.Id, attempted.Number) : null" />
+}
+
 <TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="Select" />
 
 <div class="tabs" role="tablist" aria-label="Views of the task">
@@ -210,6 +217,9 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     /// <summary>The step a text of which is open, which stays shown though the task goes on to another.</summary>
     private string? _readingStep;
 
+    /// <summary>The attempt whose account is open in the task's report, which stays drawn though another has begun.</summary>
+    private (string Step, int Attempt)? _readingReport;
+
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
 
@@ -246,8 +256,21 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
             _shown = shown;
             _selectedStep = Step;
             _readingStep = null;
+            _readingReport = null;
             _tab = Tabs.Any(t => t.Id == Tab) ? Tab! : "step";
         }
+    }
+
+    /// <summary>The task's account: the last attempt an author began, once it has finished.</summary>
+    private (StepView Step, AttemptView Attempt)? Account()
+    {
+        var attempts = Task.Steps.Where(s => s.Step.Kind == StepKind.Author).SelectMany(s => s.Attempts.Select(a => (Step: s, Attempt: a)));
+        if (_readingReport is { } reading)
+        {
+            return attempts.LastOrDefault(a => a.Step.Step.Id == reading.Step && a.Attempt.Number == reading.Attempt) is { Attempt: not null } open ? open : null;
+        }
+
+        return attempts.OrderBy(a => a.Attempt.StartedAt).LastOrDefault() is { Attempt.FinishedAt: not null } last ? last : null;
     }
 
     private void Select(string stepId)

@@ -964,22 +964,17 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     {
         if (!Names.Contains(AgentReports.Tool))
         {
-            return Refuse(AgentReports.Tool, given, "Only a reviewer sends findings.");
+            return Refuse(AgentReports.Tool, given, "This step is not given send_report.");
         }
 
-        if (given is not [{ } json])
-        {
-            return Refuse(AgentReports.Tool, given, "Give the findings.");
-        }
-
-        var (findings, why) = AgentReports.Read(json);
+        var (findings, verdict, why) = AgentReports.Sent(given, _step.Kind == StepKind.Author);
         if (findings is null)
         {
             return Refuse(AgentReports.Tool, given, why!);
         }
 
-        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings });
-        return new ToolCallResult("Kept as this step's findings. Calling again replaces them.", 0);
+        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings, Verdict = verdict });
+        return new ToolCallResult("Kept as this step's report. Calling again replaces it.", 0);
     }
 
     private ToolCallResult FrictionSaid(IReadOnlyList<string> given)

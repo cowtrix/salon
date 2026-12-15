@@ -1,0 +1,53 @@
+@* A finished attempt of a provider's step, drawn as its report: a reviewer's, or an author's with its verdict. *@
+@{
+    var (verdict, icon, css) = Judged();
+}
+<div class="result @css">
+    <AgentReport Verdict="@verdict" Icon="@icon" Figures="Figures ?? Of(Attempt)" Findings="Attempt.Report"
+                 Account="@(Kind == StepKind.Verify && Attempt is { Succeeded: true, Result: "pass" } ? "" : Attempt.Result)"
+                 AccountClosed="@(!Unjudged && Attempt.Report is { Count: > 0 })" OnOpenChanged="OnOpenChanged" />
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StepKind Kind { get; set; }
+
+    [Parameter, EditorRequired]
+    public AttemptView Attempt { get; set; } = default!;
+
+    /// <summary>What salon knows of the work drawn, where that is more than this attempt.</summary>
+    [Parameter]
+    public IReadOnlyList<(string Name, string Value)>? Figures { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnOpenChanged { get; set; }
+
+    /// <summary>A review that judged nothing. An author's attempt passed or failed, whatever made it fail.</summary>
+    private bool Unjudged => Kind == StepKind.Verify && (Attempt.NoVerdict || Attempt.Succeeded is null);
+
+    private (string Word, string Icon, string Css) Judged()
+    {
+        // An attempt salon failed is not drawn as done on its author's word.
+        if (Attempt.Verdict is { } said && (Attempt.Succeeded != false || said == ReportVerdict.NeedsYou))
+        {
+            return said switch
+            {
+                ReportVerdict.Done => ("Done", "circle-check", "passed"),
+                ReportVerdict.PartlyDone => ("Partly done", "circle-dashed-check", "escalated"),
+                _ => ("Needs you", "hand", "awaiting"),
+            };
+        }
+
+        return Unjudged ? ("No verdict", "circle-dashed", "waiting")
+            : Attempt.Asked ? ("Asked", "circle-help", "awaiting")
+            : Attempt.Succeeded == true ? ("Passed", "circle-check", "passed")
+            : ("Failed", "circle-x", "failed");
+    }
+
+    /// <summary>What salon knows of an attempt, each only where there is something to say.</summary>
+    private static IReadOnlyList<(string Name, string Value)> Of(AttemptView attempt) => ReportFigures.Of(
+        attempt.Transcript.LastOrDefault(t => t.Call?.Report is { } report && ReportWords.IsTests(report))?.Call?.Report,
+        attempt.FinishedAt is { } finished ? finished - attempt.StartedAt : null,
+        attempt.Files.Count,
+        attempt.HasUsage ? (attempt.InputTokens, attempt.OutputTokens) : null);
+}

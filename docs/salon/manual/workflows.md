@@ -201,6 +201,12 @@ given. A passed review with none has the result `pass`. A reviewer is not failed
 report: a failed review then has for its result what the reviewer wrote as text, at most the
 last 8,000 characters.
 
+An author, a planner among them, is asked to send its report with `send_report` before it ends:
+a verdict, `done`, `partly done` or `needs you`, and findings of the same kinds. Any other
+verdict is refused, and a later call replaces an earlier one. The author's last message stays the
+step's result, with the full account. No loop reads the verdict, and an author is not failed for
+sending no report.
+
 An author run again, on its second attempt or later, is given its own result under "Your
 account last time", and is told that its last message takes the place of that one. The result
 is that of its last attempt that gave an account. An attempt gave none if it gave no answer,

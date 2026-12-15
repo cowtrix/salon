@@ -643,15 +643,18 @@ be capable of rendering mcp-driven widgets like threads and choices."
 Changed 2026-12-15, in SAL-PL-32: **what an agent says to the person is drawn from a form.**
 The person, 2026-12-14: "agents can underestimate the mental cost of a human reading large
 paragraphs of text, or even just a sentence, compared to a structured UX object". So far this
-is drawn for reviews only. `AgentReport.razor` draws a verdict with an icon and a colour, the
+is drawn for the reviews and the authors' steps, and for a task by its last author's. `AgentReport.razor` draws a verdict with an icon and a colour, the
 figures, a row for each finding with its detail closed, and the whole result one click away.
+`AttemptReport.razor` chooses the verdict, for a step and for a task alike.
 
 - The findings are the attempt's own, from `ReportSent`: each attempt keeps its last report,
   and what was sent before an attempt was cut off and begun again does not count.
 - The figures are salon's: the latest test run the attempt made, its time, the files it
   changed and its tokens. An agent never gives them.
-- A review with no report shows the verdict, the figures and the first line of its result.
-  Nothing is read out of old texts.
+- A step with no report shows the verdict, the figures and the first line of its result. An
+  author's verdict is then salon's, passed or failed. Nothing is read out of old texts.
+- An author's verdict is its own: done, partly done or needs you. A step that fails shows
+  failed, whatever it said, except that needs you is shown as said.
 - An attempt whose agent gave no answer, or that salon failed on other grounds, shows "No
   verdict", not a fail.
 
@@ -1125,15 +1128,19 @@ directory that git ignores. It may not change anything else; that stays a scope 
 findings, sent as a form and not as free text, so that salon can later draw it. Each finding has
 a kind, a title of at most 60 characters and a detail of any length, which may be empty. The
 kinds are `to fix`, `unverified`, `follow-up` and `note`. A longer title or another kind is
-refused. Only reviewers send a report today; authors, planners, a plan's owner and the Desk do
-not yet, and nothing draws one on the page.
+refused. Reviewers send a report, and since `SAL-PL-32j` authors do, planners among them, and so
+every author step, mends included. A plan's owner and the Desk do not yet.
 
-- **The tool.** A reviewer sends its findings with `send_report`. A later call replaces an
+- **The tool.** A step sends its findings with `send_report`. A later call replaces an
   earlier one. The report is kept in the task's log with the attempt. (`report` is the tool
   that reads a build's or a test's report.)
 - **The verdict stays apart.** A reviewer still answers with `pass` or `fail` in the provider's
-  structured answer, so a workflow's loops are unchanged.
-- **The result is made from the report.** The step's result is the findings as text, which the
+  structured answer, so a workflow's loops are unchanged. An author gives its verdict to the
+  tool, one of `done`, `partly done` and `needs you`, and any other is refused. It is kept with
+  the report, and no loop reads it.
+- **An author's result is its last message.** The report does not replace it: the findings
+  stand beside the full account, which is the step's result and what later steps read.
+- **A review's result is made from the report.** The step's result is the findings as text, which the
   author sent back, later agents, the friction list and `salon eval` read as before. A passed
   review with no findings has the result `pass`.
 - **Asked for, never required.** A step that sends no report is not failed for it. A failed

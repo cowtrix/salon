@@ -322,7 +322,7 @@ internal sealed class PreparedProbe : IDisposable
         var capabilities = settings.Provider.Capabilities;
         Offered = names.Count > 0 && (capabilities.HasFlag(ProviderCapabilities.CallsTools)
             || (capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is not null));
-        Tools = new ProbeTools(names, probe.Answers);
+        Tools = new ProbeTools(names, probe.Answers, author: probe is AuthorCase);
     }
 
     /// <summary>A case that could never be right, or never wrong, is refused.</summary>

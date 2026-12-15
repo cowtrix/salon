@@ -7,18 +7,19 @@ namespace Salon.Eval;
 public sealed record ToolServing(Func<IStepTools, ToolEndpoint> Register, Action<ToolEndpoint> Unregister);
 
 /// <summary>The tools of a probe: each call is recorded and answered, and nothing is done.</summary>
-public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<string, string> answers) : IStepTools
+public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<string, string> answers, bool author) : IStepTools
 {
     public const string Acknowledgement = "Salon has taken the call.";
 
     /// <summary>
     /// Salon's tools that only tell the agent something. An agent that reads before it acts has not yet chosen, so these
-    /// are recorded and not scored.
+    /// are recorded and not scored. So is a step's report, which says how the step went and chooses nothing.
     /// </summary>
     public static IReadOnlyList<string> Reading { get; } =
     [
         Desk.ListTasks, Desk.TaskStatus, Desk.TaskChanges, Desk.ListFriction, Desk.RepositoryState,
         ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ToolCommands.Look, Rights.FetchTool, Rights.ReadLogTool,
+        AgentReports.Tool,
     ];
 
     private readonly List<string> _calls = [];
@@ -58,7 +59,7 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
         // The one call whose arguments are kept: a review's findings are its result. Refused as in a run.
         if (tool == AgentReports.Tool)
         {
-            var (findings, why) = AgentReports.Read(select is [{ } json] ? json : "");
+            var (findings, _, why) = AgentReports.Sent(select, author);
             if (findings is null)
             {
                 return Task.FromResult(new ToolCallResult(why!, null, Refused: true));

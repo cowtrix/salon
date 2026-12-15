@@ -2786,8 +2786,8 @@ public sealed class Driver
             Check(DriverPoint.AfterProvider, action);
             var ranOut = timedOut && !succeeded;
 
-            // A reviewer's findings are what it reported, where it answered at all.
-            if (!noAnswer && State.ReportOf(step.Id, action.Attempt) is { } findings)
+            // A reviewer's findings are what it reported, where it answered at all. An author's result is its own account.
+            if (step.Kind == StepKind.Verify && !noAnswer && State.ReportOf(step.Id, action.Attempt) is { } findings)
             {
                 result = AgentReports.Result(findings, succeeded, result);
             }

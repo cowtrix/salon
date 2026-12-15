@@ -42,13 +42,15 @@
   and part the task covers show "waiting inside" beside their state. On the plane the plan
   and the step carry the waiting sign. The counts of what waits on the person count the task
   alone.
-- **A review is drawn as a form.** A finished attempt of a review step shows its verdict
-  (Passed, Failed, or No verdict where the attempt judged nothing, as one stopped at its
-  time did not), then what salon knows
+- **A report is drawn as a form.** A finished attempt of a review or an author's step shows
+  its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
+  one stopped at its time did not; an author: Done, Partly done or Needs you as the author
+  said, Passed or Failed where it said nothing), then what salon knows
   of the attempt: the tests it ran, its time, files changed and tokens. Each finding the
-  reviewer sent with `send_report` is a row with its kind and title; its detail opens.
-  "Full account" opens the attempt's whole result. A review with no findings shows the
-  first line of its result, with "Open".
+  agent sent with `send_report` is a row with its kind and title; its detail opens.
+  "Full account" opens the attempt's whole result. An attempt with no findings shows the
+  first line of its result, with "Open". A task shows the report of its last author's step
+  above its steps.
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
   how it works: the reader learns that once. No sentence stands on a view to explain it.

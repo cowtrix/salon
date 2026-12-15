@@ -315,6 +315,16 @@ public static class PromptBuilder
                 sb.Append($"at most {DescribeChange.MostWords} words of plain text, with no line beginning `Salon-`. A later call replaces an earlier one.\n");
             }
 
+            // A reviewer is asked for its report with its verdict, above.
+            if (step.Kind == StepKind.Author && tools.Contains(AgentReports.Tool))
+            {
+                sb.Append("\n## Your report\n\n").Append(Texts.Fill("author-report", new Dictionary<string, string>
+                {
+                    ["tool"] = AgentReports.Tool,
+                    ["longest"] = $"{AgentReports.LongestTitle}",
+                })).Append('\n');
+            }
+
             if (tools.Contains(PlanNotes.Tool))
             {
                 sb.Append("\n## A note for the plan's owner\n\n");
