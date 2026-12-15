@@ -1862,9 +1862,9 @@ public sealed class Driver
             return new() { StepId = SentBackTo(failed), From = failed, Note = note, By = by };
         }
 
-        // A check that faulted said nothing of the work, so it is the check that runs again.
+        // A check that faulted, or failed only as the base does, said nothing of the work, so it is the check that runs again.
         private string SentBackTo(string failed) =>
-            State is { Faulted: true, Phase: StepPhase.Failed } ? failed : workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+            State is { Phase: StepPhase.Failed } and ({ Faulted: true } or { BaseFailed: true }) ? failed :workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
 
         /// <summary>
         /// Where the steps run again from after the last author: its first check, or where it has none the step next
@@ -2502,6 +2502,7 @@ public sealed class Driver
             var result = "checks passed";
             var succeeded = true;
             var faulted = false;
+            var baseFailed = false;
             foreach (var name in step.Checks)
             {
                 CheckOutcome outcome;
@@ -2542,6 +2543,14 @@ public sealed class Driver
                     result = faulted
                         ? FailedCheckText.Faulted(outcome.Rerun!)
                         : $"check failed: {name}{(ReportText.Of(config, name, outcome.Output) is { } report ? $": {ReportText.Line(report)}" : "")}";
+                    if (!faulted && await SharedWithBaseAsync(name, outcome.Output, worktree, (step.Id, attempt), cancellationToken) is { } shared)
+                    {
+                        baseFailed = shared.All;
+                        result = shared.All
+                            ? FailedCheckText.AllOfBase(name, State.BaseCommit!, shared.Named)
+                            : $"{result}\n{FailedCheckText.SomeOfBase(State.BaseCommit!, shared.Named)}";
+                    }
+
                     break;
                 }
             }
@@ -2553,7 +2562,62 @@ public sealed class Driver
                 Succeeded = succeeded,
                 Result = result,
                 Faulted = faulted,
+                BaseFailed = baseFailed,
             });
+        }
+
+        /// <summary>
+        /// The failures of a failed check that the same check has on the commit of the base the task last took in, run
+        /// there where no result of the last hour is kept. Null where it has none, or nothing can be told: the run names
+        /// no failure, or the base's run is a fault or cannot be made.
+        /// </summary>
+        private async Task<SharedFailures?> SharedWithBaseAsync(string name, string output, string worktree, (string StepId, int Attempt) of, CancellationToken cancellationToken)
+        {
+            if (BaseFailures.Of(config, name, output, worktree) is not { } failed)
+            {
+                return null;
+            }
+
+            var commit = State.BaseCommit!;
+            var command = config.Checks[name];
+            var store = driver.DataFolder is { } folder ? new BaseResultStore(folder, driver._time) : null;
+            var bases = store?.Of(Repo.MainRootFolder, name, command, commit);
+            if (bases is null)
+            {
+                bases = await RunOnBaseAsync(name, commit, of, cancellationToken);
+                if (bases is null)
+                {
+                    return null;
+                }
+
+                store?.Keep(Repo.MainRootFolder, name, command, commit, bases);
+            }
+
+            return BaseFailures.Shared(failed, bases);
+        }
+
+        // Not the task's check: no result is recorded, its time is not kept, and it is never run again.
+        private async Task<IReadOnlyList<NamedFailure>?> RunOnBaseAsync(string name, string commit, (string StepId, int Attempt) of, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var copy = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"base-{Guid.NewGuid():N}"[..13]), commit);
+                try
+                {
+                    using var turn = new CheckTurn(driver.DataFolder);
+                    var (exitCode, output, _) = await RunCheckAsync(name, copy.Folder, of, turn, null, cancellationToken);
+                    return exitCode == 0 ? [] : BaseFailures.Of(config, name, output, copy.Folder)?.Named;
+                }
+                finally
+                {
+                    Repo.RemoveWorkingCopy(copy.Folder);
+                }
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException
+                or ResourceQueueException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                return null;
+            }
         }
 
         private void KeepPasses(string check, CheckOutcome outcome, string commit) =>

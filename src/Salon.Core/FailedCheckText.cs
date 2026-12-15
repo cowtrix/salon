@@ -26,6 +26,31 @@ public static class FailedCheckText
     public static string Faulted(CheckRerun rerun) =>
         $"check faulted twice: {rerun.Check}. A fault, so the work was not sent back. First run: {Clipped(rerun.Fault ?? "")}. Second run: {Clipped(rerun.FaultAgain ?? "")}";
 
+    // The most of the base's failures a result names, and of each name.
+    private const int BaseShown = 10;
+    private const int BaseNameShown = 200;
+
+    /// <summary>The result of a check step whose failed check fails in nothing the base does not. The commit comes first, where a clipped reason keeps it.</summary>
+    public static string AllOfBase(string check, string commit, IReadOnlyList<string> failures) =>
+        $"check failed: {check}. Every failure is the base's, at commit {Short(commit)}, so the work was not sent back. A retry runs the check again. The base's failures:\n{Listed(failures)}";
+
+    /// <summary>What a failed check's result adds where some of its failures are the base's.</summary>
+    public static string SomeOfBase(string commit, IReadOnlyList<string> failures) =>
+        $"These are the base's, at commit {Short(commit)}, and not this task's:\n{Listed(failures)}";
+
+    private static string Short(string commit) => commit.Length > 12 ? commit[..12] : commit;
+
+    private static string Listed(IReadOnlyList<string> failures)
+    {
+        var lines = failures.Take(BaseShown).Select(failure =>
+        {
+            var line = failure.ReplaceLineEndings(" ").Trim();
+            return $"- {(line.Length > BaseNameShown ? line[..BaseNameShown] + "…" : line)}";
+        });
+        var more = failures.Count > BaseShown ? $"\nand {failures.Count - BaseShown} more" : "";
+        return string.Join("\n", lines) + more;
+    }
+
     private static string Clipped(string reason)
     {
         var line = reason.ReplaceLineEndings(" ").Trim().TrimEnd('.');

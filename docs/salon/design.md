@@ -1417,6 +1417,22 @@ creeps by less than the margin, since each slower run joins what the next is com
 a test project that slowed without making the whole check slower by the margin. Where a
 command's processor time is not measured, which is everywhere but on Windows, no run is kept.
 
+### Failures of the base
+
+Built 2026-12-15, for SAL-PL-31. A task whose base branch already fails a check is not charged
+for it. Where a task's check has failed and its reader names the failures, salon runs the same
+check at the commit of the base that the task's branch last took in. Where every failure is the
+base's, the task waits at once: sending it back would spend a turn on what its author did not
+break. Where some are, the work goes back and those are named as the base's.
+`manual/workflows.md`, "Failures of the base", says the rest.
+
+- The base is run only after a failure, so a task that passes pays nothing.
+- Excusing a task's own failure is the worse mistake, so it must be shown that a failure is the
+  base's. A run that does not name everything it counted is never all the base's.
+- The base's result is kept for an hour and no longer, because an outside advisory can appear
+  on an unchanged commit.
+- Checks of a plan's branch and at landing are not compared.
+
 ### Rules
 
 1. **Agents cannot change the rules they run under.** `salon.json`, `workflows/` and `roles/`

@@ -476,6 +476,10 @@ public sealed record StepFinished : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Faulted { get; init; }
 
+    /// <summary>Every failure of the step's failed check is the base's too: the work is not sent back for it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BaseFailed { get; init; }
+
     /// <summary>
     /// The step's agent gave no answer: its provider said so, or ended without saying how the agent ended. The step
     /// counts as failed all the same. A log from before this was recorded reads as unset.

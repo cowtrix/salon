@@ -26,6 +26,36 @@ both. The pictures are files in the step's scratch directory, which the agent re
 its picture, `browser` the browser's executable where salon is not to look for one, and
 `claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.
 
+## Failures of the base
+
+When a task's check has failed, salon asks whether the base branch fails in the same way. The
+base is the branch the task started from, or for a plan's task the plan's branch. Salon runs
+the same check in a temporary worktree at the commit of the base that the task's branch last
+took in. That run waits in the machine's queue like any check. It is not a result of the
+task's check, and its time is not kept among the check's times. A passing check costs nothing
+more.
+
+Only a check whose reader names failures is compared. A failed test is matched by its whole
+name, with a theory's arguments. A build error is matched by its code, file and message, and
+not its line. A failure the task has more often than the base is the task's own.
+
+- Where every failure of the task is also the base's, the task stops at once and waits. It is
+  not sent back, and no turn of a loop is used. The reason names the base commit. A retry runs
+  the check again. A base that has since been mended reaches the task only when the task is
+  brought up to date (`salon update`).
+- Where only some are the base's, the work goes back as usual, and the check's result names
+  those that are the base's.
+- The failure is handled as usual where the check names no failure, or was a fault, or where
+  the base's run passes, is a fault or cannot be made. A run that counts more failures than it
+  names is never all the base's.
+
+The base's result is kept for one hour, in `base-results.json` in salon's data folder, for
+every task of the repository with the same check and base commit. After that the base is run
+again, since an outside advisory can appear on an unchanged commit. A fault and a run that
+could not be made are not kept.
+
+A check of a plan's branch and a check at landing are not compared with a base.
+
 ## Check reports
 
 A report is what salon reads from the output of a check, or of a `build` or `test` call
