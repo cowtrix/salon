@@ -715,7 +715,7 @@ public sealed class DeskRoom
             string? uncommitted;
             try
             {
-                (var minted, uncommitted) = MintTaskAddress();
+                (var minted, uncommitted) = MintProposalAddress();
                 id = minted.ToString();
             }
             catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
@@ -727,20 +727,20 @@ public sealed class DeskRoom
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
-        /// <summary>The next task address of the repository's catalogue, above those of its tasks and of the Desk's proposals.</summary>
-        private (Address Address, string? Uncommitted) MintTaskAddress()
+        /// <summary>The next proposal address of the repository's catalogue, above those of the Desk's proposals. It spends no task number.</summary>
+        private (Address Address, string? Uncommitted) MintProposalAddress()
         {
             var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
             var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
             var proposed = ConversationHost.Read(room.Settings.Directory).Proposals
                 .Select(p => Addresses.Parse(p.Asked.Id))
                 .OfType<Address>()
-                .Where(a => a.Prefix == prefix && a.Kind == Addresses.Task)
+                .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
                 .Select(a => a.Number)
                 .DefaultIfEmpty(0)
                 .Max();
             var catalogue = room._catalogues.For(main, prefix);
-            var address = catalogue.Mint(Addresses.Task, Math.Max(room._archive.HighestAddress(prefix, Addresses.Task), proposed));
+            var address = catalogue.Mint(Addresses.Proposal, proposed);
             return (address, catalogue.LeftUncommitted);
         }
 

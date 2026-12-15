@@ -153,8 +153,8 @@ public class DeskCommandTests
 
         Assert.Equal(Program.Ok, exit);
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Contains("proposed TST-TK-1: Fix it (direct); approve or turn it down on the page", lines);
-        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal TST-TK-1. Nothing has started."));
+        Assert.Contains("proposed TST-PR-1: Fix it (direct); approve or turn it down on the page", lines);
+        Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal TST-PR-1. Nothing has started."));
         var proposal = Assert.Single(world.State.Proposals);
         Assert.True(proposal.Open);
         Assert.Equal(("Fix it", "Do the thing\nin full", "direct", "alongside", "nothing else is near"), (proposal.Asked.Name, proposal.Asked.Description, proposal.Asked.Workflow, proposal.Asked.Where, proposal.Asked.Why));
@@ -172,7 +172,7 @@ public class DeskCommandTests
         var (exit, output) = await world.RunAsync("desk", "say", world.Key, "and now?");
 
         Assert.Equal(Program.Ok, exit);
-        Assert.DoesNotContain("proposed TST-TK-1", output);
+        Assert.DoesNotContain("proposed TST-PR-1", output);
         Assert.Single(world.State.Proposals);
     }
 
