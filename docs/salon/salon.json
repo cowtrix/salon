@@ -23,7 +23,8 @@
     "test": {
       "selected": "dotnet test -m:6 --filter {selection}",
       "each": "FullyQualifiedName~{name}",
-      "join": "|"
+      "join": "|",
+      "within": "({selection})&Tier!=process&Tier!=slow&Tier!=live&Tier!=flaky"
     },
     "look": {
       "serve": "dotnet run --no-build --project src/Salon.Cli -- serve --mock {view} --port {port}",
