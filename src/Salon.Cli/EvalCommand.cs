@@ -52,10 +52,10 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 
     public const string Usage = """
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval review [<case>...], with the options of probes
         salon eval tasks [<case>...] --provider <provider> --budget <weighted tokens> [--model <level>=<model>]...
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval pin <run>
         salon eval reviews
         """;
@@ -172,7 +172,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 continue;
             }
 
-            if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
+            if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path" or "codex-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
             {
                 return Fail(Program.Invalid, Usage);
             }
@@ -229,7 +229,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 
         var saved = results.Read();
         var baseline = Baseline.Read(root);
-        var options = flags.Where(f => f.Key is "script" or "claude-path").ToDictionary(f => f.Key, f => f.Value);
+        var options = flags.Where(f => f.Key is "script" or "claude-path" or "codex-path").ToDictionary(f => f.Key, f => f.Value);
         var provider = world.Provider(providerName, options);
         var (commit, changed) = world.Salon(root);
         var serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null;

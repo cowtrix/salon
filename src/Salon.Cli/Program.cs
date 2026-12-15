@@ -23,14 +23,14 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
         salon task <workflow> --provider fake --script <script.json> [--budget <weighted tokens>]
                   [--description <text> | --description-file <path>] [--task-id <id>]
-        salon task <workflow> --provider claude-code --description <text> | --description-file <path>
-                  [--budget <weighted tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+        salon task <workflow> --provider claude-code|codex --description <text> | --description-file <path>
+                  [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|decline [--reason <text>]
@@ -49,7 +49,7 @@ public sealed class Program
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon friction
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval review [<case>...], with the options of probes
         salon eval pin <run>
         salon eval reviews
@@ -599,9 +599,12 @@ public sealed class Program
         }
 
         // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
-        if (full.TryGetValue("claude-path", out var claude) && claude.IndexOfAny(['/', '\\']) >= 0)
+        foreach (var key in new[] { "claude-path", "codex-path" })
         {
-            full["claude-path"] = Full(claude);
+            if (full.TryGetValue(key, out var executable) && executable.IndexOfAny(['/', '\\']) >= 0)
+            {
+                full[key] = Full(executable);
+            }
         }
 
         return full;

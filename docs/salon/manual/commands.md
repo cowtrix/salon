@@ -4,6 +4,21 @@ What salon's command does, by what it acts on. What each term means is in `docs/
 
 ## Tasks
 
+Run one workflow from the repository with a named provider.
+
+```
+salon task direct --provider codex --description "Simplify the dispatch function"
+```
+
+Use `--codex-path <executable>` if `codex` is not on the path. The same option
+works with `salon eval`. The task keeps the path for later attempts.
+
+Set the workflow's model names in `salon.json` to ids available to the chosen
+provider. The example needs `strong` and `verifier` to name different Codex
+models. Choosing a provider leaves the model ids and weights as configured.
+For a probe, give `--model` directly. The Codex adapter runs steps only.
+Desk and plan owner conversations still need a provider that can resume them.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
