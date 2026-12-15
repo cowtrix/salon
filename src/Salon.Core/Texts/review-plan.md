@@ -16,6 +16,8 @@ Review the plan that the task asked for. The change under review is a plan, not 
 - Two steps with nothing between them that change the same file are a finding. Read the code to find which files a step changes.
 - A step with a sentence that is not whole is a finding. A step with a sentence that names its subject only by "it", "this", "that" or "the above" is a finding. A step that names another step other than by the full address is a finding.
 - The text of each step supports the step's size. The mark gives the size: `small`, `large` or, with no mark, the size between. Compare each step that a task does, and that is not ticked, with the plan's other steps. Where the text of such a step does not support the size, the step is a finding.
+- Each step that draws behaviour on the page names the place where the behaviour appears. The step also names the rule of `docs/salon/design.md` about that place that the step checked. Read design.md for the place. A step with no place is a finding. A step with no rule, where design.md has one, is a finding. A step that breaks a rule, and does not change the rule's line in the same step and say so, is also a finding.
+- A step that draws a conversation with an agent in the right-hand column is a finding. Conversations take place in the command bar.
 - A step that asks for a test of wording, constants or shape that nothing outside the code reads is a finding.
 - A gate's line that sends the person elsewhere to read or to tick is a finding.
 - A step that would be built differently by another answer of a choice, and does not wait on the choice, is a finding.
