@@ -43,7 +43,8 @@
   and the step carry the waiting sign. The counts of what waits on the person count the task
   alone.
 - **A review is drawn as a form.** A finished attempt of a review step shows its verdict
-  (Passed, Failed, or No verdict where the attempt judged nothing), then what salon knows
+  (Passed, Failed, or No verdict where the attempt judged nothing, as one stopped at its
+  time did not), then what salon knows
   of the attempt: the tests it ran, its time, files changed and tokens. Each finding the
   reviewer sent with `send_report` is a row with its kind and title; its detail opens.
   "Full account" opens the attempt's whole result. A review with no findings shows the

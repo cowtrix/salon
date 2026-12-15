@@ -491,7 +491,7 @@ public sealed record TaskView
                     attempt.Succeeded = x.Asking ? null : x.Succeeded;
                     attempt.Asked = x.Asking;
                     attempt.Result = x.Result;
-                    attempt.NoVerdict = x.NoAnswer || x.Blocked || attempt.ScopeViolations.Count > 0;
+                    attempt.NoVerdict = x.NoAnswer || x.Blocked || x.StoppedAtTime || x.TimedOut || attempt.ScopeViolations.Count > 0;
                     attempt.Commit = x.Commit;
                     if (x.Files is { } recorded)
                     {

@@ -38,7 +38,7 @@
 
     @if (Account.Length > 0)
     {
-        <LongText Title="@Title" Text="@Account" Closed="AccountClosed" OnOpenChanged="OnOpenChanged" />
+        <LongText Title="@Title" Text="@Account" ClosedLabel="@(AccountClosed ? "Full account" : null)" OnOpenChanged="OnOpenChanged" />
     }
 </div>
 

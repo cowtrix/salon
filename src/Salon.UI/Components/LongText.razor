@@ -2,10 +2,10 @@
 
 @* A short single line is shown where it stands. Anything longer shows its first line, and the whole in a dialog that
    is drawn only while it is open. *@
-@if (Closed)
+@if (ClosedLabel is not null)
 {
     <div class="long-text">
-        <button type="button" class="long-open" aria-haspopup="dialog" @ref="_opener" @onclick="OpenAsync">Full account</button>
+        <button type="button" class="long-open" aria-haspopup="dialog" @ref="_opener" @onclick="OpenAsync">@ClosedLabel</button>
     </div>
 }
 else if (_short)
@@ -63,9 +63,9 @@ else
     [Parameter, EditorRequired]
     public string Title { get; set; } = "";
 
-    /// <summary>Whether none of the text is shown where it stands, only the button that opens it.</summary>
+    /// <summary>Where given, none of the text is shown where it stands, only a button of this name that opens it.</summary>
     [Parameter]
-    public bool Closed { get; set; }
+    public string? ClosedLabel { get; set; }
 
     /// <summary>Told when the dialog opens and closes, so that what holds this can stay as it is meanwhile.</summary>
     [Parameter]
@@ -135,7 +135,7 @@ else
         else if (_leave && !_open)
         {
             _leave = false;
-            if (Closed || !_short)
+            if (ClosedLabel is not null || !_short)
             {
                 await FocusAsync(_opener);
             }

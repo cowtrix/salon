@@ -75,14 +75,17 @@ public class ReviewReportTests : BunitContext
         Assert.Equal("The tests do not run.", detail.Find(".agent-report .markdown").TextContent.Trim());
     }
 
-    [Fact]
-    public void A_review_that_gave_no_verdict_is_not_drawn_as_a_fail()
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void A_review_that_gave_no_verdict_is_not_drawn_as_a_fail(bool noAnswer, bool stoppedAtTime, bool timedOutInAnOlderLog)
     {
-        var detail = Open(Finished(false, "the provider failed: closed", noAnswer: true));
+        var detail = Open(Finished(false, "it ended early", noAnswer: noAnswer) with { StoppedAtTime = stoppedAtTime, TimedOut = timedOutInAnOlderLog });
 
         Assert.Equal("No verdict", detail.Find(".agent-report h3").TextContent);
         Assert.Empty(detail.FindAll(".result.failed"));
-        Assert.Contains("the provider failed: closed", detail.Find(".agent-report").TextContent);
+        Assert.Contains("it ended early", detail.Find(".agent-report").TextContent);
     }
 
     [Fact]
