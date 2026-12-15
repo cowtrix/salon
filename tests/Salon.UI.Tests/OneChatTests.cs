@@ -660,8 +660,14 @@ public class OneChatBarTests : BunitContext
         Assert.Equal("r/t1/a", _session.Listener!.Id);
         cut.WaitForAssertion(() => Assert.Equal("2", cut.Find(".bar-fake > .bar-state.awaiting").TextContent));
         Assert.StartsWith("+1", cut.Find("button.bar-others").TextContent);
-        Assert.Single(_feed.Conversation("r/@desk")!.OpenWidgets);
-        Assert.Equal(2, _feed.Conversation("r/t1/a")!.OpenWidgets.Count());
+
+        cut.Find("button.bar-others").Click();
+
+        Assert.Equal("r/@desk", _session.Listener!.Id);
+        cut.WaitForAssertion(() => Assert.Equal("1", cut.Find(".bar-fake > .bar-state.awaiting").TextContent));
+        Assert.StartsWith("+2", cut.Find("button.bar-others").TextContent);
+        Assert.Single(cut.FindAll(".bar-panel li[data-item=P1] form"));
+        Assert.Empty(_commands.Answered);
     }
 
     [Fact]

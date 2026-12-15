@@ -46,6 +46,10 @@ public class ConversationModelTests
         Assert.Equal(
             [PendingState.Open, PendingState.Answered, PendingState.Answered],
             [proposal.Pending, (proposal with { State = ProposalState.Approved }).Pending, (proposal with { State = ProposalState.Declined }).Pending]);
+        var escalation = new EscalationWidget("agent", At, "Title", "Text", "Line", "r", new Salon.Core.Address("DEM", "PL", 1), "budget:1", null, null, null, EscalationState.Open);
+        Assert.Equal(
+            [PendingState.Open, PendingState.Ended],
+            [escalation.Pending, (escalation with { State = EscalationState.Ended }).Pending]);
         Assert.Equal(PendingState.Ended, new OtherWidget("estimate", "agent", At, []).Pending);
     }
 
