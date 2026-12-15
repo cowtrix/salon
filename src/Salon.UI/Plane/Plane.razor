@@ -436,6 +436,12 @@
                 continue;
             }
 
+            // At the top a link that is complete has done its work and is not drawn, nor does it join the line of the waits; in a scene it is dimmed.
+            if (layout.Scope is null && link.State == LinkState.Done)
+            {
+                continue;
+            }
+
             // At the top, the waits of one plan's steps on another's come to one line, in the state of the most under way.
             if (layout.Scope is null && a is not null && b is not null && PlaneLayout.BetweenSteps(world, link))
             {
@@ -467,12 +473,6 @@
             }
 
             drawn.Add((link, curve, $"d: path('{curve}')"));
-        }
-
-        // At the top a link that is complete has done its work and is not drawn; in a scene it is dimmed.
-        if (layout.Scope is null)
-        {
-            drawn.RemoveAll(d => d.Link.State == LinkState.Done);
         }
 
         return layout.Bound is { Square: true }

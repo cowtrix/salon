@@ -17,11 +17,11 @@ public class PlaneChevronTests : PlaneContext
     [Fact]
     public void Heads_along_a_straight_link_stand_at_an_even_spacing_with_their_points_forward()
     {
-        var points = Numbers(PlaneChevrons.Along("M0 0 L340 0"));
-        var tips = Tips(PlaneChevrons.Along("M0 0 L340 0"));
+        var points = Numbers(PlaneChevrons.Along("M0 0 L440 0"));
+        var tips = Tips(PlaneChevrons.Along("M0 0 L440 0"));
 
         Assert.Equal(10, tips.Count);
-        Assert.All(tips.Zip(tips.Skip(1)), p => Assert.Equal(34, p.Second.X - p.First.X, 0.1));
+        Assert.All(tips.Zip(tips.Skip(1)), p => Assert.Equal(44,p.Second.X - p.First.X, 0.1));
         Assert.All(points.Chunk(3), head => Assert.True(head[0].X < head[1].X && head[2].X < head[1].X));
     }
 
@@ -80,6 +80,12 @@ public class PlaneChevronTests : PlaneContext
 
         Assert.DoesNotContain(names, n => done.Any(l => Session.SpokenName(l) == n));
         Assert.Empty(cut.FindAll("path.link.done"));
+
+        // A plan's other wait on the same plan still waits, and is drawn at the top in that state.
+        var waiting = mock.World.Links.Where(l => l.State == LinkState.Waiting && PlaneLayout.BetweenSteps(mock.World, l)
+            && done.Any(d => mock.World.Find(d.From)?.Parent == mock.World.Find(l.From)?.Parent && mock.World.Find(d.To)?.Parent == mock.World.Find(l.To)?.Parent)).ToList();
+        Assert.NotEmpty(waiting);
+        Assert.Contains(names, n => waiting.Any(l => Session.SpokenName(l) == n));
 
         var plan = mock.World.Nodes.First(n => n.Kind == NodeKind.Plan && mock.World.Links.Any(l => l.State == LinkState.Done && mock.World.Find(l.To)?.Parent == n.Id)).Id;
         Enter(cut, plan);

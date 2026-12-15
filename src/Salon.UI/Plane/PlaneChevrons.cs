@@ -12,10 +12,10 @@ namespace Salon.UI.Plane;
 internal static partial class PlaneChevrons
 {
     /// <summary>The distance along a link between two heads, about.</summary>
-    internal const double Spacing = 34;
+    internal const double Spacing = 44;
 
     /// <summary>How far back from its tip each arm of a head reaches, and how far it spreads to the side.</summary>
-    internal const double Reach = 6, Spread = 4.5;
+    internal const double Reach = 10, Spread = 7;
 
     /// <summary>The path of the heads along <paramref name="path"/>; empty where it has no length.</summary>
     internal static string Along(string path)
