@@ -606,11 +606,18 @@ public class PlaneScenePageTests : PlaneContext
         AngleSharp.Dom.IElement Path() => cut.FindAll("path.link").Single(p => p.GetAttribute("aria-label") == Session.SpokenName(link));
 
         var top = cut.Instance.Layout;
-        var (a, b) = Ends(Path());
-        var (atTask, atDesk) = fromAgent ? (a, b) : (b, a);
         Assert.Null(top.Find(agent.Id));
-        Assert.InRange(Far(atTask, top.Find(task)!), top.Find(task)!.R - 0.1, top.Find(task)!.R + 3.1);
-        Assert.InRange(Far(atDesk, top.Find(desk)!), top.Find(desk)!.R - 0.1, top.Find(desk)!.R + 3.1);
+        if (link.State == LinkState.Done)
+        {
+            Assert.DoesNotContain(cut.FindAll("path.link"), p => p.GetAttribute("aria-label") == Session.SpokenName(link));
+        }
+        else
+        {
+            var (topFrom, topTo) = Ends(Path());
+            var (atTask, atDesk) = fromAgent ? (topFrom, topTo) : (topTo, topFrom);
+            Assert.InRange(Far(atTask, top.Find(task)!), top.Find(task)!.R - 0.1, top.Find(task)!.R + 3.1);
+            Assert.InRange(Far(atDesk, top.Find(desk)!), top.Find(desk)!.R - 0.1, top.Find(desk)!.R + 3.1);
+        }
 
         Enter(cut, task);
 
@@ -618,7 +625,7 @@ public class PlaneScenePageTests : PlaneContext
         var box = layout.Bound!.Box;
         var centre = new Mark("", box.CentreX, box.CentreY, 0);
         var mark = layout.Find(agent.Id)!;
-        (a, b) = Ends(Path());
+        var (a, b) = Ends(Path());
         var (near, far) = fromAgent ? (a, b) : (b, a);
         var proxy = layout.ProxyFor(world, desk)!.Mark;
         var (leaves, arrives) = fromAgent ? (mark, proxy) : (proxy, mark);
@@ -637,7 +644,7 @@ public class PlaneScenePageTests : PlaneContext
         var made = Made.World(new Shape("r", 2, 25, Parts: 2));
         var (first, second, hidden) = (Made.TaskId("r", "L00"), Made.TaskId("r", "L01"), Made.TaskId("r", "F24"));
         WorldLink within = new($"{first}/p0", $"{first}/p1", LinkKind.HandsOverTo, LinkState.Done);
-        WorldLink across = new($"{first}/p1", $"{second}/p0", LinkKind.Spawned, LinkState.Done);
+        WorldLink across = new($"{first}/p1", $"{second}/p0", LinkKind.Spawned, LinkState.Live);
         WorldLink behind = new($"{first}/p0", $"{hidden}/p0", LinkKind.Spawned, LinkState.Done);
         var world = new WorldView(made.Nodes, [within, across, behind]);
         var cut = Draw(world);

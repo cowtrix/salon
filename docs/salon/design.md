@@ -515,6 +515,12 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   The column carries the way down to the selection and a Close.
 - A repository's region is a circle. The plane has a key to its marks and signs. Links
   between the same two marks each take their own path.
+- Changed 2026-12-15, `plans/SAL-PL-35-*.md` step a: a link's direction is shown by small
+  static arrowheads repeated along its path, since the end marker hides behind its target and
+  an animation does not show in a still picture or with reduced motion. At the top a complete
+  link is not drawn; in a scene it is dimmed and keeps its arrowheads. An external link of a
+  plan's scene is a bezier bending away from the marks it would pass, and straight where none
+  is near.
 - An archived task is in no list, count or skin, and is found by `/find` or its own
   address. Which tasks are archived is this machine's fact about what it shows, kept in
   `archived.json` in the data folder; nothing in a repository is written, and a task's log

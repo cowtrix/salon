@@ -971,6 +971,19 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .link.holds, .join.holds { stroke-dasharray: 14 5 3 5; }
 .link.live.talksto, .link.live.handsoverto { animation: plane-flow 1.2s linear infinite; stroke-dasharray: 7 3; }
 .link.selected { opacity: 1; stroke: var(--accent); stroke-width: 5; }
+.link.done:not(.selected), .join.done { opacity: 0.45; }
+/* Arrowheads along a link: they show its direction where the end marker is behind its target. Still, and never pressed. */
+.chevrons { fill: none; pointer-events: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+.chevrons.waiting { opacity: 0.6; }
+.chevrons.live { stroke: var(--running); stroke-width: 2.6; }
+.chevrons.refused { stroke: var(--failed); }
+.chevrons.sendsback { stroke: var(--awaiting); }
+.chevrons.done { opacity: 0.45; stroke: var(--passed); }
+.chevrons.selected { opacity: 1; stroke: var(--accent); stroke-width: 3; }
+@media (max-width: 640px) {
+    .chevrons { stroke-width: 1.6; }
+    .chevrons.live { stroke-width: 2; }
+}
 .shared { cursor: pointer; fill: none; pointer-events: stroke; stroke: transparent; stroke-width: 12; }
 
 @keyframes plane-turn { to { transform: rotate(360deg); } }

@@ -73,6 +73,7 @@
                         {
                             <path @key="@((id, "join"))" class="join @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant()" data-of="@id" d="@path" style="d: path('@path')"
                                   marker-end="url(#plane-arrow)" role="img" aria-label="@Session.SpokenName(link)" />
+                            <path @key="@((id, "join-chevrons"))" class="chevrons @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant()" data-of="@id" d="@PlaneChevrons.Along(path)" aria-hidden="true" />
                         }
                     }
                 }
@@ -83,6 +84,8 @@
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
                           d="@path" style="@style" marker-end="url(#plane-arrow)" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
+                    <path @key="@((link.Id, "chevrons"))" class="chevrons @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
+                          data-of="@link.Id" d="@PlaneChevrons.Along(path)" aria-hidden="true" />
                 }
 
                 @* Where links run along together, a press takes them in turn. *@
@@ -464,6 +467,12 @@
             }
 
             drawn.Add((link, curve, $"d: path('{curve}')"));
+        }
+
+        // At the top a link that is complete has done its work and is not drawn; in a scene it is dimmed.
+        if (layout.Scope is null)
+        {
+            drawn.RemoveAll(d => d.Link.State == LinkState.Done);
         }
 
         return layout.Bound is { Square: true }

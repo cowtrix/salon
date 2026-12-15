@@ -13,7 +13,7 @@ internal static class PlanePath
     {
         var points = new List<(double X, double Y)>();
         var read = 0;
-        foreach (Match command in Regex.Matches(d, @"([MLQA])([^MLQA]*)"))
+        foreach (Match command in Regex.Matches(d, @"([MLQCA])([^MLQCA]*)"))
         {
             var n = Regex.Matches(command.Groups[2].Value, @"-?\d+(\.\d+)?").Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
             read += command.Length;
@@ -36,6 +36,18 @@ internal static class PlanePath
                     Along(length, t => (
                         ((1 - t) * (1 - t) * x) + (2 * t * (1 - t) * n[0]) + (t * t * n[2]),
                         ((1 - t) * (1 - t) * y) + (2 * t * (1 - t) * n[1]) + (t * t * n[3])));
+                    break;
+                }
+
+                case "C":
+                {
+                    var (x, y) = points[^1];
+                    var length = Apart((x, y), (n[0], n[1])) + Apart((n[0], n[1]), (n[2], n[3])) + Apart((n[2], n[3]), (n[4], n[5]));
+                    Along(length, t =>
+                    {
+                        var (a, b, c, e) = ((1 - t) * (1 - t) * (1 - t), 3 * t * (1 - t) * (1 - t), 3 * t * t * (1 - t), t * t * t);
+                        return ((a * x) + (b * n[0]) + (c * n[2]) + (e * n[4]), (a * y) + (b * n[1]) + (c * n[3]) + (e * n[5]));
+                    });
                     break;
                 }
 

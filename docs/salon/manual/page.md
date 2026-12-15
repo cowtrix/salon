@@ -22,6 +22,14 @@
   is a proxy beside the bound (`PlaneLayout.Proxies`). On a change of scene the page writes
   `data-passage` and `plane.js` moves the view from the mark to its scene or back.
   `plans/done/plane_scenes_plan.md` and `plans/done/plane_passage_plan.md` have the rest.
+- **A link shows its direction by small arrowheads.** Each link of the plane carries open
+  arrowheads repeated along its path at an even spacing, so that the direction shows where
+  the end marker is hidden behind the mark it reaches. They follow bent, curved and routed
+  paths alike (`PlaneChevrons`), do not move, take no press and stay on a dimmed link. At the
+  top, a link whose state is complete is not drawn; in a scene it is drawn dimmed. An
+  external link of a plan's scene, from the proxy of a step of another plan, is a bezier
+  that keeps clear of the marks it would pass (`PlaneLayout.Bent`); between neighbours it
+  is straight. The mock scenes `complete-link` and `external-links` show them.
 - **A reached gate shows what it holds.** While a plan's gate is reached (its landing being
   checked, shown, or approved and not yet merged, or held up on the way there), each step or
   part that only the gate keeps from starting is "held by a gate". The plan's tree has a
