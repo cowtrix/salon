@@ -246,7 +246,7 @@ internal sealed class StepToolCalls
         Call(accessor, Questions.Ask, [question, background, blocks], cancellationToken);
 
     [McpServerTool(Name = Questions.Choose)]
-    [Description("Puts a fork to the person: a closed list of options you have worked out, which they can settle in a word. Recorded on the task. Only the author of a planning task may call it.")]
+    [Description("Puts a fork to the person: a closed list of options you have worked out, which they can settle in a word. Recorded on the task, or in the Desk's conversation. It starts nothing: a task to start is put with propose_task. Only the author of a planning task and the Desk may call it.")]
     public static Task<string> Choose(
         IHttpContextAccessor accessor,
         [Description("What is to be decided.")] string fork,

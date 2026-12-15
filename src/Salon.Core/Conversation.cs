@@ -286,6 +286,9 @@ public sealed record ConversationState
     /// <summary>What the agent has put to the human to approve, oldest first.</summary>
     public ImmutableList<Proposal> Proposals { get; init; } = [];
 
+    /// <summary>The forks the agent has put to the human, oldest first, each with its answer.</summary>
+    public ImmutableList<Fork> Forks { get; init; } = [];
+
     /// <summary>The tasks the agent has been told of, each with how it then stood and how many attempts it had made.</summary>
     public ImmutableHashSet<(string TaskId, string Standing, int Attempts)> Reported { get; init; } = [];
 
@@ -467,6 +470,7 @@ public sealed record ConversationState
             },
             TurnCompressed => this with { Compressions = Compressions + 1, Shortened = true, SessionTokens = 0 },
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
+            ForkPut x => this with { Forks = Forks.Add(new Fork(x, "")) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
             // Older logs hold the word that standing had, and the task is not to be told of again.

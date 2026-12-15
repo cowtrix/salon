@@ -38,6 +38,25 @@ public sealed record TaskProposed : TaskEvent
     public string? Rewrites { get; init; }
 }
 
+/// <summary>
+/// The Desk put a fork to the human: a closed list of options for what to do. It starts nothing and has no <c>Builds</c>;
+/// the Desk cannot withdraw it.
+/// </summary>
+public sealed record ForkPut : TaskEvent
+{
+    /// <summary>The fork's address, minted as a proposal's is.</summary>
+    public required string Id { get; init; }
+    public required string Fork { get; init; }
+    public required IReadOnlyList<ForkOption> Options { get; init; }
+
+    /// <summary>The letter of the option the Desk elevates; null when it elevates none.</summary>
+    public string? Elevated { get; init; }
+    public string Why { get; init; } = "";
+
+    /// <summary>Any stake the Desk has in the outcome.</summary>
+    public string Stake { get; init; } = "";
+}
+
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
 public sealed record ProposalDecided : TaskEvent
 {
@@ -66,6 +85,12 @@ public sealed record TaskReported : TaskEvent
 public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
 {
     public bool Open => Decided is null;
+}
+
+/// <summary>A fork as a conversation's log holds it. <paramref name="Answer"/> is empty until the person answers it.</summary>
+public sealed record Fork(ForkPut Put, string Answer)
+{
+    public bool Open => Answer.Length == 0;
 }
 
 /// <summary>
@@ -174,7 +199,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, AgentReports.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, AgentReports.Tool];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -274,6 +299,7 @@ public static class Desk
             ["frictionListed"] = $"{FrictionListed}",
             ["taskChanges"] = TaskChanges,
             ["proposeTask"] = ProposeTask,
+            ["choose"] = Questions.Choose,
             ["handOver"] = HandOver,
             ["note"] = Note,
             ["repositoryState"] = RepositoryState,

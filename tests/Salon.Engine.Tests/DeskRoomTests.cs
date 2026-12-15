@@ -218,6 +218,55 @@ public class DeskRoomReadingTests
     }
 }
 
+public class DeskForkTests
+{
+    private const string TwoOptions = """[{"label":"Split it","leadsTo":"Two tasks","costToUndo":"Low"},{"label":"Keep it whole","leadsTo":"One task","costToUndo":"Medium"}]""";
+    private const string OneOption = """[{"label":"Split it","leadsTo":"Two tasks","costToUndo":"Low"}]""";
+
+    [Fact]
+    public async Task A_fork_of_one_option_or_an_elevated_option_without_a_reason_is_refused_as_a_task_authors_is()
+    {
+        using var desk = new DeskFixture();
+
+        var one = await desk.Result(Questions.Choose, "Which way?", OneOption, "", "", "");
+        var unexplained = await desk.Result(Questions.Choose, "Which way?", TwoOptions, "a", "", "");
+
+        Assert.True(one.Refused);
+        Assert.Equal($"Refused: {Questions.Fork("Which way?", OneOption, null, "", "").Refusal}", one.Text);
+        Assert.True(unexplained.Refused);
+        Assert.Equal("Refused: Say why the elevated option is elevated.", unexplained.Text);
+        Assert.Empty(desk.State.Forks);
+    }
+
+    [Fact]
+    public async Task A_fork_is_recorded_open_and_is_still_open_when_the_conversation_is_read_again()
+    {
+        using var desk = new DeskFixture();
+
+        var result = await desk.Result(Questions.Choose, " Which way? ", TwoOptions, "B", " It is smaller ", " I would do the work ");
+
+        Assert.False(result.Refused);
+        Assert.Contains("TST-PR-1", result.Text);
+        Assert.Contains("next turn", result.Text);
+        var fork = Assert.Single(ConversationHost.Read(desk.Room.Settings.Directory).Forks);
+        Assert.True(fork.Open);
+        Assert.Equal(("TST-PR-1", "Which way?", "b", "It is smaller", "I would do the work"), (fork.Put.Id, fork.Put.Fork, fork.Put.Elevated, fork.Put.Why, fork.Put.Stake));
+        Assert.Equal(["Split it", "Keep it whole"], fork.Put.Options.Select(o => o.Label));
+        Assert.Empty(desk.State.Proposals);
+    }
+
+    [Fact]
+    public async Task A_fork_and_a_proposal_are_not_given_the_same_address()
+    {
+        using var desk = new DeskFixture();
+
+        await desk.Call(Questions.Choose, "Which way?", TwoOptions, "", "", "");
+        var proposed = await desk.Result(Desk.ProposeTask, DeskFixture.Propose());
+
+        Assert.Contains("TST-PR-2", proposed.Text);
+    }
+}
+
 public class DeskProposalTests
 {
     [Fact]
