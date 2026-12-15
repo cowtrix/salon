@@ -105,7 +105,7 @@ public class ColumnTipTests : PlaneContext
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
         var steps = World.World.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
-        var items = column.FindAll(".plan-steps li");
+        var items = column.FindAll(".step-marks li > button");
         Assert.Equal(steps.Count, items.Count);
         foreach (var (step, item) in steps.Zip(items))
         {
