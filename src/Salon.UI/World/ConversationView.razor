@@ -70,7 +70,8 @@
                             <p>@unlisted</p>
                         </li>
                     }
-                    @foreach (var item in (said ?? []).Reverse())
+                    @* What waits on the human comes last, nearest the bar. *@
+                    @foreach (var item in (said ?? []).Reverse().OrderBy(i => i.Widget is { Open: true }))
                     {
                         @if (item.Message is { } message)
                         {

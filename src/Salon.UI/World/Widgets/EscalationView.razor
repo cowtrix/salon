@@ -9,11 +9,10 @@
 {
     var open = escalation.Open;
     var act = open && escalation.Suggestion is { } suggested ? Acts.OfSuggestion(suggested.Act) : null;
-    <article class="widget escalation @escalation.State.ToString().ToLowerInvariant()" aria-label="Escalation from @escalation.From: @escalation.Title">
-        <header>
-            <span class="tool">Escalation</span>
-            <StatusBadge Kind="@(open ? "awaiting" : "passed")" Text="@(open ? "Waiting on you" : "Ended")" />
-        </header>
+    <PendingItem State="escalation.Pending" Kind="Escalation" From="@escalation.From" Class="@($"escalation {escalation.State.ToString().ToLowerInvariant()}")"
+                 Label="@($"Escalation from {escalation.From}: {escalation.Title}")"
+                 BadgeKind="@(open ? "awaiting" : "waiting")" BadgeText="@(open ? "Waiting on you" : "Ended")">
+        <ChildContent>
         <p class="fork">@escalation.Title <span class="tag">@escalation.Plan</span></p>
         <p class="why">@escalation.Passing</p>
         @if (act is { } kind && escalation.Suggestion is { } suggestion)
@@ -22,7 +21,8 @@
         }
 
         <button type="button" class="as-link" @onclick="() => Session.Select(Subject(escalation))">Details</button>
-    </article>
+        </ChildContent>
+    </PendingItem>
 }
 
 @code {

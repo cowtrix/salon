@@ -135,6 +135,10 @@ body:has(.side.collapsed) .build { bottom: 0; font-size: 0.65rem; left: 1.5rem; 
 .bar-state.answering { color: var(--muted); }
 .bar-state.answering::after { content: "\2026"; }
 .bar-state.awaiting { color: var(--awaiting); font-weight: 700; }
+.bar-others { align-items: center; background: var(--bg); border: 0; display: flex; gap: 0.3rem; max-width: 40%; padding: 0.1rem 0.4rem; position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); z-index: 1; }
+.bar-others-name { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-wrap:has(.bar-others) .bar-fake { padding-right: 9rem; }
+@media (max-width: 640px) { .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } }
 /* The panel opens over the stand-in, its box where the stand-in was. */
 .bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
@@ -825,8 +829,17 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .conversation > .say button { align-self: flex-end; }
 
 .widget { background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.25rem; padding: 0.55rem 0.7rem; }
-.widget.ask.open, .widget.choose.open { border-left-color: var(--awaiting); }
-.widget.ask.answered, .widget.choose.chosen, .widget.choose.answered { border-left-color: var(--passed); }
+.widget.pending[data-pending="open"] { border-color: var(--accent); border-left-width: 3px; }
+.widget.pending[data-pending="answered"] { border-left-color: var(--passed); }
+.widget.pending[data-pending="ended"] { color: var(--muted); }
+.widget.pending[data-pending="answered"], .widget.pending[data-pending="ended"] { gap: 0.2rem; padding-block: 0.35rem; }
+.widget.pending > header { flex-wrap: wrap; }
+.widget.pending .from { font-size: 0.8rem; }
+.widget.pending .state { align-items: center; display: inline-flex; flex: 1 1 auto; gap: 0.4rem; min-width: 0; }
+.widget.pending .state-line { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.widget.pending .fold > summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; }
+.widget.pending .fold[open] > summary { margin-bottom: 0.4rem; }
+.widget.pending .fold { display: flex; flex-direction: column; }
 .widget > header .withdraw { font-size: 0.8rem; margin-left: auto; padding: 0.05rem 0.6rem; }
 li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .widget > header { align-items: center; display: flex; gap: 0.5rem; }

@@ -217,12 +217,12 @@ public class ChatTests : PlaneContext
     // B2
 
     [Fact]
-    public void Items_are_in_the_reverse_order_of_the_feed_with_the_newest_first()
+    public void Items_are_in_the_reverse_order_of_the_feed_with_the_newest_first_and_open_items_last()
     {
         var cut = View(Agent);
 
         string[] Shown() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? $"m:{li.QuerySelector("p")!.TextContent}")];
-        string[] Expected() => [.. World.Conversation(Agent)!.Items.Reverse().Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
+        string[] Expected() => [.. World.Conversation(Agent)!.Items.Reverse().OrderBy(i => i.Widget is { Open: true }).Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
         Assert.Equal(Expected(), Shown());
         Assert.Equal(4, Shown().Length);
 
@@ -232,7 +232,9 @@ public class ChatTests : PlaneContext
 
         Assert.Equal(Expected(), Shown());
         Assert.Equal(5, Shown().Length);
-        Assert.Equal("w5", Shown()[0]);
+        var open = World.Conversation(Agent)!.OpenWidgets.Reverse().Select(i => i.Id).ToArray();
+        Assert.Contains("w5", open);
+        Assert.Equal(open, Shown()[^open.Length..]);
     }
 
     // chat.js takes the newest, first in the list, to be at scroll position zero.
@@ -514,23 +516,23 @@ public class ChatTests : PlaneContext
         var article = cut.Find("li[data-item=w4] article");
         Assert.Equal("Taken by you", article.QuerySelector(".tag.taken")!.TextContent);
         Assert.Contains("An event log", article.QuerySelector("li.taken")!.TextContent);
-        Assert.Empty(article.QuerySelectorAll("button, textarea, form, details"));
+        Assert.Empty(article.QuerySelectorAll("button, textarea, form, details:not(.fold)"));
         Assert.Contains("Chosen", article.QuerySelector("header")!.TextContent);
     }
 
     [Fact]
-    public async Task Words_in_place_of_an_option_answer_the_choices_at_the_same_place_in_the_list()
+    public async Task Words_in_place_of_an_option_answer_the_choices_and_move_them_up_from_the_open_items()
     {
         var cut = Panel();
         await Select(cut, Agent);
         string[] Order() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? "message")];
-        var before = Order();
+        Assert.Equal(["w3", "message", "w4", "w2"], Order());
 
         cut.Find("li[data-item=w4] details.something-else textarea").Input("None of these");
         cut.Find("li[data-item=w4] details.something-else form").Submit();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("li[data-item=w4] article.widget.choose.answered")));
-        Assert.Equal(before, Order());
+        Assert.Equal(["w4", "w3", "message", "w2"], Order());
         Assert.Empty(cut.FindAll("li[data-item=w4] article.widget.ask"));
         Assert.Equal("None of these", Widget<ChooseWidget>(Agent, "w4").Replies[0].Text);
     }
@@ -544,7 +546,7 @@ public class ChatTests : PlaneContext
 
         foreach (var item in new[] { "w3", "w4" })
         {
-            Assert.Empty(Li(cut, item).QuerySelectorAll("button, textarea, form, details, input"));
+            Assert.Empty(Li(cut, item).QuerySelectorAll("button, textarea, form, details:not(.fold), input"));
             Assert.NotNull(Li(cut, item).QuerySelector("article.widget.choose.chosen"));
         }
 
@@ -558,7 +560,7 @@ public class ChatTests : PlaneContext
 
         var chosen = RenderChoose(this, choose, canAnswer: true);
 
-        Assert.Empty(chosen.FindAll("button, textarea, form, details"));
+        Assert.Empty(chosen.FindAll("button, textarea, form, details:not(.fold)"));
         Assert.Equal("Taken by you", chosen.Find(".tag.taken").TextContent);
         Assert.Single(chosen.FindAll(".tag.taken"));
         Assert.Empty(chosen.FindAll(".meanwhile"));
@@ -573,7 +575,7 @@ public class ChatTests : PlaneContext
         var cut = View(Agent, recorded, talk: talk, withCommands: commands);
         Expand(cut, "w2");
 
-        Assert.Empty(cut.FindAll("form, textarea, details, button[aria-label^='Take the option']"));
+        Assert.Empty(cut.FindAll("form, textarea, details:not(.fold), button[aria-label^='Take the option']"));
         Assert.Empty(cut.FindAll("section.conversation > form.say"));
         Assert.Equal(["thread-toggle"], Li(cut, "w2").QuerySelectorAll("button").Select(b => b.ClassName));
 
@@ -757,7 +759,7 @@ public class ChatTests : PlaneContext
 /// <summary>A tool nobody built a view for: it can be open, so it can be answered.</summary>
 public sealed record VoteWidget(string From, DateTimeOffset At, string Motion) : Widget("vote", From, At)
 {
-    public override bool Open => true;
+    public override PendingState Pending => PendingState.Open;
 
     public override string Label => "Vote";
 

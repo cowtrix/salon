@@ -34,6 +34,22 @@ public class ConversationModelTests
     }
 
     [Fact]
+    public void An_item_is_open_answered_or_ended_by_the_state_of_its_record()
+    {
+        Assert.Equal(
+            [PendingState.Open, PendingState.Answered, PendingState.Ended],
+            [Ask(AskState.Open).Pending, Ask(AskState.Answered).Pending, Ask(AskState.Withdrawn).Pending]);
+        Assert.Equal(
+            [PendingState.Open, PendingState.Answered, PendingState.Answered, PendingState.Ended],
+            [Choose(ChooseState.Open).Pending, Choose(ChooseState.Chosen).Pending, Choose(ChooseState.Answered).Pending, Choose(ChooseState.Withdrawn).Pending]);
+        var proposal = new ProposalWidget("agent", At, "Name", "Do it", "reviewed", 0, "alongside", "", ProposalState.Open, null, "");
+        Assert.Equal(
+            [PendingState.Open, PendingState.Answered, PendingState.Answered],
+            [proposal.Pending, (proposal with { State = ProposalState.Approved }).Pending, (proposal with { State = ProposalState.Declined }).Pending]);
+        Assert.Equal(PendingState.Ended, new OtherWidget("estimate", "agent", At, []).Pending);
+    }
+
+    [Fact]
     public void A_widget_says_what_to_call_it_and_what_to_say_of_it_in_one_line()
     {
         Assert.Equal(("Question", "Q?"), (Ask(AskState.Open).Label, Ask(AskState.Open).Summary));

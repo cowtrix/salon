@@ -619,7 +619,7 @@ public class OneChatBarTests : BunitContext
     }
 
     [Fact]
-    public void While_the_line_is_a_command_the_bar_says_neither_answering_nor_waiting()
+    public void While_the_line_is_a_command_the_bar_does_not_say_answering_but_still_counts_what_waits()
     {
         _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]) { Answering = true };
         var cut = Open();
@@ -627,11 +627,50 @@ public class OneChatBarTests : BunitContext
 
         Type(cut, "/find");
 
-        Assert.Empty(cut.FindAll(".bar-state"));
+        Assert.Empty(cut.FindAll(".bar-state.answering"));
+        Assert.Equal("1", cut.Find(".bar-fake > .bar-state.awaiting").TextContent);
         Assert.DoesNotContain("Desk", cut.Find(".bar-to").TextContent);
 
         Type(cut, "a message");
         Assert.Equal(2, cut.FindAll(".bar-state").Count);
+    }
+
+    [Fact]
+    public void The_count_is_of_the_agent_the_bar_is_pointed_at_and_the_others_total_is_beside_the_first_ones_name()
+    {
+        _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]);
+        _feed.Conversations["r/t1/a"] = new Conversation([new ConversationItem("A1", Widget: OneChat.Ask("One?")), new ConversationItem("A2", Widget: OneChat.Ask("Two?"))]);
+        var cut = Open();
+
+        Assert.Equal("1", cut.Find(".bar-fake > .bar-state.awaiting").TextContent);
+        var others = cut.Find("button.bar-others");
+        Assert.StartsWith("+2", others.TextContent);
+        Assert.Contains(WorldSession.SpeakerName(_session.World.Find("r/t1/a")!), others.TextContent);
+    }
+
+    [Fact]
+    public void Pointing_the_bar_at_the_agent_with_open_items_changes_the_count_and_hides_nothing()
+    {
+        _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]);
+        _feed.Conversations["r/t1/a"] = new Conversation([new ConversationItem("A1", Widget: OneChat.Ask("One?")), new ConversationItem("A2", Widget: OneChat.Ask("Two?"))]);
+        var cut = Open();
+
+        cut.Find("button.bar-others").Click();
+
+        Assert.Equal("r/t1/a", _session.Listener!.Id);
+        cut.WaitForAssertion(() => Assert.Equal("2", cut.Find(".bar-fake > .bar-state.awaiting").TextContent));
+        Assert.StartsWith("+1", cut.Find("button.bar-others").TextContent);
+        Assert.Single(_feed.Conversation("r/@desk")!.OpenWidgets);
+        Assert.Equal(2, _feed.Conversation("r/t1/a")!.OpenWidgets.Count());
+    }
+
+    [Fact]
+    public void Without_open_items_with_other_agents_the_bar_has_no_button_for_them()
+    {
+        _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]);
+        var cut = Open();
+
+        Assert.Empty(cut.FindAll("button.bar-others"));
     }
 
     // The widgets, answered from the panel

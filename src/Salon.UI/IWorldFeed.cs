@@ -22,12 +22,20 @@ public static class Widgets
 }
 
 /// <summary>
+/// Where a pending item stands: it waits on the human, the human answered it, or it ended without their answer
+/// (withdrawn, or settled elsewhere).
+/// </summary>
+public enum PendingState { Open, Answered, Ended }
+
+/// <summary>
 /// The record of one call an agent made to one of salon's conversation tools, drawn by the tool's name.
 /// <see cref="Open"/> is true while the call waits on the human.
 /// </summary>
 public abstract record Widget(string Tool, string From, DateTimeOffset At)
 {
-    public abstract bool Open { get; }
+    public abstract PendingState Pending { get; }
+
+    public bool Open => Pending == PendingState.Open;
 
     /// <summary>What kind of thing it is, in a word or two, for a list of what waits.</summary>
     public virtual string Label => Tool;
@@ -51,7 +59,12 @@ public sealed record AskWidget(
     AskState State,
     IReadOnlyList<WorldMessage> Replies) : Widget(Widgets.Ask, From, At)
 {
-    public override bool Open => State == AskState.Open;
+    public override PendingState Pending => State switch
+    {
+        AskState.Open => PendingState.Open,
+        AskState.Answered => PendingState.Answered,
+        _ => PendingState.Ended,
+    };
 
     public override string Label => "Question";
 
@@ -81,7 +94,12 @@ public sealed record ChooseWidget(
     string? Taken,
     string? TakenBy) : Widget(Widgets.Choose, From, At)
 {
-    public override bool Open => State == ChooseState.Open;
+    public override PendingState Pending => State switch
+    {
+        ChooseState.Open => PendingState.Open,
+        ChooseState.Withdrawn => PendingState.Ended,
+        _ => PendingState.Answered,
+    };
 
     public IReadOnlyList<WorldMessage> Replies { get; init; } = [];
 
@@ -122,7 +140,7 @@ public sealed record ProposalWidget(
     string? Rewrites = null,
     string? Address = null) : Widget(Widgets.Propose, From, At)
 {
-    public override bool Open => State == ProposalState.Open;
+    public override PendingState Pending => State == ProposalState.Open ? PendingState.Open : PendingState.Answered;
 
     public override string Label => "Proposed task";
 
@@ -150,7 +168,7 @@ public sealed record EscalationWidget(
     SuggestedAct? Suggestion,
     EscalationState State) : Widget(Widgets.PassUp, From, At)
 {
-    public override bool Open => State == EscalationState.Open;
+    public override PendingState Pending => State == EscalationState.Open ? PendingState.Open : PendingState.Ended;
 
     public override string Label => "Escalation";
 
@@ -160,7 +178,7 @@ public sealed record EscalationWidget(
 /// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>
 public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IReadOnlyList<KeyValuePair<string, string>> Arguments) : Widget(Tool, From, At)
 {
-    public override bool Open => false;
+    public override PendingState Pending => PendingState.Ended;
 }
 
 /// <summary>One entry of a conversation: a message or a widget, never both. <see cref="Id"/> is unique within its conversation.</summary>
