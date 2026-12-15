@@ -753,7 +753,7 @@ public sealed class PlaneLayout
             foreach (var link in group)
             {
                 var to = Find(link.To)!;
-                _across[link.Id] = Bent(chosen, to with { R = to.R + 3 }, [.. _marks.Values, .. _proxies.Select(p => p.Mark)]);
+                _across[link.Id] = Bent(chosen, to with { R = to.R + 3 }, [.. _marks.Values, .. _proxies.Select(p => p.Mark)], ExternalBow);
                 lines.Add((chosen, to));
             }
         }
@@ -807,12 +807,17 @@ public sealed class PlaneLayout
     /// <summary>How far clear of a mark's circle a link that must pass it keeps.</summary>
     internal const double BendClearance = 12;
 
+    /// <summary>The share of its length an external link bows aside at least, and the least and most of that in pixels.</summary>
+    internal const double ExternalBow = 0.2, BowLeast = 24, BowMost = 80;
+
     /// <summary>
     /// A cubic bezier from the edge of one mark to the edge of another, leaving and arriving on the straight line
     /// between them. Where no other mark is near that line the curve is the line; otherwise it bends to the side
     /// away from the nearest mark, just far enough to keep <see cref="BendClearance"/> from every mark on that side.
+    /// A <paramref name="bow"/> above 0 is the share of the length it bends at least: a link with nothing in its way
+    /// bows to one side, the other where a mark is there, and one that bends already bends further.
     /// </summary>
-    internal static string Bent(Mark from, Mark to, IReadOnlyCollection<Mark> others)
+    internal static string Bent(Mark from, Mark to, IReadOnlyCollection<Mark> others, double bow = 0)
     {
         var (dx, dy) = (to.X - from.X, to.Y - from.Y);
         var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
@@ -852,6 +857,27 @@ public sealed class PlaneLayout
 
         // The bend goes the way of the larger need, away from the marks it would pass; a positive offset is along (-uy, ux).
         var offset = Math.Clamp(left >= right ? -left : right, -length * 0.8, length * 0.8);
+        if (bow > 0 && Math.Abs(offset) < Math.Clamp(length * bow, BowLeast, BowMost))
+        {
+            var least = Math.Clamp(length * bow, BowLeast, BowMost);
+            if (offset != 0)
+            {
+                offset = Math.Sign(offset) * least;
+            }
+            else
+            {
+                // The curve's distance from the line at t along it is 3t(1-t) of the offset.
+                bool Free(double side) => others.Where(m => m.Id != from.Id && m.Id != to.Id).All(m =>
+                    Enumerable.Range(1, 19).All(i =>
+                    {
+                        var t = i / 20d;
+                        var (px, py) = (x1 + (cx * t) - (uy * side * 3 * t * (1 - t)), y1 + (cy * t) + (ux * side * 3 * t * (1 - t)));
+                        return Math.Pow(px - m.X, 2) + Math.Pow(py - m.Y, 2) >= Math.Pow(m.R + (BendClearance / 2), 2);
+                    }));
+                offset = Free(-least) ? -least : Free(least) ? least : 0;
+            }
+        }
+
         var (nx, ny) = (-uy * offset, ux * offset);
         return $"M{PlaneIcons.N(x1)} {PlaneIcons.N(y1)} C{PlaneIcons.N(x1 + (cx / 3) + nx)} {PlaneIcons.N(y1 + (cy / 3) + ny)} {PlaneIcons.N(x1 + (2 * cx / 3) + nx)} {PlaneIcons.N(y1 + (2 * cy / 3) + ny)} {PlaneIcons.N(x2)} {PlaneIcons.N(y2)}";
     }

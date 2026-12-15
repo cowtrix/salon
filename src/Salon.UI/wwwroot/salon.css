@@ -879,7 +879,6 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .plane-svg { display: block; height: 100%; width: 100%; }
 .plane-view { transform-origin: 0 0; }
 .plane:not(.ready) .plane-view { visibility: hidden; }
-#plane-arrow path { fill: context-stroke; }
 
 .region-box { fill: color-mix(in srgb, var(--panel) 45%, transparent); stroke: var(--line); stroke-width: 4; }
 .plane:focus-visible .region-box.focused { stroke: var(--accent); stroke-dasharray: 30 20; }
@@ -981,26 +980,27 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .link { cursor: pointer; fill: none; stroke: var(--muted); stroke-width: 2.2; transition: d 0.6s ease; }
 .link.waiting { stroke-dasharray: 3 4; opacity: 0.6; }
 .link.live { stroke: var(--running); stroke-width: 3; }
+.link.done { stroke: var(--passed); }
 .link.refused { stroke: var(--failed); }
 .link.reviews, .link.talksto { stroke-dasharray: 7 3; }
 .link.sendsback { stroke: var(--awaiting); }
 .link.spawned { stroke-dasharray: 1 4; stroke-linecap: round; }
-.link.comesbefore.done { stroke: var(--passed); }
 .link.holds, .join.holds { stroke-dasharray: 14 5 3 5; }
 .link.live.talksto, .link.live.handsoverto { animation: plane-flow 1.2s linear infinite; stroke-dasharray: 7 3; }
 .link.selected { opacity: 1; stroke: var(--accent); stroke-width: 5; }
-.link.done:not(.selected), .join.done { opacity: 0.45; }
-/* Arrowheads along a link: they show its direction where the end marker is behind its target. Still, and never pressed. */
-.chevrons { fill: none; pointer-events: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.link.done:not(.selected), .join.done { opacity: 0.75; }
+/* Arrowheads along a link and at its end, of one shape. Still, and never pressed. */
+.chevrons, .spoke-head { fill: none; pointer-events: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .chevrons.waiting { opacity: 0.85; }
 .chevrons.live { stroke: var(--running); stroke-width: 2.6px; }
+.chevrons.done { opacity: 0.85; stroke: var(--passed); }
 .chevrons.refused { stroke: var(--failed); }
 .chevrons.sendsback { stroke: var(--awaiting); }
-.chevrons.comesbefore.done { stroke: var(--passed); }
-.chevrons.done { opacity: 0.6; }
 .chevrons.selected { opacity: 1; stroke: var(--accent); stroke-width: 3px; }
+.spoke-head { stroke-opacity: 0.85; }
+.spoke-head.opened { stroke: var(--accent); }
 @media (max-width: 640px) {
-    .chevrons { stroke-width: 1.6px; }
+    .chevrons, .spoke-head { stroke-width: 1.6px; }
     .chevrons.live { stroke-width: 2px; }
 }
 .shared { cursor: pointer; fill: none; pointer-events: stroke; stroke: transparent; stroke-width: 12; }

@@ -67,9 +67,7 @@ public class PlaneFlowTests : PlaneContext
         var (way, back) = (Assert.Single(cut.FindAll("path.spoke.out")), Assert.Single(cut.FindAll("path.spoke.back")));
         Assert.Equal(Step(0), way.GetAttribute("data-of"));
         Assert.Equal(MergeId, back.GetAttribute("data-of"));
-        Assert.Equal("url(#plane-arrow)", way.GetAttribute("marker-end"));
-        Assert.Equal("url(#plane-arrow)", back.GetAttribute("marker-end"));
-        Assert.NotNull(cut.Find("marker#plane-arrow"));
+        Assert.Equal(2, cut.FindAll("path.spoke-head").Count);
         Assert.Equal("true", way.GetAttribute("aria-hidden"));
         Assert.Equal("true", back.GetAttribute("aria-hidden"));
         Assert.DoesNotContain(Of(cut, "path.spoke"), id => id is "" || Enumerable.Range(1, 4).Select(Step).Contains(id));

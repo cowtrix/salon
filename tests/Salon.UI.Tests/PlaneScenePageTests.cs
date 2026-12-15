@@ -447,7 +447,6 @@ public class PlaneScenePageTests : PlaneContext
         Assert.All(cut.FindAll("path.spoke"), line =>
         {
             Assert.Contains("opened", line.ClassList);
-            Assert.Equal("url(#plane-arrow)", line.GetAttribute("marker-end"));
             Assert.Equal("true", line.GetAttribute("aria-hidden"));
             Assert.Equal($"d: path('{line.GetAttribute("d")}')", line.GetAttribute("style"));
         });
@@ -493,7 +492,7 @@ public class PlaneScenePageTests : PlaneContext
         var drawn = cut.FindAll("path.link.comesbefore");
         Assert.Equal(within.Select(Session.SpokenName).Order(), drawn.Select(p => p.GetAttribute("aria-label")!).Order());
         Assert.Equal([LinkState.Live, LinkState.Waiting], within.Select(l => l.State).Distinct().OrderBy(s => s.ToString()));
-        Assert.All(drawn, p => Assert.Equal("url(#plane-arrow)", p.GetAttribute("marker-end")));
+        Assert.Equal(drawn.Count, cut.FindAll("path.chevrons.comesbefore").Count);
         Assert.Equal(drawn.Count, cut.FindAll("path.link").Count);
 
         foreach (var link in within)
@@ -635,7 +634,6 @@ public class PlaneScenePageTests : PlaneContext
         Assert.True(Made.Apart(proxy, centre) >= (box.Width / 2) + proxy.R);
         Assert.Contains("proxy", cut.Find($"[id='{PlaneMark.ProxyId(desk)}']").ClassList);
         Assert.Contains(link.Kind.ToString().ToLowerInvariant(), Path().ClassList);
-        Assert.Equal("url(#plane-arrow)", Path().GetAttribute("marker-end"));
     }
 
     [Fact]
