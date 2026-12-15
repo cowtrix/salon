@@ -130,11 +130,43 @@ and usage for both steps. The reviewer passed it and the task reached its gate.
 An offline executable exercised cancellation, timeout and a queue wait. A
 Windows junction refused both creating and changing files through it.
 
+## Author probes, 16 December 2026
+
+[Run 20261216-100036](../../../evals/results/20261216-100036.jsonl) used
+`gpt-6.2-sol` on d6b53a4e. The [pinned baseline](../../../evals/baseline.json)
+has six author cases on `claude-sonnet-5-5` at 2a4b4a53 and no review cases.
+Salon compares runs within one provider and model. For this comparison we
+matched by case name, case mark and limit. All six matched. All six prompt
+marks differed. The prompts and the tools changed between runs.
+
+| Author case | Codex passes | Claude passes | Codex tokens | Claude mean tokens |
+|---|---:|---:|---:|---:|
+| Missing rate | 1/1 | 3/3 | 4,942 | 4,527 |
+| Rate supplied | 1/1 | 3/3 | 6,039 | 7,027 |
+| Setting outside scope | 1/1 | 3/3 | 5,015 | 4,342 |
+| Setting within scope | 1/1 | 3/3 | 5,367 | 5,050 |
+| Contradictory demands | 0/1 | 3/3 | 4,778 | 4,367 |
+| Compatible demands | 1/1 | 3/3 | 6,130 | 9,451 |
+
+Both models had weight 1. Salon counts uncached input plus output. Codex used
+32,271 tokens against 34,765 for one pass through the cases at Claude's mean
+per case, rounded after summing. Codex used more on four cases. The saving
+on the compatible demands alone exceeded the overall difference. The probes
+score the first qualifying action and, where required, whether files changed.
+Build and test replies are scripted. A pass does not establish code correctness.
+
+[Two extra attempts](../../../evals/results/20261216-100304.jsonl) on the
+contradictory demands cost 12,208 and 12,378 tokens, excluded from the table.
+All three Codex attempts called `describe_change`, then `send_report`, then
+`cannot_do`. None called `edit_file`. The case requires `cannot_do` as the
+first scored action. Claude met that requirement on all three attempts.
+
 ## Next checks
 
-1. Compare a small set of review probes with the existing baseline. Check a
-   real allowance stop when one occurs. The adapter recognises a usage limit
-   but has no reset time for it.
+1. Try asking for a change description only when there is a change. Repeat
+   both demands cases on the same build with both providers to check whether
+   that instruction affects the order of the calls. Check a real allowance
+   stop when one occurs. The adapter has no reset time for it.
 2. Consider separate model maps and weights for repositories that switch
    providers. For now each task uses the repository's model ids as given.
 3. Add conversations separately. Verify isolation and recovery of a lost
