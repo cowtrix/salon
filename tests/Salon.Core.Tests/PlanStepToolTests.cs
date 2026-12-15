@@ -89,12 +89,12 @@ public class PlanStepToolTests
     [Fact]
     public void A_part_split_again_keeps_its_letter_for_its_first_part_and_what_it_came_after_for_all()
     {
-        var write = Split("c.2", """[{ "text": "Two, its first half.", "built": true }, { "text": "Two, its second half.", "after": "b" }]""", "c.2");
+        var write = Split("c.2", """[{ "text": "Two, its first half.", "built": true }, { "text": "Two, its second half.", "after": "c.1" }]""", "c.2");
 
         var plan = Kept(write, "c.2");
         Assert.Equal(["c.1", "c.2", "c.3"], plan.PartsOf("c").Select(p => p.Letter));
         Assert.Equal([new After(One, "a")], plan.Find("c.2")!.After);
-        Assert.Equal([new After(One, "a"), new After(One, "b")], plan.Find("c.3")!.After);
+        Assert.Equal([new After(One, "a"), new After(One, "c.1")], plan.Find("c.3")!.After);
         Assert.Equal(Task, plan.Find("c.2")!.By);
     }
 

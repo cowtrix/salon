@@ -349,6 +349,70 @@ public class PlanCheckTests
         Assert.Empty(Plans.Check(plan));
     }
 
+    private static PlanProblem[] Redundant(string text, int number = 1) =>
+        [.. Plans.Check(Plan(text, number)).Where(p => p.Code == PlanProblemCode.RedundantWait)];
+
+    [Fact]
+    public void A_wait_on_a_step_that_the_step_reaches_through_another_is_refused_naming_the_path()
+    {
+        var problem = Assert.Single(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after a, b} Three.\n- [ ] [[d]] {gate} Land."));
+
+        Assert.Equal("c", problem.Letter);
+        Assert.Equal(3, problem.Line);
+        Assert.Equal("Step c on line 3 comes after a, and also after b, which comes after a. Remove c's wait on a.", problem.Message);
+    }
+
+    [Fact]
+    public void A_path_of_three_steps_is_named_whole_and_the_shortest_is_named()
+    {
+        var problem = Assert.Single(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] {after a, c} Four.\n- [ ] [[e]] {gate} Land."));
+
+        Assert.Contains("also after c, which comes after b, which comes after a.", problem.Message);
+    }
+
+    [Fact]
+    public void A_wait_is_not_refused_where_a_gate_or_a_choice_is_between_or_the_waiting_step_is_one()
+    {
+        Assert.Empty(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after a, b} Three.\n- [ ] [[d]] {gate} Land."));
+        Assert.Empty(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {choice; after a} Which?\n- [ ] [[c]] {after a, b} Three.\n- [ ] [[d]] {gate} Land."));
+        Assert.Empty(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after a, b; gate} Land."));
+    }
+
+    [Fact]
+    public void A_wait_on_a_dropped_step_is_not_examined()
+    {
+        Assert.Empty(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after a; dropped} Two.\n- [ ] [[c]] {after a, b} Three.\n- [ ] [[d]] {gate} Land."));
+    }
+
+    [Fact]
+    public void Waits_on_another_plan_and_the_steps_of_two_plans_are_not_examined()
+    {
+        Assert.Empty(Redundant("- [ ] [[a]] {after SAL-PL-2a} One.\n- [ ] [[b]] {after a, SAL-PL-2a} Two.\n- [ ] [[c]] {gate} Land."));
+        Assert.Empty(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after SAL-PL-3a} Two.\n- [ ] [[c]] {after SAL-PL-3a, b} Three.\n- [ ] [[d]] {gate} Land.", 2));
+    }
+
+    [Fact]
+    public void A_wait_on_a_step_the_other_wait_does_not_reach_is_not_refused() =>
+        Assert.Empty(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b, a} Three.\n- [ ] [[d]] {gate} Land."));
+
+    [Fact]
+    public void A_parts_redundant_wait_is_refused_and_a_part_is_not_after_its_step()
+    {
+        var problem = Assert.Single(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n  - [ ] [[b.1]] {after a} Half.\n  - [ ] [[b.2]] {after a, b.1} Half.\n- [ ] [[c]] {gate} Land."));
+
+        Assert.Equal("b.2", problem.Letter);
+        Assert.StartsWith("Part b.2 comes after a,", problem.Message);
+        Assert.Empty(Redundant("- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n  - [ ] [[b.1]] Half.\n- [ ] [[c]] {after b, b.1} Three.\n- [ ] [[d]] {gate} Land."));
+    }
+
+    [Fact]
+    public void A_circle_is_left_to_its_own_refusal_and_is_not_looped_on()
+    {
+        var codes = Codes("- [ ] [[a]] {after c} One.\n- [ ] [[b]] {after a, c} Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] {gate} Land.");
+
+        Assert.Contains(PlanProblemCode.Circle, codes);
+    }
+
     [Fact]
     public void What_could_not_be_read_is_among_what_a_plan_is_refused_for() =>
         Assert.Contains(PlanProblemCode.NotAStep, Codes("- [ ] loose\n- [ ] [[a]] {gate} Land."));
