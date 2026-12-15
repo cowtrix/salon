@@ -13,6 +13,10 @@ name it must. The check refuses that, and the rest of what SAL-CN-7 lists under 
 step that waits on a choice, directly or through other steps, is not ready until the choice is
 answered, `salon task --steps` is refused for it, and its task is told that answer (SAL-CN-7).
 
+A step may come after another step of its plan only once: it is not written `after` a step that
+it already reaches through another step it comes after. The check refuses the second wait, the
+redundant one (SAL-CN-7).
+
 A step of a plan that is not approved, or of a file written by hand, may also be ticked by another
 plan's choice of ticks: the user picks it, and that plan's landing ticks it (SAL-CN-10).
 

@@ -26,6 +26,13 @@ Approving the plan as committed is the grant, and the approval prints the territ
 approved change of territory is written into that line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
+The plan's check also refuses a redundant wait: a step written `after` a step of its own plan
+that it also reaches through another of its written waits. Where C is `after A, B` and B is
+`after A`, C's wait on A is refused. A gate, a choice, a dropped step, a wait on another plan or
+a task, and any path through one of these, are not counted. No wait is inferred between a split
+step and its parts, though a part's own waits are examined. Like any rule about one plan, it
+binds a plan not yet approved, and a change to an approved plan only for the waits it adds.
+
 ## Choices
 
 A **choice** is something the user decides, written in a plan as a step is, with a letter and
