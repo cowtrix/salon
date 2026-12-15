@@ -129,7 +129,7 @@ A step that draws behaviour on the page names the place where the behaviour appe
 
 - Where design.md has a rule about the place, the step says which rule, and keeps the rule.
 - Where the step would break the rule, the plan changes the rule's line of design.md in the same step. The step says so. Name `docs/salon/design.md` in the plan's `Territory:` line.
-- A conversation is never drawn in the right-hand column. Conversations with agents take place in the command bar, whatever opens them. A step that has a conversation in the column breaks this rule, and the plan changes the rule's line in design.md in the same step.
+- A conversation is never drawn in the right-hand column. Conversations with agents take place in the command bar, whatever opens them. See the bar's section of design.md.
 
 Salon runs `salon plan check` on what you write. Where salon refuses a plan, the plan returns to you with what salon refused. A reviewer then checks the following:
 
