@@ -1,3 +1,4 @@
+using Salon.Core;
 using Salon.UI;
 
 namespace Salon.Host;
@@ -7,7 +8,7 @@ namespace Salon.Host;
 /// again. The answer does not wait for that reading, so a page may have it a moment before what it changed.
 /// Workflows are given as <paramref name="workflows"/> holds them.
 /// </summary>
-internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, WorkflowFeed workflows) : ITaskCommands
+internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, WorkflowFeed workflows, IPlanMoves? moves) : ITaskCommands
 {
     public IReadOnlyList<string> Workflows(string repository) => workflows.Of(repository);
 
@@ -38,7 +39,20 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, Wo
 
     public Task<CommandOutcome> SendAsync(string nodeId, string text) => Task.Run(() => inner.SendAsync(nodeId, text));
 
-    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => Task.Run(() => inner.AnswerAsync(nodeId, itemId, option, text));
+    /// <summary>An answer to a plan's choice in its owner's conversation is the move <c>salon plan answer</c> makes; any other goes to the commands.</summary>
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
+    {
+        var slash = nodeId.LastIndexOf('/');
+        if (slash > 0 && Addresses.Parse(nodeId[(slash + 1)..]) is { Kind: Addresses.Plan } plan && WorldView.PlanNodeId(nodeId[..nodeId.IndexOf('/', StringComparison.Ordinal)], plan) == nodeId)
+        {
+            var letter = itemId.StartsWith(plan.ToString(), StringComparison.Ordinal) ? itemId[plan.ToString().Length..] : "";
+            return moves is null || letter.Length == 0
+                ? Task.FromResult(new CommandOutcome(false, "That cannot be answered here."))
+                : moves.AnswerChoiceAsync(nodeId[..nodeId.IndexOf('/', StringComparison.Ordinal)], plan, letter, option, text);
+        }
+
+        return Task.Run(() => inner.AnswerAsync(nodeId, itemId, option, text));
+    }
 
     public Task<CommandOutcome> ArchiveAsync(string repository, string taskId, bool archive)
     {

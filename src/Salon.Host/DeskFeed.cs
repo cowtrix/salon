@@ -116,10 +116,12 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     {
         var agent = "Desk";
         var state = Of(id);
-        if (state is null && PlanOf(id) is { Plan: { Landed: false, Declined: false, Unapproved: false } })
+        IReadOnlyList<ConversationItem> asked = [];
+        if (state is null && PlanOf(id) is { Plan: { Landed: false, Declined: false, Unapproved: false } plan })
         {
             agent = "Owner";
             state = _owners.GetValueOrDefault(id, ConversationState.Initial);
+            asked = [.. plan.Choices.Concat(plan.Landing?.Choices ?? []).Select(choice => Asking(choice, plan.Address))];
         }
 
         if (state is null)
@@ -133,6 +135,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f)))))
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
+            .Concat(asked)
             .ToList();
         return new Conversation(items)
         {
@@ -142,6 +145,16 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
             TurnSince = state.OpenSince,
         };
+    }
+
+    /// <summary>
+    /// A plan's choice as the owner's conversation holds it, its id the choice's address. One that can no longer be
+    /// answered and has no answer is ended, as a withdrawn question is.
+    /// </summary>
+    private static ConversationItem Asking(PlanChoiceView choice, Core.Address plan)
+    {
+        var widget = QuestionWidgets.Of(choice, plan);
+        return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget);
     }
 
     /// <summary>The conversation of a repository's Desk as last read, or null when it has none.</summary>
