@@ -98,7 +98,7 @@
                 {
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
                                Label="@Label(node, layout)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
-                               After="@NodeTips.After(world, node)" OnSelect="Session.Select" Drawn="OnMarkDrawn" />
+                               After="@NodeTips.After(world, node)" OnSelect="Pressed" Drawn="OnMarkDrawn" />
                 }
 
                 @foreach (var proxy in layout.Proxies)
@@ -114,7 +114,7 @@
                 {
                     var conversation = Feed.Conversation(owned);
                     <PlaneOwner @key="@((owned, "owner"))" Plan="@owned" Name="@WorldSession.SpeakerName(plan)" Place="owner" Selected="@(Session.Selected == owned)"
-                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.Select" />
+                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.Converse" />
                 }
             }
         </g>
@@ -123,6 +123,19 @@
 </div>
 
 @code {
+    /// <summary>A Desk's mark opens its conversation; any other mark selects its node.</summary>
+    private void Pressed(string id)
+    {
+        if (Session.World.Find(id) is { Kind: NodeKind.Desk })
+        {
+            Session.Converse(id);
+        }
+        else
+        {
+            Session.Select(id);
+        }
+    }
+
     private ElementReference _element;
     private IJSObjectReference? _module;
     private DotNetObjectReference<Plane>? _self;

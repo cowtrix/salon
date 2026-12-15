@@ -21,6 +21,8 @@
         { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) ?? owner,
         _ => owner,
     };
+    // A press of an owner's or a Desk's mark leaves the conversation in the column's place, with its box to write in.
+    var conversing = Session.Conversing && commands is not null && speaker is not null && speaker.Id == node?.Id;
 }
 
 <aside class="column" aria-label="What is selected">
@@ -143,6 +145,13 @@
             }
         </header>
 
+        @if (conversing && speaker is not null)
+        {
+            <TurnFigures @key="@($"figures {speaker.Id}")" ContextTokens="World.Conversation(speaker.Id)?.ContextTokens" Since="World.Conversation(speaker.Id)?.TurnSince" />
+            <ConversationView @key="speaker.Id" Id="@speaker.Id" Node="speaker" Commands="commands" />
+        }
+        else
+        {
         @if (speaker is not null && commands is not null)
         {
             var open = World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
@@ -321,6 +330,7 @@
                 break;
             default:
                 break;
+        }
         }
     }
     </div>
