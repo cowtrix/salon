@@ -19,7 +19,7 @@
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var answering = !line.IsCommand && conversation is { Answering: true };
-    var placeholder = answering ? $"{name} is answering" : listener is null ? "/ for commands" : "Message, or / for commands";
+    var placeholder = listener is null ? "/ for commands" : "Message, or / for commands";
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
     // What salon said of the last message to this listener, though it was answered while another was shown.
     var told = line.IsCommand || listener is null ? null : Sent.On(SentMoves.MessageTo(listener.Id));
