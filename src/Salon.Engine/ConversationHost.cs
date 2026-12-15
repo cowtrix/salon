@@ -74,8 +74,11 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return new ToolCallResult("Refused: No turn is under way.", null, Refused: true);
         }
 
-        Record(settings, new MessageReported { Turn = turn, Verdict = verdict.Value, Findings = findings });
-        return new ToolCallResult("Kept as the report of your message. Calling again replaces it.", 0);
+        var (suggestion, refused) = AgentReports.Suggested(given, null);
+        Record(settings, new MessageReported { Turn = turn, Verdict = verdict.Value, Findings = findings, Suggestion = suggestion });
+        return new ToolCallResult(
+            refused is null ? "Kept as the report of your message. Calling again replaces it." : $"Kept as the report of your message, without the suggested act: {refused} Call again to replace it.",
+            0);
     }
 
     /// <summary>

@@ -280,7 +280,7 @@ public static class Desk
             ["passUp"] = PassUp,
             ["lineLimit"] = $"{Escalations.LineLimit}",
             ["addPlanBudget"] = AddPlanBudget,
-            ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
+            ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}", ["reasonLongest"] = $"{AgentReports.LongestReason}" }).TrimEnd('\n'),
             ["conditions"] = Conditions(config),
             ["planFirst"] = PlanFirst(workflows),
         });

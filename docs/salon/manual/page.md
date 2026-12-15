@@ -51,6 +51,12 @@
   "Full account" opens the attempt's whole result. An attempt with no findings shows the
   first line of its result, with "Open". A task shows the report of its last author's step
   above its steps.
+- **A suggested act.** Where the agent of a task's step suggested an act, it is drawn under
+  that step's report as the toolbar's own button, with "Suggested" and the reason beside it. It
+  is drawn only for the step's latest attempt and only while the toolbar offers that act: once the
+  task has moved on, it is gone. It asks what the toolbar's button asks, and takes only what the
+  person types. Decline and Revert are never suggested. The `reports` scene shows a suggested
+  retry and a suggested amount.
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
   how it works: the reader learns that once. No sentence stands on a view to explain it.

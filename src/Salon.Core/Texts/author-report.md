@@ -14,3 +14,5 @@ Give `findings` an array, each with `kind`, `title` and `detail`. Give an empty 
 - `note`: anything else the reader should know
 
 A title says what the finding is, in at most {{longest}} characters. The detail says what is wrong and where, and may be as long as it needs. Say only what is particular to this work: no title or sentence that would be true of any step. A later call replaces an earlier one.
+
+You may give `suggest` one act for the person to take next, such as `retry` or `add budget`, with a `reason` of at most {{reasonLongest}} characters. The reason says only what differs this time. What is always true of the act is in the button's tip. The person presses the act, and nothing you write goes into it. Decline and revert are never suggested: say so in words.

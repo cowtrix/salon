@@ -47,6 +47,9 @@ public sealed record MessageReported : TaskEvent
     public required int Turn { get; init; }
     public required ReportVerdict Verdict { get; init; }
     public required IReadOnlyList<Finding> Findings { get; init; }
+
+    /// <summary>The act the agent suggests; null where it suggests none, and in logs from before there were any.</summary>
+    public SuggestedAct? Suggestion { get; init; }
 }
 
 public sealed record TurnFinished : TaskEvent

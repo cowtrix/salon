@@ -96,7 +96,7 @@
             }
             else if (reported)
             {
-                <AttemptReport @key="(Step.Step.Id, attempt.Number)" Kind="Step.Step.Kind" Attempt="attempt" OnOpenChanged="Reading" />
+                <AttemptReport @key="(Step.Step.Id, attempt.Number)" Kind="Step.Step.Kind" Attempt="attempt" Task="@(attempt.Number == Step.Attempts[^1].Number ? Task : null)" Message="@Message" OnMessage="OnMessage" OnOpenChanged="Reading" />
             }
             else if (attempt.FinishedAt is not null)
             {
@@ -312,6 +312,16 @@
 
     [Parameter, EditorRequired]
     public StepView Step { get; set; } = default!;
+
+    /// <summary>The task the step is of, where a report's suggested act may be drawn; null where it is not.</summary>
+    [Parameter]
+    public TaskView? Task { get; set; }
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnMessage { get; set; }
 
     /// <summary>Whether the step's name, state and kind are shown here. Off where what holds this already shows them.</summary>
     [Parameter]

@@ -120,6 +120,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
 @if (Account() is var (author, attempted) && !(_tab == "step" && selected?.Step.Id == author.Step.Id))
 {
     <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
+                   Task="@(attempted.Number == author.Attempts[^1].Number ? task : null)" Message="@Message" OnMessage="OnMessage"
                    OnOpenChanged="open => _readingReport = open ? (author.Step.Id, attempted.Number) : null" />
 }
 
@@ -156,7 +157,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     default:
         @if (selected is not null)
         {
-            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Stalled="task.Stalled" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
+            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
         }
 
         break;

@@ -176,7 +176,7 @@ public static class Scenes
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
-        (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, and a task its author reports partly done", false), Reports),
+        (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
     ];
@@ -810,8 +810,49 @@ public static class Scenes
             world.AddTask("demo", workflow, Want(i), scripts[i], scripts[i].Count, Minutes(60 - (10 * i)), budget: 100);
         }
 
+        // A review that gave no verdict, whose agent suggests running it again.
+        List<Beat> retry = Reviewed(task =>
+        {
+            task.Record(new ReportSent
+            {
+                StepId = review.Id, Attempt = task.Attempt(review), Findings = [],
+                Suggestion = new SuggestedAct("retry", null, "The connection dropped; the code was not at fault"),
+            });
+            task.Record(new StepFinished
+            {
+                StepId = review.Id, Attempt = task.Attempt(review), Succeeded = false, NoAnswer = true,
+                Result = "the provider failed: the connection was closed before an answer came",
+            });
+            task.Escalate(review, "The review gave no verdict.");
+        });
+        world.AddTask("demo", workflow, Want(scripts.Length), retry, retry.Count, Minutes(25), budget: 100);
+
+        // An author that ran out of budget part-way, and suggests how much to add.
+        List<Beat> short_ =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+            },
+            task => task.Use(implement, 61_000, 5_400),
+            task =>
+            {
+                task.Touch(implement, "src/Export.cs");
+                task.Record(new ReportSent
+                {
+                    StepId = implement.Id, Attempt = task.Attempt(implement), Verdict = ReportVerdict.PartlyDone,
+                    Findings = [new Finding(FindingKind.ToFix, "The importer is not changed", "")],
+                    Suggestion = new SuggestedAct("add budget", 25_000, "The importer needs about this much"),
+                });
+                task.Finish(implement, true, "The export resumes. The importer is left.");
+                task.GoOverBudget();
+            },
+        ];
+        world.AddTask("demo", workflow, Want(scripts.Length + 1), short_, short_.Count, Minutes(15), budget: 50_000);
+
         // A task under way, so that the scene moves as the others do.
-        world.Play(world.AddTask("demo", workflow, Want(scripts.Length), Scripts.Of(workflow), 2, Minutes(2)));
+        world.Play(world.AddTask("demo", workflow, Want(scripts.Length + 2), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
     private static void AtProviderLimit(MockWorld world)

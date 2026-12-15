@@ -29,14 +29,19 @@
             _ => "Retrying",
         } : null;
     ActKind? pressed = decision?.Button ?? move?.Button;
-    var refusal = _message ?? decide?.Refusal ?? intervene?.Refusal ?? archive?.Refusal;
+    var refusal = Only is null ? _message ?? decide?.Refusal ?? intervene?.Refusal ?? archive?.Refusal : _message;
 
     var acts = Acts.For(State(task, stands, archiving, move?.Intervention))
         .Where(a => sent is null || a.Kind is ActKind.Message or ActKind.Archive or ActKind.Unarchive)
         .ToList();
+    // A suggested act is the toolbar's own button, drawn only where the toolbar offers it now and the person may press it.
+    if (Only is { } only)
+    {
+        acts = [.. acts.Where(a => a.Kind == only && a is { Withheld: false, Disabled: false } && (only != ActKind.AddBudget || Amount is not { } given || given > 0 && given <= task?.Budget)).Select(a => a with { Main = false })];
+    }
 }
 
-@if (archived)
+@if (archived && Only is null)
 {
     <span class="archived" @attributes='Tip.On("Hidden; /find still finds it")'><b>Archived</b></span>
 }
@@ -47,7 +52,7 @@
 }
 else if (commands is null)
 {
-    @if (task is not null && !archived)
+    @if (task is not null && !archived && Only is null)
     {
         @Typed(task, stands)
     }
@@ -99,10 +104,10 @@ else if (_open is { } open && sent is null)
         <button type="button" disabled="@busy" @onclick="Close">Cancel</button>
     </div>
 }
-else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
+else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not null || archiving)))
 {
-    <div class="toolbar" role="group" aria-label="Acts">
-        @if (sent is not null)
+    <div class="@(Only is null ? "toolbar" : "toolbar suggested")" role="group" aria-label="@(Only is null ? "Acts" : "Suggested act")">
+        @if (sent is not null && Only is null)
         {
             <span class="muted">@sent</span>
         }
@@ -122,9 +127,13 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
             }
         }
         @* A move whose button the task's new state no longer offers is still marked. *@
-        @if (pressed is { } gone && acts.All(a => a.Kind != gone))
+        @if (Only is null && pressed is { } gone && acts.All(a => a.Kind != gone))
         {
             <SentMark />
+        }
+        @if (Only is not null && !string.IsNullOrEmpty(Reason))
+        {
+            <span class="suggest-reason"><b>Suggested</b> @Reason</span>
         }
     </div>
 }
@@ -177,6 +186,18 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
     /// <summary>The letter of the plan's step the toolbar is drawn for; null where drawn for the plan.</summary>
     [Parameter]
     public string? Step { get; set; }
+
+    /// <summary>The one act drawn, where an agent suggests it; null for the whole list. It is the same button, drawn only where the list offers it.</summary>
+    [Parameter]
+    public ActKind? Only { get; set; }
+
+    /// <summary>Why the agent suggests <see cref="Only"/>.</summary>
+    [Parameter]
+    public string? Reason { get; set; }
+
+    /// <summary>The amount an agent suggests for adding budget, instead of the one offered.</summary>
+    [Parameter]
+    public long? Amount { get; set; }
 
     private static readonly int[] Raises = [10, 25, 50];
 
@@ -562,7 +583,7 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
             Archive = stands != Stands.Archived && (ITaskCommands.MayArchive(task) || archiving),
             ArchiveTip = waits ? "Declines the task first" : "Hide it; /find still finds it",
             Unapproved = Unapproved(task),
-            Amount = Format.Tokens(Offered(task)),
+            Amount = Format.Tokens(Amount ?? Offered(task)),
         };
     }
 
@@ -596,7 +617,7 @@ else if (acts.Count > 0 || sent is not null || pressed is not null || archiving)
             case ActKind.Retry:
                 return InterveneAsync(commands, Intervention.Retry, kind);
             case ActKind.AddBudget:
-                return InterveneAsync(commands, Intervention.RaiseBudget, kind, Offered(Task!));
+                return InterveneAsync(commands, Intervention.RaiseBudget, kind, Amount ?? Offered(Task!));
             case ActKind.Merge:
                 return InterveneAsync(commands, Intervention.Merge, kind);
             case ActKind.Resume:

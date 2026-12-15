@@ -236,6 +236,9 @@ public sealed record ReportSent : TaskEvent
 
     /// <summary>An author's; null for a reviewer's report, whose verdict ends its step.</summary>
     public ReportVerdict? Verdict { get; init; }
+
+    /// <summary>The act the agent suggests; null where it suggests none, and in logs from before there were any.</summary>
+    public SuggestedAct? Suggestion { get; init; }
 }
 
 /// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>

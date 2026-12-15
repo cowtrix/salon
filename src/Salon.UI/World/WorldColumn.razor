@@ -298,11 +298,11 @@
                 break;
             case NodeKind.Task when task is not null:
                 <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
-                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Head="false" />
+                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false" />
 
                 break;
             case NodeKind.Gate when task is not null && step is not null:
-                <StepDetail @key="node.Id" Step="step" Stalled="task.Stalled" Head="false" />
+                <StepDetail @key="node.Id" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Head="false" />
                 <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
                 @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
                 {
@@ -316,7 +316,7 @@
                     <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
                 }
 
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
+                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
 
                 break;
             default:

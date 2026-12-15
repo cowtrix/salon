@@ -1150,6 +1150,18 @@ every author step, mends included. Since `SAL-PL-32k` a plan's owner and the Des
   and may hold the reviewer's remarks on its own work.
 - **What is said.** A title and a detail say only what is particular to this review, and no
   sentence that would be true of any review.
+- **A suggested act.** A report may name one act with `suggest`, `{ act, amount, reason }`
+  (choice 69 of SAL-TK-363). The acts are Approve, Send back, Retry, Retry with a note, Add budget,
+  Merge, Resume, Archive and Message: those the toolbar offers that end and undo nothing. Retry with
+  a note is among them, because it only runs the step again. Decline and Revert are never
+  suggested: an agent can only say so in words. An act outside the list, an amount of zero or
+  below, an amount above the budget as it stands (checked when the page draws it) and a reason
+  beyond 120 characters are refused with a reason to the agent, and the rest of the report is kept.
+  An amount is for Add budget only; where none is given, salon offers its own. The act is drawn
+  as the toolbar's own button, marked as suggested with the reason beside it, and only where the
+  toolbar offers it now: a suggestion that has gone stale is not drawn. A suggestion passes no note
+  or other text of the agent's to the act, and never answers a choice. The reason says only what
+  differs this time; what is always true of the act stays in the button's tip.
 - **An owner's or the Desk's report belongs to a message.** It is the same tool, with the same
   kinds of finding and verdict words (`done`, `partly done`, `needs you`), and a verdict is
   required. It is kept in the conversation's log as `messageReported`, with the turn it was sent

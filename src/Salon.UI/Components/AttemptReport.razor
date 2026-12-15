@@ -6,9 +6,23 @@
     <AgentReport Verdict="@verdict" Icon="@icon" Figures="Figures ?? Of(Attempt)" Findings="Attempt.Report"
                  Account="@(Kind == StepKind.Verify && Attempt is { Succeeded: true, Result: "pass" } ? "" : Attempt.Result)"
                  AccountClosed="@(!Unjudged && Attempt.Report is { Count: > 0 })" OnOpenChanged="OnOpenChanged" />
+    @if (Task is not null && Attempt.Suggestion is { } suggestion && Acts.OfSuggestion(suggestion.Act) is { } act)
+    {
+        <Toolbar @key="@($"suggested {Task.Repository} {Task.TaskId} {Attempt.Number}")" Task="Task" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" Message="@Message" OnMessage="OnMessage" />
+    }
 </div>
 
 @code {
+    /// <summary>The task the report is of, where it is the latest attempt of its step and so may still be acted on; null draws no suggested act.</summary>
+    [Parameter]
+    public TaskView? Task { get; set; }
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnMessage { get; set; }
+
     [Parameter, EditorRequired]
     public StepKind Kind { get; set; }
 

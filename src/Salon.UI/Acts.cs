@@ -242,6 +242,21 @@ public static class Acts
         return acts;
     }
 
+    /// <summary>The act an agent names, as the toolbar words it; null for any the toolbar's list does not hold for suggestion.</summary>
+    public static ActKind? OfSuggestion(string name) => name switch
+    {
+        "approve" => ActKind.Approve,
+        "send back" => ActKind.SendBack,
+        "retry" => ActKind.Retry,
+        "retry with a note" => ActKind.RetryWithNote,
+        "add budget" => ActKind.AddBudget,
+        "merge" => ActKind.Merge,
+        "resume" => ActKind.Resume,
+        "archive" => ActKind.Archive,
+        "message" => ActKind.Message,
+        _ => null,
+    };
+
     /// <summary>How a task stands, for the list above.</summary>
     public static Stands StandsOf(TaskView task) => task switch
     {

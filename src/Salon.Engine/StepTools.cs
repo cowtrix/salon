@@ -973,8 +973,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(AgentReports.Tool, given, why!);
         }
 
-        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings, Verdict = verdict });
-        return new ToolCallResult("Kept as this step's report. Calling again replaces it.", 0);
+        // The budget as it stands is the page's to check when it draws; here an amount is held only to be above zero.
+        var (suggestion, refused) = AgentReports.Suggested(given, null);
+        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings, Verdict = verdict, Suggestion = suggestion });
+        return new ToolCallResult(
+            refused is null ? "Kept as this step's report. Calling again replaces it." : $"Kept as this step's report, without the suggested act: {refused} Call again to replace it.",
+            0);
     }
 
     private ToolCallResult FrictionSaid(IReadOnlyList<string> given)

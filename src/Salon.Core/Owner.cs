@@ -365,6 +365,7 @@ public static class Owner
             case AgentReports.Tool:
                 template = "report-message";
                 values["longest"] = $"{AgentReports.LongestTitle}";
+                values["reasonLongest"] = $"{AgentReports.LongestReason}";
                 break;
         }
 
