@@ -87,6 +87,35 @@ public sealed class PlanChoiceChatTests : IDisposable
     }
 
     [Fact]
+    public async Task An_answer_from_the_conversation_is_what_salon_plan_show_prints_afterwards()
+    {
+        await Start("t", "TST-PL-1a");
+        Assert.True((await Chat().AnswerAsync(Node, "TST-PL-1e", "b", "a pale one")).Done);
+
+        var shown = new StringWriter();
+        TestEngine.PlanCheck(_repo.Root, shown, _repo.Source).Show("TST-PL-1", TestEngine.Counting(_repo.Root, _repo.Source), dataFolder: null);
+
+        var text = shown.ToString();
+        Assert.Contains("Choice TST-PL-1e", text);
+        Assert.DoesNotContain("none yet", text);
+        Assert.Contains("a pale one", text);
+    }
+
+    [Fact]
+    public async Task A_choice_of_a_declined_plan_is_ended_and_not_open_and_keeps_its_answer()
+    {
+        await Start("t", "TST-PL-1a");
+        Assert.Contains(Conversation().OpenWidgets, w => w.Id == "TST-PL-1e");
+
+        PlanDeclines.Decline(_repo.Source.Open(_repo.Root, new("test", "test@localhost")), One, null, TimeProvider.System);
+
+        var conversation = Conversation();
+        Assert.Empty(conversation.OpenWidgets);
+        Assert.Equal(ChooseState.Withdrawn, ((ChooseWidget)Assert.Single(conversation.Items, i => i.Id == "TST-PL-1e").Widget!).State);
+        Assert.False((await Chat().AnswerAsync(Node, "TST-PL-1e", "a", null)).Done);
+    }
+
+    [Fact]
     public async Task An_answer_from_the_conversation_is_refused_once_a_task_has_begun_on_a_step_that_waits_on_the_choice()
     {
         await Start("t", "TST-PL-1a");

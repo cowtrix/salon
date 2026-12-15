@@ -117,11 +117,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var agent = "Desk";
         var state = Of(id);
         IReadOnlyList<ConversationItem> asked = [];
-        if (state is null && PlanOf(id) is { Plan: { Landed: false, Declined: false, Unapproved: false } plan })
+        if (state is null && PlanOf(id) is { Plan: { Unapproved: false } plan })
         {
             agent = "Owner";
             state = _owners.GetValueOrDefault(id, ConversationState.Initial);
-            asked = [.. plan.Choices.Concat(plan.Landing?.Choices ?? []).Select(choice => Asking(choice, plan.Address))];
+            asked = [.. plan.Choices.Concat(plan.Landing?.Choices ?? []).Concat(plan.EndedChoices).Select(choice => Asking(choice, plan.Address))];
         }
 
         if (state is null)
