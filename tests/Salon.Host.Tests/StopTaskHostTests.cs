@@ -25,7 +25,7 @@ public class StopTaskHostTests
         Assert.True(HeldTask.IsRunning(held.Driver.Id));
         Assert.True(HeldTask.IsRunning(waiter));
 
-        var (exitCode, output) = held.Salon("decline",HeldTask.Id, "--reason", "not wanted");
+        var (exitCode, output) = held.Salon("decline", HeldTask.Id, "--reason", "not wanted");
 
         Assert.True(exitCode == 2, output);
         Assert.Contains("task held: Declined (it was Escalated)", output);
@@ -85,7 +85,7 @@ public class StopTaskHostTests
         WaitForEnd(held.Driver);
         Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(held.Repo.Events(HeldTask.Id)).Outcome);
 
-        var (exitCode, output) = held.Salon("decline",HeldTask.Id);
+        var (exitCode, output) = held.Salon("decline", HeldTask.Id);
 
         Assert.True(exitCode == 2, output);
         var state = TaskState.Fold(held.Repo.Events(HeldTask.Id));

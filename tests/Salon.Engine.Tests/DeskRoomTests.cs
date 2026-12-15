@@ -642,6 +642,19 @@ public class DeskReportingTests
     }
 
     [Fact]
+    public async Task A_task_an_earlier_build_told_as_rejected_is_not_told_again()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing);
+        await desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing))).DecideAsync("t", approve: false, "no");
+        desk.Host.Record(desk.Room.Settings, new TaskReported { TaskId = "t", Standing = "rejected", Attempts = Desk.Attempts(desk.Room.Tasks().Single()) });
+
+        desk.Room.ReportTasks(desk.Host);
+
+        Assert.Empty(desk.State.Lines);
+    }
+
+    [Fact]
     public async Task A_task_that_escalates_is_told_and_when_it_is_given_up_it_is_told_again_as_given_up()
     {
         using var desk = new DeskFixture();

@@ -122,7 +122,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             foreach (var one in tally.Overruled)
             {
                 var task = one.Address.Length > 0 ? $"{one.Address} ({one.TaskId})" : one.TaskId;
-                var done = one.BackTo is null ? "declined" :$"sent back to {one.BackTo}";
+                var done = one.BackTo is null ? "declined" : $"sent back to {one.BackTo}";
                 var reason = one.Reason.Length > 0 ? $"\"{one.Reason.ReplaceLineEndings(" ")}\"" : "no reason given";
                 Say($"    {task}, {one.StepId} attempt {one.Attempt}: {done} at gate {one.Gate}, {one.At.ToUniversalTime():yyyy-MM-dd HH:mm}Z, by {(one.By.Length > 0 ? one.By : "unknown")}: {reason}");
             }
