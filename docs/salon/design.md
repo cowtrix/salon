@@ -279,6 +279,19 @@ Reference: the `autobattler` project (`CLAUDE.md` "Planning documents", `docs/pl
       on a step that waits on it. A choice changed since it was answered has no answer.
     - The answer is written to the plan's log alone. The next landing's commit ticks the
       choice and writes the answer into the plan's document.
+17. **A step does not wait twice for the same thing.** 2026-12-15, SAL-TK-423, choice 13,
+    option a, Refuse. The human, 2026-12-15: "Consider steps A, B and C. If C is dependent on
+    A, and B is dependent on A, then it is redundant (even if perhaps correct) that C also
+    depend on B."
+    - `Plans.Check` refuses a step written `after` a step of its own plan that it also reaches
+      through another of its written waits: where C is `after A, B` and B is `after A`, C's wait
+      on A is a `RedundantWait`.
+    - Exempt are gates, choices, dropped steps, waits on other plans or tasks, and any path
+      through those. No wait is inferred between a split step and its parts, though a part's own
+      waits are examined.
+    - It is held as item 12 holds a rule of one plan: a plan not approved is refused for it, an
+      approved plan is not, and a change to an approved plan is refused only for the waits it
+      adds (`Plans.Brought`).
 
 Where plans and task state live is proposed in section 8.
 
