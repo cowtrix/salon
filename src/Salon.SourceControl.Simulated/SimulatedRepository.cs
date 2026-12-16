@@ -371,6 +371,16 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     public string? ReadFileAt(string commit, string path) => Locked<string?>(() =>
         store.Commits.TryGetValue(commit, out var found) ? found.Tree.GetValueOrDefault(path) : null);
 
+    public IReadOnlyList<string> ListFilesAt(string commit, string folder) => Locked<IReadOnlyList<string>>(() =>
+    {
+        var prefix = folder.Trim('/') + "/";
+        return store.Commits.TryGetValue(commit, out var found)
+            ? [.. found.Tree.Keys
+                .Where(p => p.StartsWith(prefix, StringComparison.Ordinal) && p.IndexOf('/', prefix.Length) < 0)
+                .Order(StringComparer.Ordinal)]
+            : [];
+    });
+
     public string UserName() => Locked(() => store.UserName);
 
     public void WriteDiff(string from, string to, string file) => Locked(() =>

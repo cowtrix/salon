@@ -385,6 +385,22 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return content.ExitCode == 0 ? content.Stdout : null;
     }
 
+    public IReadOnlyList<string> ListFilesAt(string commit, string folder)
+    {
+        if (TryResolve(commit) is not { } id || folder.Trim('/') is not { Length: > 0 } clean)
+        {
+            return [];
+        }
+
+        // Each entry is "<mode> <type> <id>\t<path>".
+        return [.. Must(_main, null, "--literal-pathspecs", "ls-tree", "-z", id, "--", clean + "/")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split('\t', 2))
+            .Where(entry => entry[0].Split(' ')[1] != "tree" && entry[1].StartsWith(clean + "/", StringComparison.Ordinal))
+            .Select(entry => entry[1])
+            .Order(StringComparer.Ordinal)];
+    }
+
     public string UserName()
     {
         var result = git.Run(["config", "user.name"], _main);

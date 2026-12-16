@@ -8,6 +8,9 @@ internal static class ChildProcesses
 {
     private const int ExtendedLimitInformation = 9;
     private const uint KillOnJobClose = 0x2000;
+    private const uint SilentBreakawayOk = 0x1000;
+
+    private static readonly Lock Starting = new();
 
     private static nint _job;
 
@@ -28,13 +31,42 @@ internal static class ChildProcesses
             return;
         }
 
-        var limits = new ExtendedLimits { Basic = { LimitFlags = KillOnJobClose } };
         using var self = Process.GetCurrentProcess();
-        if (SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedLimits>())
-            && AssignProcessToJobObject(job, self.Handle))
+        if (Limit(job, KillOnJobClose) && AssignProcessToJobObject(job, self.Handle))
         {
             _job = job;
         }
+    }
+
+    /// <summary>
+    /// Starts a process that is to go on when this one ends, outside the job of <see cref="EndWithThisProcess"/>.
+    /// The job lets go of every process started while <paramref name="start"/> runs, so it is to start that one alone.
+    /// </summary>
+    public static Process StartLasting(Func<Process> start)
+    {
+        lock (Starting)
+        {
+            if (_job == 0)
+            {
+                return start();
+            }
+
+            Limit(_job, KillOnJobClose | SilentBreakawayOk);
+            try
+            {
+                return start();
+            }
+            finally
+            {
+                Limit(_job, KillOnJobClose);
+            }
+        }
+    }
+
+    private static bool Limit(nint job, uint flags)
+    {
+        var limits = new ExtendedLimits { Basic = { LimitFlags = flags } };
+        return SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedLimits>());
     }
 
     /// <summary>

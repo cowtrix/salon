@@ -426,7 +426,7 @@ internal sealed class StepToolCalls
         Call(accessor, Desk.ListFriction, [], cancellationToken);
 
     [McpServerTool(Name = Desk.ProposeTask)]
-    [Description("For a repository's Desk: puts a task to the user as a preview. It starts nothing; the user approves it, changes it or turns it down. Refused from anything else.")]
+    [Description("For a repository's Desk: puts a task to the user as a preview. It starts nothing; the user approves it, changes it or turns it down. One exception: a task of the `specialist` workflow, which drafts a Specialist definition, starts at once and waits for the user at its last gate. Refused from anything else.")]
     public static Task<string> ProposeTask(
         IHttpContextAccessor accessor,
         [Description("A few plain words that say what the task is.")] string name,

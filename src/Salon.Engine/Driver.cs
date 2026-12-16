@@ -496,6 +496,12 @@ public sealed class Driver
                 if (approve)
                 {
                     task.RequireRepliesInPlan();
+
+                    // Refused before it is recorded, so the gate stays open to be sent back.
+                    if (task.DraftRefusal() is { } refused)
+                    {
+                        throw new SalonSetupException(SetupError.NothingToActOn, refused);
+                    }
                 }
 
                 if (task.AppendPastKept(new GateDecided { StepId = task.State.CurrentStep!, Approved = approve, By = _repo.UserName(), Reason = reason ?? "" }))
@@ -1226,7 +1232,11 @@ public sealed class Driver
         }
 
         private readonly EventStore _store = new(Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId, "events.jsonl"));
-        private readonly IReadOnlyList<string> _protectedPaths = Policy.ProtectedPaths(config);
+        private readonly IReadOnlyList<string> _protectedPaths = SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), SpecialistDrafting.Is(workflow));
+
+        /// <summary>Why a drafting task's work may not be landed as things stand now, or null; null for every other task.</summary>
+        public string? DraftRefusal() =>
+            SpecialistDrafting.Is(workflow) ? SpecialistLoader.Landing(Repo, State.BaseCommit!, State.Head!) : null;
 
         public string Directory { get; } = Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId);
 
@@ -1640,6 +1650,10 @@ public sealed class Driver
                 else if (Repo.UnderWay() is { } already)
                 {
                     Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
+                }
+                else if (DraftRefusal() is { } refused)
+                {
+                    Append(new MergeHeld { Into = into, Reason = refused });
                 }
                 else if (Repo.Conflicts(Repo.Head(), tip) is not { } conflicts)
                 {
@@ -2840,6 +2854,24 @@ public sealed class Driver
                 Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, NoAnswer = noAnswer, StoppedAtTime = ranOut, Result = why });
             }
 
+            // The whole of the task's work counts, not this attempt's alone: a second file in a later attempt is refused too.
+            bool Reaches(string made)
+            {
+                if (!SpecialistDrafting.Is(workflow))
+                {
+                    return false;
+                }
+
+                var changed = Repo.PathsChanged(State.BaseCommit!, made);
+                if (SpecialistDrafting.Reaches(changed) is not { } why)
+                {
+                    return false;
+                }
+
+                Violated(SpecialistDrafting.Drafted(changed), $"scope violation: {why}");
+                return true;
+            }
+
             // Before either commit below: what may not be kept is put back, or the attempt fails.
             var changedPaths = Repo.ChangedPaths(worktree);
             var putBack = new List<string>();
@@ -2906,6 +2938,11 @@ public sealed class Driver
             if (stopped)
             {
                 commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt, " (stopped at its time)"));
+                if (commit is not null && Reaches(commit))
+                {
+                    return;
+                }
+
                 if (commit is not null)
                 {
                     Advance(Repo, State.TaskBranch!, commit, head);
@@ -2915,6 +2952,11 @@ public sealed class Driver
             else if (succeeded)
             {
                 commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt));
+                if (commit is not null && Reaches(commit))
+                {
+                    return;
+                }
+
                 if (commit is not null)
                 {
                     Advance(Repo, State.TaskBranch!, commit, head);
