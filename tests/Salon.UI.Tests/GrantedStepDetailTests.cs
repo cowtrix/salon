@@ -5,6 +5,30 @@ using Salon.UI.Components;
 
 namespace Salon.UI.Tests;
 
+public class ReportedModelStepDetailTests : BunitContext
+{
+    public ReportedModelStepDetailTests()
+    {
+        Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    [Theory]
+    [InlineData("model-strong", false)]
+    [InlineData("model-x", true)]
+    public void A_step_names_the_model_reported_only_where_it_is_not_the_one_asked_for(string reported, bool named)
+    {
+        var task = Samples.RunningThen(new ModelsReported { StepId = "implement", Attempt = 1, Models = [reported] });
+
+        var details = Render<StepDetail>(p => p.Add(x => x.Step, task.FindStep("implement")!));
+        var graph = Render<TaskGraph>(p => p.Add(x => x.Task, task));
+
+        var fact = details.FindAll(".facts div").First(d => d.QuerySelector("dt")!.TextContent == "Model");
+        Assert.Equal(named, fact.QuerySelector("dd")!.TextContent.Contains($"reported {reported}", StringComparison.Ordinal));
+        Assert.Equal(named, graph.Find("text.model").TextContent.Contains($"≠ {reported}", StringComparison.Ordinal));
+    }
+}
+
 public class GrantedStepDetailTests : BunitContext
 {
     public GrantedStepDetailTests()

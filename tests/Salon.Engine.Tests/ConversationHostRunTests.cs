@@ -177,6 +177,19 @@ public sealed class ConversationHostRunTests : IDisposable
     }
 
     [Fact]
+    public async Task The_models_a_turn_reports_are_written_with_its_number()
+    {
+        var host = TestEngine.Conversations(Fake(new FakeReply { Say = "ok", Models = ["model-b"] }));
+        host.Say(Settings, ConversationState.Human, "hello");
+
+        await host.RunTurnAsync(Settings);
+
+        var ran = Assert.Single(Log().OfType<TurnModelsReported>());
+        Assert.Equal(1, ran.Turn);
+        Assert.Equal(["model-b"], ran.Models);
+    }
+
+    [Fact]
     public async Task The_agents_usage_is_written_and_counted()
     {
         var host = TestEngine.Conversations(Fake(new FakeReply { Say = "ok", InputTokens = 100, OutputTokens = 20 }));

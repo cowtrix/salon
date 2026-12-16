@@ -75,6 +75,13 @@ public sealed record TurnRefused : TaskEvent
     public required string Problem { get; init; }
 }
 
+/// <summary>The models the provider reported running a turn. Not recorded where it reports none.</summary>
+public sealed record TurnModelsReported : TaskEvent
+{
+    public required int Turn { get; init; }
+    public IReadOnlyList<string> Models { get; init; } = [];
+}
+
 public sealed record TurnUsage : TaskEvent
 {
     public required int Turn { get; init; }
