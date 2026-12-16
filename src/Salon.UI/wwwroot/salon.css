@@ -524,6 +524,8 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.7rem; vertical-ali
 
 .note { font-size: 0.85rem; margin: 0.6rem 0; }
 
+.tab-panel > :first-child, .tab-panel > section:first-child { margin-top: 0.6rem; }
+.brief { overflow-wrap: anywhere; }
 .graph-frame { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 1rem 0; padding: 0.5rem; }
 .graph { display: block; }
 .graph text { fill: var(--text); font-size: 12px; }

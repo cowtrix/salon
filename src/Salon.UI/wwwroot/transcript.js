@@ -3,7 +3,10 @@
 
 const started = new WeakSet();
 
-export function follow(frame) {
+// Where the reader left each transcript they had scrolled up in, by its name: the frame goes with its tab.
+const places = new Map();
+
+export function follow(frame, name) {
     if (!frame || started.has(frame)) {
         return;
     }
@@ -24,14 +27,35 @@ export function follow(frame) {
         view.scrollTop = view.scrollHeight;
     };
 
-    view.addEventListener('scroll', () => set(atBottom()), { passive: true });
+    let left = name ? places.get(name) : undefined;
+    const restore = () => {
+        set(false);
+        view.scrollTop = left;
+        left = undefined;
+    };
+
+    view.addEventListener('scroll', () => {
+        set(atBottom());
+        // A view that is being taken away has no height, and its position says nothing.
+        if (name && view.clientHeight > 0) {
+            if (following) {
+                places.delete(name);
+            } else {
+                places.set(name, view.scrollTop);
+            }
+        }
+    }, { passive: true });
 
     // A transcript that is not yet shown has no height to scroll, so it is put at the bottom when it gets one.
     new ResizeObserver(() => {
         const was = height;
         height = view.clientHeight;
-        if (was === 0 && height > 0 && following) {
-            toBottom();
+        if (was === 0 && height > 0) {
+            if (left !== undefined) {
+                restore();
+            } else if (following) {
+                toBottom();
+            }
         }
     }).observe(view);
 
@@ -52,5 +76,11 @@ export function follow(frame) {
         }
     });
 
-    toBottom();
+    if (left === undefined) {
+        toBottom();
+    } else if (view.clientHeight > 0) {
+        restore();
+    } else {
+        set(false);
+    }
 }

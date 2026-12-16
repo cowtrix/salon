@@ -177,16 +177,27 @@
   a `.waits` button for each open item of the selection (a question, a choice, an escalation,
   a fork or a proposal), which points the bar at the agent that put it; none is folded behind
   the figures. A question or choice is not drawn in the column. Folded, each opened by its summary: a task's
-  facts and a Desk's notes and commits. A step's role and the note left for a plan's owner each open in a
-  dialog, from the step's title and from a `Notes for the owner` button; a note that cannot be
+  facts and a Desk's notes and commits. The note left for a plan's owner opens in a dialog from
+  a `Notes for the owner` button; a note that cannot be
   read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
   and what is kept, as counts and step letters.
+- **A task's body is in tabs**, the same for a task, a step and an attempt. Above them are
+  only the head, the toolbar, the facts, what waits on the person, and a link to Records where
+  the task's report asks for you; nothing follows the open panel. **Step** (opens first) is the
+  selected step and attempt, and for a gate its checks' results too. **Workflow** is the graph;
+  choosing a step opens Step for it. **Brief** is the task's description, its plan step's
+  instructions and the role instructions, each named by source; the whole prompt is not
+  recorded. A step's role name opens it. **Budget** is the usage. **Change** is the selected
+  attempt's write scope and files, then the task's diff. **Records** is the task's report,
+  friction, summary and outcome. The arrow keys, Home and End move among the tabs. A feed
+  update keeps the tab, and coming back to an attempt keeps its search, open calls and place
+  in the transcript.
 - **A step's transcript** is the main reading of an attempt, shown without opening anything.
   Above it are the attempt tabs, the step's and attempt's facts, a gate's decision and a report
   that asks something of the person (the attempt failed or has no verdict, it needs you, or it
-  has a finding to fix or a suggestion). Below it are any other report, the files, checks and
+  has a finding to fix or a suggestion). Below it are any other report, checks and
   compressions. It reads as what the agent said, each entry whole with its time, in time order
   among the calls. Each call is one line that opens on its own: a call of the agent's own tools
   names the tool and its target (the first text of its input) and opens to its input (no output
@@ -234,6 +245,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `busy-desk`, `plan-results` (approvals and landings that answer). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `busy-desk`, `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
@@ -213,6 +214,7 @@ public class TaskPageTests : BunitContext
     public void The_graph_has_a_node_per_step_with_kind_model_status_and_attempts_and_each_loop_with_its_count()
     {
         var page = Open(Samples.AtGate());
+        Tab(page, "Workflow");
 
         var nodes = page.FindAll("svg g.node");
         Assert.Equal(["implement", "check", "review", "approve"], nodes.Select(n => n.QuerySelector("text.id")!.TextContent));
@@ -235,12 +237,13 @@ public class TaskPageTests : BunitContext
     {
         var page = Open(Samples.AtGate());
         Assert.Equal("approve", page.Find("#step-heading").TextContent);
+        Tab(page, "Workflow");
         Assert.Equal("approve", page.Find("g.node.selected text.id").TextContent);
 
         page.FindAll("svg g.node")[1].Click();
 
         Assert.Equal("check", page.Find("#step-heading").TextContent);
-        Assert.Equal("check", page.Find("g.node.selected text.id").TextContent);
+        Assert.Equal("Step", page.Find("[role=tab][aria-selected=true]").TextContent);
 
         _feed.Publish(Samples.Approved("20261125-0900-reviewed"));
 
@@ -252,6 +255,7 @@ public class TaskPageTests : BunitContext
     public void A_step_that_has_not_started_shows_no_count()
     {
         var page = Open(Samples.Running());
+        Tab(page, "Workflow");
 
         Assert.Equal(["×1", "", "", ""], page.FindAll("svg g.node text.times").Select(t => t.TextContent));
         Assert.Contains("Not started", page.FindAll("svg g.node")[1].GetAttribute("aria-label"));
@@ -311,18 +315,55 @@ public class TaskPageTests : BunitContext
     public void A_node_is_selected_from_the_keyboard()
     {
         var page = Open(Samples.AtGate());
+        Tab(page, "Workflow");
+        Assert.All(page.FindAll("svg g.node"), n => Assert.Equal("0", n.GetAttribute("tabindex")));
 
         page.FindAll("svg g.node")[2].KeyDown("Enter");
 
         Assert.Equal("review", page.Find("#step-heading").TextContent);
-        Assert.All(page.FindAll("svg g.node"), n => Assert.Equal("0", n.GetAttribute("tabindex")));
+    }
+
+    [Fact]
+    public void The_arrows_move_among_the_tabs_and_the_panel_is_named_by_the_one_chosen()
+    {
+        var page = Open(Samples.AtGate());
+        IElement Chosen() => page.Find(".tabs:not(.small) [role=tab][aria-selected=true]");
+
+        Chosen().KeyDown("ArrowRight");
+        Assert.Equal("Workflow", Chosen().TextContent);
+        Chosen().KeyDown("End");
+        Assert.Equal("Records", Chosen().TextContent);
+        Chosen().KeyDown("ArrowRight");
+        Assert.Equal("Step", Chosen().TextContent);
+        Chosen().KeyDown("ArrowLeft");
+        Assert.Equal("Records", Chosen().TextContent);
+
+        var panel = page.Find("[role=tabpanel].tab-panel");
+        Assert.Equal(Chosen().Id, panel.GetAttribute("aria-labelledby"));
+        Assert.Equal(panel.Id, Chosen().GetAttribute("aria-controls"));
+        Assert.Equal(["0"], page.FindAll(".tabs:not(.small) [role=tab]").Select(t => t.GetAttribute("tabindex")).Where(i => i == "0"));
+    }
+
+    [Fact]
+    public void Coming_back_from_the_budget_during_an_update_shows_the_same_attempt_with_its_search_and_open_calls()
+    {
+        var page = Open(Samples.Running(said: 2));
+        page.Find(".transcript-search").Input("saying 2");
+
+        Tab(page, "Budget");
+        _feed.Publish(Samples.Running(said: 5));
+        page.WaitForAssertion(() => Assert.Equal("Budget", page.Find("[role=tab][aria-selected=true]").TextContent));
+        Tab(page, "Step");
+
+        Assert.Equal("saying 2", page.Find(".transcript-search").GetAttribute("value"));
+        Assert.Single(page.FindAll(".transcript li"));
     }
 
     [Fact]
     public async Task A_running_task_follows_the_feed()
     {
         var page = Open(Samples.Running(said: 2));
-        Assert.Equal("Stalled", page.Find("g.node.selected text.status").TextContent);
+        Assert.Contains("Stalled", page.Find(".step-detail .panel-head").TextContent);
         Assert.Equal(2, page.FindAll(".transcript li").Count);
         Assert.Contains("salon resume 20261125-0930-reviewed", page.Find(".commands").TextContent);
 
@@ -349,10 +390,9 @@ public class TaskPageTests : BunitContext
         var page = Open(Samples.AtGate(description: "First line\nSecond line"));
 
         Assert.Equal("First line", page.Find("h1").TextContent);
-        Assert.Equal("First line", page.Find(".task-description .first-line").TextContent);
-        page.Find(".task-description .long-open").Click();
-        Assert.Contains("Second line", page.Find("[role=dialog]").TextContent);
-        Assert.Empty(Open(Samples.AtGate()).FindAll(".task-description"));
+        Assert.Empty(page.FindAll(".task-description"));
+        Tab(page, "Brief");
+        Assert.Contains("Second line", page.Find(".task-description").TextContent);
     }
 
     [Fact]

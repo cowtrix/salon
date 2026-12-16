@@ -1,0 +1,79 @@
+@using Microsoft.JSInterop
+
+@* One tab is reached by Tab; the arrows, Home and End move among the rest and open what they reach. *@
+<div class="tabs @Class" role="tablist" aria-label="@Label">
+    @for (var i = 0; i < Tabs.Count; i++)
+    {
+        var index = i;
+        var tab = Tabs[i];
+        var chosen = tab.Id == Selected;
+        <button @key="tab.Id" @ref="_buttons[tab.Id]" type="button" role="tab" id="@($"{Prefix}-tab-{tab.Id}")" class="@tab.Css"
+                aria-selected="@(chosen ? "true" : "false")" aria-controls="@(chosen ? $"{Prefix}-panel" : null)" tabindex="@(chosen ? "0" : "-1")"
+                @onclick="() => SelectedChanged.InvokeAsync(tab.Id)" @onkeydown="key => OnKeyAsync(key, index)">@tab.Content</button>
+    }
+</div>
+
+@code {
+    private readonly Dictionary<string, ElementReference> _buttons = [];
+    private bool _focus;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Tab> Tabs { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public string Selected { get; set; } = "";
+
+    [Parameter]
+    public EventCallback<string> SelectedChanged { get; set; }
+
+    /// <summary>What the tabs' ids begin with; the panel they control is this with "-panel".</summary>
+    [Parameter, EditorRequired]
+    public string Prefix { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>Puts the focus on the selected tab once it is next drawn: for a choice made somewhere that goes away.</summary>
+    public void FocusSelected() => _focus = true;
+
+    private Task OnKeyAsync(KeyboardEventArgs key, int index)
+    {
+        int? to = key.Key switch
+        {
+            "ArrowRight" => (index + 1) % Tabs.Count,
+            "ArrowLeft" => (index + Tabs.Count - 1) % Tabs.Count,
+            "Home" => 0,
+            "End" => Tabs.Count - 1,
+            _ => null,
+        };
+        if (to is not { } next)
+        {
+            return Task.CompletedTask;
+        }
+
+        _focus = true;
+        return SelectedChanged.InvokeAsync(Tabs[next].Id);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focus || !_buttons.TryGetValue(Selected, out var button))
+        {
+            return;
+        }
+
+        _focus = false;
+        try
+        {
+            await button.FocusAsync();
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    public sealed record Tab(string Id, RenderFragment Content, string? Css = null);
+}

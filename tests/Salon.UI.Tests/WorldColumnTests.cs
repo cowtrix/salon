@@ -442,8 +442,11 @@ public class WorldColumnTests : PlaneContext
 
         var task = World.Find(gate.Repository!, gate.TaskId!)!;
         Assert.Equal("Gate", Head(cut));
-        Assert.Single(cut.FindComponents<ChangeView>());
         Assert.Equal(1 + task.Steps.Count(s => s.Step.Kind == StepKind.Check), cut.FindComponents<StepDetail>().Count);
+
+        cut.FindAll("aside.column [role=tab]").Single(t => t.TextContent == "Change").Click();
+
+        Assert.Single(cut.FindComponents<ChangeView>());
         Assert.Contains(Column(cut).QuerySelectorAll(".toolbar button"), b => b.TextContent == "Approve");
     }
 
@@ -473,6 +476,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.DoesNotContain(Column(cut).QuerySelectorAll("button"), b => b.TextContent == "Approve");
         Assert.Empty(Column(cut).QuerySelectorAll(".banner.awaiting"));
+        cut.FindAll("aside.column [role=tab]").Single(t => t.TextContent == "Change").Click();
         Assert.Single(cut.FindComponents<ChangeView>());
     }
 
@@ -539,6 +543,27 @@ public class WorldColumnTests : PlaneContext
         // It is read in the detail and nothing is docked for it.
         Assert.Empty(Column(cut).QuerySelectorAll(".docked, .talk"));
         Assert.NotNull(Column(cut).QuerySelector(".column-detail section.conversation:not(.docked)"));
+    }
+
+    [Fact]
+    public async Task A_step_chosen_in_the_workflow_opens_and_keeps_its_open_call_across_tabs()
+    {
+        var cut = List("inspector");
+        // The task that has reached its gate, whose author made a call.
+        await Select(cut, World.World.Nodes.Last(n => n.Kind == NodeKind.Gate).Id);
+        void Open(string tab) => Column(cut).QuerySelectorAll("[role=tab]").Single(b => b.TextContent.Trim() == tab).Click();
+
+        Open("Workflow");
+        cut.Find("aside.column g.node[aria-label^=implement]").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Author", Head(cut)));
+        Assert.Equal("Step", Column(cut).QuerySelector("[role=tab][aria-selected=true]")!.TextContent.Trim());
+
+        cut.WaitForElement("aside.column .transcript details > summary").Click();
+        Open("Budget");
+        Open("Step");
+
+        Assert.NotNull(Column(cut).QuerySelector(".transcript details[open]"));
     }
 
     [Fact]
@@ -769,7 +794,12 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal(inColumn.Instance.Task, onPage.Instance.Task);
         Assert.Equal(inColumn.Instance.Folder, onPage.Instance.Folder);
-        Assert.Equal(Plain(inColumn.Markup), System.Text.RegularExpressions.Regex.Replace(Plain(onPage.Markup), @"<div class=""(task-head|toolbar)""[^>]*>.*?</div>\s*|<details class=""task-facts"".*?</details>\s*", "",System.Text.RegularExpressions.RegexOptions.Singleline));
+        // The page also holds the agent's conversation, at the end of the step's view, and focus references differ by render.
+        static string Detail(string markup) => System.Text.RegularExpressions.Regex.Replace(Plain(markup),
+            @"<div class=""(task-head|toolbar)""[^>]*>.*?</div>|<details class=""task-facts"".*?</details>|<h3 class=""speaker"".*(?=</div>\s*$)|blazor:elementReference=""[^""]*""|\s+(?=<|$)|^\s+", "",
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+
+        Assert.Equal(Detail(inColumn.Markup), Detail(onPage.Markup));
     }
 
     [Theory]

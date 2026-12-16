@@ -1053,7 +1053,7 @@ public class TaskDetailParityTests : BunitContext
         var page = Render<TaskPage>(p => p.Add(x => x.Repository, task.Repository).Add(x => x.TaskId, task.TaskId));
         var onPage = Assert.Single(page.FindComponents<TaskDetail>());
 
-        Assert.Equal(Headless(Plain(onPage.Markup)), Plain(inColumn.Markup));
+        Assert.Equal(Headless(Plain(onPage.Markup)).Trim(), Plain(inColumn.Markup).Trim());
         Assert.NotEmpty(inColumn.Markup);
         Assert.Equal(task, inColumn.Instance.Task);
         Assert.Empty(list.FindAll("aside.column section.conversation, aside.column .docked, aside.column form.say, aside.column textarea"));
@@ -1094,8 +1094,6 @@ public class TaskDetailParityTests : BunitContext
         Assert.Equal(Format.Day(task.StartedAt), facts["Started"]);
         Assert.EndsWith($"(last {Format.Day(task.LastEventAt)})", facts["Events"]);
         Assert.NotEqual(task.StartedAt, task.LastEventAt);
-        Assert.Equal(4, detail.QuerySelectorAll("svg g.node").Length);
-        Assert.Empty(detail.QuerySelectorAll(".task-description .long-open"));
     }
 
     [Fact]
@@ -1148,13 +1146,14 @@ public class TaskDetailParityTests : BunitContext
     }
 
     [Fact]
-    public void A_long_description_has_its_whole_text_in_a_disclosure()
+    public void A_long_description_is_read_whole_in_the_brief_tab()
     {
-        var detail = Column(Samples.Running() with { Description = "First line of it\nSecond line of it" }).Find("aside.column .column-detail");
+        var column = Column(Samples.Running() with { Description = "First line of it\nSecond line of it" });
 
-        Assert.Equal("First line of it", detail.QuerySelector(".column-head h2")!.TextContent);
-        Assert.Equal("First line of it", detail.QuerySelector(".task-description .first-line")!.TextContent);
-        Assert.NotNull(detail.QuerySelector(".task-description button"));
+        column.FindAll("aside.column [role=tab]").Single(t => t.TextContent == "Brief").Click();
+
+        Assert.Equal("First line of it", column.Find("aside.column .column-head h2").TextContent);
+        Assert.Contains("Second line of it", column.Find("aside.column [role=tabpanel] .task-description").TextContent);
     }
 
     [Fact]

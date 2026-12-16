@@ -316,6 +316,16 @@ What it shows:
   or a check that waits for the machine shows "Waiting for resources", its place in line and
   how long, as waiting and not as failed; a call answered that it still waits shows "Still
   waiting".
+- **Tabs own a task's body.** A task, one of its steps and one of its attempts are one view:
+  above the tabs only the head, the toolbar, the facts and what needs the person, and nothing
+  after the open panel. The tabs are Step, Workflow, Brief, Budget, Change and Records, and
+  each thing is in one of them, so that a long brief or graph moves nothing else. Step opens
+  for a new selection; the tab is the view's own, so an update of the feed leaves it. What the
+  reader did in Step (attempt, search, open calls) is held by the page's session and the
+  place in the transcript by its script, since the panel is taken down when another tab is
+  shown. The task account is in Records and an attempt's files are in Change, apart from the
+  task's diff. Brief shows only recorded texts, each with its source, and says that the whole
+  prompt is not recorded.
 - **Machine.** A button of the top toolbar: how much of the machine's budget is held, how many
   wait, and any problem with the machine. It opens a panel of the commands that hold it, with
   what each holds now of its claim, and those waiting. Escape or a press outside closes it.

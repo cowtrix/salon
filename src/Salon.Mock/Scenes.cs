@@ -144,6 +144,7 @@ public static class Scenes
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
+        (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
         (new("fully-held", "two tasks that build and hold all of the machine, with none waiting", false), FullyHeld),
@@ -375,6 +376,14 @@ public static class Scenes
         // The agent at work may be sent a message, which is answered late, so that the page can be seen holding it as sent.
         world.MayTalkTo(world.StepNode(task, "implement"));
         world.SendsAnswerAfter = TimeSpan.FromSeconds(8);
+    }
+
+    private static void Inspector(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.LongRole;
+        world.Play(world.AddTask("demo", workflow, LongTexts.Description, Scripts.Of(workflow), 6, Minutes(20)));
+        world.Play(world.AddTask("demo", workflow, Want(0), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
     private static void LongTranscript(MockWorld world)

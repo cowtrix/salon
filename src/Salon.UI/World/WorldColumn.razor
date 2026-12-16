@@ -383,25 +383,20 @@
 
                 break;
             case NodeKind.Task when task is not null:
-                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false" />
+                <CascadingValue Value="Session.Views" IsFixed="true">
+                    <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                                Instructions="PlanInstructions.Of(Session.World, task)" />
+                </CascadingValue>
 
                 break;
-            case NodeKind.Gate when task is not null && step is not null:
-                <StepDetail @key="node.Id" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Head="false" />
-                <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
-                @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
-                {
-                    <StepDetail @key="@($"{node.Id} {check.Step.Id}")" Step="check" Stalled="task.Stalled" />
-                }
-
-                break;
-            case NodeKind.Agent or NodeKind.Check or NodeKind.Attempt when task is not null && step is not null:
-                @if (node.Kind == NodeKind.Agent && task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) is > 0 and var back)
-                {
-                    <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
-                }
-
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
+            case NodeKind.Gate or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt when task is not null && step is not null:
+                var back = node.Kind == NodeKind.Agent ? task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) : 0;
+                <CascadingValue Value="Session.Views" IsFixed="true">
+                    <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                                Step="@step.Step.Id" Attempt="@node.Attempt" StepHead="@(node.Kind == NodeKind.Attempt)"
+                                StepNote="@(back > 0 ? $"Sent back {back} {(back == 1 ? "time" : "times")}" : null)"
+                                OnSelectStep="chosen => SelectStep(task, chosen)" Instructions="PlanInstructions.Of(Session.World, task)" />
+                </CascadingValue>
 
                 break;
             default:
@@ -417,6 +412,20 @@
 
     [Parameter]
     public bool Wide { get; set; }
+
+    /// <summary>A step chosen in the graph is selected in the world, so that the heading names what is shown.</summary>
+    private bool SelectStep(TaskView task, string stepId)
+    {
+        var chosen = Session.World.Nodes.FirstOrDefault(n => n.Repository == task.Repository && n.TaskId == task.TaskId && n.StepId == stepId
+            && n.Kind is NodeKind.Gate or NodeKind.Agent or NodeKind.Check);
+        if (chosen is null || chosen.Id == Session.Selected)
+        {
+            return false;
+        }
+
+        Session.Select(chosen.Id);
+        return true;
+    }
 
     [Parameter]
     public EventCallback OnWiden { get; set; }

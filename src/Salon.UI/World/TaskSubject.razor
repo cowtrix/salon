@@ -12,14 +12,36 @@
     var speaker = own ?? (Session.Listener is { Kind: NodeKind.Plan } owner ? owner : null);
     var message = commands is null || speaker is null || Session.Listener?.Id != speaker.Id ? null : $"Message {WorldSession.SpeakerName(speaker)}";
 }
-<TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" Message="@message" OnMessage="Session.Talk" />
-@if (own is not null)
-{
-    <h3 class="speaker">@own.Label</h3>
-    <ConversationView Id="@own.Id" Node="own" Commands="commands" Writes="false" />
-}
+@* What the agent asks is pointed to above the tabs; the conversation itself is part of the step's view. *@
+<CascadingValue Value="Session.Views" IsFixed="true">
+    <TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" Message="@message" OnMessage="Session.Talk"
+                Instructions="PlanInstructions.Of(World.World, Task)" Urgent="Waits(own)" Conversation="Talk(own, commands)" />
+</CascadingValue>
 
 @code {
+    private RenderFragment Waits(WorldNode? own) => __builder =>
+    {
+        var open = own is null || Parts.Commands is null ? [] : World.Conversation(own.Id)?.OpenWidgets.ToList() ?? [];
+        if (open.Count > 0)
+        {
+            <div class="talk">
+                @foreach (var item in open)
+                {
+                    <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="() => Session.Select(own!.Id)">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
+                }
+            </div>
+        }
+    };
+
+    private static RenderFragment Talk(WorldNode? own, ITaskCommands? commands) => __builder =>
+    {
+        if (own is not null)
+        {
+            <h3 class="speaker">@own.Label</h3>
+            <ConversationView Id="@own.Id" Node="own" Commands="commands" Writes="false" />
+        }
+    };
+
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
 

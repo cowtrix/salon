@@ -16,16 +16,7 @@
 
     @if (Step.Attempts.Count > 1)
     {
-        <div class="tabs small" role="tablist" aria-label="Attempts">
-            @for (var i = 0; i < Step.Attempts.Count; i++)
-            {
-                var index = i;
-                var each = Step.Attempts[i];
-                <button type="button" role="tab" aria-selected="@(each == Chosen ? "true" : "false")" class="@Css(each)" @onclick="() => _attempt = index">
-                    <span class="dot" aria-hidden="true"></span>Attempt @(i + 1) <span class="state">@State(each)</span>
-                </button>
-            }
-        </div>
+        <TabStrip Class="small" Label="Attempts" Prefix="@AttemptPrefix" Tabs="AttemptTabs()" Selected="@ChosenIndex.ToString()" SelectedChanged="Pick" />
     }
 
     <dl class="facts">
@@ -39,7 +30,11 @@
             <div>
                 <dt>Role</dt>
                 <dd>
-                    @if (Step.Step.Title is { Length: > 0 } title)
+                    @if (OnBrief.HasDelegate)
+                    {
+                        <button type="button" class="as-link" @attributes='Tip.On("Open Brief")' @onclick="OnBrief">@(Step.Step.Title is { Length: > 0 } role ? role : Format.Label(Step.Step.Kind))</button>
+                    }
+                    else if (Step.Step.Title is { Length: > 0 } title)
                     {
                         @if (Step.Step.Role.Length > 0)
                         {
@@ -74,7 +69,10 @@
 
     @if (Step.Attempts.Count == 0)
     {
-        @Files(null, false)
+        if (ShowFiles)
+        {
+            <AttemptFiles Repository="@Repository" TaskId="@TaskId" Step="Step" />
+        }
     }
     else
     {
@@ -84,7 +82,8 @@
         var reported = Step.Step.Kind is StepKind.Author or StepKind.Verify && attempt.FinishedAt is not null;
         // A report that asks something of the person stands before the transcript; any other follows it.
         var urgent = reported && Urgent(attempt);
-        <div class="attempt">
+        var tabbed = Step.Attempts.Count > 1;
+        <div class="attempt" id="@(tabbed ? $"{AttemptPrefix}-panel" : null)" role="@(tabbed ? "tabpanel" : null)" aria-labelledby="@(tabbed ? $"{AttemptPrefix}-tab-{ChosenIndex}" : null)">
             <dl class="facts">
                 <div><dt>Started</dt><dd>@Format.Time(attempt.StartedAt)</dd></div>
                 @if (attempt.FinishedAt is { } finished)
@@ -146,7 +145,10 @@
                 @Report(attempt)
             }
 
-            @Files(attempt, reported)
+            @if (ShowFiles)
+            {
+                <AttemptFiles Repository="@Repository" TaskId="@TaskId" Step="Step" Attempt="attempt" ShowCount="!reported" />
+            }
 
             @if (attempt.Checks.Count > 0 || attempt.QueuedCheck is not null)
             {
@@ -220,23 +222,27 @@
 @code {
     public const int TranscriptWindow = 500;
 
-    private string? _stepId;
-    private int? _attempt;
-    private bool _wholeTranscript;
+    private (string, string, string, int?)? _shown;
 
     /// <summary>While a text is open: the attempt shown and the first entry of its transcript, which a newer feed does not move.</summary>
     private (int Attempt, int From)? _reading;
 
-    private string _search = "";
-    /// <summary>The calls of the transcript the reader has opened, which stay open while filtered out and back.</summary>
-    private readonly HashSet<(int Attempt, int Place)> _openCalls = [];
+    private readonly ViewMemory _own = new();
 
     private ElementReference _frame;
     private IJSObjectReference? _module;
     private string? _followed;
 
-    private string? _changeOf;
-    private IReadOnlyDictionary<string, ChangeKind> _kinds = new Dictionary<string, ChangeKind>();
+    [CascadingParameter]
+    public ViewMemory? Memory { get; set; }
+
+    /// <summary>Where given, the role opens the brief and not a dialog of its own.</summary>
+    [Parameter]
+    public EventCallback OnBrief { get; set; }
+
+    /// <summary>Whether the attempt's files are listed here. Off where another view holds them.</summary>
+    [Parameter]
+    public bool ShowFiles { get; set; } = true;
 
     /// <summary>With <see cref="TaskId"/>, the task whose change says how each reported file was changed. Without them no sign is shown.</summary>
     [Parameter]
@@ -274,23 +280,36 @@
     [Parameter]
     public EventCallback<bool> OnReading { get; set; }
 
+    private ViewMemory Views => Memory ?? _own;
+
+    private TranscriptMemory Kept(AttemptView attempt) => Views.Transcript((Repository, TaskId, Step.Step.Id, attempt.Number));
+
+    private string AttemptPrefix => $"attempts-{TaskId}-{Step.Step.Id}";
+
+    private int ChosenIndex => (_reading?.Attempt ?? Views.Picked((Repository, TaskId, Step.Step.Id, Attempt))
+        ?? (Attempt is { } number && Step.Attempts.ToList().FindIndex(a => a.Number == number) is >= 0 and var at ? at : (int?)null)) is { } index
+        && index < Step.Attempts.Count ? index : Step.Attempts.Count - 1;
+
+    private void Pick(string index) => Views.Pick((Repository, TaskId, Step.Step.Id, Attempt), int.Parse(index, System.Globalization.CultureInfo.InvariantCulture));
+
+    private IReadOnlyList<TabStrip.Tab> AttemptTabs() => [.. Step.Attempts.Select((each, i) => new TabStrip.Tab($"{i}", AttemptTab(each, i), Css(each)))];
+
+    private RenderFragment AttemptTab(AttemptView each, int index) =>@<text><span class="dot" aria-hidden="true"></span>Attempt @(index + 1) <span class="state">@State(each)</span></text>;
+
     private int FirstShown(AttemptView attempt)
     {
-        var first = _wholeTranscript ? 0 : Math.Max(0, attempt.Transcript.Count - TranscriptWindow);
-        foreach (var (number, place) in _openCalls)
-        {
-            // An opened call is not pushed out of what is shown by newer entries.
-            first = number == attempt.Number ? Math.Min(first, place) : first;
-        }
-
+        var kept = Kept(attempt);
+        var first = kept.Whole ? 0 : Math.Max(0, attempt.Transcript.Count - TranscriptWindow);
+        // An opened call is not pushed out of what is shown by newer entries.
+        first = kept.Open.Count > 0 ? Math.Min(first, kept.Open.Min()) : first;
         return _reading is { } reading ? Math.Min(first, reading.From) : first;
     }
 
-    private void Toggle((int Attempt, int Place) call)
+    private static void Toggle(TranscriptMemory kept, int place)
     {
-        if (!_openCalls.Remove(call))
+        if (!kept.Open.Remove(place))
         {
-            _openCalls.Add(call);
+            kept.Open.Add(place);
         }
     }
 
@@ -307,6 +326,7 @@
     private RenderFragment Transcript(AttemptView attempt) => __builder =>
     {
         var hidden = FirstShown(attempt);
+        var kept = Kept(attempt);
         <h3>Transcript @if (attempt.Transcript.Count > 0) {<span class="count">@attempt.Transcript.Count</span>}</h3>
         @if (attempt.Transcript.Count == 0)
         {
@@ -314,15 +334,15 @@
         }
         else
         {
-            var searching = _search.Length > 0;
+            var searching = kept.Search.Length > 0;
             var all = attempt.Transcript.Select((item, place) => (item, place));
-            var shown = (searching ? all.Where(e => e.item.Text.Contains(_search, StringComparison.OrdinalIgnoreCase)) : all.Skip(hidden)).ToList();
-            <input type="search" class="transcript-search" aria-label="Search the transcript" placeholder="Search" value="@_search" @oninput='e => _search = e.Value as string ?? ""' />
+            var shown = (searching ? all.Where(e => e.item.Text.Contains(kept.Search, StringComparison.OrdinalIgnoreCase)) : all.Skip(hidden)).ToList();
+            <input type="search" class="transcript-search" aria-label="Search the transcript" placeholder="Search" value="@kept.Search" @oninput='e => kept.Search = e.Value as string ?? ""' />
             @if (hidden > 0 && !searching)
             {
                 <p class="muted">
                     Latest @(attempt.Transcript.Count - hidden) of @attempt.Transcript.Count
-                    <button type="button" class="link" @onclick="() => _wholeTranscript = true">Show all</button>
+                    <button type="button" class="link" @onclick="() => kept.Whole = true">Show all</button>
                 </p>
             }
             @if (shown.Count == 0)
@@ -342,8 +362,8 @@
                                 <li @key="at" class="tool salon-tool @(call.State == ToolCallView.Queued ? "queued waiting" : call.State) @(Bad(call) ? "bad" : "")">
                                     @if (call.Select.Count > 0 || call.ChangedPaths.Count > 0 || call.Report is not null || call.Output.Length > 0)
                                     {
-                                        <details open="@_openCalls.Contains(at)">
-                                            <summary @onclick="() => Toggle(at)" @onclick:preventDefault="true">@CallLine(item, call)</summary>
+                                        <details open="@kept.Open.Contains(place)">
+                                            <summary @onclick="() => Toggle(kept, place)" @onclick:preventDefault="true">@CallLine(item, call)</summary>
                                             <div class="call-body">
                                                 @if (call.Select.Count > 0)
                                                 {
@@ -382,8 +402,8 @@
                                 <li @key="at" class="tool">
                                     @if (input.Length > 0)
                                     {
-                                        <details open="@_openCalls.Contains(at)">
-                                            <summary @onclick="() => Toggle(at)" @onclick:preventDefault="true">
+                                        <details open="@kept.Open.Contains(place)">
+                                            <summary @onclick="() => Toggle(kept, place)" @onclick:preventDefault="true">
                                                 <span class="call-line"><span class="when">@Format.Time(item.At)</span> <code>@name</code> <span class="first-words">@Target(input)</span></span>
                                             </summary>
                                             <pre class="text">@input</pre>
@@ -469,7 +489,7 @@
         try
         {
             _module ??= await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/transcript.js");
-            await _module.InvokeVoidAsync("follow", _frame);
+            await _module.InvokeVoidAsync("follow", _frame, $"{Repository}/{TaskId}/{Step.Step.Id}/{Chosen.Number}");
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException)
         {
@@ -492,36 +512,9 @@
 
     private Task Reading(bool open)
     {
-        _reading = open && Step.Attempts.Count > 0 ? (Step.Attempts.ToList().IndexOf(Chosen), FirstShown(Chosen)) : null;
+        _reading = open && Step.Attempts.Count > 0 ? (ChosenIndex, FirstShown(Chosen)) : null;
         return OnReading.InvokeAsync(open);
     }
-
-    /// <summary>The write scope and what the attempt wrote, in one tree. A step run by no provider has no scope to show.</summary>
-    private RenderFragment Files(AttemptView? attempt, bool reported) => __builder =>
-    {
-        var files = attempt?.Files ?? [];
-        var changed = files.Count > 0 || attempt?.ScopeViolations.Count > 0 || attempt?.PutBack.Count > 0;
-        var scope = Step.Step.RunsOnProvider ? Step.Step.WriteScope : null;
-        if (!changed && scope is null)
-        {
-            return;
-        }
-
-        <h3>
-            @(changed ? "Files changed" : "Write scope")
-            @if (files.Count > 0 && !reported)
-            {
-                <span class="count">@files.Count</span>
-            }
-        </h3>
-        @if (scope is { Count: 0 })
-        {
-            <p class="muted">May write nothing</p>
-        }
-        @* Keyed, so that a folder folded in one step or attempt is not folded in the next. *@
-        <FileTree @key="(Step.Step.Id, attempt?.Number)" Paths="files" Scope="scope" Kinds="_kinds"
-                  OutOfScope="attempt?.ScopeViolations ?? []" PutBack="attempt?.PutBack ?? []" />
-    };
 
     private static string SlowText(SlowCheck slower) =>
         $"Took {ReportText.Duration(TimeSpan.FromMilliseconds(slower.TakenMs))}, usually {ReportText.Duration(TimeSpan.FromMilliseconds(slower.UsualMs))}";
@@ -585,40 +578,16 @@
         _ => Format.Label(attempt, Stalled),
     };
 
-    /// <summary>The latest attempt, until the user picks one.</summary>
-    private AttemptView Chosen => Step.Attempts[(_reading?.Attempt ?? _attempt) is { } index && index < Step.Attempts.Count ? index : Step.Attempts.Count - 1];
+    /// <summary>The latest attempt, until one is asked for or picked.</summary>
+    private AttemptView Chosen => Step.Attempts[ChosenIndex];
 
     protected override void OnParametersSet()
     {
-        if (_stepId != Step.Step.Id)
+        var shown = (Repository, TaskId, Step.Step.Id, Attempt);
+        if (_shown != shown)
         {
-            _stepId = Step.Step.Id;
-            _attempt = Attempt is { } number && Step.Attempts.ToList().FindIndex(a => a.Number == number) is >= 0 and var at ? at : null;
-            _wholeTranscript = false;
+            _shown = shown;
             _reading = null;
-            _search = "";
-            _openCalls.Clear();
-        }
-    }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        if (TaskId.Length == 0 || Step.Attempts.All(a => a.Files.Count == 0))
-        {
-            return;
-        }
-
-        var wanted = $"{Repository} {TaskId} {string.Join(' ', Step.Attempts.Select(a => $"{a.Commit}:{a.Files.Count}"))}";
-        if (wanted == _changeOf)
-        {
-            return;
-        }
-
-        _changeOf = wanted;
-        var files = ChangedFile.Parse(await Feed.ChangeAsync(Repository, TaskId));
-        if (_changeOf == wanted)
-        {
-            _kinds = files.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Kind, StringComparer.Ordinal);
         }
     }
 }
