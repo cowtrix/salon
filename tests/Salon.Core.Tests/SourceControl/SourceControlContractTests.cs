@@ -382,6 +382,32 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("salon: [merge] The subject", info.Subject);
     }
 
+    [Fact]
+    public void Log_gives_the_first_parents_newest_first_as_Describe_does_and_no_more_than_asked()
+    {
+        var repo = Make();
+        var side = NewCommit(repo, repo.Base, ("side.txt", "side\n"));
+        var ours = CommitInMain(repo, ("main.txt", "main\n"));
+        Assert.Null(repo.R.Merge(side, Said("Join the two")));
+        var merged = repo.R.Head();
+
+        var log = repo.R.Log(merged, 10);
+
+        Assert.Equal([merged, ours, repo.Base], log.Select(entry => entry.Commit));
+        foreach (var (commit, info) in log)
+        {
+            var described = repo.R.Describe(commit);
+            Assert.Equal(described.Parents, info.Parents);
+            Assert.Equal(described with { Parents = info.Parents }, info);
+        }
+
+        Assert.Equal("salon: [merge] Join the two", log[0].Info.Subject);
+        Assert.Equal([merged, ours], repo.R.Log(merged, 2).Select(entry => entry.Commit));
+        Assert.Empty(repo.R.Log(merged, 0));
+        Assert.Empty(repo.R.Log(merged, -1));
+        Fails(() => repo.R.Log("no-such-commit", 1));
+    }
+
     [Theory]
     [InlineData(330)]
     [InlineData(-180)]

@@ -159,6 +159,21 @@ public static class Addresses
     }
 
     /// <summary>
+    /// What the subject of a commit of salon's names: the first task, plan or step of a plan in the bracket that
+    /// follows <c>salon: </c>. Null where it names none, and for a subject that does not begin so.
+    /// </summary>
+    public static After? InSubject(string subject)
+    {
+        const string Start = "salon: [";
+        if (!subject.StartsWith(Start, StringComparison.Ordinal) || subject.IndexOf(']', Start.Length) is var end && end < 0)
+        {
+            return null;
+        }
+
+        return subject[Start.Length..end].Split(' ').Select(ParseAfter).FirstOrDefault(read => read is { Thing.Kind: Task or Plan });
+    }
+
+    /// <summary>
     /// The prefix of a project: the one its settings give, or else the first three letters and digits of the
     /// name it goes by, in capitals, filled out with X where the name is shorter.
     /// </summary>

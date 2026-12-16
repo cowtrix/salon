@@ -229,6 +229,12 @@ public sealed record DeskNoteChange(DateTimeOffset At, string Kind, string Id);
 public sealed record DeskNotesView(string Heading, IReadOnlyList<DeskNoteEntry> Entries, IReadOnlyList<DeskNoteChange> Changes, string? Problem = null);
 
 /// <summary>
+/// One commit of a repository's history. <see cref="Address"/> is the task, plan or plan's step its subject names,
+/// or null where it names none.
+/// </summary>
+public sealed record CommitHistoryEntry(string Subject, string Author, DateTimeOffset Time, string? Address);
+
+/// <summary>
 /// The note left for a plan's owner, read only: its <see cref="Text"/>, or in its place the <see cref="Problem"/>
 /// that kept it from being read. Both are plain text.
 /// </summary>
@@ -252,6 +258,9 @@ public interface IWorldFeed
 
     /// <summary>The notes a Desk keeps, read only, by the Desk's node id. Null where there are none to show.</summary>
     DeskNotesView? Notes(string nodeId) => null;
+
+    /// <summary>The last commits of a repository's checked-out head, newest first, by its Desk's node id. Null where there are none to show.</summary>
+    IReadOnlyList<CommitHistoryEntry>? CommitHistory(string nodeId) => null;
 
     /// <summary>The note left for a plan's owner, by the plan's node id. Null where none was left.</summary>
     OwnerNoteView? OwnerNote(string nodeId) => null;

@@ -19,6 +19,7 @@ public static class EngineServices
             s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
             s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>()))
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
+        .AddSingleton<CommitHistoryReader>()
         .AddSingleton<GateQuoting>()
         .AddSingleton<GateShowing>()
         .AddSingleton<OutsideMet>()

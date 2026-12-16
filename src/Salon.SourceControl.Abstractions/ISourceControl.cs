@@ -99,6 +99,12 @@ public interface IRepository
     CommitInfo Describe(string commit);
 
     /// <summary>
+    /// The history of a commit: it, its first parent, that one's first parent and so on, newest first, at most
+    /// <paramref name="count"/> of them. None for a count of nought or less. Throws when the commit is not there.
+    /// </summary>
+    IReadOnlyList<LogEntry> Log(string from, int count);
+
+    /// <summary>
     /// Whether salon made the commit with this message: its author is the one the repository was opened with, and its
     /// whole message is what the implementation writes for <paramref name="message"/>. Throws when the commit is not
     /// there, and <see cref="CommitMessageException"/> where the message is not one salon may commit with.

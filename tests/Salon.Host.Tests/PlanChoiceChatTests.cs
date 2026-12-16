@@ -64,7 +64,7 @@ public sealed class PlanChoiceChatTests : IDisposable
                 return tasks.Plans.Any(p => p.Repository == Key);
             },
             "the plan to be read");
-        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System).Conversation(Node)!;
+        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source)).Conversation(Node)!;
     }
 
     private FreshCommands Chat()

@@ -31,7 +31,7 @@ public class DeskNotesFeedTests : IDisposable
         var tasks = _repo.Source.FeedOf(_list);
         // The repository must have been opened before a test reads: until then its look is one more change.
         Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
-        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System);
+        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
     }
 
     [Fact]

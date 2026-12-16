@@ -55,7 +55,7 @@ public sealed class PlanOwnerHostTests : IDisposable
                 return tasks.Plans.Any(p => p.Repository == _world.Key);
             },
             "the plan to be read");
-        return new DeskFeed(tasks, _world.Home, NullLogger<DeskFeed>.Instance, TimeProvider.System);
+        return new DeskFeed(tasks, _world.Home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_world.Repo.Source));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class PlanOwnerFeedTests : IDisposable
                 return tasks.Plans.Any(p => p.Repository == Key);
             },
             "the plan to be read");
-        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System);
+        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
     }
 
     [Fact]

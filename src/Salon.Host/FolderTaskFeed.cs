@@ -437,6 +437,27 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         IReadOnlyDictionary<string, TaskArchive>? Archives = null);
 
     /// <summary>
+    /// How the checkout's branch files stand, so that a branch made, moved or deleted by git, or a checkout changed,
+    /// is not hidden by an answer held from before. Empty where the checkout has no <c>.git</c> folder.
+    /// </summary>
+    internal static string RefsStamp(string checkout)
+    {
+        var git = System.IO.Path.Combine(checkout, ".git");
+        if (!Directory.Exists(git))
+        {
+            return "";
+        }
+
+        var heads = System.IO.Path.Combine(git, "refs", "heads");
+        // Git replaces a ref file or packed-refs by renaming over it, which moves its folder's time.
+        var folders = (Directory.Exists(heads) ? Directory.EnumerateDirectories(heads, "*", SearchOption.AllDirectories) : [])
+            .Concat([git, heads])
+            .Select(folder => $"{folder}:{Directory.GetLastWriteTimeUtc(folder).Ticks}")
+            .Order(StringComparer.Ordinal);
+        return string.Join("|", folders);
+    }
+
+    /// <summary>
     /// The approved plans of one repository, read from their logs and documents. A plan is read again only when its log
     /// or its branch's tip has changed; otherwise the view last made stands, so a quiet repository costs a look at each
     /// log file's size and time and a resolve of each branch. What a running plan has used, and what stands escalated,
@@ -469,27 +490,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var answer = ask();
             _asked[at] = (answer, time.GetTimestamp());
             return answer;
-        }
-
-        /// <summary>
-        /// How the checkout's branch files stand, so that a branch made, moved or deleted by git is not hidden by
-        /// <see cref="_asked"/>. Empty where the checkout has no <c>.git</c> folder.
-        /// </summary>
-        private static string RefsStamp(string checkout)
-        {
-            var git = System.IO.Path.Combine(checkout, ".git");
-            if (!Directory.Exists(git))
-            {
-                return "";
-            }
-
-            var heads = System.IO.Path.Combine(git, "refs", "heads");
-            // Git replaces a ref file or packed-refs by renaming over it, which moves its folder's time.
-            var folders = (Directory.Exists(heads) ? Directory.EnumerateDirectories(heads, "*", SearchOption.AllDirectories) : [])
-                .Concat([git, heads])
-                .Select(folder => $"{folder}:{Directory.GetLastWriteTimeUtc(folder).Ticks}")
-                .Order(StringComparer.Ordinal);
-            return string.Join("|", folders);
         }
 
         private Salon.SourceControl.IRepository? _repository;
