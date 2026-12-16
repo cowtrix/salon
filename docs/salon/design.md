@@ -737,6 +737,12 @@ only then the notes and the commit history, both folded with a count of what is 
 listed as waiting is not listed again among the active ones, so that no request is hidden and
 no plan is shown twice. A failure to read the notes is never folded away.
 
+Changed 2026-12-16, in SAL-PL-40b: **one short title is used for navigation, and the complete
+scope stays in the document.** A plan may give it on a `Display title:` line beside its
+territory. The heading is not rewritten: the plan's details show it, and the summary commit
+keeps it. The planner adds the line where the heading lists several features, and the reviewer
+checks it; code cannot tell such a heading.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

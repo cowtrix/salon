@@ -218,7 +218,8 @@ public static class Scenes
             "A report in the wrong place is lost to the one who looks for it.",
             proceedsMeanwhile: false);
 
-        world.AddPlan("demo", "Reports are kept for a week and cleared away each night, and the clearing is logged", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Running, PlanStepState.Waiting));
+        world.AddPlan("demo", "Report clearing", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Running, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Heading = "Reports are kept for a week and cleared away each night, and the clearing is logged" });
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
         world.ShownAs(plan => plan with { Runs = false, Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
         world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.Waiting));

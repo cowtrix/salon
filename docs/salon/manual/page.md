@@ -131,9 +131,12 @@
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
+- **A plan is called by its short title** where its document gives one (SAL-CN-7), and by its
+  heading otherwise: on the Desk, in the column, the list and the plane. A selected plan with a
+  short title shows its heading as its full title beneath its steps, and the bar finds it by either.
 - **A Desk's column** has its counts, what waits on the person, the active plans, its notes
   and then the repository's commit history. **Active plans** are the repository's live plans
-  not already listed as waiting, each with its heading as a link that selects it and its
+  not already listed as waiting, each with its title as a link that selects it and its
   state; those that ask something of the person, or hold something that waits, come first. The
   group is left out when there is none. Notes and commits are each folded under their heading,
   which counts the entries loaded; an opened one stays open while the page is up, for that

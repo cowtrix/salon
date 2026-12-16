@@ -9,6 +9,7 @@ A plan is a document that salon reads and runs, with one task for each step. The
   The title is read alone, on the page and in lists. Name in the title the part of the system that the plan changes, and what changes there. Where there is a usual technical term, use the term. A title that could head a different plan is too vague. "One place makes each thing" is wrong. "Dependency injection, and fewer tests on real git" is right.
 
 - A line of its own, outside any step, such as `Territory: src/**, tests/**`. The line gives the paths that the plan's tasks may write.
+- Where the title lists several features, also a line of its own, outside any step, such as `Display title: Report clearing`. Give the change in a few words. The page and lists show the line in place of the title, and the plan's details keep the title. Otherwise leave the line out.
 - "What is there already": the code that the plan builds on, by file and type, as the code is now. Read the code before you say what the code does. Say nothing about the code that the code does not show.
 - "Decided": only what the person said or what the request says. Quote each statement with the date.
 - "The author's choices": what you chose where the person would not mind which way. Give with each choice the facts that the choice rests on.
