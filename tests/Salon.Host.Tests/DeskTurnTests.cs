@@ -67,7 +67,7 @@ public class DeskReportsAtTurnTests
     {
         var world = new DeskWorld([SimulatedDesk.Proposes(), .. replies]);
         Assert.Equal(Program.Ok, (await world.RunAsync("desk", "say", world.Key, "please propose something")).ExitCode);
-        var approved = await world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null);
+        var approved = await world.Machine.AnswerAsync(world.NodeId, Assert.Single(world.State.Proposals).Asked.Id, "approve", null);
         Assert.True(approved.Done, approved.Message);
         var taskId = await world.DoAsAskedAsync(approved.TaskId!);
         Assert.Equal(Program.Ok, (await world.RunAsync("decide", taskId, "approve", "--wait")).ExitCode);
@@ -113,9 +113,10 @@ public class DeskAnswerRaceTests
     {
         using var world = await WithOpenProposal();
 
+        var id = Assert.Single(world.State.Proposals).Asked.Id;
         var outcomes = await Task.WhenAll(
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null)),
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null)));
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, id, "approve", null)),
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, id, "approve", null)));
 
         var done = Assert.Single(outcomes, o => o.Done);
         var refused = Assert.Single(outcomes, o => !o.Done);
@@ -131,9 +132,10 @@ public class DeskAnswerRaceTests
     {
         using var world = await WithOpenProposal();
 
+        var id = Assert.Single(world.State.Proposals).Asked.Id;
         var outcomes = await Task.WhenAll(
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "approve", null)),
-            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, "TST-TK-1", "decline", "no")));
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, id, "approve", null)),
+            Task.Run(() => world.Machine.AnswerAsync(world.NodeId, id, "decline", "no")));
 
         Assert.Single(outcomes, o => o.Done);
         Assert.Equal(NotWaiting, Assert.Single(outcomes, o => !o.Done).Message);
