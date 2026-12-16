@@ -34,8 +34,61 @@ public class UnchangedPassPageTests : BunitContext
             .Select(r => r.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToArray())
             .ToList();
         Assert.Equal(2, rows.Count);
-        Assert.Equal(["A.B", "test", FakeFeed.Demo, "2", "2026-11-25 11:55"], rows[0]);
+        Assert.Equal(["test", FakeFeed.Demo, "2", "2026-11-25 11:55"], rows[0][1..]);
         Assert.Equal("slow", rows[1][1]);
+        Assert.Equal(["A.B", "A.B"], Offered(cut));
+    }
+
+    private static IEnumerable<string?> Offered(IRenderedComponent<UsagePage> cut) =>
+        cut.FindAll("section.usage-passed tbody textarea").Select(t => t.GetAttribute("value"));
+
+    [Fact]
+    public void One_method_in_two_classes_and_each_parameter_case_keep_their_own_rows_and_counts()
+    {
+        string[] names =
+        [
+            "Demo.QueueTests.A_claim_is_granted",
+            "Demo.LeaseTests.A_claim_is_granted",
+            "Demo.ImportTests.A_date_is_read(text: \"1.2, noon)\", strict: True)",
+            "Demo.ImportTests.A_date_is_read(text: \"(1.3)\", strict: False)",
+        ];
+        // The first name is kept once, the second twice, and so on.
+        var passes = names.SelectMany((name, at) => Enumerable.Repeat(new UnchangedPass(FakeFeed.Demo, "test", name, "abc", Now), at + 1));
+
+        var cut = Open([.. passes]);
+
+        var rows = cut.FindAll("section.usage-passed tbody tr")
+            .Select(r => (
+                Name: r.QuerySelector("textarea")!.GetAttribute("value"),
+                Method: r.QuerySelector(".test-method")!.TextContent,
+                Parameters: r.QuerySelector(".test-parameters")?.TextContent,
+                Class: r.QuerySelector(".test-class")!.TextContent.Trim(),
+                Count: r.QuerySelectorAll("td")[3].TextContent))
+            .OrderBy(r => r.Count)
+            .ToList();
+        Assert.Equal(
+            [
+                (names[0], "A claim is granted", null, "Demo.QueueTests", "1"),
+                (names[1], "A claim is granted", null, "Demo.LeaseTests", "2"),
+                (names[2], "A date is read", "(text: \"1.2, noon)\", strict: True)", "Demo.ImportTests", "3"),
+                (names[3], "A date is read", "(text: \"(1.3)\", strict: False)", "Demo.ImportTests", "4"),
+            ],
+            rows);
+    }
+
+    [Theory]
+    [InlineData("The page is drawn again, when the feed changes.")]
+    [InlineData("Demo.Tests(\"sqlite\").Reads_a_row(1)")]
+    [InlineData("Demo.QueueTests.Reads(text: \"a\"")]
+    [InlineData("tests/queue.py::test_claim")]
+    public void A_name_in_another_form_is_shown_intact_and_offered_whole(string name)
+    {
+        var cut = Open([new UnchangedPass(FakeFeed.Demo, "test", name, "abc", Now)]);
+
+        var cell = cut.Find("section.usage-passed tbody td");
+        Assert.Equal(name, cell.QuerySelector("code")!.TextContent);
+        Assert.Equal([name], Offered(cut));
+        Assert.Empty(cell.QuerySelectorAll(".test-method"));
     }
 
     [Fact]

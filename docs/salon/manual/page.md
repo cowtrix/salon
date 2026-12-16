@@ -115,9 +115,16 @@
   limit period, the weighted tokens spent in it and its limit, or "None". The period names
   the offset from UTC in force, and the heading names the time zone where it is not UTC.
   Today, 7 days and All stand below it and filter only what follows: by model, by repository
-  and by day. "Passed on rerun" comes last and is marked "All time". On a narrow screen the
-  rows of "This period" and "By model" stack, each figure beside its name. The limits and
-  the zone need the usage feed (`IUsageFeed`).
+  and by day. "Passed on rerun" comes last and is marked "All time". It gives each test's
+  check, repository, "Reruns" (the recorded passes on rerun) and "Last seen". On a narrow
+  screen the rows of "This period", "By model" and "Passed on rerun" stack, each figure
+  beside its name. The limits and the zone need the usage feed (`IUsageFeed`).
+- **A test that passed on rerun is named the same way on Usage and Friction**
+  (`Components/TestName.razor`): the method in words, its parameters as written, and below
+  them the class with its namespace. "Full name" opens the exact name in a read-only field,
+  to be selected and copied. A name in another form is shown as it is. Friction heads these
+  "Passed on rerun"; its "Reruns" counts the friction items of each check and test. The
+  `friction` scene shows both pages.
 - A new skin is a component given the world and the session, a page of its own, and one
   entry in `Skins.cs`.
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the

@@ -843,6 +843,20 @@ named by its id as the machine gives it: the build runs with invariant globaliza
 salon does not turn a Windows id into an IANA one. On a narrow screen the two widest tables
 stack their rows rather than scroll sideways.
 
+Changed 2026-12-17, SAL-PL-42b: **a test that passed on rerun is easy to read, and has one
+name on Usage and Friction.** Both pages say "Passed on rerun", and one component draws the
+test (`TestName`).
+
+- The method leads, in words. The class follows with its namespace, since two classes may
+  share both a method and a short name. Parameters stay as written: they can hold any mark
+  a name is split on.
+- A name that is not plainly a namespace or class, a method and at most one bracketed group
+  is shown as it is. A wrong reading would be worse than a long one.
+- The exact name is in a read-only field behind "Full name". The browser selects and copies
+  from it by keyboard, pointer or long press, so the page needs no clipboard script.
+- The words are for reading only. Rows are keyed and grouped on the exact name.
+- The count is headed "Reruns" on both pages. What each page counts is as before.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

@@ -40,6 +40,22 @@ internal static class MockOutput
         Failed!  - Failed:     2, Passed:   211, Skipped:     1, Total:   214, Duration: 4 s - Billing.Tests.dll (net10.0)
         """;
 
+    /// <summary>
+    /// Tests whose names are hard to read: one method in two classes, a long one and one with parameters.
+    /// </summary>
+    public static readonly string[] RerunTests =
+    [
+        "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn",
+        "Demo.Tests.LeaseTests.A_waiting_claim_is_granted_in_turn",
+        "Demo.Tests.ExportTests.A_broken_export_is_taken_up_from_the_last_row_it_wrote_even_where_the_file_was_left_half_written",
+        "Demo.Tests.ImportTests.A_date_is_read(text: \"1.2.2026, at noon (local)\", form: \"d.M.yyyy\")",
+    ];
+
+    /// <summary>A test run in which each of <see cref="RerunTests"/> failed.</summary>
+    public static readonly string RerunFailed =
+        string.Concat(RerunTests.Select(name => $"  Failed {name} [3 ms]\n  Error Message:\n   Assert.True() Failure\n"))
+        + "\nFailed!  - Failed:     4, Passed:   211, Skipped:     0, Total:   215, Duration: 4 s - Demo.Tests.dll (net10.0)";
+
     /// <summary>A build with two errors and two warnings, each printed twice as MSBuild does.</summary>
     public const string BuildFailed = """
         MSBuild version 17.14.0 for .NET

@@ -1185,7 +1185,7 @@ public static class Scenes
                 task.Touch(implement, "src/Queue.cs");
                 task.Finish(implement, true, "Done.");
                 task.Start(check);
-                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "test", false, MockOutput.RerunFailed);
                 task.Check(check, "test", true);
                 task.Check(check, "build", true);
                 task.Finish(check, true, "pass");
@@ -1206,7 +1206,7 @@ public static class Scenes
                 task.Touch(implement, "src/Export.cs");
                 task.Finish(implement, true, "Done.");
                 task.Start(check);
-                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "test", false, MockOutput.RerunFailed);
                 task.Check(check, "build", false, MockOutput.BuildFailed);
                 task.Check(check, "test", true);
                 task.Check(check, "build", true);
@@ -1218,6 +1218,12 @@ public static class Scenes
         world.AddTask("demo", workflow, Want(1), flaky, 100, Minutes(30), budget: 1_000);
         world.Play(world.AddTask("demo", workflow, Want(3), Scripts.Of(workflow), 2, Minutes(2)));
         world.AddUnread("demo", "20261124-0800-reviewed", "Line 14 of events.jsonl is not an event.");
+        foreach (var (test, n) in MockOutput.RerunTests.Select((test, n) => (test, n)))
+        {
+            world.AddUnchangedPass("demo", "test", test, Minutes(45 + (200 * n)));
+        }
+
+        world.AddUnchangedPass("demo", "test", MockOutput.RerunTests[0], Minutes(900));
     }
 
     /// <summary>One task approved and merged, and one approved whose merge is held because the checkout moved.</summary>

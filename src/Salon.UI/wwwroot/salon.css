@@ -700,7 +700,15 @@ button.link:hover { text-decoration: underline; }
 
 .usage th, .usage td { padding: 0.3rem 0.6rem 0.3rem 0; text-align: left; }
 .usage .num { font-variant-numeric: tabular-nums; text-align: right; }
-.usage .test-name { overflow-wrap: anywhere; unicode-bidi: isolate; }
+/* A test's name, on Usage and Friction. */
+.test-name { min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.test-method { font-weight: 600; margin-right: 0.4rem; }
+.test-name code { white-space: pre-wrap; }
+.test-class { font-size: 0.85rem; }
+.test-exact summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; width: fit-content; }
+.test-exact textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--text); display: block; field-sizing: content; font-family: var(--mono); font-size: 0.82rem; max-width: 100%; overflow-wrap: anywhere; padding: 0.3rem 0.5rem; resize: none; width: 100%; }
+/* Beside four short columns the name keeps enough width to be read. */
+@media (min-width: 641px) { .usage-passed .test-name { min-width: 18rem; } }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
 .usage-zone { font-size: 0.85rem; }
 /* Too wide for a narrow window as columns, so each row is a list and each figure carries its column's name. */
@@ -713,7 +721,8 @@ button.link:hover { text-decoration: underline; }
     .usage.stacked td:empty { display: none; }
     .usage.stacked td[data-label]::before { color: var(--muted); content: attr(data-label); }
     .usage.stacked .usage-name { font-weight: 600; }
-    .usage.stacked .meter { flex: 1 1 100%; margin: 0.3rem 0; }
+    .usage.stacked .meter, .usage.stacked .test-name { flex: 1 1 100%; }
+    .usage.stacked .meter { margin: 0.3rem 0; }
 }
 .friction { list-style: none; margin: 0; padding: 0; }
 .friction-item { border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; padding: 0.55rem 0; }
@@ -726,8 +735,9 @@ button.link:hover { text-decoration: underline; }
 .friction-tests { list-style: none; margin: 0.25rem 0 0; padding: 0 0 0 0.9rem; }
 .friction-quote { border-left: 3px solid var(--line); color: var(--muted); font-style: italic; margin: 0.35rem 0 0; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; padding: 0.1rem 0 0.1rem 0.75rem; unicode-bidi: plaintext; white-space: pre-wrap; }
 .friction-more { margin-top: 0.4rem; }
-.friction-passed .test-name { overflow-wrap: anywhere; }
+.friction-tests li + li { margin-top: 0.4rem; }
 .friction-passed table { width: 100%; }
+.friction-passed td { vertical-align: top; }
 .friction-passed .friction-check td { border-top: 1px solid var(--line); font-weight: 600; }
 .task-friction > .friction-quote { margin-bottom: 0.4rem; }
 .task-friction > .friction { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-top: 0.4rem; max-height: 24rem; overflow: auto; padding: 0 0.8rem; }

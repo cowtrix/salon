@@ -200,7 +200,7 @@ else
 
         <section class="panel usage-passed" aria-labelledby="usage-passed">
             <header class="panel-head">
-                <h2 id="usage-passed" @attributes='Tip.On("Failed a check, then passed unchanged")'>Passed on rerun</h2>
+                <h2 id="usage-passed" tabindex="0" @attributes='Tip.On("Failed a check, then passed unchanged")'>Passed on rerun</h2>
                 <span class="muted">All time</span>
             </header>
             @if (passes is null)
@@ -210,19 +210,19 @@ else
             else
             {
                 var tests = UnchangedPasses.ByTest(passes);
-                <table class="usage">
+                <table class="usage stacked">
                     <thead>
-                        <tr><th>Test</th><th>Check</th><th>Repository</th><th class="num">Times</th><th>Last</th></tr>
+                        <tr><th>Test</th><th>Check</th><th>Repository</th><th class="num">Reruns</th><th>Last seen</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var test in tests.Take(Tests))
                         {
-                            <tr>
-                                <td class="test-name">@test.Test</td>
-                                <td>@test.Check</td>
-                                <td>@test.Repository</td>
-                                <td class="num">@test.Count</td>
-                                <td @attributes='Tip.On($"At {Format.Commit(test.Commit)}")'>@TimeZoneInfo.ConvertTime(test.Last, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td>
+                            <tr @key="(test.Repository, test.Check, test.Test)">
+                                <td><TestName Name="@test.Test" /></td>
+                                <td data-label="Check">@test.Check</td>
+                                <td data-label="Repository">@test.Repository</td>
+                                <td class="num" data-label="Reruns">@test.Count</td>
+                                <td data-label="Last seen" @attributes='Tip.On($"At {Format.Commit(test.Commit)}")'>@TimeZoneInfo.ConvertTime(test.Last, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td>
                             </tr>
                         }
                     </tbody>
