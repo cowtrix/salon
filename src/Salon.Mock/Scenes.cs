@@ -181,6 +181,7 @@ public static class Scenes
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
         (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, and one stopped by a failed check", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
+        (new("plan-pair", "a plan of two steps, one after the other, the first done and the second under way", false), PlanPair),
         (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
         (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
@@ -1680,6 +1681,17 @@ public static class Scenes
             Step("c", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["a"] },
             Step("d", "**The landing.** The resuming and the progress land.", PlanStepState.Waiting, gate: true) with { After = ["b", "c"] });
         world.Play(progress);
+    }
+
+    /// <summary>A running plan of two consecutive steps, the shortest tree with a link.</summary>
+    private static void PlanPair(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] });
+        world.Play(export);
     }
 
     /// <summary>A running plan with a step under way, and two mends of its branch, which are of no step: one under way and one escalated.</summary>

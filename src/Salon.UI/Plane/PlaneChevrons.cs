@@ -11,25 +11,34 @@ namespace Salon.UI.Plane;
 /// </summary>
 internal static partial class PlaneChevrons
 {
-    /// <summary>The distance along a link between two heads, about.</summary>
-    internal const double Spacing = 88;
+    /// <summary>
+    /// The least distance from one tip to the next, the last of which ends the link; twice this and more is never
+    /// left between them. It is also the length under which a link has its end head alone. A step of a plan and the
+    /// next below it are less than twice this apart, so that their link has two heads.
+    /// </summary>
+    internal const double Spacing = 100;
 
     /// <summary>How far back from its tip each arm of a head reaches, and how far it spreads to the side.</summary>
     internal const double Reach = 10, Spread = 7;
+
+    /// <summary>The clear distance between the first head and what is drawn about the mark it leaves.</summary>
+    private const double Clear = 2;
 
     /// <summary>The turn, in radians, within a head's reach above which no head stands there.</summary>
     internal const double SharpTurn = Math.PI * 40 / 180;
 
     /// <summary>
     /// The path of the heads along <paramref name="path"/>; empty where it has no length. One head ends the link, its
-    /// tip at the end of the path; the others stand at the middles of equal parts, and not where the path turns sharply.
+    /// tip at the end of the path. The first stands just beyond <paramref name="covered"/>, the length at the start
+    /// that the mark there draws over, and any others at equal distances between the two; none but the last stands
+    /// where the path turns sharply.
     /// </summary>
-    internal static string Along(string path) => Heads(path, true);
+    internal static string Along(string path, double covered = 0) => Heads(path, covered + Clear + Reach);
 
     /// <summary>The one head that ends <paramref name="path"/>; empty where it has no length.</summary>
-    internal static string Head(string path) => Heads(path, false);
+    internal static string Head(string path) => Heads(path, null);
 
-    private static string Heads(string path, bool middles)
+    private static string Heads(string path, double? first)
     {
         var points = Flatten(path);
         var from = new List<double> { 0 };
@@ -45,12 +54,13 @@ internal static partial class PlaneChevrons
         }
 
         var written = new StringBuilder();
-        if (middles)
+        // A first head nearer the end than this would run into the end head.
+        if (first is { } start && length >= Spacing && length - start >= 3 * Reach)
         {
-            var count = (int)(length / Spacing);
+            var count = Math.Max(1, (int)((length - start) / Spacing));
             for (var n = 0; n < count; n++)
             {
-                var at = (n + 0.5) * length / count;
+                var at = start + (n * (length - start) / count);
                 var (before, there, after) = (At(at - Reach).Point, At(at).Point, At(at + Reach).Point);
                 if (Turn((there.X - before.X, there.Y - before.Y), (after.X - there.X, after.Y - there.Y)) <= SharpTurn)
                 {

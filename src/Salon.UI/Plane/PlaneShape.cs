@@ -38,6 +38,9 @@ public static class PlaneShape
     /// <summary>The clear distance kept between the tip of an arrow's head and the mark it points at.</summary>
     public const double HeadGap = 2;
 
+    /// <summary>How far below its circle the name written under a mark reaches, about, at the zooms that fit a plan.</summary>
+    public const double NameDrop = 45;
+
     public static double HeldWidth(double r) => Math.Max(4, r * 0.11);
 
     /// <summary>The radius of the middle of the ring of what a mark holds.</summary>

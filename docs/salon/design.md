@@ -625,6 +625,12 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   link is not drawn; in a scene it is dimmed and keeps its arrowheads. An external link of a
   plan's scene is a bezier bending away from the marks it would pass, and straight where none
   is near.
+- Changed 2026-12-17, SAL-PL-41f: arrowheads stand further apart, and are laid out from the two
+  ends of a link rather than at the middles of equal parts. The human, 2026-12-16, of two tasks
+  in sequence: "it would be better to just have the two chevrons at the start and end in that
+  case." The first stands past what its mark draws, the name under it included, since a head
+  under a name is not seen. The room a name takes is taken as at the zooms that fit a plan;
+  far further out, where names are drawn larger, one may cover the first head.
 - An archived task is in no list, count or skin, and is found by `/find` or its own
   address. Which tasks are archived is this machine's fact about what it shows, kept in
   `archived.json` in the data folder; nothing in a repository is written, and a task's log

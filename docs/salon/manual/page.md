@@ -34,8 +34,12 @@
 - **The column never holds a chat.** Conversations with agents take place in the command bar
   at the top of the screen. The column shows the detail of what is selected.
 - **A link shows its direction by small arrowheads.** Each link of the plane carries open
-  arrowheads repeated along its path at an even spacing, so that the direction shows where
-  the end marker is hidden behind the mark it reaches. They follow bent, curved and routed
+  arrowheads, so that the direction can be read along it. One ends the link. One stands just
+  clear of the mark it leaves: beyond its rings and signs and, on a way down, the name under
+  it. Any others are evenly spaced between the two, leaving wide gaps, and none of them on a
+  sharp bend. A plan step and the step next below it have the two at the ends and nothing
+  between (the `plan-pair` scene). A very short link and a spoke have the end head alone.
+  They follow bent, curved and routed
   paths alike (`PlaneChevrons`), do not move, take no press and stay on a dimmed link. At the
   top, a link whose state is complete is not drawn; in a scene it is drawn dimmed. An
   external link of a plan's scene, from the proxy of a step of another plan, is a bezier

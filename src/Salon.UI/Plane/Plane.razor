@@ -82,7 +82,7 @@
                           d="@path" style="@style" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
                     <path @key="@((link.Id, "chevrons"))" class="chevrons @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
-                          data-of="@link.Id" d="@PlaneChevrons.Along(path)" aria-hidden="true" />
+                          data-of="@link.Id" d="@PlaneChevrons.Along(path, Covered(world, layout, shown, link, path))" aria-hidden="true" />
                 }
 
                 @* Where links run along together, a press takes them in turn. *@
@@ -507,6 +507,25 @@
             LinkState.Live => 2,
             _ => 3,
         };
+    }
+
+    /// <summary>
+    /// The length at the start of a link's path that the mark it leaves draws over: what is about its circle, and on
+    /// a way down from it the name under it.
+    /// </summary>
+    private static double Covered(WorldView world, PlaneLayout layout, HashSet<string> shown, WorldLink link, string path)
+    {
+        var mark = Stand(world, shown, link.From) is { } at ? layout.Find(at) : layout.ProxyFor(world, link.From)?.Mark;
+        if (mark is null || world.Find(mark.Id) is not { } node)
+        {
+            return 0;
+        }
+
+        var step = layout.IsStep(mark.Id);
+        var about = PlaneShape.Reach(node, mark.R, step, Held(world, node, layout).Length > 0) - mark.R;
+        var line = PlaneChevrons.Flatten(path);
+        var down = line.Count > 1 && line[1].Y - line[0].Y > Math.Abs(line[1].X - line[0].X);
+        return down && !step ? Math.Max(about, PlaneShape.NameDrop) : about;
     }
 
     /// <summary>What a proxy's links reach inside the scene: the names of the nodes at their other ends, or null where it has none.</summary>
