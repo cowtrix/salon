@@ -15,6 +15,9 @@ public enum ProviderCapabilities
 
     /// <summary>The provider calls <see cref="StepRequest.Tools"/> itself.</summary>
     CallsTools = 64,
+
+    /// <summary>The provider needs salon to supply file tools to its agents.</summary>
+    NeedsFileTools = 128,
 }
 
 /// <param name="Text">What the agent is shown.</param>

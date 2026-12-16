@@ -1,0 +1,14 @@
+{
+  "providers": {
+    "codex": {
+      "models": {
+        "cheap": { "id": "gpt-6-luna", "weight": 0.05 },
+        "strong": { "id": "gpt-6.2-sol", "weight": 1 },
+        "verifier": { "id": "gpt-6.1-sol", "weight": 1 },
+        "terra": { "id": "gpt-6.1-terra", "weight": 0.5 },
+        "astra-6.2": { "id": "gpt-6.2-astra", "weight": 4 },
+        "astra-6.3": { "id": "gpt-6.3-astra", "weight": 4 }
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ namespace Salon.Engine.Tests;
 public class ConversationArchitectureTests
 {
     private static readonly string[] ProviderNames =
-        ["ClaudeCode", "Claude Code", "claude-code", "ClaudeCommand", "ClaudeStream", "Salon.Providers.Fake", "FakeProvider", "FakeScript"];
+        ["ClaudeCode", "Claude Code", "claude-code", "ClaudeCommand", "ClaudeStream", "Salon.Providers.Codex", "CodexProvider", "CodexStream", "Salon.Providers.Fake", "FakeProvider", "FakeScript"];
 
     private static string SourceRoot()
     {
@@ -61,6 +61,7 @@ public class ConversationArchitectureTests
         {
             var text = File.ReadAllText(Path.Combine(SourceRoot(), project, $"{project}.csproj"));
             Assert.DoesNotContain("Providers.ClaudeCode", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Providers.Codex", text, StringComparison.Ordinal);
             Assert.DoesNotContain("Providers.Fake", text, StringComparison.Ordinal);
         }
     }

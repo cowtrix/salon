@@ -6,6 +6,42 @@ Where a person answers what an agent asks is the command bar's chat: a plan's ch
 
 ## Tasks
 
+Run one workflow from the repository with a named provider.
+
+```
+salon task direct --provider codex --description "Simplify the dispatch function"
+```
+
+Use `--codex-path <executable>` if `codex` is not on the path. The same option
+works with `salon eval`. The task keeps the path for later attempts.
+
+For a repository that already names Claude models under `models`, add the
+`providers` member from [the Codex example](codex-models.json) to `salon.json`.
+Keep `claude-code` as the default `provider` for Desk and plan owner conversations.
+Codex runs steps only.
+
+For projects that choose agents by role, see [model selection](workflows.md#which-model-runs-a-step).
+Task evals still compare a single provider. For a catalogue without the
+original levels, supply the levels the cases use, for example
+`--model strong=sol --model verifier=sol-6.1`.
+
+Tasks and evals use the chosen provider's whole `providers.<name>.models` map.
+Only a provider without a map uses the top-level `models`. Include every level
+the workflow uses. For `direct`, give `strong` and `verifier` different ids.
+A task keeps the ids it started with when it resumes. For a probe, `--model`
+takes a level from the chosen map or a concrete id.
+
+The example includes extra levels for trying Terra and Astra in evals.
+The [trial weights](../plans/codex_adapter_plan.md) are estimates.
+SAL-CN-4 explains how the same weights apply across providers.
+
+For a task with more than one provider, use `--default-provider claude-code`
+in place of `--provider claude-code`. The former chooses the provider for
+unqualified names. The latter pins the whole task and refuses a step that
+requires another provider. The page uses the repository's default.
+Give each executable its own option, such as `--codex-path` and `--claude-path`.
+On resumption salon uses the original providers, executable paths and model ids.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note

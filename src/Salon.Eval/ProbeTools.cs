@@ -1,4 +1,5 @@
 using Salon.Core;
+using Salon.Engine;
 using Salon.Providers;
 
 namespace Salon.Eval;
@@ -6,8 +7,9 @@ namespace Salon.Eval;
 /// <summary>What makes tools reachable by a provider whose agents call them over the tool endpoint.</summary>
 public sealed record ToolServing(Func<IStepTools, ToolEndpoint> Register, Action<ToolEndpoint> Unregister);
 
-/// <summary>The tools of a probe: each call is recorded and answered, and nothing is done.</summary>
-public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<string, string> answers, bool author) : IStepTools
+/// <summary>Records and answers calls. File tools work on the probe's own copy.</summary>
+public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<string, string> answers, bool author,
+    StepFiles? files = null, Func<string, bool>? writable = null) : IStepTools
 {
     public const string Acknowledgement = "Salon has taken the call.";
 
@@ -19,7 +21,7 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
     [
         Desk.ListTasks, Desk.TaskStatus, Desk.TaskChanges, Desk.ListFriction, Desk.RepositoryState,
         ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ToolCommands.Look, Rights.FetchTool, Rights.ReadLogTool,
-        AgentReports.Tool,
+        AgentReports.Tool, .. StepFiles.Tools, ToolCommands.EditFile,
     ];
 
     private readonly List<string> _calls = [];
@@ -54,6 +56,15 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
         lock (_calls)
         {
             _calls.Add(tool);
+            if (files is not null && StepFiles.Tools.Contains(tool))
+            {
+                return Task.FromResult(files.Read(tool, select, cancellationToken));
+            }
+
+            if (tool == ToolCommands.EditFile && files is not null && writable is not null)
+            {
+                return Task.FromResult(files.Edit(select, writable));
+            }
         }
 
         // The one call whose arguments are kept: a review's findings are its result. Refused as in a run.

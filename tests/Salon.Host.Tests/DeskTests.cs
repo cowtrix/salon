@@ -552,6 +552,40 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
+    public async Task An_approved_plan_reaches_both_adapters_with_the_models_the_Desk_chose()
+    {
+        // The launcher hands the proposal to another process. The two adapters must receive the executable
+        // paths and the planner must be able to write through the real MCP server in its isolated directory.
+        using var world = new DeskWorld();
+        var stub = Path.Combine(Commands.BuildOutput("tests", "StubClaude"), OperatingSystem.IsWindows() ? "stub-claude.exe" : "stub-claude");
+        var path = Path.GetRelativePath(world.Repo.Root, stub);
+        var config = SalonJson.ParseConfig("""
+            {
+              "provider": "claude-code", "prefix": "TST",
+              "models": { "strong": "ordinary", "verifier": "usual", "fable": { "id": "reviewer-id", "weight": 4 } },
+              "providers": { "codex": { "models": { "astra": { "id": "planner-id", "weight": 4 } } } }
+            }
+            """) with { ProviderOptions = new Dictionary<string, string> { ["claude-path"] = path, ["codex-path"] = path } };
+        world.Repo.WriteConfig(config);
+        var desk = TestEngine.DeskRoom(world.Home, world.Key, world.Repo.Root, ["plan"], "ordinary", world.Repo.Source, config);
+        var proposal = await desk.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask,
+            ["A plan", "Plan the change [stub:mixed-plan]", "plan", "0", "", "", "", "", """{"plan":"codex/astra","review":"claude-code/fable"}"""],
+            CancellationToken.None);
+        Assert.False(proposal.Refused, proposal.Text);
+        var id = Assert.Single(world.State.Proposals).Asked.Id;
+        var approval = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
+        Assert.True(approval.Done, approval.Message);
+
+        var task = await world.DoAsAskedAsync();
+        var log = world.Repo.Events(task);
+        var state = TaskState.Fold(log);
+        Assert.Equal(TaskOutcome.AwaitingGate, state.Outcome);
+        var spent = Spending.Of(log);
+        Assert.Equal(["codex", "claude-code"], spent.Select(s => s.Provider));
+        Assert.Equal(200, Spending.Weighted(spent, config));
+    }
+
+    [Fact]
     public async Task Approving_an_open_proposal_starts_the_task_as_dispatched_by_the_desk_records_it_and_says_so_in_the_conversation()
     {
         var (world, id) = await WithOpenProposal();

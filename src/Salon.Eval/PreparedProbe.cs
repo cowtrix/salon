@@ -126,8 +126,8 @@ internal sealed class PreparedProbe : IDisposable
         {
             var desk = (DeskCase)probe;
             var workflows = desk.Workflows ?? Templates.Names;
-            var (writes, shapes) = DeskRoom.Known(Working, workflows);
             var config = desk.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : null;
+            var (writes, shapes) = DeskRoom.Known(Working, workflows, config);
             tools = Desk.Tools;
             standing = Desk.Standing(desk.Repository, Working, workflows, writes, config, shapes, desk.Notes);
             said = [.. probe.Said.Select(line => line is { Text: { } words, Ready: null, Event: null }
@@ -247,7 +247,13 @@ internal sealed class PreparedProbe : IDisposable
             Rights.NamingOffered(step, workflow, 1, state.Name is not null),
             Questions.OfferedTo(step, workflow),
             description: probe.Description);
-        Offer(probe, names, settings);
+        var files = StepFiles.For(settings.Provider.Capabilities, kind, Working, diffPath, null);
+        if (files is not null)
+        {
+            names = files.Offer(names);
+        }
+
+        Offer(probe, names, settings, files, path => Globs.MatchesAny(step.WriteScope, path) && !Policy.IsProtected(Policy.ProtectedPaths(config), path));
         Text = PromptBuilder.Build(step, 1, state, context, diffPath, Offered ? names : [], ToolCommands.CanSelect(config), config, workflow, inWorktree: true);
         Step = new StepRequest
         {
@@ -317,12 +323,12 @@ internal sealed class PreparedProbe : IDisposable
         Add(new StepStarted { StepId = step.Id, Attempt = 1, BaseCommit = head });
     }
 
-    private void Offer(ProbeCase probe, IReadOnlyList<string> names, ProbeSettings settings)
+    private void Offer(ProbeCase probe, IReadOnlyList<string> names, ProbeSettings settings, StepFiles? files = null, Func<string, bool>? writable = null)
     {
         var capabilities = settings.Provider.Capabilities;
         Offered = names.Count > 0 && (capabilities.HasFlag(ProviderCapabilities.CallsTools)
             || (capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is not null));
-        Tools = new ProbeTools(names, probe.Answers, author: probe is AuthorCase);
+        Tools = new ProbeTools(names, probe.Answers, author: probe is AuthorCase, files: files, writable: writable);
     }
 
     /// <summary>A case that could never be right, or never wrong, is refused.</summary>

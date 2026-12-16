@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Salon.Providers.Abstractions\Salon.Providers.Abstractions.csproj" />
+    <InternalsVisibleTo Include="Salon.Providers.Codex.Tests" />
+  </ItemGroup>
+</Project>

@@ -36,7 +36,7 @@ public abstract class EvalTasksCase : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private void Write(string relative, string text)
+    protected void Write(string relative, string text)
     {
         var path = Path.Combine(Root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -97,6 +97,19 @@ public sealed class EvalTasksCommandTests : EvalTasksCase
         Assert.Equal([1, 2], Saved().Select(r => r.Repeat));
         Assert.All(Saved(), r => Assert.True(r.Outcome == EvalOutcome.Pass, r.Detail));
         Assert.Contains("1 repeat(s) to run; 1 held by saved results.", Out.ToString());
+    }
+
+    [Fact]
+    public async Task A_task_eval_charges_the_model_of_the_named_provider()
+    {
+        Write("docs/salon/salon.json", """
+            { "providers": { "fake": { "models": { "strong": { "id": "one", "weight": 0.5 }, "verifier": "two" } } } }
+            """);
+        Implement = new FakeAttempt { NoAnswer = true, InputTokens = 60 };
+
+        await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "1");
+
+        Assert.Equal(30, Assert.Single(Saved()).Tokens);
     }
 
     [Fact]

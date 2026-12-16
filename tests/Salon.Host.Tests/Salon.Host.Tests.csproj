@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\Salon.SourceControl.Simulated\Salon.SourceControl.Simulated.csproj" />
     <ProjectReference Include="..\..\src\Salon.Launcher\Salon.Launcher.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\StubSalon\StubSalon.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\StubClaude\StubClaude.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Salon.Engine.Tests\TestRepo.cs" Link="TestRepo.cs" />

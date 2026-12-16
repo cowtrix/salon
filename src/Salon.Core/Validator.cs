@@ -78,7 +78,7 @@ public static partial class Validator
                     {
                         var authorIndex = workflow.IndexOf(authorId);
                         var author = steps[authorIndex];
-                        if (string.Equals(author.Model, step.Model, StringComparison.OrdinalIgnoreCase))
+                        if (author.SelectedModel.Length > 0 && string.Equals(author.SelectedModel, step.SelectedModel, StringComparison.OrdinalIgnoreCase))
                         {
                             violations.Add(new(VerifierSharesModelLevel, step.Id,
                                 $"Verify step '{step.Id}' uses the same model level as '{authorId}', which it verifies."));

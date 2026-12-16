@@ -441,7 +441,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         WorkingCopyFolders.Make(Path.GetDirectoryName(path)!);
         Must(_main, null, "worktree", "add", "--detach", path, id);
         var gitDirectory = Must(path, null, "rev-parse", "--absolute-git-dir").Trim();
-        return new WorkingCopy(path, Path.GetFullPath(gitDirectory));
+        return new WorkingCopy(path, Path.GetFullPath(gitDirectory)) { PrivateEntry = ".git" };
     }
 
     public void RemoveWorkingCopy(string folder)

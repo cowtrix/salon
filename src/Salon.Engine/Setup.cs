@@ -109,11 +109,11 @@ public static class ConfigLoader
     }
 
     /// <summary>Throws unless the workflow passes the validator and fits the configuration.</summary>
-    public static void Require(Workflow workflow, SalonConfig config, bool inPlan = false)
+    public static void Require(Workflow workflow, SalonConfig config, bool inPlan = false, IReadOnlyDictionary<string, string>? pinned = null)
     {
         Refuse(workflow, Validator.Validate(workflow, Policy.ProtectedPaths(config), inPlan));
 
-        var errors = Preflight.Check(workflow, config);
+        var errors = Preflight.Check(workflow, config, pinned);
         if (errors.Count > 0)
         {
             var kind = errors[0].Code switch
@@ -149,7 +149,8 @@ public static class Templates
         var resource = assembly.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith($".Templates.{name}.json", StringComparison.Ordinal))
             ?? throw new ArgumentException($"There is no built-in workflow named '{name}'.", nameof(name));
         using var reader = new StreamReader(assembly.GetManifestResourceStream(resource)!);
-        return SalonJson.ParseWorkflow(reader.ReadToEnd());
+        var workflow = SalonJson.ParseWorkflow(reader.ReadToEnd());
+        return workflow with { Steps = [.. workflow.Steps.Select(s => s.RunsOnProvider ? s with { ModelFallback = true } : s)] };
     }
 
     /// <summary>A built-in name, or a path to a workflow file.</summary>

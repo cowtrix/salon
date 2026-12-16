@@ -105,6 +105,26 @@ public sealed class McpToolServer : IToolServer, IAsyncDisposable
 [McpServerToolType]
 internal sealed class StepToolCalls
 {
+    [McpServerTool(Name = ToolCommands.ListFiles)]
+    [Description("List the step's text files. Optionally restrict paths to a prefix.")]
+    public static Task<string> ListFiles(IHttpContextAccessor accessor, string? prefix = null, CancellationToken cancellationToken = default) =>
+        Call(accessor, ToolCommands.ListFiles, [prefix ?? ""], cancellationToken);
+
+    [McpServerTool(Name = ToolCommands.ReadFile)]
+    [Description("Read a listed path or the full path of a review diff. Parts start at 1.")]
+    public static Task<string> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default) =>
+        Call(accessor, ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+
+    [McpServerTool(Name = ToolCommands.SearchFiles)]
+    [Description("Find a literal, case-sensitive query in lines of text files. Optionally restrict paths to a prefix.")]
+    public static Task<string> SearchFiles(IHttpContextAccessor accessor, string query, string? prefix = null, CancellationToken cancellationToken = default) =>
+        Call(accessor, ToolCommands.SearchFiles, [query, prefix ?? ""], cancellationToken);
+
+    [McpServerTool(Name = ToolCommands.EditFile)]
+    [Description("Replace one exact occurrence of before with after in a writable project file. Use an empty before to create a new file. Give a relative path with forward slashes.")]
+    public static Task<string> EditFile(IHttpContextAccessor accessor, string path, string before, string after, CancellationToken cancellationToken) =>
+        Call(accessor, ToolCommands.EditFile, [path, before, after], cancellationToken);
+
     [McpServerTool(Name = "build")]
     [Description("Builds the project in your working directory and returns the exit code and a report of what failed and where when one can be made from the output, otherwise the whole output. Takes no arguments.")]
     public static Task<string> Build(IHttpContextAccessor accessor, CancellationToken cancellationToken) =>
@@ -175,7 +195,7 @@ internal sealed class StepToolCalls
         Call(accessor, TaskNames.Tool, [name, icon], cancellationToken);
 
     [McpServerTool(Name = CannotDo.Tool)]
-    [Description("Says that the work this step was asked for cannot be done as asked, and ends the attempt: nothing it wrote is kept, and the task goes back to whoever asked for it. Only a step whose instructions name this tool may call it.")]
+    [Description("If the work cannot be done as asked, call cannot_do immediately. Skip describe_change and send_report. The attempt ends and salon discards its changes. Only a step offered cannot_do may call it.")]
     public static Task<string> Cannot(
         IHttpContextAccessor accessor,
         [Description("What stands in the way, and what would have to change for the work to be done.")] string reason,
@@ -191,7 +211,7 @@ internal sealed class StepToolCalls
         Call(accessor, DeleteFiles.Tool, paths ?? [], cancellationToken);
 
     [McpServerTool(Name = DescribeChange.Tool)]
-    [Description("Says what your change does, for its commit message. At most 100 words of plain text. Call it before you end; a later call replaces an earlier one.")]
+    [Description("If you have a change for salon to commit, call describe_change before you finish. Skip describe_change if you must call cannot_do. Describe the change in at most 100 words of plain text. A later call replaces an earlier one.")]
     public static Task<string> Describe(
         IHttpContextAccessor accessor,
         [Description("What your change does.")] string text,
@@ -383,12 +403,13 @@ internal sealed class StepToolCalls
         [Description("With steps: its loops, as an array of { \"from\", \"backTo\", \"limit\" }.")] JsonElement? loops = null,
         [Description("The steps of one plan with an address, committed and not approved, which the task builds, such as \"SAL-PL-3a, SAL-PL-3b\"; a step already split is named by its parts, \"SAL-PL-3c.2\". The task's author is given `plan_step`, with which it ticks them, or splits them into parts, as it builds them. Refused for a step that is ticked, the user's, a gate, or that another task or proposal builds, and for an approved plan, whose steps salon starts itself.")] string? builds = null,
         [Description("With the `plan` workflow: the address of a plan, committed and not approved, which the task rewrites in place, such as \"SAL-PL-4\". The plan keeps its address, and its ticked steps stay as they are. Refused for any other workflow, for an approved plan, and for a plan another unfinished task writes, rewrites or builds a step of.")] string? rewrites = null,
+        [Description("For this task only, map agent step ids to configured model names, such as { \"plan\": \"provider/name\" }. Works with a named workflow or assembled steps.")] JsonElement? stepModels = null,
         CancellationToken cancellationToken = default)
     {
         string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), why];
         var assembled = Raw(steps) is null && Raw(loops) is null ? null : $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}""";
         // The optional arguments are told apart by their places, so an earlier one left out is passed empty.
-        string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites];
+        string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites, stepModels?.GetRawText() ?? ""];
         var given = Array.FindLastIndex(optional, o => o.Length > 0) + 1;
         return Call(accessor, Desk.ProposeTask, [.. select, .. optional[..given]], cancellationToken);
     }

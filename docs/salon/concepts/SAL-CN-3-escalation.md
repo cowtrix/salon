@@ -14,8 +14,10 @@ A task that escalates or stops for budget is not finished: it waits until one of
 done to it. The page offers the same moves beside what waits.
 
 A step fails without an error in two ways. An author step that changes nothing has failed, unless a step of the task has already changed files.
-An agent that finds its work cannot be done as asked calls `cannot_do` with the reason, and
-the task escalates at once, whatever loop the step is in. `decline` on a running task ends
+An author who finds the work cannot be done as asked calls `cannot_do` with the reason
+and stops. The author skips `describe_change` and `send_report`. Salon discards the
+attempt's changes. The task escalates at once, whatever loop the step is in.
+`decline` on a running task ends
 the process driving it and everything that process started.
 
 ## In a plan
