@@ -31,6 +31,12 @@ public class PlanOutlineTests : PlaneContext
             {
                 Session.Open(node.Id);
             }
+
+            var desk = WorldView.DeskNodeId(FakeFeed.Demo);
+            if (world.Nodes.Any(n => Session.GroupOf(n) == PlanGroup.History) && !Session.HistoryShown(desk))
+            {
+                Session.ToggleHistory(desk);
+            }
         }
 
         return Render<Outline>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
@@ -117,9 +123,10 @@ public class PlanOutlineTests : PlaneContext
         })
         {
             var world = WorldWith(plan);
-            var row = Listed(world).Find($"[id='{RowId(world.Nodes.Single(n => n.Kind == NodeKind.Plan))}']");
+            var cut = Listed(world);
+            var row = cut.Find($"[id='{RowId(world.Nodes.Single(n => n.Kind == NodeKind.Plan))}']");
             Assert.Contains("ended", row.ClassList);
-            Assert.Contains(word, row.TextContent, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(word, cut.Find(".row.is-fold").TextContent, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

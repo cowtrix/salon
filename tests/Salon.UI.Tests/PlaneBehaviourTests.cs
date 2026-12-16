@@ -375,7 +375,8 @@ public class PlaneNavigationTests : PlaneContext
             Assert.Equal(drawn ? [expected] : [], cut.FindAll(".mark.focused").Select(NodeId));
         }
 
-        Assert.Null(cut.Find(".plane").GetAttribute("aria-activedescendant"));
+        // Written though empty: tooltip.js follows only an element that has it when the keyboard reaches it.
+        Assert.Equal("", cut.Find(".plane").GetAttribute("aria-activedescendant"));
         Press(cut, "ArrowRight");
         At("demo");
         Press(cut, "ArrowRight");

@@ -14,16 +14,44 @@ public class PlaneChevronTests : PlaneContext
     /// <summary>The tip of each head: the middle point of its three.</summary>
     private static List<(double X, double Y)> Tips(string chevrons) => [.. Numbers(chevrons).Chunk(3).Select(c => c[1])];
 
-    [Fact]
-    public void Heads_along_a_straight_link_stand_at_an_even_spacing_with_their_points_forward_and_one_ends_it()
+    [Theory]
+    [InlineData(440)]
+    [InlineData(1000)]
+    public void Heads_along_a_long_link_leave_equal_wide_gaps_with_their_points_forward_and_one_at_each_end(int length)
     {
-        var points = Numbers(PlaneChevrons.Along("M0 0 L440 0"));
-        var tips = Tips(PlaneChevrons.Along("M0 0 L440 0"));
+        var heads = Numbers(PlaneChevrons.Along($"M0 0 L{length} 0")).Chunk(3).ToList();
 
-        Assert.Equal(PlaneChevrons.Spacing, tips[1].X - tips[0].X, 0.1);
-        Assert.Equal(5, tips.Count - 1);
-        Assert.Equal(440, tips[^1].X, 0.1);
-        Assert.All(points.Chunk(3), head => Assert.True(head[0].X < head[1].X && head[2].X < head[1].X));
+        // Each gap is what is seen: from a tip to the back of the next head.
+        var gaps = heads.Zip(heads.Skip(1), (one, next) => next[0].X - one[1].X).ToList();
+        Assert.True(gaps.Count >= 2);
+        Assert.All(gaps, gap => Assert.Equal(gaps[0], gap, 0.1));
+        // Wider than the 78 that was about the least before, and not so wide that the direction is lost.
+        Assert.InRange(gaps[0], 85, 190);
+        Assert.InRange(heads[0][1].X, 10, 20);
+        Assert.Equal(length, heads[^1][1].X, 0.1);
+        Assert.All(heads, head => Assert.True(head[0].X < head[1].X && head[2].X < head[1].X));
+    }
+
+    [Fact]
+    public async Task A_link_from_a_step_to_the_next_has_one_head_just_clear_of_the_first_and_one_at_the_second()
+    {
+        Open("plan-pair");
+        var cut = RenderPlane();
+        await SettleOver(cut, 0.5);
+        var plan = World.World.Nodes.Single(n => n.Kind == NodeKind.Plan).Id;
+        Enter(cut, plan);
+
+        var line = PlanePath.Of(cut.Find("path.link").GetAttribute("d")!);
+        var tips = Tips(cut.Find("path.chevrons").GetAttribute("d")!);
+        var first = cut.Instance.Layout.Find(World.World.Children(plan).First(n => n.Kind == NodeKind.PlanStep).Id)!;
+
+        Assert.Equal(2, tips.Count);
+        Assert.Equal(line[^1].X, tips[1].X, 0.1);
+        Assert.Equal(line[^1].Y, tips[1].Y, 0.1);
+        // The first is past the ring and the name under the first step, and much nearer to it than to the second.
+        var back = tips[0].Y - PlaneChevrons.Reach - first.Y;
+        Assert.InRange(back, first.R + PlaneShape.NameDrop, first.R + PlaneShape.NameDrop + 10);
+        Assert.True(tips[1].Y - PlaneChevrons.Reach - tips[0].Y > 85, $"{tips[0]} and {tips[1]}");
     }
 
     [Fact]
@@ -37,25 +65,27 @@ public class PlaneChevronTests : PlaneContext
         Assert.Equal(350, tips[^1].Y, 0.1);
     }
 
-    [Fact]
-    public void A_short_link_shows_only_its_end_head()
+    [Theory]
+    [InlineData(50, 0)]
+    [InlineData(200, 180)]
+    public void A_link_with_little_of_it_to_be_seen_shows_only_its_end_head(int length, int covered)
     {
-        var tips = Tips(PlaneChevrons.Along("M0 0 L50 0"));
+        var tips = Tips(PlaneChevrons.Along($"M0 0 L{length} 0", covered));
 
         Assert.Single(tips);
-        Assert.Equal(50, tips[0].X, 0.1);
+        Assert.Equal(length, tips[0].X, 0.1);
     }
 
     [Fact]
     public void No_head_stands_where_the_path_turns_sharply_and_one_that_turns_gently_has_its_heads()
     {
-        // The middles of the two parts are at 44 and 132: the corner is at 44.
-        var tight = Tips(PlaneChevrons.Along("M0 0 L44 0 L44 132"));
-        var gentle = Tips(PlaneChevrons.Along("M0 0 L44 0 L175 23"));
+        // Heads of a link this long are due at 12, at about 112 and at its end: the corner is at 112.
+        var tight = Tips(PlaneChevrons.Along("M0 0 L112 0 L112 100"));
+        var gentle = Tips(PlaneChevrons.Along("M0 0 L112 0 L212 14"));
 
-        Assert.DoesNotContain(tight, t => Math.Abs(t.X - 44) < 0.1 && Math.Abs(t.Y) < 0.1);
+        Assert.DoesNotContain(tight, t => Math.Abs(t.X - 112) < 1 && Math.Abs(t.Y) < 1);
         Assert.Equal(2, tight.Count);
-        Assert.Contains(gentle, t => Math.Abs(t.X - 44) < 1 && Math.Abs(t.Y) < 1);
+        Assert.Contains(gentle, t => Math.Abs(t.X - 112) < 1 && Math.Abs(t.Y) < 1);
         Assert.Equal(3, gentle.Count);
     }
 

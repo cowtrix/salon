@@ -34,8 +34,12 @@
 - **The column never holds a chat.** Conversations with agents take place in the command bar
   at the top of the screen. The column shows the detail of what is selected.
 - **A link shows its direction by small arrowheads.** Each link of the plane carries open
-  arrowheads repeated along its path at an even spacing, so that the direction shows where
-  the end marker is hidden behind the mark it reaches. They follow bent, curved and routed
+  arrowheads, so that the direction can be read along it. One ends the link. One stands just
+  clear of the mark it leaves: beyond its rings and signs and, on a way down, the name under
+  it. Any others are evenly spaced between the two, leaving wide gaps, and none of them on a
+  sharp bend. A plan step and the step next below it have the two at the ends and nothing
+  between (the `plan-pair` scene). A very short link and a spoke have the end head alone.
+  They follow bent, curved and routed
   paths alike (`PlaneChevrons`), do not move, take no press and stay on a dimmed link. At the
   top, a link whose state is complete is not drawn; in a scene it is drawn dimmed. An
   external link of a plan's scene, from the proxy of a step of another plan, is a bezier
@@ -119,6 +123,20 @@
   anywhere on the page where nothing is being written; a screen reader is told of commands in
   words. With no one to talk to the box reads "/ for commands". The recipient is named before
   the box, and an unsent draft takes the prompt's place in the closed bar.
+- **The skin has the most room.** Above 640 pixels the left bar and the column follow the
+  window's width between a smallest and a largest size. At 1280 the skin has 53% of it, 678
+  pixels, with the column not widened. Widen gives the column most of what is beside the left
+  bar, and collapsing the left bar gives its width to the skin. Where there is no room on one
+  line, a repository's name, a list row and a task's facts wrap and are not cut off.
+- **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
+  view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
+  point in the middle stay. A reload keeps which of the two it was.
+- **Names on the plane can be read at any zoom.** A name is never smaller than 12 pixels on
+  the screen. Where there is not room for all, the selected thing gets it first, then what
+  waits on you, then what runs or is checked, and finished work last. A name goes under its
+  mark, else over it, else is cut short, else is left out; it never lies on a mark, another
+  name or a control. Far out, finished work has no names. A mark's tip, on hover or keyboard
+  focus, gives the whole name (`PlaneLabels`; the `plan-among-finished` scene shows it).
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
@@ -154,6 +172,19 @@
 - **A plan is called by its short title** where its document gives one (SAL-CN-7), and by its
   heading otherwise: on the Desk, in the column, the list and the plane. A selected plan with a
   short title shows its heading as its full title beneath its steps, and the bar finds it by either.
+- **The list groups a Desk's plans** under "Needs attention" (the plan or something in it
+  waits on the person, or is stalled), "Running" (or "Active" where not all run), and
+  "Finished" (or "Declined" where all were). A state that the heading says is not repeated on
+  the rows. The finished ones are folded behind a heading with their count; a click, or Enter
+  or Space when the arrows reach it, opens it. A plan with focus that finishes stays in view.
+  Titles wrap; a step's line is cut after two lines where the list is wide. The Desk opens
+  the first time it holds a plan. The `plan-groups` and `finished-plans` scenes show it.
+- **The list opens on what is selected.** Coming from the plane or by `?at=`, the rows above the
+  selected one are opened, with the folded finished plans where it is in them, and its row is
+  scrolled into view once (`outline.js`), when it first appears. What the reader folds after
+  that stays folded, and no change of the feed scrolls the list. Selecting something opens the
+  way to it again. Where the plane left the keyboard on a plan that is folded here, the list
+  shows it on the heading. The `long-history` scene shows it.
 - **A Desk's column** has its counts, what waits on the person, the active plans, its notes
   and then the repository's commit history. **Active plans** are the repository's live plans
   not already listed as waiting, each with its title as a link that selects it and its
@@ -245,6 +276,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `busy-desk`, `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

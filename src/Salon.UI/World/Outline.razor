@@ -1,9 +1,12 @@
 @namespace Salon.UI.World
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
 @inject ITaskFeed Feed
+@inject IJSRuntime Script
 
 @* The world as nested lists: the same nodes, selection, focus and keys as any other skin, with no picture. *@
 <div class="outline" role="tree" tabindex="0" aria-label="Tasks" aria-description="Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects"
-     aria-activedescendant="@(Session.Focus is { } focus ? RowId(focus) : null)" @onkeydown="e => Session.Press(e.Key)">
+     aria-activedescendant="@(Session.ListRow is { } at ? at.Heading ? HistoryId(at.Id) : RowId(at.Id) : null)" @onkeydown="e => Session.PressListed(e.Key)">
     @foreach (var root in Roots)
     {
         @Row(root, 1)
@@ -21,22 +24,105 @@
     [Parameter]
     public string? Scope { get; set; }
 
+    /// <summary>The id the address asked for on entry, whose row is brought into view once, when there is one.</summary>
+    [Parameter]
+    public string? At { get; set; }
+
     internal static string RowId(string nodeId) => $"row:{nodeId}";
+
+    private string? _sought;
+    private IJSObjectReference? _module;
+
+    protected override void OnInitialized() => _sought = At;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_sought is not { } sought)
+        {
+            return;
+        }
+
+        var id = Session.OnlyTask(sought)?.Id ?? sought;
+        if (Session.Selected is null)
+        {
+            // The address may be opened before what it names has arrived.
+            if (World.Find(id) is not null || World.FindLink(id) is not null)
+            {
+                Session.Select(id);
+            }
+
+            return;
+        }
+
+        // Once, and not at all where the reader has chosen something else since.
+        _sought = null;
+        if (Session.Selected == id)
+        {
+            _module ??= await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/outline.js");
+            await _module.InvokeVoidAsync("reveal", RowId(id));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
 
     private IEnumerable<WorldNode> Roots => Scope is null ? Session.Children(null) : Session.Children(null).Where(n => n.Id == Scope);
 
     /// <summary>A repository always shows what is in it; anything else does once it is opened.</summary>
-    private bool Open(WorldNode node) => node.Kind == NodeKind.Repository || Session.IsOpened(node.Id);
+    private bool Open(WorldNode node) => node.Kind == NodeKind.Repository || Session.IsListOpen(node.Id);
 
-    private static string? Group(WorldNode node) => node.Kind != NodeKind.Task ? null
-        : node.WaitsOnHuman ? "Waiting on you"
-        : node.Stalled ? "Stalled"
-        : node.Live ? "Running"
-        : "Finished";
+    internal static string HistoryId(string nodeId) => $"history:{nodeId}";
+
+    private string? Group(WorldNode node) => node.Kind switch
+    {
+        NodeKind.Task => node.WaitsOnHuman ? "Waiting on you"
+            : node.Stalled ? "Stalled"
+            : node.Live ? "Running"
+            : "Finished",
+        NodeKind.Plan => PlanHeading(node),
+        _ => null,
+    };
+
+    // Where every plan of a group is in one state, the heading says it and no row repeats it.
+    private string PlanHeading(WorldNode plan)
+    {
+        var group = Session.GroupOf(plan);
+        if (group == PlanGroup.Attention)
+        {
+            return "Needs attention";
+        }
+
+        var states = Session.Children(plan.Parent).Where(n => Session.GroupOf(n) == group).Select(WorldSession.StateName).Distinct().ToList();
+        return group == PlanGroup.Active
+            ? states is ["running"] ? "Running" : "Active"
+            : states is ["declined"] ? "Declined" : "Finished";
+    }
+
+    private RenderFragment Fold(WorldNode holder, string name, int count, int level) => __builder =>
+    {
+        var shown = Session.HistoryShown(holder.Id);
+        <div @key="@HistoryId(holder.Id)" id="@HistoryId(holder.Id)" class="row is-fold @(Session.ListRow == (holder.Id, true) ? "focused" : "")"
+             role="treeitem" aria-level="@level" aria-selected="false" aria-expanded="@(shown ? "true" : "false")"
+             aria-label="@name plans, @count" @onclick="() => Session.ToggleHistory(holder.Id)">
+            <span class="twist" aria-hidden="true">@(shown ? "▾" : "▸")</span>
+            <span class="group-name">@name (@count)</span>
+        </div>
+    };
 
     private RenderFragment Row(WorldNode node, int level) => __builder =>
     {
-        var inside = Session.Children(node.Id);
+        var inside = Session.Listed(node.Id);
         var links = node.Kind == NodeKind.Repository ? [] : World.Links.Where(l => l.From == node.Id).ToList();
         var open = Open(node);
         var task = node is { Kind: NodeKind.Task, Repository: { } inRepository, TaskId: { } withId }
@@ -44,10 +130,11 @@
         var css = task is null ? Format.Css(node) : Format.Css(task);
         var group = Group(node);
         var state = task is null ? WorldSession.StateName(node) : Format.Label(task);
+        var stalledInside = node.Kind == NodeKind.Plan && Session.StalledInside(node);
         <div class="branch" @key="node.Id">
-            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !node.Live ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.Focus == node.Id ? "focused" : "")"
+            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !node.Live ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.ListRow == (node.Id, false) ? "focused" : "")"
                  role="treeitem" aria-level="@level" aria-selected="@(Session.Selected == node.Id ? "true" : "false")" aria-expanded="@(inside.Count == 0 ? null : open ? "true" : "false")"
-                 aria-label="@Session.SpokenNameOf(node)" @onclick="() => Session.Select(node.Id)">
+                 aria-label="@(stalledInside ? $"{Session.SpokenNameOf(node)}, stalled" : Session.SpokenNameOf(node))" @onclick="() => Session.Select(node.Id)">
                 @if (inside.Count > 0 && node.Kind != NodeKind.Repository)
                 {
                     <button type="button" class="twist" tabindex="-1" aria-label="@(open ? "Close" : "Open") @node.Label" @onclick="() => Session.Open(node.Id, !open)" @onclick:stopPropagation="true">@(open ? "▾" : "▸")</button>
@@ -114,9 +201,14 @@
                         <StatusBadge Kind="@css" Text="@state" />
                     }
 
-                    @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && group is null)
+                    @if ((node.WaitsOnHuman || (node.Kind == NodeKind.Plan && node.AsksYou)) && node.State != NodeState.AwaitingHuman && node.Kind != NodeKind.Task)
                     {
                         <StatusBadge Kind="awaiting" Text="waiting on you" />
+                    }
+
+                    @if (stalledInside)
+                    {
+                        <StatusBadge Kind="awaiting" Text="stalled" />
                     }
 
                     @if (node.WaitsInside)
@@ -136,18 +228,29 @@
                 <div class="inside" role="group">
                     @foreach (var child in inside)
                     {
+                        var history = Session.GroupOf(child) == PlanGroup.History;
                         if (Group(child) is { } name && name != heading)
                         {
                             heading = name;
-                            <p class="group-name" role="presentation">@name</p>
+                            if (history)
+                            {
+                                @Fold(node, name, inside.Count(n => Session.GroupOf(n) == PlanGroup.History), level + 1)
+                            }
+                            else
+                            {
+                                <p @key="@($"group:{name}")" class="group-name" role="presentation">@name</p>
+                            }
                         }
 
-                        @Row(child, level + 1)
+                        if (!history || Session.HistoryShown(node.Id))
+                        {
+                            @Row(child, level + 1)
+                        }
                     }
 
                     @foreach (var link in links)
                     {
-                        <div @key="link.Id" class="row is-link @(Session.Selected == link.Id ? "selected" : "")" role="treeitem" aria-level="@(level + 1)"
+                        <div @key="link.Id" id="@RowId(link.Id)" class="row is-link @(Session.Selected == link.Id ? "selected" : "")" role="treeitem" aria-level="@(level + 1)"
                              aria-selected="@(Session.Selected == link.Id ? "true" : "false")" aria-label="@Session.SpokenName(link)" @onclick="() => Session.Select(link.Id)">
                             <span class="twist" aria-hidden="true"></span>
                             <span class="kind">Link</span>

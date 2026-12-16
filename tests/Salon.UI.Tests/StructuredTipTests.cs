@@ -23,7 +23,7 @@ public class MarkTipTests : BunitContext
         JsonSerializer.Deserialize<string[][]>(mark.Find("g.mark").GetAttribute("data-tip-rows") ?? "[]")!.Select(r => (r[0], r[1]));
 
     [Fact]
-    public void A_mark_is_titled_by_its_address_with_a_row_for_each_fact_and_its_spoken_name_stays_in_the_svg_title()
+    public void A_mark_is_titled_by_its_address_with_rows_for_its_whole_name_and_facts_and_its_spoken_name_stays_in_the_svg_title()
     {
         var node = Task() with { Tokens = 12345, WaitingFor = WorldNode.WaitingForResources };
 
@@ -32,7 +32,7 @@ public class MarkTipTests : BunitContext
         var shown = mark.Find("g.mark");
         Assert.Equal("SAL-TK-1", shown.GetAttribute("data-tip"));
         Assert.Equal(
-            [("State", "running"), ("Tokens", "12,345"), ("Waits on", "waiting for resources; SAL-PL-1a, SAL-PL-1b")],
+            [("Name", "Fix the login"), ("State", "running"), ("Tokens", "12,345"), ("Waits on", "waiting for resources; SAL-PL-1a, SAL-PL-1b")],
             Rows(mark));
         Assert.Equal(WorldSession.SpokenName(node), mark.Find("g.mark > title").TextContent);
         Assert.NotEqual(shown.GetAttribute("data-tip"), mark.Find("g.mark > title").TextContent);
@@ -44,7 +44,7 @@ public class MarkTipTests : BunitContext
     {
         var mark = Draw(Task());
 
-        Assert.Equal(["State"], Rows(mark).Select(r => r.Name));
+        Assert.Equal(["Name", "State"], Rows(mark).Select(r => r.Name));
 
         var desk = Draw(new WorldNode { Id = "demo/@desk", Kind = NodeKind.Desk, Label = "Desk", Repository = "demo" });
 

@@ -10,6 +10,14 @@ public enum FocusMove
     Out,
 }
 
+/// <summary>The groups the list shows sibling plans in, in the order shown.</summary>
+public enum PlanGroup
+{
+    Attention,
+    Active,
+    History,
+}
+
 /// <summary>
 /// What one person is doing with the world, whatever draws it: what is selected, what has focus, what is opened
 /// out and which repository they are at. Movement goes by what sits inside what, never by where a thing is drawn.
@@ -18,6 +26,11 @@ public sealed class WorldSession
 {
     private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
     private readonly HashSet<string> _plansSeen = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _history = new(StringComparer.Ordinal);
+    // What the reader closed in the list, which a selection or focus inside must not reopen. The plane reads neither.
+    private readonly HashSet<string> _folded = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _historyFolded = new(StringComparer.Ordinal);
+    private string? _focus;
 
     public WorldView World { get; private set; } = WorldView.Empty;
 
@@ -27,7 +40,42 @@ public sealed class WorldSession
     public string? Selected { get; private set; }
 
     /// <summary>The id of the node the keyboard is on.</summary>
-    public string? Focus { get; private set; }
+    public string? Focus
+    {
+        get => _focus;
+        private set => (_focus, OnHistory) = (value, null);
+    }
+
+    // The node whose heading of finished plans the list's keyboard is on. Focus is then that node, so that any other
+    // skin has a node to stand on.
+    private string? OnHistory { get; set; }
+
+    /// <summary>
+    /// The list's row the keyboard is on: a node's, or the heading of the finished plans inside it. Where the reader
+    /// had folded those over the focus it is the heading, and <see cref="Focus"/> stays where it was for any other skin.
+    /// </summary>
+    public (string Id, bool Heading)? ListRow
+    {
+        get
+        {
+            if (Focus is not { } focus)
+            {
+                return null;
+            }
+
+            (string Id, bool Heading) row = (focus, OnHistory is not null);
+            var at = World.Find(focus);
+            for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
+            {
+                if (GroupOf(at) == PlanGroup.History && at.Parent is { } holder && _historyFolded.Contains(holder))
+                {
+                    row = (holder, true);
+                }
+            }
+
+            return row;
+        }
+    }
 
     /// <summary>The key of the repository the user is at: the first, until they select or look elsewhere.</summary>
     public string? Repository { get; private set; }
@@ -134,7 +182,7 @@ public sealed class WorldSession
         {
             Selected = above;
             Focus = focus;
-            Changed?.Invoke();
+            Tell();
         }
         else
         {
@@ -161,6 +209,7 @@ public sealed class WorldSession
     public void Show(WorldView world)
     {
         var before = World;
+        var heading = OnHistory;
         World = world;
         if (Selected is { } selected && world.Find(selected) is null && world.FindLink(selected) is null)
         {
@@ -187,10 +236,15 @@ public sealed class WorldSession
             return id;
         }
 
-        _opened.RemoveWhere(id => world.Find(id) is null);
+        OnHistory = heading is not null && Focus == heading && Children(heading).Any(n => GroupOf(n) == PlanGroup.History) ? heading : null;
 
-        // What holds a plan that runs is opened once, when the plan is first seen, and may be closed after.
-        foreach (var plan in world.Nodes.Where(n => n is { Kind: NodeKind.Plan, Live: true, Parent: not null }))
+        _opened.RemoveWhere(id => world.Find(id) is null);
+        _history.RemoveWhere(id => world.Find(id) is null);
+        _folded.RemoveWhere(id => world.Find(id) is null);
+        _historyFolded.RemoveWhere(id => world.Find(id) is null);
+
+        // What holds a plan is opened once, when the plan is first seen, and may be closed after.
+        foreach (var plan in world.Nodes.Where(n => n is { Kind: NodeKind.Plan, Parent: not null }))
         {
             if (_plansSeen.Add(plan.Id))
             {
@@ -203,7 +257,7 @@ public sealed class WorldSession
             Repository = Children(null).FirstOrDefault()?.Id;
         }
 
-        Changed?.Invoke();
+        Tell();
     }
 
     /// <summary>
@@ -220,7 +274,34 @@ public sealed class WorldSession
             Repository = RepositoryOf(node) ?? Repository;
         }
 
-        Changed?.Invoke();
+        Reveal();
+        Tell();
+    }
+
+    // A selection made anew opens the way to its row in the list, through whatever had been folded.
+    private void Reveal()
+    {
+        // A link's row is inside the node it starts from, so that node is opened too.
+        var at = SelectedLink is { } link ? World.Find(link.From) : SelectedNode;
+        if (at is not null && SelectedLink is not null)
+        {
+            _folded.Remove(at.Id);
+        }
+
+        for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
+        {
+            if (at.Parent is not { } holder)
+            {
+                continue;
+            }
+
+            _folded.Remove(holder);
+            if (GroupOf(at) == PlanGroup.History)
+            {
+                _historyFolded.Remove(holder);
+                _history.Add(holder);
+            }
+        }
     }
 
     public void Clear() => Select(null);
@@ -278,20 +359,38 @@ public sealed class WorldSession
         }
     }
 
+    /// <summary>The reader opens or closes a row of the list. Closing holds although the selection is inside.</summary>
     public void Open(string id, bool open = true)
     {
-        if (World.Find(id) is not null && (open ? _opened.Add(id) : _opened.Remove(id)))
+        if (World.Find(id) is null)
+        {
+            return;
+        }
+
+        var changed = open
+            ? _opened.Add(id) | _folded.Remove(id)
+            : _opened.Remove(id) | _folded.Add(id);
+        // The keyboard does not stay on a row that is folded away.
+        if (!open && Focus is { } focus && (OnHistory == id || Inside(World.Find(focus), id)))
+        {
+            Focus = id;
+        }
+
+        if (changed)
         {
             Changed?.Invoke();
         }
     }
+
+    /// <summary>Whether the list shows a node's children: as <see cref="IsOpened"/>, unless the reader closed it.</summary>
+    public bool IsListOpen(string id) => !_folded.Contains(id) && IsOpened(id);
 
     /// <summary>
     /// Whether a node's children are to be shown: it was opened, it is selected, or the selection or the focus
     /// is somewhere inside it. A selected link counts as inside the node it starts from.
     /// </summary>
     public bool IsOpened(string id) =>
-        _opened.Contains(id) || Selected == id || Inside(SelectedNode, id) || Inside(Focus is { } focus ? World.Find(focus) : null, id)
+        _opened.Contains(id) || Selected == id || OnHistory == id || Inside(SelectedNode, id) || Inside(Focus is { } focus ? World.Find(focus) : null, id)
         || (SelectedLink is { } link && (link.From == id || Inside(World.Find(link.From), id)));
 
     /// <summary>
@@ -326,8 +425,163 @@ public sealed class WorldSession
 
         Focus = to.Id;
         Repository = RepositoryOf(to) ?? Repository;
-        Changed?.Invoke();
+        Tell();
         return true;
+    }
+
+    /// <summary>The group a plan is listed in: null for what is no plan. A plan that asks for something is never history.</summary>
+    public PlanGroup? GroupOf(WorldNode node) => node.Kind != NodeKind.Plan ? null
+        : NeedsAttention(node) ? PlanGroup.Attention
+        : node.Live ? PlanGroup.Active
+        : PlanGroup.History;
+
+    /// <summary>Whether a task or a step anywhere inside a node has stalled.</summary>
+    public bool StalledInside(WorldNode node) => World.Children(node.Id).Any(n => n.Stalled || StalledInside(n));
+
+    private bool NeedsAttention(WorldNode node) =>
+        node.WaitsOnHuman || node.WaitsInside || node.AsksYou || node.Stalled || World.Children(node.Id).Any(NeedsAttention);
+
+    /// <summary>As <see cref="Children"/>, in the order the list shows them: sibling plans by their group.</summary>
+    public IReadOnlyList<WorldNode> Listed(string? id) => [.. Children(id).OrderBy(n => GroupOf(n))];
+
+    public bool HistoryShown(string id) => _history.Contains(id);
+
+    /// <summary>Folds or unfolds the finished plans inside a node, and puts the list's keyboard on their heading.</summary>
+    public void ToggleHistory(string id)
+    {
+        if (World.Find(id) is not { } node)
+        {
+            return;
+        }
+
+        if (_history.Remove(id))
+        {
+            _historyFolded.Add(id);
+        }
+        else
+        {
+            _historyFolded.Remove(id);
+            _history.Add(id);
+        }
+
+        Focus = id;
+        OnHistory = id;
+        Repository = RepositoryOf(node) ?? Repository;
+        Tell();
+    }
+
+    /// <summary>
+    /// What a key does in the list: as <see cref="Press"/>, but movement goes by the rows as shown, the heading of
+    /// the finished plans among them, and Enter or Space on that heading folds or unfolds them.
+    /// </summary>
+    public bool PressListed(string key)
+    {
+        // The list's keys go from the row it shows the keyboard on.
+        if (ListRow is { Heading: true } shown)
+        {
+            (Focus, OnHistory) = (shown.Id, shown.Id);
+        }
+
+        switch (key)
+        {
+            case "ArrowRight" or "ArrowDown":
+                MoveListed(FocusMove.Next);
+                return true;
+            case "ArrowLeft" or "ArrowUp":
+                MoveListed(FocusMove.Previous);
+                return true;
+            case "Enter" or " " when OnHistory is { } heading:
+                ToggleHistory(heading);
+                return true;
+            case "Enter" when Focus is { } at && (Children(at).Count == 0 || OnlyTask(at) is not null):
+                Select(at);
+                return true;
+            case "Enter":
+                if (Focus is { } into)
+                {
+                    _folded.Remove(into);
+                }
+
+                MoveListed(FocusMove.In);
+                return true;
+            case "Escape" when Selected is null:
+                MoveListed(FocusMove.Out);
+                return true;
+            default:
+                return Press(key);
+        }
+    }
+
+    private void MoveListed(FocusMove move)
+    {
+        if (Focus is not { } focus || World.Find(focus) is not { } from)
+        {
+            Move(move);
+            return;
+        }
+
+        (string Id, bool Heading) here = (focus, OnHistory is not null);
+        var siblings = Rows(here.Heading ? focus : from.Parent);
+        var at = siblings.IndexOf(here);
+        (string Id, bool Heading)? to = move switch
+        {
+            FocusMove.Next => at >= 0 && at + 1 < siblings.Count ? siblings[at + 1] : null,
+            FocusMove.Previous => at > 0 ? siblings[at - 1] : null,
+            FocusMove.In => !here.Heading && Rows(focus) is [var first, ..] ? first : null,
+            _ => here.Heading ? (focus, false) : from.Parent is { } parent ? (parent, false) : null,
+        };
+        if (to is not { } row || World.Find(row.Id) is not { } node)
+        {
+            return;
+        }
+
+        Focus = row.Id;
+        OnHistory = row.Heading ? row.Id : null;
+        Repository = RepositoryOf(node) ?? Repository;
+        Tell();
+    }
+
+    /// <summary>The rows shown directly inside a node, from the top. The heading of its finished plans goes by the node's own id.</summary>
+    private List<(string Id, bool Heading)> Rows(string? id)
+    {
+        var rows = new List<(string Id, bool Heading)>();
+        var headed = false;
+        foreach (var node in Listed(id))
+        {
+            if (GroupOf(node) == PlanGroup.History && id is not null)
+            {
+                if (!headed)
+                {
+                    rows.Add((id, true));
+                    headed = true;
+                }
+
+                if (!HistoryShown(id))
+                {
+                    continue;
+                }
+            }
+
+            rows.Add((node.Id, false));
+        }
+
+        return rows;
+    }
+
+    // A row that has the keyboard is not folded away beneath it, as when its plan finishes, unless the reader had
+    // folded the finished plans.
+    private void Tell()
+    {
+        var at = Focus is { } focus ? World.Find(focus) : null;
+        for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
+        {
+            if (GroupOf(at) == PlanGroup.History && at.Parent is { } holder && !_historyFolded.Contains(holder))
+            {
+                _history.Add(holder);
+            }
+        }
+
+        Changed?.Invoke();
     }
 
     /// <summary>
