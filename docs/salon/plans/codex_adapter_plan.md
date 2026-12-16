@@ -234,7 +234,34 @@ A process test also takes a Desk proposal through approval and the CLI
 with both adapters and local stand-ins for the executables. The Codex
 planner writes through the file tool. The Claude reviewer checks the diff.
 The task reaches the gate. The 15 counted tokens for planning and 35 for
-review weigh 200 together at weight 4. A live mixed plan remains to try.
+review weigh 200 together at weight 4.
+
+### Live mixed plan, 16 December 2026
+
+At `41bf07c8`, the CLI ran the plan workflow on a temporary snapshot of
+six worktree files with simulated source control. A task override selected
+Astra to plan showing the configured model name on a Desk proposal and
+Fable to review it. Both CLIs were live. The trial omitted the two return
+loops. It used Codex CLI 0.178.0-alpha.5 and Claude Code 2.1.347.
+
+| Step | Model | Seconds | Uncached input | Output | Weight | Weighted tokens |
+|---|---|---:|---:|---:|---:|---:|
+| Plan | gpt-6.3-astra | 42.6 | 16,879 | 1,110 | 4 | 71,956 |
+| Review | claude-fable-5-2 | 26.7 | 52,925 | 2,719 | 4 | 222,576 |
+| Total including checks | | 69.5 | 69,804 | 3,829 | | 294,532 |
+
+Astra wrote one small implementation step and a landing gate. The plan
+check and review passed. Fable verified both preview paths and flagged
+that a qualified name could repeat the provider. It could not check
+`design.md`, which the snapshot omitted. The temporary repository was
+unregistered, so Salon could not keep a plan owner note. The task stopped
+at the approval gate. No approval, implementation or merge followed.
+
+The task budget was 100,000 weighted tokens. The review started below it
+and finished 194,532 over it. `Planner.OverBudget` checks before each agent
+step. A running step can spend more than remains and the gate still opens.
+This single sample checks routing and SAL-CN-4 accounting. It cannot
+establish typical cost or relative model quality.
 
 The current levels mix price, capability and purpose. Give each model a
 short name under its provider, such as `codex/astra`. Keep its concrete id
@@ -291,6 +318,6 @@ Allow the same choices for steps in a workflow the Desk assembles.
 
 1. Check the same cases on Claude with the revised prompt. Check a real allowance
    stop when one occurs. The adapter has no reset time for it.
-2. Try the Codex map on a small task and check the reported spending.
+2. Check a plan owner note in a registered trial repository.
 3. Add conversations separately. Verify isolation and recovery of a lost
    session before offering resumption.
