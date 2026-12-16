@@ -1242,6 +1242,13 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));
         world.Play(export);
         world.Play(progress);
+
+        // Oldest first: each commit goes above the ones before it.
+        world.Commit("demo", "Read me says how to run the exports", "Robin Vale", null);
+        world.Commit("demo", "salon: [DEM-PL-2 plan] The export may be resumed", "Robin Vale", "DEM-PL-2");
+        world.Commit("demo", $"salon: [{stopped.Shortcode} DEM-PL-2c.1 implement·1] A broken export is found where it stopped", "salon", stopped.Shortcode);
+        world.Commit("demo", "salon: [DEM-TK-999 outcome] A task that is no longer listed", "salon", "DEM-TK-999");
+        world.Commit("demo", $"salon: [{export.Shortcode} DEM-PL-2c.2 implement·1] It is taken up from there, shown whole: src/Salon.Exports/Resume/BrokenExportResumptionCoordinator.cs", "salon", export.Shortcode);
     }
 
     private static void StalledPlan(MockWorld world)

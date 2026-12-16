@@ -3025,7 +3025,10 @@ workflows. `notes.json` and its change log `notes.log.jsonl` are in the Desk's f
 machine's data folder, beside its conversation log, never in the repository. They are edited
 only through the Desk's `note` tool (add, replace, remove) or by hand, each entry and the
 file bounded, an excess refused and not dropped. They are carried at the end of the standing
-text, and shown read-only on the Desk's node. They are the Desk's own words: a note is refused
+text, and shown read-only on the Desk's node; the change log is not shown. Below them the node
+shows the repository's last commits, up to 100, newest first, as a vertical history: subject,
+author, time, and the task, plan or plan's step the subject names, as a link where that is on
+the page. The notes are the Desk's own words: a note is refused
 if a line begins with a salon line mark, or if 80 characters of it match, exactly, what
 `task_status` or `task_changes` returned among the last 40 reads of this `salon desk` process.
 Not caught: a paraphrase, a shorter copy, a change of case, a mark after other words on a

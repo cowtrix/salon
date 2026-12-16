@@ -808,6 +808,15 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .plan-moves .quoted summary { color: var(--muted); cursor: pointer; }
 .column .plan-moves .widget.choose { margin: 0 0 1rem; overflow-wrap: anywhere; }
 .column .owner-note-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* A long history scrolls in itself, so what follows it in the column stays near. The line runs behind the marks, one to a commit. */
+.column .commit-history ol { list-style: none; margin: 0 0 1rem; max-height: 24rem; overflow-y: auto; padding: 0; }
+.column .commit-history li { min-width: 0; padding: 0 0 0.7rem 1.4rem; position: relative; }
+.column .commit-history li::before { background: var(--panel); border: 2px solid var(--muted); border-radius: 50%; box-sizing: border-box; content: ""; height: 0.7rem; left: 0.15rem; position: absolute; top: 0.3rem; width: 0.7rem; z-index: 1; }
+.column .commit-history li::after { background: var(--line); bottom: -0.3rem; content: ""; left: calc(0.5rem - 1px); position: absolute; top: 0.3rem; width: 2px; }
+.column .commit-history li:last-child::after { display: none; }
+.column .commit-subject { display: block; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .commit-about { align-items: baseline; display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0 0.6rem; overflow-wrap: anywhere; }
+.column .commit-about > span { unicode-bidi: isolate; }
 .column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
 .conversation .said { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0 0 0.7rem; padding: 0; }

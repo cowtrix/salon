@@ -78,9 +78,6 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
     private volatile IReadOnlyDictionary<string, DeskNotesView> _notes = new Dictionary<string, DeskNotesView>();
 
-    /// <summary>The most lines of the change log shown.</summary>
-    public const int ChangesShown = 5;
-
     internal DeskNotesView ReadNotes(string folder)
     {
         var store = new DeskNotes(folder, _time);
@@ -101,11 +98,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             problem = $"The Desk's notes at {store.FilePath} could not be read: {e.Message}";
         }
 
-        return new DeskNotesView(DeskNotes.Heading, entries, [.. store.ReadChanges(ChangesShown).Select(c => new DeskNoteChange(c.At, c.Kind, c.Id))], problem);
+        return new DeskNotesView(DeskNotes.Heading, entries, problem);
     }
 
     private static string Signature(DeskNotesView view) =>
-        string.Join('\u0001', [view.Problem ?? "", .. view.Entries.Select(n => $"{n.Id}|{n.Section}|{n.At:o}|{n.Text}"), "--", .. view.Changes.Select(c => $"{c.At:o}|{c.Kind}|{c.Id}")]);
+        string.Join('\u0001', [view.Problem ?? "", .. view.Entries.Select(n => $"{n.Id}|{n.Section}|{n.At:o}|{n.Text}")]);
 
     /// <summary>The most commits of a repository's history given.</summary>
     public const int CommitsShown = 100;

@@ -131,6 +131,12 @@
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
+- **A Desk's column** has its counts, what waits on the person, its notes and then the
+  repository's commit history: the last 100 commits of the checked-out head, newest first, on
+  a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
+  and the task, plan or plan's step the subject names (only a commit of salon's names one) as
+  a link to it, or as text where it is not on the page. A part of a step leads to its step.
+  It follows the head as the server reads it.
 - **The column leads with the person.** From the top: title and state, the toolbar, what
   waits on the person, then figures and findings, then what is folded away. What waits is a
   task's banners, a plan's landing with its quotations, a change, an escalation's detail, and

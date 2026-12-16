@@ -219,14 +219,11 @@ public sealed record BoardDetail(IReadOnlyList<WorldMessage> Messages);
 /// <summary>One note the Desk keeps, with the time it was last written.</summary>
 public sealed record DeskNoteEntry(string Id, string Section, string Text, DateTimeOffset At);
 
-/// <summary>One line of the notes' change log: what was done to which entry, and when.</summary>
-public sealed record DeskNoteChange(DateTimeOffset At, string Kind, string Id);
-
 /// <summary>
 /// What the Desk's notes hold, read only. <see cref="Heading"/> says whose words they are. <see cref="Problem"/> is
 /// set, with the entries empty, when the notes file could not be understood. All of it is plain text.
 /// </summary>
-public sealed record DeskNotesView(string Heading, IReadOnlyList<DeskNoteEntry> Entries, IReadOnlyList<DeskNoteChange> Changes, string? Problem = null);
+public sealed record DeskNotesView(string Heading, IReadOnlyList<DeskNoteEntry> Entries, string? Problem = null);
 
 /// <summary>
 /// One commit of a repository's history. <see cref="Address"/> is the task, plan or plan's step its subject names,
