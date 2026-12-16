@@ -177,16 +177,22 @@
   a `.waits` button for each open item of the selection (a question, a choice, an escalation,
   a fork or a proposal), which points the bar at the agent that put it; none is folded behind
   the figures. A question or choice is not drawn in the column. Folded, each opened by its summary: a task's
-  facts, a transcript, a Desk's notes and commits. A step's role and the note left for a plan's owner each open in a
+  facts and a Desk's notes and commits. A step's role and the note left for a plan's owner each open in a
   dialog, from the step's title and from a `Notes for the owner` button; a note that cannot be
   read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
   and what is kept, as counts and step letters.
-- **A step's transcript** reads as what the agent said, each entry whole with its time. Each
-  call is one line that opens: a call of the agent's own tools to its input (no output is
-  recorded), a call of salon's tools to its report or output and the paths it left changed.
-  A call that failed, was refused, timed out or left files changed shows so on its line. The
+- **A step's transcript** is the main reading of an attempt, shown without opening anything.
+  Above it are the attempt tabs, the step's and attempt's facts, a gate's decision and a report
+  that asks something of the person (the attempt failed or has no verdict, it needs you, or it
+  has a finding to fix or a suggestion). Below it are any other report, the files, checks and
+  compressions. It reads as what the agent said, each entry whole with its time, in time order
+  among the calls. Each call is one line that opens on its own: a call of the agent's own tools
+  names the tool and its target (the first text of its input) and opens to its input (no output
+  is recorded, and no state), a call of salon's tools opens to the tests it selected, its report
+  or output and the paths it left changed. A salon call that failed, was refused, timed out or
+  left files changed shows so on its line, which wraps in a narrow column. The
   transcript scrolls in a view of its own, opens at the newest entry and follows it until you
   scroll up; `Bottom` goes back. The search field keeps the entries of the attempt whose
   text or input holds what you type, those older than the latest 500 too.

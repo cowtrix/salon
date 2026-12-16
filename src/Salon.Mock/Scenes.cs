@@ -409,6 +409,10 @@ public static class Scenes
                 Ended(Called("test", "QueueTests", "ResumeTests"), 0, "All passed.", ToolCallFinished.Completed, "TestResults/run.trx");
                 Tool("Edit", "{\"file_path\":\"src/Export.cs\",\"old_string\":\"var row = 0;\",\"new_string\":\"var row = state.LastRow + 1;\"}");
                 task.Say(implement, "## Where it stands\n\nThe build passes again. Two things are left:\n\n- a resume after a **failed write**;\n- the importer, which keeps its offset in memory.");
+                task.Say(implement, "Next, a resume after a failed write.");
+                Tool("Read", "{\"file_path\":\"src/Export/Resume.cs\"}");
+                Ended(Called("build"), 0, "Build succeeded.");
+                task.Say(implement, "That holds. Now the full run.");
                 var queued = Called("test");
                 task.Record(new ResourceQueued { StepId = implement.Id, Attempt = attempt, Check = "test", Call = queued, Claim = new Dictionary<string, int> { ["cpus"] = 4 }, Place = 2, Total = 3 });
             },

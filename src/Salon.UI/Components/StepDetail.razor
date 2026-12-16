@@ -1,3 +1,4 @@
+@using System.Text.Json
 @using Microsoft.JSInterop
 @implements IAsyncDisposable
 @inject ITaskFeed Feed
@@ -11,6 +12,20 @@
             <h2 id="step-heading">@Step.Step.Id</h2>
             <StatusBadge Kind="@Format.Css(Step.Status, Stalled)" Text="@Format.Label(Step, Stalled)" />
         </header>
+    }
+
+    @if (Step.Attempts.Count > 1)
+    {
+        <div class="tabs small" role="tablist" aria-label="Attempts">
+            @for (var i = 0; i < Step.Attempts.Count; i++)
+            {
+                var index = i;
+                var each = Step.Attempts[i];
+                <button type="button" role="tab" aria-selected="@(each == Chosen ? "true" : "false")" class="@Css(each)" @onclick="() => _attempt = index">
+                    <span class="dot" aria-hidden="true"></span>Attempt @(i + 1) <span class="state">@State(each)</span>
+                </button>
+            }
+        </div>
     }
 
     <dl class="facts">
@@ -64,22 +79,11 @@
     else
     {
         var attempt = Chosen;
-        @if (Step.Attempts.Count > 1)
-        {
-            <div class="tabs small" role="tablist" aria-label="Attempts">
-                @for (var i = 0; i < Step.Attempts.Count; i++)
-                {
-                    var index = i;
-                    var each = Step.Attempts[i];
-                    <button type="button" role="tab" aria-selected="@(each == attempt ? "true" : "false")" class="@Css(each)" @onclick="() => _attempt = index">
-                        <span class="dot" aria-hidden="true"></span>Attempt @(i + 1) <span class="state">@State(each)</span>
-                    </button>
-                }
-            </div>
-        }
 
         @* A finished attempt of an agent's is drawn as its report, which holds its time and tokens. *@
         var reported = Step.Step.Kind is StepKind.Author or StepKind.Verify && attempt.FinishedAt is not null;
+        // A report that asks something of the person stands before the transcript; any other follows it.
+        var urgent = reported && Urgent(attempt);
         <div class="attempt">
             <dl class="facts">
                 <div><dt>Started</dt><dd>@Format.Time(attempt.StartedAt)</dd></div>
@@ -120,16 +124,26 @@
                     </div>
                 }
             }
-            else if (reported)
+            else if (urgent)
             {
-                <AttemptReport @key="(Step.Step.Id, attempt.Number)" Kind="Step.Step.Kind" Attempt="attempt" Task="@(attempt.Number == Step.Attempts[^1].Number ? Task : null)" Message="@Message" OnMessage="OnMessage" OnOpenChanged="Reading" />
+                @Report(attempt)
             }
-            else if (attempt.FinishedAt is not null)
+            else if (!reported && attempt.FinishedAt is not null)
             {
                 <div class="result @Format.Css(attempt)">
                     <h3>Result</h3>
                     <LongText @key="(Step.Step.Id, attempt.Number)" Title="Result" Text="@attempt.Result" OnOpenChanged="Reading" />
                 </div>
+            }
+
+            @if (Step.Step.RunsOnProvider)
+            {
+                @Transcript(attempt)
+            }
+
+            @if (reported && !urgent)
+            {
+                @Report(attempt)
             }
 
             @Files(attempt, reported)
@@ -198,110 +212,6 @@
                         <li>@Format.Time(compression.At) · @compression.Trigger · @Format.Tokens(compression.TokensBefore) tokens before</li>
                     }
                 </ul>
-            }
-
-            @if (Step.Step.RunsOnProvider)
-            {
-                var hidden = FirstShown(attempt);
-                <details class="about transcript-fold">
-                <summary>Transcript <span class="count">@attempt.Transcript.Count</span></summary>
-                @if (attempt.Transcript.Count == 0)
-                {
-                    <p class="muted">Nothing said yet.</p>
-                }
-                else
-                {
-                    var searching = _search.Length > 0;
-                    var all = attempt.Transcript.Select((item, place) => (item, place));
-                    var shown = (searching ? all.Where(e => e.item.Text.Contains(_search, StringComparison.OrdinalIgnoreCase)) : all.Skip(hidden)).ToList();
-                    <input type="search" class="transcript-search" aria-label="Search the transcript" placeholder="Search" value="@_search" @oninput='e => _search = e.Value as string ?? ""' />
-                    @if (hidden > 0 && !searching)
-                    {
-                        <p class="muted">
-                            Latest @(attempt.Transcript.Count - hidden) of @attempt.Transcript.Count
-                            <button type="button" class="link" @onclick="() => _wholeTranscript = true">Show all</button>
-                        </p>
-                    }
-                    @if (shown.Count == 0)
-                    {
-                        <p class="muted" role="status">No entry matches.</p>
-                    }
-                    @* Keyed, so that another step or attempt is opened at its newest entry. *@
-                    <div class="transcript-frame" @key="(Step.Step.Id, attempt.Number)" @ref="_frame">
-                        <div class="transcript-scroll" tabindex="0" role="region" aria-label="Transcript">
-                            <ol class="transcript">
-                                @* Keyed by place in the whole transcript, so that what is opened stays with its own entry. *@
-                                @foreach (var (item, place) in shown)
-                                {
-                                    var at = (attempt.Number, place);
-                                    @if (item.Call is { } call)
-                                    {
-                                        <li @key="at" class="tool salon-tool @(call.State == ToolCallView.Queued ? "queued waiting" : call.State) @(Bad(call) ? "bad" : "")">
-                                            @if (call.ChangedPaths.Count > 0 || call.Report is not null || call.Output.Length > 0)
-                                            {
-                                                <details open="@_openCalls.Contains(at)">
-                                                    <summary @onclick="() => Toggle(at)" @onclick:preventDefault="true">@CallLine(item, call)</summary>
-                                                    <div class="call-body">
-                                                        @if (call.ChangedPaths.Count > 0)
-                                                        {
-                                                            <p class="left-behind">Left changed <code>@string.Join(", ", call.ChangedPaths)</code></p>
-                                                        }
-                                                        @if (call.Report is { } report)
-                                                        {
-                                                            <p class="report-line @ReportWords.Css(report.End)">
-                                                                <span class="verdict"><span aria-hidden="true">@ReportWords.Sign(report.End)</span> @if (ReportWords.VerdictWord(report).Length > 0) {<span class="word">@ReportWords.VerdictWord(report)</span>}</span>
-                                                                <span class="line">@ReportWords.Line(report)</span>
-                                                            </p>
-                                                            <ReportView Report="report" Log="@call.Output" />
-                                                        }
-                                                        else if (call.Output.Length > 0)
-                                                        {
-                                                            <pre class="call-output">@call.Output</pre>
-                                                        }
-                                                    </div>
-                                                </details>
-                                            }
-                                            else
-                                            {
-                                                <div class="call-line">@CallLine(item, call)</div>
-                                            }
-                                        </li>
-                                    }
-                                    else if (item.Kind == "toolCall")
-                                    {
-                                        var space = item.Text.IndexOf(' ');
-                                        var name = space < 0 ? item.Text : item.Text[..space];
-                                        var input = space < 0 ? "" : item.Text[(space + 1)..];
-                                        <li @key="at" class="tool">
-                                            @if (input.Length > 0)
-                                            {
-                                                <details open="@_openCalls.Contains(at)">
-                                                    <summary @onclick="() => Toggle(at)" @onclick:preventDefault="true">
-                                                        <span class="call-line"><span class="when">@Format.Time(item.At)</span> <code>@name</code> <span class="first-words">@LongText.FirstWords(input)</span></span>
-                                                    </summary>
-                                                    <pre class="text">@input</pre>
-                                                </details>
-                                            }
-                                            else
-                                            {
-                                                <div class="call-line"><span class="when">@Format.Time(item.At)</span> <code>@name</code></div>
-                                            }
-                                        </li>
-                                    }
-                                    else
-                                    {
-                                        <li @key="at" class="said">
-                                            <span class="when">@Format.Time(item.At)</span>
-                                            <div class="text"><MarkdownText Text="@item.Text" /></div>
-                                        </li>
-                                    }
-                                }
-                            </ol>
-                        </div>
-                        <button type="button" class="to-bottom" data-bottom aria-label="Go to the bottom">Bottom ↓</button>
-                    </div>
-                }
-                </details>
             }
         </div>
     }
@@ -382,6 +292,146 @@
         {
             _openCalls.Add(call);
         }
+    }
+
+    private RenderFragment Report(AttemptView attempt) => __builder =>
+    {
+        <AttemptReport @key="(Step.Step.Id, attempt.Number)" Kind="Step.Step.Kind" Attempt="attempt" Task="@(attempt.Number == Step.Attempts[^1].Number ? Task : null)" Message="@Message" OnMessage="OnMessage" OnOpenChanged="Reading" />
+    };
+
+    private static bool Urgent(AttemptView attempt) =>
+        attempt.Succeeded != true || attempt.NoVerdict || attempt.Verdict == ReportVerdict.NeedsYou || attempt.Suggestion is not null
+        || attempt.Report?.Any(f => f.Kind == FindingKind.ToFix) == true;
+
+    /// <summary>What the agent said, with each call folded to its line among it, in a view of its own.</summary>
+    private RenderFragment Transcript(AttemptView attempt) => __builder =>
+    {
+        var hidden = FirstShown(attempt);
+        <h3>Transcript @if (attempt.Transcript.Count > 0) {<span class="count">@attempt.Transcript.Count</span>}</h3>
+        @if (attempt.Transcript.Count == 0)
+        {
+            <p class="muted">Nothing said yet.</p>
+        }
+        else
+        {
+            var searching = _search.Length > 0;
+            var all = attempt.Transcript.Select((item, place) => (item, place));
+            var shown = (searching ? all.Where(e => e.item.Text.Contains(_search, StringComparison.OrdinalIgnoreCase)) : all.Skip(hidden)).ToList();
+            <input type="search" class="transcript-search" aria-label="Search the transcript" placeholder="Search" value="@_search" @oninput='e => _search = e.Value as string ?? ""' />
+            @if (hidden > 0 && !searching)
+            {
+                <p class="muted">
+                    Latest @(attempt.Transcript.Count - hidden) of @attempt.Transcript.Count
+                    <button type="button" class="link" @onclick="() => _wholeTranscript = true">Show all</button>
+                </p>
+            }
+            @if (shown.Count == 0)
+            {
+                <p class="muted" role="status">No entry matches.</p>
+            }
+            @* Keyed, so that another step or attempt is opened at its newest entry. *@
+            <div class="transcript-frame" @key="(Step.Step.Id, attempt.Number)" @ref="_frame">
+                <div class="transcript-scroll" tabindex="0" role="region" aria-label="Transcript">
+                    <ol class="transcript">
+                        @* Keyed by place in the whole transcript, so that what is opened stays with its own entry. *@
+                        @foreach (var (item, place) in shown)
+                        {
+                            var at = (attempt.Number, place);
+                            @if (item.Call is { } call)
+                            {
+                                <li @key="at" class="tool salon-tool @(call.State == ToolCallView.Queued ? "queued waiting" : call.State) @(Bad(call) ? "bad" : "")">
+                                    @if (call.Select.Count > 0 || call.ChangedPaths.Count > 0 || call.Report is not null || call.Output.Length > 0)
+                                    {
+                                        <details open="@_openCalls.Contains(at)">
+                                            <summary @onclick="() => Toggle(at)" @onclick:preventDefault="true">@CallLine(item, call)</summary>
+                                            <div class="call-body">
+                                                @if (call.Select.Count > 0)
+                                                {
+                                                    <p class="call-input">Selected <code>@string.Join(", ", call.Select)</code></p>
+                                                }
+                                                @if (call.ChangedPaths.Count > 0)
+                                                {
+                                                    <p class="left-behind">Left changed <code>@string.Join(", ", call.ChangedPaths)</code></p>
+                                                }
+                                                @if (call.Report is { } report)
+                                                {
+                                                    <p class="report-line @ReportWords.Css(report.End)">
+                                                        <span class="verdict"><span aria-hidden="true">@ReportWords.Sign(report.End)</span> @if (ReportWords.VerdictWord(report).Length > 0) {<span class="word">@ReportWords.VerdictWord(report)</span>}</span>
+                                                        <span class="line">@ReportWords.Line(report)</span>
+                                                    </p>
+                                                    <ReportView Report="report" Log="@call.Output" />
+                                                }
+                                                else if (call.Output.Length > 0)
+                                                {
+                                                    <pre class="call-output">@call.Output</pre>
+                                                }
+                                            </div>
+                                        </details>
+                                    }
+                                    else
+                                    {
+                                        <div class="call-line">@CallLine(item, call)</div>
+                                    }
+                                </li>
+                            }
+                            else if (item.Kind == "toolCall")
+                            {
+                                var space = item.Text.IndexOf(' ');
+                                var name = space < 0 ? item.Text : item.Text[..space];
+                                var input = space < 0 ? "" : item.Text[(space + 1)..];
+                                <li @key="at" class="tool">
+                                    @if (input.Length > 0)
+                                    {
+                                        <details open="@_openCalls.Contains(at)">
+                                            <summary @onclick="() => Toggle(at)" @onclick:preventDefault="true">
+                                                <span class="call-line"><span class="when">@Format.Time(item.At)</span> <code>@name</code> <span class="first-words">@Target(input)</span></span>
+                                            </summary>
+                                            <pre class="text">@input</pre>
+                                        </details>
+                                    }
+                                    else
+                                    {
+                                        <div class="call-line"><span class="when">@Format.Time(item.At)</span> <code>@name</code></div>
+                                    }
+                                </li>
+                            }
+                            else
+                            {
+                                <li @key="at" class="said">
+                                    <span class="when">@Format.Time(item.At)</span>
+                                    <div class="text"><MarkdownText Text="@item.Text" /></div>
+                                </li>
+                            }
+                        }
+                    </ol>
+                </div>
+                <button type="button" class="to-bottom" data-bottom aria-label="Go to the bottom">Bottom ↓</button>
+            </div>
+        }
+    };
+
+    /// <summary>What a call was aimed at: the first text its input names, or the input's first words where it is not an object.</summary>
+    private static string Target(string input)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(input);
+            if (json.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in json.RootElement.EnumerateObject())
+                {
+                    if (property.Value.ValueKind == JsonValueKind.String && property.Value.GetString() is { Length: > 0 } value)
+                    {
+                        return LongText.FirstWords(value);
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return LongText.FirstWords(input);
     }
 
     private static bool Bad(ToolCallView call) =>

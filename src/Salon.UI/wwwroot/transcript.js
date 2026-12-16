@@ -26,7 +26,7 @@ export function follow(frame) {
 
     view.addEventListener('scroll', () => set(atBottom()), { passive: true });
 
-    // A closed disclosure around the transcript gives it no height to scroll, so it is put at the bottom when it gets one.
+    // A transcript that is not yet shown has no height to scroll, so it is put at the bottom when it gets one.
     new ResizeObserver(() => {
         const was = height;
         height = view.clientHeight;

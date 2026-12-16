@@ -307,8 +307,10 @@ What it shows:
 - **Task graph.** The workflow as nodes, with live state per step (waiting, running, passed,
   failed, escalated) and which model is on each.
 - **Step detail.** Streaming transcript, tool calls, one tree of the write scope and the
-  files touched, tokens and cost. In the transcript the agent's text is the main reading and
-  each call is one collapsed line; it scrolls in a view of its own that follows the newest
+  files touched, tokens and cost. The transcript is the main reading of an attempt and is
+  shown without opening anything; a report stands before it only where it asks something of
+  the person, and after it otherwise. In the transcript the agent's text is the main reading
+  and each call is one collapsed line; it scrolls in a view of its own that follows the newest
   entry, and it can be searched. A call to the agent's own tools opens to its input: no
   output of it is recorded. A call
   or a check that waits for the machine shows "Waiting for resources", its place in line and

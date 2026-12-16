@@ -674,7 +674,8 @@ button.link:hover { text-decoration: underline; }
 .transcript .call-line { align-items: baseline; display: flex; flex: 1; gap: 0.5rem; min-width: 0; white-space: nowrap; }
 .transcript div.call-line { padding-left: 1.1rem; }
 .transcript .call-line code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.transcript .first-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.transcript .first-words { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.transcript .call-input { margin: 0.2rem 0 0; overflow-wrap: anywhere; }
 .transcript .kind { color: var(--accent); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
 .transcript .tool pre { margin: 0.2rem 0 0.3rem 1.1rem; max-height: 14rem; overflow: auto; }
 .transcript .call-body { color: var(--text); margin-left: 1.1rem; }
@@ -742,9 +743,9 @@ button.link:hover { text-decoration: underline; }
     .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }
     .transcript .kind { display: none; }
-    /* The name and state are read before the time and the first words, so they wrap rather than be cut. */
-    .transcript .call-line { flex-wrap: wrap; }
-    .transcript .first-words { flex-basis: 100%; }
+    /* A salon call's state is read whole, so its line wraps rather than cut it. */
+    .transcript .salon-tool .call-line { flex-wrap: wrap; }
+    .transcript .call-state { min-width: 0; white-space: normal; }
     .transcript-search { width: 100%; }
 }
 
