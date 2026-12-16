@@ -56,6 +56,12 @@ approved plan the author writes the plan's territory instead, and what it is off
 by that territory. A concept ticket is
 `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`.
 
+`specialist` drafts one [Specialist definition](server.md#specialist-definitions): an author, a
+review by another model and a gate that a person approves. The review may send the draft back
+twice. The Desk starts it without asking first, within the repository's usual limits, and a
+person can also start it. It alone may write `docs/salon/specialists/*.json`, which is a
+protected path for every other task. Its task changes one of those files and nothing else.
+
 When a provider asks salon for file tools, authors and reviewers can read across
 the working copy, including paths outside the author's write scope. This grants
 no right to write. Salon takes a copy of the text before the step starts. It includes the

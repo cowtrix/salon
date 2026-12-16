@@ -72,6 +72,12 @@ others from loading, when:
 While the committed `salon.json` is not valid, every definition is refused. A scope over a
 protected path makes it so.
 
+Only a task of the [`specialist` workflow](workflows.md) changes a definition, one file a
+task. The Desk can start such a task itself, and a person approves its result at the last
+gate. Salon checks the draft again before landing, against the committed configuration and
+workflows as they are then, and refuses one that no longer fits, saying why. A definition
+cannot list the `specialist` workflow. Landing a definition starts nothing.
+
 A grant can only narrow what the Desk has. A cap sets nothing aside, so the caps of several
 Specialists may add up to more than the limit. Their territories may overlap.
 

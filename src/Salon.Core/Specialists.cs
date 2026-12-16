@@ -268,7 +268,12 @@ public static class Specialists
             }
         }
 
-        foreach (var workflow in definition.Workflows.Where(w => !workflows.Contains(w)))
+        if (definition.Workflows.Contains(SpecialistDrafting.Workflow))
+        {
+            problems.Add($"The workflow '{SpecialistDrafting.Workflow}' drafts definitions and is not granted to a Specialist.");
+        }
+
+        foreach (var workflow in definition.Workflows.Where(w => w != SpecialistDrafting.Workflow && !workflows.Contains(w)))
         {
             problems.Add($"The workflow '{workflow}' does not exist. The workflows are: {string.Join(", ", workflows)}.");
         }

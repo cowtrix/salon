@@ -114,7 +114,7 @@ public static class PromptBuilder
 
                 if (config is not null)
                 {
-                    sb.Append($"These may never be changed: {Listed(Policy.ProtectedPaths(config))}.\n");
+                    sb.Append($"These may never be changed: {Listed(SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), step.WriteScope.Contains(SpecialistDrafting.WriteScope)))}.\n");
                 }
             }
 

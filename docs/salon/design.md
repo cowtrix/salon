@@ -593,6 +593,15 @@ and "Allow archiving, which removes from view unless explicitly searched for".
     conversation, the answer is told to the Desk at its next turn as a proposal's decision is,
     and the Desk cannot withdraw it. A fork asks and starts no work: `propose_task` is for a
     task to start.
+  - *The Desk drafts Specialist definitions without asking* (2026-12-16, `SAL-PL-44b`). A
+    `propose_task` naming the `specialist` workflow is recorded as a proposal and started at
+    once, within the repository's usual limits. The record shows that the Desk asked for it.
+    The workflow is an author, an independent review and a gate only a person approves. Its
+    task changes one `docs/salon/specialists/*.json` file and nothing else, which salon checks
+    on the changed paths. Every other task is refused those files, whatever its territory or
+    scope. The definition is checked again before landing, against the configuration and
+    workflows as committed then. A grant cannot include this workflow. Landing starts no
+    Specialist.
 - A press on the empty plane selects nothing and clears nothing. Zooming out until the
   selected thing would fit the view twice over steps the selection out to what holds it.
   The column carries the way down to the selection and a Close.

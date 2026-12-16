@@ -12,10 +12,39 @@ public static class SpecialistLoader
 {
     private const string WorkflowFolder = "docs/salon/workflows";
 
-    public static SpecialistSet Load(IRepository repository)
+    public static SpecialistSet Load(IRepository repository) => Load(repository, null);
+
+    /// <summary>
+    /// Why the draft that <paramref name="tip"/> holds since <paramref name="from"/> may not be landed, or null. The
+    /// definition is checked against the configuration, the workflows and the other definitions as the checkout has
+    /// them now, not as they were when it was drafted.
+    /// </summary>
+    public static string? Landing(IRepository repository, string from, string tip)
+    {
+        var changed = repository.PathsChanged(from, tip);
+        if (SpecialistDrafting.Reaches(changed) is { } beyond)
+        {
+            return beyond;
+        }
+
+        if (SpecialistDrafting.Drafted(changed) is not [var path] || repository.ReadFileAt(tip, path) is not { } text)
+        {
+            return "A draft adds or changes exactly one definition file. This one does neither.";
+        }
+
+        var broken = Load(repository, (path, text)).Broken.FirstOrDefault(b => b.Path == path);
+        return broken is null ? null : $"The definition {path} cannot be landed: {string.Join(" ", broken.Problems)}";
+    }
+
+    private static SpecialistSet Load(IRepository repository, (string Path, string? Text)? drafted)
     {
         var head = repository.Head();
-        var files = Json(SpecialistDefinition.Folder).Select(path => (path, repository.ReadFileAt(head, path))).ToList();
+        var files = Json(SpecialistDefinition.Folder).Where(path => path != drafted?.Path).Select(path => (path, repository.ReadFileAt(head, path))).ToList();
+        if (drafted is { } draft)
+        {
+            files.Add((draft.Path, draft.Text));
+        }
+
         if (files.Count == 0)
         {
             return new([], []);

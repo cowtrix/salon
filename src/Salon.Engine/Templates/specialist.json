@@ -1,0 +1,32 @@
+{
+  "id": "specialist",
+  "steps": [
+    {
+      "id": "write",
+      "step": "write",
+      "model": "strong",
+      "writeScope": [
+        "docs/salon/specialists/*.json"
+      ]
+    },
+    {
+      "id": "review",
+      "step": "review-docs",
+      "model": "verifier",
+      "verifies": [
+        "write"
+      ]
+    },
+    {
+      "id": "approve",
+      "step": "approve"
+    }
+  ],
+  "loops": [
+    {
+      "from": "review",
+      "backTo": "write",
+      "limit": 2
+    }
+  ]
+}
