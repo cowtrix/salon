@@ -163,11 +163,12 @@ public class LongTextInStepDetailTests : BunitContext
         Render<StepDetail>(p => p.Add(x => x.Repository, "r").Add(x => x.TaskId, "t").Add(x => x.Step, step));
 
     [Fact]
-    public void The_role_the_result_and_what_was_said_each_open_whole()
+    public void The_role_and_the_result_each_open_whole_and_what_was_said_is_not_folded()
     {
         var cut = Show(Step(Attempt(1, "The result.\nIn full.", said: 1)));
 
-        Assert.Equal(["The role.", "The result.", "saying 1"], cut.FindAll(".first-line").Select(l => l.TextContent));
+        Assert.Equal(["The role.", "The result."], cut.FindAll(".first-line").Select(l => l.TextContent));
+        Assert.Contains("more 1", cut.Find(".transcript .said .text").TextContent);
         Assert.Empty(cut.FindAll("[role=dialog]"));
 
         cut.Find(".result .long-open").Click();
@@ -179,16 +180,23 @@ public class LongTextInStepDetailTests : BunitContext
     [Fact]
     public void An_open_entry_stays_open_while_the_transcript_grows_past_what_is_shown()
     {
-        var cut = Show(Step(Attempt(1, "ok", said: 500)));
-        cut.Find(".transcript .long-open").Click();
+        var cut = Show(Step(Calls(500)));
+        cut.Find(".transcript summary").Click();
 
-        cut.Render(p => p.Add(x => x.Step, Step(Attempt(1, "ok", said: 520))));
+        cut.Render(p => p.Add(x => x.Step, Step(Calls(520))));
 
-        Assert.Contains("more 1", cut.Find("[role=dialog]").TextContent);
+        Assert.Equal("input 1", cut.Find(".transcript details[open] pre").TextContent);
 
-        cut.Find(".long-close").Click();
+        cut.Find(".transcript-search").Input("input 1");
 
-        Assert.Equal(500, cut.FindAll(".transcript > li").Count);
+        Assert.Equal("input 1", cut.Find(".transcript details[open] pre").TextContent);
+    }
+
+    private static AttemptView Calls(int count)
+    {
+        var attempt = Attempt(1, "ok", said: 1);
+        var item = attempt.Transcript[0] with { Kind = "toolCall" };
+        return attempt with { Transcript = [.. Enumerable.Range(1, count).Select(i => item with { Text = $"Read input {i}" })] };
     }
 
     [Fact]

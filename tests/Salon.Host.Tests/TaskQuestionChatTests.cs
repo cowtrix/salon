@@ -50,7 +50,7 @@ public sealed class TaskQuestionChatTests : IDisposable
     {
         tasks = _repo.Source.FeedOf(_list, dataFolder: _home);
         tasks.Refresh();
-        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System);
+        return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
     }
 
     private Conversation Conversation() => Feed(out _).Conversation(Node)!;

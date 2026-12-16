@@ -970,7 +970,7 @@ public class DeskFeedTests : IDisposable
         var tasks = repo.Source.FeedOf(_list);
         // The repository must have been opened before a test reads: until then its look is one more change.
         Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
-        return (tasks, new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System), key);
+        return (tasks, new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(repo.Source)), key);
     }
 
     private ConversationSettings Settings(string key) => new(DeskRoom.Folder(_data, key), _repos[0].Root, "m", "s");

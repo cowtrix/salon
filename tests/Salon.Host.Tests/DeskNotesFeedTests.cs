@@ -31,7 +31,7 @@ public class DeskNotesFeedTests : IDisposable
         var tasks = _repo.Source.FeedOf(_list);
         // The repository must have been opened before a test reads: until then its look is one more change.
         Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
-        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System);
+        return new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
     }
 
     [Fact]
@@ -66,13 +66,12 @@ public class DeskNotesFeedTests : IDisposable
         var notes = Feed().Notes(WorldView.DeskNodeId(Key))!;
 
         Assert.Empty(notes.Entries);
-        Assert.Empty(notes.Changes);
         Assert.Null(notes.Problem);
         Assert.Equal(DeskNotes.Heading, notes.Heading);
     }
 
     [Fact]
-    public void Notes_made_through_the_store_show_at_the_next_refresh_with_their_log_and_the_page_is_told()
+    public void Notes_made_through_the_store_show_at_the_next_refresh_and_the_page_is_told()
     {
         var feed = Feed();
         var raised = 0;
@@ -86,7 +85,6 @@ public class DeskNotesFeedTests : IDisposable
         var notes = feed.Notes(WorldView.DeskNodeId(Key))!;
         var entry = Assert.Single(notes.Entries);
         Assert.Equal((id, DeskNotes.Rules, "List the files first"), (entry.Id, entry.Section, entry.Text));
-        Assert.Equal(("added", id), (notes.Changes[0].Kind, notes.Changes[0].Id));
         Assert.True(raised > 0);
         Assert.False(feed.Refresh());
     }
@@ -123,21 +121,6 @@ public class DeskNotesFeedTests : IDisposable
         File.WriteAllText(path, """{"entries":[]}""");
         feed.Refresh();
         Assert.Null(feed.Notes(WorldView.DeskNodeId(Key))!.Problem);
-    }
-
-    [Fact]
-    public void Only_the_last_few_lines_of_the_log_show_newest_first()
-    {
-        var feed = Feed();
-        Directory.CreateDirectory(Folder);
-        var store = new DeskNotes(Folder, TimeProvider.System);
-        var ids = Enumerable.Range(0, DeskFeed.ChangesShown + 2).Select(i => store.Add(DeskNotes.Facts, $"fact {i}")).ToList();
-
-        feed.Refresh();
-
-        var changes = feed.Notes(WorldView.DeskNodeId(Key))!.Changes;
-        Assert.Equal(DeskFeed.ChangesShown, changes.Count);
-        Assert.Equal(ids.AsEnumerable().Reverse().Take(DeskFeed.ChangesShown), changes.Select(c => c.Id));
     }
 
     [Fact]

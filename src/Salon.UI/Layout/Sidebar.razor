@@ -34,6 +34,7 @@
             <span class="name">Friction</span>
         </a>
 
+        <hr class="side-separator" />
         <h2 class="side-heading">Repositories</h2>
         <ul class="side-list">
             @foreach (var repository in repositories)
@@ -59,8 +60,6 @@
     </nav>
 
     <AddRepository Class="side-add" Label="@(_collapsed ? "+" : "+ Add repository")" />
-
-    <MachineBlock Collapsed="_collapsed" />
 </aside>
 
 @code {

@@ -50,6 +50,8 @@ sequencing, even though each step's content is not.
 A workflow is a graph of steps. Each step declares:
 
 - role prompt and output schema
+- optionally a title of one word, which the page shows in place of the role prompt and no agent
+  is told
 - provider and model selector (for example "cheap", "strong", "different from step X")
 - inputs, as references to named artifacts from earlier steps
 - read scope and write scope
@@ -304,12 +306,17 @@ What it shows:
 
 - **Task graph.** The workflow as nodes, with live state per step (waiting, running, passed,
   failed, escalated) and which model is on each.
-- **Step detail.** Streaming transcript, tool calls, files touched, tokens and cost. A call
+- **Step detail.** Streaming transcript, tool calls, one tree of the write scope and the
+  files touched, tokens and cost. In the transcript the agent's text is the main reading and
+  each call is one collapsed line; it scrolls in a view of its own that follows the newest
+  entry, and it can be searched. A call to the agent's own tools opens to its input: no
+  output of it is recorded. A call
   or a check that waits for the machine shows "Waiting for resources", its place in line and
   how long, as waiting and not as failed; a call answered that it still waits shows "Still
   waiting".
-- **Machine.** In the sidebar: the machine's budget, the commands that hold it with what each
-  holds now of its claim, and those waiting, while anything holds or waits.
+- **Machine.** A button of the top toolbar: how much of the machine's budget is held, how many
+  wait, and any problem with the machine. It opens a panel of the commands that hold it, with
+  what each holds now of its claim, and those waiting. Escape or a press outside closes it.
 - **Artifacts.** Plan, diff, test results, review, rendered side by side.
 - **Inbox.** Everything waiting on the human: plan approval, clarifying questions, escalations,
   merge.
@@ -3018,7 +3025,10 @@ workflows. `notes.json` and its change log `notes.log.jsonl` are in the Desk's f
 machine's data folder, beside its conversation log, never in the repository. They are edited
 only through the Desk's `note` tool (add, replace, remove) or by hand, each entry and the
 file bounded, an excess refused and not dropped. They are carried at the end of the standing
-text, and shown read-only on the Desk's node. They are the Desk's own words: a note is refused
+text, and shown read-only on the Desk's node; the change log is not shown. Below them the node
+shows the repository's last commits, up to 100, newest first, as a vertical history: subject,
+author, time, and the task, plan or plan's step the subject names, as a link where that is on
+the page. The notes are the Desk's own words: a note is refused
 if a line begins with a salon line mark, or if 80 characters of it match, exactly, what
 `task_status` or `task_changes` returned among the last 40 reads of this `salon desk` process.
 Not caught: a paraphrase, a shorter copy, a change of case, a mark after other words on a

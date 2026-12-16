@@ -197,6 +197,11 @@ public static partial class Validator
                 violations.Add(new(Structure, step.Id, $"Step id '{step.Id}' must be 1 to 48 letters, digits, '-' or '_'."));
             }
 
+            if (step.Title is { } title && title.Any(char.IsWhiteSpace))
+            {
+                violations.Add(new(Structure, step.Id, $"Step '{step.Id}' has the title '{title}'. A title is one word, with no space in it."));
+            }
+
             if (step.GoesTo is not null && step.Kind != StepKind.HumanGate)
             {
                 violations.Add(new(Structure, step.Id, $"Step '{step.Id}' names who it goes to, and only a HumanGate may."));

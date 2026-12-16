@@ -28,17 +28,6 @@
             </ul>
         }
     }
-
-    @if (Notes.Changes.Count > 0)
-    {
-        <h4 class="notes-section">Latest changes</h4>
-        <ul class="notes-changes">
-            @foreach (var change in Notes.Changes)
-            {
-                <li><span>@change.Kind</span> <code>@change.Id</code> <time class="muted" datetime="@change.At.ToString("o")">@Format.Day(change.At)</time></li>
-            }
-        </ul>
-    }
 </section>
 
 @code {

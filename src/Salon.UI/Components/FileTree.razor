@@ -1,0 +1,161 @@
+<div class="file-tree">
+    @Level(_root, false)
+</div>
+
+@code {
+    private Folder _root = new("");
+    private HashSet<string> _outside = [];
+    private HashSet<string> _reverted = [];
+
+    [Parameter]
+    public IReadOnlyList<string> Paths { get; set; } = [];
+
+    /// <summary>The write scope's patterns; null where no scope is shown, and then nothing is said to be in or out of it.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Scope { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, ChangeKind>? Kinds { get; set; }
+
+    /// <summary>Drawn in the tree whether or not <see cref="Paths"/> holds them, as are <see cref="PutBack"/>.</summary>
+    [Parameter]
+    public IReadOnlyList<string> OutOfScope { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<string> PutBack { get; set; } = [];
+
+    /// <summary>What follows a file's name, given its path.</summary>
+    [Parameter]
+    public RenderFragment<string>? Detail { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        _root = new("");
+        _outside = OutOfScope.Select(Globs.Normalize).ToHashSet(StringComparer.Ordinal);
+        _reverted = PutBack.Select(Globs.Normalize).ToHashSet(StringComparer.Ordinal);
+        foreach (var path in Paths.Concat(OutOfScope).Concat(PutBack).Select(Globs.Normalize))
+        {
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            _root.At(segments.SkipLast(1)).Files[segments.LastOrDefault() ?? path] = path;
+        }
+
+        // A pattern stands in the folder its literal start names; one with no wildcard is a single file.
+        foreach (var pattern in (Scope ?? []).Select(Globs.Normalize).Distinct(StringComparer.Ordinal))
+        {
+            var segments = pattern.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var literal = Math.Min(Globs.LiteralPrefix(pattern).Length, segments.Length - 1);
+            _root.At(segments.Take(literal)).Patterns.Add((pattern, string.Join('/', segments.Skip(literal))));
+        }
+    }
+
+    /// <summary>Whether everything under the folder is matched. Only a pattern ending in <c>**</c> can say so, and then any name under it stands for all.</summary>
+    private bool Covers(string folder) =>
+        Scope is not null && Scope.Any(p => p.EndsWith("**", StringComparison.Ordinal) && Globs.Matches(p, folder + "/\u0001"));
+
+    private static bool Wild(string tail) => tail.IndexOfAny(['*', '?', '[']) >= 0;
+
+    private RenderFragment Level(Folder folder, bool covered) => __builder =>
+    {
+        // A pattern that names a file drawn as in scope is that file's row.
+        bool IsFileRow((string Pattern, string Tail) p) =>
+            folder.Files.TryGetValue(p.Tail, out var file) && file == p.Pattern && !_outside.Contains(file) && !_reverted.Contains(file);
+        <ul class="files">
+            @* A folder's own wildcard patterns stand on its row; the top has no row, so they stand in its list. *@
+            @foreach (var pattern in folder.Patterns.Where(p => (folder == _root || !Wild(p.Tail)) && !IsFileRow(p)))
+            {
+                <li @key="@($"p:{pattern.Pattern}")" class="tree-pattern">@Pattern(pattern.Pattern, pattern.Tail)</li>
+            }
+            @foreach (var (name, child) in folder.Folders)
+            {
+                var inScope = Covers(child.Path);
+                <li @key="@($"d:{name}")" class="tree-folder @(inScope ? "in-scope" : "")">
+                    @* A folder that stands for its pattern alone has nothing to fold. *@
+                    @if (child.Folders.Count == 0 && child.Files.Count == 0 && child.Patterns.All(p => Wild(p.Tail)))
+                    {
+                        <div class="tree-bare">@Row(name, child, inScope && !covered)</div>
+                    }
+                    else
+                    {
+                        <details open>
+                            <summary>@Row(name, child, inScope && !covered)</summary>
+                            @Level(child, covered || inScope)
+                        </details>
+                    }
+                </li>
+            }
+            @foreach (var (name, path) in folder.Files)
+            {
+                var outside = _outside.Contains(path);
+                var reverted = _reverted.Contains(path);
+                var flagged = outside || reverted;
+                var inScope = !flagged && Scope is not null && Globs.MatchesAny(Scope, path);
+                var named = folder.Patterns.Any(p => p.Tail == name && p.Pattern == path);
+                <li @key="@($"f:{name}")" class="tree-file @(inScope ? "in-scope" : "")">
+                    @if (inScope && (!covered || named))
+                    {
+                        @ScopeSign()
+                    }
+                    @if (Kinds is not null && Kinds.TryGetValue(path, out var kind))
+                    {
+                        <ChangeSign Kind="kind" />
+                    }
+                    <code @attributes="Tip.On(path)">@name</code>
+                    @if (outside)
+                    {
+                        <span class="tree-flag out">Out of scope</span>
+                    }
+                    @if (reverted)
+                    {
+                        <span class="tree-flag" @attributes='Tip.On("Written out of scope; the rest was kept")'>Put back</span>
+                    }
+                    @if (!flagged && !inScope && Scope is not null)
+                    {
+                        <span class="tree-flag">Not in scope</span>
+                    }
+                    @Detail?.Invoke(path)
+                </li>
+            }
+        </ul>
+    };
+
+    private RenderFragment Row(string name, Folder folder, bool marked) => __builder =>
+    {
+        if (marked)
+        {
+            @ScopeSign()
+        }
+        <span class="tree-name">@name/</span>
+        foreach (var pattern in folder.Patterns.Where(p => Wild(p.Tail)))
+        {
+            @Pattern(pattern.Pattern, pattern.Tail)
+        }
+    };
+
+    private static RenderFragment ScopeSign() => @<span class="scope-mark" role="img" aria-label="In write scope" @attributes='Tip.On("In write scope")'>✎</span>;
+
+    private static RenderFragment Pattern(string pattern, string tail) => @<span class="scope-pattern" @attributes="Tip.On(pattern)"><span class="scope-word">scope</span> <code>@tail</code></span>;
+
+    private sealed class Folder(string path)
+    {
+        public string Path { get; } = path;
+        public SortedDictionary<string, Folder> Folders { get; } = new(StringComparer.Ordinal);
+        public SortedDictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
+        public List<(string Pattern, string Tail)> Patterns { get; } = [];
+
+        public Folder At(IEnumerable<string> segments)
+        {
+            var at = this;
+            foreach (var segment in segments)
+            {
+                if (!at.Folders.TryGetValue(segment, out var next))
+                {
+                    at.Folders[segment] = next = new(at.Path.Length == 0 ? segment : $"{at.Path}/{segment}");
+                }
+
+                at = next;
+            }
+
+            return at;
+        }
+    }
+}

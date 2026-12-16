@@ -122,7 +122,7 @@ public static class HostApp
         {
             services.AddSingleton(provider => new DeskFeed(
                 provider.GetRequiredService<FolderTaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<DeskFeed>>(),
-                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<CommitHistoryReader>(),
                 provider.GetService<ServedCommands>() is { } served ? served.Commands.GiveDeskTurnAsync : null));
             services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
             services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());

@@ -250,7 +250,9 @@ public class PlaneNavigationTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(chosen.Id, BoundOf(cut)));
         cut.WaitForAssertion(() => Assert.Equal(1, Passage(cut).Number));
         var passage = Passage(cut);
-        var calls = Script.Calls.Count;
+        // The column's transcript has a script of its own, which a new attempt's transcript is given to.
+        int PlaneCalls() => Script.Calls.Count(c => c.Name != "follow");
+        var calls = PlaneCalls();
         var before = World.World;
 
         World.Advance(MockWorld.Start);
@@ -259,7 +261,7 @@ public class PlaneNavigationTests : PlaneContext
         cut.WaitForAssertion(() => Assert.NotSame(before, Session.World));
         Assert.Equal(chosen.Id, Session.Selected);
         cut.WaitForAssertion(() => Assert.Equal(chosen.Id, BoundOf(cut)));
-        Assert.Equal(calls, Script.Calls.Count);
+        Assert.Equal(calls, PlaneCalls());
         Assert.Equal(passage, Passage(cut));
     }
 

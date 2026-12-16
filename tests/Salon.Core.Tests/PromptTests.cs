@@ -49,6 +49,15 @@ public class PromptTests
         Assert.Contains("`src/**`, `tests/**`", prompt, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_steps_prompt_holds_its_role_and_not_its_title()
+    {
+        var prompt = PromptBuilder.Build(Implement with { Title = "Implementer" }, 1, State("Fix the typo."), []);
+
+        Assert.StartsWith("Implement the task.\n", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Implementer", prompt, StringComparison.Ordinal);
+    }
+
     private static ToolCallStarted Looked(string step, int attempt, params string[] select) =>
         new() { StepId = step, Attempt = attempt, Tool = ToolCommands.Look, Select = select };
 

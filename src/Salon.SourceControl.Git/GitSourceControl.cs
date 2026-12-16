@@ -163,24 +163,30 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         }
     }
 
-    public CommitInfo Describe(string commit)
+    public CommitInfo Describe(string commit) =>
+        Log(commit, 1) is [var entry] ? entry.Info : throw new SourceControlException($"Git gave no description of commit '{commit}'.");
+
+    public IReadOnlyList<LogEntry> Log(string from, int count)
     {
-        var id = Resolve(commit);
-        var parts = Must(_main, null, "log", "--max-count=1", "--format=%P%x00%an%x00%ae%x00%cI%x00%B", id, "--").Split('\0');
-        if (parts.Length < 5)
+        var id = Resolve(from);
+        // A count below nought is no limit to git.
+        var parts = Must(_main, null, "log", "--first-parent", $"--max-count={Math.Max(count, 0)}", "-z", "--format=%H%x00%P%x00%an%x00%ae%x00%cI%x00%B", id, "--")
+            .Split('\0');
+        var entries = new List<LogEntry>();
+        for (var at = 0; at + 5 < parts.Length; at += 6)
         {
-            throw new SourceControlException($"Git gave no description of commit '{commit}'.");
+            // Git's own subject joins the lines of the first paragraph; the contract's is the first line alone.
+            var signature = new Signature(parts[at + 2], parts[at + 3]);
+            var subject = parts[at + 5].TrimStart('\n', '\r').Split('\n')[0].TrimEnd('\r');
+            entries.Add(new LogEntry(parts[at], new CommitInfo(
+                parts[at + 1].Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                signature,
+                subject,
+                signature == author && subject.StartsWith(SalonStart, StringComparison.Ordinal),
+                DateTimeOffset.Parse(parts[at + 4], CultureInfo.InvariantCulture))));
         }
 
-        // Git's own subject joins the lines of the first paragraph; the contract's is the first line alone.
-        var signature = new Signature(parts[1], parts[2]);
-        var subject = parts[4].TrimStart('\n', '\r').Split('\n')[0].TrimEnd('\r');
-        return new CommitInfo(
-            parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries),
-            signature,
-            subject,
-            signature == author && subject.StartsWith(SalonStart, StringComparison.Ordinal),
-            DateTimeOffset.Parse(parts[3], CultureInfo.InvariantCulture));
+        return entries;
     }
 
     public bool Carries(string commit, CommitMessage message)

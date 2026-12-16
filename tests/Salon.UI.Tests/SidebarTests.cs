@@ -133,6 +133,27 @@ public class SidebarTests : BunitContext
         Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("data-tip")));
     }
 
+    [Fact]
+    public void A_separator_parts_the_views_from_the_repositories_open_and_collapsed()
+    {
+        var side = Render<Sidebar>();
+        // The markup says nothing of what the stylesheet hides.
+        var hidden = System.Text.RegularExpressions.Regex.Matches(Sources.Wwwroot("salon.css"), @"(?m)^(\.side\.collapsed [^{]*)\{[^}]*display: none")
+            .Select(m => m.Groups[1].Value.Trim()).ToList();
+        Assert.NotEmpty(hidden);
+
+        void Parted()
+        {
+            var separator = side.Find(".side-nav > a[href=friction] + hr");
+            Assert.Single(side.FindAll(".side-nav > hr ~ .side-list"));
+            Assert.All(hidden, selector => Assert.False(separator.Matches(selector), selector));
+        }
+
+        Parted();
+        side.Find(".side-toggle").Click();
+        Parted();
+    }
+
     [Theory]
     [InlineData("", new[] { false, false, false, false, false })]
     [InlineData("plane", new[] { true, false, false, false, false })]

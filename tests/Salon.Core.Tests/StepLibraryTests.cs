@@ -102,6 +102,25 @@ public class StepLibraryTests
             Assert.Throws<JsonException>(() => SalonJson.ParseWorkflow("""{ "id": "w", "steps": [ { "id": "r", "step": "nope", "model": "verifier" } ] }""")).Message);
     }
 
+    [Theory]
+    [InlineData("Lead writer")]
+    [InlineData("Lead\\twriter")]
+    public void A_title_of_more_than_one_word_is_refused_and_the_step_is_named(string title)
+    {
+        var workflow = SalonJson.ParseWorkflow($$"""{ "id": "w", "steps": [ { "id": "r", "step": "review", "title": "{{title}}", "model": "verifier" } ] }""");
+
+        Assert.Contains(Validator.Validate(workflow), v => v.StepId == "r" && v.Message.Contains("Step 'r' has the title"));
+    }
+
+    [Fact]
+    public void A_title_given_as_null_is_no_title_and_is_not_refused()
+    {
+        var workflow = SalonJson.ParseWorkflow("""{ "id": "w", "steps": [ { "id": "a", "step": "implement", "title": null, "model": "strong" }, { "id": "approve", "step": "approve" } ] }""");
+
+        Assert.Null(workflow.Steps[0].Title);
+        Assert.DoesNotContain(Validator.Validate(workflow), v => v.Code == Validator.Structure);
+    }
+
     [Fact]
     public void A_workflow_that_names_no_library_step_reads_as_it_always_did()
     {

@@ -146,6 +146,7 @@ public class TaskPageTests : BunitContext
 
     public TaskPageTests()
     {
+        JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton<ITaskFeed>(_feed);
         Services.AddWorld(_feed);
     }
@@ -449,7 +450,11 @@ public class TaskPageTests : BunitContext
 
 public class StepDetailTests : BunitContext
 {
-    public StepDetailTests() => Services.AddSingleton<ITaskFeed>(new FakeFeed());
+    public StepDetailTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddSingleton<ITaskFeed>(new FakeFeed());
+    }
 
     private IRenderedComponent<StepDetail> Open(TaskView task, string stepId) =>
         Render<StepDetail>(parameters => parameters.Add(p => p.Step, task.FindStep(stepId)!));
@@ -465,8 +470,10 @@ public class StepDetailTests : BunitContext
         var step = Facts(detail, "section > dl.facts");
         Assert.Equal("Author", step["Kind"]);
         Assert.Equal("model-strong (strong)", step["Model"]);
-        Assert.Equal("Implement the task.", step["Role"]);
-        Assert.Equal("src/**, tests/**", step["Write scope"]);
+        // A step with no title says its kind and still shows its role.
+        Assert.StartsWith("Author", step["Role"]);
+        Assert.EndsWith("Implement the task.", step["Role"]);
+        Assert.Equal(["**", "**"], detail.FindAll(".file-tree .scope-pattern code").Select(c => c.TextContent));
         Assert.Equal(["Attempt 1 Failed", "Attempt 2 Passed", "Attempt 3 Passed"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["Failed", "Passed", "Passed"], detail.FindAll(".tabs.small button .state").Select(b => b.TextContent));
         // The stylesheet colours a tab's state by the button's class.
@@ -474,6 +481,19 @@ public class StepDetailTests : BunitContext
         Assert.Equal("Attempt 3 Passed", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
         Assert.Equal("cccccccc", Facts(detail, ".attempt > dl.facts")["Commit"]);
         Assert.Equal("Fixed the test.", detail.Find(".result.passed .markdown").TextContent.Trim());
+    }
+
+    [Fact]
+    public void A_step_taken_from_the_library_shows_its_title_and_opens_its_role_from_it()
+    {
+        var workflow = SalonJson.ParseWorkflow("""{ "id": "w", "steps": [ { "id": "implement", "step": "implement", "model": "strong" } ] }""");
+        var detail = Open(TaskView.Build("t", workflow, []), "implement");
+
+        Assert.Equal("Implementer", Facts(detail, "section > dl.facts")["Role"]);
+
+        detail.Find("dl.facts .long-open").Click();
+
+        Assert.Contains(StepLibrary.Find("implement")!.Role, detail.Find("[role=dialog]").TextContent);
     }
 
     [Fact]
@@ -496,9 +516,11 @@ public class StepDetailTests : BunitContext
         Assert.Equal(["test HostTests", "build", "build"], calls.Select(c => c.QuerySelector("code")!.TextContent));
         Assert.Equal(["Exit 1 · 12s", "Refused", "Running"], calls.Select(c => c.QuerySelector(".call-state")!.TextContent));
         Assert.Equal("Left changed TestResults/a.trx", calls[0].QuerySelector(".left-behind")!.TextContent);
-        Assert.Equal("<b>1 failed</b>", calls[0].QuerySelector("details pre")!.TextContent);
-        Assert.Equal("Output", calls[0].QuerySelector("summary")!.TextContent);
-        Assert.Equal("Reason", calls[1].QuerySelector("summary")!.TextContent);
+        Assert.Equal("<b>1 failed</b>", calls[0].QuerySelector(".call-body pre")!.TextContent);
+        Assert.Contains("outside where this step may write", calls[1].QuerySelector(".call-body pre")!.TextContent);
+        // A failure and a file left changed are seen on the line, without opening it.
+        Assert.Equal("Left files changed", calls[0].QuerySelector("summary .left-flag")!.TextContent);
+        Assert.Equal([true, true, false], calls.Select(c => c.ClassList.Contains("bad")));
         Assert.Null(calls[2].QuerySelector("details"));
         Assert.DoesNotContain("<b>1 failed</b>", detail.Markup);
     }
@@ -540,18 +562,15 @@ public class StepDetailTests : BunitContext
         var items = detail.FindAll(".transcript li");
         // The stylesheet sets what was said apart from a tool's input by the class of the item.
         Assert.Equal(["said", "tool"], items.Select(i => i.ClassName));
-        Assert.Equal(["Text", "Tool"], items.Select(i => i.QuerySelector(".kind")!.TextContent));
-        Assert.Equal($"I will add it. {Samples.Markup}", items[0].QuerySelector(".text")!.TextContent);
-        Assert.Equal("Edit {\"file_path\":\"src/a.cs\"}", items[1].QuerySelector(".text")!.TextContent);
+        Assert.Equal($"I will add it. {Samples.Markup}", items[0].QuerySelector(".text")!.TextContent.Trim());
+        Assert.Equal("Edit", items[1].QuerySelector("summary code")!.TextContent);
+        Assert.Equal("{\"file_path\":\"src/a.cs\"}", items[1].QuerySelector("details > pre")!.TextContent);
         Assert.Empty(detail.FindAll(".transcript script, .transcript b"));
 
         Assert.Equal("scope violation: docs/notes.md", detail.Find(".result.failed .markdown").TextContent.Trim());
-        var lists = detail.FindAll("ul.files").Select(l => l.TextContent.Trim()).ToList();
-        Assert.Equal(3, lists.Count);
-        Assert.Equal("docs/notes.md", lists[0]);
-        Assert.Equal("src/a.cs", lists[1]);
-        Assert.Contains("auto · 71,234 tokens before", lists[2]);
-        Assert.Contains("Out of scope", detail.Markup);
+        Assert.Equal(["docs/notes.md", "src/a.cs"], detail.FindAll("li.tree-file > code").Select(f => f.GetAttribute("data-tip")));
+        Assert.Contains("Out of scope", detail.Find("li.tree-file > code[data-tip='docs/notes.md']").ParentElement!.TextContent);
+        Assert.Contains("auto · 71,234 tokens before", detail.Find(".attempt > ul.files").TextContent);
     }
 
     [Fact]
@@ -591,7 +610,7 @@ public class StepDetailTests : BunitContext
         var step = Facts(detail, "section > dl.facts");
         Assert.Equal("implement", step["Reviews"]);
         Assert.Equal("implement", step["Inputs"]);
-        Assert.Equal("None", step["Write scope"]);
+        Assert.Contains("May write nothing", detail.Markup);
         Assert.Equal("Correct and complete.", detail.Find(".result.passed .markdown").TextContent.Trim());
         Assert.Empty(detail.FindAll(".transcript"));
         Assert.Empty(detail.FindAll(".tabs.small"));
@@ -661,15 +680,43 @@ public class StepDetailTests : BunitContext
         var detail = Open(Samples.Running(said: 620), "implement");
 
         Assert.Equal(500, detail.FindAll(".transcript li").Count);
-        Assert.Equal("saying 121", detail.Find(".transcript li .text").TextContent);
-        Assert.Equal("saying 620", detail.FindAll(".transcript li .text").Last().TextContent);
+        Assert.Equal("saying 121", detail.Find(".transcript li .text").TextContent.Trim());
+        Assert.Equal("saying 620", detail.FindAll(".transcript li .text").Last().TextContent.Trim());
         Assert.Contains("Latest 500 of 620", detail.Find("p.muted").TextContent);
 
         detail.Find("button.link").Click();
 
         Assert.Equal(620, detail.FindAll(".transcript li").Count);
-        Assert.Equal("saying 1", detail.Find(".transcript li .text").TextContent);
+        Assert.Equal("saying 1", detail.Find(".transcript li .text").TextContent.Trim());
         Assert.Empty(detail.FindAll("button.link"));
+    }
+
+    [Fact]
+    public void A_search_finds_an_entry_from_before_the_latest_500_and_says_when_nothing_matches()
+    {
+        var detail = Open(Samples.Running(said: 620), "implement");
+
+        detail.Find(".transcript-search").Input("SAYING 7");
+
+        // 7, 70 to 79: all of them older than what is shown without a search.
+        Assert.Equal(11, detail.FindAll(".transcript li").Count);
+        Assert.Equal("saying 7", detail.Find(".transcript li .text").TextContent.Trim());
+
+        detail.Find(".transcript-search").Input("no such words");
+
+        Assert.Empty(detail.FindAll(".transcript li"));
+        Assert.Equal("No entry matches.", detail.Find("[role=status]").TextContent);
+    }
+
+    [Fact]
+    public void A_search_keeps_a_tool_call_whose_input_matches()
+    {
+        var detail = Open(Samples.AtGate(), "implement");
+        detail.FindAll(".tabs.small button")[0].Click();
+
+        detail.Find(".transcript-search").Input("src/a.cs");
+
+        Assert.Equal("Edit", Assert.Single(detail.FindAll(".transcript li")).QuerySelector("code")!.TextContent);
     }
 
     [Fact]

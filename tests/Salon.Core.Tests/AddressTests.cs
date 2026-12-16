@@ -61,6 +61,19 @@ public class AddressTests
     }
 
     [Theory]
+    [InlineData("salon: [SAL-TK-472 outcome] Mend the merge", "SAL-TK-472")]
+    [InlineData("salon: [A1B-PL-39 begin-merge] of main", "A1B-PL-39")]
+    [InlineData("salon: [SAL-PL-9e.2 up-to-date] with main", "SAL-PL-9e.2")]
+    [InlineData("salon: [SAL-TK-136 SAL-PL-9e implement·1] Add budget", "SAL-TK-136")]
+    [InlineData("salon: [merge] Join SAL-TK-7", null)]
+    [InlineData("salon: [SAL-PR-3 catalogue] Record the address", null)]
+    [InlineData("salon: tidy SAL-TK-7 [SAL-TK-7]", null)]
+    [InlineData("[SAL-TK-7 docs] A person's own commit", null)]
+    [InlineData("salon: [SAL-TK-7 and no end", null)]
+    public void A_commit_of_salons_names_the_first_address_in_its_bracket(string subject, string? named) =>
+        Assert.Equal(named, Addresses.InSubject(subject)?.ToString());
+
+    [Theory]
     [InlineData("SAL", true)]
     [InlineData("A1B", true)]
     [InlineData("sal", false)]

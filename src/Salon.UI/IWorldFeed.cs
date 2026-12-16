@@ -219,14 +219,17 @@ public sealed record BoardDetail(IReadOnlyList<WorldMessage> Messages);
 /// <summary>One note the Desk keeps, with the time it was last written.</summary>
 public sealed record DeskNoteEntry(string Id, string Section, string Text, DateTimeOffset At);
 
-/// <summary>One line of the notes' change log: what was done to which entry, and when.</summary>
-public sealed record DeskNoteChange(DateTimeOffset At, string Kind, string Id);
-
 /// <summary>
 /// What the Desk's notes hold, read only. <see cref="Heading"/> says whose words they are. <see cref="Problem"/> is
 /// set, with the entries empty, when the notes file could not be understood. All of it is plain text.
 /// </summary>
-public sealed record DeskNotesView(string Heading, IReadOnlyList<DeskNoteEntry> Entries, IReadOnlyList<DeskNoteChange> Changes, string? Problem = null);
+public sealed record DeskNotesView(string Heading, IReadOnlyList<DeskNoteEntry> Entries, string? Problem = null);
+
+/// <summary>
+/// One commit of a repository's history. <see cref="Address"/> is the task, plan or plan's step its subject names,
+/// or null where it names none.
+/// </summary>
+public sealed record CommitHistoryEntry(string Subject, string Author, DateTimeOffset Time, string? Address);
 
 /// <summary>
 /// The note left for a plan's owner, read only: its <see cref="Text"/>, or in its place the <see cref="Problem"/>
@@ -252,6 +255,9 @@ public interface IWorldFeed
 
     /// <summary>The notes a Desk keeps, read only, by the Desk's node id. Null where there are none to show.</summary>
     DeskNotesView? Notes(string nodeId) => null;
+
+    /// <summary>The last commits of a repository's checked-out head, newest first, by its Desk's node id. Null where there are none to show.</summary>
+    IReadOnlyList<CommitHistoryEntry>? CommitHistory(string nodeId) => null;
 
     /// <summary>The note left for a plan's owner, by the plan's node id. Null where none was left.</summary>
     OwnerNoteView? OwnerNote(string nodeId) => null;

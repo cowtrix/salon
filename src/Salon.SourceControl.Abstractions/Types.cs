@@ -18,6 +18,9 @@ public sealed record Signature(string Name, string Email);
 /// </summary>
 public sealed record CommitInfo(IReadOnlyList<string> Parents, Signature Author, string Subject, bool BySalon, DateTimeOffset Time);
 
+/// <summary>One commit of a history: its id and what <see cref="IRepository.Describe"/> says of it.</summary>
+public sealed record LogEntry(string Commit, CommitInfo Info);
+
 /// <summary>
 /// A working copy of a commit in a folder of its own, made by <see cref="IRepository.AddWorkingCopy"/>.
 /// <see cref="Folder"/> is where it is. <see cref="Token"/> is what the implementation recorded when it was made, so that

@@ -231,6 +231,11 @@
                     <DeskNotesPanel Notes="deskNotes" />
                 }
 
+                @if (World.CommitHistory(node.Id) is { Count: > 0 } commits)
+                {
+                    <CommitHistory @key="@($"commits {node.Id}")" Commits="commits" Session="Session" Repository="@node.Repository" />
+                }
+
                 @if (commands is not null && folder is { Missing: false })
                 {
                     <StartTask Commands="commands" Repositories="[folder]" />
@@ -281,10 +286,16 @@
 
                 @if (World.OwnerNote(node.Id) is { } ownerNote)
                 {
-                    <details class="about owner-note-fold">
-                        <summary>Note for the owner</summary>
+                    if (ownerNote.Problem is not null)
+                    {
                         <OwnerNotePanel Note="ownerNote" />
-                    </details>
+                    }
+                    else if (ownerNote.Text is { } noteText)
+                    {
+                        <div class="about">
+                            <LongText @key="node.Id" Title="Notes for the owner" Text="@noteText" ClosedLabel="Notes for the owner" />
+                        </div>
+                    }
                 }
 
                 break;

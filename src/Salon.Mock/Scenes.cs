@@ -57,6 +57,12 @@ internal static class MockWorkflows
         Steps = [.. Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Role = LongTexts.Role } : s)],
     };
 
+    /// <summary>As <see cref="Reviewed"/>, with an author that has a title beside a reviewer that has none.</summary>
+    public static readonly Workflow Titled = Reviewed with
+    {
+        Steps = [.. Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Title = "Implementer" } : s)],
+    };
+
     /// <summary>A plan, five who work at once, a check, a review and a gate.</summary>
     public static readonly Workflow Swarm = Crew("swarm", 5, review: true);
 
@@ -137,6 +143,7 @@ public static class Scenes
     private static readonly (SceneInfo Info, Action<MockWorld> Build)[] Known =
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
+        (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
         (new("fully-held", "two tasks that build and hold all of the machine, with none waiting", false), FullyHeld),
@@ -182,6 +189,7 @@ public static class Scenes
         (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
+        (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
     ];
@@ -286,6 +294,45 @@ public static class Scenes
         // The agent at work may be sent a message, which is answered late, so that the page can be seen holding it as sent.
         world.MayTalkTo(world.StepNode(task, "implement"));
         world.SendsAnswerAfter = TimeSpan.FromSeconds(8);
+    }
+
+    private static void LongTranscript(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+
+        List<Beat> script =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                var attempt = task.Attempt(implement);
+                void Tool(string name, string input) => task.Record(new AgentOutput { StepId = implement.Id, Attempt = attempt, Kind = "toolCall", Text = $"{name} {input}" });
+                long Called(string tool, params string[] select) => task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = attempt, Tool = tool, Select = select });
+                void Ended(long call, int exit, string output, string end = ToolCallFinished.Completed, params string[] changed) =>
+                    task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = attempt, Call = call, ExitCode = exit, End = end, Output = output, ChangedPaths = changed, DurationMs = 12_400 });
+
+                for (var i = 1; i <= 12; i++)
+                {
+                    task.Say(implement, $"Part {i}: the export keeps the last row it wrote, so that a broken run is taken up where it stopped. I am reading `Export{i}.cs` and what calls it before changing anything.");
+                    Tool("Read", $"{{\"file_path\":\"src/Export/Part{i}.cs\"}}");
+                }
+
+                Tool("Grep", "{\"pattern\":\"ResumeFrom\",\"path\":\"src\",\"glob\":\"**/*.cs\",\"output_mode\":\"content\",\"head_limit\":50}");
+                Ended(Called("build"), 0, "Build succeeded.");
+                Ended(Called("build"), 1, MockOutput.BuildFailed);
+                task.Record(new ToolCallRefused { StepId = implement.Id, Attempt = attempt, Tool = "delete", Reason = "These files are outside where this step may write: README.md." });
+                Ended(Called("test", "ExportTests"), -1, "", ToolCallFinished.TimedOut);
+                Ended(Called("test", "QueueTests", "ResumeTests"), 0, "All passed.", ToolCallFinished.Completed, "TestResults/run.trx");
+                Tool("Edit", "{\"file_path\":\"src/Export.cs\",\"old_string\":\"var row = 0;\",\"new_string\":\"var row = state.LastRow + 1;\"}");
+                task.Say(implement, "## Where it stands\n\nThe build passes again. Two things are left:\n\n- a resume after a **failed write**;\n- the importer, which keeps its offset in memory.");
+                var queued = Called("test");
+                task.Record(new ResourceQueued { StepId = implement.Id, Attempt = attempt, Check = "test", Call = queued, Claim = new Dictionary<string, int> { ["cpus"] = 4 }, Place = 2, Total = 3 });
+            },
+        ];
+        world.AddTask("demo", workflow, Want(2), script, 1, Minutes(3));
     }
 
     private static void HeldRights(MockWorld world)
@@ -969,6 +1016,41 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
+    /// <summary>A task whose first try wrote where it may not, and whose second kept its work with one file put back.</summary>
+    private static void ScopeAndFiles(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed with
+        {
+            Steps = [.. MockWorkflows.Reviewed.Steps.Select(s => s.Id == "implement" ? s with { WriteScope = ["src/**", "tests/**/*.cs", "guide/export.md", "samples/**"] } : s)],
+        };
+        var implement = workflow.FindStep("implement")!;
+
+        List<Beat> strayed =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Record(new ScopeViolation { StepId = implement.Id, Attempt = task.Attempt(implement), Paths = ["docs/notes.md"] });
+                task.Finish(implement, false, "scope violation: docs/notes.md");
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Touch(implement, "src/Export/Resume.cs");
+                task.Touch(implement, "src/Export/Formats/CommaSeparatedValuesWithAHeaderRowAndQuotedFieldsWriterForResumedExports.cs");
+                task.Touch(implement, "tests/ExportTests.cs");
+                task.Record(new FilesPutBack { StepId = implement.Id, Attempt = task.Attempt(implement), Paths = ["README.md"] });
+                task.Finish(implement, true, "The export resumes where it stopped.");
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(2), strayed, 100, Minutes(12));
+
+        // A second task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
     private static void Toolbars(MockWorld world)
     {
         HeldMerge(world);
@@ -1134,8 +1216,8 @@ public static class Scenes
             Step("b", "**Unread dates are reported.** A date it cannot read is reported with its line.", PlanStepState.Done, false, Merged(world, 8, 560), Merged(world, 10, 530)) with { After = ["a"] },
             Step("c", "**The new dates.** The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
 
-        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
-        var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
+        var export = world.AddTask("demo", MockWorkflows.Titled, Want(2), Scripts.Of(MockWorkflows.Titled), 4, Minutes(6));
+        var progress = world.AddTask("demo", MockWorkflows.Titled, Want(9), Scripts.Of(MockWorkflows.Titled, failsOnce: "review"), 9, Minutes(9));
         var stopped = Merged(world, 6, 120);
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
             Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
@@ -1155,11 +1237,19 @@ public static class Scenes
             Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
             Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
         world.CheckingLanding("e", awaitsTurn);
+        world.LeaveOwnerNote("demo", "DEM-PL-2", "Resuming and progress both write the export's record.\nLand c before d where they meet.\n\n- Dropped: resuming from the last whole row. A row may be half written.\n- Watch `src/Salon.Exports/Resume/`: its tests need a broken file.");
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));
         world.Play(export);
         world.Play(progress);
+
+        // Oldest first: each commit goes above the ones before it.
+        world.Commit("demo", "Read me says how to run the exports", "Robin Vale", null);
+        world.Commit("demo", "[DEM-PL-2 plan] The export may be resumed", "Robin Vale", "DEM-PL-2");
+        world.Commit("demo", $"[{stopped.Shortcode} DEM-PL-2c.1 implement·1] A broken export is found where it stopped", "salon", stopped.Shortcode);
+        world.Commit("demo", "[DEM-TK-999 outcome] A task that is no longer listed", "salon", "DEM-TK-999");
+        world.Commit("demo", $"[{export.Shortcode} DEM-PL-2c.2 implement·1] It is taken up from there, shown whole: src/Salon.Exports/Resume/BrokenExportResumptionCoordinator.cs", "salon", export.Shortcode);
     }
 
     private static void StalledPlan(MockWorld world)

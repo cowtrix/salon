@@ -41,6 +41,20 @@ public class HeaderLayoutTests : BunitContext
     }
 
     [Fact]
+    public void Collapsing_the_sidebar_leaves_the_header_as_it_was()
+    {
+        var layout = RenderLayout(new PageBuild("dev 3d7acd64843e"));
+        var open = layout.Find("header.top").OuterHtml;
+
+        layout.Find("[aria-label='Hide sidebar']").Click();
+
+        Assert.NotEmpty(layout.FindAll("aside.side.collapsed"));
+        Assert.Equal(open, layout.Find("header.top").OuterHtml);
+        // The markup says nothing of what the stylesheet hides or moves.
+        Assert.DoesNotMatch(@":has\(\.side\.collapsed\)[^,{]*(header|\.(top|name|brand|build|bar-wrap)\b)", Sources.Wwwroot("salon.css"));
+    }
+
+    [Fact]
     public void With_no_build_named_the_header_shows_none()
     {
         var layout = RenderLayout();

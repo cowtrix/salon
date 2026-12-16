@@ -15,7 +15,11 @@ public class ChangeSignTests : BunitContext
 
     private readonly FakeFeed _feed = new();
 
-    public ChangeSignTests() => Services.AddSingleton<ITaskFeed>(_feed);
+    public ChangeSignTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddSingleton<ITaskFeed>(_feed);
+    }
 
     [Fact]
     public void The_change_lists_its_files_each_with_a_sign_of_how_it_changed()
@@ -25,13 +29,15 @@ public class ChangeSignTests : BunitContext
 
         var view = Render<ChangeView>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, task.TaskId));
 
-        view.WaitForAssertion(() => Assert.Equal(3, view.FindAll("ul.files li").Count));
+        view.WaitForAssertion(() => Assert.Equal(3, view.FindAll("li.tree-file").Count));
         // The stylesheet colours a sign by how the file changed, which its class says.
         Assert.Equal(["change-kind added", "change-kind edited", "change-kind deleted"], view.FindAll("ul.files .change-kind").Select(s => s.ClassName));
         Assert.Equal(["Added", "Edited", "Deleted"], view.FindAll("ul.files .change-kind").Select(s => s.GetAttribute("aria-label")));
         Assert.Equal(["+", "~", "−"], view.FindAll("ul.files .change-kind").Select(s => s.TextContent));
-        Assert.Equal(["src/a.cs", "src/b.cs", "src/c.cs"], view.FindAll("ul.files code").Select(c => c.TextContent));
-        Assert.Equal(["+2 −0", "+1 −1", "+0 −1"], view.FindAll("ul.files .muted").Select(c => c.TextContent));
+        Assert.Equal(["a.cs", "b.cs", "c.cs"], view.FindAll("li.tree-file code").Select(c => c.TextContent));
+        Assert.Equal(["+2 −0", "+1 −1", "+0 −1"], view.FindAll("li.tree-file .muted").Select(c => c.TextContent));
+        // The change has no write scope, so no file is said to be in or out of one.
+        Assert.Empty(view.FindAll(".scope-mark, .tree-flag"));
     }
 
     [Fact]
@@ -44,7 +50,7 @@ public class ChangeSignTests : BunitContext
         detail.FindAll(".tabs.small button")[0].Click();
 
         detail.WaitForAssertion(() => Assert.Equal("Added", detail.Find("ul.files .change-kind").GetAttribute("aria-label")));
-        Assert.Equal("src/a.cs", detail.Find("ul.files .change-kind").ParentElement!.QuerySelector("code")!.TextContent);
+        Assert.Equal("src/a.cs", detail.Find("ul.files .change-kind").ParentElement!.QuerySelector("code")!.GetAttribute("data-tip"));
     }
 
     [Fact]
@@ -57,6 +63,6 @@ public class ChangeSignTests : BunitContext
         detail.FindAll(".tabs.small button")[0].Click();
 
         Assert.Empty(detail.FindAll(".change-kind"));
-        Assert.Contains("src/a.cs", detail.Markup);
+        Assert.Single(detail.FindAll("li.tree-file > code[data-tip='src/a.cs']"));
     }
 }

@@ -94,10 +94,22 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         }
     });
 
-    public CommitInfo Describe(string commit) => Locked(() =>
+    public CommitInfo Describe(string commit) => Log(commit, 1)[0].Info;
+
+    public IReadOnlyList<LogEntry> Log(string from, int count) => Locked<IReadOnlyList<LogEntry>>(() =>
     {
-        var found = store.Find(commit);
-        return new CommitInfo(found.Parents, found.Author, found.Subject, found.Author == author && found.Subject.StartsWith(SalonStart, StringComparison.Ordinal), found.Time);
+        var entries = new List<LogEntry>();
+        for (var next = store.Find(from); entries.Count < count; next = store.Find(next.Parents[0]))
+        {
+            var bySalon = next.Author == author && next.Subject.StartsWith(SalonStart, StringComparison.Ordinal);
+            entries.Add(new LogEntry(next.Id, new CommitInfo(next.Parents, next.Author, next.Subject, bySalon, next.Time)));
+            if (next.Parents.Count == 0)
+            {
+                break;
+            }
+        }
+
+        return entries;
     });
 
     public bool Carries(string commit, CommitMessage message)

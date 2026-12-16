@@ -7,7 +7,7 @@ namespace Salon.Host;
 /// <summary>
 /// The world as tasks give it, with each repository's Desk as its conversation gives it: what was said, what
 /// it has proposed, and whether it is taking a turn; and the same of each plan's owner, with the note left for it.
-/// It reads the conversations on a timer and writes nothing.
+/// It reads the conversations, and each repository's last commits, on a timer and writes nothing.
 /// </summary>
 public sealed class DeskFeed : BackgroundService, IWorldFeed
 {
@@ -22,15 +22,17 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
     private readonly Func<string, Task>? _wake;
     private readonly TimeProvider _time;
+    private readonly CommitHistoryReader _commits;
     private readonly HashSet<(string Repository, string TaskId, string Standing, int Attempts)> _woken = [];
 
     /// <param name="wake">
     /// Has a repository's Desk take a turn, given its key. Called once for each escalation of a task the Desk
     /// dispatched, when the Desk is not taking a turn and has not been told of it. Without it nothing but the person gives a turn.
     /// </param>
-    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, TimeProvider time, Func<string, Task>? wake = null)
+    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, TimeProvider time, CommitHistoryReader commits, Func<string, Task>? wake = null)
     {
         _time = time;
+        _commits = commits;
         _wake = wake;
         _tasks = tasks;
         _inner = new TaskWorldFeed(tasks);
@@ -76,9 +78,6 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
     private volatile IReadOnlyDictionary<string, DeskNotesView> _notes = new Dictionary<string, DeskNotesView>();
 
-    /// <summary>The most lines of the change log shown.</summary>
-    public const int ChangesShown = 5;
-
     internal DeskNotesView ReadNotes(string folder)
     {
         var store = new DeskNotes(folder, _time);
@@ -99,11 +98,76 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             problem = $"The Desk's notes at {store.FilePath} could not be read: {e.Message}";
         }
 
-        return new DeskNotesView(DeskNotes.Heading, entries, [.. store.ReadChanges(ChangesShown).Select(c => new DeskNoteChange(c.At, c.Kind, c.Id))], problem);
+        return new DeskNotesView(DeskNotes.Heading, entries, problem);
     }
 
     private static string Signature(DeskNotesView view) =>
-        string.Join('\u0001', [view.Problem ?? "", .. view.Entries.Select(n => $"{n.Id}|{n.Section}|{n.At:o}|{n.Text}"), "--", .. view.Changes.Select(c => $"{c.At:o}|{c.Kind}|{c.Id}")]);
+        string.Join('\u0001', [view.Problem ?? "", .. view.Entries.Select(n => $"{n.Id}|{n.Section}|{n.At:o}|{n.Text}")]);
+
+    /// <summary>The most commits of a repository's history given.</summary>
+    public const int CommitsShown = 100;
+
+    /// <summary>How long before a head is asked for again where none of the checkout's branch files has moved.</summary>
+    public static readonly TimeSpan HeadLook = TimeSpan.FromSeconds(5);
+
+    private volatile IReadOnlyDictionary<string, History> _histories = new Dictionary<string, History>();
+
+    /// <summary>A repository's history as last read. <see cref="Head"/> and <see cref="Entries"/> are null until a reading succeeds.</summary>
+    private sealed record History(string? Head, IReadOnlyList<CommitHistoryEntry>? Entries, string Stamp, long At, bool Failed);
+
+    /// <summary>A repository's history as the last <see cref="Refresh"/> read it.</summary>
+    public IReadOnlyList<CommitHistoryEntry>? CommitHistory(string nodeId) =>
+        _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is { Missing: false } repository
+            ? _histories.GetValueOrDefault(repository.Key)?.Entries
+            : null;
+
+    /// <summary>Returns whether any repository's head has moved.</summary>
+    private bool RefreshHistories()
+    {
+        var before = _histories;
+        var histories = new Dictionary<string, History>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var repository in _tasks.Repositories.Where(r => !r.Missing))
+        {
+            var was = before.GetValueOrDefault(repository.Key);
+            var history = ReadHistory(repository, was);
+            histories[repository.Key] = history;
+            changed |= history.Head != was?.Head;
+        }
+
+        _histories = histories;
+        return changed;
+    }
+
+    /// <summary>A reading that fails leaves the one before it standing, and is tried again as a quiet repository is.</summary>
+    private History ReadHistory(RepositoryView repository, History? was)
+    {
+        var stamp = "";
+        try
+        {
+            stamp = FolderTaskFeed.RefsStamp(repository.Path);
+            if (was is not null && was.Stamp == stamp && _time.GetElapsedTime(was.At) < HeadLook)
+            {
+                return was;
+            }
+
+            return _commits.Read(repository.Path, CommitsShown, was?.Head) is { } read
+                ? new History(read.Head, [.. read.Commits.Select(Entry)], stamp, _time.GetTimestamp(), Failed: false)
+                : was! with { Stamp = stamp, At = _time.GetTimestamp(), Failed = false };
+        }
+        catch (Exception e)
+        {
+            if (was is not { Failed: true })
+            {
+                _logger.LogWarning(e, "The history of {Repository} could not be read.", repository.Key);
+            }
+
+            return new History(was?.Head, was?.Entries, stamp, _time.GetTimestamp(), Failed: true);
+        }
+    }
+
+    private static CommitHistoryEntry Entry(Salon.SourceControl.LogEntry commit) =>
+        new(commit.Info.Subject, commit.Info.Author.Name, commit.Info.Time, Addresses.InSubject(commit.Info.Subject)?.ToString());
 
     /// <summary>The note left for a plan's owner as the last <see cref="Refresh"/> read it.</summary>
     public OwnerNoteView? OwnerNote(string nodeId) =>
@@ -170,8 +234,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     public ConversationState? State(string repository) => _desks.GetValueOrDefault(repository);
 
     /// <summary>
-    /// Reads every listed repository's conversation again, and every plan's owner's and note. Returns whether any
-    /// conversation had more in it or any note differed.
+    /// Reads every listed repository's conversation again, and every plan's owner's and note, and each repository's
+    /// history where its head moved. Returns whether any conversation had more in it, any note differed or any head moved.
     /// </summary>
     public bool Refresh()
     {
@@ -219,12 +283,13 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
 
         var ownersChanged = RefreshOwners();
-        if (changed || notesChanged || ownersChanged)
+        var headsMoved = RefreshHistories();
+        if (changed || notesChanged || ownersChanged || headsMoved)
         {
             Raise();
         }
 
-        return changed || notesChanged || ownersChanged;
+        return changed || notesChanged || ownersChanged || headsMoved;
     }
 
     /// <summary>Reads the note of every plan shown, and the conversation of the owner of every plan that goes on.</summary>

@@ -58,6 +58,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     private readonly List<WorldNode> _extras = [];
     private readonly List<RepositoryPlan> _plans = [];
     private readonly Dictionary<string, string> _doing = [];
+    private readonly Dictionary<string, IReadOnlyList<CommitHistoryEntry>> _commits = [];
+    private readonly Dictionary<string, OwnerNoteView> _ownerNotes = [];
     private readonly List<WorldLink> _links = [];
     private readonly HashSet<string> _talkable = new(StringComparer.Ordinal);
     private readonly HashSet<(string Repository, string TaskId)> _archived = [];
@@ -199,6 +201,26 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             return _doing.TryGetValue(nodeId, out var doing) ? new DeskDetail(doing) : null;
         }
     }
+
+    public IReadOnlyList<CommitHistoryEntry>? CommitHistory(string nodeId)
+    {
+        lock (_gate)
+        {
+            return _commits.GetValueOrDefault(nodeId);
+        }
+    }
+
+    public OwnerNoteView? OwnerNote(string nodeId)
+    {
+        lock (_gate)
+        {
+            return _ownerNotes.GetValueOrDefault(nodeId);
+        }
+    }
+
+    /// <summary>The note left for the owner of the plan of that address.</summary>
+    internal void LeaveOwnerNote(string repository, string address, string text) =>
+        _ownerNotes[WorldView.PlanNodeId(repository, Addresses.Parse(address)!.Value)] = new OwnerNoteView(text);
 
     public BoardDetail? Board(string nodeId)
     {
@@ -682,6 +704,14 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _doing[id] = doing;
         _talkable.Add(id);
         return id;
+    }
+
+    /// <summary>A commit newer than those the repository already has.</summary>
+    internal void Commit(string repository, string subject, string author, string? address)
+    {
+        var id = WorldView.DeskNodeId(repository);
+        _commits[id] = [new CommitHistoryEntry(subject, author, Now, address), .. _commits.GetValueOrDefault(id) ?? []];
+        Changed?.Invoke();
     }
 
     /// <summary>A board inside a repository, or inside a task when one is named.</summary>
