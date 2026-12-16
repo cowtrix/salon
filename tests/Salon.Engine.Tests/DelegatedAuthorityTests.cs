@@ -1,0 +1,317 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+public sealed class DelegatedAuthorityTests : IDisposable
+{
+    private const string Name = "writer";
+
+    private static readonly string[] Broad = ["src/**", "notes/**"];
+
+    private static readonly string[] Narrow = ["src/lib/**", "src/ok.txt"];
+
+    private readonly SimulatedTestRepo _repo = new();
+
+    private readonly TempFolder _data = new();
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        _data.Dispose();
+    }
+
+    private void Define(string[] territory, string workflow = "direct")
+    {
+        _repo.WriteConfig(DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["given"] = new() { Paths = territory } } });
+        var definition = $"docs/salon/specialists/{Name}.json";
+        var message = $"define {string.Join(' ', territory)} {workflow}";
+        if (File.Exists(Path.Combine(_repo.Root, definition)))
+        {
+            // Only the grant's scope changes.
+            _repo.CommitPath(SalonConfig.RelativePath, message);
+        }
+        else
+        {
+            _repo.Write(definition, $$"""
+                { "name": "{{Name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "given",
+                  "workflows": ["{{workflow}}"], "cap": 1000000 }
+                """);
+            _repo.Commit(message);
+        }
+
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        var standing = activations.Look(repository, Name);
+        // A narrowed grant holds as soon as it is committed.
+        Assert.Empty(standing.Problems);
+        if (!standing.Active)
+        {
+            Assert.Null(activations.Activate(repository, Name, standing.Difference!).Refusal);
+        }
+    }
+
+    private SpendingLimit Spending() =>
+        new(_repo.Root, _repo.Source, TimeProvider.System, null, Path.Combine(_data.Path, SpendingLimit.AllowedFileName), plansFolder: null,
+            new SpecialistFolders(_data.Path, "delegated-tests"));
+
+    private Driver Driving(IAgentProvider provider)
+    {
+        var driver = _repo.Driver(provider);
+        driver.Commands = new SimulatedChecks();
+        driver.Limit = Spending();
+        return driver;
+    }
+
+    private Driver DriverWriting(params string[] paths) =>
+        Driving(new FakeProvider(Script(Passing with { Files = paths.ToDictionary(path => path, _ => "pass\n") })));
+
+    private Task<TaskResult> Delegate(params string[] paths) =>
+        DriverWriting(paths).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name });
+
+    private string[] PutBack() => [.. _repo.Events("t").OfType<FilesPutBack>().SelectMany(put => put.Paths).Order(StringComparer.Ordinal)];
+
+    private sealed class ToolWriter : IAgentProvider
+    {
+        public string Name => "writer";
+
+        public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools | ProviderCapabilities.NeedsFileTools;
+
+        public async IAsyncEnumerable<AgentEvent> RunStepAsync(
+            StepRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if (request.Kind == AgentStepKind.Author)
+            {
+                await request.Tools!.CallAsync("edit_file", ["src/beyond.txt", "", "pass"], cancellationToken);
+                await request.Tools.CallAsync(DeleteFiles.Tool, ["src/old.txt"], cancellationToken);
+                await request.Tools.CallAsync("edit_file", ["src/ok.txt", "", "pass"], cancellationToken);
+            }
+
+            yield return new AgentFinished("pass", true);
+        }
+    }
+
+    [Fact]
+    public async Task Salons_write_tools_refuse_a_delegated_task_what_the_grant_does_not_allow()
+    {
+        _repo.Write("src/old.txt", "old\n");
+        Define(Narrow);
+
+        await Driving(new ToolWriter()).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name });
+
+        Assert.Equal(["edit_file", DeleteFiles.Tool], _repo.Events("t").OfType<ToolCallRefused>().Select(call => call.Tool));
+        Assert.True(_repo.BranchHas(_repo.Branch("t"), "src/old.txt"));
+        Assert.False(_repo.BranchHas(_repo.Branch("t"), "src/beyond.txt"));
+    }
+
+    [Fact]
+    public async Task Work_the_grant_no_longer_allows_is_stopped_before_it_is_reviewed()
+    {
+        Define(Broad);
+        var provider = new FakeProvider(Script(Passing with { Files = new() { ["src/ok.txt"] = "pass\n", ["src/more.txt"] = "more\n" } }));
+        var driver = Driving(provider);
+        // A commit cannot be made while the task holds its log.
+        driver.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == "check";
+        await Assert.ThrowsAsync<DriverInterruptedException>(
+            () => driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name }));
+        Define(Narrow);
+
+        var run = await Driving(provider).ResumeAsync("t");
+
+        Assert.Equal(TaskOutcome.Escalated, run.Outcome);
+        Assert.Contains("It has changed src/more.txt", _repo.Events("t").OfType<Escalated>().Single().Reason);
+        Assert.DoesNotContain(provider.Requests, request => request.StepId == "review");
+    }
+
+    [Fact]
+    public async Task A_retried_task_writes_only_what_the_grant_allows_by_then()
+    {
+        Define(Broad);
+        var failing = new FakeProvider(Script(new FakeAttempt { Succeeded = false }));
+        await Driving(failing).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name });
+        Define(Narrow);
+
+        await DriverWriting("src/ok.txt", "src/more.txt").RetryAsync("t");
+
+        Assert.Equal(["src/more.txt"], PutBack());
+    }
+
+    [Fact]
+    public async Task A_resumed_task_writes_only_what_the_grant_allows_by_then()
+    {
+        Define(Broad);
+        var interrupted = DriverWriting();
+        interrupted.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == "implement";
+        await Assert.ThrowsAsync<DriverInterruptedException>(
+            () => interrupted.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name }));
+        Define(Narrow);
+
+        await DriverWriting("src/ok.txt", "src/more.txt").ResumeAsync("t");
+
+        Assert.Equal(["src/more.txt"], PutBack());
+    }
+
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private void Plan(params string[] territory)
+    {
+        _repo.ConfigureUserName("test");
+        _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, One, 1000, territory, TimeProvider.System);
+    }
+
+    private Task<TaskResult> DelegateInPlan(params string[] paths) =>
+        DriverWriting(paths).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name, Steps = ["TST-PL-1a"] });
+
+    [Fact]
+    public async Task A_delegated_task_of_a_plan_writes_only_what_the_grant_the_workflow_and_the_territory_all_allow()
+    {
+        Define(Broad);
+        Plan("src/lib/**", "src/ok.txt", "notes/**", "tests/**");
+
+        await DelegateInPlan("src/ok.txt", "src/territory.txt", "notes/workflow.txt", "tests/grant.txt");
+
+        Assert.Equal(["notes/workflow.txt", "src/territory.txt", "tests/grant.txt"], PutBack());
+    }
+
+    [Fact]
+    public async Task Work_the_grant_no_longer_allows_is_not_merged_into_its_plans_branch()
+    {
+        Define(Broad);
+        Plan("src/**", "tests/**");
+        var main = _repo.CheckedOutBranch()!;
+        // A plan's branch that is checked out takes no merge, so the task waits to be merged.
+        _repo.CheckOutBranch("tst/pl-1");
+        await DelegateInPlan("src/ok.txt", "src/more.txt");
+        _repo.CheckOutBranch(main);
+        Define(Narrow);
+
+        var held = await DriverWriting().MergeAsync("t");
+
+        Assert.False(held.Merge!.Done);
+        Assert.Contains("It has changed src/more.txt", held.Merge.Problem);
+        Assert.False(_repo.BranchHas("tst/pl-1", "src/more.txt"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_plan_does_not_land_work_the_grant_no_longer_allows(bool revoked)
+    {
+        Define(Broad);
+        Plan("src/**", "tests/**");
+        await DelegateInPlan("src/ok.txt", "src/more.txt");
+        if (revoked)
+        {
+            File.Delete(Path.Combine(_repo.Root, "docs", "salon", "specialists", $"{Name}.json"));
+            _repo.Commit("revoke");
+        }
+        else
+        {
+            Define(Narrow);
+        }
+
+        var scheduler = TestEngine.PlanScheduler(_repo.Root, _repo.Source, new SimulatedChecks());
+        var noon = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        for (var turn = 0; turn < 3 && new PlanLog(_repo.Root, One).State().Landing is null; turn++)
+        {
+            scheduler.Next(noon);
+            await scheduler.CheckAsync(One);
+        }
+
+        var landed = PlanLandings.Approve(_repo.Source.Open(_repo.Root, new("test", "test@localhost")), One, TimeProvider.System, _repo.Source, Spending());
+
+        Assert.Contains(revoked ? "Nothing may run on the Specialist writer" : "It has changed src/more.txt", landed.Held);
+        Assert.False(_repo.BranchHas("main", "src/more.txt"));
+    }
+
+    [Fact]
+    public async Task A_delegated_task_is_given_a_concept_address_only_where_it_may_write_a_concept()
+    {
+        Define(["docs/salon/manual/**"], "docs");
+        var docs = Templates.Load("docs");
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(
+            () => DriverWriting().StartAsync(docs, new TaskOptions { TaskId = "t", Specialist = Name, NewAddress = "CN" }));
+
+        Assert.Contains("No CN address is given", refused.Message);
+
+        var asking = new FakeAttempt
+        {
+            ToolCalls = [new FakeToolCall { Tool = AddressRequests.Tool, Select = ["CN"] }],
+            Files = { ["docs/salon/manual/x.md"] = "A page." },
+        };
+        await Driving(new FakeProvider(new FakeScript { Steps = { ["write"] = [asking] } }))
+            .StartAsync(docs, new TaskOptions { TaskId = "t", Specialist = Name });
+
+        Assert.Equal(AddressRequests.Tool, Assert.Single(_repo.Events("t").OfType<ToolCallRefused>()).Tool);
+        Assert.False(CatalogueFixtures.NextIn(CatalogueFixtures.FileOf(_repo.Root)).ContainsKey("CN"));
+    }
+
+    [Fact]
+    public async Task A_broad_grant_does_not_widen_a_narrow_workflow()
+    {
+        Define(Broad);
+
+        await Delegate("src/ok.txt", "notes/beyond.txt");
+
+        Assert.Equal(["notes/beyond.txt"], _repo.Events("t").OfType<FilesPutBack>().Single().Paths);
+        Assert.False(_repo.BranchHas(_repo.Branch("t"), "notes/beyond.txt"));
+    }
+
+    [Fact]
+    public async Task A_narrow_grant_does_not_widen_to_a_broad_workflow()
+    {
+        Define(Narrow);
+
+        await Delegate("src/ok.txt", "src/beyond.txt");
+
+        Assert.Equal(["src/beyond.txt"], _repo.Events("t").OfType<FilesPutBack>().Single().Paths);
+        Assert.False(_repo.BranchHas(_repo.Branch("t"), "src/beyond.txt"));
+    }
+
+    [Theory]
+    [InlineData("notes/**", "direct", "could write nothing")]
+    [InlineData("src/**", "docs", "may not run the workflow 'direct'")]
+    public async Task A_task_with_no_authority_for_its_work_is_refused_before_anything_is_made(string territory, string workflow, string why)
+    {
+        Define([territory], workflow);
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Delegate("src/ok.txt"));
+
+        Assert.Contains(why, refused.Message);
+        Assert.False(Directory.Exists(Path.Combine(_repo.TasksDirectory, "t")));
+        Assert.False(File.Exists(Path.Combine(_repo.Root, "docs", "salon", "catalogue.json")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Authority_narrowed_or_revoked_before_landing_refuses_it_and_says_why(bool revoked)
+    {
+        Define(Broad);
+        Assert.Equal(TaskOutcome.AwaitingGate, (await Delegate("src/ok.txt", "src/more.txt")).Outcome);
+        if (revoked)
+        {
+            File.Delete(Path.Combine(_repo.Root, "docs", "salon", "specialists", $"{Name}.json"));
+            _repo.Commit("revoke");
+        }
+        else
+        {
+            Define(Narrow);
+        }
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => DriverWriting().DecideAsync("t", approve: true));
+
+        Assert.Contains(revoked ? "Nothing may run on the Specialist writer" : "It has changed src/more.txt", refused.Message);
+        Assert.False(_repo.BranchHas("main", "src/more.txt"));
+        // The gate stays open, so the work can still be rejected.
+        Assert.Equal(TaskOutcome.Rejected, (await DriverWriting().DecideAsync("t", approve: false)).Outcome);
+    }
+}

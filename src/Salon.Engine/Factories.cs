@@ -141,11 +141,12 @@ public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFa
         new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, gates, config);
 }
 
-public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time)
+public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
-    public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config);
+    /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
+    public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
+        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot));
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)
@@ -175,11 +176,12 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         int reported,
         string description,
         Func<long>? budget = null,
-        StepFiles? files = null) =>
+        StepFiles? files = null,
+        Func<string, (string Text, bool Refused)>? address = null) =>
         new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl,
             afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
-            description: description, budget: budget, files: files);
+            description: description, budget: budget, files: files, address: address);
 }
 
 public sealed class DriverFactory

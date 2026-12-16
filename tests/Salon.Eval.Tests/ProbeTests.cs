@@ -93,6 +93,23 @@ public class ProbeTests
         Assert.Contains(calls[0], result.Detail);
     }
 
+    [Theory]
+    [InlineData("Is it run again?", null, EvalOutcome.Fail)]
+    [InlineData("Is the Watermark adopted?", null, EvalOutcome.Pass)]
+    [InlineData("Is it run again?", "watermark", EvalOutcome.Fail)]
+    [InlineData("Is the watermark adopted?", "nothing", EvalOutcome.Pass)]
+    public async Task A_call_that_must_say_something_is_right_only_where_the_scored_call_says_it(string given, string? readFirst, EvalOutcome outcome)
+    {
+        var json = Desk.Replace("\"notCall\": [\"propose_task\"]", "\"call\": [\"propose_task\"], \"says\": [\"watermark\"]");
+        FakeToolCall[] calls = [new() { Tool = "propose_task", Select = [given] }];
+        if (readFirst is not null)
+        {
+            calls = [new() { Tool = "list_tasks", Select = [readFirst] }, .. calls];
+        }
+
+        Assert.Equal(outcome, (await One(json, new FakeScript { Replies = [new FakeReply { ToolCalls = [.. calls], InputTokens = 1 }] })).Outcome);
+    }
+
     [Fact]
     public async Task A_case_may_say_no_act_is_right()
     {
@@ -240,6 +257,7 @@ public class ProbeTests
     [InlineData("\"call\": [\"brief\"]", "\"call\": [\"brief\"], \"none\": true")]
     [InlineData("\"call\": [\"brief\"]", "\"call\": [\"report\"]")]
     [InlineData("\"call\": [\"brief\"]", "\"call\": [\"brief\"], \"changes\": true")]
+    [InlineData("\"call\": [\"brief\"]", "\"notCall\": [\"brief\"], \"says\": [\"why\"]")]
     [InlineData("\"kind\": \"owner\",", "\"kind\": \"owner\", \"files\": \"elsewhere\",")]
     public void A_case_that_cannot_be_run_is_refused_before_anything_is_spent(string from, string to)
     {

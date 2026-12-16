@@ -70,17 +70,27 @@ or an id: a task's dated id is a different name, kept beside its address.
 
 ## Addresses of concepts
 
-Salon is to give every address, of every kind, as it gives tasks' and plans'. It does not
-yet for concepts: nothing in salon asks the allocator for a `CN` address. It gives only
-tasks' (`TK`, in `Driver.cs`), proposals' (`PR`, in `DeskRoom.cs`) and plans' (`PL`, in `Driver.cs` and
-`PlanAddressing.cs`). SAL-CN-1 to SAL-CN-13 were numbered by hand, and on 2026-12-08
-`"CN": 14` was written into `docs/salon/catalogue.json` with them, so the allocator knows they are
-taken and would not give them again.
+A task that writes a new concept asks salon for its `CN` address. Its validated workflow
+decides whether it may: an authoring step must be able to write a new file under
+`docs/salon/concepts/`, within the plan's territory where the task has one. No other
+permission is involved. A plan's `PL` address comes only with a task of the `plan` workflow
+that writes a new plan, so a `docs` task is refused one. A refused request spends no number.
 
-Until salon gives them, a new concept takes the number `catalogue.json` gives for `CN`, and
-raises it by one in the same commit. Only a person, or a session working with one by hand,
-can do that, as salon's agents never write `catalogue.json`. A task may change a concept
-that has an address; one that finds a new concept is wanted says so in its last message.
+A request is made as the task starts (`TaskOptions.NewAddress`) or by the writing step with
+`request_address`. The allocator is that of the repository's main checkout, whichever branch
+is checked out there, also for a task in a linked worktree. The address is given even where
+`catalogue.json` could not be committed, and the task records why.
+
+A task has one new concept address. It is recorded in the task's log and put in its writer's
+prompt, and asking again, in a retry or after a resume or restart, gives the same one. Where
+salon was cut off between numbering and recording, the claim kept in the catalogue's mark
+gives the same number: for a request from a step, and for a start whose task id the caller
+gave. A start with a new dated id cannot be matched with the one cut off, and its number is
+left unused.
+
+A change to a concept that exists keeps its address and asks for nothing. An address gives no
+right to write, and agents never edit `catalogue.json`. SAL-CN-1 to SAL-CN-13 were numbered
+by hand; salon numbers above the catalogue and above the concept files it finds.
 
 A concept's file is `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`. The
 term is for a person reading the folder; the address is what is cited.

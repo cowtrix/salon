@@ -387,6 +387,28 @@ public sealed class DeskRoom
             }
 
             var parts = about.Trim().Split('/', 2);
+            if (parts.Length == 2 && parts[0] == Escalations.Specialist)
+            {
+                var conversation = ConversationHost.Read(room.Settings.Directory);
+                var key = room.Listed()
+                    .Where(task => task.Reference == parts[1] || task.TaskId == parts[1])
+                    .Select(task => Escalations.SpecialistKeys + Owner.TaskKey(task))
+                    .FirstOrDefault(key => conversation.Told.ContainsKey(key) && !conversation.Passed.ContainsKey(key));
+                if (key is null)
+                {
+                    return Refused("That names nothing salon has told you of that still waits on you.");
+                }
+
+                var (given, why) = Escalations.Noted(title, act, budget: null);
+                if (why is not null)
+                {
+                    return Refused(why);
+                }
+
+                host.Record(room.Settings, new PassedUp { Key = key, Line = line, Title = given!.Title, Suggestion = given.Suggestion });
+                return new ToolCallResult("Recorded. The task already waits on the user, who reads your line here.", 0);
+            }
+
             if (parts.Length != 2 || Addresses.Parse(parts[0]) is not { Kind: Addresses.Plan } plan)
             {
                 return Refused("Give `about` as salon gave it: a plan's address, a stroke, and what waits.");

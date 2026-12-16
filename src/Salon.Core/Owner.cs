@@ -184,7 +184,10 @@ public static class Owner
     /// plan's budget used up.
     /// </summary>
     public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
-        [.. All(state, waiting, spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text))];
+        [.. All(state, waiting, spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text)
+        {
+            Specialist = waiting.FirstOrDefault(task => TaskKey(task) == e.Key)?.Specialist,
+        })];
 
     private static string Recheck(PlanState state) =>
         $" Where it failed for nothing in the code, running it again on that commit is the user's to do, from the plan's page, and you have no tool for it.";

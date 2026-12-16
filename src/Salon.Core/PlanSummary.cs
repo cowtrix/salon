@@ -65,7 +65,12 @@ public static class PlanSummary
 
         foreach (var escalation in passed)
         {
-            var reached = Escalations.With(state.Passes, escalation.Key) == Escalations.User ? "the user" : "the Desk";
+            var reached = Escalations.With(state.Passes, escalation.Key) switch
+            {
+                Escalations.User => "the user",
+                Escalations.Specialist => "its Specialist",
+                _ => "the Desk",
+            };
             sb.Append($"- {OneLine(escalation.First().Text)}\n  It went as far as {reached}.\n");
             foreach (var pass in escalation)
             {

@@ -21,7 +21,7 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
     [
         Desk.ListTasks, Desk.TaskStatus, Desk.TaskChanges, Desk.ListFriction, Desk.RepositoryState,
         ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ToolCommands.Look, Rights.FetchTool, Rights.ReadLogTool,
-        AgentReports.Tool, .. ToolCommands.FileReaders, ToolCommands.EditFile,
+        AgentReports.Tool, SpecialistAgent.OwnTasks, .. ToolCommands.FileReaders, ToolCommands.EditFile,
     ];
 
     private readonly List<string> _calls = [];
@@ -40,6 +40,11 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
         }
     }
 
+    /// <summary>What <see cref="FirstAct"/> was given; empty where there is none.</summary>
+    public IReadOnlyList<string> FirstActGiven { get; private set; } = [];
+
+    private bool _acted;
+
     /// <summary>The findings last reported and taken; null where no report was sent.</summary>
     public IReadOnlyList<Finding>? Findings { get; private set; }
 
@@ -56,6 +61,12 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
         lock (_calls)
         {
             _calls.Add(tool);
+            if (!_acted && !Reading.Contains(tool))
+            {
+                _acted = true;
+                FirstActGiven = [.. select];
+            }
+
             if (files is not null && ToolCommands.FileReaders.Contains(tool))
             {
                 return Task.FromResult(files.Read(tool, select, cancellationToken));

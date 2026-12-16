@@ -29,7 +29,7 @@ public class RightsTests
     {
         var workflow = Assembled();
         var docs = Offered(workflow.Steps[0], workflow, 2, true);
-        Assert.Equal([DeleteFiles.Tool, CannotDo.Tool, DescribeChange.Tool, AgentReports.Tool, ReportFriction.Tool], docs);
+        Assert.Equal([DeleteFiles.Tool, CannotDo.Tool, DescribeChange.Tool, AgentReports.Tool, ReportFriction.Tool, AddressRequests.Tool], docs);
         Assert.Equal([AgentReports.Tool, ReportFriction.Tool], Offered(workflow.Steps[1], workflow, 2, true));
 
         Assert.Equal([DeleteFiles.Tool, ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, CannotDo.Tool, DescribeChange.Tool, AgentReports.Tool, ReportFriction.Tool], Offered(workflow.Steps[2], workflow, 2, true));

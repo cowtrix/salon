@@ -27,6 +27,32 @@ public sealed class SpecialistGrantsTests
         Assert.Equal(holds, string.Join(' ', rights.SelectMany(r => r.Any ? ["any"] : r.Hosts!)));
     }
 
+    [Theory]
+    [InlineData("a.org b.org", "b.org", true)]
+    [InlineData("any", "b.org", true)]
+    [InlineData("a.org", "b.org", false)]
+    [InlineData("a.org", "any", false)]
+    [InlineData("", "b.org", false)]
+    public void A_delegated_step_may_reach_only_web_hosts_within_the_grant(string granted, string asked, bool runs)
+    {
+        static StepRight[] Reading(string hosts) => hosts switch
+        {
+            "" => [],
+            "any" => [new() { Name = "web-read", Any = true }],
+            _ => [new() { Name = "web-read", Hosts = hosts.Split(' ') }],
+        };
+        var grant = new Specialist("writer.json", new SpecialistDefinition { Name = "writer", Workflows = ["read"], Rights = Reading(granted) }, ["src/**"]);
+        var workflow = new Workflow
+        {
+            Id = "read",
+            Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = Reading(asked) }],
+        };
+
+        var refusals = new DelegatedAuthority(grant, Territory: null, Protected: []).Refusals(workflow);
+
+        Assert.Equal(runs, refusals.Count == 0);
+    }
+
     [Fact]
     public void A_listener_keeps_only_what_it_heard_before_and_still_does()
     {

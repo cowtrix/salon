@@ -87,7 +87,8 @@ public static class ConfigLoader
     /// <see cref="Workflow.WithoutLastUsersGate"/> and <see cref="Validator.ValidateWithinTerritory"/>.
     /// </summary>
     /// <param name="territory">What the task's plan lets its tasks write; null for a task that has no plan.</param>
-    public static void RequireAtStart(Workflow workflow, SalonConfig config, IReadOnlyList<string>? territory = null)
+    /// <param name="delegated">A Specialist delegated the task: the territory narrows its steps' scopes and does not replace them.</param>
+    public static void RequireAtStart(Workflow workflow, SalonConfig config, IReadOnlyList<string>? territory = null, bool delegated = false)
     {
         if (workflow.Assembled)
         {
@@ -102,7 +103,7 @@ public static class ConfigLoader
 
         var run = territory is null ? workflow : workflow.WithoutLastUsersGate();
         Require(run, config, inPlan: territory is not null);
-        if (territory is not null)
+        if (territory is not null && !delegated)
         {
             Refuse(run, Validator.ValidateWithinTerritory(run, territory));
         }

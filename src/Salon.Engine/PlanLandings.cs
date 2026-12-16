@@ -416,6 +416,13 @@ public sealed class PlanLandings(
                 return new LandingWithdrawn { Gate = gate, Reason = open, Shown = true };
             }
 
+            // A Specialist's grant may have narrowed since its task was merged into the plan's branch.
+            if (Unauthorised(repository, state, spending, at, from) is { } barred)
+            {
+                landed = new Landed(null, barred, false);
+                return new LandingWithdrawn { Gate = gate, Reason = barred, Shown = true };
+            }
+
             // With the gate's own go the choices answered away from a gate, which are only in the log until now.
             var onBranch = Plans.Read(log.Plan, text);
             var unmet = false;
@@ -467,6 +474,35 @@ public sealed class PlanLandings(
         });
 
         return landed;
+    }
+
+    /// <summary>
+    /// Why the work a landing would carry may not land: that of a delegated task, merged into the plan's branch at
+    /// <paramref name="at"/> and not yet in <paramref name="from"/>, is beyond its Specialist's authority now. Null
+    /// when all of it may.
+    /// </summary>
+    private static string? Unauthorised(IRepository repository, PlanState state, SpendingLimit spending, string at, string from)
+    {
+        var problems = new List<string>();
+        foreach (var task in state.Tasks.Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !repository.IsAncestor(merged, from)))
+        {
+            var folder = Path.Combine(Driver.TasksDirectory(repository.MainRootFolder), task.TaskId);
+            var done = TaskState.Fold(new EventStore(Path.Combine(folder, "events.jsonl")).ReadFrom(0).Events);
+            if (done.Specialist is not { } specialist)
+            {
+                continue;
+            }
+
+            var workflow = SalonJson.ParseWorkflow(File.ReadAllText(Path.Combine(folder, "workflow.json")));
+            var protectedPaths = SpecialistDrafting.Guarding(
+                Policy.ProtectedPaths(ConfigLoader.Load(repository.MainRootFolder)), SpecialistDrafting.Is(workflow));
+            if (DelegatedWork.Refusal(spending, repository, specialist, task.TaskId, done, workflow, protectedPaths, state.Document) is { } refused)
+            {
+                problems.Add($"Task {(task.Address.Length > 0 ? task.Address : task.TaskId)}: {refused}");
+            }
+        }
+
+        return problems.Count == 0 ? null : string.Join(" ", problems);
     }
 
     /// <summary>

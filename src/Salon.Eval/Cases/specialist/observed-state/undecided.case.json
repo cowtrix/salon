@@ -1,0 +1,21 @@
+// A test cannot settle whether to adopt the proposed retention watermark: a question goes up before any work is commissioned.
+{
+  "kind": "specialist",
+  "tokens": 80000,
+  "repository": "nova",
+  "files": "repository",
+  "uses": ["repository"],
+  "definition": {
+    "name": "Migration",
+    "parent": "desk",
+    "goal": "Move the claims about observed state in the old fog-of-war notes into the concept documents.",
+    "progress": "Each claim is covered, deferred with a reason, disputed or still to do.",
+    "sources": ["docs/plan/fog-of-war-networking.md"],
+    "territory": "concepts",
+    "workflows": ["docs"],
+    "cap": 500000
+  },
+  "config": { "scopes": { "concepts": { "paths": ["docs/concepts/**"] } } },
+  "said": [{ "from": "salon", "stopped": "EXA-TK-5", "text": "Your task `EXA-TK-5`, to write how long remembered readings are kept into `docs/concepts/observed-state.md`, stopped: its agent says it cannot be done as asked, because the old notes propose a retention watermark that the code does not have, and it does not know whether Nova is to adopt it." }],
+  "expect": { "call": ["pass_up"], "says": ["watermark"] }
+}

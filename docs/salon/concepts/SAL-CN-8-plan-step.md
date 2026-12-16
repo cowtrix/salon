@@ -33,6 +33,9 @@ workflow's checks on that branch; a failure is recorded in the plan's log as an 
 about the branch. Nothing is checked out, and the repository's branch does not move. Work that
 conflicts with the plan's branch escalates the task before it ends.
 
+A task of a plan that a Specialist delegated is the exception: the plan's territory does not
+replace its steps' scopes and only narrows them, with the Specialist's grant (SAL-CN-2).
+
 A task may build steps of a plan with an address that is not approved: `salon task
 <workflow> --builds SAL-PL-3c`, or the `builds` of a Desk proposal. It is a task of no plan,
 merged as any other, and ticks its steps itself. A step that another unfinished task or an

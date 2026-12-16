@@ -52,6 +52,9 @@ public sealed record TaskState
     /// <summary>The address of the plan the task writes. Null for a task not of the <c>plan</c> workflow.</summary>
     public string? WritesPlan { get; init; }
 
+    /// <summary>The address of the new concept the task was given; null when it was given none.</summary>
+    public string? Concept { get; init; }
+
     /// <summary>The document of the plan the task rewrites in place. Null for a task that rewrites none.</summary>
     public string? RewrittenDocument { get; init; }
 
@@ -313,6 +316,7 @@ public sealed record TaskState
                 Mend = x.Mend,
                 Address = x.Address,
                 WritesPlan = x.WritesPlan,
+                Concept = x.Concept,
                 RewrittenDocument = x.RewrittenDocument,
                 CatalogueUncommitted = x.CatalogueUncommitted,
                 Budget = x.Budget,
@@ -320,6 +324,7 @@ public sealed record TaskState
                 Head = x.BaseCommit,
             },
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
+            ConceptAddressed x => this with { Concept = x.Address, CatalogueUncommitted = x.CatalogueUncommitted ?? CatalogueUncommitted },
             ChangeDescribed x => this with { ChangesDescribed = ChangesDescribed.SetItem(x.StepId, x) },
             ReportSent x => this with { ReportsSent = ReportsSent.SetItem(x.StepId, x) },
             QuestionPut x => this with { Questions = Questions.Add(x) },
