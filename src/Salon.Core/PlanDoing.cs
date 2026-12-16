@@ -212,7 +212,7 @@ public static class PlanActivity
             return state.HeldGate?.Gate == gate ? Waits($"Gate {gate} held for the owner")
                 : state.LandingEscalation is { } landingFailed && landingFailed.Commit == tip ? Stops($"{landingFailed.Check} failed for the landing at {gate}")
                 : held.CheckedOut ? Starting(Stops(checkedOut))
-                : tip is not null && state.LandingDue(gate, tip) ? Waits($"Checks due for the landing at {gate}") with { State = "Checks due", Gate = gate }
+                : tip is not null && state.LandingDue(gate, tip) ? Waits($"Checks due for the landing at {gate}")
                 : null;
         }
 

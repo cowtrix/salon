@@ -533,12 +533,29 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void A_plan_header_and_a_step_header_say_the_address_once()
+    public async Task A_plan_header_and_a_step_header_say_the_address_once()
     {
         var cut = Column(true, Gated(null));
 
         Assert.Equal("T", cut.Find(".column-head h2").TextContent.Trim());
         Assert.Equal("TST-PL-1", cut.Find(".column-head code.address").TextContent);
+
+        await SelectStep(cut, "d");
+
+        Assert.Equal("d", cut.Find(".column-head h2 .step-letter").TextContent);
+        Assert.Equal("d The moves", cut.Find(".column-head h2").TextContent.Trim());
+        Assert.Equal("TST-PL-1d", cut.Find(".column-head code.address").TextContent);
+    }
+
+    [Theory]
+    [InlineData("Started again: main moved (fa03c14).", null, "Checks restarted")]
+    [InlineData(null, "Result on fa03c14 dropped: the branch moved (867d777).", "Result dropped")]
+    public void With_nothing_under_way_a_restart_and_a_dropped_result_are_told_apart(string? restarted, string? dropped, string heading)
+    {
+        var cut = Column(true, Running() with { Checks = new PlanChecksView(null, null, restarted, dropped) });
+
+        Assert.Equal(heading, cut.Find(".plan-doing-state").TextContent);
+        Assert.Contains(restarted ?? dropped!, cut.Find(".plan-doing button[aria-label=Why]").GetAttribute("data-tip"));
     }
 
     [Fact]

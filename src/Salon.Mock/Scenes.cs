@@ -1263,6 +1263,7 @@ public static class Scenes
             Step("a", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Done, false, Merged(world, 6, 190)),
             Step("b", "**Old logs are removed.** A log older than a month is removed.", PlanStepState.Waiting) with { After = ["a"] });
         world.Doing(new(PlanDoingKind.Stopped, "test failed on the plan's branch"));
+        world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.AfterTask, "test", "867d7771a2b3")] });
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>

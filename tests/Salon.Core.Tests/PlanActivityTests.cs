@@ -128,6 +128,9 @@ public class PlanActivityTests
             var view = Told(row.State, row.Held, Built);
             Assert.Equal((row.Kind, row.What), (view.Doing!.Kind, view.Doing.What));
         });
+
+        // The command line prints the landing's gate once.
+        Assert.Equal("Checks due for the landing at d", Told(Approved, spent, Built).Doing!.Said(_ => "now"));
     }
 
     [Fact]

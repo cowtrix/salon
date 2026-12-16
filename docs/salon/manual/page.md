@@ -71,8 +71,10 @@
   alone.
 - **What a plan is doing is drawn as fields** (`PlanDoingLine`): a state, then the check,
   the time elapsed and each next step, its letter apart from its title. Why it is checking,
-  such as `main` having moved, is in the hint on the button beside the state. A failed check,
-  blocked work and a required decision are written out. A header gives the plan's or step's
+  such as `main` having moved, is in the hint on the button beside the state. With nothing
+  under way, the status is headed "Checks restarted" where a landing went round again and
+  "Result dropped" where only a run's result was dropped, with the reason in the same hint. A
+  failed check, blocked work and a required decision are written out. A header gives the plan's or step's
   address once; a click or keyboard focus selects it whole, to be copied. The `quiet-plans`
   and `waiting-check` scenes show the status.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows

@@ -435,7 +435,7 @@
         <code class="address" tabindex="0" onfocus="getSelection().selectAllChildren(this)" onclick="getSelection().selectAllChildren(this)" @attributes='Tip.On("How to refer to this")'>@address</code>
     };
 
-    private static string Crumb(WorldNode node) =>node.Label.Length > 0 ? node.Label : node.Id;
+    private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 
     private static RenderFragment InsideBadge(bool waits) => __builder =>
     {

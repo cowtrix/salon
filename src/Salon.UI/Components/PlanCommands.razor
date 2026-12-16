@@ -158,12 +158,9 @@
     }
 
     @* Figures and findings come after what waits on the person. *@
-    @{
-        IReadOnlyList<string> notes = new[] { checks?.Restarted, checks?.Dropped }.OfType<string>().ToList();
-    }
-    @if (doing is not null || notes.Count > 0)
+    @if (doing is not null || checks?.Restarted is not null || checks?.Dropped is not null)
     {
-        <PlanDoingLine Doing="doing" Notes="notes" />
+        <PlanDoingLine Doing="doing" Restarted="@checks?.Restarted" Dropped="@checks?.Dropped" />
     }
 
     @if (whole && runs && plan.FailedChecks.Count > 0)
