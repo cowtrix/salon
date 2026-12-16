@@ -127,7 +127,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// <param name="mend">The plan whose branch, in conflict with the repository's, the task mends.</param>
     /// <param name="builds">The steps of a plan that is not approved which the task builds.</param>
     /// <param name="rewrites">The plan, not approved, that the task rewrites in place.</param>
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null)
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -192,6 +192,21 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
                 arguments.AddRange(["--dispatched-by", dispatchedBy]);
             }
 
+            if (specialist is not null)
+            {
+                arguments.AddRange(["--specialist", specialist]);
+            }
+
+            if (taskId is not null)
+            {
+                arguments.AddRange(["--task-id", taskId]);
+            }
+
+            if (newAddress is not null)
+            {
+                arguments.AddRange(["--new-address", newAddress]);
+            }
+
             if (steps is { Count: > 0 })
             {
                 arguments.AddRange(["--steps", string.Join(',', steps)]);
@@ -229,6 +244,21 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             }
         }
     }
+
+    /// <summary>How a Specialist's dispatch starts and resumes its tasks: as any task is, in a process of its own.</summary>
+    public SpecialistLaunching Specialists => new(
+        async (start, _) =>
+        {
+            var outcome = await StartAsync(
+                start.Description, start.Workflow, budget: null, dispatchedBy: $"Specialist {start.Specialist}",
+                specialist: start.Specialist, taskId: start.TaskId, newAddress: start.NewConcept ? Addresses.Concept : null);
+            return (outcome.Done, outcome.Message);
+        },
+        async (taskId, _) =>
+        {
+            var outcome = await InterveneAsync(taskId, Intervention.Resume, "", 0);
+            return (outcome.Done, outcome.Message);
+        });
 
     /// <summary>Task folders left by a starter that was killed, or that gave up waiting.</summary>
     private static void ClearOldDescriptions()

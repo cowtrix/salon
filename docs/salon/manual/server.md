@@ -36,8 +36,8 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
 every checkout shares. Salon can read and check definitions, keep their
 [activation](#activation-on-this-machine), match its [listeners](#listeners) and keep an active
-Specialist's [conversation](#a-specialists-conversation). Nothing runs from one yet, and no
-command or page shows them.
+Specialist's [conversation](#a-specialists-conversation), from which it starts its
+[tasks](#a-specialists-tasks). No Specialist takes a turn yet, and no command or page shows them.
 
 | Key | What it holds |
 | --- | --- |
@@ -233,8 +233,9 @@ is committed. The repository and the name are the whole identity, so a restart o
 definition keeps the history and the notes.
 
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
-`notes.json` may be edited by hand. The only tools salon gives a Specialist are `note` and
-[`listeners`](#listeners); it reads the main checkout with the provider's file tools.
+`notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
+[`listeners`](#listeners), and `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks);
+it reads the main checkout with the provider's file tools.
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
 `Specialist: <name>`. A plan may have several such lines. Salon looks for them in the committed
@@ -246,12 +247,34 @@ evidence in the plans, to report gaps to the Desk, and to stay available after i
 complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told.
 
+## A Specialist's tasks
+
+A Specialist starts a task with `start_task`: a key, a description and a workflow of its grant.
+Nobody approves the start. The task is recorded as the Specialist's, and `own_tasks` lists its
+tasks and how each stands. No turn is given yet, so nothing calls these tools in the installed
+program.
+
+- **One key, one task.** Before anything is launched, salon writes the key and the task's id to
+  `dispatches.jsonl` in the Specialist's folder. The same key with the same brief starts no
+  second task. A key whose task has started is refused with another brief.
+- **After an interruption** salon reads the task's log. Where the log records no start, the same
+  id is started again. Where it does, and no process drives the unfinished task, salon resumes it.
+  Only a repeated dispatch does this; nothing retries by itself.
+- **A refusal** says why, makes no task and gives no address: an inactive or paused Specialist, a
+  [spending bound](#what-a-specialist-may-spend), or a workflow, territory or right beyond the
+  grant.
+- **Landing** is a person's. A workflow must end at a gate, which only a person decides, and a
+  Specialist has no tool that approves a gate or a landing or answers a question. A task it
+  starts is of no plan.
+- **Siblings** whose work overlaps are not held back and none has priority. A conflict is met at
+  the merge, as between any two tasks.
+
 ## What a Specialist may spend
 
 Two bounds hold a Specialist's work: its cap, and the repository's limit. What its turns and
 the tasks it delegated use, weighted as the limit counts, is counted once against each. A task
 records the Specialist that delegated it, so its use stays the Specialist's through retries,
-resumes and restarts. No command or page delegates a task for a Specialist yet.
+resumes and restarts.
 
 - **A cap sets nothing aside.** What an idle Specialist has not spent is open to other work.
 - **The period** is the repository's. With no limit set, a cap still holds, over periods of

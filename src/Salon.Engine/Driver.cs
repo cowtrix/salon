@@ -118,6 +118,9 @@ internal enum DriverPoint
     AfterCommit,
     DuringToolCall,
 
+    /// <summary>A start has written the task's files and not yet recorded that the task started.</summary>
+    BeforeStartRecorded,
+
     /// <summary>The task's branch holds the merge of its plan's branch, and nothing says so yet.</summary>
     AfterConflictBranch,
 
@@ -320,7 +323,8 @@ public sealed class Driver
         }
 
         var task = new Work(this, taskId, authority is null ? workflow.WithinTerritory(plan?.State.Territory) : workflow, config);
-        if (HoldsMore(task.Directory))
+        // A delegated start is repeated under the same id, so what a cut-off one left does not stand in its way.
+        if (HoldsMore(task.Directory) && !(options.Specialist is not null && CutOffStart(task.Directory)))
         {
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
         }
@@ -345,6 +349,14 @@ public sealed class Driver
         using var held = TaskLock.Take(task.Directory, taskId);
 
         // Another start of this id may have finished between the look above and the lock.
+        if (options.Specialist is not null && CutOffStart(task.Directory))
+        {
+            foreach (var file in StartFiles)
+            {
+                File.Delete(Path.Combine(task.Directory, file));
+            }
+        }
+
         if (HoldsMore(task.Directory))
         {
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
@@ -442,6 +454,11 @@ public sealed class Driver
         {
             File.WriteAllText(Path.Combine(task.Directory, "workflow.json"), SalonJson.Serialize(workflow));
             File.WriteAllText(Path.Combine(task.Directory, "task.json"), TaskInfoJson.Write(info));
+            if (Probe?.Invoke(DriverPoint.BeforeStartRecorded, taskId, 0) == true)
+            {
+                throw new DriverInterruptedException();
+            }
+
             task.Append(new TaskStarted
             {
                 TaskId = taskId,
@@ -465,7 +482,8 @@ public sealed class Driver
                 Provider = _provider.Name,
             });
         }
-        catch
+        // A crash runs no clean-up, so the one a test stages runs none either.
+        catch (Exception e) when (e is not DriverInterruptedException)
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
@@ -1050,6 +1068,15 @@ public sealed class Driver
     private static bool HoldsMore(string taskDirectory) =>
         Directory.Exists(taskDirectory)
         && Directory.EnumerateFileSystemEntries(taskDirectory).Any(e => Path.GetFileName(e) is not (TaskLock.LockFile or TaskLock.OwnerFile));
+
+    private static readonly string[] StartFiles = ["workflow.json", "task.json", "events.jsonl"];
+
+    /// <summary>True for a folder a start was cut off in: it holds only what a start writes, and no record that the task started.</summary>
+    private static bool CutOffStart(string taskDirectory) =>
+        HoldsMore(taskDirectory)
+        && Directory.EnumerateFileSystemEntries(taskDirectory)
+            .All(e => Path.GetFileName(e) is TaskLock.LockFile or TaskLock.OwnerFile || StartFiles.Contains(Path.GetFileName(e)))
+        && TaskState.Fold(new EventStore(Path.Combine(taskDirectory, "events.jsonl")).ReadAll()).TaskBranch is null;
 
     private string Folder(string taskId)
     {

@@ -405,6 +405,22 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.AddPlanBudget, [plan, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
 
+    [McpServerTool(Name = SpecialistAgent.StartTask)]
+    [Description("For a Specialist: starts a task of your own within your grant, without asking anyone. The task lands only when a person approves it. Refused from anything else.")]
+    public static Task<string> StartTask(
+        IHttpContextAccessor accessor,
+        [Description("Your own short name for this dispatch. Give the same key when you try the same dispatch again: it starts one task.")] string key,
+        [Description("What the task's agents are to be told: what is wanted, where, and how to tell it is done. They know nothing of your conversation.")] string description,
+        [Description("The workflow that runs it, one of your grant's.")] string workflow,
+        [Description("True for a task that writes a new concept, which is then given its address.")] bool newConcept = false,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.StartTask, [key, description, workflow, newConcept ? "yes" : ""], cancellationToken);
+
+    [McpServerTool(Name = SpecialistAgent.OwnTasks)]
+    [Description("For a Specialist: lists the tasks you started and how each stands. Refused from anything else.")]
+    public static Task<string> OwnTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.OwnTasks, [], cancellationToken);
+
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]
     public static Task<string> ListTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>

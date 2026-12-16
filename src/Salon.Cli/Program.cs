@@ -23,7 +23,7 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
@@ -33,6 +33,7 @@ public sealed class Program
         salon task <workflow> --default-provider <provider> --description <text>
                   [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
+        salon task <workflow> ... --specialist <name> [--task-id <id>] [--new-address CN]
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|decline [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
@@ -90,6 +91,9 @@ public sealed class Program
         plan's branch, runs without the gate at the workflow's end, and is merged into the plan's branch when its review passes.
         --builds names the steps of one plan that is not approved which a task builds, such as SAL-PL-3a. The task runs as any
         task does, and ticks those steps itself.
+        --specialist starts the task as that Specialist's own, within its grant on this machine; it lands only when you approve
+        it. It is how a Specialist's dispatch is started. Given again with the same --task-id, a start that was cut off before
+        the task was recorded as started begins over; one that was recorded is continued with resume.
         --rewrites names a plan that is not approved, such as SAL-PL-4, which a task of the plan workflow rewrites in place:
         the plan keeps its address, and what is ticked in it stays as it is.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
@@ -761,7 +765,7 @@ public sealed class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
+        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -775,9 +779,16 @@ public sealed class Program
             return Fail(Invalid, "--builds takes the steps of a plan that is not approved which the task builds, such as SAL-PL-3a.");
         }
 
+        if (flags.TryGetValue("new-address", out var newAddress) && newAddress != Addresses.Concept)
+        {
+            return Fail(Invalid, $"--new-address takes {Addresses.Concept}, for a task that writes a new concept.");
+        }
+
         var options = new TaskOptions
         {
             TaskId = flags.GetValueOrDefault("task-id"),
+            Specialist = flags.GetValueOrDefault("specialist"),
+            NewAddress = newAddress,
             ProviderName = providerName,
             ProviderOptions = providerOptions,
             Budget = budget,

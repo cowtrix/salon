@@ -16,11 +16,12 @@ public sealed class SpecialistRoom
     private readonly TimeProvider _time;
     private readonly SpecialistListeners _listeners;
     private readonly IRepository _repository;
+    private readonly SpecialistDispatch _dispatch;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
-        TimeProvider time, SalonConfig? config)
+        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching)
     {
         _time = time;
         var opened = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
@@ -42,6 +43,7 @@ public sealed class SpecialistRoom
         var checkout = opened.MainRootFolder;
         _listeners = new SpecialistListeners(dataFolder, time);
         _repository = opened;
+        _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time);
         var listening = _listeners.Inspect(opened, Name).Rules;
         Settings = new ConversationSettings(
             folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder)), config?.CompressAt);
@@ -81,7 +83,7 @@ public sealed class SpecialistRoom
     {
         public IReadOnlyList<string> Names => SpecialistAgent.Tools;
 
-        public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
+        public async Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
         {
             var given = string.Join(" | ", select.Select(s => s.ReplaceLineEndings(" ")));
             host.Record(room.Settings, new TurnToolCall
@@ -90,14 +92,21 @@ public sealed class SpecialistRoom
                 Name = tool.Length <= 40 ? tool : tool[..40],
                 Input = given.Length <= 500 ? given : given[..500],
             });
-            return Task.FromResult(tool switch
+            if (tool == SpecialistAgent.StartTask && select.Count == 4)
             {
+                var (done, message) = await room._dispatch.DispatchAsync(select[0], select[1], select[2], select[3] == "yes", cancellationToken);
+                return done ? new(message, null) : Refused(message);
+            }
+
+            return tool switch
+            {
+                SpecialistAgent.OwnTasks when select.Count == 0 => new(room._dispatch.Own(), null),
                 Desk.Note when select.Count is 2 or 3 =>
                     DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                Desk.Note or SpecialistListening.Tool => Refused("That is not how this tool is called."),
+                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks => Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
-            });
+            };
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
