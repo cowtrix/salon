@@ -114,7 +114,11 @@
   What a line means is `Bar.cs`; a new command is an entry there and a case in
   `Layout/CommandBar.razor`. It is the only place a message is written: focus in it drops
   a panel with the listener's conversation and the commands that apply. `bar.js` opens
-  and closes the panel; the server knows only whether it is pinned.
+  and closes the panel; the server knows only whether it is pinned. The empty box reads
+  "Message…" beside a `/` key mark, the shortcut that opens the bar on a command from
+  anywhere on the page where nothing is being written; a screen reader is told of commands in
+  words. With no one to talk to the box reads "/ for commands". The recipient is named before
+  the box, and an unsent draft takes the prompt's place in the closed bar.
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,

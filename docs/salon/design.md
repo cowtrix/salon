@@ -749,6 +749,20 @@ such as a branch having moved, is in a hint; a failure, blocked work or a requir
 never only there. The page does not read the sentence to find these: `PlanDoing` carries them,
 and builds the command line's sentence from them.
 
+Changed 2026-12-16, in SAL-PL-40d: **titles name changes, states describe current work, and
+explanations open on request.** The person, 2026-12-16: "We especially want to avoid "agent
+writing", a distinctive style of UX that agentic development can produce that sounds unhuman,
+overcomplicated, and difficult to parse." The bar's prompt follows it: "Message…", with `/`
+shown apart as a key. SAL-PL-39 before and after:
+
+- *Before.* The column's heading was "SAL-PL-39 Left bar and inspector: resource popup,
+  transcript view, files tree, role titles, commit history", with SAL-PL-39 drawn again
+  beside it.
+- *After.* The heading is "Left bar and inspector: resource popup, transcript view, files
+  tree, role titles, commit history", with SAL-PL-39 once beside it, and its state in a field
+  of its own. Its document has no `Display title:` line, so the page's title is still the
+  whole heading: the rule is not yet met for this plan.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each
