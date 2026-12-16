@@ -1,7 +1,36 @@
 namespace Salon.UI;
 
 /// <summary>What became of a command: whether it was taken up, what to tell the user, and the task it concerns.</summary>
-public sealed record CommandOutcome(bool Done, string Message, string? TaskId = null);
+public sealed record CommandOutcome(bool Done, string Message, string? TaskId = null)
+{
+    /// <summary>What <see cref="Message"/> says, in parts a page lays out; null where only the message is known.</summary>
+    public PlanResult? Plan { get; init; }
+}
+
+/// <summary>Where a plan's move got to. Pending is taken up and not yet finished.</summary>
+public enum PlanStanding
+{
+    Done,
+    Pending,
+    Failed,
+}
+
+/// <summary>A plan's move as answered: a few words for where it got to, and what goes with them.</summary>
+public sealed record PlanResult(string Verdict, PlanStanding Standing)
+{
+    public IReadOnlyList<PlanFact> Facts { get; init; } = [];
+
+    /// <summary>What the person has to read: warnings and what to do next. Never folded.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>What is read only on asking.</summary>
+    public IReadOnlyList<PlanDetail> Details { get; init; } = [];
+}
+
+/// <summary>A named value of a plan's result, with what a hint says of it.</summary>
+public sealed record PlanFact(string Name, string Value, string? Tip = null);
+
+public sealed record PlanDetail(string Title, IReadOnlyList<string> Lines);
 
 /// <summary>What the human may do to a task that waits on them, or has stalled.</summary>
 public enum Intervention

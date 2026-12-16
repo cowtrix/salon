@@ -772,6 +772,14 @@ workflow, branch and start time, not a label such as "Details". Decisions and er
 not folded into it. A plan step with one task no longer stands above the task's title: its
 state and brief are in the breadcrumbs.
 
+Changed 2026-12-16, in SAL-PL-40g: **a plan's move is answered in parts, below the toolbar.**
+The person: "We show a large, green, unstructured message when we select a plan that talks
+about a bunch of stuff. This should be structured, and below the toolbar." The move gives the
+page a verdict, facts, warnings and folded details beside its message, which stays as it was
+for the command line and older readers. The page never reads the message for them. Warnings
+and what to do next are not folded, and an approval that waits for its merge is not called a
+landing.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

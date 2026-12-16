@@ -142,6 +142,12 @@
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. A plan change is approved or declined beside the change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
+- **A plan's move is answered below the toolbar,** on the plan and on the step it was made
+  from, and the answer stays with the plan while something else is selected. A verdict
+  alone takes the status's colour. Approving gives the steps, the weighted budget and the
+  branch as fields, with `Territory` and `Budget calculation` folded. A landing says
+  whether it landed, waits for the server to merge it, or was not merged. Warnings and what
+  to do next are never folded. Any other answer is its whole message, with its line breaks.
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
@@ -222,6 +228,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `busy-desk`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `busy-desk`, `plan-results` (approvals and landings that answer). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

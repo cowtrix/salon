@@ -872,6 +872,66 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("failed", cut.Find(".plan-answer").ClassList);
     }
 
+    private static CommandOutcome Resulting(PlanResult result, bool done = true) => new(done, "The whole message.") { Plan = result };
+
+    private IRenderedComponent<WorldColumn> Answered(CommandOutcome outcome)
+    {
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        var cut = Column(true, Running(), Running(Second));
+        AddOther(cut);
+        _moves.Held.SetResult(outcome);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".plan-answer")));
+        return cut;
+    }
+
+    [Fact]
+    public async Task A_long_approval_is_fields_below_the_toolbar_with_territory_and_calculation_folded_and_is_there_on_coming_back()
+    {
+        string[] territory = [.. Enumerable.Range(1, 40).Select(n => $"src/Part{n}/**")];
+        var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
+        {
+            Facts = [new("Steps", "4"), new("Budget", "50,000", "Weighted tokens"), new("Branch", "tst/pl-1")],
+            Details = [new("Territory", territory), new("Budget calculation", ["a: 600", "b: 800"])],
+        }));
+
+        var moves = cut.Find(".plan-moves").Children.ToList();
+        Assert.True(moves.FindIndex(e => e.ClassList.Contains("plan-answer")) > moves.FindIndex(e => e.ClassList.Contains("toolbar")));
+        Assert.Equal(["Steps", "Budget", "Branch"], cut.FindAll(".plan-answer dt").Select(t => t.TextContent));
+        Assert.Equal(["4", "50,000", "tst/pl-1"], cut.FindAll(".plan-answer dd").Select(d => d.TextContent));
+        Assert.All(cut.FindAll(".plan-answer details"), d => Assert.False(d.HasAttribute("open")));
+        Assert.Equal(["Territory", "Budget calculation"], cut.FindAll(".plan-answer summary").Select(s => s.TextContent));
+        Assert.Contains("src/Part40/**", cut.Find(".plan-answer details").TextContent);
+        Assert.DoesNotContain("The whole message.", cut.Find(".plan-answer").TextContent);
+
+        await Select(cut, Second);
+        Assert.Empty(cut.FindAll(".plan-answer"));
+        await Select(cut, First);
+        Assert.Equal("Approved", cut.Find(".plan-verdict").TextContent);
+    }
+
+    [Theory]
+    [InlineData(PlanStanding.Done, true, "passed", "status")]
+    [InlineData(PlanStanding.Pending, true, "awaiting", "status")]
+    [InlineData(PlanStanding.Failed, false, "failed", "alert")]
+    public void Landed_merge_pending_and_refused_are_told_apart_and_their_warnings_are_never_folded(PlanStanding standing, bool done, string tone, string role)
+    {
+        var cut = Answered(Resulting(new PlanResult("Verdict", standing) { Warnings = ["Decline again to end it."] }, done));
+
+        var answer = cut.Find(".plan-answer");
+        Assert.Contains(tone, answer.ClassList);
+        Assert.Equal(role, answer.GetAttribute("role"));
+        Assert.Equal("Decline again to end it.", answer.QuerySelector("li")!.TextContent);
+        Assert.Empty(answer.QuerySelectorAll("details"));
+    }
+
+    [Fact]
+    public void An_answer_with_no_parts_shows_its_whole_message_with_its_lines()
+    {
+        var cut = Answered(new CommandOutcome(true, "First line.\nSecond line."));
+
+        Assert.Equal("First line.\nSecond line.", cut.Find(".plan-answer.plain").TextContent.Trim());
+    }
+
     [Fact]
     public async Task A_move_under_way_is_not_sent_twice_and_its_answer_stays_with_its_plan()
     {

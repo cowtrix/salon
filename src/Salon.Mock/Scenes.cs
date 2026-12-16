@@ -192,7 +192,8 @@ public static class Scenes
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
-        (new("busy-desk", "a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
+        (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
+        (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
     ];
 
     private static void BusyDesk(MockWorld world)
@@ -242,6 +243,36 @@ public static class Scenes
         {
             world.Commit("demo", $"[DEM-PL-1 tick] step a, part {n} of the record of progress", "Robin Vale", "DEM-PL-1");
         }
+    }
+
+    private static void PlanResults(MockWorld world)
+    {
+        static PlanStepView[] Two(PlanStepState first, PlanStepState landing) =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", first),
+            Step("b", "**The landing.** The record lands.", landing, gate: true) with { After = ["a"] },
+        ];
+        static PlanView Unapproved(PlanView plan) => plan with
+        {
+            Runs = false,
+            Unapproved = true,
+            Budget = 20_000,
+            Territory = ["src/Salon.Exports/Resume/**", "src/Salon.Exports/Progress/**", "src/Salon.Reports/Totals/**", "tests/Salon.Exports.Tests/**", "tests/Salon.Reports.Tests/**", "docs/reports/**"],
+        };
+
+        world.AddRepository("demo");
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(Unapproved);
+
+        world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(Unapproved);
+        world.RefusingApproval("docs/salon/plans/DEM-PL-2-reports.md has changes that are not committed. Commit them, or put them back, and approve again.");
+
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.LandingAtOnce();
+        // A task of no plan, under way, so that the scene moves.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
     }
 
     private static void PlanToolbars(MockWorld world)

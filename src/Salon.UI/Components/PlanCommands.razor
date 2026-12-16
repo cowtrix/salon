@@ -22,12 +22,12 @@
 @if (whole || shownLanding is not null || checks is not null || answered is not null || yours || Message is not null)
 {
 <div class="plan-moves">
+    <Toolbar Plan="Plan" Moves="Moves" MoveState="State" Step="@Step" Message="@Message" OnMessage="OnMessage" />
+
     @if (answered is { } answer)
     {
-        <div class="banner plan-answer @(answer.Done ? "passed" : "failed")" role="@(answer.Done ? "status" : "alert")">@answer.Message</div>
+        <PlanAnswer @key="answer" Answer="answer" />
     }
-
-    <Toolbar Plan="Plan" Moves="Moves" MoveState="State" Step="@Step" Message="@Message" OnMessage="OnMessage" />
 
     @if (whole && plan.LeftToYou.Count > 0)
     {

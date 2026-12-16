@@ -1,3 +1,4 @@
+using System.Globalization;
 using Salon.Core;
 using Salon.Engine;
 using Salon.SourceControl;
@@ -72,9 +73,17 @@ public sealed class PlanMoves(
         var written = approvals.AsWritten(folder, plan, budget);
         var approved = written.Approved;
         var steps = approved.Steps.Count(s => !s.Dropped && !s.Choice);
+        var account = written.BudgetAccount();
         return new CommandOutcome(true, string.Join("\n", [
             $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
-            .. written.BudgetAccount()]));
+            .. account]))
+        {
+            Plan = new PlanResult("Approved", PlanStanding.Done)
+            {
+                Facts = [new("Steps", Number(steps)), new("Budget", Number(approved.Budget), "Weighted tokens"), new("Branch", approved.Branch)],
+                Details = [new("Territory", approved.Territory), new("Budget calculation", account)],
+            },
+        };
     });
 
     public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
@@ -92,20 +101,43 @@ public sealed class PlanMoves(
         }
         catch (Exception e) when (new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
         {
-            return new CommandOutcome(false, $"The approval is recorded, and the landing is not known to be merged: {e.Message}");
+            return new CommandOutcome(false, $"The approval is recorded, and the landing is not known to be merged: {e.Message}")
+            {
+                Plan = new PlanResult("Approved, merge not confirmed", PlanStanding.Failed) { Warnings = [e.Message] },
+            };
         }
 
         var state = new PlanLog(opened.MainRootFolder, plan).State();
         if (landed.Commit is { } commit)
         {
-            var summary = opened.FileExistsAt(commit, PlanSummary.PathOf(plan)) ? $" That was its last gate. Its summary: {PlanSummary.PathOf(plan)}" : "";
+            var document = opened.FileExistsAt(commit, PlanSummary.PathOf(plan)) ? PlanSummary.PathOf(plan) : null;
+            var summary = document is null ? "" : $" That was its last gate. Its summary: {document}";
             var left = string.Concat(landed.NotTicked.Select(why => $" {why}"));
-            return new CommandOutcome(true, $"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {commit[..Math.Min(12, commit.Length)]}.{summary}{left}");
+            var gate = state.Landed[^1].Gate;
+            var at = commit[..Math.Min(12, commit.Length)];
+            return new CommandOutcome(true, $"{plan} landed at gate {gate}: {state.Into} is at {at}.{summary}{left}")
+            {
+                Plan = new PlanResult("Landed", PlanStanding.Done)
+                {
+                    Facts = [new("Gate", gate), new("Branch", state.Into!), new("Commit", at), .. document is null ? [] : new PlanFact[] { new("Summary", document, "That was its last gate") }],
+                    Warnings = [.. landed.NotTicked],
+                },
+            };
         }
 
-        return landed.Held is { } held
-            ? new CommandOutcome(false, $"Approved, and not merged. {held} Approve again once that is mended.")
-            : new CommandOutcome(true, $"Approved, and not merged yet. Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
+        if (landed.Held is { } held)
+        {
+            return new CommandOutcome(false, $"Approved, and not merged. {held} Approve again once that is mended.")
+            {
+                Plan = new PlanResult("Approved, not merged", PlanStanding.Failed) { Warnings = [held, "Approve again once that is mended."] },
+            };
+        }
+
+        var next = $"Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.";
+        return new CommandOutcome(true, $"Approved, and not merged yet. {next}")
+        {
+            Plan = new PlanResult("Approved, merge pending", PlanStanding.Pending) { Warnings = [next] },
+        };
     });
 
     public Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => MakeAsync(repository, plan, (opened, _) =>
@@ -144,55 +176,91 @@ public sealed class PlanMoves(
         var state = budgets.Raise(opened, plan, tokens);
 
         // The tokens are recorded whatever becomes of counting what was used, and must not be added twice.
+        var added = new PlanFact("Added", Number(tokens), "Weighted tokens");
+        CommandOutcome Said(string message, IReadOnlyList<PlanFact> facts, params string[] warnings) => new(true, message)
+        {
+            Plan = new PlanResult("Budget added", PlanStanding.Done) { Facts = [added, .. facts], Warnings = warnings },
+        };
+
         try
         {
             var spent = Spending(folder).Plan(plan, state);
             var said = $"{plan}: {tokens} weighted tokens added. Budget: {spent.Used} of {spent.Budget} weighted tokens used.";
+            PlanFact[] used = [new("Used", $"{Number(spent.Used)} of {Number(spent.Budget)}", "Weighted tokens")];
             if (spent.Out)
             {
-                return new CommandOutcome(true, $"{said} The budget is still used up.");
+                const string Out = "The budget is still used up.";
+                return Said($"{said} {Out}", used, Out);
             }
 
             var stopped = budgets.Stopped(opened, state);
-            return new CommandOutcome(true, stopped.Count == 0 ? said : $"{said} Stopped for the budget, to be resumed: {string.Join(", ", stopped)}.");
+            if (stopped.Count == 0)
+            {
+                return Said(said, used);
+            }
+
+            var resume = $"Stopped for the budget, to be resumed: {string.Join(", ", stopped)}.";
+            return Said($"{said} {resume}", used, resume);
         }
         catch (Exception e)
         {
-            return new CommandOutcome(true, $"{plan}: {tokens} weighted tokens added. What the plan has used could not be read: {e.Message}");
+            var unread = $"What the plan has used could not be read: {e.Message}";
+            return Said($"{plan}: {tokens} weighted tokens added. {unread}", [], unread);
         }
     });
 
     public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => MakeAsync(repository, plan, async (opened, folder) =>
     {
         var said = "";
+        List<PlanFact> facts = [];
+        List<string> warnings = [];
+        PlanResult Result(string verdict, PlanStanding standing, params string[] more) =>
+            new(verdict, standing) { Facts = facts, Warnings = [.. warnings, .. more] };
+
         try
         {
             var done = await declines.DeclineAndEndAsync(
                 opened, plan, reason, (task, why) => ending.EndTaskAsync(repository, task, why), Spending(folder),
-                declined => said = string.Concat(
-                    [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.",
-                    .. declined.Stranded.Select(s => $" {s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")]));
+                declined =>
+                {
+                    string[] stranded = [.. declined.Stranded.Select(s => $"{s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")];
+                    said = string.Join(' ', [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.", .. stranded]);
+                    facts.Add(new("Tag", declined.Tag, "The plan's branch as it stood"));
+                    warnings.AddRange(stranded);
+                });
             if (done.Left is { Count: > 0 } left)
             {
-                return new CommandOutcome(false, $"{said} Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}.");
+                var notEnded = $"Not ended: {string.Join(", ", left)}.";
+                var again = $"Decline again to end {(left.Count == 1 ? "it" : "them")}.";
+                return new CommandOutcome(false, $"{said} {notEnded} {again}") { Plan = Result("Declined, not finished", PlanStanding.Failed, notEnded, again) };
             }
 
             if (done.SummaryCommit is not null)
             {
                 said += $" Its summary is committed on {plan.Branch}: {PlanSummary.PathOf(plan)}";
+                facts.Add(new("Summary", PlanSummary.PathOf(plan), $"Committed on {plan.Branch}"));
             }
             else if (done.SummaryInFolder)
             {
-                said += $" Its summary is in {PlanRuns.FolderOf(plan)}, and is not committed: {plan.Branch} is checked out.";
+                var uncommitted = $"Its summary is in {PlanRuns.FolderOf(plan)}, and is not committed: {plan.Branch} is checked out.";
+                said += $" {uncommitted}";
+                warnings.Add(uncommitted);
             }
 
-            return new CommandOutcome(true, said);
+            return new CommandOutcome(true, said) { Plan = Result("Declined", PlanStanding.Done) };
         }
         catch (Exception e) when (said.Length > 0)
         {
-            return new CommandOutcome(false, $"{said} What was to follow failed: {e.Message} Decline again to finish it.");
+            var failed = $"What was to follow failed: {e.Message}";
+            const string Again = "Decline again to finish it.";
+            return new CommandOutcome(false, $"{said} {failed} {Again}") { Plan = Result("Declined, not finished", PlanStanding.Failed, failed, Again) };
         }
     });
+
+    private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
+    private static CommandOutcome NotDone(string why) =>
+        new(false, why) { Plan = new PlanResult("Not done", PlanStanding.Failed) { Warnings = [why] } };
 
     private SpendingLimit Spending(string folder) => spending.OfFolder(folder, dataFolder);
 
@@ -206,12 +274,12 @@ public sealed class PlanMoves(
         {
             if (repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
             {
-                return new CommandOutcome(false, $"No repository '{repository}' is listed.");
+                return NotDone($"No repository '{repository}' is listed.");
             }
 
             if (plan.Kind != Addresses.Plan)
             {
-                return new CommandOutcome(false, $"{plan} is not the address of a plan.");
+                return NotDone($"{plan} is not the address of a plan.");
             }
 
             try
@@ -225,7 +293,7 @@ public sealed class PlanMoves(
         }
         catch (Exception e)
         {
-            return new CommandOutcome(false, e.Message);
+            return NotDone(e.Message);
         }
     });
 }
