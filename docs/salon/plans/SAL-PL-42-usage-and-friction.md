@@ -4,7 +4,7 @@
 
 Make spending and limits easy to compare. Give a failed test that passed on rerun the same name on both pages.
 
-Territory: src/Salon.UI/**, src/Salon.Mock/**, tests/Salon.UI.Tests/**, tests/Salon.Engine.Tests/Scripts/**, docs/salon/manual/page.md, docs/salon/design.md
+Territory: src/Salon.UI/**, src/Salon.Mock/**, tests/Salon.UI.Tests/**, tests/Salon.Engine.Tests/Scripts/**, docs/salon/manual/page.md, docs/salon/design.md, src/Salon.Cli/Program.cs
 
 ## What is there already
 
