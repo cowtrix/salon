@@ -807,7 +807,6 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .plan-moves .quoted { border-left: 3px solid var(--line); margin-top: 0.3rem; padding-left: 0.7rem; }
 .column .plan-moves .quoted summary { color: var(--muted); cursor: pointer; }
 .column .plan-moves .widget.choose { margin: 0 0 1rem; overflow-wrap: anywhere; }
-.column .owner-note-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 /* A long history scrolls in itself, so what follows it in the column stays near. The line runs behind the marks, one to a commit. */
 .column .commit-history ol { list-style: none; margin: 0 0 1rem; max-height: 24rem; overflow-y: auto; padding: 0; }
 .column .commit-history li { min-width: 0; padding: 0 0 0.7rem 1.4rem; position: relative; }

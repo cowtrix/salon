@@ -189,17 +189,16 @@ public class PlanOwnerTests : BunitContext
     }
 
     [Fact]
-    public void The_plans_node_shows_the_note_left_for_the_owner_as_text()
+    public void The_plans_node_opens_the_note_left_for_the_owner_as_text()
     {
         Serve(World(PlanId));
         _feed.Note = new OwnerNoteView("Mind the <scheduler>.");
         _session.Select(PlanId);
-
         var cut = Render<WorldColumn>(p => p.Add(x => x.Session, _session));
 
-        Assert.Equal("Mind the <scheduler>.", cut.Find("details.owner-note-fold .owner-note-text").TextContent);
-        Assert.Equal("Note for the owner", cut.Find("details.owner-note-fold > summary").TextContent);
-        Assert.Empty(cut.FindAll(".owner-note input, .owner-note textarea, .owner-note button"));
+        cut.FindAll("button.long-open").Single(b => b.TextContent == "Notes for the owner").Click();
+
+        Assert.Equal("Mind the <scheduler>.", cut.Find("[role=dialog] .markdown").TextContent);
         ColumnOrder.Holds(cut);
     }
 

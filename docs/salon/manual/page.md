@@ -143,7 +143,9 @@
   a `.waits` button for each open item of the selection (a question, a choice, an escalation,
   a fork or a proposal), which points the bar at the agent that put it; none is folded behind
   the figures. A question or choice is not drawn in the column. Folded, each opened by its summary: a task's
-  details, an owner's note, a role, a transcript. A plan's steps are a row of small marks,
+  details, a transcript. A step's role and the note left for a plan's owner each open in a
+  dialog, from the step's title and from a `Notes for the owner` button; a note that cannot be
+  read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
   and what is kept, as counts and step letters.

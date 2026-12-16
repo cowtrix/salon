@@ -1237,6 +1237,7 @@ public static class Scenes
             Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
             Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
         world.CheckingLanding("e", awaitsTurn);
+        world.LeaveOwnerNote("demo", "DEM-PL-2", "Resuming and progress both write the export's record.\nLand c before d where they meet.\n\n- Dropped: resuming from the last whole row. A row may be half written.\n- Watch `src/Salon.Exports/Resume/`: its tests need a broken file.");
 
         Finished(world, "demo", MockWorkflows.Direct, 3, Minutes(300), approve: true);
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(11), Scripts.Of(MockWorkflows.Light), 2, Minutes(2)));
