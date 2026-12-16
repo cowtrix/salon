@@ -10,17 +10,59 @@ var prompt = Console.In.ReadToEnd();
 var mode = Between(prompt, "[stub:", "]") ?? "author";
 var scratch = Array.IndexOf(args, "--add-dir") is var i and >= 0 ? args[i + 1] : "";
 
-// The plan test runs both adapters. Only the Codex planner has to edit through the tool server.
-if (mode == "mixed-plan" && args is ["exec", ..])
+var codex = args is ["exec", ..];
+if (mode == "shared-files")
 {
-    if (args[Array.IndexOf(args, "--model") + 1] != "planner-id")
+    var review = args.Contains(codex ? "--output-schema" : "--json-schema");
+    var path = "src/ok.txt";
+    if (!Call("read_file", new { path = "README.md" }).Contains("readme", StringComparison.Ordinal))
     {
         return 9;
     }
 
-    string Setting(string key) => JsonSerializer.Deserialize<string>(args.Single(a => a.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..])!;
-    var endpoint = new Uri(Setting("mcp_servers.salon.url"));
-    if (!endpoint.IsLoopback)
+    var verdict = "pass";
+    if (review)
+    {
+        if (!Call("read_file", new { path }).Contains("pass v2", StringComparison.Ordinal))
+        {
+            verdict = "fail";
+            const string finding = "src/ok.txt must say v2";
+            Line(codex ? new { type = "item.completed", item = new { type = "agent_message", phase = "commentary", text = finding } }
+                : Assistant(new { type = "text", text = finding }));
+        }
+    }
+    else
+    {
+        var retry = prompt.Contains("src/ok.txt must say v2", StringComparison.Ordinal);
+        if (retry)
+        {
+            Call("edit_file", new { path = "README.md", before = "readme", after = "outside" });
+        }
+
+        var reply = Call("edit_file", new { path, before = retry ? "pass v1" : "", after = retry ? "pass v2" : "pass v1" });
+        if (!reply.Contains("Wrote src/ok.txt", StringComparison.Ordinal))
+        {
+            return 9;
+        }
+    }
+
+    if (codex)
+    {
+        var text = review ? JsonSerializer.Serialize(new { verdict }) : "Wrote the file.";
+        Line(new { type = "item.completed", item = new { type = "agent_message", text } });
+        Line(new { type = "turn.completed", usage = new { input_tokens = 60, output_tokens = 5 } });
+    }
+    else
+    {
+        Result(false, review ? "" : "Wrote the file.", review ? new { verdict } : null);
+    }
+
+    return 0;
+}
+
+if (mode == "mixed-plan" && codex)
+{
+    if (args[Array.IndexOf(args, "--model") + 1] != "planner-id")
     {
         return 9;
     }
@@ -31,16 +73,7 @@ if (mode == "mixed-plan" && args is ["exec", ..])
         before = "",
         after = "# Sample\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] {small} Do a thing.\n- [ ] [[b]] {after a; gate} It lands.\n",
     };
-    var call = new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = "edit_file", arguments } };
-    using var client = new HttpClient();
-    using var edit = new HttpRequestMessage(HttpMethod.Post, endpoint)
-    {
-        Content = new StringContent(JsonSerializer.Serialize(call), Encoding.UTF8, "application/json"),
-    };
-    edit.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
-    edit.Headers.Authorization = new("Bearer", Environment.GetEnvironmentVariable(Setting("mcp_servers.salon.bearer_token_env_var")));
-    using var response = client.Send(edit);
-    response.EnsureSuccessStatusCode();
+    Call("edit_file", arguments);
     Line(new { type = "item.completed", item = new { type = "agent_message", text = "Wrote the plan." } });
     Line(new { type = "turn.completed", usage = new { input_tokens = 40, cached_input_tokens = 30, output_tokens = 5 } });
     return 0;
@@ -149,6 +182,48 @@ switch (mode)
 
         Result(isError: false, $"wrote {text}", structured: null);
         return 0;
+}
+
+string Call(string name, object arguments)
+{
+    Uri endpoint;
+    string authorization;
+    if (codex)
+    {
+        string Setting(string key) => JsonSerializer.Deserialize<string>(args.Single(a => a.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..])!;
+        endpoint = new Uri(Setting("mcp_servers.salon.url"));
+        authorization = "Bearer " + Environment.GetEnvironmentVariable(Setting("mcp_servers.salon.bearer_token_env_var"));
+    }
+    else
+    {
+        var allowed = args[Array.IndexOf(args, "--allowedTools") + 1].Split(',');
+        if (!allowed.Contains("mcp__salon__" + name))
+        {
+            throw new InvalidOperationException($"{name} is not approved for the step.");
+        }
+
+        using var config = JsonDocument.Parse(File.ReadAllText(args[Array.IndexOf(args, "--mcp-config") + 1]));
+        var server = config.RootElement.GetProperty("mcpServers").GetProperty("salon");
+        endpoint = new Uri(server.GetProperty("url").GetString()!);
+        authorization = server.GetProperty("headers").GetProperty("Authorization").GetString()!;
+    }
+
+    if (!endpoint.IsLoopback)
+    {
+        throw new InvalidOperationException("Expected a local tool server.");
+    }
+
+    var call = new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name, arguments } };
+    using var client = new HttpClient();
+    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+    {
+        Content = new StringContent(JsonSerializer.Serialize(call), Encoding.UTF8, "application/json"),
+    };
+    request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+    request.Headers.TryAddWithoutValidation("Authorization", authorization);
+    using var response = client.Send(request);
+    response.EnsureSuccessStatusCode();
+    return new StreamReader(response.Content.ReadAsStream()).ReadToEnd();
 }
 
 static object Assistant(object block) => new { type = "assistant", message = new { role = "assistant", content = new[] { block } } };

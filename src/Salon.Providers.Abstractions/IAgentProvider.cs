@@ -22,7 +22,10 @@ public enum ProviderCapabilities
 
 /// <param name="Text">What the agent is shown.</param>
 /// <param name="ExitCode">Null when the call was refused or did not run to its end.</param>
-public sealed record ToolCallResult(string Text, int? ExitCode, bool Refused = false);
+public sealed record ToolCallResult(string Text, int? ExitCode, bool Refused = false)
+{
+    public byte[]? Picture { get; init; }
+}
 
 /// <summary>The tools salon carries out for one attempt of a step.</summary>
 public interface IStepTools

@@ -242,16 +242,12 @@ internal sealed class PreparedProbe : IDisposable
             .Where(path => File.Exists(Path.Combine(Working, path)))
             .Select(path => new ContextFile(path, File.ReadAllText(Path.Combine(Working, path))))
             .ToList();
+        var files = StepFiles.For(settings.Provider.Capabilities, kind, Working, diffPath, null);
         var names = Rights.ToolsOf(config, step,
             Rights.ChecksOffered(step, workflow),
             Rights.NamingOffered(step, workflow, 1, state.Name is not null),
             Questions.OfferedTo(step, workflow),
-            description: probe.Description);
-        var files = StepFiles.For(settings.Provider.Capabilities, kind, Working, diffPath, null);
-        if (files is not null)
-        {
-            names = files.Offer(names);
-        }
+            description: probe.Description, fileTools: files is not null);
 
         Offer(probe, names, settings, files, path => Globs.MatchesAny(step.WriteScope, path) && !Policy.IsProtected(Policy.ProtectedPaths(config), path));
         Text = PromptBuilder.Build(step, 1, state, context, diffPath, Offered ? names : [], ToolCommands.CanSelect(config), config, workflow, inWorktree: true);

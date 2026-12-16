@@ -247,7 +247,8 @@ public static class Rights
     /// <param name="asking">Whether the step may put questions to the person: <see cref="Questions.OfferedTo"/>.</param>
     /// <param name="planSteps">Whether the step's task builds steps of a plan, and may say so in the plan.</param>
     /// <param name="description">The task's description: what it cites decides <see cref="ReadLogTool"/>.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "")
+    /// <param name="fileTools">Whether salon serves the working copy for this attempt.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false)
     {
         var held = Held(step, checks, naming, asking, planSteps);
         var tools = new List<string>();
@@ -302,6 +303,15 @@ public static class Rights
         if (CitedLogs.Offered(step, description))
         {
             tools.Add(ReadLogTool);
+        }
+
+        if (fileTools && step.RunsOnProvider)
+        {
+            tools.AddRange(ToolCommands.FileReaders);
+            if (held.Contains(Write))
+            {
+                tools.Add(ToolCommands.EditFile);
+            }
         }
 
         return tools;
