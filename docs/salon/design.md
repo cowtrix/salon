@@ -2820,6 +2820,25 @@ the cause, and what clears it, such as committing or setting aside those changes
 log records it, so the page and `salon plan show` say the same. Salon tries the merge again
 when the folder's changes are gone, and the stop clears once the merge goes through.
 
+### Observed: a change to the territory came after the step it was for
+
+2026-12-17, at SAL-PL-42. The plan came out right, but by a long way round. The person asked
+that the friction be noted.
+
+The owner briefed SAL-PL-42a at 10:01, telling it to leave `src/Salon.Cli/Program.cs` alone.
+In the same turn it proposed change 1, adding that file to the territory so the mock page could
+show limits. SAL-PL-42a started at once and was merged at 10:16, with the question still open.
+The person approved change 1 at 10:24, after the step it was for had finished, so approving
+did nothing. The owner then proposed change 2, a new step SAL-PL-42d after SAL-PL-42b, to make
+the one-line change, and the person approved that too. One question took two decisions and
+an extra step. In between, three of the owner's messages repeated that change 1 waited, and
+nothing at change 1 said that the step it served had already been merged.
+
+Proposed: a change to the territory names the step it is for, and that step waits for it to be
+decided. Where the step has already started, the change offers what will use it, such as a new
+step, so one decision settles it. Where a pending change no longer applies, it says so where it
+is decided. The owner says a change waits once, not again with each message.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
