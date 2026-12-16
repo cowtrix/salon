@@ -223,6 +223,7 @@ public class UsagePageTests : BunitContext
     {
         _usage.Zone = TimeZoneInfo.CreateCustomTimeZone("test+10", TimeSpan.FromHours(10), "test+10", "test+10");
         _usage.Now = new DateTimeOffset(2026, 11, 25, 20, 0, 0, TimeSpan.Zero);
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
         _feed.Tasks =
         [
             Task(FakeFeed.Demo, "a",
@@ -233,8 +234,59 @@ public class UsagePageTests : BunitContext
         var cut = Open();
 
         Assert.Equal("1", Footer(cut, "usage-models")[1]);
+        Assert.Equal(["00:00–08:00 UTC+10:00", "1"], Rows(cut, "usage-now")[0][1..3]);
+        Assert.Contains("test+10", cut.Find("section.usage-now header").TextContent);
         Range(cut, "All");
         Assert.Equal([["2026-11-26", "1", "1"], ["2026-11-25", "100", "100"]], Rows(cut, "usage-days"));
+    }
+
+    [Fact]
+    public void Under_daylight_saving_the_period_carries_the_offset_in_force()
+    {
+        // An hour ahead from April to September, under a name that says it is at UTC.
+        var summer = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            new DateTime(2000, 1, 1), new DateTime(2100, 1, 1), TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 1, 0, 0), 4, 1),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 10, 1));
+        _usage.Zone = TimeZoneInfo.CreateCustomTimeZone("GMT Standard Time", TimeSpan.Zero, null, null, null, [summer]);
+        _usage.Now = new DateTimeOffset(2026, 6, 10, 12, 0, 0, TimeSpan.Zero);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(_usage.Now, "fake", "model-a", 1, 0))];
+
+        var cut = Open();
+
+        Assert.Equal("08:00–16:00 UTC+01:00", Rows(cut, "usage-now")[0][1]);
+        Assert.Contains("GMT Standard Time", cut.Find("section.usage-now header").TextContent);
+    }
+
+    [Fact]
+    public void Switching_ranges_leaves_the_current_period_and_its_figures_as_they_were()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 100, 0), Spend(Now.AddDays(-3), "fake", "model-a", 900, 0))];
+        var cut = Open();
+        var period = Rows(cut, "usage-now");
+
+        foreach (var range in new[] { "7 days", "All", "Today" })
+        {
+            Range(cut, range);
+            Assert.Equal(period, Rows(cut, "usage-now"));
+        }
+
+        Assert.Equal([FakeFeed.Demo, "08:00–16:00 UTC", "100", "1,000"], period[0][..4]);
+    }
+
+    [Fact]
+    public void A_repository_that_has_spent_nothing_shows_nought_against_its_limit_and_may_be_allowed_more()
+    {
+        Services.AddSingleton<ISpendingCommands>(new FakeSpendingCommands());
+        _usage.Configs[Other] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+
+        var cut = Open();
+
+        Assert.Equal(["0", "1,000"], Rows(cut, "usage-now")[1][2..4]);
+        Assert.Equal("0% of the limit", cut.Find(".meter").GetAttribute("aria-label"));
+        Assert.Single(cut.FindAll("section.usage-now button"));
     }
 
     [Fact]
@@ -288,7 +340,7 @@ public class UsagePageTests : BunitContext
         var cut = Open();
 
         var demo = Rows(cut, "usage-now")[0];
-        Assert.Equal([FakeFeed.Demo, "08:00–16:00", "300", "1,000"], demo[..4]);
+        Assert.Equal([FakeFeed.Demo, "08:00–16:00 UTC", "300", "1,000"], demo[..4]);
     }
 
     [Fact]

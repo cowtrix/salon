@@ -834,6 +834,15 @@ history folded. No change of the feed scrolls the list. The plane moves as befor
 closed in the list is not closed there, and only the list puts the keyboard on a folded
 heading in place of what is under it.
 
+Changed 2026-12-17, SAL-TK-504: **usage reads from the current limit period to the past.**
+The page shows the current period first, then the range selector, the figures it filters (by
+model, by repository, by day) and last "Passed on rerun", marked "All time" so that it does
+not read as filtered. Each period carries the offset from UTC in force at its ends, since a
+zone's id or standard name ("GMT Standard Time") misleads under daylight saving. The zone is
+named by its id as the machine gives it: the build runs with invariant globalization, so
+salon does not turn a Windows id into an IANA one. On a narrow screen the two widest tables
+stack their rows rather than scroll sideways.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

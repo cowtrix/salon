@@ -201,7 +201,38 @@ public static class Scenes
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
+        (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit and one that has spent nothing", false), Usage),
     ];
+
+    /// <summary>
+    /// The limits and the Desks' spending are seen only where the page is given this world as its usage feed; the
+    /// tasks' spending and the passes on rerun are seen either way.
+    /// </summary>
+    private static void Usage(MockWorld world)
+    {
+        foreach (var repository in new[] { "demo", "atlas", "ledger", "orchard" })
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Idle.");
+        }
+
+        // Made here, since a build with no globalisation data may not find it by name.
+        world.UsageZone = TimeZoneInfo.CreateCustomTimeZone("Australia/Sydney", TimeSpan.FromHours(11), null, null);
+        world.Limit("demo", 2_000_000);
+        world.Limit("ledger", 200_000);
+        world.Limit("orchard", 500_000);
+
+        foreach (var (repository, n, ago) in new[] { ("demo", 0, 30), ("demo", 1, 3 * 24 * 60), ("demo", 2, 20 * 24 * 60), ("atlas", 3, 45) })
+        {
+            world.AddTask(repository, MockWorkflows.Reviewed, Want(n), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(ago))
+                .Decide(true, "you", "", MockWorld.Start - Minutes(ago) + Minutes(20));
+        }
+
+        world.DeskSpends("demo", "model-cheap", 40_000, 8_000, Minutes(60));
+        world.DeskSpends("ledger", "model-strong", 180_000, 20_000, Minutes(90));
+        world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(900));
+        world.AddUnchangedPass("atlas", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
+    }
 
     private static void LongNames(MockWorld world)
     {

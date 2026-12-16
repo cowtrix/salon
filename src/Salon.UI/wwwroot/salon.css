@@ -702,6 +702,19 @@ button.link:hover { text-decoration: underline; }
 .usage .num { font-variant-numeric: tabular-nums; text-align: right; }
 .usage .test-name { overflow-wrap: anywhere; unicode-bidi: isolate; }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
+.usage-zone { font-size: 0.85rem; }
+/* Too wide for a narrow window as columns, so each row is a list and each figure carries its column's name. */
+@media (max-width: 640px) {
+    .usage.stacked, .usage.stacked tbody, .usage.stacked tfoot, .usage.stacked tr { display: block; }
+    .usage.stacked thead { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; width: 1px; }
+    .usage.stacked tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
+    .usage.stacked tr:last-child { border-bottom: 0; }
+    .usage.stacked th, .usage.stacked td { border: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; justify-content: space-between; overflow-wrap: anywhere; padding: 0.1rem 0; }
+    .usage.stacked td:empty { display: none; }
+    .usage.stacked td[data-label]::before { color: var(--muted); content: attr(data-label); }
+    .usage.stacked .usage-name { font-weight: 600; }
+    .usage.stacked .meter { flex: 1 1 100%; margin: 0.3rem 0; }
+}
 .friction { list-style: none; margin: 0; padding: 0; }
 .friction-item { border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; padding: 0.55rem 0; }
 .friction-item:first-child { border-top: 0; }
