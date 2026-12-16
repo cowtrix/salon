@@ -769,7 +769,7 @@ public class WorldColumnTests : PlaneContext
 
         Assert.Equal(inColumn.Instance.Task, onPage.Instance.Task);
         Assert.Equal(inColumn.Instance.Folder, onPage.Instance.Folder);
-        Assert.Equal(Plain(inColumn.Markup), System.Text.RegularExpressions.Regex.Replace(Plain(onPage.Markup), @"<div class=""(task-head|toolbar)""[^>]*>.*?</div>\s*", "", System.Text.RegularExpressions.RegexOptions.Singleline));
+        Assert.Equal(Plain(inColumn.Markup), System.Text.RegularExpressions.Regex.Replace(Plain(onPage.Markup), @"<div class=""(task-head|toolbar)""[^>]*>.*?</div>\s*|<details class=""task-facts"".*?</details>\s*", "",System.Text.RegularExpressions.RegexOptions.Singleline));
     }
 
     [Theory]

@@ -434,6 +434,8 @@ section > h2 { margin-bottom: 0.7rem; }
 /* The act that ends the thing stands apart from the rest. */
 .toolbar button.ends { margin-left: auto; }
 .toolbar .withheld { color: var(--muted); }
+.toolbar a.full-width { border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.toolbar a.full-width:hover { color: var(--text); }
 .toolbar.suggested { margin: 0.6rem 0 0; }
 .toolbar .suggest-reason { color: var(--muted); flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .toolbar .suggest-reason b { color: inherit; margin-right: 0.3rem; }
@@ -497,6 +499,16 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.7rem; vertical-ali
 .assembled { list-style: none; margin: 0.8rem 0; padding: 0; }
 .assembled li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; overflow-wrap: anywhere; padding: 0.15rem 0; unicode-bidi: isolate; }
 .assembled .step-id { font-weight: 600; }
+
+/* One line while closed: the branch gives way, and the workflow and the start stay whole.
+   Contained, so that the line never widens the page. */
+.task-facts { contain: inline-size; font-size: 0.85rem; margin: 0 0 0.8rem; }
+.task-facts summary { color: var(--muted); cursor: pointer; display: flex; gap: 0.6rem; white-space: nowrap; }
+.task-facts summary::before { content: "▸"; flex: none; }
+.task-facts[open] summary::before { content: "▾"; }
+.task-facts summary code { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
+.task-facts h4 { font-size: 0.85rem; margin: 0.8rem 0 0; }
+.task-facts .facts { margin: 0.3rem 0 0; }
 
 .task-description { margin: 0.5rem 0; }
 .check summary { cursor: pointer; }
@@ -718,7 +730,8 @@ button.link:hover { text-decoration: underline; }
 @media (max-width: 640px) {
     .frame { flex-direction: column; }
     .side, .side.collapsed { border-bottom: 1px solid var(--line); border-right: 0; padding-bottom: 0.6rem; width: auto; }
-    main { padding: 1rem 0.8rem 3rem; }
+    /* Auto margins would size it to its widest content, past the edge of the window. */
+    main { margin: 0; padding: 1rem 0.8rem 3rem; }
     /* Beside the name and the build there is too little room to type in. */
     .top { gap: 0.5rem; grid-template-columns: minmax(0, 1fr); padding-inline: 0.8rem; }
     .bar-wrap { grid-column: 1; }
@@ -790,8 +803,7 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column-crumbs { margin: 0 5.6rem 0.6rem 0; }
 .column-crumbs ol { display: flex; flex-wrap: wrap; gap: 0.1rem 0; list-style: none; margin: 0; padding: 0; }
 .column-crumbs li + li::before { color: var(--muted); content: "/"; margin: 0 0.4rem; }
-.column .step-above { border-bottom: 1px solid var(--line); margin-bottom: 1rem; padding-bottom: 0.2rem; }
-.column .step-above h3 { margin: 0 0 0.4rem; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column-crumbs li > .badge, .column-crumbs li > .long-text { display: inline-block; margin-left: 0.4rem; }
 .column-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin-bottom: 0.8rem; padding-right: 5.6rem; }
 .column-head .kind { color: var(--muted); flex-basis: 100%; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0; text-transform: uppercase; }
 .column-head h2 { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; }

@@ -763,6 +763,15 @@ shown apart as a key. SAL-PL-39 before and after:
   of its own. Its document has no `Display title:` line, so the page's title is still the
   whole heading: the rule is not yet met for this plan.
 
+Changed 2026-12-16, in SAL-PL-40f: **a task's facts are one line below the toolbar, and
+opening at full width is an icon in it.** The person, of the inspector: "This should be
+prominent, towards the top, and should expand/collapse between a 1-line summary and an
+expanded details", and "We dedicate entire rows of layout to things like "Open at full
+width", which should be an icon button in our toolbar." The line shows actual values,
+workflow, branch and start time, not a label such as "Details". Decisions and errors are
+not folded into it. A plan step with one task no longer stands above the task's title: its
+state and brief are in the breadcrumbs.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

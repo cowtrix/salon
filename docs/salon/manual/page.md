@@ -129,7 +129,9 @@
   `Components/Toolbar.razor`. A note's field appears after its act is pressed. Decline asks
   again, and so does Archive on a task that waits on the person; the question says only how
   many changed files will not be merged, and what is always so is in the button's tip.
-  With no commands the toolbar says what to type.
+  With no commands the toolbar says what to type. A task's toolbar in the column, finished
+  and archived ones too, has an icon link, "Open at full width", before the act that ends.
+  It is left out while the toolbar asks for a note, a number or a confirmation.
 - **A plan and its steps have the same toolbar.** A plan not approved offers Approve and
   Other budget. A landing at a gate offers Approve, Send back, Decline and, under "More",
   Revert…; a landing approved and not merged, Approve again. A running plan offers Message,
@@ -158,13 +160,18 @@
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
   a link to it, or as text where it is not on the page. A part of a step leads to its step.
   It follows the head as the server reads it.
-- **The column leads with the person.** From the top: title and state, the toolbar, what
-  waits on the person, then figures and findings, then what is folded away. What waits is a
+- **The column leads with the person.** From the top: title and state, the toolbar, a task's
+  facts in one line, what waits on the person, then figures and findings, then what is folded
+  away. The line has the workflow, branch and start time, and opens in place into the facts
+  grouped as repository, timing and usage. A task, its steps and its attempts show it once,
+  and it stays open while one of them is selected. A plan step with only one task has no view
+  of its own: its state and a `Brief` button stand in the task's breadcrumbs, and what it
+  asks of the person below the toolbar. What waits is a
   task's banners, a plan's landing with its quotations, a change, an escalation's detail, and
   a `.waits` button for each open item of the selection (a question, a choice, an escalation,
   a fork or a proposal), which points the bar at the agent that put it; none is folded behind
   the figures. A question or choice is not drawn in the column. Folded, each opened by its summary: a task's
-  details, a transcript, a Desk's notes and commits. A step's role and the note left for a plan's owner each open in a
+  facts, a transcript, a Desk's notes and commits. A step's role and the note left for a plan's owner each open in a
   dialog, from the step's title and from a `Notes for the owner` button; a note that cannot be
   read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice

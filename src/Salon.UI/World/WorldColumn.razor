@@ -48,7 +48,14 @@
                     <li @key="above.Id">
                         @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
                         {
+                            @* A step with one task has no view of its own: its state and whole text are had from here. *@
                             <span @attributes="Tip.On(Session.SpokenNameOf(above))">@Format.Cut(Crumb(above), 28)</span>
+                            <StatusBadge Kind="@Format.Css(above)" Text="@WorldSession.StateName(above)" />
+                            @InsideBadge(above.WaitsInside)
+                            @if (above.Text is { Length: > 0 } brief)
+                            {
+                                <LongText @key="above.Id" Title="Step" Text="@brief" ClosedLabel="Brief" />
+                            }
                         }
                         else
                         {
@@ -87,18 +94,6 @@
     }
     else
     {
-        @* A step with one task has no view of its own: what it says and asks is shown above the task. *@
-        @if (node.Kind == NodeKind.Task && Session.StepOfOnly(node.Id) is { } over)
-        {
-            <section class="step-above" aria-label="Step">
-                <h3><b class="step-letter">@over.Letter</b> @StepTitles.Of(over.Text ?? "")</h3>
-                <StatusBadge Kind="@Format.Css(over)" Text="@WorldSession.StateName(over)" />
-                @InsideBadge(over.WaitsInside)
-                @Escalated(over)
-                @StepSaid(over)
-            </section>
-        }
-
         <header class="column-head">
             @if ((step is not null && node.Kind != NodeKind.Attempt ? Format.Label(step.Step.Kind) : WorldSession.KindName(node.Kind)) is var kind
                 && !string.Equals(kind, node.Label, StringComparison.OrdinalIgnoreCase))
@@ -176,7 +171,14 @@
 
         @if (tooled)
         {
-            <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk" />
+            <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk"
+                     FullWidth="@(node.Kind == NodeKind.Task && task is not null ? Format.Address(task) : null)" />
+        }
+
+        @* Keyed by the task, so that facts left open stay open between the task and its steps. *@
+        @if (tooled && task is not null)
+        {
+            <TaskFacts @key="@($"facts {task.Repository} {task.TaskId}")" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
         }
 
         @if (speaker is not null)
@@ -199,6 +201,15 @@
                     }
                 </div>
             }
+        }
+
+        @* What a step with one task asks of the person is answered from the task. *@
+        @if (node.Kind == NodeKind.Task && Session.StepOfOnly(node.Id) is { } over)
+        {
+            <section class="step-of" aria-label="Step">
+                @Escalated(over)
+                @StepSaid(over, withText: false)
+            </section>
         }
 
         @Escalated(node)
@@ -372,7 +383,6 @@
 
                 break;
             case NodeKind.Task when task is not null:
-                <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
                 <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false" />
 
                 break;
@@ -507,9 +517,9 @@
     };
 
     /// <summary>A step's text, marks, moves and parts.</summary>
-    private RenderFragment StepSaid(WorldNode node, string? message = null) => __builder =>
+    private RenderFragment StepSaid(WorldNode node, string? message = null, bool withText = true) => __builder =>
     {
-        @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
+        @if (withText && StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
         {
             <div class="step-text"><LongText @key="node.Id" Title="Step" Text="@beneath" /></div>
         }

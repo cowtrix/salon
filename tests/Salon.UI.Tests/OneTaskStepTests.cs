@@ -219,20 +219,20 @@ public class OneTaskStepPageTests : PlaneContext
     }
 
     [Fact]
-    public async Task The_column_shows_the_steps_title_and_text_above_its_only_task_and_none_above_a_task_of_several()
+    public async Task The_crumbs_of_a_steps_only_task_open_the_steps_whole_text_and_a_task_of_several_has_none_to_open()
     {
         Open("plan-tree");
         Session.Select(StepId("c"));
         var cut = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
-        var above = cut.Find(".step-above");
-        Assert.Equal("c Broken exports resume", above.QuerySelector("h3")!.TextContent);
-        Assert.Equal("A broken export is taken up where it stopped.", above.QuerySelector(".step-text")!.TextContent);
+        cut.Find(".column-crumbs .long-open").Click();
+        Assert.Contains("Broken exports resume", cut.Find(".text-modal-body").TextContent);
+        Assert.Contains("A broken export is taken up where it stopped.", cut.Find(".text-modal-body").TextContent);
 
         await cut.InvokeAsync(() => Session.Select(World.World.Children(StepId("d")).First().Id));
         cut.Render();
 
-        Assert.Empty(cut.FindAll(".step-above"));
+        Assert.Empty(cut.FindAll(".column-crumbs .long-open"));
     }
 
     [Fact]

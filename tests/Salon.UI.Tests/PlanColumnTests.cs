@@ -103,15 +103,14 @@ public class PlanColumnTests : PlaneContext
         cut.Render();
 
         Assert.Equal(task.Id, Session.Selected);
-        Assert.Contains("Look.", cut.Find(".step-above .step-text").TextContent);
-        Complete(cut, ".step-above");
+        Complete(cut, ".step-of");
         Answers(cut, $"Answered: done {First}b ''");
 
         await cut.InvokeAsync(() => Session.Show(new WorldView([.. world.Nodes, task, task with { Id = "demo/second" }], world.Links)));
         cut.Render();
 
         Assert.Equal(task.Id, Session.Selected);
-        Assert.Empty(cut.FindAll(".step-above"));
+        Assert.Empty(cut.FindAll(".step-of"));
     }
 
     private sealed class Feed : ITaskFeed

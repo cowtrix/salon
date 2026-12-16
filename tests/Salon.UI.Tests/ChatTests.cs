@@ -1031,7 +1031,8 @@ public class TaskDetailParityTests : BunitContext
         _ => Samples.OverBudget(),
     };
 
-    private static string Headless(string markup) => Regex.Replace(markup, @"<div class=""(task-head|toolbar)[^""]*""[^>]*>.*?</div>\s*", "", RegexOptions.Singleline);
+    // In the column the heading, the toolbar and the line of facts are drawn above the detail, not by it.
+    private static string Headless(string markup) => Regex.Replace(markup, @"<div class=""(task-head|toolbar)[^""]*""[^>]*>.*?</div>\s*|<details class=""task-facts"".*?</details>\s*", "", RegexOptions.Singleline);
 
     private static string Plain(string markup) => Regex.Replace(markup, @"blazor:(on[a-z]+|elementReference)=""[^""]*""", "");
 
@@ -1083,7 +1084,7 @@ public class TaskDetailParityTests : BunitContext
 
         Assert.Equal(Format.FirstLine(task.Description, 200), detail.QuerySelector(".column-head h2")!.TextContent);
         Assert.Equal(Format.Label(task), detail.QuerySelector(".column-head .badge")!.TextContent);
-        var facts = detail.QuerySelectorAll("details.about .facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
+        var facts = detail.QuerySelectorAll("details.task-facts .facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
         Assert.Equal(task.TaskId, facts["Id"]);
         Assert.Equal(FakeFeed.DemoPath, facts["Folder"]);
         Assert.Equal("reviewed", facts["Workflow"]);

@@ -11,9 +11,10 @@
         <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
     </div>
     <Toolbar @key="@($"toolbar {task.Repository} {task.TaskId}")" Task="task" Folder="@folder" Message="@Message" OnMessage="OnMessage" />
+    <TaskFacts Task="task" Folder="@folder" ShowAddress="true" />
 }
 
-@* What waits on the person comes first, then the figures and findings, then what is folded away. *@
+@* What waits on the person comes first, then the figures and findings. *@
 @if (task.Problem is not null)
 {
     <div class="banner failed" role="alert"><b>Log cut short.</b> @task.Problem</div>
@@ -157,52 +158,6 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
 
         break;
 }
-
-<details class="about">
-<summary>Details</summary>
-<dl class="facts wide">
-    @if (Head && task.Address is { } address)
-    {
-        <div><dt>Address</dt><dd><code>@address</code></dd></div>
-    }
-
-    <div><dt>Id</dt><dd><code>@task.TaskId</code></dd></div>
-    <div><dt>Folder</dt><dd><code>@folder</code></dd></div>
-    <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>
-    <div><dt>Branch</dt><dd><code>@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
-    @if (!task.Finished && task.DrivenBy is { } process)
-    {
-        <div><dt>Process</dt><dd><code>@process</code></dd></div>
-        @if (task.Worktree is { } worktree)
-        {
-            <div><dt>Worktree</dt><dd><code>@worktree</code></dd></div>
-        }
-    }
-
-    @if (task.Merge is { Done: true } merged)
-    {
-        <div><dt>Merged</dt><dd>into <code>@merged.Into</code> at <code>@Format.Commit(merged.Commit)</code></dd></div>
-    }
-
-    @if (task.Tag is { } tag)
-    {
-        <div><dt>Tag</dt><dd><code>@tag</code></dd></div>
-    }
-    <div><dt>Commits</dt><dd><code>@Format.Commit(task.BaseCommit)</code> to <code>@Format.Commit(task.Head)</code></dd></div>
-    <div><dt>Started</dt><dd>@Format.Day(task.StartedAt)</dd></div>
-    <div><dt>Events</dt><dd>@task.EventCount <span class="muted">(last @Format.Day(task.LastEventAt))</span></dd></div>
-    <div>
-        <dt>Tokens</dt>
-        <dd @attributes='Tip.On("Weighted tokens")'>
-            @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
-            @if (task.Budget > 0)
-            {
-                <span class="muted"> of @Format.Tokens(task.Budget)</span>
-            }
-        </dd>
-    </div>
-</dl>
-</details>
 
 @code {
     private static readonly (string Id, string Label)[] Tabs = [("step", "Step"), ("budget", "Budget"), ("change", "Change"), ("records", "Records")];
