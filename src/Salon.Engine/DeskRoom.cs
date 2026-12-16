@@ -253,6 +253,53 @@ public sealed class DeskRoom
         }
     }
 
+    /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
+    private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]", "Salon:", "The user:", "You:"];
+
+    /// <summary>One call of the note tool, on whichever agent's notes are given.</summary>
+    /// <param name="refusal">Why this agent may not keep a text, or null.</param>
+    internal static ToolCallResult KeepNote(DeskNotes notes, string action, string first, string second, Func<string, string?> refusal)
+    {
+        static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+        try
+        {
+            switch (action)
+            {
+                case "add" or "replace":
+                    // A text over the bound is for DeskNotes to refuse; it is not scanned.
+                    if (second.Length <= DeskNotes.MaxEntryLength)
+                    {
+                        if (second.ReplaceLineEndings("\n").Split('\n').Any(l => LineMarks.Any(m => l.TrimStart().StartsWith(m, StringComparison.OrdinalIgnoreCase))))
+                        {
+                            return Refused("A note may not begin a line with a mark salon writes in the conversation, such as [Salon] or [The user]. Say it in your own words.");
+                        }
+
+                        if (refusal(second) is { } why)
+                        {
+                            return Refused(why);
+                        }
+                    }
+
+                    if (action == "add")
+                    {
+                        return new ToolCallResult($"Kept as {notes.Add(first.Trim(), second)} in {first.Trim()}.", 0);
+                    }
+
+                    notes.Replace(first.Trim(), second);
+                    return new ToolCallResult($"Replaced {first.Trim()}.", 0);
+                case "remove":
+                    notes.Remove(first.Trim());
+                    return new ToolCallResult($"Removed {first.Trim()}.", 0);
+                default:
+                    return Refused("That is not how this tool is called.");
+            }
+        }
+        catch (DeskNotesException e)
+        {
+            return Refused(e.Message);
+        }
+    }
+
     private sealed class DeskTools(DeskRoom room, ConversationHost host) : IStepTools
     {
         public IReadOnlyList<string> Names => Desk.Tools;
@@ -301,52 +348,15 @@ public sealed class DeskRoom
             return new ToolCallResult($"Started as task `{taskId}`, proposal {draft.Id}. It changes nothing in the repository until the person approves it at its gate.", 0);
         }
 
-        /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
-        private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]", "Salon:", "The user:", "You:"];
-
         /// <summary>The length of a run, in characters, that a note may not share with what the Desk has read of a task.</summary>
         private const int CopyRun = 80;
 
         private static string Squeezed(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
 
-        private ToolCallResult Note(string action, string first, string second = "")
-        {
-            var notes = new DeskNotes(room.Settings.Directory, room._time);
-            try
-            {
-                switch (action)
-                {
-                    case "add" or "replace":
-                        // A text over the bound is for DeskNotes to refuse; it is not scanned.
-                        if (second.Length <= DeskNotes.MaxEntryLength && (Marked(second) || Copied(second)))
-                        {
-                            return Refused(Marked(second)
-                                ? "A note may not begin a line with a mark salon writes in the conversation, such as [Salon] or [The user]. Say it in your own words."
-                                : $"A note may not copy a task's output: it shares a run of {CopyRun} characters with what you have read of a task. Say it in your own words.");
-                        }
-
-                        if (action == "add")
-                        {
-                            return new ToolCallResult($"Kept as {notes.Add(first.Trim(), second)} in {first.Trim()}.", 0);
-                        }
-
-                        notes.Replace(first.Trim(), second);
-                        return new ToolCallResult($"Replaced {first.Trim()}.", 0);
-                    case "remove":
-                        notes.Remove(first.Trim());
-                        return new ToolCallResult($"Removed {first.Trim()}.", 0);
-                    default:
-                        return Refused("That is not how this tool is called.");
-                }
-            }
-            catch (DeskNotesException e)
-            {
-                return Refused(e.Message);
-            }
-        }
-
-        private static bool Marked(string text) =>
-            text.ReplaceLineEndings("\n").Split('\n').Any(l => LineMarks.Any(m => l.TrimStart().StartsWith(m, StringComparison.OrdinalIgnoreCase)));
+        private ToolCallResult Note(string action, string first, string second = "") =>
+            KeepNote(
+                new DeskNotes(room.Settings.Directory, room._time), action, first, second,
+                text => Copied(text) ? $"A note may not copy a task's output: it shares a run of {CopyRun} characters with what you have read of a task. Say it in your own words." : null);
 
         private bool Copied(string text)
         {

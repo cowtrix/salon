@@ -458,7 +458,7 @@ internal sealed class StepToolCalls
         Call(accessor, Desk.HandOver, [note], cancellationToken);
 
     [McpServerTool(Name = Desk.Note)]
-    [Description("For a repository's Desk: keeps the Desk's own notes about workflows and how tasks are shaped, across tasks. It is not for the user's habits, and never a copy of a task's output; write it in your own words. Actions: add (section, text), replace (id, text), remove (id). Refused from anything else.")]
+    [Description("For a repository's Desk or a Specialist: keeps your own notes about workflows and how tasks are shaped, across tasks. It is not for the user's habits, and never a copy of a task's output; write it in your own words. Actions: add (section, text), replace (id, text), remove (id). Refused from anything else.")]
     public static Task<string> Note(
         IHttpContextAccessor accessor,
         [Description("add, replace or remove.")] string action,

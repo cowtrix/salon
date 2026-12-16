@@ -34,8 +34,9 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 ## Specialist definitions
 
 A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
-every checkout shares. Salon can read and check definitions and keep their
-[activation](#activation-on-this-machine). Nothing runs from one yet, and no command or page
+every checkout shares. Salon can read and check definitions, keep their
+[activation](#activation-on-this-machine) and keep an active Specialist's
+[conversation](#a-specialists-conversation). Nothing runs from one yet, and no command or page
 shows them.
 
 | Key | What it holds |
@@ -134,6 +135,31 @@ confirmation. This follows too from checking out a branch without it.
 Activating and confirming are of the difference the person was shown. If the definition or
 territory changed since, salon refuses and gives the new difference. A change that is undone
 before salon reads it is not seen.
+
+## A Specialist's conversation
+
+No Specialist takes a turn yet: no command, page or schedule gives one, until both spending
+limits are checked. What a turn will use is in place.
+
+Each Specialist has a folder of its own, `specialists/<repository key>/<name in lower case>/` in
+the data folder, apart from its siblings' and the Desk's. It holds the conversation's log
+(`conversation.jsonl`), its notes (`notes.json`) and their log (`notes.log.jsonl`). None of it
+is committed. The repository and the name are the whole identity, so a restart or a changed
+definition keeps the history and the notes.
+
+The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
+`notes.json` may be edited by hand. `note` is the only tool salon gives a Specialist; it reads
+the main checkout with the provider's file tools.
+
+A plan holds a Specialist's work where a line of it, starting at the left margin, reads
+`Specialist: <name>`. A plan may have several such lines. Salon looks for them in the committed
+plans of `docs/salon/plans/` that are not in `done/`.
+
+A session is told the Specialist's name, its accepted objective, what it may do now, the paths
+of those plans, its notes and its standing instructions: to keep next steps, open questions and
+evidence in the plans, to report gaps to the Desk, and to stay available after its objective is
+complete. A lost session is begun again from these and the conversation's log, and needs nothing
+from the old one. An objective that waits for confirmation is not told.
 
 ## How the feed reads
 

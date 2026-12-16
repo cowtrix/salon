@@ -43,6 +43,7 @@ public static class EngineServices
         .AddSingleton<PlanSchedulerFactory>()
         .AddSingleton<DeskRoomFactory>()
         .AddSingleton<OwnerRoomFactory>()
+        .AddSingleton<SpecialistRoomFactory>()
         .AddSingleton(s => new StepToolsFactory(s.GetRequiredService<ISourceControl>()))
         .AddSingleton(s => new DriverFactory(
             s.GetRequiredService<ISourceControl>(),

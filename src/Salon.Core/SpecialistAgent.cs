@@ -1,0 +1,52 @@
+namespace Salon.Core;
+
+/// <summary>The agent of one Specialist: what it is told it is, and which plans hold its work. No I/O.</summary>
+public static class SpecialistAgent
+{
+    /// <summary>What a plan's line begins with to say that the plan holds a Specialist's work: <c>Specialist: Migration</c>.</summary>
+    public const string PlanLine = "Specialist:";
+
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note];
+
+    public static bool Holds(string plan, string name) =>
+        plan.ReplaceLineEndings("\n").Split('\n').Any(line =>
+            line.StartsWith(PlanLine, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(line[PlanLine.Length..].Trim().TrimEnd('.'), name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The standing text of a session, which is all a session that begins again has besides the conversation's log.</summary>
+    /// <param name="folder">The checkout the agent reads.</param>
+    /// <param name="grant">What the Specialist may do now, with the objective the person accepted.</param>
+    /// <param name="plans">The paths of the plans that hold its work.</param>
+    /// <param name="notes">Its notes already rendered, or empty for none.</param>
+    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<string> plans, string notes)
+    {
+        var definition = grant.Definition;
+        return Texts.Fill("specialist", new Dictionary<string, string>
+        {
+            ["name"] = definition.Name,
+            ["repository"] = repository,
+            ["folder"] = folder,
+            ["goal"] = definition.Goal,
+            ["progress"] = definition.Progress,
+            ["sources"] = Listed(definition.Sources),
+            ["territory"] = $"{definition.Territory}: {Listed(grant.Writes)}",
+            ["workflows"] = Listed(definition.Workflows),
+            ["rights"] = definition.Rights.Count == 0 ? "none" : string.Join(", ", definition.Rights.Select(Right)),
+            ["cap"] = definition.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["listeners"] = definition.Listeners.Count == 0 ? "none" : string.Join(", ", definition.Listeners.Select(Listener)),
+            ["plans"] = plans.Count == 0
+                ? "No committed plan has your line yet."
+                : $"The committed plans with your line are:\n\n{string.Join('\n', plans.Select(p => $"- `{p}`"))}",
+            ["notes"] = notes.Length == 0 ? "You have no notes yet." : notes,
+        });
+    }
+
+    private static string Listed(IReadOnlyList<string> values) =>
+        values.Count == 0 ? "none" : string.Join(", ", values.Select(v => $"`{v}`"));
+
+    private static string Right(StepRight right) =>
+        right.Any ? $"{right.Name} (any host)" : right.Hosts is { Count: > 0 } hosts ? $"{right.Name} ({string.Join(", ", hosts)})" : right.Name;
+
+    private static string Listener(SpecialistListener listener) =>
+        $"{listener.Name} ({string.Join(", ", listener.Assignment.Concat(listener.Paths.Select(p => $"`{p}`")))}; origin {listener.Origin})";
+}
