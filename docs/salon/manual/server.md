@@ -34,8 +34,9 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 ## Specialist definitions
 
 A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
-every checkout shares. Salon can read and check definitions. Nothing runs from one yet, and no
-command or page shows them.
+every checkout shares. Salon can read and check definitions and keep their
+[activation](#activation-on-this-machine). Nothing runs from one yet, and no command or page
+shows them.
 
 | Key | What it holds |
 | --- | --- |
@@ -99,6 +100,40 @@ An example for Nova, where `concepts` is a scope over the concept documents alon
   "cap": 2000000
 }
 ```
+
+## Activation on this machine
+
+Every definition starts inactive. Finding or landing one activates nothing. Activating,
+confirming and declining are a person's acts; no agent has a tool for them, and no command or
+page offers them yet.
+
+Salon keeps in `specialists.json` of its data folder, by the root of the main checkout and the
+Specialist's name: whether it is active, the definition accepted here with what its territory
+resolved to, and which difference was last declined. None of it is committed. The difference
+that waits is worked out from these and what is committed.
+
+What an active Specialist may do is never wider than both what was accepted here and what is
+committed now. Each time salon reads the two, it takes from what was accepted whatever is no
+longer committed:
+
+- **At once:** a narrower territory, fewer workflows, rights or hosts, a lower cap. A listener,
+  or what it hears, that the definition no longer gives is revoked.
+- **After confirmation:** more of any of these, a higher cap, and a new `goal`, `sources` or
+  `progress`. Until then the accepted objective holds. A scope in `salon.json` that now covers
+  more paths is more territory, though the definition's text is the same. Where salon cannot
+  see that one path pattern covers another, it gives neither until confirmed.
+
+A mixed change does both. A permission withdrawn stays withdrawn: declining does not restore
+it, and if the definition gives it again, that waits for confirmation. A declined difference is
+no longer asked about, and may still be confirmed.
+
+While a definition is gone or does not hold, the Specialist stays active and nothing runs on it.
+All of it was withdrawn, so its return, or another definition under its name, waits for
+confirmation. This follows too from checking out a branch without it.
+
+Activating and confirming are of the difference the person was shown. If the definition or
+territory changed since, salon refuses and gives the new difference. A change that is undone
+before salon reads it is not seen.
 
 ## How the feed reads
 
