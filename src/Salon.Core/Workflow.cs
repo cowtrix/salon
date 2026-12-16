@@ -43,15 +43,11 @@ public sealed record Step
 
     public string Role { get; init; } = "";
 
-<<<<<<< 155817dcbae37ef6a497df353fe046b1f8328c85
     /// <summary>One word the page shows in place of <see cref="Role"/>. No agent is told it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Title { get; init; }
 
-    /// <summary>A role level resolved through <see cref="SalonConfig.Models"/>, never a concrete model name.</summary>
-=======
     /// <summary>A configured name. Built-in steps use it only when the project has no default for the role.</summary>
->>>>>>> 2648bbb55bafec418d495fac501f60b11d27e4a1
     public string Model { get; init; } = "";
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
