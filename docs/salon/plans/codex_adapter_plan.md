@@ -221,6 +221,59 @@ Claude levels in `salon.json`. Tasks and evals select a map by provider.
 The driver's checks and the task's log use the same concrete ids. SAL-CN-4
 counts spending by id across all maps, including when the default changes.
 
+## Proposal for choosing a model per step
+
+The current levels mix price, capability and purpose. Give each model a
+short name under its provider, such as `codex/astra`. Keep its concrete id
+and SAL-CN-4 weight there. A weight measures cost alone. The project chooses
+which version a short name means. Offer only names it has configured.
+
+Give the project a separate `roleModels` map. Use the library step name
+(`plan`, `review-plan`, `implement`, `confirm` and so on) as the key. The
+role text is a prompt and can change. A step outside the library can name
+its model explicitly. Keep the Desk and owner choices separate since those
+agents need conversations.
+
+For example, the project might usually choose `codex/sol` for `plan` and
+`claude-code/opus` for `review-plan`. If the project has also configured
+Astra and Fable, the Desk could propose this change for one task.
+
+```json
+{
+  "workflow": "plan",
+  "stepModels": {
+    "plan": "codex/astra",
+    "review": "claude-code/fable"
+  }
+}
+```
+
+Here `review` is the step id in the workflow. Its library name is
+`review-plan`. Choosing by id lets two steps with the same role use
+different models. Keep the named plan workflow, its checks, rights, loops
+and gate. Its two special agents remain unavailable for general assembly.
+Allow the same choices for steps in a workflow the Desk assembles.
+
+### Order of work
+
+1. Resolve each agent step before validation. Take a task choice first,
+   then an explicit workflow choice, then the project role default.
+   Move built-in level choices to fallbacks for projects without defaults.
+   Keep existing explicit level mappings and old task logs readable.
+   Refuse unknown choices, overrides on non-agent steps, and an author
+   and reviewer using the same concrete model even under different names.
+2. Store each step's provider and concrete model when the task starts.
+   Run the step with that provider's options, tools and capabilities.
+   Keep the choice on retries and resume. Attribute usage and allowance
+   stops to the provider that ran the step. Keep the main checkout's
+   current weights. A command that pins a provider must reject a conflicting
+   choice before starting work.
+3. Give the Desk the available names, weights and defaults. Show the
+   resolved assignments in the proposal. If they change before approval,
+   seek approval of the revised proposal. Never silently substitute a model.
+   Test a plan with two providers through review, a return to the planner
+   and resumption, then check an ordinary plan still uses its defaults.
+
 ## Next checks
 
 1. Check the same cases on Claude with the revised prompt. Check a real allowance
