@@ -35,9 +35,9 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 
 A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
 every checkout shares. Salon can read and check definitions, keep their
-[activation](#activation-on-this-machine) and keep an active Specialist's
-[conversation](#a-specialists-conversation). Nothing runs from one yet, and no command or page
-shows them.
+[activation](#activation-on-this-machine), match its [listeners](#listeners) and keep an active
+Specialist's [conversation](#a-specialists-conversation). Nothing runs from one yet, and no
+command or page shows them.
 
 | Key | What it holds |
 | --- | --- |
@@ -136,6 +136,52 @@ Activating and confirming are of the difference the person was shown. If the def
 territory changed since, salon refuses and gives the new difference. A change that is undone
 before salon reads it is not seen.
 
+## Listeners
+
+A listener says which events a Specialist is told of. No events are collected yet, so none gives
+a turn. The rules that match them are in place.
+
+Every Specialist has three intrinsic listeners, which no one can remove or change:
+
+| Listener | What it hears |
+| --- | --- |
+| `salon:activation` | `activated` |
+| `salon:message` | `message`, a person's message to it |
+| `salon:own-tasks` | `task-started`, `task-landed`, `task-declined` and `task-needs-help` of its own tasks |
+
+An active Specialist also has its definition's listeners, the shared defaults, with the edits
+kept on this machine. A match names the rule and its evidence: the assignment event, or the
+paths that changed.
+
+- A `task-started` event is recorded and gives no turn.
+- A gate that only waits for approval is heard by no listener.
+- A landing of the Specialist's own task counts through the task outcome alone, also where
+  paths match.
+- A `task-` assignment is heard only of the Specialist's own tasks.
+- A Specialist that is not active, or has no grant in effect, hears nothing.
+
+The person, the repository's Desk and the Specialist itself, for its own only, can inspect the
+listeners and add, change or remove custom ones. An edit holds at once, is kept in
+`specialists.json` of the data folder, and is never committed. Editing needs an active
+Specialist with a grant in effect. The Desk and the Specialist use the `listeners` tool. The
+person's side is an engine operation, `SpecialistListeners`; no command or page offers it yet.
+
+- **Scope.** A watched path must lie within the Specialist's write territory, its sources or the
+  paths of its default listeners. Any other is refused. To watch gives no leave to write.
+- **A narrower grant** withdraws the kept paths it no longer covers, and says so. They stay
+  withdrawn until the listener is set again. A default whose edit has nothing left is heard as
+  committed.
+- **A new default** does not undo a local edit of the same name, which goes on replacing it, or
+  keeping it removed.
+- **Shown** with each rule: whether it is intrinsic, a shared default or local, and for a local
+  one who last changed it and when. What promotion would change is listed beside them.
+
+Promotion makes selected local edits shared defaults. The Desk's `promote` starts a task of the
+[`specialist` workflow](workflows.md), which a person approves or declines at its last gate. The
+local edit stays until the landed default says the same and is in effect here, which for an
+added listener is after confirmation. The rule is then heard once. A declined task changes
+nothing here.
+
 ## A Specialist's conversation
 
 No Specialist takes a turn yet: no command, page or schedule gives one. What a turn will use
@@ -148,15 +194,15 @@ is committed. The repository and the name are the whole identity, so a restart o
 definition keeps the history and the notes.
 
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
-`notes.json` may be edited by hand. `note` is the only tool salon gives a Specialist; it reads
-the main checkout with the provider's file tools.
+`notes.json` may be edited by hand. The only tools salon gives a Specialist are `note` and
+[`listeners`](#listeners); it reads the main checkout with the provider's file tools.
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
 `Specialist: <name>`. A plan may have several such lines. Salon looks for them in the committed
 plans of `docs/salon/plans/` that are not in `done/`.
 
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
-of those plans, its notes and its standing instructions: to keep next steps, open questions and
+of those plans, its listeners in effect, its notes and its standing instructions: to keep next steps, open questions and
 evidence in the plans, to report gaps to the Desk, and to stay available after its objective is
 complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told.

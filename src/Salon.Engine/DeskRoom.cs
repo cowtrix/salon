@@ -520,9 +520,39 @@ public sealed class DeskRoom
                 Desk.PassUp when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 AgentReports.Tool => host.Report(room.Settings, select),
-                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool when select.Count == 6 => Listeners(select),
+                SpecialistListening.Tool or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
+
+        private ToolCallResult Listeners(IReadOnlyList<string> select)
+        {
+            var name = select[1].Trim();
+            if (name.Length == 0)
+            {
+                return Refused("Give `specialist` the Specialist's name.");
+            }
+
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                var listeners = new SpecialistListeners(room._dataFolder, room._time);
+                if (select[0] != "promote")
+                {
+                    return listeners.Call(repository, name, SpecialistListening.Desk, select);
+                }
+
+                var names = select[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                var (description, refusal) = listeners.Promotion(repository, name, names);
+                return description is null
+                    ? Refused(refusal!)
+                    : Propose("Promote listeners", description, SpecialistDrafting.Workflow, "0", $"Local listener edits of {name} become shared defaults.", "");
+            }
+            catch (Exception e) when (e is SpecialistActivationException or Salon.SourceControl.SourceControlException)
+            {
+                return Refused($"The listeners could not be read or kept: {e.Message}");
+            }
+        }
 
         /// <summary>
         /// Asks source control, only for a task that is merged, whether its merged commit is in the last commit.

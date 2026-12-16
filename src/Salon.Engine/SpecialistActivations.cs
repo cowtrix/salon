@@ -71,10 +71,35 @@ public sealed class SpecialistActivations(string dataFolder)
                 return new SpecialistMove(refusal, standing);
             }
 
-            var next = act(standing, standing.Difference!) with { Paused = standing.Paused };
+            var next = act(standing, standing.Difference!) with
+            {
+                Paused = standing.Paused,
+                Edits = records.FirstOrDefault(r => Named(r.Name, name))?.Edits ?? [],
+            };
             records.RemoveAll(r => Named(r.Name, name));
             records.Add(next);
             return new SpecialistMove(null, Standing(name, committed, records));
+        });
+
+    /// <summary>
+    /// One Specialist's standing, activation record and committed definition as read together, and the record kept in
+    /// its place where <paramref name="work"/> gives one.
+    /// </summary>
+    internal T Holding<T>(
+        IRepository repository, string name,
+        Func<SpecialistStanding, SpecialistActivation?, Specialist?, (SpecialistActivation? Keep, T Result)> work) =>
+        Under(repository, (committed, records) =>
+        {
+            var at = records.FindIndex(r => Named(r.Name, name));
+            var (keep, result) = work(
+                Standing(name, committed, records), at < 0 ? null : records[at],
+                committed.Loaded.FirstOrDefault(s => Named(s.Definition.Name, name)));
+            if (keep is not null && at >= 0)
+            {
+                records[at] = keep;
+            }
+
+            return result;
         });
 
     private static bool Named(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -131,7 +156,9 @@ public sealed class SpecialistActivations(string dataFolder)
         {
             var list = JsonSerializer.Deserialize<Document>(File.ReadAllText(_path), Json)?.Specialists;
             if (list is null || list.Any(k => k is not { Repository.Length: > 0, Activation.Name.Length: > 0 }
-                || k.Activation.Accepted is { } a && (a.Definition is null || a.Writes is null)))
+                || k.Activation.Accepted is { } a && (a.Definition is null || a.Writes is null)
+                || k.Activation.Edits is null || k.Activation.Edits.Any(e => e is not { Name.Length: > 0, By: not null, Withdrawn: not null }
+                    || e.Listener is { } l && (l.Name is null || l.Assignment is null || l.Paths is null || l.Origin is null))))
             {
                 throw new SpecialistActivationException($"The activations of Specialists at {_path} cannot be understood. Mend the file or delete it.");
             }

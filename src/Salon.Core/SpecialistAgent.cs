@@ -6,7 +6,7 @@ public static class SpecialistAgent
     /// <summary>What a plan's line begins with to say that the plan holds a Specialist's work: <c>Specialist: Migration</c>.</summary>
     public const string PlanLine = "Specialist:";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool];
 
     public static bool Holds(string plan, string name) =>
         plan.ReplaceLineEndings("\n").Split('\n').Any(line =>
@@ -18,7 +18,8 @@ public static class SpecialistAgent
     /// <param name="grant">What the Specialist may do now, with the objective the person accepted.</param>
     /// <param name="plans">The paths of the plans that hold its work.</param>
     /// <param name="notes">Its notes already rendered, or empty for none.</param>
-    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<string> plans, string notes)
+    /// <param name="listeners">The listeners in effect on this machine.</param>
+    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<ListenerRule> listeners, IReadOnlyList<string> plans, string notes)
     {
         var definition = grant.Definition;
         return Texts.Fill("specialist", new Dictionary<string, string>
@@ -33,7 +34,8 @@ public static class SpecialistAgent
             ["workflows"] = Listed(definition.Workflows),
             ["rights"] = definition.Rights.Count == 0 ? "none" : string.Join(", ", definition.Rights.Select(Right)),
             ["cap"] = definition.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["listeners"] = definition.Listeners.Count == 0 ? "none" : string.Join(", ", definition.Listeners.Select(Listener)),
+            ["listeners"] = string.Join('\n', listeners.Select(SpecialistListening.Line)),
+            ["listenersTool"] = SpecialistListening.Tool,
             ["plans"] = plans.Count == 0
                 ? "No committed plan has your line yet."
                 : $"The committed plans with your line are:\n\n{string.Join('\n', plans.Select(p => $"- `{p}`"))}",
@@ -46,7 +48,4 @@ public static class SpecialistAgent
 
     private static string Right(StepRight right) =>
         right.Any ? $"{right.Name} (any host)" : right.Hosts is { Count: > 0 } hosts ? $"{right.Name} ({string.Join(", ", hosts)})" : right.Name;
-
-    private static string Listener(SpecialistListener listener) =>
-        $"{listener.Name} ({string.Join(", ", listener.Assignment.Concat(listener.Paths.Select(p => $"`{p}`")))}; origin {listener.Origin})";
 }

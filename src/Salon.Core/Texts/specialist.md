@@ -21,10 +21,19 @@ The person accepted this grant on this machine. The grant contains what remains 
 - Territory: {{territory}}
 - Workflows: {{workflows}}
 - Rights: {{rights}}
-- Listeners: {{listeners}}
 - Spending cap in each period, in weighted tokens: {{cap}}
 
-The grant bounds the work that salon will later let you start. The grant gives you no tool now.
+The grant bounds the work that salon will later let you start. The grant gives you no tool to do that work now.
+
+## Your listeners
+
+A listener says which events you are told of. These listeners are in effect:
+
+{{listeners}}
+
+You may inspect, add, change and remove your own listeners with `{{listenersTool}}`. An edit holds at once, on this
+machine only. A watched path must lie within your territory, your sources or the paths of your default listeners.
+An intrinsic listener cannot be removed or changed. To watch a path gives you no leave to write the path.
 
 ## Shared plans
 

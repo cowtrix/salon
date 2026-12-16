@@ -14,6 +14,8 @@ public sealed class SpecialistRoom
     public const string FolderName = "specialists";
 
     private readonly TimeProvider _time;
+    private readonly SpecialistListeners _listeners;
+    private readonly IRepository _repository;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
@@ -38,8 +40,11 @@ public sealed class SpecialistRoom
             .Order(StringComparer.Ordinal)
             .ToList();
         var checkout = opened.MainRootFolder;
+        _listeners = new SpecialistListeners(dataFolder, time);
+        _repository = opened;
+        var listening = _listeners.Inspect(opened, Name).Rules;
         Settings = new ConversationSettings(
-            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, plans, NotesText(folder)), config?.CompressAt);
+            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder)), config?.CompressAt);
     }
 
     /// <summary>The name as the definition writes it.</summary>
@@ -85,9 +90,34 @@ public sealed class SpecialistRoom
                 Name = tool.Length <= 40 ? tool : tool[..40],
                 Input = given.Length <= 500 ? given : given[..500],
             });
-            return Task.FromResult(tool == Desk.Note && select.Count is 2 or 3
-                ? DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null)
-                : new ToolCallResult(tool == Desk.Note ? "Refused: That is not how this tool is called." : "Refused: There is no such tool.", null, Refused: true));
+            return Task.FromResult(tool switch
+            {
+                Desk.Note when select.Count is 2 or 3 =>
+                    DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
+                SpecialistListening.Tool when select.Count == 6 => Listeners(select),
+                Desk.Note or SpecialistListening.Tool => Refused("That is not how this tool is called."),
+                _ => Refused("There is no such tool."),
+            });
+        }
+
+        private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+
+        private ToolCallResult Listeners(IReadOnlyList<string> select)
+        {
+            var other = select[1].Trim();
+            if (other.Length > 0 && !string.Equals(other, room.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return Refused("A Specialist inspects and edits its own listeners only.");
+            }
+
+            try
+            {
+                return room._listeners.Call(room._repository, room.Name, $"the Specialist {room.Name}", select);
+            }
+            catch (Exception e) when (e is SpecialistActivationException or SourceControlException)
+            {
+                return Refused($"The listeners could not be read or kept: {e.Message}");
+            }
         }
     }
 }
