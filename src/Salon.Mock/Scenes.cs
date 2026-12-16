@@ -204,10 +204,7 @@ public static class Scenes
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit and one that has spent nothing", false), Usage),
     ];
 
-    /// <summary>
-    /// The limits and the Desks' spending are seen only where the page is given this world as its usage feed; the
-    /// tasks' spending and the passes on rerun are seen either way.
-    /// </summary>
+    /// <summary>The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending.</summary>
     private static void Usage(MockWorld world)
     {
         foreach (var repository in new[] { "demo", "atlas", "ledger", "orchard" })

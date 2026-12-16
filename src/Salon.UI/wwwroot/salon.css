@@ -700,6 +700,7 @@ button.link:hover { text-decoration: underline; }
 
 .usage th, .usage td { padding: 0.3rem 0.6rem 0.3rem 0; text-align: left; }
 .usage .num { font-variant-numeric: tabular-nums; text-align: right; }
+.usage-now td { vertical-align: middle; }
 /* A test's name, on Usage and Friction. */
 .test-name { min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .test-method { font-weight: 600; margin-right: 0.4rem; }
@@ -721,6 +722,7 @@ button.link:hover { text-decoration: underline; }
     .usage.stacked td:empty { display: none; }
     .usage.stacked td[data-label]::before { color: var(--muted); content: attr(data-label); }
     .usage.stacked .usage-name { font-weight: 600; }
+    .usage.stacked .usage-name::before { font-weight: 400; }
     .usage.stacked .meter, .usage.stacked .test-name { flex: 1 1 100%; }
     .usage.stacked .meter { margin: 0.3rem 0; }
 }
