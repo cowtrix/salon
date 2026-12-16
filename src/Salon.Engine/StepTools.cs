@@ -143,12 +143,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description);
-        if (files is not null)
-        {
-            _files = files;
-            Names = files.Offer(Names);
-        }
+        _files = files;
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
@@ -260,7 +256,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return edit;
             }
 
-            if (StepFiles.Tools.Contains(tool))
+            if (ToolCommands.FileReaders.Contains(tool))
             {
                 if (_files is null)
                 {

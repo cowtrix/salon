@@ -8,8 +8,6 @@ namespace Salon.Engine;
 /// <summary>Text at the start of the attempt, updated by the author's own edits. Reads only consult this copy.</summary>
 public sealed partial class StepFiles
 {
-    public static IReadOnlyList<string> Tools { get; } = [ToolCommands.ListFiles, ToolCommands.ReadFile, ToolCommands.SearchFiles];
-
     private const int Part = 16_000;
     private const int FileLimit = 2 * 1024 * 1024;
     private const int TotalLimit = 64 * 1024 * 1024;
@@ -29,9 +27,6 @@ public sealed partial class StepFiles
         _privateEntry = privateEntry;
         _author = author;
     }
-
-    public IReadOnlyList<string> Offer(IReadOnlyList<string> names) =>
-        _author && names.Contains(DeleteFiles.Tool) ? [.. names, .. Tools, ToolCommands.EditFile] : [.. names, .. Tools];
 
     public static StepFiles? For(ProviderCapabilities capabilities, StepKind kind, string working, string? diff, string? since,
         string? privateEntry = null, CancellationToken cancellationToken = default)

@@ -548,13 +548,15 @@ public class ClaudeCodeCommandTests
     private static Task<(int ExitCode, string Output)> Run(CommandedRepo commanded, string workflow, string claude, string description = "Make it pass.") =>
         commanded.Salon("task", workflow, "--provider", "claude-code", "--claude-path", claude, "--description", description);
 
-    [Fact]
-    public async Task The_claude_code_provider_takes_a_reviewed_task_through_a_failed_review_and_a_retry_to_the_gate()
+    [Theory]
+    [InlineData("claude-code", "--claude-path")]
+    [InlineData("codex", "--codex-path")]
+    public async Task Both_providers_read_beyond_scope_and_edit_through_salon_again_after_a_failed_review(string provider, string executable)
     {
         using var commanded = new CommandedRepo();
         var repo = commanded.Repo;
 
-        var task = await Run(commanded, WriteWorkflow(commanded, "reviewed", "review", "review"), StubPath());
+        var task = await commanded.Salon("task", "reviewed", "--provider", provider, executable, StubPath(), "--description", "Make it pass. [stub:shared-files]");
         var taskId = CommandedRepo.TaskIdFrom(task.Output);
         var events = repo.Events(taskId);
 
@@ -566,6 +568,10 @@ public class ClaudeCodeCommandTests
         Assert.Equal("src/ok.txt must say v2", events.OfType<StepFinished>().First(f => f.StepId == "review").Result);
         Assert.Equal("review", Assert.Single(events.OfType<LoopIteration>()).From);
         Assert.Equal("pass v2", repo.Show(repo.Branch(taskId), "src/ok.txt"));
+        Assert.Equal([1, 2], events.OfType<FileChanged>().Where(e => e.Path == "src/ok.txt").Select(e => e.Attempt));
+        var refused = Assert.Single(events.OfType<ToolCallRefused>());
+        Assert.Equal(("implement", 2, "edit_file", "README.md"), (refused.StepId, refused.Attempt, refused.Tool, Assert.Single(refused.Select)));
+        Assert.Equal("readme", repo.Show(repo.Branch(taskId), "README.md"));
         Assert.Equal(4 * 65, events.OfType<UsageReported>().Sum(u => u.InputTokens + u.OutputTokens));
         Assert.Empty(repo.Events(taskId).OfType<ScopeViolation>());
     }

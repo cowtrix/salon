@@ -16,7 +16,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
 
     public ProviderCapabilities Capabilities =>
         ProviderCapabilities.RestrictsTools | ProviderCapabilities.StructuredOutput | ProviderCapabilities.CompressesSessions
-        | ProviderCapabilities.AcceptsToolServer | ProviderCapabilities.Resume;
+        | ProviderCapabilities.AcceptsToolServer | ProviderCapabilities.NeedsFileTools | ProviderCapabilities.Resume;
 
     public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken) =>
         RunAsync(

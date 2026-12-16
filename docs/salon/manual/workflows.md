@@ -56,7 +56,7 @@ approved plan the author writes the plan's territory instead, and what it is off
 by that territory. A concept ticket is
 `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`.
 
-When a provider asks salon for file tools, authors and reviewers can read across
+Claude Code and Codex task steps use the same file tools. Authors and reviewers can read across
 the working copy, including paths outside the author's write scope. This grants
 no right to write. Salon takes a copy of the text before the step starts. It includes the
 diffs named in the prompt. It skips links, the
@@ -70,6 +70,9 @@ text of `query`. Both take an optional path `prefix` to narrow a long answer.
 the full path of a diff. It gives one part at a time, numbered from 1.
 
 Codex runs read-only in a separate temporary directory with its shell disabled.
+Claude Code runs task steps without its built-in tools. The Desk and owner
+keep their read-only conversation tools. On every attempt, including a retry,
+salon lists only the tools the step may use.
 An author with the right to write uses `edit_file` to change a project file.
 Give the path, the exact text to replace in `before` and its replacement in
 `after`. The text must occur once. An empty `before` creates a new file.

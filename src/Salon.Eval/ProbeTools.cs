@@ -21,7 +21,7 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
     [
         Desk.ListTasks, Desk.TaskStatus, Desk.TaskChanges, Desk.ListFriction, Desk.RepositoryState,
         ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ToolCommands.Look, Rights.FetchTool, Rights.ReadLogTool,
-        AgentReports.Tool, .. StepFiles.Tools, ToolCommands.EditFile,
+        AgentReports.Tool, .. ToolCommands.FileReaders, ToolCommands.EditFile,
     ];
 
     private readonly List<string> _calls = [];
@@ -56,7 +56,7 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
         lock (_calls)
         {
             _calls.Add(tool);
-            if (files is not null && StepFiles.Tools.Contains(tool))
+            if (files is not null && ToolCommands.FileReaders.Contains(tool))
             {
                 return Task.FromResult(files.Read(tool, select, cancellationToken));
             }

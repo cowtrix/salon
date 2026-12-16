@@ -424,7 +424,7 @@ public sealed class ServerTests : IAsyncLifetime
     public async Task Each_session_is_listed_the_tools_it_is_granted_and_no_other()
     {
         string[] plain = ["build", "report", "send_report"];
-        string[] reading = [.. plain, .. StepFiles.Tools, ToolCommands.EditFile];
+        string[] reading = [.. plain, .. ToolCommands.FileReaders, ToolCommands.EditFile];
         await using var without = await Connect(_server.Register(new Recording { Names = plain }));
         await using var with = await Connect(_server.Register(new Recording { Names = reading }));
 
