@@ -143,12 +143,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _outsideScope = outsideScope;
         _append = append;
         _afterStarted = afterStarted;
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description);
-        if (files is not null)
-        {
-            _files = files;
-            Names = files.Offer(Names);
-        }
+        _files = files;
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
@@ -260,7 +256,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return edit;
             }
 
-            if (StepFiles.Tools.Contains(tool))
+            if (ToolCommands.FileReaders.Contains(tool))
             {
                 if (_files is null)
                 {
@@ -274,7 +270,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 }
 
                 var read = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = Shown(select) });
-                _append(Finished(read, 0, $"Gave {result.Text.Length} characters.", ToolCallFinished.Completed));
+                _append(Finished(read, 0, result.Picture is null ? $"Gave {result.Text.Length} characters." : "Gave a picture.", ToolCallFinished.Completed));
                 return result;
             }
 
@@ -544,7 +540,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         if (looked.Pages.Any(p => p.Files.Count > 0))
         {
-            text.Append("\nRead a picture's file to see it.\n");
+            _files?.RememberPictures(looked.Pages.SelectMany(p => p.Files));
+            text.Append(_files is null ? "\nRead a picture's file to see it.\n" : "\nGive read_file the full path of a picture to see it.\n");
         }
 
         var seen = looked.Failure is null && looked.Pages.All(p => p.Files.Count > 0 && p.Undone is null);

@@ -314,6 +314,19 @@ Allow the same choices for steps in a workflow the Desk assembles.
    Test a plan with two providers through review, a return to the planner
    and resumption, then check an ordinary plan still uses its defaults.
 
+## Shared file tools after SAL-TK-478
+
+On the second attempt Claude reported that nine calls to `edit_file` needed
+approval. None reached salon. SAL-TK-479 limited each session's MCP listing
+and calls to the tools granted to it. That fix applies to every session.
+
+Claude Code now requests the same file tools as Codex for task steps and
+uses no native file tools for them. An agent can read context across the
+working copy. The write right grants edits and deletions within scope.
+Each attempt gets a fresh copy and the same checks on its edits. The
+stand-in test runs both adapters through a failed review, an out-of-scope
+refusal and a successful in-scope edit on the second attempt.
+
 ## Next checks
 
 1. Check the same cases on Claude with the revised prompt. Check a real allowance

@@ -56,6 +56,7 @@ approved plan the author writes the plan's territory instead, and what it is off
 by that territory. A concept ticket is
 `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`.
 
+<<<<<<< c37c6d2d4ae25f5c9e1ea71a8929f45b1984ec3a
 `specialist` drafts one [Specialist definition](server.md#specialist-definitions): an author, a
 review by another model and a gate that a person approves. The review may send the draft back
 twice. The Desk starts it without asking first, within the repository's usual limits, and a
@@ -63,9 +64,12 @@ person can also start it. It alone may write `docs/salon/specialists/*.json`, wh
 protected path for every other task. Its task changes one of those files and nothing else.
 
 When a provider asks salon for file tools, authors and reviewers can read across
+=======
+Claude Code and Codex task steps use the same file tools. Authors and reviewers can read across
+>>>>>>> 2c0200f71794d8377a320e3f5d95dab102bc7493
 the working copy, including paths outside the author's write scope. This grants
 no right to write. Salon takes a copy of the text before the step starts. It includes the
-diffs named in the prompt and nothing else from scratch. It skips links, the
+diffs named in the prompt. It skips links, the
 source control's private entry, files with a zero byte and files outside UTF-8.
 It takes up to 2 MiB per file, 64 MiB and 50,000 files in all, with the diffs
 first. A list or search says when a limit or read error left files out.
@@ -76,6 +80,9 @@ text of `query`. Both take an optional path `prefix` to narrow a long answer.
 the full path of a diff. It gives one part at a time, numbered from 1.
 
 Codex runs read-only in a separate temporary directory with its shell disabled.
+Claude Code runs task steps without its built-in tools. The Desk and owner
+keep their read-only conversation tools. On every attempt, including a retry,
+salon lists only the tools the step may use.
 An author with the right to write uses `edit_file` to change a project file.
 Give the path, the exact text to replace in `before` and its replacement in
 `after`. The text must occur once. An empty `before` creates a new file.
@@ -96,7 +103,8 @@ now. The texts are `src/Salon.Core/Texts/plan.md` and `review-plan.md`.
 "env": { "NAME": "{home}" }, "settle": 6 }`. Every step offered `build` is then offered
 `look`: it gives paths, each beginning with `/`, and salon runs the command in the step's
 worktree on a free port, has headless Edge or Chrome take a picture of each path, and stops
-both. The pictures are files in the step's scratch directory, which the agent reads to see.
+both. Give `read_file` the full path returned by `look` to see a picture.
+Only the review diffs and pictures from this attempt are available from scratch.
 `{home}` is an empty folder made for the call, `settle` the seconds a page is given before
 its picture, `browser` the browser's executable where salon is not to look for one, and
 `claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.

@@ -88,6 +88,7 @@ public static class ToolCommands
     public const string ReadFile = "read_file";
     public const string SearchFiles = "search_files";
     public const string EditFile = "edit_file";
+    public static IReadOnlyList<string> FileReaders { get; } = [ListFiles, ReadFile, SearchFiles];
 
     public const string Build = "build";
     public const string Test = "test";

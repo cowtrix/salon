@@ -474,7 +474,7 @@ public static class PromptBuilder
         {
             sb.Append(tool switch
             {
-                ToolCommands.ListFiles => "- `list_files` lists the text files of this step. Give `prefix` to narrow the paths.\n",
+                ToolCommands.ListFiles => "- `list_files` lists text files across the working copy. You may read outside the write scope. Give `prefix` to narrow the paths.\n",
                 ToolCommands.EditFile => "- Use `edit_file` for all edits. Give a relative `path` with forward slashes, the exact text `before` found once and its replacement `after`. Give an empty `before` only to create a file. Read first.\n",
                 ToolCommands.ReadFile => "- `read_file` reads a listed `path` or the full path of a review diff. Give `part` from 1 for long files.\n",
                 ToolCommands.SearchFiles => "- `search_files` finds a literal `query` in those files. Case counts. Give `prefix` to narrow the paths.\n",

@@ -21,12 +21,7 @@ public static class ClaudeCommand
             ? []
             : [.. new[] { "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN" }.Where(environment.ContainsKey)];
 
-    public const string AuthorTools = "Read,Glob,Grep,Edit,Write";
-
-    /// <summary>Write is here only so a verifier can use its scratch directory.</summary>
-    public const string VerifyTools = "Read,Glob,Grep,Write";
-
-    /// <summary>A conversation reads and writes nothing.</summary>
+    /// <summary>Desk and owner conversations read the repository without a task worktree.</summary>
     public const string ConversationTools = "Read,Glob,Grep";
 
     public const string VerdictSchema =
@@ -95,8 +90,8 @@ public static class ClaudeCommand
             "-p", "--output-format", "stream-json", "--verbose",
             "--model", request.Model,
             "--restricted",
-            "--permission-mode", "acceptEdits", "--permission-prompts", "none",
-            "--tools", request.Kind == AgentStepKind.Verify ? VerifyTools : AuthorTools,
+            "--permission-prompts", "none",
+            "--tools", "",
             "--add-dir", request.ScratchDirectory,
             "--strict-mcp-config", "--disable-slash-commands",
             "--no-session-persistence",

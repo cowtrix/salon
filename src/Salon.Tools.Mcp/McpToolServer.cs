@@ -138,9 +138,17 @@ internal sealed class StepToolCalls
         Call(accessor, ToolCommands.ListFiles, [prefix ?? ""], cancellationToken);
 
     [McpServerTool(Name = ToolCommands.ReadFile)]
-    [Description("Read a listed path or the full path of a review diff. Parts start at 1.")]
-    public static Task<string> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default) =>
-        Call(accessor, ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+    [Description("Read a listed path, a review diff or a picture returned by look. Parts start at 1.")]
+    public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default)
+    {
+        var tools = (IStepTools)accessor.HttpContext!.Items[McpToolServer.ToolsItem]!;
+        var result = await tools.CallAsync(ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+        return new CallToolResult
+        {
+            Content = result.Picture is { } bytes ? [ImageContentBlock.FromBytes(bytes, "image/png")] : [new TextContentBlock { Text = result.Text }],
+            IsError = result.Refused,
+        };
+    }
 
     [McpServerTool(Name = ToolCommands.SearchFiles)]
     [Description("Find a literal, case-sensitive query in lines of text files. Optionally restrict paths to a prefix.")]
