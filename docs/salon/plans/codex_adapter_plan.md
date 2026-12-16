@@ -228,7 +228,13 @@ counts spending by id across all maps, including when the default changes.
 The [role configuration](../manual/model-roles.json) gives an example.
 The mixed plan test uses two simulated providers. It covers a stop at
 the reviewer's limit, resumption after a change of defaults, a return to
-the planner and spending by provider. A live mixed plan remains to try.
+the planner and spending by provider.
+
+A process test also takes a Desk proposal through approval and the CLI
+with both adapters and local stand-ins for the executables. The Codex
+planner writes through the file tool. The Claude reviewer checks the diff.
+The task reaches the gate. The 15 counted tokens for planning and 35 for
+review weigh 200 together at weight 4. A live mixed plan remains to try.
 
 The current levels mix price, capability and purpose. Give each model a
 short name under its provider, such as `codex/astra`. Keep its concrete id

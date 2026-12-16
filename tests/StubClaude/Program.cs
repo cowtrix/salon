@@ -10,6 +10,42 @@ var prompt = Console.In.ReadToEnd();
 var mode = Between(prompt, "[stub:", "]") ?? "author";
 var scratch = Array.IndexOf(args, "--add-dir") is var i and >= 0 ? args[i + 1] : "";
 
+// The plan test runs both adapters. Only the Codex planner has to edit through the tool server.
+if (mode == "mixed-plan" && args is ["exec", ..])
+{
+    if (args[Array.IndexOf(args, "--model") + 1] != "planner-id")
+    {
+        return 9;
+    }
+
+    string Setting(string key) => JsonSerializer.Deserialize<string>(args.Single(a => a.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..])!;
+    var endpoint = new Uri(Setting("mcp_servers.salon.url"));
+    if (!endpoint.IsLoopback)
+    {
+        return 9;
+    }
+
+    var arguments = new
+    {
+        path = "docs/salon/plans/TST-PL-1-sample.md",
+        before = "",
+        after = "# Sample\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] {small} Do a thing.\n- [ ] [[b]] {after a; gate} It lands.\n",
+    };
+    var call = new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = "edit_file", arguments } };
+    using var client = new HttpClient();
+    using var edit = new HttpRequestMessage(HttpMethod.Post, endpoint)
+    {
+        Content = new StringContent(JsonSerializer.Serialize(call), Encoding.UTF8, "application/json"),
+    };
+    edit.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+    edit.Headers.Authorization = new("Bearer", Environment.GetEnvironmentVariable(Setting("mcp_servers.salon.bearer_token_env_var")));
+    using var response = client.Send(edit);
+    response.EnsureSuccessStatusCode();
+    Line(new { type = "item.completed", item = new { type = "agent_message", text = "Wrote the plan." } });
+    Line(new { type = "turn.completed", usage = new { input_tokens = 40, cached_input_tokens = 30, output_tokens = 5 } });
+    return 0;
+}
+
 if (!args.Contains("--restricted") || Array.IndexOf(args, "--tools") is var t && (t < 0 || args[t + 1].Contains("Bash")))
 {
     Console.Error.WriteLine("stub: started without --restricted, or with a shell tool");
@@ -34,6 +70,12 @@ Line(new { type = "something_new", detail = 1 });
 
 switch (mode)
 {
+    case "mixed-plan":
+        var correct = args[Array.IndexOf(args, "--model") + 1] == "reviewer-id"
+            && File.ReadAllText(Path.Combine(scratch, "change.diff")).Contains("TST-PL-1-sample.md");
+        Result(isError: false, "", structured: new { verdict = correct ? "pass" : "fail" });
+        return 0;
+
     case "turn":
         File.WriteAllLines("stub.args", args);
         File.WriteAllText("stub.input", prompt);
