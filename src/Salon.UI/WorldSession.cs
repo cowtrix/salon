@@ -46,11 +46,36 @@ public sealed class WorldSession
         private set => (_focus, OnHistory) = (value, null);
     }
 
+    // The node whose heading of finished plans the list's keyboard is on. Focus is then that node, so that any other
+    // skin has a node to stand on.
+    private string? OnHistory { get; set; }
+
     /// <summary>
-    /// In the list, the node whose heading of finished plans the keyboard is on. <see cref="Focus"/> is then that
-    /// node, so that any other skin has a node to stand on.
+    /// The list's row the keyboard is on: a node's, or the heading of the finished plans inside it. Where the reader
+    /// had folded those over the focus it is the heading, and <see cref="Focus"/> stays where it was for any other skin.
     /// </summary>
-    public string? OnHistory { get; private set; }
+    public (string Id, bool Heading)? ListRow
+    {
+        get
+        {
+            if (Focus is not { } focus)
+            {
+                return null;
+            }
+
+            (string Id, bool Heading) row = (focus, OnHistory is not null);
+            var at = World.Find(focus);
+            for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
+            {
+                if (GroupOf(at) == PlanGroup.History && at.Parent is { } holder && _historyFolded.Contains(holder))
+                {
+                    row = (holder, true);
+                }
+            }
+
+            return row;
+        }
+    }
 
     /// <summary>The key of the repository the user is at: the first, until they select or look elsewhere.</summary>
     public string? Repository { get; private set; }
@@ -451,6 +476,12 @@ public sealed class WorldSession
     /// </summary>
     public bool PressListed(string key)
     {
+        // The list's keys go from the row it shows the keyboard on.
+        if (ListRow is { Heading: true } shown)
+        {
+            (Focus, OnHistory) = (shown.Id, shown.Id);
+        }
+
         switch (key)
         {
             case "ArrowRight" or "ArrowDown":
@@ -537,24 +568,16 @@ public sealed class WorldSession
         return rows;
     }
 
-    // A row that has the keyboard is not folded away beneath it, as when its plan finishes. Where the reader had
-    // folded the finished plans, they stay folded and the keyboard goes to their heading.
+    // A row that has the keyboard is not folded away beneath it, as when its plan finishes, unless the reader had
+    // folded the finished plans.
     private void Tell()
     {
         var at = Focus is { } focus ? World.Find(focus) : null;
         for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
         {
-            if (GroupOf(at) == PlanGroup.History && at.Parent is { } holder)
+            if (GroupOf(at) == PlanGroup.History && at.Parent is { } holder && !_historyFolded.Contains(holder))
             {
-                if (_historyFolded.Contains(holder))
-                {
-                    Focus = holder;
-                    OnHistory = holder;
-                }
-                else
-                {
-                    _history.Add(holder);
-                }
+                _history.Add(holder);
             }
         }
 

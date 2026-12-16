@@ -825,7 +825,8 @@ view on entry, or when it first arrives. Holding the way open for as long as a t
 selected undid the reader's folding, so the list keeps what the reader closed about the
 selection until it is selected anew; a plan that finishes under the keyboard leaves folded
 history folded. No change of the feed scrolls the list. The plane moves as before: what is
-closed in the list is not closed there.
+closed in the list is not closed there, and only the list puts the keyboard on a folded
+heading in place of what is under it.
 
 ## 4. Triage
 

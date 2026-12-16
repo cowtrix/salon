@@ -179,7 +179,8 @@
   selected one are opened, with the folded finished plans where it is in them, and its row is
   scrolled into view once (`outline.js`), when it first appears. What the reader folds after
   that stays folded, and no change of the feed scrolls the list. Selecting something opens the
-  way to it again. The `long-history` scene shows it.
+  way to it again. Where the plane left the keyboard on a plan that is folded here, the list
+  shows it on the heading. The `long-history` scene shows it.
 - **A Desk's column** has its counts, what waits on the person, the active plans, its notes
   and then the repository's commit history. **Active plans** are the repository's live plans
   not already listed as waiting, each with its title as a link that selects it and its

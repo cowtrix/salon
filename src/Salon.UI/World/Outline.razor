@@ -6,7 +6,7 @@
 
 @* The world as nested lists: the same nodes, selection, focus and keys as any other skin, with no picture. *@
 <div class="outline" role="tree" tabindex="0" aria-label="Tasks" aria-description="Arrow keys move between neighbours, Enter goes in, Escape comes out, Space selects"
-     aria-activedescendant="@(Session.OnHistory is { } heading ? HistoryId(heading) : Session.Focus is { } focus ? RowId(focus) : null)" @onkeydown="e => Session.PressListed(e.Key)">
+     aria-activedescendant="@(Session.ListRow is { } at ? at.Heading ? HistoryId(at.Id) : RowId(at.Id) : null)" @onkeydown="e => Session.PressListed(e.Key)">
     @foreach (var root in Roots)
     {
         @Row(root, 1)
@@ -112,7 +112,7 @@
     private RenderFragment Fold(WorldNode holder, string name, int count, int level) => __builder =>
     {
         var shown = Session.HistoryShown(holder.Id);
-        <div @key="@HistoryId(holder.Id)" id="@HistoryId(holder.Id)" class="row is-fold @(Session.OnHistory == holder.Id ? "focused" : "")"
+        <div @key="@HistoryId(holder.Id)" id="@HistoryId(holder.Id)" class="row is-fold @(Session.ListRow == (holder.Id, true) ? "focused" : "")"
              role="treeitem" aria-level="@level" aria-selected="false" aria-expanded="@(shown ? "true" : "false")"
              aria-label="@name plans, @count" @onclick="() => Session.ToggleHistory(holder.Id)">
             <span class="twist" aria-hidden="true">@(shown ? "▾" : "▸")</span>
@@ -132,7 +132,7 @@
         var state = task is null ? WorldSession.StateName(node) : Format.Label(task);
         var stalledInside = node.Kind == NodeKind.Plan && Session.StalledInside(node);
         <div class="branch" @key="node.Id">
-            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !node.Live ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.Focus == node.Id && Session.OnHistory is null ? "focused" : "")"
+            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !node.Live ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.ListRow == (node.Id, false) ? "focused" : "")"
                  role="treeitem" aria-level="@level" aria-selected="@(Session.Selected == node.Id ? "true" : "false")" aria-expanded="@(inside.Count == 0 ? null : open ? "true" : "false")"
                  aria-label="@(stalledInside ? $"{Session.SpokenNameOf(node)}, stalled" : Session.SpokenNameOf(node))" @onclick="() => Session.Select(node.Id)">
                 @if (inside.Count > 0 && node.Kind != NodeKind.Repository)

@@ -486,7 +486,32 @@ public class WorldSessionTests
         session.Show(With(live: false));
 
         Assert.False(session.HistoryShown("demo"));
-        Assert.Equal("demo", session.OnHistory);
+        Assert.Equal(("demo", true), session.ListRow);
+    }
+
+    [Fact]
+    public void The_planes_keys_reach_a_finished_plan_the_list_has_folded_and_the_list_stands_on_its_heading()
+    {
+        var session = new WorldSession();
+        session.Show(new WorldView(
+            [
+                Node("demo", NodeKind.Repository),
+                Node("demo/done", NodeKind.Plan, "demo"),
+                Node("demo/plan", NodeKind.Plan, "demo") with { Live = true },
+            ],
+            []));
+        session.ToggleHistory("demo");
+        session.ToggleHistory("demo");
+        session.Select("demo/plan");
+
+        session.Press("ArrowLeft");
+
+        Assert.Equal("demo/done", session.Focus);
+        Assert.False(session.HistoryShown("demo"));
+        Assert.Equal(("demo", true), session.ListRow);
+
+        session.PressListed("Enter");
+        Assert.True(session.HistoryShown("demo"));
     }
 
     [Fact]
