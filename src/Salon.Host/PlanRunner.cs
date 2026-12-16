@@ -39,6 +39,10 @@ public interface IPlanCommands
     /// <summary>Gives the owner of a plan a turn on what was said to it, in a process of its own, in the listed repository of that key.</summary>
     Task<CommandOutcome> OwnerTurnAsync(string repository, Core.Address plan) =>
         Task.FromResult(new CommandOutcome(false, "No owner can be given a turn here."));
+
+    /// <summary>Gives a Specialist of the listed repository of that key a turn on what waits for it, in a process of its own.</summary>
+    Task<CommandOutcome> SpecialistTurnAsync(string repository, string name) =>
+        Task.FromResult(new CommandOutcome(false, "No Specialist can be given a turn here."));
 }
 
 /// <summary>
@@ -73,6 +77,8 @@ public sealed class PlanRunner(
     private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn, long Limited)> _asked = [];
     private readonly Dictionary<string, (long UpTo, int? OpenTurn, long Limited)> _deskAsked = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<(string Repository, string Name), SpecialistTurnDue> _specialistAsked = [];
+
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
     private readonly Dictionary<string, PlanScheduler> _schedulers = new(StringComparer.OrdinalIgnoreCase);
@@ -106,6 +112,10 @@ public sealed class PlanRunner(
             if (!_news.TryGetValue(repository.Path, out var news))
             {
                 _news[repository.Path] = news = owners?.Invoke(repository);
+                if (news is not null)
+                {
+                    news.GivesSpecialistTurns = true;
+                }
             }
 
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
@@ -189,10 +199,51 @@ public sealed class PlanRunner(
                 await DoAsync(repository, news);
                 await WakeAsync(repository, news);
                 await PassAsync(repository, news);
+                await SpecialistsAsync(repository, news);
             }
         }
 
         return started;
+    }
+
+    /// <summary>
+    /// Gives each Specialist that is due a turn one, each state of it one attempt. One that cannot be given is
+    /// recorded as refused, so that what was told goes up and nothing is tried again until the person asks.
+    /// </summary>
+    private async Task SpecialistsAsync(ListedRepository repository, OwnerNews news)
+    {
+        try
+        {
+            foreach (var due in news.SpecialistTurnsDue())
+            {
+                var key = (repository.Path, due.Name);
+                if (_specialistAsked.TryGetValue(key, out var asked) && asked == due)
+                {
+                    continue;
+                }
+
+                _specialistAsked[key] = due;
+                CommandOutcome outcome;
+                try
+                {
+                    outcome = await commands.SpecialistTurnAsync(repository.Key, due.Name);
+                }
+                catch (Exception e)
+                {
+                    outcome = new CommandOutcome(false, e.Message);
+                }
+
+                if (!outcome.Done)
+                {
+                    news.SpecialistRefused(due.Name, outcome.Message);
+                    logger?.LogWarning("The Specialist {Name} of {Repository} was not given a turn: {Why}", due.Name, repository.Key, outcome.Message);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The Specialists of {Repository} could not be given their turns.", repository.Key);
+        }
     }
 
     /// <summary>Follows the waits of a repository's tasks that are over. The command records what came of each.</summary>

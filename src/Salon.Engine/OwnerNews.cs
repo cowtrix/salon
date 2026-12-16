@@ -9,6 +9,9 @@ namespace Salon.Engine;
 /// <param name="OpenTurn">The turn its log has as under way though no process holds the conversation; null when none is.</param>
 public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limited = 0);
 
+/// <summary>A Specialist due a turn, and what tells one such state of it from the next.</summary>
+public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int? OpenTurn, long Limited);
+
 /// <summary>
 /// What the server tells the owners of one repository's plans, each thing once: salon says it in the owner's
 /// conversation and records that it did. It gives no turn; it says which owners are due one.
@@ -173,6 +176,57 @@ public sealed class OwnerNews(
                 }
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+            {
+            }
+        }
+
+        return due;
+    }
+
+    /// <summary>
+    /// The active Specialists that have something to answer and may be given a turn on it now. Call
+    /// <see cref="Pass"/> first, which tells them their matters. Those paused, at a limit, taking a turn or waiting
+    /// for a retry are left out, and lose nothing.
+    /// </summary>
+    public IReadOnlyList<SpecialistTurnDue> SpecialistTurnsDue()
+    {
+        var due = new List<SpecialistTurnDue>();
+        if (!File.Exists(Path.Combine(dataFolder, SpecialistActivations.FileName)))
+        {
+            return due;
+        }
+
+        _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
+        var events = new SpecialistEvents(dataFolder);
+        foreach (var standing in new SpecialistActivations(dataFolder).Look(_repository))
+        {
+            try
+            {
+                if (standing is not { Active: true, Paused: false, Effective: not null })
+                {
+                    continue;
+                }
+
+                var reasons = events.Rescan(_repository, standing.Name).Reasons;
+                var settings = SpecialistSettings(standing.Name);
+                if (TaskLock.Driver(settings.Directory) is not null)
+                {
+                    continue;
+                }
+
+                var conversation = ConversationHost.Read(settings.Directory);
+                if (SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
+                    || !SpecialistTurns.Waiting(conversation, reasons)
+                    || Config() is not { } config || Spending.NewWorkRefusal(config, standing.Name) is not null)
+                {
+                    continue;
+                }
+
+                due.Add(new SpecialistTurnDue(
+                    standing.Name, conversation.Pending.LastOrDefault()?.Seq ?? 0, reasons.LastOrDefault()?.Number ?? 0,
+                    conversation.OpenTurn, conversation.Limited?.Seq ?? 0));
+            }
+            catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException or SpecialistActivationException)
             {
             }
         }
@@ -638,7 +692,7 @@ public sealed class OwnerNews(
             return null;
         }
 
-        if (!GivesSpecialistTurns || conversation.HeldAtLimit(_time.GetUtcNow())
+        if (!GivesSpecialistTurns || SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
             || Config() is not { } config || Spending.NewWorkRefusal(config, name) is not null)
         {
             return ("", Escalations.Failed, null);

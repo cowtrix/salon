@@ -37,7 +37,7 @@ internal static class SpecialistMatters
 
 /// <summary>
 /// One active Specialist as the engine sees it: where its conversation and notes are kept on the machine, what a
-/// session of it is told, and its tools. Nothing in salon gives it an automatic turn yet. Whoever does first asks
+/// session of it is told, and its tools. No turn is given without first asking
 /// <see cref="SpendingLimit.NewWorkRefusal"/>.
 /// </summary>
 public sealed class SpecialistRoom
@@ -110,12 +110,85 @@ public sealed class SpecialistRoom
     public Task<bool> RunTurnAsync(ConversationHost host, CancellationToken cancellationToken = default) =>
         host.RunTurnAsync(
             Settings, Tools(host), cancellationToken, first: () => { },
-            refusal: () => _spending.NewWorkRefusal(_config ?? ConfigLoader.Load(_repository.MainRootFolder), Name),
-            wakes: () =>
+            refusal: Refusal,
+            wakes: () => SpecialistTurns.Waiting(ConversationHost.Read(Settings.Directory), []));
+
+    /// <summary>
+    /// Gives the one turn that answers everything now waiting: the reasons its listeners heard, what the person said
+    /// and the matters salon told it of. What arrives during the turn waits for the next. The reasons are dropped only
+    /// once a turn that was told of them has succeeded, so one that is cut off or fails keeps them.
+    /// </summary>
+    /// <param name="retry">The person asks for the turn, also after one that failed or was refused.</param>
+    /// <returns>Why no turn may be given while everything waits, or null.</returns>
+    /// <exception cref="SalonSetupException">A turn of this Specialist is already under way.</exception>
+    public async Task<string?> TakeTurnAsync(ConversationHost host, bool retry = false, CancellationToken cancellationToken = default)
+    {
+        var events = new SpecialistEvents(_dataFolder);
+        var scan = events.Rescan(_repository, Name);
+        if (new SpecialistActivations(_dataFolder).Look(_repository, Name).Paused)
+        {
+            return $"{Name} is paused. What waits for it is kept.";
+        }
+
+        var before = ConversationHost.Read(Settings.Directory);
+        Settle(events, before, scan.Reasons);
+        var stopped = SpecialistTurns.Stopped(before);
+        if (stopped && !retry)
+        {
+            return $"The last turn of {Name} failed or was refused. It waits to be retried.";
+        }
+
+        if (Refusal() is { } refusal)
+        {
+            return refusal;
+        }
+
+        // A turn that did not end well may have dispatched tasks it never heard of: what is recorded is set
+        // against the tasks before the Specialist is asked again.
+        var dispatched = stopped || before.OpenTurn is not null ? await _dispatch.ReconcileAsync(cancellationToken) : "";
+        long? taken = null;
+        await host.RunTurnAsync(
+            Settings, Tools(host), cancellationToken,
+            first: () =>
             {
-                var conversation = ConversationHost.Read(Settings.Directory);
-                return conversation.Told.Keys.Any(key => !conversation.Passed.ContainsKey(key) && Owner.Waits(conversation, key));
-            });
+                Settle(events, ConversationHost.Read(Settings.Directory), events.Rescan(_repository, Name).Reasons);
+                if (events.Take(_repository, Name) is { } batch)
+                {
+                    taken = batch.Number;
+                    var key = SpecialistTurns.BatchKey(batch.Number);
+                    if (!ConversationHost.Read(Settings.Directory).Told.ContainsKey(key))
+                    {
+                        var line = host.Say(Settings, ConversationState.Salon, SpecialistTurns.Say(batch));
+                        host.Record(Settings, new OwnerTold { Key = key, Line = line });
+                    }
+                }
+
+                if (dispatched.Length > 0)
+                {
+                    host.Say(Settings, ConversationState.Salon, $"Your last turn did not end well. Your dispatches stand so:\n{dispatched}");
+                }
+            },
+            refusal: Refusal,
+            wakes: () => retry || SpecialistTurns.Waiting(ConversationHost.Read(Settings.Directory), events.Rescan(_repository, Name).Reasons));
+        if (taken is { } number)
+        {
+            Settle(events, ConversationHost.Read(Settings.Directory), [new SpecialistReason(0, false, []) { Batch = number }]);
+        }
+
+        return null;
+    }
+
+    private string? Refusal() => _spending.NewWorkRefusal(_config ?? ConfigLoader.Load(_repository.MainRootFolder), Name);
+
+    /// <summary>Drops the batch that a successful turn has answered, also where salon stopped before it could.</summary>
+    private void Settle(SpecialistEvents events, ConversationState conversation, IReadOnlyList<SpecialistReason> reasons)
+    {
+        if (reasons.FirstOrDefault(r => r.Batch is not null)?.Batch is { } batch
+            && conversation.Told.TryGetValue(SpecialistTurns.BatchKey(batch), out var line) && line <= conversation.AnsweredUpTo)
+        {
+            events.Handled(_repository, Name, batch);
+        }
+    }
 
     /// <summary>The Specialist's tools for one turn.</summary>
     public IStepTools Tools(ConversationHost host) => new SpecialistTools(this, host);

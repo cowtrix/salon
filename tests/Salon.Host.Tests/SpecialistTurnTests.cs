@@ -1,0 +1,217 @@
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.Providers;
+using Salon.Providers.Fake;
+using Salon.UI;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Host.Tests;
+
+/// <summary>The server's runner gives an active Specialist its turns, each run by `salon specialist turn` inside the test.</summary>
+public sealed class SpecialistTurnTests : IDisposable
+{
+    private const string Name = "migration";
+
+    private readonly string _outside = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "salon-tests", "turns-" + Guid.NewGuid().ToString("N")[..12])).FullName;
+    private readonly DataFolder _data = new();
+    private readonly SimulatedTestRepo _repo;
+    private readonly ListedRepository _listed;
+    private readonly Commands _commands;
+    private readonly PlanRunner _runner;
+
+    public SpecialistTurnTests()
+    {
+        var script = Path.Combine(_outside, "script.json");
+        Answering();
+        _repo = new SimulatedTestRepo(DefaultConfig with
+        {
+            ProviderOptions = new Dictionary<string, string> { ["script"] = script },
+            Scopes = new Dictionary<string, ScopeConfig>(DefaultConfig.Scopes) { ["given"] = new() { Paths = ["src/**"] } },
+        });
+        _repo.ConfigureUserName("test");
+        _repo.Write($"docs/salon/specialists/{Name}.json", $$"""
+            { "name": "{{Name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "given",
+              "workflows": ["direct"], "cap": 1000000, "listeners": [{ "name": "sources", "paths": ["src/**"] }] }
+            """);
+        _repo.Commit("define");
+        _listed = new RepositoryList(_data.Path, _repo.Source).Add(_repo.Root);
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
+        _commands = new Commands(this);
+        _runner = new PlanRunner(
+            new FixedRepositories(_listed),
+            _commands,
+            TestEngine.Of<PlanSchedulerFactory>(_repo.Source),
+            TestEngine.Of<RetryWaitsFactory>(_repo.Source),
+            TestEngine.Of<LimitResetsFactory>(_repo.Source),
+            TestEngine.Of<StalledTasksFactory>(_repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(_repo.Source),
+            TimeProvider.System,
+            resources: null,
+            _data.Path,
+            owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source));
+    }
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        _data.Dispose();
+        Directory.Delete(_outside, recursive: true);
+    }
+
+    private void Answering(bool succeeds = true) => File.WriteAllText(
+        Path.Combine(_outside, "script.json"),
+        (Script(Passing) with { Sessions = Path.Combine(_outside, "sessions"), Replies = [new FakeReply { Say = "seen", Succeeded = succeeds }] }).ToJson());
+
+    private ConversationState Specialist => ConversationHost.Read(SpecialistRoom.Folder(_data.Path, _listed.Key, Name));
+
+    private string Told => string.Join('\n', Specialist.Lines.Where(l => l.From != ConversationState.Agent).Select(l => l.Text));
+
+    private Task<(int ExitCode, string Output)> Salon(params string[] arguments) =>
+        InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, Register, arguments);
+
+    private void Register(IServiceCollection services) =>
+        services.AddSingleton<ProviderMaker>((_, _) => new Interrupted(
+            new FakeProvider(FakeScript.Load(Path.Combine(_outside, "script.json"))), _commands));
+
+    /// <summary>A tick of the server, then another, which must add no turn. How many turns the first gave.</summary>
+    private async Task<int> Tick()
+    {
+        var before = Specialist.Turns;
+        await _runner.RunOnceAsync();
+        var given = Specialist.Turns - before;
+        await _runner.RunOnceAsync();
+        Assert.Equal(before + given, Specialist.Turns);
+        return given;
+    }
+
+    private Driver Driving(FakeAttempt verdict)
+    {
+        var driver = _repo.DriverWithChecks(new FakeProvider(Script(verdict)));
+        driver.Limit = new SpendingLimit(_repo.Root, _repo.Source, TimeProvider.System, null,
+            Path.Combine(_data.Path, SpendingLimit.AllowedFileName), plansFolder: null, new SpecialistFolders(_data.Path, _listed.Key));
+        return driver;
+    }
+
+    private void CommitOutside(string file)
+    {
+        _repo.Write(file, "changed");
+        _repo.CommitPath(file, "An outside change");
+    }
+
+    [Fact]
+    public async Task Activation_and_a_later_commit_each_give_a_turn_and_what_arrives_during_one_waits_for_the_next()
+    {
+        Assert.Equal(1, await Tick());
+        Assert.Contains("activated", Told);
+
+        CommitOutside("src/outside.txt");
+        _commands.During = () => new ConversationHost(provider: null, TimeProvider.System).Say(
+            new ConversationSettings(SpecialistRoom.Folder(_data.Path, _listed.Key, Name), _repo.Root, "model-a", ""), ConversationState.Human, "An answer for you.");
+        await _runner.RunOnceAsync();
+
+        Assert.Equal(2, Specialist.Turns);
+        Assert.Contains("src/outside.txt", Told);
+        Assert.Equal("An answer for you.", Assert.Single(Specialist.Pending).Text);
+        Assert.Equal(1, await Tick());
+        Assert.Empty(Specialist.Pending);
+    }
+
+    [Fact]
+    public async Task A_completed_objective_and_a_declined_task_each_give_a_turn()
+    {
+        Assert.Equal(1, await Tick());
+
+        var passing = Driving(Passing);
+        await passing.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "done", Specialist = Name, Description = "Write it." });
+        await passing.DecideAsync("done", true);
+
+        Assert.Equal(1, await Tick());
+        Assert.Contains("task-landed", Told);
+
+        // Something else to write: the first task's files are on the branch now.
+        var more = Driving(Passing with { Files = new Dictionary<string, string> { ["src/more.txt"] = "more\n", ["src/ok.txt"] = "pass\n" } });
+        await more.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "no", Specialist = Name, Description = "Write more." });
+        await more.DecideAsync("no", false);
+
+        Assert.Equal(1, await Tick());
+        Assert.Contains("task-declined", Told);
+    }
+
+    [Fact]
+    public async Task A_paused_specialist_is_given_no_turn_and_loses_nothing()
+    {
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        CommitOutside("src/outside.txt");
+
+        Assert.Equal(0, await Tick());
+
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": true", "\"paused\": false", StringComparison.Ordinal));
+        Assert.Equal(1, await Tick());
+        Assert.Contains("activated", Told);
+        Assert.Contains("src/outside.txt", Told);
+    }
+
+    [Fact]
+    public async Task A_failed_turn_keeps_its_reasons_until_the_person_retries_it()
+    {
+        Answering(succeeds: false);
+        Assert.Equal(1, await Tick());
+        CommitOutside("src/outside.txt");
+
+        Assert.Equal(0, await Tick());
+        var shown = await Salon("specialist", "show", _listed.Key, Name);
+        Assert.Contains("activated", shown.Output);
+
+        Answering();
+        var (exit, output) = await Salon("specialist", "retry", _listed.Key, Name);
+
+        Assert.True(exit == Program.Ok, output);
+        Assert.Empty(Specialist.Pending);
+        Assert.Equal(1, Told.Split("activated").Length - 1);
+        // The commit that arrived while it waited is the next turn's, not lost.
+        Assert.Equal(1, await Tick());
+        Assert.Contains("src/outside.txt", Told);
+    }
+
+    private sealed class Commands(SpecialistTurnTests test) : IPlanCommands
+    {
+        /// <summary>Done once, while the next turn is under way.</summary>
+        public Action? During { get; set; }
+
+        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => Task.FromResult(new CommandOutcome(false, "no"));
+
+        public async Task<CommandOutcome> SpecialistTurnAsync(string repository, string name)
+        {
+            await test.Salon("specialist", "turn", repository, name);
+            return new CommandOutcome(true, "");
+        }
+    }
+
+    private sealed class Interrupted(FakeProvider inner, Commands commands) : IAgentProvider, IConversationProvider
+    {
+        public string Name => inner.Name;
+
+        public ProviderCapabilities Capabilities => inner.Capabilities;
+
+        public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken) =>
+            inner.RunStepAsync(request, cancellationToken);
+
+        public async IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var during = commands.During;
+            commands.During = null;
+            during?.Invoke();
+            await foreach (var e in inner.RunTurnAsync(request, cancellationToken))
+            {
+                yield return e;
+            }
+        }
+    }
+}

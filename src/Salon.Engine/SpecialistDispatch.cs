@@ -109,6 +109,35 @@ internal sealed class SpecialistDispatch(string folder, string name, IRepository
         }
     }
 
+    /// <summary>
+    /// Sets each recorded dispatch against its task: one that stopped part way is resumed, and each is said as it
+    /// stands. None is started here: a start may have been refused, and the same key starts it. Empty where there is none.
+    /// </summary>
+    public async Task<string> ReconcileAsync(CancellationToken cancellationToken)
+    {
+        var lines = new List<string>();
+        foreach (var recorded in Read().GroupBy(r => r.Key).Select(g => g.Last()).ToList())
+        {
+            var directory = Path.Combine(Driver.TasksDirectory(repository.MainRootFolder), recorded.TaskId);
+            if (State(recorded.TaskId) is not { TaskBranch: not null } state)
+            {
+                lines.Add($"- key '{recorded.Key}': no task is recorded as started. The same key starts it.");
+                continue;
+            }
+
+            if (launching is not null
+                && state is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false } && TaskLock.DriverGone(directory))
+            {
+                await launching.Resume(recorded.TaskId, cancellationToken);
+                state = State(recorded.TaskId) ?? state;
+            }
+
+            lines.Add($"- key '{recorded.Key}': {Line(recorded.TaskId, state)}");
+        }
+
+        return string.Join('\n', lines);
+    }
+
     /// <summary>The Specialist's own tasks and where each stands.</summary>
     public string Own()
     {

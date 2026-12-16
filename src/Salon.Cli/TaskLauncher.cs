@@ -84,6 +84,10 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     public async Task<CommandOutcome> OwnerTurnAsync(Address plan) =>
         (await LaunchAsync([Detached, "plan", "owner", plan.ToString()])).Outcome;
 
+    /// <summary>Has a Specialist take a turn on everything that waits for it, in a process of its own.</summary>
+    public async Task<CommandOutcome> SpecialistTurnAsync(string repository, string name) =>
+        (await LaunchAsync([Detached, "specialist", "turn", repository, name])).Outcome;
+
     /// <summary>Brings an escalated task up to date with its plan's branch, or with the branch the repository is on. Done when the command ends well.</summary>
     public async Task<CommandOutcome> UpdateAsync(string taskId) =>
         Validator.IsValidTaskId(taskId)

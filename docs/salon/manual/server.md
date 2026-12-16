@@ -37,7 +37,8 @@ A Specialist is defined by one committed file, `docs/salon/specialists/<name>.js
 every checkout shares. Salon can read and check definitions, keep their
 [activation](#activation-on-this-machine), match its [listeners](#listeners) and keep an active
 Specialist's [conversation](#a-specialists-conversation), from which it starts its
-[tasks](#a-specialists-tasks). No Specialist takes a turn yet, and no command or page shows them.
+[tasks](#a-specialists-tasks). The server gives it [turns](#a-specialists-turns). No page shows
+Specialists yet.
 
 | Key | What it holds |
 | --- | --- |
@@ -187,8 +188,8 @@ nothing here.
 
 Salon collects what an active Specialist's listeners hear as reasons for a later turn, each with
 the rules that matched and their evidence: the assignment event, or the paths and the commit. It
-runs no model and spends nothing. No Specialist takes a turn yet, and no command or page
-collects, shows or takes the reasons: these are operations of the engine, `SpecialistEvents`.
+runs no model and spends nothing. The server's look for [turns](#a-specialists-turns) collects
+them, through the engine's `SpecialistEvents`. No command or page shows the waiting reasons.
 
 - **The baseline.** Activating records the branch and commit checked out in the main checkout,
   and what its earlier tasks' logs already said. Nothing before that is an event. The activation
@@ -200,7 +201,8 @@ collects, shows or takes the reasons: these are operations of the engine, `Speci
 - **Its own tasks** are told of from salon's logs: started, landed, declined, needs help. What
   such a task landed is not heard again as a change. Where one merge commit brings in that
   landing along with another change to the same file, that file is left out.
-- **A person's message** is not collected yet.
+- **A person's message**, given with `salon specialist say`, is kept in the Specialist's
+  conversation and earns a turn.
 - **Looking again** at the same state adds nothing.
 - **A fresh baseline** is asked for where another branch is checked out, the baseline's commit
   left the history, or none is kept. No commit is heard until it is taken, and then only what
@@ -215,16 +217,13 @@ A turn **takes** every waiting reason at once, as a batch. What arrives afterwar
 next one. The batch is marked **handled** when the turn is over. Until then it is what is given
 again, so a crash neither loses nor repeats a reason. A `task-started` alone gives no batch. A
 paused Specialist, or one with no grant in effect, gives none either, and keeps what waits.
-`Take` does not ask the [spending bounds](#what-a-specialist-may-spend): whatever gives the turn
-asks them first, and leaves the reasons waiting at a bound.
+`Take` does not ask the [spending bounds](#what-a-specialist-may-spend): the turn asks them
+first, and leaves the reasons waiting at a bound.
 
 The baseline and the reasons are kept with the activation in `specialists.json`, on this machine
 alone.
 
 ## A Specialist's conversation
-
-No Specialist takes a turn yet: no command, page or schedule gives one. What a turn will use
-is in place.
 
 Each Specialist has a folder of its own, `specialists/<repository key>/<name in lower case>/` in
 the data folder, apart from its siblings' and the Desk's. It holds the conversation's log
@@ -247,19 +246,47 @@ evidence in the plans, to report gaps to the Desk, and to stay available after i
 complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told.
 
+## A Specialist's turns
+
+`salon serve` looks every 5 seconds at each listed repository's active Specialists. Where
+something waits for one, it starts `salon specialist turn`, a process of its own.
+
+```
+salon specialist turn <repository> <name>          one turn on everything that waits
+salon specialist say <repository> <name> <text>    says it to the Specialist, then gives the turn
+salon specialist retry <repository> <name>         gives the turn also after a failed or refused one
+salon specialist show <repository> <name>          what waits, and why the last turn failed
+```
+
+`<repository>` is the key that `salon repos` shows.
+
+- **One turn at a time**, and it takes everything that waits: the reasons its listeners heard,
+  what the person said and the matters passed to it. What arrives during the turn, also an
+  answer, waits for the next.
+- **No turn** is given while the Specialist is not active, is paused, has no grant in effect or
+  is at a [spending bound](#what-a-specialist-may-spend). What waits is kept.
+- **A failed or refused turn** keeps its reasons, and nothing gives another until
+  `salon specialist retry`. Matters that would go to this Specialist pass up meanwhile.
+- **After a crash or a restart** the same batch of reasons is given again until a turn that was
+  told of it has succeeded. It is not told twice in the conversation.
+- **Before trying again** after a failed or cut-off turn, salon sets each recorded dispatch
+  against its task, resumes a task that no process drives, and tells the Specialist how they
+  stand.
+- **Its own writes**, such as a note, wake nothing.
+
 ## A Specialist's tasks
 
 A Specialist starts a task with `start_task`: a key, a description and a workflow of its grant.
 Nobody approves the start. The task is recorded as the Specialist's, and `own_tasks` lists its
-tasks and how each stands. No turn is given yet, so nothing calls these tools in the installed
-program.
+tasks and how each stands.
 
 - **One key, one task.** Before anything is launched, salon writes the key and the task's id to
   `dispatches.jsonl` in the Specialist's folder. The same key with the same brief starts no
   second task. A key whose task has started is refused with another brief.
 - **After an interruption** salon reads the task's log. Where the log records no start, the same
   id is started again. Where it does, and no process drives the unfinished task, salon resumes it.
-  Only a repeated dispatch does this; nothing retries by itself.
+  A repeated dispatch does this, and so does the [turn](#a-specialists-turns) that follows a
+  failed or cut-off one.
 - **A refusal** says why, makes no task and gives no address: an inactive or paused Specialist, a
   [spending bound](#what-a-specialist-may-spend), or a workflow, territory or right beyond the
   grant.
