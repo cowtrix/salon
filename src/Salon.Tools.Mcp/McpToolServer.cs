@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Salon.Core;
 using Salon.Engine;
@@ -48,7 +49,10 @@ public sealed class McpToolServer : IToolServer, IAsyncDisposable
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddMcpServer().WithHttpTransport(transport => transport.Stateless = true).WithTools<StepToolCalls>();
+        builder.Services.AddMcpServer()
+            .WithHttpTransport(transport => transport.Stateless = true)
+            .WithTools<StepToolCalls>()
+            .WithRequestFilters(OfferOnlyGranted);
 
         var app = builder.Build();
         var server = new McpToolServer(app);
@@ -65,6 +69,29 @@ public sealed class McpToolServer : IToolServer, IAsyncDisposable
 
         server.Address = new Uri($"{url}/mcp");
         return server;
+    }
+
+    /// <summary>Every tool is registered once for all sessions, so each request is held to the names its own session was granted.</summary>
+    private static void OfferOnlyGranted(IMcpRequestFilterBuilder filters)
+    {
+        var accessor = new HttpContextAccessor();
+        IReadOnlyList<string> Granted() => ((IStepTools)accessor.HttpContext!.Items[ToolsItem]!).Names;
+
+        filters.AddListToolsFilter(next => async (request, cancellationToken) =>
+        {
+            var listed = await next(request, cancellationToken);
+            var granted = Granted();
+            listed.Tools = [.. listed.Tools.Where(tool => granted.Contains(tool.Name))];
+            return listed;
+        });
+        filters.AddCallToolFilter(next => (request, cancellationToken) =>
+            request.Params?.Name is { } name && !Granted().Contains(name)
+                ? ValueTask.FromResult(new CallToolResult
+                {
+                    IsError = true,
+                    Content = [new TextContentBlock { Text = $"The tool {name} is not offered to this session." }],
+                })
+                : next(request, cancellationToken));
     }
 
     public ToolEndpoint Register(IStepTools tools)
