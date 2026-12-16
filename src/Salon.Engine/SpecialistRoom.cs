@@ -6,7 +6,8 @@ namespace Salon.Engine;
 
 /// <summary>
 /// One active Specialist as the engine sees it: where its conversation and notes are kept on the machine, what a
-/// session of it is told, and its tools. It gives no turn: nothing may until both spending limits are checked.
+/// session of it is told, and its tools. It gives no turn: whoever gives one first asks
+/// <see cref="SpendingLimit.NewWorkRefusal"/>.
 /// </summary>
 public sealed class SpecialistRoom
 {

@@ -18,4 +18,12 @@ Changing the default provider leaves earlier spending counted at the rates now g
 
 At the limit no task starts, a running task stops before its next agent step and waits,
 and no Desk turn is given, until the period ends or `salon allow` lets more be spent. With
-no limit set, cost is not minded. `plans/done/budget_plan.md` has the rest.
+no limit set, the repository's cost is not minded. `plans/done/budget_plan.md` has the rest.
+
+A Specialist also has a **cap**: the most it may spend in a period, as its effective grant
+gives it. Its own turns and the tasks it delegated count once against its cap and once
+against the limit. Both hold its work. A cap is a ceiling and sets nothing aside: what an
+idle Specialist has not spent is open to other work. The period is the repository's, or
+8 hours from local midnight where there is no limit. A task's budget and a plan's budget are
+bounds of their own, and a new period changes neither. `salon allow` adds to the limit and
+never to a cap.

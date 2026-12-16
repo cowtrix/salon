@@ -71,7 +71,7 @@ public sealed class SpecialistActivations(string dataFolder)
                 return new SpecialistMove(refusal, standing);
             }
 
-            var next = act(standing, standing.Difference!);
+            var next = act(standing, standing.Difference!) with { Paused = standing.Paused };
             records.RemoveAll(r => Named(r.Name, name));
             records.Add(next);
             return new SpecialistMove(null, Standing(name, committed, records));

@@ -177,7 +177,7 @@ public sealed class SpecialistRoomTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_data.Path, SpecialistRoom.FolderName)));
     }
 
-    /// <summary>Paid turns wait on both spending limits, so nothing may reach a Specialist's room yet.</summary>
+    /// <summary>No turn is wired yet. The spending limit names the room only for where its conversation is kept.</summary>
     [Fact]
     public void Nothing_in_salon_starts_a_specialists_turn()
     {
@@ -194,6 +194,6 @@ public sealed class SpecialistRoomTests : IDisposable
             .Select(Path.GetFileName)
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(["EngineServices.cs", "Factories.cs", "SpecialistRoom.cs"], naming);
+        Assert.Equal(["EngineServices.cs", "Factories.cs", "SpecialistRoom.cs", "SpendingLimit.cs"], naming);
     }
 }

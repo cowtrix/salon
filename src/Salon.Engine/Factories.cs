@@ -21,7 +21,7 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
 {
     /// <summary>Counts the repository's tasks alone.</summary>
     public SpendingLimit For(string repositoryRoot, string? mainRoot = null) =>
-        new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: null) { MainRoot = mainRoot ?? repositoryRoot };
+        new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: null, specialists: null) { MainRoot = mainRoot ?? repositoryRoot };
 
     /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
     public SpendingLimit OfFolder(string folder, string? dataFolder)
@@ -45,7 +45,7 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
 
         // A listed repository is its own main checkout: the list takes no worktree.
         return key is null
-            ? new SpendingLimit(repositoryRoot, sourceControl, time, deskFolder: null, Path.Combine(dataFolder, SpendingLimit.AllowedFileName), plansFolder: null) { MainRoot = mainRoot }
+            ? new SpendingLimit(repositoryRoot, sourceControl, time, deskFolder: null, Path.Combine(dataFolder, SpendingLimit.AllowedFileName), plansFolder: null, new SpecialistFolders(dataFolder, Repository: null)) { MainRoot = mainRoot }
             : Listed(dataFolder, key, repositoryRoot);
     }
 
@@ -54,15 +54,15 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
     /// It remembers what each log came to.
     /// </summary>
     public SpendingLimit ForPlans(string repositoryRoot, string? dataFolder, string key) =>
-        new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key)) { Remembers = true };
+        new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: dataFolder is null ? null : PlanNoteFile.Folder(dataFolder, key), specialists: null) { Remembers = true };
 
     /// <summary>For reading what a period allows a repository, without counting what it spent.</summary>
     public SpendingLimit Allowing(string dataFolder, string repositoryRoot) =>
-        new(repositoryRoot, sourceControl, time, deskFolder: null, Path.Combine(dataFolder, SpendingLimit.AllowedFileName), plansFolder: null);
+        new(repositoryRoot, sourceControl, time, deskFolder: null, Path.Combine(dataFolder, SpendingLimit.AllowedFileName), plansFolder: null, specialists: null);
 
     /// <summary>The limit of a repository on the machine's list, by its key there.</summary>
     public SpendingLimit Listed(string dataFolder, string repository, string repositoryRoot) =>
-        new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, repository), Path.Combine(dataFolder, SpendingLimit.AllowedFileName), PlanNoteFile.Folder(dataFolder, repository));
+        new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, repository), Path.Combine(dataFolder, SpendingLimit.AllowedFileName), PlanNoteFile.Folder(dataFolder, repository), new SpecialistFolders(dataFolder, repository));
 }
 
 public sealed class PlanBranchesFactory

@@ -109,6 +109,13 @@ public sealed record TaskStarted : TaskEvent
     /// <summary>Who dispatched the task: empty for the human themselves, or <see cref="Desk.Dispatcher"/>.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>
+    /// The Specialist that delegated the task, whose cap its tokens count against as well as the repository's limit.
+    /// Null for any other task.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Specialist { get; init; }
+
     /// <summary>The task's address, as the repository's catalogue gave it. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
@@ -638,6 +645,13 @@ public sealed record BudgetExceeded : TaskEvent
     /// and <see cref="Budget"/> are then the plan's.
     /// </summary>
     public string? Plan { get; init; }
+
+    /// <summary>
+    /// Set with <see cref="Until"/> when what holds the task is not the repository's limit but the cap of the
+    /// Specialist that delegated it: its name. <see cref="Used"/> and <see cref="Budget"/> are then the Specialist's.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Specialist { get; init; }
 }
 
 /// <summary>

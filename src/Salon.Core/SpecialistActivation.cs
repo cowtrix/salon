@@ -8,7 +8,11 @@ namespace Salon.Core;
 /// definition was gone or did not hold.
 /// </param>
 /// <param name="Declined">The <see cref="SpecialistDifference.Fingerprint"/> of the difference the person last declined.</param>
-public sealed record SpecialistActivation(string Name, bool Active, Specialist? Accepted, string? Declined);
+public sealed record SpecialistActivation(string Name, bool Active, Specialist? Accepted, string? Declined)
+{
+    /// <summary>A paused Specialist takes no new turn and dispatches nothing. Its running tasks go on.</summary>
+    public bool Paused { get; init; }
+}
 
 /// <summary>What activating or confirming would accept: from what holds here to what is committed.</summary>
 public sealed record SpecialistDifference(Specialist? From, Specialist To)
@@ -26,6 +30,9 @@ public sealed record SpecialistDifference(Specialist? From, Specialist To)
 public sealed record SpecialistStanding(
     string Name, bool Active, Specialist? Effective, SpecialistDifference? Difference, bool Declined, IReadOnlyList<string> Problems)
 {
+    /// <inheritdoc cref="SpecialistActivation.Paused"/>
+    public bool Paused { get; init; }
+
     /// <summary>The difference an active Specialist still asks the person about.</summary>
     public SpecialistDifference? Pending => Active && !Declined ? Difference : null;
 }
@@ -52,7 +59,10 @@ public static class SpecialistGrants
             : new SpecialistDifference(accepted, committed);
         return new(
             name, activation?.Active == true, activation?.Active == true ? accepted : null, difference,
-            difference is not null && activation?.Declined == difference.Fingerprint, problems);
+            difference is not null && activation?.Declined == difference.Fingerprint, problems)
+        {
+            Paused = activation?.Paused == true,
+        };
     }
 
     private static bool Same(Specialist a, Specialist b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);

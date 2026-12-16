@@ -29,7 +29,7 @@ public sealed class TaskBudgetTests
     {
         Directory.CreateDirectory(Path.Combine(folder.Path, "docs", "salon"));
         File.WriteAllText(Path.Combine(folder.Path, SalonConfig.RelativePath), "{ not json");
-        return new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = folder.Path };
+        return new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null) { MainRoot = folder.Path };
     }
 
     [Theory]

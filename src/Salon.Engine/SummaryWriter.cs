@@ -86,7 +86,9 @@ public static class SummaryWriter
         Section(sb, "Loops", events.OfType<LoopIteration>(),
             l => $"- {l.From} back to {l.BackTo}, iteration {l.Count}");
         Section(sb, "Escalations", events.OfType<Escalated>(), e => $"- {e.StepId}: {e.Reason}");
-        Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => b.Until is not null
+        Section(sb, "Budget", events.OfType<BudgetExceeded>(), b => b.Specialist is not null
+            ? $"- stopped at the cap of Specialist {b.Specialist} for the period: {b.Used} of {b.Budget} weighted tokens"
+            : b.Until is not null
             ? $"- stopped at the repository's limit for the period: {b.Used} of {b.Budget} weighted tokens"
             : b.Plan is not null ? $"- stopped at the budget of plan {b.Plan}: {b.Used} of {b.Budget} weighted tokens"
             : $"- stopped at {b.Used} of {b.Budget} weighted tokens");
@@ -105,7 +107,7 @@ public static class SummaryWriter
             GateSentBack x => $"- at gate {x.StepId}, sent the work back to {x.BackTo}: {OneLine(x.Note)}",
             Retried { FinishOnly: true } x => $"- after {x.From} escalated, had the task's finish tried again",
             Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
-            BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit or its plan's budget",
+            BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit, a Specialist's cap or its plan's budget",
             BudgetRaised x => $"- raised the budget by {x.Tokens} weighted tokens",
             GivenUp x => $"- declined the task{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
             _ => "",

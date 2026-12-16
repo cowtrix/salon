@@ -50,7 +50,7 @@ shows them.
 | `workflows` | The workflows its tasks may run: built-in names, or files of `docs/salon/workflows/` such as `ours.json`. |
 | `rights` | Rights as a workflow's step gives them. |
 | `listeners` | The default listeners. |
-| `cap` | The most it may spend in a period, in weighted tokens. |
+| `cap` | The most it may [spend](#what-a-specialist-may-spend) in a period, in weighted tokens. |
 
 A listener has a `name` and at least one of `assignment` and `paths`. It is data alone.
 `assignment` lists `activated`, `message`, `task-started`, `task-landed`, `task-declined` or
@@ -138,8 +138,8 @@ before salon reads it is not seen.
 
 ## A Specialist's conversation
 
-No Specialist takes a turn yet: no command, page or schedule gives one, until both spending
-limits are checked. What a turn will use is in place.
+No Specialist takes a turn yet: no command, page or schedule gives one. What a turn will use
+is in place.
 
 Each Specialist has a folder of its own, `specialists/<repository key>/<name in lower case>/` in
 the data folder, apart from its siblings' and the Desk's. It holds the conversation's log
@@ -160,6 +160,28 @@ of those plans, its notes and its standing instructions: to keep next steps, ope
 evidence in the plans, to report gaps to the Desk, and to stay available after its objective is
 complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told.
+
+## What a Specialist may spend
+
+Two bounds hold a Specialist's work: its cap, and the repository's limit. What its turns and
+the tasks it delegated use, weighted as the limit counts, is counted once against each. A task
+records the Specialist that delegated it, so its use stays the Specialist's through retries,
+resumes and restarts. No command or page delegates a task for a Specialist yet.
+
+- **A cap sets nothing aside.** What an idle Specialist has not spent is open to other work.
+- **The period** is the repository's. With no limit set, a cap still holds, over periods of
+  8 hours from local midnight. A new period starts both counts afresh. A task's budget and a
+  plan's are bounds of their own and stay as they were.
+- **The cap is the accepted one.** A lowered cap holds as soon as it is committed, and keeps
+  what was already counted. `salon allow` adds to the repository's limit, never to a cap.
+- **At a bound** nothing new is dispatched, and a delegated task stops before its next agent
+  step and waits, as at the repository's limit. The task says which of the two holds it.
+  `salon resume` goes on once that one does: for a cap, in a later period or once a raised cap
+  is confirmed.
+- **With no grant in effect**, as when the definition is gone or its cap is above the
+  repository's limit, a delegated task is held the same way.
+- **A paused Specialist** is given no new turn and dispatches nothing. Its running tasks go on
+  and keep their own controls. No command or page pauses one yet.
 
 ## How the feed reads
 
