@@ -417,16 +417,18 @@ public sealed class PlaneLayout
 
         _shared.AddRange(routed.Shared.Select(s => (s.Path, (IReadOnlyList<string>)[.. s.Links.Select(l => between[l])])));
 
-        // Anything else a plan holds stands in a row beneath its steps.
+        // Anything else a plan holds, such as a mend of its branch, stands in a row beneath its steps, at a size that is named.
+        // It goes right and left of the middle in turn, clear of the line that leads out of the steps.
         var rest = inside.Except(steps).ToList();
-        var low = high + PartRadius;
+        var low = high + TaskRadius;
         for (var i = 0; i < rest.Count; i++)
         {
-            marks[rest[i].Id] = new Mark(rest[i].Id, Math.Round((i - ((rest.Count - 1) / 2d)) * PartPitch, 2), Math.Round(low, 2), PartRadius);
+            var x = ((i / 2) + 0.5) * (i % 2 == 0 ? 1 : -1) * TaskPitch;
+            marks[rest[i].Id] = new Mark(rest[i].Id, Math.Round(x, 2), Math.Round(low, 2), TaskRadius);
         }
 
-        var halfWide = Math.Max((spread + PlaneTree.ColumnPitch) / 2, (rest.Count * PartPitch / 2) + BoundPad);
-        var halfHigh = high + (rest.Count > 0 ? PartPitch : 0) + (plan.State == NodeState.Running ? OwnerRoom : 0);
+        var halfWide = Math.Max((spread + PlaneTree.ColumnPitch) / 2, ((rest.Count + 1) / 2 * TaskPitch) + BoundPad);
+        var halfHigh = high + (rest.Count > 0 ? TaskPitch : 0) + (plan.State == NodeState.Running ? OwnerRoom : 0);
         var half = Math.Max(halfWide, halfHigh) + CornerRoom;
         return new Bound(plan.Id, new Box(-half, -half, 2 * half, 2 * half), Square: true);
     }
@@ -901,7 +903,8 @@ public sealed class PlaneLayout
         // A plan sits inside the Desk. One that runs takes a place on a ring as a live task does; of those that have ended only the last few are drawn, small, before the finished tasks. The list has them all.
         var plans = inside.Where(n => n.Kind == NodeKind.Desk).SelectMany(desk => world.Children(desk.Id)).Where(n => n.Kind == NodeKind.Plan).ToList();
         // A plan that has ended with a task of it still live stands with those that run, so that the task can be reached.
-        var running = plans.Where(p => p.Live || world.Children(p.Id).SelectMany(step => world.Children(step.Id)).Any(n => n is { Kind: NodeKind.Task, Live: true })).ToList();
+        // Its tasks are in its steps, but for a mend, which is in the plan itself.
+        var running = plans.Where(p => p.Live || world.Children(p.Id).SelectMany(inner => world.Children(inner.Id).Prepend(inner)).Any(n => n is { Kind: NodeKind.Task, Live: true })).ToList();
         var ended = plans.Except(running).OrderBy(p => Addresses.Parse(p.Address)?.Number ?? 0).TakeLast(EndedPlansShown).ToList();
 
         // The world gives the newest first; the oldest live task comes first round the circle, after the plans.

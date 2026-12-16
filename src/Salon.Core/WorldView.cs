@@ -370,7 +370,9 @@ public sealed class WorldView
 
         foreach (var task in ofListed)
         {
-            Add(task, nodes, links, beneath.GetValueOrDefault(TaskNodeId(task.Repository, task.TaskId)));
+            // A mend covers no step, so it sits in the plan itself.
+            var mended = task.Mends is { } plan && there.Contains($"{task.Repository}/@plan/{plan}") ? $"{task.Repository}/@plan/{plan}" : null;
+            Add(task, nodes, links, beneath.GetValueOrDefault(TaskNodeId(task.Repository, task.TaskId)) ?? mended);
         }
 
         Place(escalations, nodes);

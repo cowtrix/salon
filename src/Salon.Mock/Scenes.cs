@@ -179,7 +179,8 @@ public static class Scenes
         (new("escalations", "a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
-        (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
+        (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
+        (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
@@ -1395,6 +1396,22 @@ public static class Scenes
             Step("c", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["a"] },
             Step("d", "**The landing.** The resuming and the progress land.", PlanStepState.Waiting, gate: true) with { After = ["b", "c"] });
         world.Play(progress);
+    }
+
+    /// <summary>A running plan with a step under way, and two mends of its branch, which are of no step: one under way and one escalated.</summary>
+    private static void PlanMend(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        var conflict = world.AddTask("demo", MockWorkflows.Reviewed, "Mend the merge of main into dem/pl-1", Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(4));
+        var check = world.AddTask("demo", MockWorkflows.Reviewed, "Mend the branch of plan DEM-PL-1", Scripts.Of(MockWorkflows.Reviewed, escalatesAt: "review"), 100, Minutes(25));
+        conflict.OfPlan = check.OfPlan = "DEM-PL-1";
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] },
+            Step("c", "**The landing.** The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
+        world.Play(export);
+        world.Play(conflict);
     }
 
     /// <summary>A task begun that many minutes before the scene, and approved twenty minutes later.</summary>

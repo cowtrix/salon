@@ -271,6 +271,14 @@
 
                 @StepMarks(node)
 
+                @* A plan's other tasks are reached through its steps. *@
+                var mends = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
+                @if (mends.Count > 0)
+                {
+                    <h3>Mends <span class="count">@mends.Count</span></h3>
+                    @TaskList(mends)
+                }
+
                 @if (World.OwnerNote(node.Id) is { } ownerNote)
                 {
                     <details class="about owner-note-fold">
@@ -287,15 +295,7 @@
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
                 @if (stepTasks.Count > 0)
                 {
-                    <ul class="waiting-list step-tasks">
-                        @foreach (var one in stepTasks)
-                        {
-                            <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one)))">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
-                                <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
-                            </li>
-                        }
-                    </ul>
+                    @TaskList(stepTasks)
                 }
 
                 break;
@@ -354,6 +354,19 @@
         {
             <StatusBadge Kind="awaiting" Text="@WorldSession.WaitingInside" />
         }
+    };
+
+    private RenderFragment TaskList(IReadOnlyList<WorldNode> tasks) => __builder =>
+    {
+        <ul class="waiting-list step-tasks">
+            @foreach (var one in tasks)
+            {
+                <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one)))">
+                    <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
+                    <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
+                </li>
+            }
+        </ul>
     };
 
     /// <summary>A plan's steps as a row of marks. Each is named by its letter and its state in words, so that colour is not all it says.</summary>

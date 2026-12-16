@@ -425,6 +425,15 @@ public class DeskStatusTests
     }
 
     [Fact]
+    public void A_line_for_a_mend_names_the_plan_it_mends()
+    {
+        var mend = TaskViewTests.View("mid-step") with { Plan = "TST-PL-39" };
+
+        Assert.Contains("| mends TST-PL-39", Desk.Line(mend));
+        Assert.DoesNotContain("mends", Desk.Line(mend with { PlanSteps = ["TST-PL-39a"] }));
+    }
+
+    [Fact]
     public void A_line_says_a_task_was_proposed_by_the_desk_and_is_one_line_cut_at_eighty()
     {
         var view = TaskViewTests.View("mid-step") with { DispatchedBy = Desk.Dispatcher, Name = null, Description = "a\nb " + new string('z', 100) };

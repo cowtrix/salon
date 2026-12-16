@@ -188,6 +188,9 @@ public sealed record TaskView
     /// <summary>The plan the task is of. Null for a task that has no plan.</summary>
     public string? Plan { get; init; }
 
+    /// <summary>The plan whose branch the task mends: one of a plan that builds none of its steps. Null for any other task.</summary>
+    public string? Mends => PlanSteps.Count == 0 ? Plan : null;
+
     /// <summary>The paths the plan lets its tasks write. Null for a task that has no plan.</summary>
     public IReadOnlyList<string>? Territory { get; init; }
 
