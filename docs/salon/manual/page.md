@@ -98,6 +98,8 @@
   `Layout/CommandBar.razor`. It is the only place a message is written: focus in it drops
   a panel with the listener's conversation and the commands that apply. `bar.js` opens
   and closes the panel; the server knows only whether it is pinned.
+- **The header is the same with the left bar open or collapsed**: the name, the build beside
+  it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
   under the title, the same in the column and on the task page. The Desk and a repository
   have one that offers Message. The main act is first and is the one prominent button; the

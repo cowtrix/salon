@@ -110,14 +110,9 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
     --beside: 17rem;
 }
 
-/* The bar starts just right of the sidebar, open or collapsed. */
-body:has(.side.collapsed) .top { --beside: 3.4rem; }
-
 .name { align-items: baseline; display: flex; gap: 0.5rem; }
 .brand { color: var(--text); font-weight: 700; letter-spacing: 0.02em; }
 .build { color: var(--muted); font-family: var(--mono); font-size: 0.75rem; white-space: nowrap; }
-/* Where the first column is only as wide as the name, the build goes in the padding under it, so the bar does not move. */
-body:has(.side.collapsed) .build { bottom: 0; font-size: 0.65rem; left: 1.5rem; line-height: 0.75rem; position: absolute; }
 
 /* The bar: one input for messages and commands */
 
@@ -216,7 +211,8 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .side-toggle { align-self: flex-end; color: var(--muted); line-height: 1; padding: 0.25rem 0.5rem; }
 .side-toggle:hover { background: var(--soft); }
 .side-nav { display: grid; gap: 0.15rem; }
-.side-heading { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.05em; margin: 0.9rem 0.5rem 0.3rem; text-transform: uppercase; }
+.side-separator { border: 0; border-top: 1px solid var(--line); margin: 0.5rem 0.3rem 0; }
+.side-heading { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.05em; margin: 0.5rem 0.5rem 0.3rem; text-transform: uppercase; }
 .side-list { display: grid; gap: 0.15rem; list-style: none; margin: 0; padding: 0; }
 .side-link { align-items: center; border-radius: 6px; color: var(--text); display: flex; gap: 0.5rem; padding: 0.35rem 0.5rem; }
 .side-link:hover { background: var(--soft); text-decoration: none; }
@@ -674,8 +670,9 @@ button.link:hover { text-decoration: underline; }
     .frame { flex-direction: column; }
     .side, .side.collapsed { border-bottom: 1px solid var(--line); border-right: 0; padding-bottom: 0.6rem; width: auto; }
     main { padding: 1rem 0.8rem 3rem; }
-    .top { padding-inline: 0.8rem; }
-    .build, body:has(.side.collapsed) .build { bottom: 0; font-size: 0.65rem; left: 0.8rem; line-height: 0.75rem; position: absolute; }
+    /* Beside the name and the build there is too little room to type in. */
+    .top { gap: 0.5rem; grid-template-columns: minmax(0, 1fr); padding-inline: 0.8rem; }
+    .bar-wrap { grid-column: 1; }
     .task-head { flex-direction: column; }
     .transcript > li { grid-template-columns: 4.6rem minmax(0, 1fr); }
     .transcript .kind { display: none; }
