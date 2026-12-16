@@ -9,8 +9,9 @@ public static class NodeTips
     /// <summary>
     /// Null where nothing but the name is known. <paramref name="after"/> names what the node comes after and is not
     /// done, <paramref name="joined"/> what a proxy's other end is, and <paramref name="tasks"/> counts the tasks beneath it.
+    /// <paramref name="named"/> gives the name a row of its own, for where the page may not show it whole.
     /// </summary>
-    public static Tip? Of(WorldNode node, string? after = null, string? joined = null, int tasks = 0)
+    public static Tip? Of(WorldNode node, string? after = null, string? joined = null, int tasks = 0, bool named = false)
     {
         var title = node.Address is { Length: > 0 } address ? address : node.Label;
         if (title.Length == 0)
@@ -19,6 +20,13 @@ public static class NodeTips
         }
 
         var rows = new List<TipRow>(Tip.MostRows);
+        // The name of a thing with an address may begin with it, and the title has said it already.
+        var name = node.Label.StartsWith(title + " ", StringComparison.Ordinal) ? node.Label[(title.Length + 1)..] : node.Label;
+        if (named && name.Length > 0 && name != title)
+        {
+            rows.Add(new TipRow("Name", name));
+        }
+
         if (node.Kind != NodeKind.Repository && !WorldSession.Idle(node))
         {
             var state = WorldSession.StateName(node);

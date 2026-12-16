@@ -57,6 +57,45 @@ public sealed class PlaneViewTests(ScriptFixture scripts)
         Assert.Equal("0", await tab.TextAsync("localStorage.length"));
     });
 
+    [Fact]
+    public Task A_fitted_view_is_fitted_again_when_the_elements_size_changes() => RunAsync(With(Show), async tab =>
+    {
+        await tab.StartedAsync();
+
+        await tab.EvaluateAsync("element.style.width = '300px'");
+
+        var told = await tab.NextToldAsync();
+        Assert.Equal((200.0, 0.0, 1.0), (told.X, told.Y, told.Zoom));
+    });
+
+    [Theory]
+    [InlineData("drag")]
+    [InlineData("wheel")]
+    public Task A_view_the_user_moved_keeps_its_zoom_and_middle_when_the_elements_size_changes(string gesture) => RunAsync(With(Show), async tab =>
+    {
+        await tab.StartedAsync();
+        await (gesture == "drag" ? tab.DragAsync(PageTarget.Named("Spot"), -60, -40) : tab.WheelAsync(PageTarget.Named("Spot"), 0, 200));
+        var made = await tab.NextToldAsync();
+
+        await tab.EvaluateAsync("element.style.width = '400px'");
+
+        var told = await tab.NextToldAsync();
+        Assert.Equal(made.Zoom, told.Zoom, 6);
+        Assert.Equal(made.X + (made.Width / 2), told.X + (told.Width / 2), 6);
+        Assert.Equal(made.Y + (made.Height / 2), told.Y + (told.Height / 2), 6);
+    });
+
+    // As after a reload, or a look at another page and back, with the sidebar or the column since changed.
+    [Fact]
+    public Task A_kept_view_that_was_fitted_is_fitted_to_the_size_the_element_now_has() => RunAsync(
+        With(before: Kept(200, 100, 2) + """sessionStorage.setItem('trial-view.fitted', '{"x":200,"y":100,"width":300,"height":200}'); document.querySelector('.plane').style.width = '300px';"""),
+        async tab =>
+        {
+            var told = await tab.StartedAsync();
+
+            Assert.Equal((200.0, 0.0, 1.0), (told.X, told.Y, told.Zoom));
+        });
+
     [Theory]
     [InlineData(1200, 800, 1.0 / 6)]
     [InlineData(1200, 1600, 1.0 / 12)]

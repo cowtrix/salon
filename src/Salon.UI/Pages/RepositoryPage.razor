@@ -24,7 +24,7 @@ else
             <p class="banner failed" role="alert">The folder <code>@repository.Path</code> is not there, or is no longer a git repository.</p>
         }
 
-        <Outline World="Session.World" Session="Session" Scope="@repository.Key" />
+        <Outline World="Session.World" Session="Session" Scope="@repository.Key" At="@At" />
     </WorldFrame>
 }
 

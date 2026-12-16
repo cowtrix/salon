@@ -23,12 +23,17 @@ export function start(element, page, options) {
         grid: options.grid > 0 ? options.grid : 100,
         key: options.key,
         x: 0, y: 0, zoom: 1,
+        // The box the view was last fitted to, until the user pans or zooms; a change of size fits it again.
+        fitted: null,
+        // The element's size when the view was last made to suit it.
+        size: null,
         drag: null, dragged: false, settle: 0, frame: 0, wheel: null, byWheel: false,
         passage: Number((group.dataset.passage ?? '').split('|')[0]) || 0,
     };
     planes.set(element, state);
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const fittedKey = `${state.key}.fitted`;
 
     const apply = () => {
         group.style.transform = `translate(${-state.x * state.zoom}px, ${-state.y * state.zoom}px) scale(${state.zoom})`;
@@ -56,6 +61,11 @@ export function start(element, page, options) {
         const view = { x: state.x, y: state.y, width: w / state.zoom, height: h / state.zoom, zoom: state.zoom };
         try {
             sessionStorage.setItem(state.key, JSON.stringify({ x: state.x, y: state.y, zoom: state.zoom }));
+            if (state.fitted) {
+                sessionStorage.setItem(fittedKey, JSON.stringify(state.fitted));
+            } else {
+                sessionStorage.removeItem(fittedKey);
+            }
         } catch {
             // Storage may be refused; the view is then simply not kept.
         }
@@ -138,6 +148,7 @@ export function start(element, page, options) {
             return;
         }
         state.wanted = null;
+        state.fitted = box;
         const { clientWidth: w, clientHeight: h } = element;
         const zoom = clamp(Math.min(w / box.width, h / box.height), minZoom(), state.maxZoom);
         if (moving) {
@@ -186,6 +197,7 @@ export function start(element, page, options) {
         e.preventDefault();
         element.classList.add('pointed');
         state.byWheel = true;
+        state.fitted = null;
         const rect = element.getBoundingClientRect();
         const px = e.clientX - rect.left, py = e.clientY - rect.top;
         // Zoom about the pointer: the point of the plane under it stays under it. A wheel that counts in lines
@@ -247,6 +259,7 @@ export function start(element, page, options) {
         // A press that stops the view mid-move leaves it somewhere the page has not been told of.
         if (state.frame) {
             halt();
+            state.fitted = null;
             // A passage stopped part way may be beyond the limits.
             set(state.x, state.y, state.zoom);
             report();
@@ -272,6 +285,7 @@ export function start(element, page, options) {
         }
         if (!state.dragged) {
             state.dragged = true;
+            state.fitted = null;
             element.setPointerCapture(e.pointerId);
             element.classList.add('dragging');
         }
@@ -308,9 +322,24 @@ export function start(element, page, options) {
         }
     };
 
+    // A fitted view is fitted again. One the user made keeps its zoom and what is in its middle.
     state.onResize = () => {
+        if (!sized()) {
+            return;
+        }
+        const { clientWidth: w, clientHeight: h } = element;
+        const was = state.size;
+        state.size = { w, h };
         if (state.wanted) {
             state.fit(state.wanted);
+        } else if (was && (was.w !== w || was.h !== h)) {
+            if (state.fitted) {
+                halt();
+                state.fit(state.fitted);
+            } else {
+                const zoom = clamp(state.zoom, minZoom(), state.maxZoom);
+                set(state.x + was.w / state.zoom / 2 - w / zoom / 2, state.y + was.h / state.zoom / 2 - h / zoom / 2, zoom);
+            }
         }
         set(state.x, state.y, state.zoom);
         settle();
@@ -326,15 +355,22 @@ export function start(element, page, options) {
     state.resize = new ResizeObserver(state.onResize);
     state.resize.observe(element);
 
-    let kept = null;
+    let kept = null, fitted = null;
     try {
         kept = JSON.parse(sessionStorage.getItem(state.key) ?? 'null');
+        fitted = JSON.parse(sessionStorage.getItem(fittedKey) ?? 'null');
     } catch {
         kept = null;
     }
 
+    if (sized()) {
+        state.size = { w: element.clientWidth, h: element.clientHeight };
+    }
+
     if (options.show) {
         state.fit(options.show);
+    } else if (fitted) {
+        state.fit(fitted);
     } else if (kept && Number.isFinite(kept.x) && Number.isFinite(kept.y) && Number.isFinite(kept.zoom)) {
         set(kept.x, kept.y, kept.zoom);
     } else {

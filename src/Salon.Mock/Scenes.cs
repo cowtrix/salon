@@ -156,6 +156,7 @@ public static class Scenes
         (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
         (new("questions", "threads and choices raised by agents", true), Questions),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
+        (new("plan-among-finished", "one plan that runs, with a short title, among twenty finished tasks", false), PlanAmongFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
@@ -180,6 +181,7 @@ public static class Scenes
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
         (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, and one stopped by a failed check", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
+        (new("plan-pair", "a plan of two steps, one after the other, the first done and the second under way", false), PlanPair),
         (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
         (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
@@ -194,8 +196,83 @@ public static class Scenes
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
         (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
+        (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
+        (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two that run, one finished and one declined", false), PlanGroups),
+        (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
+        (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
     ];
+
+    private static void LongNames(MockWorld world)
+    {
+        const string Unbroken = "internal_tooling_for_the_release_engineering_group";
+        const string Hyphened = "payments-reconciliation-service-and-provider-adapters";
+        foreach (var repository in new[] { Hyphened, Unbroken })
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Idle.");
+        }
+
+        world.ShowsMachine = true;
+        world.AddTask(Hyphened, MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        world.Play(world.AddTask(Unbroken, MockWorkflows.Light, Want(1), Scripts.Of(MockWorkflows.Light), 5, Minutes(2)), Minutes(10));
+    }
+
+    /// <summary>A scene has a task; this one is kept apart so that the list of plans holds plans only.</summary>
+    private static void TaskElsewhere(MockWorld world)
+    {
+        world.AddRepository("atlas");
+        world.AddDesk("atlas", "Idle.");
+        world.Play(world.AddTask("atlas", MockWorkflows.Light, Want(0), Scripts.Of(MockWorkflows.Light), 5, Minutes(2)), Minutes(10));
+    }
+
+    private static void PlanGroups(MockWorld world)
+    {
+        const string Exports = "An export that breaks part way is taken up from the last row it wrote, ";
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+
+        world.AddPlan("demo", Exports + "for reports", finished: true, budget: null,
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done));
+        world.AddPlan("demo", "Old logs are removed", finished: false, budget: null,
+            Step("a", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Declined = true, Runs = false });
+        world.AddPlan("demo", Exports + "for invoices", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running));
+        world.AddPlan("demo", Exports + "for statements", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running));
+        world.AddPlan("demo", Exports + "for the yearly archive", finished: false, budget: (1_200, 20_000),
+            Step("a", "**The landing.** The record lands.", PlanStepState.AtGate, gate: true));
+        TaskElsewhere(world);
+    }
+
+    private static void FinishedPlans(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        foreach (var title in new[] { "The importer reads dates", "Webhooks are retried", "The report has a totals row" })
+        {
+            world.AddPlan("demo", title, finished: true, budget: null,
+                Step("a", "**Built.** It is built and tested.", PlanStepState.Done));
+        }
+
+        TaskElsewhere(world);
+    }
+
+    private static void LongHistory(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        for (var n = 1; n < 30; n++)
+        {
+            world.AddPlan("demo", $"{Want(n)}, round {n}", finished: true, budget: null,
+                Step("a", "**Built.** It is built and tested.", PlanStepState.Done));
+        }
+
+        world.AddPlan("demo", "The export may be resumed", finished: true, budget: null,
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)));
+        TaskElsewhere(world);
+    }
 
     private static void BusyDesk(MockWorld world)
     {
@@ -695,6 +772,20 @@ public static class Scenes
         }
 
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(5), Scripts.Of(MockWorkflows.Light), 2, Minutes(1)));
+    }
+
+    private static void PlanAmongFinished(MockWorld world)
+    {
+        world.AddRepository("demo");
+        for (var n = 0; n < 20; n++)
+        {
+            Finished(world, "demo", n % 2 == 0 ? MockWorkflows.Light : MockWorkflows.Direct, n, Minutes(60 + (45 * n)), approve: n % 7 != 3);
+        }
+
+        world.AddPlan("demo", "Resumable exports", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running),
+            Step("b", "**The landing.** The record lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+        world.ShownAs(plan => plan with { Heading = "A broken export is taken up again where it stopped" });
     }
 
     private static void ThirtyLive(MockWorld world)
@@ -1590,6 +1681,17 @@ public static class Scenes
             Step("c", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["a"] },
             Step("d", "**The landing.** The resuming and the progress land.", PlanStepState.Waiting, gate: true) with { After = ["b", "c"] });
         world.Play(progress);
+    }
+
+    /// <summary>A running plan of two consecutive steps, the shortest tree with a link.</summary>
+    private static void PlanPair(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] });
+        world.Play(export);
     }
 
     /// <summary>A running plan with a step under way, and two mends of its branch, which are of no step: one under way and one escalated.</summary>

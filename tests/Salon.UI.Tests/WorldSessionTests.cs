@@ -445,6 +445,76 @@ public class WorldSessionTests
     }
 
     [Fact]
+    public void What_the_reader_closes_about_the_selection_stays_closed_in_the_list_until_it_is_selected_anew()
+    {
+        var session = Session();
+        session.Select("demo/t-live/implement/1");
+
+        session.Open("demo/t-live", false);
+        session.Show(World());
+
+        Assert.False(session.IsListOpen("demo/t-live"));
+        // The plane still opens what the selection is in.
+        Assert.True(session.IsOpened("demo/t-live"));
+        Assert.Equal(("demo/t-live/implement/1", "demo/t-live"), (session.Selected, session.Focus));
+
+        session.PressListed("Enter");
+        Assert.True(session.IsListOpen("demo/t-live"));
+        Assert.Equal("demo/t-live/implement", session.Focus);
+
+        session.Open("demo/t-live", false);
+        session.Select("demo/t-live/implement/2");
+        Assert.True(session.IsListOpen("demo/t-live"));
+    }
+
+    [Fact]
+    public void A_plan_that_finishes_under_the_keyboard_leaves_folded_history_folded()
+    {
+        WorldView With(bool live) => new(
+            [
+                Node("demo", NodeKind.Repository),
+                Node("demo/done", NodeKind.Plan, "demo"),
+                Node("demo/plan", NodeKind.Plan, "demo") with { Live = live },
+            ],
+            []);
+        var session = new WorldSession();
+        session.Show(With(live: true));
+        session.ToggleHistory("demo");
+        session.ToggleHistory("demo");
+        session.Select("demo/plan");
+
+        session.Show(With(live: false));
+
+        Assert.False(session.HistoryShown("demo"));
+        Assert.Equal(("demo", true), session.ListRow);
+    }
+
+    [Fact]
+    public void The_planes_keys_reach_a_finished_plan_the_list_has_folded_and_the_list_stands_on_its_heading()
+    {
+        var session = new WorldSession();
+        session.Show(new WorldView(
+            [
+                Node("demo", NodeKind.Repository),
+                Node("demo/done", NodeKind.Plan, "demo"),
+                Node("demo/plan", NodeKind.Plan, "demo") with { Live = true },
+            ],
+            []));
+        session.ToggleHistory("demo");
+        session.ToggleHistory("demo");
+        session.Select("demo/plan");
+
+        session.Press("ArrowLeft");
+
+        Assert.Equal("demo/done", session.Focus);
+        Assert.False(session.HistoryShown("demo"));
+        Assert.Equal(("demo", true), session.ListRow);
+
+        session.PressListed("Enter");
+        Assert.True(session.HistoryShown("demo"));
+    }
+
+    [Fact]
     public void A_node_is_opened_when_asked_when_selected_and_while_selection_or_focus_is_inside_it()
     {
         var session = Session();

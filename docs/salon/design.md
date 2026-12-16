@@ -625,6 +625,12 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   link is not drawn; in a scene it is dimmed and keeps its arrowheads. An external link of a
   plan's scene is a bezier bending away from the marks it would pass, and straight where none
   is near.
+- Changed 2026-12-17, SAL-PL-41f: arrowheads stand further apart, and are laid out from the two
+  ends of a link rather than at the middles of equal parts. The human, 2026-12-16, of two tasks
+  in sequence: "it would be better to just have the two chevrons at the start and end in that
+  case." The first stands past what its mark draws, the name under it included, since a head
+  under a name is not seen. The room a name takes is taken as at the zooms that fit a plan;
+  far further out, where names are drawn larger, one may cover the first head.
 - An archived task is in no list, count or skin, and is found by `/find` or its own
   address. Which tasks are archived is this machine's fact about what it shows, kept in
   `archived.json` in the data folder; nothing in a repository is written, and a task's log
@@ -800,6 +806,33 @@ page a verdict, facts, warnings and folded details beside its message, which sta
 for the command line and older readers. The page never reads the message for them. Warnings
 and what to do next are not folded, and an approval that waits for its merge is not called a
 landing.
+
+Changed 2026-12-16, in SAL-PL-41a: **the work area has the most room on a desktop.** At 1280
+pixels wide, with the column not widened, a skin has at least half the window: about 15% goes
+to the left bar, 53% to the skin and 32% to the column. The bar and the column follow the
+window's width between a smallest and a largest size. What it costs: names in the left bar
+and in a narrow list wrap onto more lines, and are not cut off; the column is narrower than
+before; at 641 pixels, and while the column is widened, the skin has less than half. Widen and
+folding the bar away stay the ways to trade room. Up to 640 pixels the layout is as it was.
+
+A change of size refits the plane's view while it is the one the page chose. After the person
+has panned or zoomed, the zoom and the point in the middle are kept instead.
+
+Changed 2026-12-17, in SAL-PL-41c: **current work comes first in the list.** A Desk's plans
+are grouped: those that need attention, then active work, then history, which is folded with a
+count. The list opened on the earliest finished plans. A label shared by a group is said in
+its heading alone. The plane's order and movement are unchanged.
+
+Changed 2026-12-16, in SAL-PL-41b: **names on the plane are sized and placed for the zoom.** A name is never smaller than 12 pixels on the screen. Names are given room in this order: the selected thing, what waits on you, what runs or is checked, the Desk, other unfinished work, finished work. A name goes under its mark, else over it, else is cut short the same two ways, else is left out; it never lies on a mark, another name or a control. Far out, finished work has no names. A mark's tip, on hover or keyboard focus, gives the whole name. Only names follow the zoom: which marks, links and detail are drawn still follows the state and the selection.
+
+Changed 2026-12-17, in SAL-PL-41d: **entering the list shows the selection, once.** The way to
+the selected row is opened when it is selected, not on each draw, and its row is scrolled into
+view on entry, or when it first arrives. Holding the way open for as long as a thing was
+selected undid the reader's folding, so the list keeps what the reader closed about the
+selection until it is selected anew; a plan that finishes under the keyboard leaves folded
+history folded. No change of the feed scrolls the list. The plane moves as before: what is
+closed in the list is not closed there, and only the list puts the keyboard on a folded
+heading in place of what is under it.
 
 ## 4. Triage
 
