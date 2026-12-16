@@ -174,6 +174,48 @@ passed. On compatible demands all three attempts changed files, described the
 change and sent a report. The one earlier attempt also passed. These probes
 check the choice of action and whether files changed. The tests are scripted.
 
+## Proposed model weights, 16 December 2026
+
+Keep the unit from the [budget plan](done/budget_plan.md) for both providers.
+Sonnet 5.5 has weight 1. For standard speed and short prompts, divide the
+model's input price by Sonnet's input price. Check the ratio again for output.
+The two ratios agree for every model below.
+
+| Model | USD per million input | USD per million output | Weight |
+|---|---:|---:|---:|
+| Claude Haiku 5.5 | 0.10 | 0.50 | 0.05 |
+| Claude Sonnet 5.5 | 2 | 10 | 1 |
+| Claude Opus 5.5 | 4 | 20 | 2 |
+| GPT-6 Luna | 0.10 | 0.50 | 0.05 |
+| GPT-6.1 Terra | 1 | 5 | 0.5 |
+| GPT-6.1 Sol | 2 | 10 | 1 |
+| GPT-6.2 Sol | 2 | 10 | 1 |
+| GPT-6.2 Astra | 8 | 40 | 4 |
+| GPT-6.3 Astra | 8 | 40 | 4 |
+
+Sources are Anthropic's [Haiku](https://www.anthropic.com/claude/haiku)
+and [Sonnet and Opus](https://www.anthropic.com/claude-sonnet-5-5) prices
+and [OpenAI's API prices](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en).
+The [ChatGPT rate card](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
+gives the same ratios within Codex at standard speed. Per million uncached
+input tokens, Luna uses 2.5 credits, Terra 25, the two Sol models 50 and the
+two Astra models 200.
+
+For the first trial, use `gpt-6-luna` for `cheap`, `gpt-6.2-sol` for
+`strong` and `gpt-6.1-sol` for `verifier`. The last two are the distinct
+models that reached the gate in the live trial. Test Luna before relying on
+it. Compare Astra on difficult reviews before spending four times as much
+per counted token.
+
+SAL-CN-4 counts uncached input and output equally. The weights compare models
+at the same mix of tokens. Output-heavy tasks and cache-heavy tasks can cost
+different amounts at the same count. The two subscriptions have separate
+allowances. Equal weights do not imply equal shares of either allowance.
+Haiku's price rises above 100,000 prompt tokens. Revisit the table when
+prices, speed settings or the usual prompt lengths change.
+
+## Next checks
+
 1. Check the same cases on Claude with the revised prompt. Check a real allowance
    stop when one occurs. The adapter has no reset time for it.
 2. Consider separate model maps and weights for repositories that switch
