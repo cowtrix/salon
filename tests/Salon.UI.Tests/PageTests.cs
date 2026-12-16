@@ -465,7 +465,9 @@ public class StepDetailTests : BunitContext
         var step = Facts(detail, "section > dl.facts");
         Assert.Equal("Author", step["Kind"]);
         Assert.Equal("model-strong (strong)", step["Model"]);
-        Assert.Equal("Implement the task.", step["Role"]);
+        // A step with no title says its kind and still shows its role.
+        Assert.StartsWith("Author", step["Role"]);
+        Assert.EndsWith("Implement the task.", step["Role"]);
         Assert.Equal("src/**, tests/**", step["Write scope"]);
         Assert.Equal(["Attempt 1 Failed", "Attempt 2 Passed", "Attempt 3 Passed"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["Failed", "Passed", "Passed"], detail.FindAll(".tabs.small button .state").Select(b => b.TextContent));
@@ -474,6 +476,20 @@ public class StepDetailTests : BunitContext
         Assert.Equal("Attempt 3 Passed", detail.Find(".tabs.small button[aria-selected=true]").TextContent);
         Assert.Equal("cccccccc", Facts(detail, ".attempt > dl.facts")["Commit"]);
         Assert.Equal("Fixed the test.", detail.Find(".result.passed .markdown").TextContent.Trim());
+    }
+
+    [Fact]
+    public void A_step_taken_from_the_library_shows_its_title_and_opens_its_role_from_it()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var workflow = SalonJson.ParseWorkflow("""{ "id": "w", "steps": [ { "id": "implement", "step": "implement", "model": "strong" } ] }""");
+        var detail = Open(TaskView.Build("t", workflow, []), "implement");
+
+        Assert.Equal("Implementer", Facts(detail, "section > dl.facts")["Role"]);
+
+        detail.Find("dl.facts .long-open").Click();
+
+        Assert.Contains(StepLibrary.Find("implement")!.Role, detail.Find("[role=dialog]").TextContent);
     }
 
     [Fact]

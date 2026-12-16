@@ -50,6 +50,8 @@ sequencing, even though each step's content is not.
 A workflow is a graph of steps. Each step declares:
 
 - role prompt and output schema
+- optionally a title of one word, which the page shows in place of the role prompt and no agent
+  is told
 - provider and model selector (for example "cheap", "strong", "different from step X")
 - inputs, as references to named artifacts from earlier steps
 - read scope and write scope

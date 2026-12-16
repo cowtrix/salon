@@ -26,6 +26,17 @@ both. The pictures are files in the step's scratch directory, which the agent re
 its picture, `browser` the browser's executable where salon is not to look for one, and
 `claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.
 
+## A step's title
+
+A step of a workflow file may give `title`: one word, with no white space, which the step's
+detail on the page shows as its role. The role's text opens from it. The agent is given the
+role and never the title. A step that names a step of the library with `step` and gives no
+`title` takes the library's, as it takes the `role`: `implement` and `implement-contained`
+Implementer; `write` Writer; `review`, `review-docs` and `review-plan` Reviewer; `confirm`
+Verifier; `plan` Planner; `check` and `approve` none. An assembled step may not give its own.
+A step with no title, as in a task that started before titles, shows its kind, with its role
+beside it.
+
 ## Reading a cited log
 
 Name a task or a plan in a task's description, as `SAL-TK-4`, `SAL-PL-2` or a task's id, and

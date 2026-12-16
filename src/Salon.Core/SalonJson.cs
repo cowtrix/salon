@@ -28,7 +28,7 @@ public static class SalonJson
     };
 
     /// <summary>
-    /// Reads a workflow. A step that names a step of the library and gives no kind or role of its own takes the
+    /// Reads a workflow. A step that names a step of the library and gives no kind, role or title of its own takes the
     /// library's; one that gives them keeps them, since a task's own record holds them as they were when it started.
     /// </summary>
     public static Workflow ParseWorkflow(string json) => ParseWorkflow(json, assembled: false);
@@ -130,6 +130,11 @@ public static class SalonJson
             if (!step.ContainsKey("role"))
             {
                 step["role"] = library.Role;
+            }
+
+            if (!step.ContainsKey("title") && library.Title is { } title)
+            {
+                step["title"] = title;
             }
         }
     }

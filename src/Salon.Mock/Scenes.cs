@@ -57,6 +57,12 @@ internal static class MockWorkflows
         Steps = [.. Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Role = LongTexts.Role } : s)],
     };
 
+    /// <summary>As <see cref="Reviewed"/>, with an author that has a title beside a reviewer that has none.</summary>
+    public static readonly Workflow Titled = Reviewed with
+    {
+        Steps = [.. Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Title = "Implementer" } : s)],
+    };
+
     /// <summary>A plan, five who work at once, a check, a review and a gate.</summary>
     public static readonly Workflow Swarm = Crew("swarm", 5, review: true);
 
@@ -1133,8 +1139,8 @@ public static class Scenes
             Step("b", "**Unread dates are reported.** A date it cannot read is reported with its line.", PlanStepState.Done, false, Merged(world, 8, 560), Merged(world, 10, 530)) with { After = ["a"] },
             Step("c", "**The new dates.** The importer's dates land.", PlanStepState.Done, gate: true) with { After = ["b"] });
 
-        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
-        var progress = world.AddTask("demo", MockWorkflows.Reviewed, Want(9), Scripts.Of(MockWorkflows.Reviewed, failsOnce: "review"), 9, Minutes(9));
+        var export = world.AddTask("demo", MockWorkflows.Titled, Want(2), Scripts.Of(MockWorkflows.Titled), 4, Minutes(6));
+        var progress = world.AddTask("demo", MockWorkflows.Titled, Want(9), Scripts.Of(MockWorkflows.Titled, failsOnce: "review"), 9, Minutes(9));
         var stopped = Merged(world, 6, 120);
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
             Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
