@@ -20,7 +20,7 @@ public sealed class SpecialistTurnTests : IDisposable
     private readonly DataFolder _data = new();
     private readonly SimulatedTestRepo _repo;
     private readonly ListedRepository _listed;
-    private readonly Commands _commands;
+    private readonly TurnCommands _commands;
     private readonly PlanRunner _runner;
 
     public SpecialistTurnTests()
@@ -42,7 +42,7 @@ public sealed class SpecialistTurnTests : IDisposable
         var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
         var activations = new SpecialistActivations(_data.Path);
         Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
-        _commands = new Commands(this);
+        _commands = new TurnCommands(this);
         _runner = new PlanRunner(
             new FixedRepositories(_listed),
             _commands,
@@ -180,7 +180,7 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
-    private sealed class Commands(SpecialistTurnTests test) : IPlanCommands
+    private sealed class TurnCommands(SpecialistTurnTests test) : IPlanCommands
     {
         /// <summary>Done once, while the next turn is under way.</summary>
         public Action? During { get; set; }
@@ -194,7 +194,7 @@ public sealed class SpecialistTurnTests : IDisposable
         }
     }
 
-    private sealed class Interrupted(FakeProvider inner, Commands commands) : IAgentProvider, IConversationProvider
+    private sealed class Interrupted(FakeProvider inner, TurnCommands commands) : IAgentProvider, IConversationProvider
     {
         public string Name => inner.Name;
 
