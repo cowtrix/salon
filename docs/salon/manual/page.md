@@ -152,7 +152,8 @@
   it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the
   answer and who gave it; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
-  elsewhere. Open items are last, below the messages.
+  elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
+  first. An item answered or ended goes back to its place in time order.
 - **The closed bar's sign** shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers

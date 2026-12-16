@@ -217,24 +217,26 @@ public class ChatTests : PlaneContext
     // B2
 
     [Fact]
-    public void Items_are_in_the_reverse_order_of_the_feed_with_the_newest_first_and_open_items_last()
+    public void Open_items_are_listed_first_above_later_messages_and_each_group_is_newest_first()
     {
         var cut = View(Agent);
 
         string[] Shown() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? $"m:{li.QuerySelector("p")!.TextContent}")];
-        string[] Expected() => [.. World.Conversation(Agent)!.Items.Reverse().OrderBy(i => i.Widget is { Open: true }).Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
+        string[] Expected() => [.. World.Conversation(Agent)!.Items.Reverse().OrderByDescending(i => i.Widget is { Open: true }).Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
         Assert.Equal(Expected(), Shown());
         Assert.Equal(4, Shown().Length);
 
         World.Advance(MockWorld.Start);
         World.Advance(MockWorld.Start.AddSeconds(4));
+        World.Say(Agent, "implement", "A message later than every question.");
         cut.Render();
 
         Assert.Equal(Expected(), Shown());
-        Assert.Equal(5, Shown().Length);
+        Assert.Equal(6, Shown().Length);
         var open = World.Conversation(Agent)!.OpenWidgets.Reverse().Select(i => i.Id).ToArray();
         Assert.Contains("w5", open);
-        Assert.Equal(open, Shown()[^open.Length..]);
+        Assert.Equal(open, Shown()[..open.Length]);
+        Assert.Equal("m:A message later than every question.", Shown()[open.Length]);
     }
 
     // chat.js takes the newest, first in the list, to be at scroll position zero.
@@ -521,18 +523,18 @@ public class ChatTests : PlaneContext
     }
 
     [Fact]
-    public async Task Words_in_place_of_an_option_answer_the_choices_and_move_them_up_from_the_open_items()
+    public async Task Words_in_place_of_an_option_answer_the_choices_and_move_them_back_to_their_place_in_time()
     {
         var cut = Panel();
         await Select(cut, Agent);
         string[] Order() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? "message")];
-        Assert.Equal(["w3", "message", "w4", "w2"], Order());
+        Assert.Equal(["w4", "w2", "w3", "message"], Order());
 
         cut.Find("li[data-item=w4] details.something-else textarea").Input("None of these");
         cut.Find("li[data-item=w4] details.something-else form").Submit();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("li[data-item=w4] article.widget.choose.answered")));
-        Assert.Equal(["w4", "w3", "message", "w2"], Order());
+        Assert.Equal(["w2", "w4", "w3", "message"], Order());
         Assert.Empty(cut.FindAll("li[data-item=w4] article.widget.ask"));
         Assert.Equal("None of these", Widget<ChooseWidget>(Agent, "w4").Replies[0].Text);
     }
