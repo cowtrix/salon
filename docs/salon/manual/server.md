@@ -110,7 +110,8 @@ page offers them yet.
 
 Salon keeps in `specialists.json` of its data folder, by the root of the main checkout and the
 Specialist's name: whether it is active, the definition accepted here with what its territory
-resolved to, and which difference was last declined. None of it is committed. The difference
+resolved to, which difference was last declined, and [what it has heard](#what-a-specialist-hears).
+None of it is committed. The difference
 that waits is worked out from these and what is committed.
 
 What an active Specialist may do is never wider than both what was accepted here and what is
@@ -138,8 +139,8 @@ before salon reads it is not seen.
 
 ## Listeners
 
-A listener says which events a Specialist is told of. No events are collected yet, so none gives
-a turn. The rules that match them are in place.
+A listener says which events a Specialist is told of. What they hear is
+[collected](#what-a-specialist-hears) as reasons for a turn.
 
 Every Specialist has three intrinsic listeners, which no one can remove or change:
 
@@ -181,6 +182,44 @@ Promotion makes selected local edits shared defaults. The Desk's `promote` start
 local edit stays until the landed default says the same and is in effect here, which for an
 added listener is after confirmation. The rule is then heard once. A declined task changes
 nothing here.
+
+## What a Specialist hears
+
+Salon collects what an active Specialist's listeners hear as reasons for a later turn, each with
+the rules that matched and their evidence: the assignment event, or the paths and the commit. It
+runs no model and spends nothing. No Specialist takes a turn yet, and no command or page
+collects, shows or takes the reasons: these are operations of the engine, `SpecialistEvents`.
+
+- **The baseline.** Activating records the branch and commit checked out in the main checkout,
+  and what its earlier tasks' logs already said. Nothing before that is an event. The activation
+  itself is the first reason.
+- **Committed changes** are those of the branch checked out in the main checkout, however they
+  were made, also while salon was not running. Each commit along the first parents since the
+  last look is matched by itself. A rename is both of its paths, so a file moved out of a watched
+  path is heard. Uncommitted edits are never read.
+- **Its own tasks** are told of from salon's logs: started, landed, declined, needs help. What
+  such a task landed is not heard again as a change. Where one merge commit brings in that
+  landing along with another change to the same file, that file is left out.
+- **A person's message** is not collected yet.
+- **Looking again** at the same state adds nothing.
+- **A fresh baseline** is asked for where another branch is checked out, the baseline's commit
+  left the history, or none is kept. No commit is heard until it is taken, and then only what
+  follows it: the tree is never treated as new. Reasons already waiting stay, and its own tasks
+  are still told of while a baseline is kept.
+
+A **rescan** looks and keeps what is heard. A **preview** shows what a rescan would find and
+consumes nothing. A preview also works for a committed definition that was never activated, from
+a commit the person names.
+
+A turn **takes** every waiting reason at once, as a batch. What arrives afterwards waits for the
+next one. The batch is marked **handled** when the turn is over. Until then it is what is given
+again, so a crash neither loses nor repeats a reason. A `task-started` alone gives no batch. A
+paused Specialist, or one with no grant in effect, gives none either, and keeps what waits.
+`Take` does not ask the [spending bounds](#what-a-specialist-may-spend): whatever gives the turn
+asks them first, and leaves the reasons waiting at a bound.
+
+The baseline and the reasons are kept with the activation in `specialists.json`, on this machine
+alone.
 
 ## A Specialist's conversation
 

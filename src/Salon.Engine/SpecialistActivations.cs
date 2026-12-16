@@ -71,11 +71,18 @@ public sealed class SpecialistActivations(string dataFolder)
                 return new SpecialistMove(refusal, standing);
             }
 
+            var held = records.FirstOrDefault(r => Named(r.Name, name));
             var next = act(standing, standing.Difference!) with
             {
                 Paused = standing.Paused,
-                Edits = records.FirstOrDefault(r => Named(r.Name, name))?.Edits ?? [],
+                Edits = held?.Edits ?? [],
+                Inbox = held?.Inbox,
             };
+            if (activating)
+            {
+                next = next with { Inbox = SpecialistEvents.Activated(repository, next) };
+            }
+
             records.RemoveAll(r => Named(r.Name, name));
             records.Add(next);
             return new SpecialistMove(null, Standing(name, committed, records));
@@ -157,6 +164,8 @@ public sealed class SpecialistActivations(string dataFolder)
             var list = JsonSerializer.Deserialize<Document>(File.ReadAllText(_path), Json)?.Specialists;
             if (list is null || list.Any(k => k is not { Repository.Length: > 0, Activation.Name.Length: > 0 }
                 || k.Activation.Accepted is { } a && (a.Definition is null || a.Writes is null)
+                || k.Activation.Inbox is { } i && (i.Cursor is not { Revision.Length: > 0 } || i.Tasks is null || i.Reasons is null
+                    || i.Reasons.Any(r => r is not { Matches: not null }))
                 || k.Activation.Edits is null || k.Activation.Edits.Any(e => e is not { Name.Length: > 0, By: not null, Withdrawn: not null }
                     || e.Listener is { } l && (l.Name is null || l.Assignment is null || l.Paths is null || l.Origin is null))))
             {

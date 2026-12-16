@@ -1,0 +1,309 @@
+using System.Text.Json;
+using Salon.Core;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>What a preview or a rescan found.</summary>
+/// <param name="Reasons">What waits for a turn; in a preview, also what a rescan would add.</param>
+/// <param name="Baseline">Where committed changes are looked at from, or null where there is no baseline.</param>
+/// <param name="NeedsBaseline">Why committed changes are not looked at until a fresh baseline is taken, or null.</param>
+/// <param name="Unable">Why nothing is looked at, or null.</param>
+public sealed record SpecialistScan(
+    IReadOnlyList<SpecialistReason> Reasons, SpecialistBaseline? Baseline, string? NeedsBaseline = null, string? Unable = null);
+
+/// <summary>
+/// The reasons for Specialists' turns: the committed changes of the branch checked out in the main checkout and the
+/// outcomes of their own tasks, as their listeners hear them. Uncommitted edits are never read. Nothing here runs a
+/// model or spends. <see cref="Preview"/>, <see cref="Rescan"/> and <see cref="Rebaseline"/> are the person's moves;
+/// <see cref="Take"/> and <see cref="Handled"/> are for whatever gives the turn.
+/// </summary>
+public sealed class SpecialistEvents(string dataFolder)
+{
+    private const int LogPage = 64;
+
+    private readonly SpecialistActivations _activations = new(dataFolder);
+
+    /// <summary>
+    /// What a rescan would find, consuming nothing. A Specialist not yet activated has no baseline: its committed
+    /// definition is matched against what was committed after <paramref name="since"/>.
+    /// </summary>
+    /// <param name="since">A commit to look from in place of the baseline, or null.</param>
+    public SpecialistScan Preview(IRepository repository, string name, string? since = null)
+    {
+        var held = Read(repository, name);
+        var grant = held.Standing.Active ? held.Standing.Effective : held.Committed;
+        if (grant is null)
+        {
+            return new([], null, Unable: held.Standing.Active
+                ? $"Nothing may run on {held.Standing.Name}: its committed definition does not hold."
+                : $"{held.Standing.Name} has no committed definition that holds.");
+        }
+
+        var rules = SpecialistListening.Rules(grant, held.Standing.Active ? held.Record!.Edits : []);
+        var inbox = held.Standing.Active ? held.Record!.Inbox : null;
+        SpecialistBaseline? from = inbox?.Cursor;
+        if (since is not null)
+        {
+            if (repository.ResolveCommit(since) is not { } commit)
+            {
+                return new(inbox?.Reasons ?? [], from, Unable: $"'{since}' names no commit.");
+            }
+
+            from = new(repository.CheckedOutBranch(), commit);
+        }
+
+        if (from is null)
+        {
+            return new([], null, held.Standing.Active
+                ? NoBaseline(held.Standing.Name)
+                : "Name a commit to look from: nothing has been looked at before activation.");
+        }
+
+        var waiting = inbox ?? new SpecialistInbox(from, new Dictionary<string, long>(), []);
+        // Before activation there are no events of its own tasks to tell of, only what was committed.
+        var found = Look(repository, held.Standing.Name, waiting with { Cursor = from }, tellTasks: inbox is not null);
+        return new(waiting.Add(found.Heard(rules)).Reasons, from, found.Lost);
+    }
+
+    /// <summary>Looks at what happened since the last look and keeps what the listeners hear. Looking again adds nothing.</summary>
+    public SpecialistScan Rescan(IRepository repository, string name)
+    {
+        while (true)
+        {
+            var held = Read(repository, name);
+            if (Unable(held.Standing) is { } unable)
+            {
+                return new(held.Record?.Inbox?.Reasons ?? [], held.Record?.Inbox?.Cursor, Unable: unable);
+            }
+
+            if (held.Record!.Inbox is not { } inbox)
+            {
+                return new([], null, NoBaseline(held.Standing.Name));
+            }
+
+            // Looked outside the lock, which a long history would hold too long; kept only if no other look came between.
+            var found = Look(repository, held.Standing.Name, inbox, tellTasks: true);
+            var heard = found.Heard(SpecialistListening.Rules(held.Standing.Effective, held.Record.Edits));
+            var kept = _activations.Holding(repository, name, (_, record, _) =>
+            {
+                if (record?.Inbox is not { } now || now.Cursor != inbox.Cursor || !SameTasks(now.Tasks, inbox.Tasks))
+                {
+                    return ((SpecialistActivation?)null, (SpecialistScan?)null);
+                }
+
+                var next = now.Add(heard) with { Cursor = found.Cursor, Tasks = found.Tasks };
+                return (record with { Inbox = next }, new SpecialistScan(next.Reasons, next.Cursor, found.Lost));
+            });
+            if (kept is not null)
+            {
+                return kept;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes what is checked out as the fresh baseline: nothing committed before it is an event. What waits for a
+    /// turn still waits.
+    /// </summary>
+    public SpecialistScan Rebaseline(IRepository repository, string name) =>
+        _activations.Holding(repository, name, (standing, record, _) =>
+        {
+            if (Unable(standing) is { } unable)
+            {
+                return ((SpecialistActivation?)null, new SpecialistScan(record?.Inbox?.Reasons ?? [], record?.Inbox?.Cursor, Unable: unable));
+            }
+
+            var tip = Tip(repository);
+            var next = record!.Inbox is { } inbox
+                ? inbox with { Cursor = tip }
+                : new SpecialistInbox(tip, Tasks(repository, standing.Name, new Dictionary<string, long>()).Seen, []);
+            return (record with { Inbox = next }, new SpecialistScan(next.Reasons, next.Cursor));
+        });
+
+    /// <summary>
+    /// The batch for a turn, as <see cref="SpecialistInbox.Take"/>, after whatever was last kept: call
+    /// <see cref="Rescan"/> first. Null, with everything still waiting, while paused or where nothing may run.
+    /// </summary>
+    public SpecialistBatch? Take(IRepository repository, string name) =>
+        _activations.Holding(repository, name, (standing, record, _) =>
+        {
+            if (standing.Paused || Unable(standing) is not null || record!.Inbox is not { } inbox)
+            {
+                return ((SpecialistActivation?)null, (SpecialistBatch?)null);
+            }
+
+            var (next, batch) = inbox.Take();
+            return (record with { Inbox = next }, batch);
+        });
+
+    /// <summary>Drops a batch that a turn has handled. Doing so again changes nothing.</summary>
+    public void Handled(IRepository repository, string name, long batch) =>
+        _activations.Holding(repository, name, (_, record, _) =>
+            (record?.Inbox is { } inbox ? record with { Inbox = inbox.Handle(batch) } : null, true));
+
+    /// <summary>The inventory an activation starts from, with the activation as its first reason.</summary>
+    internal static SpecialistInbox Activated(IRepository repository, SpecialistActivation activation)
+    {
+        var tip = Tip(repository);
+        var inbox = new SpecialistInbox(tip, Tasks(repository, activation.Name, new Dictionary<string, long>()).Seen, []);
+        var rules = SpecialistListening.Rules(activation.Accepted, activation.Edits);
+        return inbox.Add([SpecialistListening.Match(rules, new("activated", [], Own: false, Revision: tip.Revision))]);
+    }
+
+    private (SpecialistStanding Standing, SpecialistActivation? Record, Specialist? Committed) Read(IRepository repository, string name) =>
+        _activations.Holding(repository, name, (standing, record, committed) => ((SpecialistActivation?)null, (standing, record, committed)));
+
+    private static string? Unable(SpecialistStanding standing) =>
+        standing.Effective is not null ? null
+        : !standing.Active ? $"{standing.Name} is not active on this machine."
+        : $"Nothing may run on {standing.Name}: its committed definition does not hold.";
+
+    private static string NoBaseline(string name) => $"{name} has no baseline to look from. Take a fresh one.";
+
+    private static bool SameTasks(IReadOnlyDictionary<string, long> one, IReadOnlyDictionary<string, long> other) =>
+        one.Count == other.Count && one.All(t => other.TryGetValue(t.Key, out var seq) && seq == t.Value);
+
+    private static SpecialistBaseline Tip(IRepository repository)
+    {
+        var branch = repository.CheckedOutBranch();
+        return new(branch, branch is null ? repository.Head() : repository.ResolveBranch(branch));
+    }
+
+    private sealed record Found(SpecialistBaseline Cursor, IReadOnlyDictionary<string, long> Tasks, IReadOnlyList<SpecialistEvent> Happened, string? Lost)
+    {
+        public IReadOnlyList<EventMatches> Heard(IReadOnlyList<ListenerRule> rules) => [.. Happened.Select(e => SpecialistListening.Match(rules, e))];
+    }
+
+    private static Found Look(IRepository repository, string name, SpecialistInbox inbox, bool tellTasks)
+    {
+        // The tip is read before the tasks: a task's landing in it was approved before, so its log says so here.
+        var tip = Tip(repository);
+        var tasks = Tasks(repository, name, inbox.Tasks);
+        var from = inbox.Cursor;
+        var lost =
+            tip.Branch != from.Branch ? $"The main checkout is on {On(tip.Branch)}, and the baseline was taken on {On(from.Branch)}."
+            : !repository.IsAncestor(from.Revision, tip.Revision) ? $"The baseline's commit {from.Revision} is no longer in the history."
+            : null;
+        return new(
+            lost is null ? tip : from, tasks.Seen,
+            [.. lost is null ? Changes(repository, from.Revision, tip.Revision, tasks.Own) : [], .. tellTasks ? tasks.Happened : []],
+            lost);
+
+        static string On(string? branch) => branch is null ? "no branch" : $"the branch {branch}";
+    }
+
+    /// <summary>
+    /// What each commit changed on the way from one commit to another that has it behind, along first parents, without
+    /// what the Specialist's own tasks landed: their outcomes stand for that.
+    /// </summary>
+    private static IEnumerable<SpecialistEvent> Changes(IRepository repository, string from, string to, IReadOnlyList<OwnTask> own)
+    {
+        var chain = new List<string>();
+        for (var count = LogPage; from != to; count *= 2)
+        {
+            var log = repository.Log(to, count);
+            chain = [.. log.Select(e => e.Commit).TakeWhile(id => id != from && repository.IsAncestor(from, id))];
+            if (chain.Count < log.Count || log.Count < count)
+            {
+                break;
+            }
+        }
+
+        chain.Reverse();
+        var landing = own.Where(t => t.Base is not null && t.Head is not null && !repository.IsAncestor(t.Head, from)).ToList();
+        var summaries = own.SelectMany(t => t.MainCommits).ToHashSet();
+        var before = from;
+        foreach (var commit in chain)
+        {
+            var parent = before;
+            before = commit;
+            if (summaries.Contains(commit) || landing.Any(t => repository.IsAncestor(commit, t.Head!) && !repository.IsAncestor(commit, t.Base!)))
+            {
+                continue;
+            }
+
+            var paths = repository.PathsChanged(parent, commit);
+            foreach (var task in landing.Where(t => repository.IsAncestor(t.Head!, commit) && !repository.IsAncestor(t.Head!, parent)))
+            {
+                paths = [.. paths.Except(repository.PathsChanged(task.Base!, task.Head!))];
+            }
+
+            if (paths.Count > 0)
+            {
+                yield return new(null, paths, Own: false, Revision: commit);
+            }
+        }
+    }
+
+    /// <param name="Base">The task's base and head where its landing is approved, and so not heard as a change; else null.</param>
+    private sealed record OwnTask(string? Base, string? Head, IReadOnlyList<string> MainCommits);
+
+    /// <summary>What the logs of the Specialist's own tasks say beyond what was seen of them.</summary>
+    private static (IReadOnlyDictionary<string, long> Seen, IReadOnlyList<SpecialistEvent> Happened, IReadOnlyList<OwnTask> Own) Tasks(
+        IRepository repository, string name, IReadOnlyDictionary<string, long> before)
+    {
+        var archive = TaskArchive.OfMain(repository);
+        var seen = new Dictionary<string, long>(before, StringComparer.Ordinal);
+        var happened = new List<SpecialistEvent>();
+        var own = new List<OwnTask>();
+        foreach (var id in archive.TaskIds())
+        {
+            var last = before.GetValueOrDefault(id);
+            if (last == SpecialistInbox.NotItsOwn)
+            {
+                continue;
+            }
+
+            IReadOnlyList<TaskEvent> events;
+            TaskState state;
+            try
+            {
+                var read = archive.Events(id).ReadFrom(0);
+                if (read.Problem is not null || read.Events.Count == 0)
+                {
+                    continue;
+                }
+
+                events = read.Events;
+                state = TaskState.Fold(events);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            {
+                // Its mark stays, so it is told of once it can be read.
+                continue;
+            }
+
+            if (!string.Equals(state.Specialist, name, StringComparison.OrdinalIgnoreCase))
+            {
+                seen[id] = SpecialistInbox.NotItsOwn;
+                continue;
+            }
+
+            var lands = state.Outcome == TaskOutcome.Approved || state.IsMerged;
+            own.Add(new(
+                lands ? state.BaseCommit : null, lands ? state.Head : null,
+                [.. events.OfType<SummaryRecorded>().Select(s => s.MainCommit).OfType<string>()]));
+            foreach (var e in events.Where(e => e.Seq > last))
+            {
+                var assignment = e switch
+                {
+                    TaskStarted => "task-started",
+                    Merged => "task-landed",
+                    GateDecided { Approved: false } or Core.GivenUp => "task-declined",
+                    Escalated or MergeHeld or BudgetExceeded { Until: null } => "task-needs-help",
+                    QuestionPut put when Questions.Blocks(put) => "task-needs-help",
+                    _ => null,
+                };
+                if (assignment is not null)
+                {
+                    happened.Add(new(assignment, [], Own: true, state.Address ?? id, (e as Merged)?.Commit));
+                }
+            }
+
+            seen[id] = events[^1].Seq;
+        }
+
+        return (seen, happened, own);
+    }
+}

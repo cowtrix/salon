@@ -15,6 +15,9 @@ public sealed record SpecialistActivation(string Name, bool Active, Specialist? 
 
     /// <summary>The listener adjustments made on this machine, over the definition's defaults.</summary>
     public IReadOnlyList<ListenerEdit> Edits { get; init; } = [];
+
+    /// <summary>What has been looked at and heard since activation; null where there is no baseline to look from.</summary>
+    public SpecialistInbox? Inbox { get; init; }
 }
 
 /// <summary>What activating or confirming would accept: from what holds here to what is committed.</summary>
