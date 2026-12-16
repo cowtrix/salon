@@ -16,7 +16,7 @@ public class OutlineTests : PlaneContext
 
     private static string RowOf(string nodeId) => $"[id='row:{nodeId}']";
 
-    private static IReadOnlyList<string> RowIds(IRenderedComponent<TasksPage> cut) => [.. cut.FindAll(".outline .row:not(.is-link)").Select(r => r.GetAttribute("id")!["row:".Length..])];
+    private static IReadOnlyList<string> RowIds(IRenderedComponent<TasksPage> cut) => [.. cut.FindAll(".outline .row:not(.is-link):not(.is-fold)").Select(r => r.GetAttribute("id")!["row:".Length..])];
 
     private static string? ParentRowOf(AngleSharp.Dom.IElement row) =>
         row.ParentElement!.ParentElement is { ClassName: "inside" } inside ? inside.ParentElement!.QuerySelector(":scope > .row")!.GetAttribute("id")!["row:".Length..] : null;
@@ -29,7 +29,107 @@ public class OutlineTests : PlaneContext
             {
                 Session.Open(node.Id);
             }
+
+            foreach (var holder in Session.World.Nodes.Where(n => Session.Children(n.Id).Any(c => Session.GroupOf(c) == PlanGroup.History) && !Session.HistoryShown(n.Id)))
+            {
+                Session.ToggleHistory(holder.Id);
+            }
         });
+    }
+
+    private const string Desk = "demo/@desk";
+
+    private const string History = $"[id='history:{Desk}']";
+
+    private static IReadOnlyList<string> InDesk(IRenderedComponent<TasksPage> cut) =>
+    [
+        .. cut.Find(RowOf(Desk)).ParentElement!.QuerySelector(":scope > .inside")!.Children.Select(c =>
+            c.ClassList.Contains("branch") ? c.QuerySelector(":scope > .row")!.GetAttribute("id")!["row:".Length..] : c.TextContent.Trim().TrimStart('▸', '▾').Trim()),
+    ];
+
+    private static string Plan(int number) => $"{Desk.Split('/')[0]}/@plan/DEM-PL-{number}";
+
+    private static void Press(IRenderedComponent<TasksPage> cut, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            cut.Find(".outline").KeyDown(new KeyboardEventArgs { Key = key });
+        }
+    }
+
+    private static string? Active(IRenderedComponent<TasksPage> cut) => cut.Find(".outline").GetAttribute("aria-activedescendant");
+
+    [Fact]
+    public void Plans_are_listed_by_attention_then_work_then_history_which_is_folded_with_a_count()
+    {
+        Open("plan-groups");
+        var cut = RenderList();
+
+        Assert.Equal(["Needs attention", Plan(5), "Running", Plan(3), Plan(4), "Finished (2)"], InDesk(cut));
+        Assert.DoesNotContain("running", cut.Find(RowOf(Plan(3))).TextContent);
+
+        cut.Find(History).Click();
+
+        Assert.Equal(["Needs attention", Plan(5), "Running", Plan(3), Plan(4), "Finished (2)", Plan(1), Plan(2)], InDesk(cut));
+        Assert.DoesNotContain("finished", cut.Find(RowOf(Plan(1))).TextContent.Replace("Plan", ""));
+        Assert.Contains("declined", cut.Find(RowOf(Plan(2))).TextContent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_arrows_follow_the_rows_as_shown_and_open_and_close_the_finished_plans()
+    {
+        Open("plan-groups");
+        var cut = RenderList();
+        Press(cut, "ArrowDown", "Enter", "Enter");
+        Assert.Equal($"row:{Plan(5)}", Active(cut));
+
+        Press(cut, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown");
+        Assert.Equal($"history:{Desk}", Active(cut));
+        Assert.Empty(cut.FindAll(RowOf(Plan(1))));
+
+        Press(cut, "Enter", "ArrowDown");
+        Assert.Equal($"row:{Plan(1)}", Active(cut));
+
+        Press(cut, "ArrowUp", " ");
+        Assert.Equal($"history:{Desk}", Active(cut));
+        Assert.Empty(cut.FindAll(RowOf(Plan(1))));
+
+        Press(cut, "ArrowUp");
+        Assert.Equal($"row:{Plan(4)}", Active(cut));
+
+        Press(cut, "ArrowDown", "Escape");
+        Assert.Equal($"row:{Desk}", Active(cut));
+    }
+
+    [Fact]
+    public void A_repository_whose_plans_are_all_finished_shows_their_count_and_the_keys_reach_them()
+    {
+        Open("finished-plans");
+        var cut = RenderList();
+        Assert.Equal(["Finished (3)"], InDesk(cut));
+
+        Press(cut, "ArrowDown", "Enter", "Enter");
+        Assert.Equal($"history:{Desk}", Active(cut));
+        Press(cut, "Enter", "ArrowDown", "ArrowDown");
+
+        Assert.Equal($"row:{Plan(2)}", Active(cut));
+        Assert.Equal(["Finished (3)", Plan(1), Plan(2), Plan(3)], InDesk(cut));
+    }
+
+    [Fact]
+    public async Task A_plan_that_finishes_while_its_row_has_focus_keeps_the_row_in_view()
+    {
+        var world = Open("plan-groups").World;
+        var cut = RenderList();
+        Press(cut, "ArrowDown", "Enter", "Enter", "ArrowDown");
+        Assert.Equal($"row:{Plan(3)}", Active(cut));
+
+        var after = new WorldView(world.Nodes.Select(n => n.Id == Plan(3) ? n with { Live = false, State = NodeState.Passed } : n), world.Links);
+        await cut.InvokeAsync(() => Session.Show(after));
+        cut.Render(p => { });
+
+        Assert.Equal($"row:{Plan(3)}", Active(cut));
+        Assert.Single(cut.FindAll(RowOf(Plan(3))));
     }
 
     [Fact]
@@ -58,7 +158,7 @@ public class OutlineTests : PlaneContext
 
         await OpenAll(cut);
 
-        var rows = cut.FindAll(".outline .row:not(.is-link)");
+        var rows = cut.FindAll(".outline .row:not(.is-link):not(.is-fold)");
         Assert.Equal(mock.World.Nodes.Select(n => n.Id).Order(StringComparer.Ordinal), rows.Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
         Assert.All(rows, row => Assert.Equal(mock.World.Find(row.GetAttribute("id")!["row:".Length..])!.Parent, ParentRowOf(row)));
     }

@@ -973,25 +973,27 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .outline .branch > .inside { border-left: 1px solid var(--line); margin-left: 0.85rem; padding-left: 0.5rem; }
 .outline > .branch { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 1rem; padding: 0.3rem 0.5rem 0.6rem; }
 .outline > .branch > .inside { border-left: 0; margin-left: 0; padding-left: 0; }
-.outline .row { align-items: center; border-radius: 6px; cursor: pointer; display: flex; gap: 0.6rem; padding: 0.3rem 0.5rem; }
+.outline .row { align-items: center; border-radius: 6px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; padding: 0.3rem 0.5rem; }
 .outline .row:hover { background: var(--soft); }
 .outline .row.selected { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .outline:focus-visible .row.focused { box-shadow: inset 0 0 0 2px var(--accent); }
 .outline .row.is-repository .what { font-size: 1.05rem; font-weight: 700; }
 .outline .row .twist { background: none; border: 0; color: var(--muted); flex: none; padding: 0; width: 1rem; }
 .outline .row .kind { color: var(--muted); flex: none; font-size: 0.72rem; text-transform: uppercase; width: 4.2rem; }
-.outline .row .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A title wraps; what stands beside it goes to the next line rather than squeeze it narrow. */
+.outline .row .what { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
 .outline .row.ended { opacity: 0.55; }
 .outline .row.ended .what { font-style: italic; }
 .outline .row .letter { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 700; margin-right: 0.35em; }
 .outline .row .step-title { font-weight: 600; margin-right: 0.35em; }
 .outline .row .open { flex: none; font-size: 0.85rem; }
 .outline .group-name { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0.7rem 0 0.2rem 0.5rem; text-transform: uppercase; }
+.outline .row.is-fold { margin-top: 0.5rem; }
+.outline .row.is-fold .group-name { margin: 0; }
 .outline .none { margin: 0.3rem 0.5rem; }
-/* In a narrow skin a row's title takes a line to itself rather than be squeezed out by what stands beside it. */
-@container (max-width: 28rem) {
-    .outline .row { flex-wrap: wrap; row-gap: 0.1rem; }
-    .outline .row .what { flex-basis: 10rem; overflow-wrap: anywhere; white-space: normal; }
+/* A step's line holds all that was asked of it. Its title comes first, and the rest is cut after two lines where there is width. */
+@container (min-width: 28rem) {
+    .outline .row.is-planstep .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
 .world-notice { background: color-mix(in srgb, var(--awaiting) 14%, var(--panel)); border-bottom: 1px solid var(--line); color: var(--text); font-size: 0.85rem; margin: 0; padding: 0.3rem 0.9rem; }
 /* The plane */

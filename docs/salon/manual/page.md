@@ -168,6 +168,13 @@
 - **A plan is called by its short title** where its document gives one (SAL-CN-7), and by its
   heading otherwise: on the Desk, in the column, the list and the plane. A selected plan with a
   short title shows its heading as its full title beneath its steps, and the bar finds it by either.
+- **The list groups a Desk's plans** under "Needs attention" (the plan or something in it
+  waits on the person, or is stalled), "Running" (or "Active" where not all run), and
+  "Finished" (or "Declined" where all were). A state that the heading says is not repeated on
+  the rows. The finished ones are folded behind a heading with their count; a click, or Enter
+  or Space when the arrows reach it, opens it. A plan with focus that finishes stays in view.
+  Titles wrap; a step's line is cut after two lines where the list is wide. The Desk opens
+  the first time it holds a plan. The `plan-groups` and `finished-plans` scenes show it.
 - **A Desk's column** has its counts, what waits on the person, the active plans, its notes
   and then the repository's commit history. **Active plans** are the repository's live plans
   not already listed as waiting, each with its title as a link that selects it and its

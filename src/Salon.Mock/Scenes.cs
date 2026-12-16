@@ -196,6 +196,8 @@ public static class Scenes
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
         (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
         (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
+        (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two that run, one finished and one declined", false), PlanGroups),
+        (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
     ];
 
@@ -212,6 +214,47 @@ public static class Scenes
         world.ShowsMachine = true;
         world.AddTask(Hyphened, MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
         world.Play(world.AddTask(Unbroken, MockWorkflows.Light, Want(1), Scripts.Of(MockWorkflows.Light), 5, Minutes(2)), Minutes(10));
+    }
+
+    /// <summary>A scene has a task; this one is kept apart so that the list of plans holds plans only.</summary>
+    private static void TaskElsewhere(MockWorld world)
+    {
+        world.AddRepository("atlas");
+        world.AddDesk("atlas", "Idle.");
+        world.Play(world.AddTask("atlas", MockWorkflows.Light, Want(0), Scripts.Of(MockWorkflows.Light), 5, Minutes(2)), Minutes(10));
+    }
+
+    private static void PlanGroups(MockWorld world)
+    {
+        const string Exports = "An export that breaks part way is taken up from the last row it wrote, ";
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+
+        world.AddPlan("demo", Exports + "for reports", finished: true, budget: null,
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done));
+        world.AddPlan("demo", "Old logs are removed", finished: false, budget: null,
+            Step("a", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Declined = true, Runs = false });
+        world.AddPlan("demo", Exports + "for invoices", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running));
+        world.AddPlan("demo", Exports + "for statements", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running));
+        world.AddPlan("demo", Exports + "for the yearly archive", finished: false, budget: (1_200, 20_000),
+            Step("a", "**The landing.** The record lands.", PlanStepState.AtGate, gate: true));
+        TaskElsewhere(world);
+    }
+
+    private static void FinishedPlans(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        foreach (var title in new[] { "The importer reads dates", "Webhooks are retried", "The report has a totals row" })
+        {
+            world.AddPlan("demo", title, finished: true, budget: null,
+                Step("a", "**Built.** It is built and tested.", PlanStepState.Done));
+        }
+
+        TaskElsewhere(world);
     }
 
     private static void BusyDesk(MockWorld world)
