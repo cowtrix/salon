@@ -19,6 +19,17 @@ public sealed record LimitState(Period Period, double Spent, long Limit, long Al
     public bool Reached => Spent >= Limit + Allowed;
 }
 
+/// <summary>How a Specialist stands against its cap in one period: what it and its tasks spent, weighted, and what they may.</summary>
+public sealed record CapState(string Specialist, Period Period, double Spent, long Cap)
+{
+    public bool Reached => Spent >= Cap;
+}
+
+/// <summary>What holds work from spending now: the repository's limit, or a Specialist's cap.</summary>
+/// <param name="Specialist">The Specialist whose cap holds it; null where it is the repository's limit.</param>
+/// <param name="Why">What to tell whoever asked.</param>
+public sealed record SpendingHold(long Spent, long May, DateTimeOffset Until, string? Specialist, string Why);
+
 /// <summary>How a plan stands against its budget: what its tasks and its owner's turns have used, in weighted tokens, and what it may.</summary>
 public sealed record PlanSpent(long Tasks, long Owner, long Budget)
 {

@@ -253,6 +253,53 @@ public sealed class DeskRoom
         }
     }
 
+    /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
+    private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]", "Salon:", "The user:", "You:"];
+
+    /// <summary>One call of the note tool, on whichever agent's notes are given.</summary>
+    /// <param name="refusal">Why this agent may not keep a text, or null.</param>
+    internal static ToolCallResult KeepNote(DeskNotes notes, string action, string first, string second, Func<string, string?> refusal)
+    {
+        static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+        try
+        {
+            switch (action)
+            {
+                case "add" or "replace":
+                    // A text over the bound is for DeskNotes to refuse; it is not scanned.
+                    if (second.Length <= DeskNotes.MaxEntryLength)
+                    {
+                        if (second.ReplaceLineEndings("\n").Split('\n').Any(l => LineMarks.Any(m => l.TrimStart().StartsWith(m, StringComparison.OrdinalIgnoreCase))))
+                        {
+                            return Refused("A note may not begin a line with a mark salon writes in the conversation, such as [Salon] or [The user]. Say it in your own words.");
+                        }
+
+                        if (refusal(second) is { } why)
+                        {
+                            return Refused(why);
+                        }
+                    }
+
+                    if (action == "add")
+                    {
+                        return new ToolCallResult($"Kept as {notes.Add(first.Trim(), second)} in {first.Trim()}.", 0);
+                    }
+
+                    notes.Replace(first.Trim(), second);
+                    return new ToolCallResult($"Replaced {first.Trim()}.", 0);
+                case "remove":
+                    notes.Remove(first.Trim());
+                    return new ToolCallResult($"Removed {first.Trim()}.", 0);
+                default:
+                    return Refused("That is not how this tool is called.");
+            }
+        }
+        catch (DeskNotesException e)
+        {
+            return Refused(e.Message);
+        }
+    }
+
     private sealed class DeskTools(DeskRoom room, ConversationHost host) : IStepTools
     {
         public IReadOnlyList<string> Names => Desk.Tools;
@@ -301,52 +348,15 @@ public sealed class DeskRoom
             return new ToolCallResult($"Started as task `{taskId}`, proposal {draft.Id}. It changes nothing in the repository until the person approves it at its gate.", 0);
         }
 
-        /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
-        private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]", "Salon:", "The user:", "You:"];
-
         /// <summary>The length of a run, in characters, that a note may not share with what the Desk has read of a task.</summary>
         private const int CopyRun = 80;
 
         private static string Squeezed(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
 
-        private ToolCallResult Note(string action, string first, string second = "")
-        {
-            var notes = new DeskNotes(room.Settings.Directory, room._time);
-            try
-            {
-                switch (action)
-                {
-                    case "add" or "replace":
-                        // A text over the bound is for DeskNotes to refuse; it is not scanned.
-                        if (second.Length <= DeskNotes.MaxEntryLength && (Marked(second) || Copied(second)))
-                        {
-                            return Refused(Marked(second)
-                                ? "A note may not begin a line with a mark salon writes in the conversation, such as [Salon] or [The user]. Say it in your own words."
-                                : $"A note may not copy a task's output: it shares a run of {CopyRun} characters with what you have read of a task. Say it in your own words.");
-                        }
-
-                        if (action == "add")
-                        {
-                            return new ToolCallResult($"Kept as {notes.Add(first.Trim(), second)} in {first.Trim()}.", 0);
-                        }
-
-                        notes.Replace(first.Trim(), second);
-                        return new ToolCallResult($"Replaced {first.Trim()}.", 0);
-                    case "remove":
-                        notes.Remove(first.Trim());
-                        return new ToolCallResult($"Removed {first.Trim()}.", 0);
-                    default:
-                        return Refused("That is not how this tool is called.");
-                }
-            }
-            catch (DeskNotesException e)
-            {
-                return Refused(e.Message);
-            }
-        }
-
-        private static bool Marked(string text) =>
-            text.ReplaceLineEndings("\n").Split('\n').Any(l => LineMarks.Any(m => l.TrimStart().StartsWith(m, StringComparison.OrdinalIgnoreCase)));
+        private ToolCallResult Note(string action, string first, string second = "") =>
+            KeepNote(
+                new DeskNotes(room.Settings.Directory, room._time), action, first, second,
+                text => Copied(text) ? $"A note may not copy a task's output: it shares a run of {CopyRun} characters with what you have read of a task. Say it in your own words." : null);
 
         private bool Copied(string text)
         {
@@ -510,9 +520,39 @@ public sealed class DeskRoom
                 Desk.PassUp when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 AgentReports.Tool => host.Report(room.Settings, select),
-                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool when select.Count == 6 => Listeners(select),
+                SpecialistListening.Tool or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
+
+        private ToolCallResult Listeners(IReadOnlyList<string> select)
+        {
+            var name = select[1].Trim();
+            if (name.Length == 0)
+            {
+                return Refused("Give `specialist` the Specialist's name.");
+            }
+
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                var listeners = new SpecialistListeners(room._dataFolder, room._time);
+                if (select[0] != "promote")
+                {
+                    return listeners.Call(repository, name, SpecialistListening.Desk, select);
+                }
+
+                var names = select[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                var (description, refusal) = listeners.Promotion(repository, name, names);
+                return description is null
+                    ? Refused(refusal!)
+                    : Propose("Promote listeners", description, SpecialistDrafting.Workflow, "0", $"Local listener edits of {name} become shared defaults.", "");
+            }
+            catch (Exception e) when (e is SpecialistActivationException or Salon.SourceControl.SourceControlException)
+            {
+                return Refused($"The listeners could not be read or kept: {e.Message}");
+            }
+        }
 
         /// <summary>
         /// Asks source control, only for a task that is merged, whether its merged commit is in the last commit.

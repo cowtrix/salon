@@ -21,6 +21,9 @@ public sealed record TaskOptions
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>The Specialist that delegates the task, by name; null for any other task.</summary>
+    public string? Specialist { get; init; }
+
     /// <summary>The steps of a plan the task is for, as they were given. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> Steps { get; init; } = [];
 
@@ -283,7 +286,12 @@ public sealed class Driver
             workflow = workflow.WithoutLastUsersGate();
         }
 
-        if (Limit.Refusal(config) is { } refusal)
+        if (options.Specialist is { } delegator && Limit.StandingRefusal(delegator) is { } unable)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, unable);
+        }
+
+        if (Limit.Refusal(config, options.Specialist) is { } refusal)
         {
             throw new SalonSetupException(SetupError.LimitReached, refusal);
         }
@@ -405,6 +413,7 @@ public sealed class Driver
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
+                Specialist = options.Specialist,
                 Steps = plan is { Mend: null, Fix: false } ? plan.Steps : builds,
                 Plan = plan?.State.Plan,
                 Territory = plan?.State.Territory,
@@ -440,7 +449,7 @@ public sealed class Driver
         {
             if (task.State is { Outcome: TaskOutcome.BudgetExceeded, LimitUntil: not null, Finished: false, GivenUp: false })
             {
-                if (Limit.Refusal(ConfigLoader.Load(_repo.RootFolder)) is { } refusal)
+                if (Limit.Refusal(ConfigLoader.Load(_repo.RootFolder), task.State.Specialist) is { } refusal)
                 {
                     throw new SalonSetupException(SetupError.LimitReached, refusal);
                 }
@@ -797,7 +806,7 @@ public sealed class Driver
             if (task.State.LimitUntil is not null)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' stopped at the repository's limit for the period, not at a budget of its own. Resume it once more may be spent.");
+                    $"Task '{taskId}' stopped at the repository's limit or a Specialist's cap for the period, not at a budget of its own. Resume it once more may be spent.");
             }
 
             if (task.State.PlanStop)
@@ -1267,12 +1276,15 @@ public sealed class Driver
             }
         }
 
-        /// <summary>How the repository stands against its limit. A configuration that cannot be read just now sets none.</summary>
-        private LimitState? LimitNow()
+        /// <summary>
+        /// What holds the task's next agent step: the repository's limit, or its Specialist's cap. A configuration
+        /// that cannot be read just now holds nothing.
+        /// </summary>
+        private SpendingHold? HeldNow()
         {
             try
             {
-                return driver.Limit.Read(ConfigLoader.Load(Repo.RootFolder));
+                return driver.Limit.Held(ConfigLoader.Load(Repo.RootFolder), State.Specialist);
             }
             catch (SalonSetupException)
             {
@@ -1330,8 +1342,8 @@ public sealed class Driver
                 WriteTakenIn();
                 switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
-                    case RunStep step when step.Step.RunsOnProvider && LimitNow() is { Reached: true } limit:
-                        Append(new BudgetExceeded { Used = (long)Math.Round(limit.Spent), Budget = limit.Limit + limit.Allowed, Until = limit.Period.To });
+                    case RunStep step when step.Step.RunsOnProvider && HeldNow() is { } held:
+                        Append(new BudgetExceeded { Used = held.Spent, Budget = held.May, Until = held.Until, Specialist = held.Specialist });
                         break;
                     case RunStep step when step.Step.RunsOnProvider && PlanSpent() is { Out: true } spent:
                         Append(new BudgetExceeded { Used = spent.Used, Budget = spent.Budget, Plan = State.Plan });

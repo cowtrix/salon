@@ -75,7 +75,7 @@ public sealed class PlanBudgetTests : IDisposable
         repo.DriverWithChecks(new FakeProvider(Script(attempt))).StartAsync(workflow ?? Direct, new TaskOptions { TaskId = id, Steps = [step], Budget = budget });
 
     private static PlanSpent Spent(SimulatedTestRepo repo) =>
-        new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null).Plan(One, new PlanLog(repo.Root, One).State());
+        new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null).Plan(One, new PlanLog(repo.Root, One).State());
 
     private static string Budget(SimulatedTestRepo repo, string tokens, int exit = Program.Ok)
     {
@@ -163,7 +163,7 @@ public sealed class PlanBudgetTests : IDisposable
         var state = new PlanLog(repo.Root, One).State();
         var twice = state with { Tasks = [.. state.Tasks, state.Tasks[0]] };
 
-        Assert.Equal(550, new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null).Plan(One, twice).Tasks);
+        Assert.Equal(550, new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null).Plan(One, twice).Tasks);
 
         var old = Assert.IsType<BudgetExceeded>(SalonJson.ParseEvent("{\"type\":\"budgetExceeded\",\"used\":9,\"budget\":5,\"seq\":2,\"at\":\"2026-11-30T12:00:00+00:00\"}"));
         Assert.Null(old.Plan);
@@ -250,7 +250,7 @@ public sealed class PlanBudgetTests : IDisposable
         var config = ConfigLoader.Load(repo.Root) with { Limit = new LimitConfig { Tokens = 40 } };
         Assert.Equal(42, news.Spending.Read(config)!.Spent);
         Assert.True(news.Spending.Read(config)!.Reached);
-        Assert.Equal(0, new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null).Read(config)!.Spent);
+        Assert.Equal(0, new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null).Read(config)!.Spent);
     }
 
     [Fact]
@@ -619,7 +619,7 @@ public sealed class PlanBudgetTests : IDisposable
         Directory.CreateDirectory(Path.Combine(broken.Path, "docs", "salon"));
         File.WriteAllText(Path.Combine(broken.Path, SalonConfig.RelativePath), "{ not json");
         var driver = repo.DriverWithChecks(new FakeProvider(Script(Other)));
-        driver.Limit = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = broken.Path };
+        driver.Limit = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null) { MainRoot = broken.Path };
 
         Assert.Equal(TaskOutcome.Approved, (await driver.ResumeAsync("u")).Outcome);
 
@@ -634,7 +634,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Empty(Scheduler(repo).Next(Noon));
         using var unconfigured = new TempFolder();
         var scheduler = Scheduler(repo);
-        scheduler.Spending = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null) { MainRoot = unconfigured.Path };
+        scheduler.Spending = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null) { MainRoot = unconfigured.Path };
 
         Assert.NotEmpty(scheduler.Next(Noon));
     }

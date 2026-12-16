@@ -89,7 +89,7 @@ else if (task.BudgetStop is { } stop)
     <div class="banner escalated">
         @if (stop.Until is { } until)
         {
-            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, period to @Format.Day(until)
+            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, @(stop.Specialist is { } capped ? $"the cap of Specialist {capped}, " : "")period to @Format.Day(until)
         }
         else if (stop.Plan is { } plan)
         {

@@ -27,6 +27,10 @@ internal static partial class TestEngine
         string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl, SalonConfig? config = null) =>
         Of<OwnerRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, plan, model, config);
 
+    public static SpecialistRoom SpecialistRoom(
+        string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl) =>
+        Of<SpecialistRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, name, model);
+
     public static OwnerNews OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>
         Of<OwnerNewsFactory>(sourceControl, time).For(dataFolder, repository, repositoryRoot);
 

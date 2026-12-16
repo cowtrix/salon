@@ -426,6 +426,7 @@ public static class Friction
             var (name, what, quote) = e switch
             {
                 Escalated x => ("escalation", "escalated", x.Reason),
+                BudgetExceeded { Specialist: { } specialist } => ("budget stop", $"stopped at the cap of Specialist {specialist} for the period", null),
                 BudgetExceeded { Until: not null } => ("budget stop", "stopped at the repository's limit for the period", null),
                 BudgetExceeded { Plan: { } plan } => ("budget stop", $"stopped at the budget of plan {plan}", null),
                 _ => ("budget stop", "stopped at the task's budget", (string?)null),

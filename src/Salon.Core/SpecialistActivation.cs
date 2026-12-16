@@ -8,7 +8,17 @@ namespace Salon.Core;
 /// definition was gone or did not hold.
 /// </param>
 /// <param name="Declined">The <see cref="SpecialistDifference.Fingerprint"/> of the difference the person last declined.</param>
-public sealed record SpecialistActivation(string Name, bool Active, Specialist? Accepted, string? Declined);
+public sealed record SpecialistActivation(string Name, bool Active, Specialist? Accepted, string? Declined)
+{
+    /// <summary>A paused Specialist takes no new turn and dispatches nothing. Its running tasks go on.</summary>
+    public bool Paused { get; init; }
+
+    /// <summary>The listener adjustments made on this machine, over the definition's defaults.</summary>
+    public IReadOnlyList<ListenerEdit> Edits { get; init; } = [];
+
+    /// <summary>What has been looked at and heard since activation; null where there is no baseline to look from.</summary>
+    public SpecialistInbox? Inbox { get; init; }
+}
 
 /// <summary>What activating or confirming would accept: from what holds here to what is committed.</summary>
 public sealed record SpecialistDifference(Specialist? From, Specialist To)
@@ -26,6 +36,9 @@ public sealed record SpecialistDifference(Specialist? From, Specialist To)
 public sealed record SpecialistStanding(
     string Name, bool Active, Specialist? Effective, SpecialistDifference? Difference, bool Declined, IReadOnlyList<string> Problems)
 {
+    /// <inheritdoc cref="SpecialistActivation.Paused"/>
+    public bool Paused { get; init; }
+
     /// <summary>The difference an active Specialist still asks the person about.</summary>
     public SpecialistDifference? Pending => Active && !Declined ? Difference : null;
 }
@@ -37,11 +50,16 @@ public sealed record SpecialistStanding(
 public static class SpecialistGrants
 {
     /// <summary>The activation once <paramref name="committed"/> has been read, null where no definition holds.</summary>
-    public static SpecialistActivation Reduced(SpecialistActivation activation, Specialist? committed) =>
-        activation with
+    public static SpecialistActivation Reduced(SpecialistActivation activation, Specialist? committed)
+    {
+        var accepted = activation.Accepted is { } held && committed is not null ? Common(held, committed) : null;
+        return activation with
         {
-            Accepted = activation.Accepted is { } accepted && committed is not null ? Common(accepted, committed) : null,
+            Accepted = accepted,
+            // With nothing accepted nothing is heard, and the edits wait for a grant to be held to.
+            Edits = accepted is null ? activation.Edits : SpecialistListening.Rechecked(activation.Edits, accepted),
         };
+    }
 
     /// <param name="activation">The activation as <see cref="Reduced"/> by <paramref name="committed"/>, or null where there is none.</param>
     public static SpecialistStanding Standing(string name, SpecialistActivation? activation, Specialist? committed, IReadOnlyList<string> problems)
@@ -52,7 +70,10 @@ public static class SpecialistGrants
             : new SpecialistDifference(accepted, committed);
         return new(
             name, activation?.Active == true, activation?.Active == true ? accepted : null, difference,
-            difference is not null && activation?.Declined == difference.Fingerprint, problems);
+            difference is not null && activation?.Declined == difference.Fingerprint, problems)
+        {
+            Paused = activation?.Paused == true,
+        };
     }
 
     private static bool Same(Specialist a, Specialist b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
@@ -116,14 +137,13 @@ public static class SpecialistGrants
     /// The patterns of either side that the other is seen to cover. Where that cannot be seen the pattern is left out,
     /// so the answer is never wider than both.
     /// </summary>
-    private static IReadOnlyList<string> Common(IReadOnlyList<string> was, IReadOnlyList<string> now)
+    private static IReadOnlyList<string> Common(IReadOnlyList<string> was, IReadOnlyList<string> now) =>
+        [.. now.Where(p => Covered(p, was)), .. was.Where(p => !now.Contains(p) && Covered(p, now))];
+
+    /// <summary>Whether every path of <paramref name="inner"/> is seen to be among <paramref name="outer"/>'s.</summary>
+    internal static bool Covered(string inner, IEnumerable<string> outer)
     {
-        return [.. now.Where(p => Covered(p, was)), .. was.Where(p => !now.Contains(p) && Covered(p, now))];
-
-        static bool Covered(string inner, IReadOnlyList<string> outer) =>
-            outer.Any(o => Globs.Within(inner, o) || (Literal(inner) && Globs.Matches(o, inner)));
-
-        static bool Literal(string pattern) =>
-            Globs.LiteralPrefix(pattern).Length == Globs.Normalize(pattern).Split('/', StringSplitOptions.RemoveEmptyEntries).Length;
+        var literal = Globs.LiteralPrefix(inner).Length == Globs.Normalize(inner).Split('/', StringSplitOptions.RemoveEmptyEntries).Length;
+        return outer.Any(o => Globs.Within(inner, o) || (literal && Globs.Matches(o, inner)));
     }
 }

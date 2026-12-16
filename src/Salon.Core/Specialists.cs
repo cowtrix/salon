@@ -204,7 +204,7 @@ public static class Specialists
             problems.Add("The cap must be a number of weighted tokens greater than zero.");
         }
 
-        foreach (var source in definition.Sources.Where(s => !InRepository(s)))
+        foreach (var source in definition.Sources.Where(source => !InRepository(source)))
         {
             problems.Add($"The source '{source}' is not a path inside the repository.");
         }
@@ -212,39 +212,46 @@ public static class Specialists
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var listener in definition.Listeners)
         {
-            var who = $"The listener '{listener.Name}'";
-            if (!Validator.IsValidId(listener.Name))
+            if (Validator.IsValidId(listener.Name) && !names.Add(listener.Name))
             {
-                problems.Add($"{who} must have a name of letters, digits, hyphens and underscores, beginning with a letter or digit.");
-            }
-            else if (!names.Add(listener.Name))
-            {
-                problems.Add($"{who} is named twice.");
+                problems.Add($"The listener '{listener.Name}' is named twice.");
             }
 
-            if (listener.Assignment.Count == 0 && listener.Paths.Count == 0)
-            {
-                problems.Add($"{who} hears nothing: give it assignment events or paths.");
-            }
+            CheckListener(listener, problems);
+        }
+    }
 
-            foreach (var unknown in listener.Assignment.Except(SpecialistListener.Events))
-            {
-                problems.Add($"{who} names the event '{unknown}'. The events are: {string.Join(", ", SpecialistListener.Events)}.");
-            }
-
-            foreach (var outside in listener.Paths.Where(p => !InRepository(p)))
-            {
-                problems.Add($"{who} names '{outside}', which is not a path inside the repository.");
-            }
-
-            if (!SpecialistListener.Origins.Contains(listener.Origin))
-            {
-                problems.Add($"{who} has the origin '{listener.Origin}'. The origins are: {string.Join(", ", SpecialistListener.Origins)}.");
-            }
+    /// <summary>What is wrong with one listener by itself, as a definition's or a local one.</summary>
+    public static void CheckListener(SpecialistListener listener, List<string> problems)
+    {
+        var who = $"The listener '{listener.Name}'";
+        if (!Validator.IsValidId(listener.Name))
+        {
+            problems.Add($"{who} must have a name of letters, digits, hyphens and underscores, beginning with a letter or digit.");
         }
 
-        static bool InRepository(string path) => !string.IsNullOrWhiteSpace(path) && !SalonJson.LeavesRepository(path);
+        if (listener.Assignment.Count == 0 && listener.Paths.Count == 0)
+        {
+            problems.Add($"{who} hears nothing: give it assignment events or paths.");
+        }
+
+        foreach (var unknown in listener.Assignment.Except(SpecialistListener.Events))
+        {
+            problems.Add($"{who} names the event '{unknown}'. The events are: {string.Join(", ", SpecialistListener.Events)}.");
+        }
+
+        foreach (var outside in listener.Paths.Where(p => !InRepository(p)))
+        {
+            problems.Add($"{who} names '{outside}', which is not a path inside the repository.");
+        }
+
+        if (!SpecialistListener.Origins.Contains(listener.Origin))
+        {
+            problems.Add($"{who} has the origin '{listener.Origin}'. The origins are: {string.Join(", ", SpecialistListener.Origins)}.");
+        }
     }
+
+    private static bool InRepository(string path) => !string.IsNullOrWhiteSpace(path) && !SalonJson.LeavesRepository(path);
 
     /// <summary>A Specialist is given no more than the Desk has.</summary>
     private static void CheckGrant(SpecialistDefinition definition, SalonConfig config, IReadOnlyCollection<string> workflows, List<string> problems)

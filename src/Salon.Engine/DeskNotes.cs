@@ -9,12 +9,12 @@ public sealed record DeskNote(string Id, string Section, string Text, DateTimeOf
 public sealed class DeskNotesException(string message) : Exception(message);
 
 /// <summary>
-/// The notes one Desk keeps about its own workflows: sections of short entries, in one file in the Desk's
+/// The notes one Desk, or one Specialist, keeps of its own: sections of short entries, in one file in its
 /// folder (<c>notes.json</c>), and a log of every change beside it (<c>notes.log.jsonl</c>). The store knows
 /// nothing of repositories or of the Desk's text. Every change is made under a short lock on the folder,
 /// through a pending file moved over the notes, so two writers lose nothing and a failed write leaves the old file.
 /// </summary>
-public sealed class DeskNotes(string folder, TimeProvider clock)
+public sealed class DeskNotes
 {
     public const string FileName = "notes.json";
     public const string LogFileName = "notes.log.jsonl";
@@ -45,6 +45,32 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
 
     public const string Heading = "The Desk's own notes (kept by the Desk across tasks; they belong to no task):";
 
+    private readonly string _folder;
+
+    /// <summary>Whose the notes are, as a heading and a refusal name them. It begins with "the" or "the Specialist".</summary>
+    private readonly string _whose;
+
+    public DeskNotes(string folder, TimeProvider clock)
+        : this(folder, clock, "the Desk")
+    {
+    }
+
+    private DeskNotes(string folder, TimeProvider clock, string whose)
+    {
+        _folder = folder;
+        _clock = clock;
+        _whose = whose;
+        FilePath = Path.Combine(folder, FileName);
+        LogPath = Path.Combine(folder, LogFileName);
+    }
+
+    public static DeskNotes OfSpecialist(string folder, string name, TimeProvider clock) =>
+        new(folder, clock, $"the Specialist {name}");
+
+    private string Notes => $"{_whose}'s notes";
+
+    private string NotesAtStart => $"T{Notes[1..]}";
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -56,13 +82,13 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    private readonly TimeProvider _clock = clock;
+    private readonly TimeProvider _clock;
 
-    public string FilePath { get; } = Path.Combine(folder, FileName);
+    public string FilePath { get; }
 
-    public string LogPath { get; } = Path.Combine(folder, LogFileName);
+    public string LogPath { get; }
 
-    private string LockPath => Path.Combine(folder, "notes.lock");
+    private string LockPath => Path.Combine(_folder, "notes.lock");
 
     private string PendingPath => FilePath + ".pending";
 
@@ -147,9 +173,9 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
         return Compose([], ordered.Count);
     }
 
-    private static string Compose(List<DeskNote> shown, int hidden)
+    private string Compose(List<DeskNote> shown, int hidden)
     {
-        var text = new StringBuilder(Heading);
+        var text = new StringBuilder($"T{_whose[1..]}'s own notes (kept by {_whose} across tasks; they belong to no task):");
         if (shown.Count == 0 && hidden == 0)
         {
             return text.Append("\n(no notes yet)").ToString();
@@ -176,11 +202,11 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
         return text.ToString();
     }
 
-    private static void CheckSection(string section)
+    private void CheckSection(string section)
     {
         if (!Sections.Contains(section))
         {
-            throw new DeskNotesException($"The Desk's notes have no section '{section}'. The sections are {string.Join(", ", Sections)}.");
+            throw new DeskNotesException($"{NotesAtStart} have no section '{section}'. The sections are {string.Join(", ", Sections)}.");
         }
     }
 
@@ -189,17 +215,17 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
         text = (text ?? "").Trim();
         if (text.Length == 0)
         {
-            throw new DeskNotesException($"A note for the Desk's notes at {FilePath} may not be empty.");
+            throw new DeskNotesException($"A note for {Notes} at {FilePath} may not be empty.");
         }
 
         if (text.Any(c => char.IsControl(c) && c != '\n'))
         {
-            throw new DeskNotesException($"A note for the Desk's notes at {FilePath} may not contain a control character other than a newline.");
+            throw new DeskNotesException($"A note for {Notes} at {FilePath} may not contain a control character other than a newline.");
         }
 
         if (text.Length > MaxEntryLength)
         {
-            throw new DeskNotesException($"A note for the Desk's notes at {FilePath} is {text.Length} characters; one entry may be at most {MaxEntryLength}. Shorten it.");
+            throw new DeskNotesException($"A note for {Notes} at {FilePath} is {text.Length} characters; one entry may be at most {MaxEntryLength}. Shorten it.");
         }
 
         return text;
@@ -210,14 +236,14 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
         if (total > MaxTotalLength)
         {
             throw new DeskNotesException(
-                $"The Desk's notes at {FilePath} would hold {total} characters; the file may hold at most {MaxTotalLength}. Replace or remove an entry first; nothing is dropped for you.");
+                $"{NotesAtStart} at {FilePath} would hold {total} characters; the file may hold at most {MaxTotalLength}. Replace or remove an entry first; nothing is dropped for you.");
         }
     }
 
     private int IndexOf(List<DeskNote> list, string id)
     {
         var at = list.FindIndex(n => n.Id == id);
-        return at >= 0 ? at : throw new DeskNotesException($"The Desk's notes at {FilePath} have no entry '{id}'.");
+        return at >= 0 ? at : throw new DeskNotesException($"{NotesAtStart} at {FilePath} have no entry '{id}'.");
     }
 
     private static string NewId(List<DeskNote> list)
@@ -236,7 +262,7 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
     {
         try
         {
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(_folder);
             using var held = Hold();
             var list = ReadFile().ToList();
             var (id, note, kind) = change(list);
@@ -246,7 +272,7 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new DeskNotesException($"The Desk's notes at {FilePath} could not be changed: {e.Message}");
+            throw new DeskNotesException($"{NotesAtStart} at {FilePath} could not be changed: {e.Message}");
         }
     }
 
@@ -266,7 +292,7 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new DeskNotesException($"The Desk's notes at {FilePath} could not be read: {e.Message}");
+            throw new DeskNotesException($"{NotesAtStart} at {FilePath} could not be read: {e.Message}");
         }
 
         try
@@ -276,14 +302,14 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
                 || list.Any(n => n is not { Id.Length: > 0, Text.Length: > 0 } || !Sections.Contains(n.Section))
                 || list.Select(n => n.Id).Distinct().Count() != list.Count)
             {
-                throw new DeskNotesException($"The Desk's notes at {FilePath} cannot be understood. Mend it or delete it.");
+                throw new DeskNotesException($"{NotesAtStart} at {FilePath} cannot be understood. Mend it or delete it.");
             }
 
             return list;
         }
         catch (JsonException e)
         {
-            throw new DeskNotesException($"The Desk's notes at {FilePath} cannot be understood: {e.Message} Mend it or delete it.");
+            throw new DeskNotesException($"{NotesAtStart} at {FilePath} cannot be understood: {e.Message} Mend it or delete it.");
         }
     }
 
@@ -301,7 +327,7 @@ public sealed class DeskNotes(string folder, TimeProvider clock)
             }
             catch (IOException)
             {
-                throw new DeskNotesException($"Another writer is changing the Desk's notes at {FilePath}. Try again.");
+                throw new DeskNotesException($"Another writer is changing {Notes} at {FilePath}. Try again.");
             }
         }
     }

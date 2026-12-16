@@ -457,8 +457,21 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.HandOver, [note], cancellationToken);
 
+    [McpServerTool(Name = SpecialistListening.Tool)]
+    [Description("For a repository's Desk or a Specialist: inspects and edits which events a Specialist is told of, on this machine. An edit holds at once and is not committed. A Specialist has its own listeners only. Refused from anything else.")]
+    public static Task<string> Listeners(
+        IHttpContextAccessor accessor,
+        [Description("list, set (add or change one), remove or, for the Desk, promote.")] string action,
+        [Description("The Specialist's name. A Specialist leaves it out.")] string? specialist = null,
+        [Description("The listener to set or remove. For promote, the names, separated by commas.")] string? name = null,
+        [Description("For set: the assignment events it hears, of activated, message, task-started, task-landed, task-declined and task-needs-help.")] string[]? assignment = null,
+        [Description("For set: the path patterns whose committed changes it hears.")] string[]? paths = null,
+        [Description("For set: whose changes, any, own or others. Any where left out.")] string? origin = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistListening.Tool, [action.Trim(), specialist ?? "", name ?? "", string.Join("\n", assignment ?? []), string.Join("\n", paths ?? []), origin ?? ""], cancellationToken);
+
     [McpServerTool(Name = Desk.Note)]
-    [Description("For a repository's Desk: keeps the Desk's own notes about workflows and how tasks are shaped, across tasks. It is not for the user's habits, and never a copy of a task's output; write it in your own words. Actions: add (section, text), replace (id, text), remove (id). Refused from anything else.")]
+    [Description("For a repository's Desk or a Specialist: keeps your own notes about workflows and how tasks are shaped, across tasks. It is not for the user's habits, and never a copy of a task's output; write it in your own words. Actions: add (section, text), replace (id, text), remove (id). Refused from anything else.")]
     public static Task<string> Note(
         IHttpContextAccessor accessor,
         [Description("add, replace or remove.")] string action,

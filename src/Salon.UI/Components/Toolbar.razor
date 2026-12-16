@@ -605,6 +605,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             ResumeTip = task switch
             {
                 { ProviderStop: not null } => "Run the step again",
+                { BudgetStop.Specialist: not null } => "After the period ends",
                 { BudgetStop.Until: not null } => "After the period ends or more is allowed",
                 { BudgetStop.Plan: not null } => "After adding to the plan's budget",
                 _ => null,
@@ -801,10 +802,13 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 {
                     <code>salon resume @id</code>
                 }
-                else if (task.BudgetStop is { Until: not null })
+                else if (task.BudgetStop is { Until: not null } held)
                 {
                     <code>salon resume @id</code>
-                    <code @attributes='Tip.On("Weighted tokens")'>salon allow &lt;tokens&gt;</code>
+                    @if (held.Specialist is null)
+                    {
+                        <code @attributes='Tip.On("Weighted tokens")'>salon allow &lt;tokens&gt;</code>
+                    }
                 }
                 else if (task.BudgetStop is { Plan: { } plan })
                 {

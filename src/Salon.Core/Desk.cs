@@ -231,7 +231,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, AgentReports.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, SpecialistListening.Tool, AgentReports.Tool];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -340,6 +340,7 @@ public static class Desk
             ["longestTitle"] = $"{Escalations.LongestTitle}",
             ["suggestion"] = Escalations.Suggesting(),
             ["addPlanBudget"] = AddPlanBudget,
+            ["listeners"] = SpecialistListening.Tool,
             ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
             ["conditions"] = Conditions(config),
             ["planFirst"] = PlanFirst(workflows),
@@ -497,6 +498,7 @@ public static class Desk
         { Finished: true, Outcome: TaskOutcome.ProviderLimit } => "declined by the user after stopping at the provider's limit",
         { Outcome: TaskOutcome.Escalated } => "escalated",
         { Outcome: TaskOutcome.ProviderLimit } => "stopped at the provider's limit",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Specialist: { } specialist } => $"stopped at the cap of Specialist {specialist} for the period",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: not null } => "stopped at its plan's budget",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget",
@@ -781,6 +783,7 @@ public static class Desk
         { WaitsOnAnswers: true } => "waiting on the user's answers to what its planner asked",
         { Outcome: TaskOutcome.Escalated, WaitsOn: { } after } => $"escalated, waiting on the user, who has it wait for {after} to be merged before it is retried",
         { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the user",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Specialist: { } specialist } => $"stopped at the cap of Specialist {specialist} for the period, waiting to be resumed in a later one",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: { } plan } => $"stopped because plan {plan} has used its budget, waiting to be resumed once the plan has more",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",

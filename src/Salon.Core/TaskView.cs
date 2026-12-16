@@ -155,7 +155,7 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 
 /// <param name="Until">Set when the repository's limit for a period was what stopped the task: when the period ends.</param>
 /// <param name="Plan">Set when the budget of the task's plan was what stopped it: the plan's address.</param>
-public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null);
+public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null, string? Specialist = null);
 
 /// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
 public sealed record ProviderStop(DateTimeOffset? Until)
@@ -548,7 +548,7 @@ public sealed record TaskView
 
                     break;
                 case BudgetExceeded x:
-                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan);
+                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan, x.Specialist);
                     break;
                 case ProviderLimitReached x:
                     providerStop = new ProviderStop(x.Until) { Provider = x.Provider ?? provider };

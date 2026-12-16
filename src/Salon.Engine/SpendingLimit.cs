@@ -4,16 +4,22 @@ using Salon.Core;
 
 namespace Salon.Engine;
 
+/// <summary>Where salon keeps what a repository's Specialists have on this machine.</summary>
+/// <param name="Repository">The repository's key on the machine's list. Null for one not on it, whose Specialists have no conversations.</param>
+public sealed record SpecialistFolders(string DataFolder, string? Repository);
+
 /// <summary>
-/// What a repository has spent in the period now, counted from its tasks' logs, its Desk's and those of its
-/// plans' owners, against the limit its configuration sets and whatever more the person has allowed for the
-/// period. And what one of its plans has used of the plan's own budget, which no period bounds.
+/// What a repository has spent in the period now, counted from its tasks' logs, its Desk's, those of its
+/// plans' owners and of its Specialists, against the limit its configuration sets and whatever more the person has
+/// allowed for the period. What one Specialist and the tasks it delegated have spent of that, against its cap.
+/// And what one of its plans has used of the plan's own budget, which no period bounds.
 /// </summary>
 /// <param name="deskFolder">Where the repository's Desk keeps its conversation. Without it only tasks are counted.</param>
 /// <param name="allowedFile">The machine's record of what was allowed beyond limits. Without it nothing can be.</param>
 /// <param name="sourceControl">How the repository is reached.</param>
 /// <param name="plansFolder">Where the owners of the repository's plans keep their conversations, a folder for each plan. Without it no owner is counted.</param>
-public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, string? deskFolder, string? allowedFile, string? plansFolder)
+/// <param name="specialists">Where the machine keeps its Specialists. Without it none may spend, and no Specialist's conversation is counted.</param>
+public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, string? deskFolder, string? allowedFile, string? plansFolder, SpecialistFolders? specialists)
 {
     /// <summary>The source control this limit was given.</summary>
     internal Salon.SourceControl.ISourceControl SourceControl { get; } = sourceControl;
@@ -170,13 +176,107 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
         return new LimitState(period, spent, limit.Tokens, Allowed(period));
     }
 
+    /// <summary>
+    /// How a Specialist stands against the cap in its effective grant, over the repository's period, or one of
+    /// <see cref="LimitConfig.DefaultHours"/> where there is no limit. With no grant in effect its cap is nothing.
+    /// </summary>
+    public CapState Cap(SalonConfig config, string specialist)
+    {
+        var (standing, _) = Standing(specialist);
+        return Cap(config, standing?.Name ?? specialist, standing);
+    }
+
+    private CapState Cap(SalonConfig config, string name, SpecialistStanding? standing)
+    {
+        var period = Period.Of(_time.GetUtcNow(), config.Limit?.Hours ?? LimitConfig.DefaultHours, _time.LocalTimeZone);
+        var own = specialists is { Repository: { } repository }
+            ? Path.Combine(SpecialistRoom.Folder(specialists.DataFolder, repository, name), ConversationHost.LogFile)
+            : null;
+        var spent = Logs(period)
+            .Select(log => (Log: log, Events: TryEvents(log) ?? []))
+            .Where(l => string.Equals(l.Log, own, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(l.Events.OfType<TaskStarted>().FirstOrDefault()?.Specialist, name, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(l => Spending.Of(l.Events))
+            .Where(s => period.Holds(s.At))
+            .Sum(s => s.Tokens * config.WeightOf(s.Model));
+        return new CapState(name, period, spent, standing?.Effective?.Definition.Cap ?? 0);
+    }
+
+    /// <summary>
+    /// What holds further spending now, or null where nothing does: the repository's limit, and for work of a
+    /// Specialist its cap. A task's own budget and its plan's are not looked at. Each agent step of a task is held
+    /// to this.
+    /// </summary>
+    public SpendingHold? Held(SalonConfig config, string? specialist)
+    {
+        if (Read(config) is { Reached: true } state)
+        {
+            return new((long)Math.Round(state.Spent), state.Limit + state.Allowed, state.Period.To, null,
+                Describe(state) + " Nothing more is spent until then, unless more is allowed with 'salon allow <weighted tokens>'.");
+        }
+
+        if (specialist is null)
+        {
+            return null;
+        }
+
+        var (standing, problem) = Standing(specialist);
+        var cap = Cap(config, standing?.Name ?? specialist, standing);
+        return cap.Reached
+            ? new((long)Math.Round(cap.Spent), cap.Cap, cap.Period.To, cap.Specialist, problem
+                ?? $"Specialist {cap.Specialist} has spent {Number(cap.Spent)} weighted tokens of its cap of {Number(cap.Cap)} in the period to {Clock(cap.Period.To)}. Nothing more is spent on it until then.")
+            : null;
+    }
+
     /// <summary>Why nothing may be spent now, or null when it may.</summary>
-    public string? Refusal(SalonConfig config) => Read(config) is { Reached: true } state
-        ? Describe(state) + " Nothing more is spent until then, unless more is allowed with 'salon allow <weighted tokens>'."
-        : null;
+    public string? Refusal(SalonConfig config) => Refusal(config, null);
+
+    /// <summary><see cref="Held"/> in words, or null.</summary>
+    public string? Refusal(SalonConfig config, string? specialist) => Held(config, specialist)?.Why;
+
+    /// <summary>Why a Specialist may start nothing new whatever it has spent, or null: it is paused, or no grant is in effect.</summary>
+    public string? StandingRefusal(string specialist)
+    {
+        var (standing, problem) = Standing(specialist);
+        return problem ?? (standing!.Paused ? $"Specialist {standing.Name} is paused: it takes no turn and dispatches nothing." : null);
+    }
+
+    /// <summary>
+    /// Why a Specialist may not be given a turn or dispatch a task now, or null when it may. Both are checked with
+    /// this before they begin.
+    /// </summary>
+    public string? NewWorkRefusal(SalonConfig config, string specialist) => StandingRefusal(specialist) ?? Refusal(config, specialist);
+
+    /// <summary>The Specialist as it stands here, and why nothing may run on it, or null when something may.</summary>
+    private (SpecialistStanding? Standing, string? Problem) Standing(string name)
+    {
+        if (specialists is null)
+        {
+            return (null, $"Nothing may run on the Specialist {name}: salon's data folder is not known here.");
+        }
+
+        try
+        {
+            var repository = SourceRepositories.OpenOrThrow(SourceControl, _root);
+            var standing = new SpecialistActivations(specialists.DataFolder).Look(repository, name);
+            if (standing.Effective is not null)
+            {
+                return (standing, null);
+            }
+
+            var why = !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
+            return (standing, $"Nothing may run on the Specialist {standing.Name} on this machine. {why}");
+        }
+        catch (Exception e) when (e is SpecialistActivationException or SalonSetupException or GitException or Salon.SourceControl.SourceControlException)
+        {
+            return (null, $"Nothing may run on the Specialist {name} on this machine. {e.Message}");
+        }
+    }
 
     public string Describe(LimitState state) =>
-        $"This repository has spent {Number(state.Spent)} weighted tokens of the {Number(state.Limit + state.Allowed)} it may in the period to {TimeZoneInfo.ConvertTime(state.Period.To, _time.LocalTimeZone):HH:mm}.";
+        $"This repository has spent {Number(state.Spent)} weighted tokens of the {Number(state.Limit + state.Allowed)} it may in the period to {Clock(state.Period.To)}.";
+
+    private string Clock(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, _time.LocalTimeZone).ToString("HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>What was allowed beyond the limit for the period now.</summary>
     public long Allowed(SalonConfig config) =>
@@ -278,6 +378,15 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
             logs.AddRange(Directory.EnumerateDirectories(plansFolder).Select(d => Path.Combine(d, ConversationHost.LogFile)));
         }
 
+        if (specialists is { Repository: { } repository })
+        {
+            var folder = Path.Combine(specialists.DataFolder, SpecialistRoom.FolderName, repository);
+            if (Directory.Exists(folder))
+            {
+                logs.AddRange(Directory.EnumerateDirectories(folder).Select(d => Path.Combine(d, ConversationHost.LogFile)));
+            }
+        }
+
         return logs.Where(log => File.Exists(log) && File.GetLastWriteTimeUtc(log) >= period.From.UtcDateTime);
     }
 
@@ -286,10 +395,15 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     /// <param name="whole">Whether a log with a line that cannot be read gives nothing, rather than what comes before it.</param>
     private static IReadOnlyList<Spent>? TrySpent(string log, bool whole = false)
     {
+        return TryEvents(log, whole) is { } events ? Spending.Of(events) : null;
+    }
+
+    private static IReadOnlyList<TaskEvent>? TryEvents(string log, bool whole = false)
+    {
         try
         {
             var read = new EventStore(log).ReadFrom(0);
-            return whole && read.Problem is not null ? null : Spending.Of(read.Events);
+            return whole && read.Problem is not null ? null : read.Events;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {

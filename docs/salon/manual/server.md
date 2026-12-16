@@ -34,9 +34,10 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 ## Specialist definitions
 
 A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
-every checkout shares. Salon can read and check definitions and keep their
-[activation](#activation-on-this-machine). Nothing runs from one yet, and no command or page
-shows them.
+every checkout shares. Salon can read and check definitions, keep their
+[activation](#activation-on-this-machine), match its [listeners](#listeners) and keep an active
+Specialist's [conversation](#a-specialists-conversation). Nothing runs from one yet, and no
+command or page shows them.
 
 | Key | What it holds |
 | --- | --- |
@@ -49,7 +50,7 @@ shows them.
 | `workflows` | The workflows its tasks may run: built-in names, or files of `docs/salon/workflows/` such as `ours.json`. |
 | `rights` | Rights as a workflow's step gives them. |
 | `listeners` | The default listeners. |
-| `cap` | The most it may spend in a period, in weighted tokens. |
+| `cap` | The most it may [spend](#what-a-specialist-may-spend) in a period, in weighted tokens. |
 
 A listener has a `name` and at least one of `assignment` and `paths`. It is data alone.
 `assignment` lists `activated`, `message`, `task-started`, `task-landed`, `task-declined` or
@@ -109,7 +110,8 @@ page offers them yet.
 
 Salon keeps in `specialists.json` of its data folder, by the root of the main checkout and the
 Specialist's name: whether it is active, the definition accepted here with what its territory
-resolved to, and which difference was last declined. None of it is committed. The difference
+resolved to, which difference was last declined, and [what it has heard](#what-a-specialist-hears).
+None of it is committed. The difference
 that waits is worked out from these and what is committed.
 
 What an active Specialist may do is never wider than both what was accepted here and what is
@@ -134,6 +136,137 @@ confirmation. This follows too from checking out a branch without it.
 Activating and confirming are of the difference the person was shown. If the definition or
 territory changed since, salon refuses and gives the new difference. A change that is undone
 before salon reads it is not seen.
+
+## Listeners
+
+A listener says which events a Specialist is told of. What they hear is
+[collected](#what-a-specialist-hears) as reasons for a turn.
+
+Every Specialist has three intrinsic listeners, which no one can remove or change:
+
+| Listener | What it hears |
+| --- | --- |
+| `salon:activation` | `activated` |
+| `salon:message` | `message`, a person's message to it |
+| `salon:own-tasks` | `task-started`, `task-landed`, `task-declined` and `task-needs-help` of its own tasks |
+
+An active Specialist also has its definition's listeners, the shared defaults, with the edits
+kept on this machine. A match names the rule and its evidence: the assignment event, or the
+paths that changed.
+
+- A `task-started` event is recorded and gives no turn.
+- A gate that only waits for approval is heard by no listener.
+- A landing of the Specialist's own task counts through the task outcome alone, also where
+  paths match.
+- A `task-` assignment is heard only of the Specialist's own tasks.
+- A Specialist that is not active, or has no grant in effect, hears nothing.
+
+The person, the repository's Desk and the Specialist itself, for its own only, can inspect the
+listeners and add, change or remove custom ones. An edit holds at once, is kept in
+`specialists.json` of the data folder, and is never committed. Editing needs an active
+Specialist with a grant in effect. The Desk and the Specialist use the `listeners` tool. The
+person's side is an engine operation, `SpecialistListeners`; no command or page offers it yet.
+
+- **Scope.** A watched path must lie within the Specialist's write territory, its sources or the
+  paths of its default listeners. Any other is refused. To watch gives no leave to write.
+- **A narrower grant** withdraws the kept paths it no longer covers, and says so. They stay
+  withdrawn until the listener is set again. A default whose edit has nothing left is heard as
+  committed.
+- **A new default** does not undo a local edit of the same name, which goes on replacing it, or
+  keeping it removed.
+- **Shown** with each rule: whether it is intrinsic, a shared default or local, and for a local
+  one who last changed it and when. What promotion would change is listed beside them.
+
+Promotion makes selected local edits shared defaults. The Desk's `promote` starts a task of the
+[`specialist` workflow](workflows.md), which a person approves or declines at its last gate. The
+local edit stays until the landed default says the same and is in effect here, which for an
+added listener is after confirmation. The rule is then heard once. A declined task changes
+nothing here.
+
+## What a Specialist hears
+
+Salon collects what an active Specialist's listeners hear as reasons for a later turn, each with
+the rules that matched and their evidence: the assignment event, or the paths and the commit. It
+runs no model and spends nothing. No Specialist takes a turn yet, and no command or page
+collects, shows or takes the reasons: these are operations of the engine, `SpecialistEvents`.
+
+- **The baseline.** Activating records the branch and commit checked out in the main checkout,
+  and what its earlier tasks' logs already said. Nothing before that is an event. The activation
+  itself is the first reason.
+- **Committed changes** are those of the branch checked out in the main checkout, however they
+  were made, also while salon was not running. Each commit along the first parents since the
+  last look is matched by itself. A rename is both of its paths, so a file moved out of a watched
+  path is heard. Uncommitted edits are never read.
+- **Its own tasks** are told of from salon's logs: started, landed, declined, needs help. What
+  such a task landed is not heard again as a change. Where one merge commit brings in that
+  landing along with another change to the same file, that file is left out.
+- **A person's message** is not collected yet.
+- **Looking again** at the same state adds nothing.
+- **A fresh baseline** is asked for where another branch is checked out, the baseline's commit
+  left the history, or none is kept. No commit is heard until it is taken, and then only what
+  follows it: the tree is never treated as new. Reasons already waiting stay, and its own tasks
+  are still told of while a baseline is kept.
+
+A **rescan** looks and keeps what is heard. A **preview** shows what a rescan would find and
+consumes nothing. A preview also works for a committed definition that was never activated, from
+a commit the person names.
+
+A turn **takes** every waiting reason at once, as a batch. What arrives afterwards waits for the
+next one. The batch is marked **handled** when the turn is over. Until then it is what is given
+again, so a crash neither loses nor repeats a reason. A `task-started` alone gives no batch. A
+paused Specialist, or one with no grant in effect, gives none either, and keeps what waits.
+`Take` does not ask the [spending bounds](#what-a-specialist-may-spend): whatever gives the turn
+asks them first, and leaves the reasons waiting at a bound.
+
+The baseline and the reasons are kept with the activation in `specialists.json`, on this machine
+alone.
+
+## A Specialist's conversation
+
+No Specialist takes a turn yet: no command, page or schedule gives one. What a turn will use
+is in place.
+
+Each Specialist has a folder of its own, `specialists/<repository key>/<name in lower case>/` in
+the data folder, apart from its siblings' and the Desk's. It holds the conversation's log
+(`conversation.jsonl`), its notes (`notes.json`) and their log (`notes.log.jsonl`). None of it
+is committed. The repository and the name are the whole identity, so a restart or a changed
+definition keeps the history and the notes.
+
+The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
+`notes.json` may be edited by hand. The only tools salon gives a Specialist are `note` and
+[`listeners`](#listeners); it reads the main checkout with the provider's file tools.
+
+A plan holds a Specialist's work where a line of it, starting at the left margin, reads
+`Specialist: <name>`. A plan may have several such lines. Salon looks for them in the committed
+plans of `docs/salon/plans/` that are not in `done/`.
+
+A session is told the Specialist's name, its accepted objective, what it may do now, the paths
+of those plans, its listeners in effect, its notes and its standing instructions: to keep next steps, open questions and
+evidence in the plans, to report gaps to the Desk, and to stay available after its objective is
+complete. A lost session is begun again from these and the conversation's log, and needs nothing
+from the old one. An objective that waits for confirmation is not told.
+
+## What a Specialist may spend
+
+Two bounds hold a Specialist's work: its cap, and the repository's limit. What its turns and
+the tasks it delegated use, weighted as the limit counts, is counted once against each. A task
+records the Specialist that delegated it, so its use stays the Specialist's through retries,
+resumes and restarts. No command or page delegates a task for a Specialist yet.
+
+- **A cap sets nothing aside.** What an idle Specialist has not spent is open to other work.
+- **The period** is the repository's. With no limit set, a cap still holds, over periods of
+  8 hours from local midnight. A new period starts both counts afresh. A task's budget and a
+  plan's are bounds of their own and stay as they were.
+- **The cap is the accepted one.** A lowered cap holds as soon as it is committed, and keeps
+  what was already counted. `salon allow` adds to the repository's limit, never to a cap.
+- **At a bound** nothing new is dispatched, and a delegated task stops before its next agent
+  step and waits, as at the repository's limit. The task says which of the two holds it.
+  `salon resume` goes on once that one does: for a cap, in a later period or once a raised cap
+  is confirmed.
+- **With no grant in effect**, as when the definition is gone or its cap is above the
+  repository's limit, a delegated task is held the same way.
+- **A paused Specialist** is given no new turn and dispatches nothing. Its running tasks go on
+  and keep their own controls. No command or page pauses one yet.
 
 ## How the feed reads
 

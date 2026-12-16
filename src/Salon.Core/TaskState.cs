@@ -31,6 +31,9 @@ public sealed record TaskState
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>The Specialist that delegated the task; null for any other.</summary>
+    public string? Specialist { get; init; }
+
     /// <summary>The steps of a plan the task is for. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> PlanSteps { get; init; } = [];
 
@@ -303,6 +306,7 @@ public sealed record TaskState
                 Description = x.Description,
                 StartedAt = x.At,
                 DispatchedBy = x.DispatchedBy,
+                Specialist = x.Specialist,
                 PlanSteps = x.Steps ?? [],
                 Plan = x.Plan,
                 Territory = x.Territory,

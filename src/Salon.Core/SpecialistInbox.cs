@@ -1,0 +1,64 @@
+namespace Salon.Core;
+
+/// <summary>How far a Specialist has looked: a commit, and the branch that was checked out, null where none was.</summary>
+public sealed record SpecialistBaseline(string? Branch, string Revision);
+
+/// <summary>Something that happened and was heard, kept until a turn has handled it.</summary>
+/// <param name="Turn">It earns a turn. One that does not goes along with the next that does.</param>
+/// <param name="Matches">The rules that heard it, each with its evidence.</param>
+public sealed record SpecialistReason(long Number, bool Turn, IReadOnlyList<ListenerMatch> Matches)
+{
+    /// <summary>The batch a turn has taken it in; null while it waits for one.</summary>
+    public long? Batch { get; init; }
+}
+
+/// <summary>The reasons one turn answers.</summary>
+public sealed record SpecialistBatch(long Number, IReadOnlyList<SpecialistReason> Reasons);
+
+/// <summary>
+/// What has been looked at for one Specialist and what waits for its turns. The two are kept in one write, so that
+/// what is looked past is in <see cref="Reasons"/> and is not looked at again.
+/// </summary>
+/// <param name="Tasks">
+/// Per task, the last event of its log looked at, or <see cref="NotItsOwn"/> for a task the Specialist did not delegate.
+/// </param>
+public sealed record SpecialistInbox(SpecialistBaseline Cursor, IReadOnlyDictionary<string, long> Tasks, IReadOnlyList<SpecialistReason> Reasons)
+{
+    public const long NotItsOwn = -1;
+
+    /// <summary>The number last given to a reason.</summary>
+    public long LastReason { get; init; }
+
+    /// <summary>The number last given to a batch.</summary>
+    public long LastBatch { get; init; }
+
+    public SpecialistInbox Add(IEnumerable<EventMatches> heard)
+    {
+        var next = LastReason;
+        var added = heard.Where(h => h.Matches.Count > 0).Select(h => new SpecialistReason(++next, h.Turn, h.Matches)).ToList();
+        return this with { Reasons = [.. Reasons, .. added], LastReason = next };
+    }
+
+    /// <summary>
+    /// The batch a turn took and has not handled, the same again; otherwise all that waits, where any of it earns a
+    /// turn. What arrives afterwards is left for the next batch.
+    /// </summary>
+    public (SpecialistInbox Inbox, SpecialistBatch? Batch) Take()
+    {
+        if (Reasons.FirstOrDefault(r => r.Batch is not null)?.Batch is { } taken)
+        {
+            return (this, new(taken, [.. Reasons.Where(r => r.Batch == taken)]));
+        }
+
+        if (!Reasons.Any(r => r.Turn))
+        {
+            return (this, null);
+        }
+
+        var number = LastBatch + 1;
+        var reasons = Reasons.Select(r => r with { Batch = number }).ToList();
+        return (this with { Reasons = reasons, LastBatch = number }, new(number, reasons));
+    }
+
+    public SpecialistInbox Handle(long batch) => this with { Reasons = [.. Reasons.Where(r => r.Batch != batch)] };
+}
