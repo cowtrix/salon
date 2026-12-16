@@ -1084,6 +1084,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .name-arc { fill: none; pointer-events: none; stroke: none; }
 .plane.far .mark .label { display: none; }
 .plane.far .mark.desk .label, .plane.far .mark.repository .label { display: block; font-size: 60px; }
+/* Words the page has sized for the zoom are ones it has found room for. */
+.plane.far .mark .label.sized { display: block; }
 .mark.owner .label { font-size: 26px; font-weight: 700; }
 .plane.far .mark.owner .label { display: block; }
 

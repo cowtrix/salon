@@ -156,6 +156,7 @@ public static class Scenes
         (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
         (new("questions", "threads and choices raised by agents", true), Questions),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
+        (new("plan-among-finished", "one plan that runs, with a short title, among twenty finished tasks", false), PlanAmongFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
@@ -711,6 +712,20 @@ public static class Scenes
         }
 
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(5), Scripts.Of(MockWorkflows.Light), 2, Minutes(1)));
+    }
+
+    private static void PlanAmongFinished(MockWorld world)
+    {
+        world.AddRepository("demo");
+        for (var n = 0; n < 20; n++)
+        {
+            Finished(world, "demo", n % 2 == 0 ? MockWorkflows.Light : MockWorkflows.Direct, n, Minutes(60 + (45 * n)), approve: n % 7 != 3);
+        }
+
+        world.AddPlan("demo", "Resumable exports", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running),
+            Step("b", "**The landing.** The record lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+        world.ShownAs(plan => plan with { Heading = "A broken export is taken up again where it stopped" });
     }
 
     private static void ThirtyLive(MockWorld world)

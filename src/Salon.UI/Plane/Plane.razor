@@ -16,6 +16,7 @@
                 var layout = _layout;
                 var world = World;
                 var shown = Shown(world, layout);
+                var labels = _labels = Labels(world, layout, shown);
                 @foreach (var region in layout.Regions)
                 {
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
@@ -92,8 +93,9 @@
 
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
                 {
+                    var words = labels.GetValueOrDefault(PlaneMark.ElementId(node.Id));
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Label="@Label(node, layout)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
+                               Label="@(words is null ? Label(node, layout) : words.Text)" LabelSize="words?.Size" LabelY="words?.Y" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
                                After="@NodeTips.After(world, node)" OnSelect="Pressed" Drawn="OnMarkDrawn" />
                 }
 
@@ -101,7 +103,8 @@
                 {
                     if (world.Find(proxy.Of) is { } node)
                     {
-                        <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@ProxyLabel(node)" Spoken="@Session.SpokenNameOf(node)"
+                        var words = labels.GetValueOrDefault(PlaneMark.ProxyId(proxy.Key));
+                        <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@(words is null ? ProxyLabel(node) : words.Text)" LabelSize="words?.Size" LabelY="words?.Y" Spoken="@Session.SpokenNameOf(node)"
                                    After="@NodeTips.After(world, node)" Joined="@JoinedTo(world, shown, layout, proxy)" OnSelect="Session.Select" />
                     }
                 }
@@ -145,6 +148,7 @@
     private Box? _topView;
     private Box _view;
     private double _zoom;
+    private Dictionary<string, Placed> _labels = [];
     private string? _focus;
     private string? _selected;
     private bool _live;
@@ -265,6 +269,14 @@
 
         var zoomedOut = zoom < _zoom - 0.0001;
         _zoom = zoom;
+
+        // The words suit the zoom and keep off the controls, which lie where the view is.
+        var labels = Labels(World, _layout, Shown(World, _layout));
+        if (labels.Count != _labels.Count || labels.Except(_labels).Any())
+        {
+            StateHasChanged();
+        }
+
         if (zoomedOut && byWheel)
         {
             StepOut();
@@ -649,12 +661,73 @@
         NodeKind.Repository => node.Id,
         NodeKind.Desk => "Desk",
         NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
-        NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 28) : null,
+        // A plan's address does not count against its title.
+        NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 28 + (node.Address is { } address ? address.Length + 1 : 0)) : null,
         // A gate draws its shape where another step draws its letter.
         NodeKind.PlanStep => Format.Cut(node.Marks.Contains("gate") ? node.Label : StepTitles.Of(node.Text ?? ""), 22),
         _ when node.WaitingFor is not null => Format.Cut($"{node.Label} (waiting)", 22),
         _ => Format.Cut(node.Label, 14),
     };
+
+    /// <summary>The words that the zoom and the room about them change, by the mark's element id; none before the view has a zoom.</summary>
+    private Dictionary<string, Placed> Labels(WorldView world, PlaneLayout layout, HashSet<string> shown)
+    {
+        if (_zoom <= 0)
+        {
+            return [];
+        }
+
+        var wanted = new List<Wanted>();
+        var taken = new List<(string? Key, Box Box)>();
+        foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
+        {
+            var held = Held(world, node, layout).Length > 0;
+            Add(PlaneMark.ElementId(node.Id), node, layout.Find(node.Id)!, layout.IsStep(node.Id) ? null : Label(node, layout), held);
+        }
+
+        foreach (var proxy in layout.Proxies)
+        {
+            if (world.Find(proxy.Of) is { } node)
+            {
+                Add(PlaneMark.ProxyId(proxy.Key), node, proxy.Mark, ProxyLabel(node), held: false);
+            }
+        }
+
+        if (layout.Owner is { } owner)
+        {
+            taken.Add((null, PlaneLayout.OwnerBox(owner)));
+        }
+
+        foreach (var region in layout.Regions)
+        {
+            // The repository's name, over the top of its circle.
+            var half = PlaneLabels.BoxOf(new Mark("", 0, 0, 0), Format.Cut(region.Repository, 16), 30, 0).Width / 2;
+            taken.Add((null, new Box(region.Box.CentreX - half, region.Box.Y - NameGap - 30, 2 * half, 30 + NameGap)));
+            if (region.Earlier is { } earlier)
+            {
+                taken.Add((null, new Box(earlier.X - earlier.R, earlier.Y - earlier.R, 2 * earlier.R, 2 * earlier.R)));
+            }
+        }
+
+        if (_view.Width > 0)
+        {
+            taken.AddRange(PlaneLabels.Controls(_view, _zoom).Select(box => ((string?)null, box)));
+        }
+
+        return PlaneLabels.Of(wanted, taken, _zoom);
+
+        void Add(string key, WorldNode node, Mark mark, string? text, bool held)
+        {
+            // A mark with what it holds about it reaches past its radius.
+            var reach = mark.R + (held ? PlaneShape.HeldWidth(mark.R) : 0);
+            taken.Add((key, new Box(mark.X - reach, mark.Y - reach, 2 * reach, 2 * reach)));
+            if (text is { Length: > 0 })
+            {
+                var below = held ? mark.R + PlaneShape.HeldWidth(mark.R) + 14 : mark.R + 8;
+                wanted.Add(new Wanted(key, mark, text, PlaneLabels.Rank(node, Session.Selected == node.Id), PlaneLabels.SizeOf(node.Kind, _zoom), below));
+            }
+        }
+    }
 
     private static string ProxyLabel(WorldNode node) => node.Kind switch
     {

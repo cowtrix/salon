@@ -132,6 +132,66 @@ public class PlaneLabelTests : PlaneContext
     }
 }
 
+public class PlaneLabelRoomTests : PlaneContext
+{
+    private static Wanted Words(string key, Mark mark, LabelRank rank) => new(key, mark, $"Words of the {key} mark", rank, 21, 38);
+
+    [Theory]
+    [InlineData(0.4)]
+    [InlineData(0.25)]
+    public async Task The_one_plan_that_runs_among_twenty_finished_tasks_has_its_short_title_in_letters_one_can_read(double zoom)
+    {
+        Open("plan-among-finished");
+        var cut = RenderPlane();
+
+        await Settle(cut, zoom, World.Repositories[0].Key);
+
+        var plan = World.World.Nodes.Single(n => n.Kind == NodeKind.Plan);
+        var label = Marks(cut)[plan.Id].QuerySelector(":scope > text.label.sized")!;
+        Assert.Equal("DEM-PL-1 Resumable exports", label.TextContent);
+        var size = double.Parse(label.GetAttribute("style")!["font-size: ".Length..^2], CultureInfo.InvariantCulture);
+        Assert.True(size * zoom >= PlaneLabels.Legible, $"{size * zoom} pixels");
+    }
+
+    [Fact]
+    public void Where_there_is_not_room_for_all_what_waits_and_what_runs_are_named_before_finished_work()
+    {
+        var mark = new Mark("m", 0, 0, 30);
+
+        var placed = PlaneLabels.Of(
+            [Words("finished", mark, LabelRank.Finished), Words("running", mark, LabelRank.UnderWay), Words("waiting", mark, LabelRank.WaitsOnYou)],
+            [],
+            1);
+
+        // Under the mark is the first place, over it the second, and there is no third.
+        Assert.False(placed.ContainsKey("waiting"));
+        Assert.True(placed["running"].Y < 0);
+        Assert.Null(placed["finished"].Text);
+    }
+
+    [Fact]
+    public void A_name_does_not_lie_on_another_mark_or_on_the_view_switch()
+    {
+        // The view switch is over the top right corner, just under the mark.
+        var mark = new Mark("m", 960, 20, 10);
+        var view = new Box(0, 0, 1000, 1000);
+
+        var placed = PlaneLabels.Of(
+            [new("m", mark, "Ship", LabelRank.UnderWay, 21, 18)],
+            [("m", new Box(950, -10, 20, 20)), .. PlaneLabels.Controls(view, 1).Select(box => ((string?)null, box))],
+            1);
+
+        Assert.Null(placed["m"].Text);
+
+        var between = PlaneLabels.Of(
+            [new("m", new Mark("m", 500, 500, 10), "Ship", LabelRank.UnderWay, 21, 18)],
+            [("other", new Box(480, 520, 40, 40))],
+            1);
+
+        Assert.True(between["m"].Y < 0);
+    }
+}
+
 public class NamedTaskDrawingTests : PlaneContext
 {
     private static readonly TaskView Named = Samples.AtGate() with { Name = "Fix the login", Icon = "\U0001F527" };
