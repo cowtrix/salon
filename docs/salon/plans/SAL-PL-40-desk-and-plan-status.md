@@ -27,7 +27,24 @@ The person, 2026-12-16, on the inspector for SAL-TK-466:
 - “We show a large, green, unstructured message when we select a plan that talks about a bunch of stuff. This should be structured, and below the toolbar.”
 - “The advice was to collapse tool calls, and show the transcript of text with the ability to dive deeper into the calls via progressive disclosure.”
 
+The person, 2026-12-16: “We should also increase the tab capture for our right sidebar - currently we draw a bunch of tabs (Step, Budget, Change, Records) but then we draw a bunch of stuff outside of those tabs (i.e. the step workflow vertical graph, the agent prompt, all that stuff). We should commit to that tabbed UX.”
+
 ## The author's choices
+
+### Inspector tabs
+
+The tabs own the whole task body. Keep only the breadcrumb, title, state, toolbar, expandable facts line and urgent errors or decisions above them. An urgent item can link to its evidence in a tab. Keep the action available across tabs. Nothing follows the active panel.
+
+| Tab | Contents |
+|---|---|
+| Step | Selected step and attempt, short role, model, timing, transcript and result. A check shows its checks and output. |
+| Workflow | Vertical graph with the current selection marked. Choosing a node opens Step for that node. |
+| Brief | Task description, parent plan step instructions and the selected agent’s available prompt or role instructions. Identify each source. Never reconstruct a missing prompt or present a role as the complete prompt. |
+| Budget | Usage against the task budget and the existing breakdowns. |
+| Change | Write scope, changed files and diff. Keep the selected attempt’s files distinct from the task’s total changes. |
+| Records | Task account, friction and existing records. Avoid repeating the task account on unrelated tabs. |
+
+Step opens first unless a link requests another tab. The short role can open Brief. Keep the tab strip reachable at narrow widths without widening the page. A long brief or graph must never push another tab’s content down.
 
 Keep the history and modal from SAL-PL-39. Fold historical records independently. Preserve the distinction between a note for the owner and a note written by the owner. Use one short title for navigation and leave the complete scope in the document.
 
@@ -49,8 +66,9 @@ None.
 - [ ] [[d]] {after c; small} **Shorter message prompt.** In Layout/CommandBar.razor keep the recipient visible, use Message… and show / as a separate shortcut. Retain a spoken command hint and the open bar’s controls. Walk slash commands, a change of recipient and reopening an unsent draft. Record the rule in design.md that titles name changes, states describe current work and explanations open on request. Include the before and after for SAL-PL-39.
 - [ ] [[f]] {after d} **Task facts beside the toolbar.** In World/WorldColumn.razor, Components/Toolbar.razor, TaskDetail.razor and StepDetail.razor, lead with the selected title, state and toolbar. Keep parent context in the breadcrumb with access to the full brief. Put a one-line summary of workflow, branch and start time just below the toolbar. Expand the line in place into the existing task facts grouped by repository, timing and usage. Collapse back to actual values. Keep urgent decisions and errors visible. Show the summary once for a task, a directly selected workflow step or an attempt. Move Open at full width into the toolbar as an icon link with a hint and spoken name. Keep Widen distinct. Test the destination and keyboard expansion across a feed update. Check the full-width page for redundant navigation.
 - [ ] [[g]] {after f; large} **Plan results below the toolbar.** In Salon.Host/PlanMoves.cs and Salon.UI/ITaskCommands.cs carry structured plan results to Components/PlanCommands.razor. Place the result below the toolbar on plans and their steps. Show a compact verdict with colour confined to the status. For approval, align step count, weighted budget and branch as fields. Allow the territory and budget calculation to open separately. Keep warnings and recovery actions visible. Distinguish approval pending merge from a completed landing. Preserve announcements and any original detail needed for older results. Never parse the message. Test a long approval, a refusal and a pending merge using simulated moves. Walk away and back to the selected plan and verify which result belongs there.
-- [ ] [[h]] {after g; large} **Show agent text and fold each call.** In Components/TaskDetail.razor, StepDetail.razor and the transcript view, make the selected attempt’s transcript the main reading area. Keep step, role, model and timing together. Put the full workflow graph and file tree after the reading area or behind compact controls. Preserve step navigation, urgent findings and decisions. Show agent text inline in time order without opening anything. Fold each tool call independently to a single line with tool, target and state. Open input and available output in place. Preserve the bounded view, search, older entries, Latest and scroll position while reading. Test interleaved text and calls, a failed call, a live update with one call open and switching attempts. Update the column order and transcript rules in the page manual.
-- [ ] [[e]] {after h; gate} **Desk and inspector changes.** Review the Desk, plan results and first view of a running and completed step. Require evidence from both the task’s Step tab and a directly selected agent. In a scene with two short text entries separated by calls, both texts must be readable before expanding anything. Opening one call must leave the others closed. Check the summary collapsed and expanded, and the toolbar link. Record any missing view as unverified.
+- [ ] [[h]] {after g; large} **Show agent text and fold each call.** In Components/TaskDetail.razor, StepDetail.razor and the transcript view, make the selected attempt’s transcript the main reading area. Keep step, role, model and timing together. Keep the graph, long instructions and file tree outside the transcript. Apply the Inspector tabs section when composing the final view. Preserve step navigation, urgent findings and decisions. Show agent text inline in time order without opening anything. Fold each tool call independently to a single line with tool, target and state. Open input and available output in place. Preserve the bounded view, search, older entries, Latest and scroll position while reading. Test interleaved text and calls, a failed call, a live update with one call open and switching attempts. Update the column order and transcript rules in the page manual.
+- [ ] [[j]] {after h; large} **Tabs own the inspector body.** Implement the Inspector tabs section in World/WorldColumn.razor, Components/TaskDetail.razor, StepDetail.razor, ChangeView.razor and wwwroot/salon.css. Share tab behaviour across task, direct workflow step and attempt selections. Preserve full-width step and tab links. Keep parent plan actions scoped to the plan. Support keyboard navigation and expose the selected tab and associated panel to assistive technology. Preserve the chosen tab on feed updates. Returning to the same attempt restores transcript search, open calls and reading position. Test graph selection, switching attempts and returning from Budget during a live update. Update the page manual. Walk every tab with a long brief, graph, report and pending decision. Verify the selected content starts immediately below the tabs and that the decision remains actionable.
+- [ ] [[e]] {after h; gate} **Desk and inspector changes.** Review the Desk, plan results and first view of a running and completed step. Require evidence from both the task’s Step tab and a directly selected agent. In a scene with two short text entries separated by calls, both texts must be readable before expanding anything. Opening one call must leave the others closed. Check the summary collapsed and expanded, and the toolbar link. Check that Budget opens directly onto figures, Workflow selects a step and Brief contains the long instructions. Record any missing view as unverified.
   - Read: account of SAL-PL-40a
   - Read: account of SAL-PL-40b
   - Read: account of SAL-PL-40c
@@ -58,3 +76,4 @@ None.
   - Read: account of SAL-PL-40f
   - Read: account of SAL-PL-40g
   - Read: account of SAL-PL-40h
+  - Read: account of SAL-PL-40j
