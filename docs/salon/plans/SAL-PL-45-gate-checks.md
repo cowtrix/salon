@@ -54,7 +54,9 @@ approved landing stood still, and said nothing why".
 - Where the plan's log lacks what the section shows, such as a check's exit code and time,
   the engine records it. Older logs without it still read.
 - A refused merge is a stop for the person, not a wait, and is recorded in the plan's log.
-- SAL-PL-45c waits for SAL-PL-43d, as SAL-PL-41, 42 and 43 change the page's
+- SAL-PL-45a waits for SAL-PL-44w, the last gate of SAL-PL-44, which changes Salon.Core and
+  Salon.Engine as this plan does. The person, 2026-12-16: "Make SAL-PL-45 wait for SAL-PL-44
+  to land". SAL-PL-45c also waits for SAL-PL-43d, as SAL-PL-41, 42 and 43 change the page's
   stylesheet one after another.
 
 ## Verification
@@ -70,7 +72,7 @@ None.
 
 ## Steps
 
-- [ ] [[a]] {small} **A gate being checked is under way.** In
+- [ ] [[a]] {after SAL-PL-44w; small} **A gate being checked is under way.** In
   Salon.Core/PlanView.cs, a gate whose landing's checks run, or wait their turn, is Running
   until the landing is shown or its checks fail. Test a gate from reached, through checking,
   to shown, to approved, and one whose landing's checks fail. Update SAL-CN-10.
@@ -90,7 +92,7 @@ None.
 - [ ] [[d]] {after b; small} **`salon plan show` lists the checks.** In Salon.Cli/PlanCheck.cs,
   list the checks of the plan's latest run, one a line, with their state and time, and say
   where to read a failed one's output. Update commands.md.
-- [ ] [[f]] {after b} **A refused landing says why.** In Salon.Engine/PlanLandings.cs and
+- [ ] [[f]] {after d} **A refused landing says why.** In Salon.Engine/PlanLandings.cs and
   Salon.Core, record in the plan's log a merge of an approved landing that is refused: what
   refused it, in a line, and the files of the folder's changes that stand in its way. The
   plan's state shows it as a stop for the person, saying what clears it, on the page and in
