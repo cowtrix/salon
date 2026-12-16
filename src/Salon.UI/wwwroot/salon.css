@@ -21,6 +21,8 @@
     --layer-2: #f3f5f8;
     --layer-3: #ffffff;
     --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+    /* With the column's width, leaves a skin at least half of a window 1280 pixels wide. */
+    --side-width: clamp(11rem, 15vw, 17rem);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -107,7 +109,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
     /* The open panel reaches 0.35rem above the bar, and still wants room above it. */
     padding: 1.1rem 1.5rem 0.75rem;
     position: relative;
-    --beside: 17rem;
+    --beside: var(--side-width);
 }
 
 .name { align-items: baseline; display: flex; gap: 0.5rem; }
@@ -189,7 +191,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
     flex-direction: column;
     gap: 0.6rem;
     padding: 0.6rem 0.6rem 1.5rem;
-    width: 17rem;
+    width: var(--side-width);
 }
 .side.collapsed { align-items: center; padding-left: 0.4rem; padding-right: 0.4rem; width: 3.4rem; }
 .side.collapsed .name, .side.collapsed .side-heading, .side.collapsed .problem { display: none; }
@@ -222,9 +224,14 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .side-link { align-items: center; border-radius: 6px; color: var(--text); display: flex; gap: 0.5rem; padding: 0.35rem 0.5rem; }
 .side-link:hover { background: var(--soft); text-decoration: none; }
 .side-link.active { background: var(--soft); font-weight: 600; }
-.side-link .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-link .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .side-link .count { margin-left: 0; }
 .count.waiting-on-you { background: var(--awaiting); color: #fff; }
+/* In the narrowest sidebar the count hangs on the icon, so that the name has its room. */
+@media (min-width: 641px) and (max-width: 899px) {
+    .side:not(.collapsed) .side-link { position: relative; }
+    .side:not(.collapsed) .side-link .count { font-size: 0.65rem; left: 1.6rem; padding: 0 0.3rem; position: absolute; top: 0; }
+}
 .side-note { font-size: 0.87rem; margin: 0.2rem 0.5rem; }
 .side-add { color: var(--muted); padding: 0.35rem 0.5rem; text-align: left; width: 100%; }
 .side-add:hover { background: var(--soft); color: var(--text); }
@@ -502,11 +509,13 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.7rem; vertical-ali
 
 /* One line while closed: the branch gives way, and the workflow and the start stay whole.
    Contained, so that the line never widens the page. */
-.task-facts { contain: inline-size; font-size: 0.85rem; margin: 0 0 0.8rem; }
+.task-facts { container-type: inline-size; font-size: 0.85rem; margin: 0 0 0.8rem; }
 .task-facts summary { color: var(--muted); cursor: pointer; display: flex; gap: 0.6rem; white-space: nowrap; }
 .task-facts summary::before { content: "▸"; flex: none; }
 .task-facts[open] summary::before { content: "▾"; }
 .task-facts summary code { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
+/* A column too narrow for that line wraps it, so that the start is never cut off. */
+@container (max-width: 20rem) { .task-facts summary { flex-wrap: wrap; row-gap: 0.1rem; } }
 .task-facts h4 { font-size: 0.85rem; margin: 0.8rem 0 0; }
 .task-facts .facts { margin: 0.3rem 0 0; }
 
@@ -768,7 +777,9 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .world-body { display: flex; flex: 1; min-height: 0; }
 .world-skin { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: auto; position: relative; }
 .world-skin > .page-head, .world-skin > .empty, .world-skin > .banner { margin: 1.2rem 1.5rem 0; }
-.world-skin > .page-head { padding-right: 9rem; }
+/* Clear of the View switch; in a narrow skin a button goes under the title rather than the title a letter to a line. */
+.world-skin > .page-head { flex-wrap: wrap; padding-right: 6rem; }
+.world-skin > .page-head h1 { overflow-wrap: break-word; }
 .skins { font-size: 0.85rem; position: absolute; right: 0.8rem; top: 0.7rem; z-index: 3; }
 .skins summary { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); cursor: pointer; list-style: none; padding: 0.2rem 0.7rem; }
 .skins summary::-webkit-details-marker { display: none; }
@@ -782,11 +793,17 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 
 /* The column that follows the selection */
 
-.column { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex: none; flex-direction: column; min-height: 0; position: relative; width: clamp(22rem, 48vw, 50rem); }
+.column { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex: none; flex-direction: column; min-height: 0; position: relative; width: clamp(17rem, 32vw, 50rem); }
 .column-detail { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.9rem 1rem 3rem; }
 .column .talk { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.8rem; }
 .column .talk .waits { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); color: var(--awaiting); max-width: 100%; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
-.world.wide .column { width: min(76rem, 68vw); }
+/* Widened, the column still leaves the skin room for its View switch. */
+.world.wide .column { width: min(76rem, 68vw, 100% - 9rem); }
+/* Below 641 pixels the column is scrolled to beside the skin, and so need not make room for it. */
+@media (max-width: 640px) {
+    .column { width: 22rem; }
+    .world.wide .column { width: 68vw; }
+}
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
 .column .waiting-list, .column .desk-plans { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .waiting-list li, .column .desk-plans li { align-items: center; display: flex; gap: 0.6rem; }
@@ -952,7 +969,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 
 /* The outline */
 
-.outline { margin: 1rem 1.5rem 4rem; outline: none; }
+.outline { container-type: inline-size; margin: 1rem 1.5rem 4rem; outline: none; }
 .outline .branch > .inside { border-left: 1px solid var(--line); margin-left: 0.85rem; padding-left: 0.5rem; }
 .outline > .branch { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 1rem; padding: 0.3rem 0.5rem 0.6rem; }
 .outline > .branch > .inside { border-left: 0; margin-left: 0; padding-left: 0; }
@@ -971,6 +988,11 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .outline .row .open { flex: none; font-size: 0.85rem; }
 .outline .group-name { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0.7rem 0 0.2rem 0.5rem; text-transform: uppercase; }
 .outline .none { margin: 0.3rem 0.5rem; }
+/* In a narrow skin a row's title takes a line to itself rather than be squeezed out by what stands beside it. */
+@container (max-width: 28rem) {
+    .outline .row { flex-wrap: wrap; row-gap: 0.1rem; }
+    .outline .row .what { flex-basis: 10rem; overflow-wrap: anywhere; white-space: normal; }
+}
 .world-notice { background: color-mix(in srgb, var(--awaiting) 14%, var(--panel)); border-bottom: 1px solid var(--line); color: var(--text); font-size: 0.85rem; margin: 0; padding: 0.3rem 0.9rem; }
 /* The plane */
 

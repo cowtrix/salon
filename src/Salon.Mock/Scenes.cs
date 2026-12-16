@@ -194,8 +194,24 @@ public static class Scenes
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
         (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
+        (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
     ];
+
+    private static void LongNames(MockWorld world)
+    {
+        const string Unbroken = "internal_tooling_for_the_release_engineering_group";
+        const string Hyphened = "payments-reconciliation-service-and-provider-adapters";
+        foreach (var repository in new[] { Hyphened, Unbroken })
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Idle.");
+        }
+
+        world.ShowsMachine = true;
+        world.AddTask(Hyphened, MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        world.Play(world.AddTask(Unbroken, MockWorkflows.Light, Want(1), Scripts.Of(MockWorkflows.Light), 5, Minutes(2)), Minutes(10));
+    }
 
     private static void BusyDesk(MockWorld world)
     {

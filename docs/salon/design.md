@@ -792,6 +792,17 @@ for the command line and older readers. The page never reads the message for the
 and what to do next are not folded, and an approval that waits for its merge is not called a
 landing.
 
+Changed 2026-12-16, in SAL-PL-41a: **the work area has the most room on a desktop.** At 1280
+pixels wide, with the column not widened, a skin has at least half the window: about 15% goes
+to the left bar, 53% to the skin and 32% to the column. The bar and the column follow the
+window's width between a smallest and a largest size. What it costs: names in the left bar
+and in a narrow list wrap onto more lines, and are not cut off; the column is narrower than
+before; at 641 pixels, and while the column is widened, the skin has less than half. Widen and
+folding the bar away stay the ways to trade room. Up to 640 pixels the layout is as it was.
+
+A change of size refits the plane's view while it is the one the page chose. After the person
+has panned or zoomed, the zoom and the point in the middle are kept instead.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each
