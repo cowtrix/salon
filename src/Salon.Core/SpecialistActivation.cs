@@ -13,6 +13,12 @@ public sealed record SpecialistActivation(string Name, bool Active, Specialist? 
     /// <summary>A paused Specialist takes no new turn and dispatches nothing. Its running tasks go on.</summary>
     public bool Paused { get; init; }
 
+    /// <summary>
+    /// An archived Specialist takes no turn, and no agent step is taken for it. <see cref="Accepted"/> stays, as what
+    /// its finished work is still judged against when a person lands it.
+    /// </summary>
+    public bool Archived { get; init; }
+
     /// <summary>The listener adjustments made on this machine, over the definition's defaults.</summary>
     public IReadOnlyList<ListenerEdit> Edits { get; init; } = [];
 
@@ -39,8 +45,42 @@ public sealed record SpecialistStanding(
     /// <inheritdoc cref="SpecialistActivation.Paused"/>
     public bool Paused { get; init; }
 
+    /// <inheritdoc cref="SpecialistActivation.Archived"/>
+    public bool Archived { get; init; }
+
+    /// <summary>What an archived Specialist may still have landed for it, and nothing else; null for any other.</summary>
+    public Specialist? Retired { get; init; }
+
     /// <summary>The difference an active Specialist still asks the person about.</summary>
     public SpecialistDifference? Pending => Active && !Declined ? Difference : null;
+}
+
+/// <summary>What of a Specialist is under way: a turn of its own, and the tasks it delegated that are running (SAL-CN-5).</summary>
+public sealed record SpecialistWork(bool Turn, IReadOnlyList<string> Tasks)
+{
+    public bool Any => Turn || Tasks.Count > 0;
+
+    public string Describe() => string.Join(", ", Tasks.Select(t => $"task {t}").Prepend(Turn ? "a turn" : "").Where(w => w.Length > 0));
+}
+
+/// <summary>Why each of the person's moves on a Specialist cannot be made now; null where it can.</summary>
+/// <param name="Running">What is under way, which is what holds Archive.</param>
+public sealed record SpecialistControlState(
+    SpecialistStanding Standing, SpecialistWork Running, string? Pause, string? Resume, string? Rescan, string? Archive)
+{
+    public static SpecialistControlState Of(SpecialistStanding standing, SpecialistWork running)
+    {
+        var name = standing.Name;
+        var gone = standing.Archived ? $"{name} is archived."
+            : !standing.Active ? $"{name} is not active on this machine."
+            : null;
+        return new(
+            standing, running,
+            gone ?? (standing.Paused ? $"{name} is already paused." : null),
+            gone ?? (standing.Paused ? null : $"{name} is not paused."),
+            gone ?? (standing.Effective is null ? $"Nothing may run on {name}: its committed definition does not hold." : null),
+            gone ?? (running.Any ? $"{name} has running work: {running.Describe()}." : null));
+    }
 }
 
 /// <summary>
@@ -65,6 +105,11 @@ public static class SpecialistGrants
     public static SpecialistStanding Standing(string name, SpecialistActivation? activation, Specialist? committed, IReadOnlyList<string> problems)
     {
         var accepted = activation?.Accepted;
+        if (activation?.Archived == true)
+        {
+            return new(name, false, null, null, false, problems) { Archived = true, Retired = accepted };
+        }
+
         var difference = committed is null || (accepted is not null && Same(accepted, committed))
             ? null
             : new SpecialistDifference(accepted, committed);

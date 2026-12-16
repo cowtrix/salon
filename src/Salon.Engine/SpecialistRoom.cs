@@ -70,7 +70,7 @@ public sealed class SpecialistRoom
         var standing = new SpecialistActivations(dataFolder).Look(opened, name);
         if (standing.Effective is not { } grant)
         {
-            var why = !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
+            var why = standing.Archived ? "It is archived." : !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
             throw new SalonSetupException(SetupError.NothingToActOn, $"Nothing may run on the Specialist {standing.Name} on this machine. {why}");
         }
 
@@ -85,7 +85,7 @@ public sealed class SpecialistRoom
         var checkout = opened.MainRootFolder;
         _listeners = new SpecialistListeners(dataFolder, time);
         _repository = opened;
-        _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time);
+        _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name));
         var listening = _listeners.Inspect(opened, Name).Rules;
         Settings = new ConversationSettings(
             folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder)), config?.CompressAt);

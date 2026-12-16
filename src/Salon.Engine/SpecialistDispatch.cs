@@ -24,7 +24,8 @@ public sealed record SpecialistLaunching(
 /// a refused start makes nothing and numbers nothing.
 /// </summary>
 /// <param name="folder">Where the Specialist's records are kept on this machine.</param>
-internal sealed class SpecialistDispatch(string folder, string name, IRepository repository, SpecialistLaunching? launching, TimeProvider time)
+/// <param name="unable">Why the Specialist may set nothing going now, or null. A paused or archived one resumes no task.</param>
+internal sealed class SpecialistDispatch(string folder, string name, IRepository repository, SpecialistLaunching? launching, TimeProvider time, Func<string?> unable)
 {
     public const string RecordFile = "dispatches.jsonl";
     private const string LockFile = "dispatches.lock";
@@ -82,6 +83,11 @@ internal sealed class SpecialistDispatch(string folder, string name, IRepository
                     // Started and then cut off: the log says where it stands, and resuming carries it on from there.
                     if (state is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false } && TaskLock.DriverGone(directory))
                     {
+                        if (unable() is { } barred)
+                        {
+                            return (false, barred);
+                        }
+
                         var (resumed, why) = await launching.Resume(recorded.TaskId, cancellationToken);
                         return (resumed, resumed
                             ? $"Task {recorded.TaskId} had stopped part way and is resumed."
@@ -125,7 +131,7 @@ internal sealed class SpecialistDispatch(string folder, string name, IRepository
                 continue;
             }
 
-            if (launching is not null
+            if (launching is not null && unable() is null
                 && state is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false } && TaskLock.DriverGone(directory))
             {
                 await launching.Resume(recorded.TaskId, cancellationToken);

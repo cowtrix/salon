@@ -6,6 +6,77 @@ namespace Salon.Engine;
 
 public sealed class SpecialistActivationException(string message) : Exception(message);
 
+/// <summary>
+/// The person's moves on a Specialist that is active on this machine, and why one cannot be made. Archive is
+/// confirmed by the person before <see cref="Archive"/> is called; not calling it changes nothing.
+/// </summary>
+/// <param name="repositoryKey">The repository's key on the machine's list, by which its conversations are kept.</param>
+public sealed class SpecialistControls(string dataFolder, string repositoryKey)
+{
+    private readonly SpecialistActivations _activations = new(dataFolder);
+
+    public SpecialistControlState Look(IRepository repository, string name) =>
+        _activations.Holding(repository, name, (standing, _, _) =>
+            ((SpecialistActivation?)null, SpecialistControlState.Of(standing, Running(repository, standing.Name))));
+
+    public SpecialistMove Pause(IRepository repository, string name) =>
+        Move(repository, name, state => state.Pause, record => record with { Paused = true });
+
+    public SpecialistMove Resume(IRepository repository, string name) =>
+        Move(repository, name, state => state.Resume, record => record with { Paused = false });
+
+    /// <summary>Checks again for running work, since some may have begun after the person was asked.</summary>
+    public SpecialistMove Archive(IRepository repository, string name) =>
+        Move(repository, name, state => state.Archive, record => record with { Archived = true, Active = false });
+
+    public (string? Refusal, SpecialistScan? Scan) Rescan(IRepository repository, string name) =>
+        Look(repository, name).Rescan is { } refusal ? (refusal, null) : (null, new SpecialistEvents(dataFolder).Rescan(repository, name));
+
+    private SpecialistMove Move(
+        IRepository repository, string name, Func<SpecialistControlState, string?> refuse,
+        Func<SpecialistActivation, SpecialistActivation> change)
+    {
+        var refusal = _activations.Holding(repository, name, (standing, record, _) =>
+        {
+            var why = refuse(SpecialistControlState.Of(standing, Running(repository, standing.Name)));
+            return (why is null ? change(record!) : null, why);
+        });
+        return new(refusal, _activations.Look(repository, name));
+    }
+
+    /// <summary>Called under the lock on the activations, so it reads logs and locks and nothing that takes that lock.</summary>
+    private SpecialistWork Running(IRepository repository, string name)
+    {
+        var turn = TaskLock.Driver(SpecialistRoom.Folder(dataFolder, repositoryKey, name)) is not null;
+        var archive = TaskArchive.OfMain(repository);
+        var tasks = new List<string>();
+        foreach (var id in archive.TaskIds().Where(id => archive.DrivenBy(id) is not null))
+        {
+            try
+            {
+                var read = archive.Events(id).ReadFrom(0);
+                if (read.Problem is not null || TaskState.Fold(read.Events) is not { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false } state
+                    || !string.Equals(state.Specialist, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var view = TaskView.Build(id, archive.Workflow(id), read.Events) with { DrivenBy = archive.DrivenBy(id) };
+                if (!view.WaitsOnAnswers)
+                {
+                    tasks.Add(state.Address ?? id);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Its next agent step asks for the standing, and so is refused after an archive.
+            }
+        }
+
+        return new(turn, tasks);
+    }
+}
+
 /// <summary>A person's act on a Specialist: why it was refused, or null, and how the Specialist stands after it.</summary>
 public sealed record SpecialistMove(string? Refusal, SpecialistStanding Standing);
 
@@ -13,8 +84,12 @@ public sealed record SpecialistMove(string? Refusal, SpecialistStanding Standing
 /// Which Specialists are active on this machine and what was accepted for each, kept in one file in salon's data
 /// folder, by the root of the repository's main checkout. Every call reads what is committed and keeps what it
 /// withdraws before it answers. <see cref="Activate"/>, <see cref="Confirm"/> and <see cref="Decline"/> are a
-/// person's acts: no agent is offered them.
+/// person's acts, as are those of <see cref="SpecialistControls"/>: no agent is offered them.
 /// </summary>
+/// <remarks>
+/// The lock on the file orders an archive against new work: a turn and a task's driver take their own lock first and
+/// read the standing after, so each is either seen by the archive or sees it.
+/// </remarks>
 public sealed class SpecialistActivations(string dataFolder)
 {
     public const string FileName = "specialists.json";
@@ -62,7 +137,8 @@ public sealed class SpecialistActivations(string dataFolder)
         Under(repository, (committed, records) =>
         {
             var standing = Standing(name, committed, records);
-            var refusal = standing.Active == activating ? $"{standing.Name} is {(activating ? "already" : "not")} active on this machine."
+            var refusal = standing.Archived ? $"{standing.Name} is archived on this machine."
+                : standing.Active == activating ? $"{standing.Name} is {(activating ? "already" : "not")} active on this machine."
                 : standing.Difference is null ? $"{standing.Name} has nothing to accept or decline."
                 : standing.Difference.Fingerprint != shown.Fingerprint ? $"{standing.Name} has changed since it was shown. Look at the new difference."
                 : null;

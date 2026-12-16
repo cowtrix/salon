@@ -241,6 +241,10 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
         return problem ?? (standing!.Paused ? $"Specialist {standing.Name} is paused: it takes no turn and dispatches nothing." : null);
     }
 
+    /// <summary>Why no agent step is taken for an archived Specialist, or null for one that is not archived.</summary>
+    public string? ArchivedRefusal(string specialist) =>
+        Standing(specialist) is ({ Archived: true } standing, var problem) ? problem : null;
+
     /// <summary>
     /// Why a Specialist may not be given a turn or dispatch a task now, or null when it may. Both are checked with
     /// this before they begin.
@@ -251,6 +255,11 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     internal (Specialist? Grant, string? Problem) Grant(string name)
     {
         var (standing, problem) = Standing(name);
+        if (standing?.Retired is { } retired)
+        {
+            return (retired, null);
+        }
+
         return problem is null ? (standing!.Effective, null) : (null, problem);
     }
 
@@ -271,7 +280,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
                 return (standing, null);
             }
 
-            var why = !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
+            var why = standing.Archived ? "It is archived." : !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
             return (standing, $"Nothing may run on the Specialist {standing.Name} on this machine. {why}");
         }
         catch (Exception e) when (e is SpecialistActivationException or SalonSetupException or GitException or Salon.SourceControl.SourceControlException)

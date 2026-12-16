@@ -107,7 +107,7 @@ An example for Nova, where `concepts` is a scope over the concept documents alon
 
 Every definition starts inactive. Finding or landing one activates nothing. Activating,
 confirming and declining are a person's acts; no agent has a tool for them, and no command or
-page offers them yet.
+page offers them yet. So are [pause, resume, rescan and archive](#pause-resume-rescan-and-archive).
 
 Salon keeps in `specialists.json` of its data folder, by the root of the main checkout and the
 Specialist's name: whether it is active, the definition accepted here with what its territory
@@ -137,6 +137,30 @@ confirmation. This follows too from checking out a branch without it.
 Activating and confirming are of the difference the person was shown. If the definition or
 territory changed since, salon refuses and gives the new difference. A change that is undone
 before salon reads it is not seen.
+
+## Pause, resume, rescan and archive
+
+These are a person's moves on an active Specialist, and no agent has a tool for them. Salon
+offers them to a page through `ISpecialistCommands`, with why each is unavailable now and what
+of the Specialist is running. No page or command calls them yet. Completing an objective leaves
+a Specialist available, and there is no lifetime setting.
+
+- **Pause** stops new turns and dispatch, including a repeated dispatch that would resume an
+  interrupted task. Tasks already running go on and keep their own controls. What its listeners
+  hear is kept for after **Resume**, and a matter that would wait on it passes up meanwhile.
+- **Rescan** looks at once for what its [listeners](#listeners) hear, also while it is paused.
+- **Archive** is refused while the Specialist has running work, and says what runs: a turn of
+  its own, or a task it delegated that [counts as running](../concepts/SAL-CN-5-running.md),
+  which a process drives and which waits on no person. A task at a gate and a pending step of a
+  plan do not hold it, and nothing is handed over to the Desk. The person confirms it with the
+  Specialist named; cancelling changes nothing. The check is made again as it is confirmed, so
+  work that began meanwhile refuses it, and work that begins after it is refused.
+
+An archived Specialist is given no turn, dispatches nothing and hears nothing. `say` and `retry`
+are refused. No agent step is taken for a task it delegated: one that would take one stops and
+says so. A gate it left stays the person's to approve or decline, and cannot be sent back.
+Deciding it wakes nothing. Its conversation, notes and task records are kept. There is no way
+back: activating or confirming an archived Specialist is refused.
 
 ## Listeners
 
@@ -263,7 +287,7 @@ salon specialist show <repository> <name>          what waits, and why the last 
 - **One turn at a time**, and it takes everything that waits: the reasons its listeners heard,
   what the person said and the matters passed to it. What arrives during the turn, also an
   answer, waits for the next.
-- **No turn** is given while the Specialist is not active, is paused, has no grant in effect or
+- **No turn** is given while the Specialist is not active, is paused or archived, has no grant in effect or
   is at a [spending bound](#what-a-specialist-may-spend). What waits is kept.
 - **A failed or refused turn** keeps its reasons, and nothing gives another until
   `salon specialist retry`. Matters that would go to this Specialist pass up meanwhile.
@@ -287,7 +311,7 @@ tasks and how each stands.
   id is started again. Where it does, and no process drives the unfinished task, salon resumes it.
   A repeated dispatch does this, and so does the [turn](#a-specialists-turns) that follows a
   failed or cut-off one.
-- **A refusal** says why, makes no task and gives no address: an inactive or paused Specialist, a
+- **A refusal** says why, makes no task and gives no address: an inactive, paused or archived Specialist, a
   [spending bound](#what-a-specialist-may-spend), or a workflow, territory or right beyond the
   grant.
 - **Landing** is a person's. A workflow must end at a gate, which only a person decides, and a
@@ -315,8 +339,8 @@ resumes and restarts.
   is confirmed.
 - **With no grant in effect**, as when the definition is gone or its cap is above the
   repository's limit, a delegated task is held the same way.
-- **A paused Specialist** is given no new turn and dispatches nothing. Its running tasks go on
-  and keep their own controls. No command or page pauses one yet.
+- **A paused or archived Specialist** is given no new turn and dispatches nothing. See
+  [pause, resume, rescan and archive](#pause-resume-rescan-and-archive).
 
 ## How the feed reads
 
