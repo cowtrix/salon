@@ -147,6 +147,12 @@ public sealed record AgentFileChanged(string Path) : AgentEvent;
 /// <param name="AtLeast">The figures are a lower bound: the session used these tokens and may have used more.</param>
 public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false) : AgentEvent;
 
+/// <summary>
+/// The models the provider itself reports running, which need not be the one asked for. A provider that reports
+/// none sends no such event.
+/// </summary>
+public sealed record AgentModels(IReadOnlyList<string> Models) : AgentEvent;
+
 public enum CompressionTrigger
 {
     Auto,

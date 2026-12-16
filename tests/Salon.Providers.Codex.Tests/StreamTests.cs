@@ -42,6 +42,16 @@ public class StreamTests
     }
 
     [Theory]
+    [InlineData("""{"type":"thread.started","thread_id":"t","model":"model-b"}""", "model-b")]
+    [InlineData("""{"type":"thread.started","thread_id":"t"}""", null)]
+    public void The_model_codex_reports_is_passed_on_and_none_is_guessed(string line, string? model)
+    {
+        var read = new CodexStream(AgentStepKind.Author).Read(line);
+
+        Assert.Equal(model, (read as AgentModels)?.Models.Single());
+    }
+
+    [Theory]
     [InlineData("commentary", true, 0, false)]
     [InlineData("final_answer", false, 0, false)]
     [InlineData("final_answer", true, 1, false)]

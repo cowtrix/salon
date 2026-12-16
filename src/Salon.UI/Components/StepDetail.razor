@@ -26,7 +26,7 @@
         }
         @if (Step.Step.RunsOnProvider)
         {
-            <div><dt>Model</dt><dd>@(Step.Model ?? Format.NoValue)@if (Step.Model != Step.Step.SelectedModel) { <span class="muted"> (@Step.Step.SelectedModel)</span> }</dd></div>
+            <div><dt>Model</dt><dd>@(Step.Model ?? Format.NoValue)@if (Step.Model != Step.Step.SelectedModel) { <span class="muted"> (@Step.Step.SelectedModel)</span> }@if (Step.Attempts.Count > 0 && Chosen.UnlikeModels is { Count: > 0 } ran) { <span class="reported"> · reported @string.Join(", ", ran)</span> }</dd></div>
             <div>
                 <dt>Role</dt>
                 <dd>
