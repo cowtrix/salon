@@ -50,7 +50,23 @@ public class StreamTests
                 new AgentUsage(4 + 36375 + 36110, 144, CachedInputTokens: 36110, SessionTokens: 36377),
                 new AgentFinished("done", Succeeded: true),
             ],
-            events);
+            events.Where(e => e is not AgentModels));
+        Assert.Equal(["claude-haiku-5-5"], Assert.Single(events.OfType<AgentModels>()).Models);
+    }
+
+    [Theory]
+    [InlineData(true, new[] { "model-b", "model-c" })]
+    [InlineData(false, new[] { "model-b" })]
+    public void The_models_a_session_reports_are_each_named_once_even_when_it_gives_no_result(bool ended, string[] expected)
+    {
+        var stream = new ClaudeStream(Requests.Author(), TimeProvider.System);
+        stream.Read("""{"type":"system","subtype":"init","model":"model-b"}""");
+        if (ended)
+        {
+            stream.Read("""{"type":"result","is_error":false,"result":"done","modelUsage":{"model-b":{},"model-c":{}}}""");
+        }
+
+        Assert.Equal(expected, stream.Finish(new ProcessEnd(0)).OfType<AgentModels>().Single().Models);
     }
 
     [Fact]
@@ -231,8 +247,7 @@ public class StreamTests
         var events = stream.Finish(new ProcessEnd(1, TimedOutAfter: TimeSpan.FromMinutes(1)));
 
         // Two calls, each on two lines. The result would have said 480 out: a line's output count is not the final one.
-        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 16 + 5, CachedInputTokens: 7770, SessionTokens: 8156, AtLeast: true), events[0]);
-        Assert.Single(events.OfType<AgentUsage>());
+        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 16 + 5, CachedInputTokens: 7770, SessionTokens: 8156, AtLeast: true), Assert.Single(events.OfType<AgentUsage>()));
     }
 
     [Fact]

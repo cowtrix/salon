@@ -48,7 +48,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// <summary>Writes into the conversation's log something that is not a thing said: what the agent proposed, or what became of it.</summary>
     public void Record(ConversationSettings settings, TaskEvent e)
     {
-        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnCompressed or SessionLost)
+        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnModelsReported or TurnCompressed or SessionLost)
         {
             throw new ArgumentException("What is said, and the events of a turn, are written by the conversation itself.", nameof(e));
         }
@@ -213,6 +213,9 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
                         break;
                     case AgentUsage usage:
                         state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, SessionTokens = usage.SessionTokens });
+                        break;
+                    case AgentModels ran:
+                        state = Append(store, new TurnModelsReported { Turn = turn, Models = ran.Models });
                         break;
                     case AgentToolCall call:
                         state = Append(store, new TurnToolCall { Turn = turn, Name = call.Name, Input = call.Input });

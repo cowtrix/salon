@@ -2798,6 +2798,9 @@ public sealed class Driver
                             tools.AgentWrote(Globs.Normalize(file.Path));
                             Append(new FileChanged { StepId = step.Id, Attempt = action.Attempt, Path = Globs.Normalize(file.Path) });
                             break;
+                        case AgentModels ran:
+                            Append(new ModelsReported { StepId = step.Id, Attempt = action.Attempt, Models = ran.Models });
+                            break;
                         case AgentUsage usage:
                             Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast });
                             break;
