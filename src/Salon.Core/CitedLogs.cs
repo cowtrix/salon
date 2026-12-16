@@ -63,12 +63,17 @@ public static partial class CitedLogs
             Line(text, e.At, of is null ? line : $"{of} {line}", under);
         }
 
+        var asked = new Dictionary<(string, int), string?>();
         foreach (var e in events)
         {
             switch (e)
             {
                 case StepStarted s:
+                    asked[(s.StepId, s.Attempt)] = s.Model;
                     Say(s, s.StepId, $"attempt {s.Attempt}: started{(s.Model is { } model ? $" on {model}" : "")}");
+                    break;
+                case ModelsReported s when ModelsReported.Unlike(asked.GetValueOrDefault((s.StepId, s.Attempt)), s.Models) is { Count: > 0 } ran:
+                    Say(s, s.StepId, $"attempt {s.Attempt}: the provider reported running {string.Join(", ", ran)}");
                     break;
                 case StepFinished s:
                     Say(s, s.StepId, $"attempt {s.Attempt}: ended, {Outcome(s)}", s.Result);

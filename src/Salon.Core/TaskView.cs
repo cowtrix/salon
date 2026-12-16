@@ -100,6 +100,12 @@ public sealed record AttemptView
 
     public string? Commit { get; init; }
     public string? Model { get; init; }
+
+    /// <summary>The models the provider reported running; empty where it reported none, and in older logs.</summary>
+    public IReadOnlyList<string> ReportedModels { get; init; } = [];
+
+    /// <summary><see cref="ModelsReported.Unlike"/>.</summary>
+    public IReadOnlyList<string> UnlikeModels => ModelsReported.Unlike(Model, ReportedModels);
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
 
@@ -468,6 +474,9 @@ public sealed record TaskView
                     }
 
                     break;
+                case ModelsReported x when Find(x.StepId)?.Latest is { } attempt && attempt.Number == x.Attempt:
+                    attempt.ReportedModels = x.Models;
+                    break;
                 case UsageReported x when Find(x.StepId)?.Latest is { } attempt:
                     var uncached = global::Salon.Core.Spending.Uncached(x.InputTokens, x.CachedInputTokens);
                     attempt.InputTokens += uncached;
@@ -725,6 +734,7 @@ public sealed record TaskView
         public bool NoVerdict;
         public string? Commit;
         public string? Model;
+        public IReadOnlyList<string> ReportedModels = [];
         public long InputTokens;
         public long OutputTokens;
         public bool HasUsage;
@@ -771,6 +781,7 @@ public sealed record TaskView
             NoVerdict = NoVerdict,
             Commit = Commit,
             Model = Model,
+            ReportedModels = ReportedModels,
             InputTokens = InputTokens,
             OutputTokens = OutputTokens,
             HasUsage = HasUsage,

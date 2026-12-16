@@ -40,6 +40,9 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
     private JsonElement? _result;
     private long _sessionTokens;
 
+    // The session's model as its start named it, then any other its result counts use by.
+    private readonly List<string> _models = [];
+
     // What the session's own agent wrote as text, a subagent's left out.
     private readonly List<string> _written = [];
 
@@ -74,21 +77,45 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                 var trigger = Text(metadata, "trigger") == "manual" ? CompressionTrigger.Requested : CompressionTrigger.Auto;
                 _sessionTokens = 0;
                 return [new AgentSessionCompressed(trigger, Number(metadata, "pre_tokens"))];
+            case "system" when Text(root, "subtype") == "init":
+                Ran(Text(root, "model"));
+                return [];
             case "result":
                 _result = root;
+                if (root.TryGetProperty("modelUsage", out var used) && used.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var model in used.EnumerateObject())
+                    {
+                        Ran(model.Name);
+                    }
+                }
+
                 return [];
             default:
                 return [];
         }
     }
 
+    private void Ran(string model)
+    {
+        if (model.Length > 0 && !_models.Contains(model))
+        {
+            _models.Add(model);
+        }
+    }
+
     /// <summary>
-    /// The closing events: usage, then the step's outcome. The usage is the result's; where the session gave none, it
+    /// The closing events: the models reported, usage, then the step's outcome. The usage is the result's; where the session gave none, it
     /// is what its model calls gave, which is a lower bound.
     /// </summary>
     public IReadOnlyList<AgentEvent> Finish(ProcessEnd end)
     {
         var events = new List<AgentEvent>();
+        if (_models.Count > 0)
+        {
+            events.Add(new AgentModels([.. _models]));
+        }
+
         if (_result is { } result && result.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
         {
             var cached = Number(usage, "cache_read_input_tokens");

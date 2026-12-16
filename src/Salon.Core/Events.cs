@@ -26,6 +26,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
 [JsonDerivedType(typeof(FileChanged), "fileChanged")]
 [JsonDerivedType(typeof(UsageReported), "usageReported")]
+[JsonDerivedType(typeof(ModelsReported), "modelsReported")]
+[JsonDerivedType(typeof(TurnModelsReported), "turnModelsReported")]
 [JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
 [JsonDerivedType(typeof(FilesPutBack), "filesPutBack")]
@@ -322,6 +324,24 @@ public sealed record FileChanged : TaskEvent
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public required string Path { get; init; }
+}
+
+/// <summary>
+/// The models the provider reported running an attempt, beside the one <see cref="StepStarted.Model"/> says was
+/// asked for. Not recorded where the provider reports none.
+/// </summary>
+public sealed record ModelsReported : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public IReadOnlyList<string> Models { get; init; } = [];
+
+    /// <summary>
+    /// What is worth saying beside the model asked for: every model reported, where the one asked for is not among
+    /// them, and otherwise nothing. A provider may report others it used along the way.
+    /// </summary>
+    public static IReadOnlyList<string> Unlike(string? asked, IReadOnlyList<string> reported) =>
+        asked is null || reported.Contains(asked, StringComparer.OrdinalIgnoreCase) ? [] : reported;
 }
 
 public sealed record UsageReported : TaskEvent

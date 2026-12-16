@@ -20,6 +20,9 @@ public sealed record FakeAttempt
     /// <summary>How many times the session reports being compressed.</summary>
     public int Compressions { get; init; }
 
+    /// <summary>The models the session reports running; empty reports none.</summary>
+    public List<string> Models { get; init; } = [];
+
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public string Result { get; init; } = "done";
@@ -56,6 +59,9 @@ public sealed record FakeReply
     public string When { get; init; } = "";
     public string Say { get; init; } = "";
     public List<FakeToolCall> ToolCalls { get; init; } = [];
+
+    /// <summary>The models the turn reports running; empty reports none.</summary>
+    public List<string> Models { get; init; } = [];
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public bool Succeeded { get; init; } = true;
@@ -149,6 +155,11 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
         }
 
         yield return new AgentText($"fake turn {turn}: {reply?.Say ?? "heard " + request.Message}");
+        if (reply is { Models.Count: > 0 })
+        {
+            yield return new AgentModels(reply.Models);
+        }
+
         if (reply is { InputTokens: > 0 } or { OutputTokens: > 0 })
         {
             yield return new AgentUsage(reply.InputTokens, reply.OutputTokens);
@@ -219,6 +230,11 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
         for (var i = 0; i < attempt.Compressions; i++)
         {
             yield return new AgentSessionCompressed(CompressionTrigger.Auto, TokensBefore: 150_000);
+        }
+
+        if (attempt.Models.Count > 0)
+        {
+            yield return new AgentModels(attempt.Models);
         }
 
         if (attempt.InputTokens > 0 || attempt.OutputTokens > 0)

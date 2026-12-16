@@ -65,7 +65,9 @@ public static class SummaryWriter
                 .ToList();
             var unweighted = usage.Sum(u => Spending.Uncached(u.InputTokens, u.CachedInputTokens) + u.OutputTokens);
             var tokens = Weighted([KeyValuePair.Create(model ?? "", unweighted)], weights);
-            sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
+            var reported = events.OfType<ModelsReported>().LastOrDefault(r => r.StepId == finished.StepId && r.Attempt == finished.Attempt);
+            var ran = ModelsReported.Unlike(model, reported?.Models ?? []) is { Count: > 0 } other ? $" (reported {Cell(string.Join(", ", other))})" : "";
+            sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"}{ran} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 
         Section(sb, "Texts that judged", LastReviews(events, workflow),

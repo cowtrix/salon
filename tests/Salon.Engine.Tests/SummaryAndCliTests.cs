@@ -125,6 +125,23 @@ public class SummaryTests
     [InlineData("model-a=1, model-a=2")]
     public void A_garbled_line_of_models_is_not_read(string line) => Assert.Null(SummaryWriter.ReadByModel(line));
 
+    [Theory]
+    [InlineData("model-b", false)]
+    [InlineData("model-x", true)]
+    public async Task A_steps_log_keeps_the_model_reported_and_salon_names_it_only_where_it_is_not_the_one_asked_for(string reported, bool named)
+    {
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { Models = [reported] })));
+
+        var result = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        var events = repo.Events(result.TaskId);
+        Assert.Equal([reported], Assert.Single(events.OfType<ModelsReported>()).Models);
+        var summary = repo.Show(result.TaskBranch, Driver.RecordPath(result.TaskId, "summary.md"));
+        Assert.Equal(named, summary.Contains($"| model-b (reported {reported}) |", StringComparison.Ordinal));
+        Assert.Equal(named, CitedLogs.Of(events, "implement").Contains($"reported running {reported}", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_tasks_summary_is_weighted_as_the_main_checkouts_salon_json_says_when_it_is_written()
     {
