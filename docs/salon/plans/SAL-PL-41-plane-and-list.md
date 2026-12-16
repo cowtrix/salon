@@ -1,0 +1,41 @@
+# More room for active work in Plane and List
+
+## Goal
+
+Make the current work recognisable at the opening scale. Keep the selection in sight when switching views.
+
+Territory: src/Salon.UI/**, src/Salon.Mock/**, tests/Salon.UI.Tests/**, tests/Salon.Engine.Tests/Scripts/**, docs/salon/manual/page.md, docs/salon/design.md
+
+## What is there already
+
+At 1280 × 720 the sidebar took 255 pixels, the plane 410 and the column 615. The only active plan had no visible title. Switching to List kept the selection but showed the earliest finished plans. Salon.UI/wwwroot/salon.css sets the column width. World/Outline.razor draws nested rows from WorldSession.
+
+## Decided
+
+The person, 2026-12-16: “We especially want to avoid "agent writing", a distinctive style of UX that agentic development can produce that sounds unhuman, overcomplicated, and difficult to parse.”
+
+## The author's choices
+
+Try 15%, 53% and 32% for navigation, work and detail at the observed desktop size. Treat those shares as a starting point. Legible controls, an unobscured selection and room for long names decide the result. Keep all geometry inside Plane/.
+
+The first step waits for SAL-PL-40e because both plans touch the page stylesheet or manual. Each step updates the page manual where behaviour changes. Record design decisions in section 3 of design.md.
+
+## Verification
+
+Follow AGENTS.md and docs/salon/styles/audit.md. Each page step builds before using `look`. Use Salon.Mock scenes and add missing states. Inspect light and dark at 1280 × 720 and 390 × 844. Walk the changed controls with pointer and keyboard. In each account give the scene, steps, result and any view not looked at. Run relevant first-tier tests. Test changed browser scripts through the existing browser suite.
+
+## Open
+
+None.
+
+## Steps
+
+- [ ] [[a]] {after SAL-PL-40e} **Wider desktop workspace.** In Layout/, World/ and wwwroot/salon.css give the work area at least half the width at 1280 pixels with the ordinary inspector. Keep Widen and sidebar collapse. Refit on size changes without losing a deliberate pan or zoom. Check 641, 1024, 1280 and 1920 pixels, long repository names, decision controls and the machine popup. Record the measured widths and any trade-offs.
+- [ ] [[b]] {after a} **Label active marks first.** In Salon.UI/Plane/ reserve label space for waiting, selected and running or checking marks before finished work. Show the sole active plan’s short title at fit scale among twenty finished tasks. Avoid collisions with marks, labels and controls. Keep full names available by focus and hover. Test crowded placement and inspect a plan with external links at two zoom levels. Preserve selection as the way to enter a scene.
+- [ ] [[c]] {after b; large} **Current work first in List.** In World/Outline.razor and WorldSession group sibling plans by attention, active work and history. Fold finished plans with a count. Preserve individual outcomes, pending signs, task groups and workflow order. Use the group heading for shared labels. Let titles wrap before clipping distinguishing words. Keep keyboard traversal in visible order. Test a state change while a row has focus and an all-finished repository.
+- [ ] [[d]] {after c} **Reveal the selected list row.** In World/ and the existing list navigation code, open the selected row’s ancestors and history group on entry from Plane or a deep link. Scroll the selected row into view once. Respect later scrolling and folding across feed changes. Walk a nested finished selection, switch skins twice and check Back, focus, recipient and URL. Test that a refresh cannot pull the reader back to the selection.
+- [ ] [[e]] {after d; gate} **Desktop plane and list.** Review workspace widths, mark readability and the walk from a selected plan into List and back.
+  - Read: account of SAL-PL-41a
+  - Read: account of SAL-PL-41b
+  - Read: account of SAL-PL-41c
+  - Read: account of SAL-PL-41d
