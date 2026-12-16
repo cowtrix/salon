@@ -237,6 +237,7 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
         }
 
         json.Remove("providers");
+        json.Remove("roleModels");
         json["models"] = models;
         var text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         return (text, SalonJson.ParseConfig(text));

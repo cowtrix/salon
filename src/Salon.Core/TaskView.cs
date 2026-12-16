@@ -808,7 +808,7 @@ public sealed record TaskView
         {
             Step = Step,
             Status = Status,
-            Model = Step.RunsOnProvider ? state.Models.GetValueOrDefault(Step.Model) : null,
+            Model = Step.RunsOnProvider ? state.Models.GetValueOrDefault(Step.SelectedModel) : null,
             Attempts = [.. Attempts.Select(a => a.Build())],
             WeightedTokens = weights is null ? null : global::Salon.Core.Spending.Weighted(Attempts.Select(a => KeyValuePair.Create(a.Model ?? "", a.InputTokens + a.OutputTokens)), weights),
         };

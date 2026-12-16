@@ -59,6 +59,36 @@ public class HardeningTests
     }
 
     [Fact]
+    public async Task A_role_default_replaces_a_built_in_choice_and_a_task_can_choose_another_reviewer()
+    {
+        var config = SalonJson.ParseConfig("""
+            {
+              "models": { "fast": "author", "deep": "reviewer", "usual": "ordinary" },
+              "roleModels": { "implement": "fast", "review": "usual" }
+            }
+            """);
+        using var repo = new SimulatedTestRepo(config with { Checks = DefaultConfig.Checks });
+        var provider = new FakeProvider(Script(Passing));
+        var workflow = Direct with { StepModels = new Dictionary<string, string> { ["review"] = "deep" } };
+
+        await repo.DriverWithChecks(provider).StartAsync(workflow, new TaskOptions { TaskId = "task" });
+
+        Assert.Equal(["author", "reviewer"], provider.Requests.Select(r => r.Model));
+    }
+
+    [Fact]
+    public async Task A_second_name_for_the_authors_model_cannot_be_used_for_its_reviewer()
+    {
+        var config = DefaultConfig with { Provider = "fake", RoleModels = new Dictionary<string, string> { ["review"] = "fake/strong" } };
+        using var repo = new SimulatedTestRepo(config);
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+
+        var error = await Assert.ThrowsAsync<SalonSetupException>(() => driver.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
+
+        Assert.Equal(SetupError.VerifierSharesModel, error.Error);
+    }
+
+    [Fact]
     public async Task A_provider_with_its_own_models_cannot_borrow_a_missing_verifier_from_the_default_map()
     {
         var config = SalonJson.ParseConfig("""{ "providers": { "fake": { "models": { "strong": "author" } } } }""");

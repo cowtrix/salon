@@ -26,6 +26,8 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, ProviderModels> Providers { get; init; } = new Dictionary<string, ProviderModels>();
 
+    public IReadOnlyDictionary<string, string> RoleModels { get; init; } = new Dictionary<string, string>();
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, string> SelectedModels => Providers.GetValueOrDefault(Provider)?.Models ?? Models;
 
@@ -308,14 +310,14 @@ public static class Preflight
 {
     public static IReadOnlyList<PreflightError> Check(Workflow workflow, SalonConfig config, IReadOnlyDictionary<string, string>? pinned = null)
     {
-        var models = pinned ?? config.SelectedModels;
+        var models = pinned ?? ModelSelection.Ids(workflow, config);
         var errors = new List<PreflightError>();
         foreach (var step in workflow.Steps)
         {
-            if (step.RunsOnProvider && !models.ContainsKey(step.Model))
+            if (step.RunsOnProvider && !models.ContainsKey(step.SelectedModel))
             {
                 errors.Add(new(PreflightCode.UnmappedModel, step.Id,
-                    $"Step '{step.Id}' uses model level '{step.Model}', which salon.json does not map."));
+                    $"Step '{step.Id}' uses model level '{step.SelectedModel}', which salon.json does not map."));
             }
 
             foreach (var check in step.Checks.Where(c => c != Plans.CheckName && !config.Checks.ContainsKey(c)))
@@ -335,7 +337,7 @@ public static class Preflight
                 errors.Add(new(PreflightCode.RightNotOffered, step.Id, refusal));
             }
 
-            if (step.Kind != StepKind.Verify || !models.TryGetValue(step.Model, out var verifierModel))
+            if (step.Kind != StepKind.Verify || !models.TryGetValue(step.SelectedModel, out var verifierModel))
             {
                 continue;
             }
@@ -344,7 +346,7 @@ public static class Preflight
             {
                 var author = workflow.FindStep(authorId);
                 if (author is not null
-                    && models.TryGetValue(author.Model, out var authorModel)
+                    && models.TryGetValue(author.SelectedModel, out var authorModel)
                     && string.Equals(authorModel, verifierModel, StringComparison.OrdinalIgnoreCase))
                 {
                     errors.Add(new(PreflightCode.VerifierSharesModel, step.Id,

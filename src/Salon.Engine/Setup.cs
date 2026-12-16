@@ -149,7 +149,8 @@ public static class Templates
         var resource = assembly.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith($".Templates.{name}.json", StringComparison.Ordinal))
             ?? throw new ArgumentException($"There is no built-in workflow named '{name}'.", nameof(name));
         using var reader = new StreamReader(assembly.GetManifestResourceStream(resource)!);
-        return SalonJson.ParseWorkflow(reader.ReadToEnd());
+        var workflow = SalonJson.ParseWorkflow(reader.ReadToEnd());
+        return workflow with { Steps = [.. workflow.Steps.Select(s => s.RunsOnProvider ? s with { ModelFallback = true } : s)] };
     }
 
     /// <summary>A built-in name, or a path to a workflow file.</summary>

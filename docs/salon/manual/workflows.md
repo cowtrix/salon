@@ -1,5 +1,21 @@
 # Built-in workflows and look
 
+## Which model runs a step
+
+In `salon.json`, give models names independent of their jobs. Map library
+steps to those names in `roleModels`. For example, a repository with
+`fast` and `deep` under `models` can set
+`"roleModels": { "implement": "fast", "review": "deep" }`.
+Use the library name such as `review-plan`, even if the step's id is `review`.
+SAL-CN-4 counts spending by concrete model id.
+
+The task's `stepModels` map takes precedence, keyed by step id. Next comes
+an explicit `model` on a repository workflow step, then the project's role
+default. The built-in workflows fall back to their original levels.
+An author and its reviewer must use different concrete models.
+
+## Files and tools
+
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
 `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs

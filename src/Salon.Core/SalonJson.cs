@@ -154,6 +154,13 @@ public static class SalonJson
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
         config = config with { Weights = weights, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
+        if (config.RoleModels is null || config.RoleModels.Any(pair =>
+            StepLibrary.Find(pair.Key)?.Kind is not (StepKind.Author or StepKind.Verify)
+            || string.IsNullOrWhiteSpace(pair.Value) || ModelSelection.Find(config, pair.Value) is null))
+        {
+            throw new JsonException("roleModels must map library agent steps to configured models.");
+        }
+
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -410,7 +417,7 @@ public static class SalonJson
     private static bool LeavesRepository(string path) =>
         path[0] is '/' or '\\' || path.Contains(':') || path.Split('/', '\\').Contains("..");
 
-    /// <summary>Takes the weight out of each model given as an object, leaving its id in its place.</summary>
+
     private static Dictionary<string, ProviderModels> Providers(JsonNode? document)
     {
         var result = new Dictionary<string, ProviderModels>();
@@ -445,6 +452,7 @@ public static class SalonJson
         return result;
     }
 
+    /// <summary>Takes the weight out of each model given as an object, leaving its id in its place.</summary>
     private static Dictionary<string, double> Weights(JsonNode? document)
     {
         var weights = new Dictionary<string, double>();

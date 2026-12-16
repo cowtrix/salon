@@ -255,7 +255,17 @@ public sealed class Driver
         var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
             : options.Steps.Count > 0 ? _planTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
+        workflow = ModelSelection.Bind(workflow, config, out var modelRefusal);
+        if (modelRefusal is not null)
+        {
+            throw new SalonSetupException(SetupError.UnmappedModel, modelRefusal);
+        }
+
         ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory);
+        if (workflow.Steps.Any(s => s.Assignment is { } choice && choice.Provider != _provider.Name))
+        {
+            throw new SalonSetupException(SetupError.UnmappedModel, $"This task is restricted to provider '{_provider.Name}'.");
+        }
         if (plan is not null)
         {
             workflow = workflow.WithoutLastUsersGate();
@@ -390,7 +400,7 @@ public sealed class Driver
                 WritesPlan = writes?.ToString(),
                 RewrittenDocument = rewrite?.Document,
                 CatalogueUncommitted = uncommitted,
-                Models = config.SelectedModels,
+                Models = ModelSelection.Ids(workflow, config),
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,
             });
@@ -2411,7 +2421,7 @@ public sealed class Driver
                 Repo.RewindBranch(State.TaskBranch!, head);
             }
 
-            var model = step.RunsOnProvider ? State.Models[step.Model] : null;
+            var model = step.RunsOnProvider ? State.Models[step.SelectedModel] : null;
             Append(new StepStarted
             {
                 StepId = step.Id,

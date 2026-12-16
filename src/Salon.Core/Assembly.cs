@@ -23,7 +23,7 @@ public static class Assembly
     public static IReadOnlyList<string> Territories(SalonConfig config) => [.. Names(config.Scopes)];
 
     /// <param name="id">The id the workflow is given, whatever the document says of its own. Null keeps the document's.</param>
-    public static Assembled Build(string json, SalonConfig config, string? id = null)
+    public static Assembled Build(string json, SalonConfig config, string? id = null, IReadOnlyDictionary<string, string>? stepModels = null)
     {
         Workflow parsed;
         try
@@ -70,6 +70,12 @@ public static class Assembly
                 Rights = s.Kind == StepKind.Author && s.Rights is { Count: > 0 } ? s.Rights : null,
             })],
         };
+        workflow = ModelSelection.Bind(workflow with { StepModels = stepModels }, config, out var refusal);
+        if (refusal is not null)
+        {
+            problems.Add(refusal);
+        }
+
         if (problems.Count == 0)
         {
             problems.AddRange(Validator.Validate(workflow, Policy.ProtectedPaths(config)).Select(v => v.Message));
