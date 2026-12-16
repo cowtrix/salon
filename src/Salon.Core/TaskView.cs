@@ -188,6 +188,9 @@ public sealed record TaskView
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
     public string DispatchedBy { get; init; } = "";
 
+    /// <summary>The Specialist that commissioned the task; null where none did.</summary>
+    public string? Specialist { get; init; }
+
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> PlanSteps { get; init; } = [];
 
@@ -634,6 +637,7 @@ public sealed record TaskView
             WorkflowId = state.WorkflowId ?? workflow.Id,
             Description = state.Description,
             DispatchedBy = state.DispatchedBy,
+            Specialist = state.Specialist,
             PlanSteps = state.PlanSteps,
             Plan = state.Plan,
             Territory = state.Territory,

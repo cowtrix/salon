@@ -14,7 +14,8 @@ public sealed record SpecialistStart(string TaskId, string Specialist, string De
 /// </summary>
 public sealed record SpecialistLaunching(
     Func<SpecialistStart, CancellationToken, Task<(bool Done, string Message)>> Start,
-    Func<string, CancellationToken, Task<(bool Done, string Message)>> Resume);
+    Func<string, CancellationToken, Task<(bool Done, string Message)>> Resume,
+    Func<string, string, CancellationToken, Task<(bool Done, string Message)>> Retry);
 
 /// <summary>
 /// The tasks one Specialist starts on its own. A dispatch is known by a key the Specialist chooses, and the task id

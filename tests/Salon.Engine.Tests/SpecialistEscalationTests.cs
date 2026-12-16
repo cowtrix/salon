@@ -1,0 +1,200 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>The route of work a Specialist commissioned, with and without a plan's owner before it.</summary>
+public sealed class SpecialistEscalationTests : IDisposable
+{
+    private const string Key = "atlas";
+    private const string Name = "migration";
+    private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private readonly SimulatedTestRepo _repo = new(DefaultConfig with
+    {
+        Scopes = new Dictionary<string, ScopeConfig>(DefaultConfig.Scopes) { ["given"] = new() { Paths = ["src/**"] } },
+    });
+
+    private readonly TempFolder _data = new();
+    private readonly TempFolder _sessions = new();
+
+    public SpecialistEscalationTests()
+    {
+        _repo.ConfigureUserName("test");
+        _repo.Write($"docs/salon/specialists/{Name}.json", $$"""
+            { "name": "{{Name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "given",
+              "workflows": ["direct"], "cap": 1000000 }
+            """);
+        _repo.Commit("define");
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
+    }
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        _data.Dispose();
+        _sessions.Dispose();
+    }
+
+    private Driver Driving(FakeAttempt attempt)
+    {
+        var driver = _repo.DriverWithChecks(new FakeProvider(Script(attempt)));
+        driver.Limit = new SpendingLimit(
+            _repo.Root, _repo.Source, TimeProvider.System, null, Path.Combine(_data.Path, SpendingLimit.AllowedFileName), plansFolder: null,
+            new SpecialistFolders(_data.Path, Key));
+        return driver;
+    }
+
+    private OwnerNews News(bool turns = true)
+    {
+        var news = TestEngine.OwnerNews(_data.Path, Key, _repo.Root, _repo.Source);
+        news.GivesSpecialistTurns = turns;
+        return news;
+    }
+
+    private SpecialistRoom Room() => TestEngine.SpecialistRoom(
+        _data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, new SpecialistLaunching(
+            (_, _) => Task.FromResult((false, "no")),
+            (_, _) => Task.FromResult((false, "no")),
+            async (id, note, _) =>
+            {
+                await Driving(Failing).RetryAsync(id, note);
+                return (true, "");
+            }));
+
+    private Task<ToolCallResult> Call(string tool, params string[] given) =>
+        Room().Tools(TestEngine.Conversations()).CallAsync(tool, given, CancellationToken.None);
+
+    private FakeProvider Provider(params FakeReply[] replies) => new(new FakeScript { Sessions = _sessions.Path, Replies = [.. replies] });
+
+    private ConversationState Specialist => ConversationHost.Read(SpecialistRoom.Folder(_data.Path, Key, Name));
+
+    private ConversationState Desk => ConversationHost.Read(DeskRoom.Folder(_data.Path, Key));
+
+    private static string[] Salon(ConversationState conversation) => [.. conversation.Lines.Where(l => l.From == ConversationState.Salon).Select(l => l.Text)];
+
+    private async Task Turn(params FakeReply[] replies)
+    {
+        Assert.True(await Room().RunTurnAsync(TestEngine.Conversations(Provider(replies))));
+    }
+
+    private async Task Escalated(bool planned, OwnerNews news)
+    {
+        if (planned)
+        {
+            _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+            _repo.CommitPath(Document, "A plan");
+            PlanApprovals.Approve(_repo.Root, _repo.Source, One, 1000000, ["src/**"], TimeProvider.System);
+            Assert.Empty(news.Due());
+        }
+
+        await Driving(Failing).StartAsync(
+            Templates.Load("direct"),
+            new TaskOptions { TaskId = "u", Specialist = Name, Description = "Write it.", Steps = planned ? ["TST-PL-1a"] : [] });
+        if (planned)
+        {
+            Assert.Single(news.Due());
+            var (room, host) = (TestEngine.OwnerRoom(_data.Path, Key, _repo.Root, One, "model-a", sourceControl: _repo.Source), TestEngine.Conversations(Provider()));
+            await room.RunTurnAsync(host);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_stopped_task_goes_to_its_specialist_after_any_owner_and_on_to_the_desk_with_the_evidence(bool planned)
+    {
+        var news = News();
+        await Escalated(planned, news);
+
+        news.Pass();
+
+        Assert.Empty(Salon(Desk));
+        Assert.Equal(Name, Assert.Single(news.SpecialistsDue).Name);
+        var told = Assert.Single(Salon(Specialist));
+        Assert.Equal(planned, told.Contains("The plan's owner"));
+
+        var passed = await Call(Escalations.Tool, "u", "Known: the check fails. The person must decide.");
+        var again = await Call(Owner.RetryTask, "u", "Once more.", "");
+
+        Assert.False(passed.Refused, passed.Text);
+        Assert.True(again.Refused);
+        Assert.NotNull(news.Pass());
+        var desk = Assert.Single(Salon(Desk));
+        Assert.Contains("\"Known: the check fails. The person must decide.\"", desk);
+        Assert.Equal(planned, desk.Contains("The plan's owner"));
+        if (planned)
+        {
+            Assert.Equal([Escalations.Owner, Escalations.Specialist], new PlanLog(_repo.Root, One).State().Passes.Select(p => p.From));
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "unwired")]
+    [InlineData(false, "unwired")]
+    [InlineData(true, "refused")]
+    [InlineData(false, "failed")]
+    [InlineData(false, "unanswered")]
+    [InlineData(false, "paused")]
+    public async Task A_matter_goes_to_the_desk_by_itself_when_the_specialists_turn_does_nothing_or_cannot_run(bool planned, string how)
+    {
+        if (how == "paused")
+        {
+            var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+            await Escalated(planned, News());
+            File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        }
+        else
+        {
+            await Escalated(planned, News());
+        }
+
+        var news = News(turns: how != "unwired");
+        if (how is "refused" or "failed" or "unanswered")
+        {
+            news.Pass();
+            Assert.Empty(Salon(Desk));
+            if (how == "refused")
+            {
+                news.SpecialistRefused(Name, "no salon");
+            }
+            else
+            {
+                await Turn(how == "failed" ? [new FakeReply { When = "stopped", Succeeded = false }] : []);
+            }
+        }
+
+        news.Pass();
+
+        Assert.Single(Salon(Desk));
+        if (how != "paused")
+        {
+            Assert.True((await Call(Owner.RetryTask, "u", "Late.", "")).Refused);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_specialist_retries_what_waits_on_it_and_not_what_the_person_has_since_acted_on(bool planned)
+    {
+        var news = News();
+        await Escalated(planned, news);
+        news.Pass();
+
+        var retried = await Call(Owner.RetryTask, "u", "The decision is in the plan.", "");
+
+        Assert.False(retried.Refused, retried.Text);
+
+        // The task escalated again under another key, which salon has not told it of: as after a person's own retry.
+        var stale = await Call(Owner.RetryTask, "u", "Again.", "");
+        Assert.True(stale.Refused);
+    }
+}

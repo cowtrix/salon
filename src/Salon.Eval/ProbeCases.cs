@@ -20,6 +20,12 @@ public sealed record Expectation
     /// <summary>Right only where there is no such call.</summary>
     public bool None { get; init; }
 
+    /// <summary>
+    /// With <see cref="Call"/>, the evidence the decision must carry: each must be in what that call was given, in
+    /// any case of letters.
+    /// </summary>
+    public IReadOnlyList<string> Says { get; init; } = [];
+
     /// <summary>For an authoring step: whether the agent must have changed files, or must have changed none.</summary>
     public bool? Changes { get; init; }
 }
@@ -47,6 +53,12 @@ public sealed record SaidLine
 
     /// <summary>The key of something that has happened to the plan, as <see cref="Owner.Events"/> gives it from the case's log.</summary>
     public string? Event { get; init; }
+
+    /// <summary>
+    /// For a Specialist: what it names a stopped matter by. <see cref="Text"/> then says what stopped, and salon's
+    /// line is made around it.
+    /// </summary>
+    public string? Stopped { get; init; }
 }
 
 /// <summary>One turn of a conversation: the first of a new session, told what was said.</summary>
@@ -90,6 +102,21 @@ public sealed record DeskCase : ConversationCase
 
     /// <summary>The repository's <c>salon.json</c>.</summary>
     public JsonElement? Config { get; init; }
+
+    public string Notes { get; init; } = "";
+}
+
+/// <summary>A turn of a Specialist that the person accepted as its definition stands.</summary>
+public sealed record SpecialistCase : ConversationCase
+{
+    /// <summary>The definition, as <c>docs/salon/specialists/&lt;name&gt;.json</c> holds it.</summary>
+    public required JsonElement Definition { get; init; }
+
+    /// <summary>The repository's <c>salon.json</c>, which holds the definition's territory.</summary>
+    public required JsonElement Config { get; init; }
+
+    /// <summary>The paths of the committed plans with its line.</summary>
+    public IReadOnlyList<string> Plans { get; init; } = [];
 
     public string Notes { get; init; } = "";
 }

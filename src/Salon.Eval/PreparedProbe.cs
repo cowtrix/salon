@@ -122,6 +122,19 @@ internal sealed class PreparedProbe : IDisposable
                 [.. state.Tasks.Where(task => !task.NeverBegan).Select(task => Owner.TaskSummary(task, Read($"docs/salon/tasks/{task.TaskId}/summary.md")))]);
             said = [.. probe.Said.Select(line => Say(owner, plan, document, state, line))];
         }
+        else if (probe is SpecialistCase specialist)
+        {
+            var grant = Grant(specialist);
+            tools = SpecialistAgent.Tools;
+            standing = SpecialistAgent.Standing(specialist.Repository, Working, grant, SpecialistListening.Rules(grant, []), specialist.Plans, specialist.Notes);
+            said = [.. probe.Said.Select(line => line switch
+            {
+                { Text: { } words, Ready: null, Event: null, Stopped: { } about } when line.From == ConversationState.Salon =>
+                    Escalations.SpecialistText(about, words, null),
+                { Text: { } words, Ready: null, Event: null, Stopped: null } => words,
+                _ => throw Bad(probe, "A line said to a Specialist gives text, with stopped where it is salon's of a stopped matter."),
+            })];
+        }
         else
         {
             var desk = (DeskCase)probe;
@@ -139,6 +152,15 @@ internal sealed class PreparedProbe : IDisposable
         Text = conversation.Message(first: true, standing, opening: opening);
         Said = said;
         Offer(probe, tools, settings);
+    }
+
+    private static Specialist Grant(SpecialistCase probe)
+    {
+        var name = probe.Definition.TryGetProperty("name", out var given) ? given.GetString() : null;
+        var set = Specialists.Resolve(
+            [($"{SpecialistDefinition.Folder}/{name}.json", probe.Definition.GetRawText())],
+            SalonJson.ParseConfig(probe.Config.GetRawText()), null, Templates.Names);
+        return set.Loaded.Count == 1 ? set.Loaded[0] : throw Bad(probe, string.Join(" ", set.Broken.SelectMany(broken => broken.Problems)));
     }
 
     private string? Read(string relative)
@@ -334,6 +356,11 @@ internal sealed class PreparedProbe : IDisposable
         if (given != 1)
         {
             throw Bad(probe, "expect must give exactly one of call, notCall and none.");
+        }
+
+        if (expect.Says.Count > 0 && expect.Call.Count == 0)
+        {
+            throw Bad(probe, "expect.says is of the call that expect.call names.");
         }
 
         if (expect.Call.Concat(expect.NotCall).FirstOrDefault(ProbeTools.Reading.Contains) is { } reading)

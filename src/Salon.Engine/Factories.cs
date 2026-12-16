@@ -141,12 +141,12 @@ public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFa
         new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, gates, config);
 }
 
-public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time)
+public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
     public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
-        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching);
+        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot));
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)

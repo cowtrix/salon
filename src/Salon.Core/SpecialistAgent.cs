@@ -12,7 +12,7 @@ public static class SpecialistAgent
     /// <summary>Lists its own tasks and where each stands.</summary>
     public const string OwnTasks = "own_tasks";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool];
 
     public static bool Holds(string plan, string name) =>
         plan.ReplaceLineEndings("\n").Split('\n').Any(line =>

@@ -47,6 +47,7 @@ public static class Probes
     public static CaseReader Reader() => new CaseReader()
         .Knowing<OwnerCase>("owner")
         .Knowing<DeskCase>("desk")
+        .Knowing<SpecialistCase>("specialist")
         .Knowing<AuthorCase>("author")
         .Knowing<VerifyCase>("verify")
         .Knowing<ReviewCase>("review")
@@ -247,6 +248,7 @@ public static class Probes
         var right = expect.None ? act is null
             : expect.Call.Count > 0 ? act is not null && expect.Call.Contains(act)
             : act is null || !expect.NotCall.Contains(act);
+        right &= expect.Says.All(evidence => tools.FirstActGiven.Any(value => value.Contains(evidence, StringComparison.OrdinalIgnoreCase)));
         right &= expect.Changes is not { } wanted || wanted == changed;
         var calls = tools.Calls;
         var detail = calls.Count == 0 ? "no call" : $"calls: {string.Join(", ", calls)}";

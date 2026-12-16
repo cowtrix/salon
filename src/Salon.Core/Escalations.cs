@@ -3,7 +3,11 @@ namespace Salon.Core;
 /// <summary>Something of a plan that waits on someone above its tasks.</summary>
 /// <param name="Key">What tells it from every other, and one time it came about from the next.</param>
 /// <param name="About">What an agent names it by when it passes it up.</param>
-public sealed record PlanEscalation(string Key, string About, string Text);
+public sealed record PlanEscalation(string Key, string About, string Text)
+{
+    /// <summary>The Specialist that commissioned what stopped; null where none did.</summary>
+    public string? Specialist { get; init; }
+}
 
 /// <summary>An agent's passing of an escalation to the one above it, as the plan's log has it.</summary>
 /// <param name="From">Who passed it: <see cref="Escalations.Owner"/> or <see cref="Escalations.Desk"/>.</param>
@@ -16,18 +20,25 @@ public sealed record EscalationPass(string Key, string About, string Text, strin
 
     /// <summary>The act the agent suggests, only a suggestion; null where it suggested none.</summary>
     public SuggestedAct? Suggestion { get; init; }
+
+    /// <summary><see cref="Escalations.Specialist"/> where the plan's owner passed it to a Specialist; else empty.</summary>
+    public string To { get; init; } = "";
 }
 
 /// <summary>What an agent gave with a passing besides its line, as the conversation keeps it.</summary>
 public sealed record PassedNote(string Title, SuggestedAct? Suggestion);
 
-/// <summary>How an escalation of a plan goes up: its owner, then the repository's Desk, then the user. No I/O.</summary>
+/// <summary>
+/// How an escalation goes up: its plan's owner where it has a plan, then the Specialist that commissioned the work
+/// where one did, then the repository's Desk, then the user. No I/O.
+/// </summary>
 public static class Escalations
 {
     /// <summary>The tool by which an agent passes an escalation to the one above it.</summary>
     public const string Tool = "pass_up";
 
     public const string Owner = "owner";
+    public const string Specialist = "specialist";
     public const string Desk = "desk";
     public const string User = "user";
 
@@ -68,14 +79,36 @@ public static class Escalations
     /// <summary>Who has an escalation now.</summary>
     public static string With(IReadOnlyList<EscalationPass> passes, string key) =>
         passes.Any(pass => pass.Key == key && pass.From == Desk) ? User
-        : passes.Any(pass => pass.Key == key && pass.From == Owner) ? Desk
+        : passes.Any(pass => pass.Key == key && pass.From == Specialist) ? Desk
+        : passes.FirstOrDefault(pass => pass.Key == key && pass.From == Owner) is { } owners ? (owners.To == Specialist ? Specialist : Desk)
         : Owner;
 
     /// <summary>The key a Desk is told of a plan's escalation under.</summary>
     public static string DeskKey(Address plan, string key) => $"plan:{plan}:{key}";
 
     /// <summary>Whether what a Desk was told under a key is something it is given a turn for. What it is only told of is not.</summary>
-    public static bool Wakes(string key) => key.StartsWith("plan:", StringComparison.Ordinal);
+    public static bool Wakes(string key) =>
+        key.StartsWith("plan:", StringComparison.Ordinal) || key.StartsWith(SpecialistKeys, StringComparison.Ordinal);
+
+    /// <summary>What the key begins with that a Desk is told of a Specialist's task of no plan under.</summary>
+    public const string SpecialistKeys = "specialist:";
+
+    /// <summary>What a Desk names a Specialist's task of no plan by.</summary>
+    public static string SpecialistAbout(string task) => $"{Specialist}/{task}";
+
+    /// <summary>What a Specialist is told of work it commissioned that stopped and waits on it.</summary>
+    /// <param name="about">What it names the matter by.</param>
+    /// <param name="passed">The plan owner's passing; null for work of no plan.</param>
+    public static string SpecialistText(string about, string text, EscalationPass? passed) =>
+        $"Work you commissioned stopped and waits on you. {text} {(passed is null ? "" : Passing(passed) + " ")}"
+        + $"Name it `{about}`. Settle it within your grant, or call `{Tool}` with that `about`: it then goes to the repository's Desk, and from there to the user. "
+        + "If your turn ends with nothing done about it, it goes up without your line.";
+
+    /// <summary>What a Desk is told of a Specialist's task of no plan that the Specialist did not settle.</summary>
+    public static string SpecialistDeskText(string task, string text, EscalationPass passed) =>
+        $"A Specialist's task stopped and its Specialist did not settle it. {text} {Passing(passed)} "
+        + "You have no tool that acts on this task. Say what you make of it, "
+        + $"and call `{Tool}` with `about` `{SpecialistAbout(task)}` and a line for the user. The task already waits on the user.";
 
     /// <summary>Marks a Desk's conversation as one that has begun to be told of its repository's plans.</summary>
     public const string NewsBegun = "news:begun";
@@ -167,7 +200,7 @@ public static class Escalations
     /// <summary>One passing, as a sentence.</summary>
     public static string Passing(EscalationPass pass)
     {
-        var who = pass.From == Owner ? "The plan's owner" : "The Desk";
+        var who = pass.From == Owner ? "The plan's owner" : pass.From == Specialist ? "The Specialist" : "The Desk";
         return pass.How switch
         {
             Said => $"{who} passed it up, saying: \"{pass.Line.Replace('"', '\'')}\"",
@@ -178,8 +211,12 @@ public static class Escalations
 
     /// <summary>What a Desk is told of an escalation that a plan's owner did not settle.</summary>
     /// <param name="mayAdd">The most the Desk may add to the plan's budget for this; null where it may add nothing.</param>
-    public static string DeskText(Address plan, PlanEscalation escalation, EscalationPass passed, long? mayAdd = null) =>
-        $"Plan {plan} has something its owner did not settle. {escalation.Text} {Passing(passed)} "
+    /// <param name="before">The owner's passing, where <paramref name="passed"/> is the Specialist's.</param>
+    public static string DeskText(Address plan, PlanEscalation escalation, EscalationPass passed, long? mayAdd = null, EscalationPass? before = null) =>
+        (before is null
+            ? $"Plan {plan} has something its owner did not settle. {escalation.Text} "
+            : $"Plan {plan} has something that neither its owner nor its Specialist settled. {escalation.Text} {Passing(before)} ")
+        + $"{Passing(passed)} "
         + (mayAdd is { } most
             ? $"You may add to this plan's budget once, by at most {most} weighted tokens and no more than the repository may still spend: call `{Core.Desk.AddPlanBudget}` with `plan` `{plan}` and `tokens`. Salon then has its stopped tasks go on. You have no other tool that acts on a plan or its tasks. If you do not add, say what you make of it, "
             : "You have no tool that acts on a plan or its tasks. Say what you make of it, above all a cause that lies outside the plan, ")

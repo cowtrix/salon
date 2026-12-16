@@ -194,6 +194,6 @@ public sealed class SpecialistRoomTests : IDisposable
             .Select(Path.GetFileName)
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(["EngineServices.cs", "Factories.cs", "SpecialistRoom.cs", "SpendingLimit.cs"], naming);
+        Assert.Equal(["EngineServices.cs", "Factories.cs", "OwnerNews.cs", "SpecialistRoom.cs", "SpendingLimit.cs"], naming);
     }
 }

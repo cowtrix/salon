@@ -44,6 +44,13 @@ says what an earlier authoring step said at its end, by the step's id; a step wi
 `said` is a list of `{ "from": "salon" | "human" | "agent", "text": "..." }`. `workflow` is a
 built-in name or a workflow file named in `uses`.
 
+| `specialist` | `said`, `expect`, `definition` (as `docs/salon/specialists/<name>.json` holds it), `config`; optional `repository`, `plans`, `notes` |
+
+A line of salon's to a Specialist that gives `stopped`, what the Specialist names the matter by, is
+made around its `text`, which says what stopped.
+
+`expect.says`, with `call`, lists the evidence the call must carry: each must be in what it was given.
+
 ### What salon says to an owner
 
 An owner's case gives a made-up plan, and salon's lines are made from it by what salon tells its

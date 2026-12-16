@@ -81,7 +81,8 @@ public sealed class SpecialistDispatchTests : IDisposable
                 Templates.Load(start.Workflow),
                 new TaskOptions { TaskId = start.TaskId, Specialist = start.Specialist, Description = start.Description });
         }),
-        (taskId, _) => Run(() => Driving(tokens).ResumeAsync(taskId)));
+        (taskId, _) => Run(() => Driving(tokens).ResumeAsync(taskId)),
+        (taskId, note, _) => Run(() => Driving(tokens).RetryAsync(taskId, note)));
 
     private SpecialistRoom Room(long tokens = 1) =>
         TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, Launching(tokens));

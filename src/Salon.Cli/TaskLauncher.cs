@@ -258,6 +258,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         {
             var outcome = await InterveneAsync(taskId, Intervention.Resume, "", 0);
             return (outcome.Done, outcome.Message);
+        },
+        async (taskId, note, _) =>
+        {
+            var outcome = await InterveneAsync(taskId, Intervention.Retry, note, 0);
+            return (outcome.Done, outcome.Message);
         });
 
     /// <summary>Task folders left by a starter that was killed, or that gave up waiting.</summary>

@@ -416,7 +416,7 @@ public sealed class PlanCheck
                 continue;
             }
 
-            output.WriteLine($"{(Escalations.With(state.Passes, waits.Key) == Escalations.User ? "Waits on you" : "With the Desk")}: {waits.Text}");
+            output.WriteLine($"{Escalations.With(state.Passes, waits.Key) switch { Escalations.User => "Waits on you", Escalations.Specialist => "With the Specialist", _ => "With the Desk" }}: {waits.Text}");
             foreach (var pass in passes)
             {
                 output.WriteLine($"  {Escalations.Passing(pass)}");

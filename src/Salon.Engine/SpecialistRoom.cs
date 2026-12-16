@@ -4,9 +4,40 @@ using Salon.SourceControl;
 
 namespace Salon.Engine;
 
+/// <summary>A Specialist that has a matter to answer, and what tells one such state of its conversation from the next.</summary>
+/// <param name="OpenTurn">The turn its log has as under way though no process holds the conversation; null when none is.</param>
+public sealed record SpecialistDue(string Name, long UpTo, int? OpenTurn);
+
+/// <summary>A Specialist's task that stopped, and whether it is a plan's.</summary>
+internal sealed record SpecialistMatter(TaskView Task, bool Plan);
+
+internal static class SpecialistMatters
+{
+    /// <summary>The task as a matter for its Specialist; null where no Specialist commissioned it or it has not stopped.</summary>
+    public static SpecialistMatter? Waiting(TaskArchive archive, string taskId)
+    {
+        try
+        {
+            var read = archive.Events(taskId).ReadFrom(0);
+            if (read.Problem is not null || TaskState.Fold(read.Events) is not { Specialist: not null } state)
+            {
+                return null;
+            }
+
+            var task = TaskView.Build(taskId, archive.Workflow(taskId), read.Events, weights: ConfigLoader.TryWeights(archive.Root))
+                with { DrivenBy = archive.DrivenBy(taskId) };
+            return Owner.Escalated(task) ? new(task, state.Plan is not null) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+}
+
 /// <summary>
 /// One active Specialist as the engine sees it: where its conversation and notes are kept on the machine, what a
-/// session of it is told, and its tools. It gives no turn: whoever gives one first asks
+/// session of it is told, and its tools. Nothing in salon gives it an automatic turn yet. Whoever does first asks
 /// <see cref="SpendingLimit.NewWorkRefusal"/>.
 /// </summary>
 public sealed class SpecialistRoom
@@ -18,11 +49,22 @@ public sealed class SpecialistRoom
     private readonly IRepository _repository;
     private readonly SpecialistDispatch _dispatch;
 
+    private readonly string _dataFolder;
+    private readonly string _repositoryKey;
+    private readonly SalonConfig? _config;
+    private readonly SpecialistLaunching? _launching;
+    private readonly SpendingLimit _spending;
+
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
-        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching)
+        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending)
     {
+        _dataFolder = dataFolder;
+        _repositoryKey = repository;
+        _config = config;
+        _launching = launching;
+        _spending = spending;
         _time = time;
         var opened = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
         var standing = new SpecialistActivations(dataFolder).Look(opened, name);
@@ -61,6 +103,20 @@ public sealed class SpecialistRoom
     public static string Folder(string dataFolder, string repository, string name) =>
         Path.Combine(dataFolder, FolderName, repository, name.ToLowerInvariant());
 
+    /// <summary>
+    /// Gives the Specialist one turn on what was said to it, a matter salon told it of counting as a word of the
+    /// person's does. False where there is nothing to answer. Refused, and recorded as that, where it may start no work.
+    /// </summary>
+    public Task<bool> RunTurnAsync(ConversationHost host, CancellationToken cancellationToken = default) =>
+        host.RunTurnAsync(
+            Settings, Tools(host), cancellationToken, first: () => { },
+            refusal: () => _spending.NewWorkRefusal(_config ?? ConfigLoader.Load(_repository.MainRootFolder), Name),
+            wakes: () =>
+            {
+                var conversation = ConversationHost.Read(Settings.Directory);
+                return conversation.Told.Keys.Any(key => !conversation.Passed.ContainsKey(key) && Owner.Waits(conversation, key));
+            });
+
     /// <summary>The Specialist's tools for one turn.</summary>
     public IStepTools Tools(ConversationHost host) => new SpecialistTools(this, host);
 
@@ -98,18 +154,142 @@ public sealed class SpecialistRoom
                 return done ? new(message, null) : Refused(message);
             }
 
+            if (tool == Escalations.Tool && select.Count is 2 or 4)
+            {
+                return PassUp(select[0], select[1], select.Count == 4 ? select[2] : "", select.Count == 4 ? select[3] : "");
+            }
+
+            if (tool == Owner.RetryTask && select.Count == 3)
+            {
+                return await RetryAsync(select[0], select[1], select[2], cancellationToken);
+            }
+
             return tool switch
             {
                 SpecialistAgent.OwnTasks when select.Count == 0 => new(room._dispatch.Own(), null),
                 Desk.Note when select.Count is 2 or 3 =>
                     DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks => Refused("That is not how this tool is called."),
+                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or Escalations.Tool or Owner.RetryTask =>
+                    Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
             };
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+
+        /// <summary>
+        /// The matter named, only while it still waits on this Specialist: told to it, as the task still stands,
+        /// and not passed up. Anything the person or another did to the task since gives it another key.
+        /// </summary>
+        private (SpecialistMatter? Matter, string Key, string Why) Mine(string about)
+        {
+            about = about.Trim();
+            var archive = TaskArchive.OfMain(room._repository);
+            var matter = archive.TaskIds()
+                .Select(id => SpecialistMatters.Waiting(archive, id))
+                .FirstOrDefault(m => m is not null && string.Equals(m.Task.Specialist, room.Name, StringComparison.OrdinalIgnoreCase)
+                    && (m.Task.Reference == about || m.Task.TaskId == about));
+            if (matter is null)
+            {
+                return (null, "", "No task of yours by that name waits on you. It may have been acted on since you were told of it.");
+            }
+
+            var key = Owner.TaskKey(matter.Task);
+            var told = matter.Plan ? key : Escalations.SpecialistKeys + key;
+            var conversation = ConversationHost.Read(room.Settings.Directory);
+            var gone = conversation.Passed.ContainsKey(told)
+                || (matter.Plan
+                    ? matter.Task.Plan is not { } plan || Addresses.Parse(plan) is not { } address
+                        || Escalations.With(new PlanLog(archive.Root, address).State().Passes, key) != Escalations.Specialist
+                    : ConversationHost.Read(DeskRoom.Folder(room._dataFolder, room._repositoryKey)).Told.ContainsKey(told));
+            return !conversation.Told.ContainsKey(told) ? (null, "", "Salon has not told you of this task as it now stands. It is not yours to act on.")
+                : gone ? (null, "", "That matter has gone up. It is no longer yours to act on.")
+                : (matter, told, "");
+        }
+
+        private ToolCallResult PassUp(string about, string line, string title, string act)
+        {
+            line = Escalations.OneLine(line);
+            if (line.Length is 0 or > Escalations.LineLimit)
+            {
+                return Refused($"Give a line of at most {Escalations.LineLimit} characters.");
+            }
+
+            var (note, noted) = Escalations.Noted(title, act, budget: null);
+            if (noted is not null)
+            {
+                return Refused(noted);
+            }
+
+            var (matter, key, why) = Mine(about);
+            if (matter is null)
+            {
+                return Refused(why);
+            }
+
+            host.Record(room.Settings, new PassedUp { Key = key, Line = line, Title = note!.Title, Suggestion = note.Suggestion });
+            return new("Recorded. It goes to the Desk with your line.", null);
+        }
+
+        private async Task<ToolCallResult> RetryAsync(string about, string note, string after, CancellationToken cancellationToken)
+        {
+            var (matter, key, why) = Mine(about);
+            if (matter is null)
+            {
+                return Refused(why);
+            }
+
+            var task = matter.Task;
+            var standing = new SpecialistActivations(room._dataFolder).Look(room._repository, room.Name);
+            var workflow = TaskArchive.OfMain(room._repository).Workflow(task.TaskId)?.Id;
+            if (room._launching is not { } launching)
+            {
+                return Refused("Nothing here can start a task.");
+            }
+
+            SalonConfig config;
+            try
+            {
+                config = room._config ?? ConfigLoader.Load(room._repository.MainRootFolder);
+            }
+            catch (SalonSetupException e)
+            {
+                return Refused(e.Message);
+            }
+
+            if (room._spending.NewWorkRefusal(config, room.Name) is { } refusal)
+            {
+                return Refused(refusal);
+            }
+
+            if (standing.Effective is not { } grant || workflow is null || !grant.Definition.Workflows.Contains(workflow, StringComparer.Ordinal))
+            {
+                return Refused($"Your grant does not now permit the workflow of this task. Pass it up with `{Escalations.Tool}`.");
+            }
+
+            if (task.Outcome != TaskOutcome.Escalated || after.Trim().Length > 0)
+            {
+                return Refused($"You may only retry an escalated task, at once. Pass it up with `{Escalations.Tool}`.");
+            }
+
+            if (ConversationHost.Read(room.Settings.Directory).Acts.GetValueOrDefault(task.TaskId) >= config.EscalationActs)
+            {
+                return Refused($"You have retried this task as often as you may. Pass it up with `{Escalations.Tool}`, saying what you tried.");
+            }
+
+            note = note.Trim();
+            if (note.Length > Owner.NoteLimitFor(task))
+            {
+                return Refused($"The note may be at most {Owner.NoteLimitFor(task)} characters.");
+            }
+
+            host.Record(room.Settings, new OwnerAsked { Kind = Owner.RetryTask, Task = task.TaskId, Note = note, About = key });
+            var asked = ConversationHost.Read(room.Settings.Directory).Asks[^1];
+            var (done, message) = await launching.Retry(task.TaskId, note, cancellationToken);
+            host.Record(room.Settings, new OwnerAskSettled { Ask = asked.Seq, Done = done, Message = message });
+            return done ? new($"Task {task.TaskId} is retried.", null) : Refused(message);
+        }
 
         private ToolCallResult Listeners(IReadOnlyList<string> select)
         {

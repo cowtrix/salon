@@ -340,7 +340,7 @@ internal sealed class StepToolCalls
         Call(accessor, Owner.ShowAtGate, [string.Join("\n", quotes ?? []), string.Join("\n", findings ?? []), Raw(choices) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Owner.RetryTask)]
-    [Description("For a plan's owner: has a task of its plan that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]
+    [Description("For a plan's owner, or a Specialist whose task it is: has a task that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]
     public static Task<string> RetryTask(
         IHttpContextAccessor accessor,
         [Description("The task, by its address or its id.")] string task,
@@ -386,7 +386,7 @@ internal sealed class StepToolCalls
         Call(accessor, Owner.ProposeChange, [lines, why, territory ?? "", tokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Escalations.Tool)]
-    [Description("For a plan's owner or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
+    [Description("For a plan's owner, a Specialist or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
     public static Task<string> PassUp(
         IHttpContextAccessor accessor,
         [Description("What waits, named as salon named it.")] string about,
