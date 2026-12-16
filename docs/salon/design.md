@@ -612,7 +612,7 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   archived (changed 2026-11-27: a Desk told of a task it dispatched could not open it).
 
 Changed 2026-11-26, in `plans/done/chat_plan.md`: **a conversation holds widgets as well as
-messages, and reads bottom-up.** The human: "A bottom-up format is standard, and it needs to
+messages.** The human: "A bottom-up format is standard, and it needs to
 be capable of rendering mcp-driven widgets like threads and choices."
 
 - A widget is the record of one call an agent made to one of salon's conversation tools. The
@@ -627,8 +627,11 @@ be capable of rendering mcp-driven widgets like threads and choices."
 - A table from tool name to component is the only place a widget is chosen, so another
   widget is a component and a row.
 - Something with an open widget waits on the human, and carries that sign on every skin.
-- The newest is at the bottom with the box fixed beneath, in the bar's chat. The column holds
-  a button for each open widget that points the bar at its speaker.
+- Changed 2026-12-16: the conversation no longer reads bottom-up. In the bar's chat the box is
+  at the top of the bar's panel; open items are first, above the messages, newest first, then
+  the rest, newest first. An item answered or ended goes back to its place in time order.
+  The person found a pending item at the very bottom easy to miss.
+- The column holds a button for each open widget that points the bar at its speaker.
 - The page is built against the made-up world. The tools are built for the author of a
   `plan` task only (2026-12-01, `SAL-PL-5-ideation-and-suggestions.md` P2): each call is a
   `questionAsked` or `choicesOffered` event in the task's log, numbered by its place there.

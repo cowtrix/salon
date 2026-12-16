@@ -19,6 +19,13 @@
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
     var name = Node is null ? null : WorldSession.SpeakerName(Node);
     var waiting = said?.Where(i => i.Widget is { Open: true }).ToList() ?? [];
+    // What is drawn, from the top: what waits on the person, then everything else, each newest first. Null is the message just sent.
+    ConversationItem?[] shown =
+    [
+        .. waiting.AsEnumerable().Reverse(),
+        .. unlisted is null ? [] : new ConversationItem?[] { null },
+        .. (said ?? []).Where(i => i.Widget is not { Open: true }).Reverse(),
+    ];
 }
 
 @if (said is not null || mayWrite)
@@ -60,20 +67,19 @@
                 <p class="unanswered" role="status" @attributes='Tip.On("Send a message to retry")'>Not answered yet.</p>
             }
 
-            @if (said is { Count: > 0 } || unlisted is not null)
+            @if (shown.Length > 0)
             {
                 <ol class="said" reversed>
-                    @if (unlisted is not null)
+                    @foreach (var item in shown)
                     {
-                        <li @key="@("sent")" class="mine unlisted">
-                            <span class="who">You</span> <SentMark />
-                            <p>@unlisted</p>
-                        </li>
-                    }
-                    @* What waits on the human comes last, nearest the bar. *@
-                    @foreach (var item in (said ?? []).Reverse().OrderBy(i => i.Widget is { Open: true }))
-                    {
-                        @if (item.Message is { } message)
+                        @if (item is null)
+                        {
+                            <li @key="@("sent")" class="mine unlisted">
+                                <span class="who">You</span> <SentMark />
+                                <p>@unlisted</p>
+                            </li>
+                        }
+                        else if (item.Message is { } message)
                         {
                             <li @key="item.Id" class="@(message.Mine ? "mine" : "")">
                                 <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
