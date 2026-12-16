@@ -153,7 +153,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             List<string> arguments =
             [
                 Detached, "task", assembled is not null ? workflowFile : Templates.Names.Contains(workflow) ? workflow : Path.Combine(WorkflowFolder, workflow),
-                "--provider", config.Provider, "--description-file", descriptionFile,
+                config.Providers.Count > 0 ? "--default-provider" : "--provider", config.Provider, "--description-file", descriptionFile,
             ];
             if (budget is { } tokens)
             {

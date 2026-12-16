@@ -158,7 +158,10 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null);
 
 /// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
-public sealed record ProviderStop(DateTimeOffset? Until);
+public sealed record ProviderStop(DateTimeOffset? Until)
+{
+    public string? Provider { get; init; }
+}
 
 /// <summary>
 /// Where an approved task's branch stands after a merge was tried: in <paramref name="Into"/> as of
@@ -389,7 +392,7 @@ public sealed record TaskView
                     break;
                 case StepStarted x when Find(x.StepId) is { } step:
                     workHead = x.BaseCommit;
-                    step.Start(new AttemptBuilder { Number = x.Attempt, StartedAt = x.At, Model = x.Model });
+                    step.Start(new AttemptBuilder { Number = x.Attempt, StartedAt = x.At, Model = x.Model, Provider = x.Provider ?? provider });
                     step.Status = StepStatus.Running;
                     break;
                 case RightsGranted x when Find(x.StepId)?.Latest is { } attempt:
@@ -469,7 +472,7 @@ public sealed record TaskView
                     attempt.UsageAtLeast |= x.AtLeast;
                     var model = attempt.Model ?? "";
                     tokensByModel[model] = tokensByModel.GetValueOrDefault(model) + uncached + x.OutputTokens;
-                    spending.Add(new Spent(x.At, provider, model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
+                    spending.Add(new Spent(x.At, attempt.Provider, model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
                     break;
                 case SessionCompressed x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Compressions.Add(x);
@@ -545,7 +548,7 @@ public sealed record TaskView
                     budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan);
                     break;
                 case ProviderLimitReached x:
-                    providerStop = new ProviderStop(x.Until);
+                    providerStop = new ProviderStop(x.Until) { Provider = x.Provider ?? provider };
                     if (Find(x.StepId) is { } limited)
                     {
                         limited.Status = StepStatus.AtLimit;
@@ -701,6 +704,7 @@ public sealed record TaskView
 
     private sealed class AttemptBuilder
     {
+        public string Provider { get; init; } = "";
         /// <summary>Calls started and not yet ended: the start's sequence number to its place in the transcript.</summary>
         public readonly Dictionary<long, int> OpenCalls = [];
 

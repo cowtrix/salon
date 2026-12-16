@@ -67,7 +67,7 @@ else if (task.GivenUp)
 else if (task.ProviderStop is { } refused)
 {
     <div class="banner awaiting">
-        <div><b>Waiting for the provider's limit</b>@(refused.Until is { } resets ? $" · resets {Format.Day(resets)}" : "")</div>
+        <div><b>Waiting for the provider's limit</b> @refused.Provider@(refused.Until is { } resets ? $" · resets {Format.Day(resets)}" : "")</div>
     </div>
 }
 else if (task.Outcome == TaskOutcome.Escalated)

@@ -17,6 +17,70 @@ public class PlanWorkflowTests
 
     private static FakeAttempt Writes(string text) => new() { Files = { [Document] = text } };
 
+    private sealed class SecondProvider(FakeProvider provider) : IAgentProvider
+    {
+        public string Name => "second";
+        public ProviderCapabilities Capabilities => provider.Capabilities;
+
+        public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken) =>
+            provider.RunStepAsync(request, cancellationToken);
+    }
+
+    [Fact]
+    public async Task A_task_pinned_to_one_provider_refuses_another_before_the_planner_runs()
+    {
+        var config = SalonJson.ParseConfig("""
+            {
+              "provider": "fake", "models": { "strong": "writer" },
+              "providers": { "second": { "models": { "deep": "reader" } } },
+              "roleModels": { "review-plan": "second/deep" }
+            }
+            """);
+        using var repo = new SimulatedTestRepo(config);
+        var planner = new FakeProvider(new FakeScript());
+        var driver = repo.DriverWithChecks(planner);
+        var error = await Assert.ThrowsAsync<SalonSetupException>(() => driver.StartAsync(Plan, new TaskOptions { TaskId = "t" }));
+
+        Assert.Equal(SetupError.UnmappedModel, error.Error);
+        Assert.Empty(planner.Requests);
+    }
+
+    [Fact]
+    public async Task A_plan_keeps_its_two_providers_through_a_limit_and_a_return_to_the_planner()
+    {
+        var config = SalonJson.ParseConfig("""
+            {
+              "prefix": "TST", "provider": "fake",
+              "models": { "first": "writer" },
+              "providers": { "second": { "models": { "deep": { "id": "reader", "weight": 4 } } } },
+              "roleModels": { "plan": "first", "review-plan": "second/deep" }
+            }
+            """);
+        using var repo = new SimulatedTestRepo(config);
+        var planner = new FakeProvider(new FakeScript { Steps = { ["plan"] = [Writes(Good), Writes(Good + "\n")] } });
+        var driver = repo.DriverWithChecks(planner);
+        driver.RegisterProvider(new SecondProvider(new FakeProvider(new FakeScript
+        {
+            Steps = { ["review"] = [new FakeAttempt { Limit = new FakeLimit() }] },
+        })));
+        var stopped = await driver.StartAsync(Plan, new TaskOptions { TaskId = "t" });
+        Assert.Equal(TaskOutcome.ProviderLimit, stopped.Outcome);
+        Assert.Equal("second", Assert.Single(repo.Events("t").OfType<ProviderLimitReached>()).Provider);
+
+        repo.WriteConfig(SimulatedTestRepo.DefaultConfig);
+        var resumed = repo.DriverWithChecks(planner);
+        var reviewer = new FakeProvider(new FakeScript { Steps = { ["review"] = [new FakeAttempt { InputTokens = 10 }] } });
+        resumed.RegisterProvider(new SecondProvider(reviewer));
+        Assert.Equal(TaskOutcome.AwaitingGate, (await resumed.ResumeAsync("t")).Outcome);
+        Assert.Equal(TaskOutcome.AwaitingGate, (await resumed.SendBackAsync("t", "Revise the plan")).Outcome);
+
+        Assert.Equal(["writer", "writer"], planner.Requests.Select(r => r.Model));
+        Assert.Equal(["reader", "reader"], reviewer.Requests.Select(r => r.Model));
+        var spent = Spending.Of(repo.Events("t"));
+        Assert.All(spent, s => Assert.Equal("second", s.Provider));
+        Assert.Equal(80, Spending.Weighted(spent, config));
+    }
+
     [Fact]
     public void The_plan_workflow_writes_plans_and_concepts_and_checks_them_before_its_review()
     {

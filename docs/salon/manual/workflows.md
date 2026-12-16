@@ -14,6 +14,11 @@ an explicit `model` on a repository workflow step, then the project's role
 default. The built-in workflows fall back to their original levels.
 An author and its reviewer must use different concrete models.
 
+Use `provider/name` to choose a model from another provider's map, for
+example `"review-plan": "codex/astra-6.3"`. Each step uses its provider's
+tools. A usage limit stops the task at that step. On resumption the same
+provider runs it again, even if the project's defaults have changed.
+
 ## Files and tools
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.

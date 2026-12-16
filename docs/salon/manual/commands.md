@@ -28,6 +28,13 @@ The example includes extra levels for trying Terra and Astra in evals.
 The [trial weights](../plans/codex_adapter_plan.md) are estimates.
 SAL-CN-4 explains how the same weights apply across providers.
 
+For a task with more than one provider, use `--default-provider claude-code`
+in place of `--provider claude-code`. The former chooses the provider for
+unqualified names. The latter pins the whole task and refuses a step that
+requires another provider. The page uses the repository's default.
+Give each executable its own option, such as `--codex-path` and `--claude-path`.
+On resumption salon uses the original providers, executable paths and model ids.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note

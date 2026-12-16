@@ -128,7 +128,7 @@ public sealed record SalonConfig
     public string Provider { get; init; } = "claude-code";
 
     /// <summary>What a task is told by salon itself, and so never by a provider option of the same name.</summary>
-    public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "budget", "description", "description-file", "task-id", "steps"];
+    public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "default-provider", "budget", "description", "description-file", "task-id", "steps"];
 
     /// <summary>Options handed to that provider, by name, such as the path of its executable.</summary>
     public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
