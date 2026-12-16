@@ -812,7 +812,7 @@ folding the bar away stay the ways to trade room. Up to 640 pixels the layout is
 A change of size refits the plane's view while it is the one the page chose. After the person
 has panned or zoomed, the zoom and the point in the middle are kept instead.
 
-Changed 2026-12-16, in SAL-PL-41b: **names on the plane are sized and placed for the zoom.** A name is never smaller than 12 pixels on the screen. Names are given room in this order: the selected thing, what waits on you, what runs or is checked, the Desk, other unfinished work, finished work. A name goes under its mark, else over it, else is cut short the same two ways, else is left out; it never lies on a mark, another name or a control. Far out, finished work has no names. A mark's tip, on hover or keyboard focus, gives the whole name.
+Changed 2026-12-16, in SAL-PL-41b: **names on the plane are sized and placed for the zoom.** A name is never smaller than 12 pixels on the screen. Names are given room in this order: the selected thing, what waits on you, what runs or is checked, the Desk, other unfinished work, finished work. A name goes under its mark, else over it, else is cut short the same two ways, else is left out; it never lies on a mark, another name or a control. Far out, finished work has no names. A mark's tip, on hover or keyboard focus, gives the whole name. Only names follow the zoom: which marks, links and detail are drawn still follows the state and the selection.
 
 ## 4. Triage
 

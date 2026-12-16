@@ -16,23 +16,26 @@ namespace Salon.UI.Tests;
 public class PlaneByStateNotZoomTests : PlaneContext
 {
     [Fact]
-    public async Task What_is_drawn_is_the_same_at_every_zoom_the_module_reports()
+    public async Task Only_the_names_of_marks_change_with_the_zoom_the_module_reports()
     {
         Open("three-repositories");
         var cut = RenderPlane();
+
+        // A name's words, size and place suit the zoom; all else drawn follows the state and the selection.
+        string Unnamed() => System.Text.RegularExpressions.Regex.Replace(cut.Find(".plane-view").InnerHtml, "<text class=\"label( sized)?\"[^>]*>[^<]*</text>| blazor:on\\w+=\"\\d+\"", "");
 
         foreach (var selected in new[] { null, FirstOf(World.World, NodeKind.Task, n => n.Live).Id })
         {
             Enter(cut, selected);
             await Settle(cut, 1, 0, 0);
-            var at = cut.Find(".plane-view").InnerHtml;
+            var at = Unnamed();
             Assert.Contains("mark", at);
 
             foreach (var zoom in new[] { 0.05, 0.29, 0.31, 0.7, 2 })
             {
                 await Settle(cut, zoom, 0, 0);
 
-                Assert.Equal(at, cut.Find(".plane-view").InnerHtml);
+                Assert.Equal(at, Unnamed());
             }
         }
     }
