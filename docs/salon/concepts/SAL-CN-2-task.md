@@ -33,6 +33,19 @@ that salon refuses is no such error. A task that waits, at a gate, on an escalat
 the provider's limit or an answer, was let go by a driver that finished, and records nothing of
 the kind.
 
+A task that a Specialist delegated can write and do only what every bound on it allows
+together. A step writes a path only where the step's own scope, the territory of the
+Specialist's effective grant and, for a task of a plan, the plan's territory all take it, and
+no protected path does. The repository's Desk, the Specialist's parent, holds the repository
+less its protected paths and the rights it offers. The grant must permit the workflow, and a
+step's rights and web hosts must lie within the grant's. A task whose workflow the grant does
+not permit, or one of whose writing steps could write no path at all, is refused before it is
+given an address. The grant is read as it stands: before each step, when the task ends, when
+its gate is approved and when it is merged, what the task has changed is held to it again. A
+grant narrowed or withdrawn after the start refuses these and says why; the gate stays open,
+so the work can still be rejected. A plan's landing into the repository's branch does not
+read it again.
+
 A task's branch is named from its address: `sal/tk-5` for SAL-TK-5. It is kept after the
 merge. Work that must not come back is tagged where the task ended: `salon/rejected/<branch>`
 when the work was declined at a gate, `salon/declined/<branch>` when the task was declined

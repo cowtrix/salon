@@ -247,6 +247,13 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     /// </summary>
     public string? NewWorkRefusal(SalonConfig config, string specialist) => StandingRefusal(specialist) ?? Refusal(config, specialist);
 
+    /// <summary>A Specialist's effective grant as it stands now, or why nothing may run on it. A paused one keeps its grant.</summary>
+    internal (Specialist? Grant, string? Problem) Grant(string name)
+    {
+        var (standing, problem) = Standing(name);
+        return problem is null ? (standing!.Effective, null) : (null, problem);
+    }
+
     /// <summary>The Specialist as it stands here, and why nothing may run on it, or null when something may.</summary>
     private (SpecialistStanding? Standing, string? Problem) Standing(string name)
     {

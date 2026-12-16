@@ -8,12 +8,14 @@ public static class AddressRequests
     /// <summary>Whether an author step may write the file of a concept that is not there yet.</summary>
     public static bool WritesNewConcept(Step step, SalonConfig config)
     {
-        // A name no concept has: a scope that names concepts one by one changes them and makes none.
-        var file = $"docs/salon/concepts/{config.Prefix ?? "AAA"}-CN-999999999-term.md";
+        var file = NewConceptFile(config);
         return step.Kind == StepKind.Author
             && Globs.MatchesAny(step.WriteScope, file)
             && !Policy.IsProtected(Policy.ProtectedPaths(config), file);
     }
+
+    /// <summary>The file of a concept no repository has: a scope that names concepts one by one changes them and makes none.</summary>
+    public static string NewConceptFile(SalonConfig config) => $"docs/salon/concepts/{config.Prefix ?? "AAA"}-CN-999999999-term.md";
 
     public static bool OfferedTo(Step step, SalonConfig config) => step.RunsOnProvider && WritesNewConcept(step, config);
 

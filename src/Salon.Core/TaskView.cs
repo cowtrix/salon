@@ -358,7 +358,8 @@ public sealed record TaskView
     public static TaskView Build(string taskId, Workflow workflow, IReadOnlyList<TaskEvent> events, SalonConfig? config = null, SalonConfig? weights = null)
     {
         var state = TaskState.Fold(events);
-        workflow = workflow.WithinTerritory(state.Territory);
+        // A plan's territory takes the place of a step's scope, except in a delegated task, where it only narrows it.
+        workflow = state.Specialist is null ? workflow.WithinTerritory(state.Territory) : workflow;
         var steps = workflow.Steps.DistinctBy(s => s.Id).Select(s => new StepBuilder(s)).ToList();
         var byId = new Dictionary<string, StepBuilder>();
         foreach (var each in steps)
