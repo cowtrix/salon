@@ -3,7 +3,7 @@
 @* One resource of the machine: what salon's commands hold, then what the rest of the machine uses, with a mark where
    salon's budget ends. Each colour says whose the use is and nothing else. Where the machine's load was not read, the
    whole bar is salon's budget. *@
-<span class="meter machine-bar" role="img" tabindex="@(Focusable ? "0" : null)" aria-label="@(Label ?? Tip?.Spoken)" @attributes="Tip.On(Tip)">
+<span class="meter machine-bar" role="img" aria-label="@(Label ?? Tip?.Spoken)" @attributes="Tip.On(Tip)">
     <i class="salon" style="width: @Percent(SalonShare)"></i>
     @if (Load is not null)
     {
@@ -33,10 +33,6 @@
     /// <summary>What a screen reader hears; the tip's spoken form where not given.</summary>
     [Parameter]
     public string? Label { get; set; }
-
-    /// <summary>False where the bar stands inside a control, which takes the focus itself.</summary>
-    [Parameter]
-    public bool Focusable { get; set; }
 
     private double SalonShare => Share(Held);
 

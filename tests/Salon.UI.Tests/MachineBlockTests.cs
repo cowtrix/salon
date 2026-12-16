@@ -45,21 +45,28 @@ public class MachineBlockTests : BunitContext
 
         Assert.Equal(["Memory", "Processors"], block.FindAll(".machine-label").Select(l => l.TextContent));
         Assert.Equal(["salon width: 0%", "salon width: 0%"], Bars(block));
-        Assert.Empty(block.FindAll("ul, ol, [role=alert], .machine-waiting, .other"));
+        Assert.Empty(block.FindAll("ul, ol, [role=alert], .machine-waiting, .machine-flag"));
         // A screen reader names the landmark by its aria-label.
         Assert.NotEmpty(block.Find("section.machine").GetAttribute("aria-label") ?? "");
+
+        block.Find(".machine-toggle").Click();
+
+        Assert.Contains("Idle", block.Find(".machine-panel").TextContent);
     }
 
     [Fact]
-    public void An_idle_machine_is_at_the_foot_of_the_sidebar()
+    public void The_header_draws_the_machine_and_the_left_bar_draws_none_open_or_collapsed()
     {
         Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        Services.AddSingleton(new WorldSession());
         _machine.Machine = new(6144, 8, 0, 0, [], []);
 
-        var side = Render<Salon.UI.Layout.Sidebar>();
+        var layout = Render<Salon.UI.Layout.MainLayout>();
 
-        Assert.Equal(2, side.FindAll(".machine .meter").Count);
-        Assert.NotNull(side.Find(".side > .machine:last-child"));
+        Assert.Single(layout.FindAll("header.top .machine"));
+        Assert.Empty(layout.FindAll("aside.side .meter"));
+        layout.Find(".side-toggle").Click();
+        Assert.Empty(layout.FindAll("aside.side .meter"));
     }
 
     [Fact]
@@ -76,6 +83,7 @@ public class MachineBlockTests : BunitContext
             ["4096 of 8192 MB of memory held; other use 4096 MB; machine 16384 MB", "2 of 8 processors held; other use 3.5; machine 16"],
             Tips(block));
         // The stylesheet colours the key's two entries by these classes.
+        block.Find(".machine-toggle").Click();
         Assert.Single(block.FindAll(".machine-key .salon"));
         Assert.Single(block.FindAll(".machine-key .other"));
     }
@@ -91,15 +99,58 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void With_the_detail_closed_a_count_says_that_something_waits()
+    public void With_the_panel_closed_a_count_says_that_something_waits()
     {
         _machine.Machine = new(6144, 8, 0, 0, [], [Entry("t-9", "check", 1, 1), Entry("t-8", "check", 1, 1)]);
 
         var block = Render<MachineBlock>();
 
-        Assert.Equal("2 waiting", block.Find(".machine-waiting").TextContent);
+        Assert.Equal("2 waiting", block.Find(".machine-toggle .machine-waiting").TextContent);
+    }
+
+    [Theory]
+    [InlineData("button")]
+    [InlineData("outside")]
+    [InlineData("escape")]
+    public void The_open_panel_closes_on_its_button_a_press_outside_it_and_Escape(string by)
+    {
+        _machine.Machine = new(6144, 8, 1, 1, [Entry("t-1", "check", 1, 1)], []);
+        var block = Opened();
+
+        switch (by)
+        {
+            case "button":
+                block.Find(".machine-toggle").Click();
+                break;
+            case "outside":
+                block.Find(".machine-backdrop").Click();
+                break;
+            default:
+                block.Find(".machine-panel").KeyDown("Escape");
+                break;
+        }
+
+        Assert.Empty(block.FindAll(".machine-panel, .machine-backdrop"));
+    }
+
+    [Fact]
+    public void An_open_panel_closes_when_its_lists_empty_and_opens_again_as_idle()
+    {
+        MachineView Idle(int load) => new(6144, 8, 0, 0, [], []) { CpuLoad = new(8, load) };
+        _machine.Machine = new(6144, 8, 1, 1, [Entry("t-1", "check", 1, 1)], []);
+        var block = Opened();
+
+        _machine.Machine = Idle(1);
+        _machine.Raise();
+
+        block.WaitForAssertion(() => Assert.Empty(block.FindAll(".machine-panel")));
+
         block.Find(".machine-toggle").Click();
-        Assert.Empty(block.FindAll(".machine-waiting"));
+        // A panel opened on an idle machine stays through the changes of its load.
+        _machine.Machine = Idle(2);
+        _machine.Raise();
+
+        Assert.Contains("Idle", block.Find(".machine-panel").TextContent);
     }
 
     [Fact]
@@ -108,7 +159,7 @@ public class MachineBlockTests : BunitContext
         _machine.Machine = new(6144, 8, 1, 1, [Entry("t-1", "check", 1, 1)], [Entry("t-9", "check", 1, 1)]);
         var block = Render<MachineBlock>();
         Assert.Equal("false", block.Find(".machine-toggle").GetAttribute("aria-expanded"));
-        Assert.Empty(block.FindAll(".machine-detail, ul, ol"));
+        Assert.Empty(block.FindAll(".machine-panel, ul, ol"));
 
         block.Find(".machine-toggle").Click();
 
@@ -118,7 +169,7 @@ public class MachineBlockTests : BunitContext
 
         block.Find(".machine-toggle").Click();
 
-        Assert.Empty(block.FindAll(".machine-detail, ul, ol"));
+        Assert.Empty(block.FindAll(".machine-panel, ul, ol"));
     }
 
     [Fact]
@@ -178,32 +229,14 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void The_collapsed_sidebar_keeps_the_two_bars_with_their_tips_and_nothing_else()
-    {
-        Services.AddSingleton<ITaskFeed>(new FakeFeed());
-        _machine.Machine = new(6144, 8, 6144, 2, [Entry("t-1", "check", 6144, 2)], [Entry("t-9", "check", 1, 1)], "Something is wrong.");
-        var side = Render<Salon.UI.Layout.Sidebar>();
-        side.Find(".machine-toggle").Click();
-
-        side.Find(".side-toggle").Click();
-
-        Assert.Single(side.FindAll(".side.collapsed .machine.thin"));
-        Assert.Equal(["salon width: 100%", "salon width: 25%"], Bars(side));
-        Assert.Equal(["6144 of 6144 MB of memory held", "2 of 8 processors held"], Tips(side));
-        Assert.All(side.FindAll(".machine .meter"), m => Assert.Equal("0", m.GetAttribute("tabindex")));
-        Assert.Empty(side.FindAll(".machine ul, .machine ol, .machine h3, .machine p, .machine button, .machine-label, .machine-waiting"));
-    }
-
-    [Fact]
-    public void With_no_feed_the_sidebar_shows_no_machine()
+    public void With_no_feed_nothing_is_drawn()
     {
         using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
-        context.Services.AddSingleton<ITaskFeed>(new FakeFeed());
 
-        var side = context.Render<Salon.UI.Layout.Sidebar>();
+        var block = context.Render<MachineBlock>();
 
-        Assert.Empty(side.FindAll(".machine"));
+        Assert.Empty(block.Markup.Trim());
     }
 
     [Fact]
@@ -280,13 +313,19 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void A_problem_is_shown_as_an_alert()
+    public void A_problem_is_flagged_and_announced_with_the_panel_closed_and_read_whole_in_it()
     {
-        _machine.Machine = new(0, 0, 0, 0, [], [], "The resource queue at x/resource-queue.json cannot be understood.");
+        const string problem = "The resource queue at x/resource-queue.json cannot be understood.";
+        _machine.Machine = new(0, 0, 0, 0, [], [], problem);
 
         var block = Render<MachineBlock>();
 
-        Assert.Contains("resource-queue.json", block.Find("[role=alert]").TextContent);
+        Assert.Equal(problem, block.Find(".machine-toggle .machine-flag").GetAttribute("data-tip"));
+        Assert.Equal(problem, block.Find("[role=alert]").TextContent);
+
+        block.Find(".machine-toggle").Click();
+
+        Assert.Equal(problem, block.Find(".machine-panel .problem").TextContent);
     }
 
     [Fact]

@@ -71,7 +71,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
    A layer sets the colours its contents read, so a rule inside one names --panel and --bg as anywhere.
    --soft and --line are washes of the text colour, so they show on every layer. */
 
-.bar-panel, .skins ul, .plane-key { --panel: var(--layer-2); --bg: var(--layer-1); }
+.bar-panel, .machine-panel, .skins ul, .plane-key { --panel: var(--layer-2); --bg: var(--layer-1); }
 .modal { --panel: var(--layer-3); --bg: var(--layer-2); }
 
 h1 { font-size: 1.45rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
@@ -223,18 +223,27 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .side-note { font-size: 0.87rem; margin: 0.2rem 0.5rem; }
 .side-add { color: var(--muted); padding: 0.35rem 0.5rem; text-align: left; width: 100%; }
 .side-add:hover { background: var(--soft); color: var(--text); }
-/* The machine sits at the sidebar's foot and stays in sight while the page scrolls. */
-.machine { background: var(--panel); bottom: 0; margin-top: auto; padding: 0.4rem 0 0.6rem; position: sticky; }
-.machine:not(.thin) { border-top: 1px solid var(--line); }
-.machine .problem { display: block; margin: 0 0.5rem 0.4rem; white-space: normal; }
-.machine-toggle { background: none; border: 0; display: grid; gap: 0.4rem; padding: 0.3rem 0.5rem; text-align: left; width: 100%; }
-.machine-toggle:hover { background: var(--soft); }
-.machine-head { align-items: center; display: flex; gap: 0.5rem; }
-.machine-head .side-heading { margin: 0; }
-.machine-waiting { margin-left: 0; }
-.machine-chevron { color: var(--muted); margin-left: auto; }
-.machine-meters { display: grid; gap: 0.35rem; }
-.machine-meter { align-items: center; display: grid; font-size: 0.85rem; gap: 0.5rem; grid-template-columns: 5.5rem 1fr; }
+/* The machine is a button of the header, and a panel under it. */
+.machine { grid-column: 3; grid-row: 1; justify-self: end; margin: 0; position: relative; }
+.machine-toggle { align-items: center; background: transparent; display: flex; gap: 0.5rem; padding: 0.15rem 0.5rem; text-align: left; }
+.machine.troubled .machine-toggle { border-color: var(--failed); }
+.machine-waiting { margin-left: 0; white-space: nowrap; }
+.machine-flag { background: var(--failed); border-radius: 50%; color: var(--panel); flex: none; font-size: 0.75rem; font-weight: 700; height: 1.1rem; line-height: 1.1rem; text-align: center; width: 1.1rem; }
+.machine-said { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+.machine-meters { display: grid; gap: 0.1rem; }
+.machine-meter { align-items: center; display: grid; font-size: 0.68rem; gap: 0.4rem; grid-template-columns: 3.9rem 4rem; line-height: 1.2; }
+/* Above the command bar's panel, so that a press there closes this one too; below the tooltip. */
+.machine-backdrop { inset: 0; position: fixed; z-index: 21; }
+.machine-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); max-height: min(70vh, 40rem); outline: none; overflow-y: auto; padding: 0.6rem 0.7rem; position: absolute; right: 0; top: calc(100% + 0.4rem); width: 22rem; z-index: 22; }
+.machine-panel .problem { display: block; margin: 0 0 0.5rem; overflow-wrap: anywhere; white-space: normal; }
+/* Where the command bar leaves too little room beside it, the machine goes under the name, and the bar stays as it is. */
+@media (min-width: 641px) and (max-width: 1359px) {
+    .top { row-gap: 0.15rem; }
+    .top > .name { grid-column: 1; grid-row: 1; }
+    .top:has(> .machine) > .bar-wrap { grid-row: 1 / span 2; }
+    .machine { grid-column: 1; grid-row: 2; justify-self: start; }
+    .machine-panel { left: 0; right: auto; }
+}
 /* Whose the use is: salon's commands', or the rest of the machine's. */
 .machine { --salon-use: var(--accent); --other-use: color-mix(in srgb, var(--text) 38%, transparent); }
 .machine-bar { display: flex; position: relative; }
@@ -246,7 +255,6 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .machine-key span::before { border-radius: 2px; content: ""; display: inline-block; height: 0.55rem; margin-right: 0.3rem; width: 0.55rem; }
 .machine-key .salon::before { background: var(--salon-use); }
 .machine-key .other::before { background: var(--other-use); }
-.machine-detail { max-height: 45vh; overflow-y: auto; padding: 0 0.5rem; }
 .machine-heading { margin: 0.7rem 0 0.3rem; }
 .machine-list { display: grid; gap: 0.35rem; list-style: none; margin: 0; padding: 0; }
 .machine-entry { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 0.78rem; min-width: 0; padding: 0.3rem 0.5rem; }
@@ -255,9 +263,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .machine-task { font-weight: 600; }
 .machine-step, .machine-command { color: var(--muted); font-family: var(--mono); }
 .machine-since, .machine-size, .machine-place { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
-.machine.thin { align-self: stretch; padding: 0; bottom: 0.6rem; }
-.machine.thin .machine-meters { gap: 0.3rem; }
-.machine.thin .meter { display: flex; height: 0.35rem; min-width: 0; }
+.machine-meter .meter { height: 0.4rem; min-width: 0; }
 
 /* Dialogs */
 
@@ -673,6 +679,11 @@ button.link:hover { text-decoration: underline; }
     /* Beside the name and the build there is too little room to type in. */
     .top { gap: 0.5rem; grid-template-columns: minmax(0, 1fr); padding-inline: 0.8rem; }
     .bar-wrap { grid-column: 1; }
+    /* Beside the name, with the bar beneath them; its panel is a sheet across the foot of the window. */
+    .top > .name { grid-column: 1; grid-row: 1; }
+    .top:has(> .machine) > .bar-wrap { grid-row: 2; }
+    .machine { grid-column: 1; }
+    .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }
     .transcript > li { grid-template-columns: 4.6rem minmax(0, 1fr); }
     .transcript .kind { display: none; }
@@ -684,12 +695,8 @@ button.link:hover { text-decoration: underline; }
 body:has(.world) { height: 100vh; }
 body:has(.world) > .frame { flex: 1 1 0; min-height: 0; }
 body:has(.world) .side { overflow-y: auto; }
-/* A sticky box stops short of its scroller's padding, which would show the list beneath it. */
-body:has(.world) .machine { bottom: -1.5rem; }
-body:has(.world) .machine.thin { bottom: -0.9rem; }
 @media (max-width: 640px) {
     body:has(.world) .side { max-height: 40vh; }
-    body:has(.world) .machine { position: static; }
     /* The list keeps a width it can be read at, and the column is scrolled to beside it. */
     .world-body { overflow-x: auto; }
     .world-skin:has(> .outline) { min-width: 100%; }

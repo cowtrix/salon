@@ -308,8 +308,9 @@ What it shows:
   or a check that waits for the machine shows "Waiting for resources", its place in line and
   how long, as waiting and not as failed; a call answered that it still waits shows "Still
   waiting".
-- **Machine.** In the sidebar: the machine's budget, the commands that hold it with what each
-  holds now of its claim, and those waiting, while anything holds or waits.
+- **Machine.** A button of the top toolbar: how much of the machine's budget is held, how many
+  wait, and any problem with the machine. It opens a panel of the commands that hold it, with
+  what each holds now of its claim, and those waiting. Escape or a press outside closes it.
 - **Artifacts.** Plan, diff, test results, review, rendered side by side.
 - **Inbox.** Everything waiting on the human: plan approval, clarifying questions, escalations,
   merge.
