@@ -101,6 +101,31 @@ a hint and a spoken name, and never stands alone for an act that ends something.
 16. **A panel holds one subject**: head, then body, with nothing nested inside it but a
     disclosure.
 
+## LongText previews and foldouts
+
+17. **Choose by what the reader needs to keep in view.** Keep the current state,
+    failures and decisions visible. Show a short answer in place.
+
+    - **Use a `LongText` preview to read a passage on its own.** A landing account,
+      brief or long explanation opens in a dialog. Closing it returns the reader to
+      the same row without moving the list.
+    - **Use a foldout to inspect detail alongside its neighbours.** A tool call opens
+      between the agent’s messages. A task’s one-line summary expands into its facts.
+      Give the foldout a heading that still helps when open, such as the tool and
+      file name. Never use the first lines of the body as a heading above the same text.
+
+At a landing, write “Accounts” once. Identify each row by step letter and title.
+Show a clip of the first meaningful line below it. Two accounts that start with the
+same words must still be easy to tell apart.
+
+Use the shared `LongText` control. The preview text, gap and trailing Lucide `expand`
+icon form one button with one tab stop. Highlight the whole row on hover and focus.
+Keep the icon visible as the text clips. Give the button a hint and a spoken name
+that identifies the passage. Escape closes the dialog and returns focus to the button.
+Where a label such as “Full account” already opens the text without a preview, keep it.
+
+SAL-PL-46 covers the clickable preview and its use at landings.
+
 ## Not yet covered
 
 The plane (marks, edges, distances), the bar's dropped panel, the conversation, tables of
