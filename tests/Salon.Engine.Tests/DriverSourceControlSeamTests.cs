@@ -152,6 +152,8 @@ public class DriverSourceControlSourceTests
             .Where(file => Path.GetExtension(file) is ".cs" or ".razor")
             .Select(file => (File: file, Parts: Path.GetRelativePath(sources, file).Split(Path.DirectorySeparatorChar)))
             .Where(one => !one.Parts[0].StartsWith("Salon.SourceControl.", StringComparison.Ordinal) && !one.Parts.Any(part => part is "bin" or "obj"))
+            // Addresses.InSubject reads the mark of a commit already made, and writes none.
+            .Where(one => one.Parts is not ["Salon.Core", "Addresses.cs"])
             .Where(one => File.ReadAllText(one.File) is var text
                 && (text.Contains("\"salon: ", StringComparison.Ordinal) || text.Contains("CommitPrefix", StringComparison.Ordinal)))
             .Select(one => string.Join('/', one.Parts));
