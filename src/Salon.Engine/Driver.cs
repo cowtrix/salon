@@ -1315,43 +1315,10 @@ public sealed class Driver
         /// Why a delegated task may not go on or land as things stand now: its workflow, its rights or what it has
         /// changed is beyond what every bound on it allows. Null when it may, and for every other task.
         /// </summary>
-        public string? Unauthorised()
-        {
-            if (State.Specialist is not { } specialist)
-            {
-                return null;
-            }
-
-            var (authority, gone) = driver.Delegation(specialist, State.Territory, _protectedPaths);
-            if (authority is null)
-            {
-                return gone;
-            }
-
-            var problems = authority.Refusals(workflow).ToList();
-            if (State is { BaseCommit: { } from, Head: { } head })
-            {
-                // Salon's own writing on the branch is not the task's: its record, and the plan it ticks.
-                var salons = State.PlanSteps.Select(Addresses.ParseStep).OfType<StepAddress>()
-                    .SelectMany(step => PlanFiles.PathsOf(Repo.RootFolder, step.Plan))
-                    .ToHashSet(StringComparer.Ordinal);
-                if (Plan?.State().Document is { } document)
-                {
-                    salons.Add(document);
-                }
-
-                var outside = Repo.PathsChanged(from, head)
-                    .Where(path => !path.StartsWith(RecordPath(taskId, ""), StringComparison.Ordinal) && !salons.Contains(path)
-                        && !workflow.Steps.Any(step => step.Kind == StepKind.Author && authority.Writes(step, path)))
-                    .ToList();
-                if (outside.Count > 0)
-                {
-                    problems.Add($"It has changed {string.Join(", ", outside)}, which Specialist {authority.Name} may not have it write now.");
-                }
-            }
-
-            return problems.Count == 0 ? null : string.Join(" ", problems);
-        }
+        public string? Unauthorised() =>
+            State.Specialist is { } specialist
+                ? DelegatedWork.Refusal(driver.Limit, Repo, specialist, taskId, State, workflow, _protectedPaths, Plan?.State().Document)
+                : null;
 
         /// <summary><see cref="OutsideScope"/> for this task: a delegated one is held to every bound on it together.</summary>
         private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document)

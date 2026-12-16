@@ -43,8 +43,9 @@ not permit, or one of whose writing steps could write no path at all, is refused
 given an address. The grant is read as it stands: before each step, when the task ends, when
 its gate is approved and when it is merged, what the task has changed is held to it again. A
 grant narrowed or withdrawn after the start refuses these and says why; the gate stays open,
-so the work can still be rejected. A plan's landing into the repository's branch does not
-read it again.
+so the work can still be rejected. A plan reads it once more when it lands: where a task
+merged into the plan's branch changed what its Specialist may no longer write, the approval is
+withdrawn with the reason and nothing reaches the repository's branch.
 
 A task's branch is named from its address: `sal/tk-5` for SAL-TK-5. It is kept after the
 merge. Work that must not come back is tagged where the task ended: `salon/rejected/<branch>`

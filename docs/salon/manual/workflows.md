@@ -55,7 +55,7 @@ offered no `build`, `test` or `report`. That is so of a task of no plan: in a ta
 approved plan the author writes the plan's territory instead, and what it is offered is judged
 by that territory. A task a Specialist delegated is different: each step writes only what its
 own scope, the Specialist's grant and any plan's territory all allow, the grant must permit
-the workflow, and both are checked again at review, retry, resume and merge
+the workflow, and both are checked again at review, retry, resume, merge and a plan's landing
 ([SAL-CN-2](../concepts/SAL-CN-2-task.md)). A concept ticket is
 `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`.
 
