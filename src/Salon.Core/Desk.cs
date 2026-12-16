@@ -614,7 +614,7 @@ public static class Desk
 
     /// <summary>One task in a line, for a list.</summary>
     public static string Line(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) =>
-        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` {(Faulted(task) ? "faulted twice" : "failed")}: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}";
+        $"- `{task.Reference}` {Format(task.Name ?? task.Description, 80)} | {State(task, check)}{(task.Outcome == TaskOutcome.Escalated && !task.Finished && FailedCheck(task) is { } failed ? $" | check `{failed.Result.Name}` {(Faulted(task) ? "faulted twice" : "failed")}: {Format(ReportText.Line(failed.Report!), 100)}" : "")}{(task.DispatchedBy == Dispatcher ? " | proposed by you" : "")}{(task.PlanSteps.Count > 0 ? $" | for {string.Join(", ", task.PlanSteps)}" : "")}{(task.Mends is { } plan ? $" | mends {plan}" : "")}";
 
     /// <summary>What a Desk is told about one task.</summary>
     /// <param name="unchanged">The tests of this task's checks that failed and passed unchanged.</param>

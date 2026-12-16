@@ -485,6 +485,19 @@ public class WorldViewTests
     }
 
     [Fact]
+    public void A_mend_of_a_plans_branch_is_beneath_the_plan_and_under_none_of_its_steps()
+    {
+        var mend = StoppedTask(TaskOutcome.Escalated) with { Plan = "TST-PL-1" };
+
+        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Done), PStep("b", PlanStepState.Running)]), mend);
+
+        var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        Assert.Equal(plan.Id, world.Find("demo/r")!.Parent);
+        Assert.Equal([NodeState.Passed, NodeState.Running], world.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep).Select(n => n.State));
+        Assert.True(plan.WaitsInside);
+    }
+
+    [Fact]
     public void A_finished_or_declined_plan_is_shown_ended()
     {
         var finished = WithPlan(APlan(runs: false, finished: true, steps: [PStep("a", PlanStepState.Done)])).Find(WorldView.PlanNodeId("demo", PlanAddress))!;

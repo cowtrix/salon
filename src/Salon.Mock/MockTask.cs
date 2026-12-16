@@ -40,7 +40,13 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     public bool Driven { get; set; } = true;
 
     /// <summary>The address of the plan the task is of; set before its last event is recorded.</summary>
-    public string? OfPlan { get; set; }
+    public string? OfPlan
+    {
+        get => _ofPlan;
+        set => (_ofPlan, _view) = (value, null);
+    }
+
+    private string? _ofPlan;
 
     public int BeatsLeft => script.Count - _next;
 

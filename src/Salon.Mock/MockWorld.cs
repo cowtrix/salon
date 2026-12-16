@@ -916,7 +916,8 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         }
 
         var ids = plan.Plan.Steps.SelectMany(s => s.TaskIds).ToHashSet();
-        var used = tasks.Where(t => t.Repository == plan.Repository && ids.Contains(t.TaskId)).Sum(t => t.WeightedTokens ?? 0);
+        var address = plan.Plan.Address.ToString();
+        var used = tasks.Where(t => t.Repository == plan.Repository && (ids.Contains(t.TaskId) || t.Mends == address)).Sum(t => t.WeightedTokens ?? 0);
         return plan with { Plan = plan.Plan with { Spent = spent with { Tasks = used } } };
     }
 
