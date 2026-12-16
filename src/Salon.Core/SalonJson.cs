@@ -140,6 +140,7 @@ public static class SalonJson
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = Weights(document);
+        var providers = Providers(document);
         CheckRightsShape(document);
         var readers = CheckForms(document, out var claims, out var ignores, out var landingOnly, out var alone);
         ToolClaims(document);
@@ -152,7 +153,7 @@ public static class SalonJson
         }
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
-        config = config with { Weights = weights, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
+        config = config with { Weights = weights, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -410,6 +411,40 @@ public static class SalonJson
         path[0] is '/' or '\\' || path.Contains(':') || path.Split('/', '\\').Contains("..");
 
     /// <summary>Takes the weight out of each model given as an object, leaving its id in its place.</summary>
+    private static Dictionary<string, ProviderModels> Providers(JsonNode? document)
+    {
+        var result = new Dictionary<string, ProviderModels>();
+        if (document is not JsonObject root || !root.TryGetPropertyValue("providers", out var node))
+        {
+            return result;
+        }
+
+        if (node is not JsonObject providers)
+        {
+            throw new JsonException("providers must map provider names to their models.");
+        }
+
+        foreach (var (name, entry) in providers)
+        {
+            if (string.IsNullOrWhiteSpace(name) || entry is not JsonObject { Count: 1 } profile
+                || profile["models"] is not JsonObject { Count: > 0 } models)
+            {
+                throw new JsonException($"The provider '{name}' must give a models map and nothing else.");
+            }
+
+            var weights = Weights(profile);
+            var ids = models.Deserialize<Dictionary<string, string>>(Indented)!;
+            if (ids.Any(m => string.IsNullOrWhiteSpace(m.Key) || string.IsNullOrWhiteSpace(m.Value)))
+            {
+                throw new JsonException($"The provider '{name}' needs a level and an id for each model.");
+            }
+
+            result.Add(name, new(ids, weights));
+        }
+
+        return result;
+    }
+
     private static Dictionary<string, double> Weights(JsonNode? document)
     {
         var weights = new Dictionary<string, double>();
@@ -623,17 +658,36 @@ public static class SalonJson
 
     public static string Serialize(SalonConfig config)
     {
-        if (config.Weights.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0 && config.CheckIgnores.Count == 0
+        if (config.Providers.Count == 0 && config.Weights.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0 && config.CheckIgnores.Count == 0
             && config.LandingOnly.Count == 0 && config.Alone.Count == 0)
         {
             return JsonSerializer.Serialize(config, Indented);
         }
 
         var document = JsonSerializer.SerializeToNode(config, Indented)!;
-        var models = document["models"]!.AsObject();
-        foreach (var (name, weight) in config.Weights.Where(w => config.Models.ContainsKey(w.Key)))
+        WriteWeights(document["models"]!.AsObject(), config.Weights);
+        if (config.Providers.Count > 0)
         {
-            models[name] = new JsonObject { ["id"] = config.Models[name], ["weight"] = weight };
+            var providers = new JsonObject();
+            foreach (var (name, profile) in config.Providers)
+            {
+                var models = JsonSerializer.SerializeToNode(profile.Models, Indented)!.AsObject();
+                WriteWeights(models, profile.Weights);
+                providers[name] = new JsonObject { ["models"] = models };
+            }
+
+            document["providers"] = providers;
+        }
+
+        static void WriteWeights(JsonObject models, IReadOnlyDictionary<string, double> weights)
+        {
+            foreach (var (name, weight) in weights)
+            {
+                if (models[name] is JsonValue id)
+                {
+                    models[name] = new JsonObject { ["id"] = id.GetValue<string>(), ["weight"] = weight };
+                }
+            }
         }
 
         var checks = document["checks"]!.AsObject();

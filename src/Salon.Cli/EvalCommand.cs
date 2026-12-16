@@ -201,8 +201,8 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         }
 
         var root = world.Root();
-        var config = ConfigLoader.Load(root);
-        var model = config.Models.GetValueOrDefault(named, named);
+        var config = ConfigLoader.Load(root) with { Provider = providerName };
+        var model = config.SelectedModels.GetValueOrDefault(named, named);
         var review = command == "review";
         var all = Probes.Reader().ReadAll(world.CasesFolder)
             .Where(c => tasks ? c is TaskCase : review ? c is ReviewCase : c is ProbeCase)
@@ -246,7 +246,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 return Fail(Program.Invalid, $"No task case uses the level '{unused}'. The levels are: {string.Join(", ", used)}.");
             }
 
-            if (used.FirstOrDefault(level => !levels.ContainsKey(level) && !config.Models.ContainsKey(level)) is { } missing)
+            if (used.FirstOrDefault(level => !levels.ContainsKey(level) && !config.SelectedModels.ContainsKey(level)) is { } missing)
             {
                 return Fail(Program.SetupFailed, $"No model is given for the level '{missing}': give --model {missing}=<model>, or map it under models in {SalonConfig.RelativePath}.");
             }
@@ -254,7 +254,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             var settings = new TaskSettings
             {
                 Provider = provider,
-                Models = used.ToDictionary(level => level, level => levels.TryGetValue(level, out var chosen) ? config.Models.GetValueOrDefault(chosen, chosen) : config.Models[level]),
+                Models = used.ToDictionary(level => level, level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels[level]),
                 Weights = config,
                 CasesFolder = world.CasesFolder,
                 Commit = commit,

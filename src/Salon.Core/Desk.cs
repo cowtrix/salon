@@ -306,13 +306,13 @@ public static class Desk
             return "";
         }
 
-        var levels = config is { Models.Count: > 0 } && Assembly.Territories(config) is not { Count: > 0 }
+        var levels = config is { SelectedModels.Count: > 0 } && Assembly.Territories(config) is not { Count: > 0 }
             ? Texts.Fill("desk-levels", new Dictionary<string, string> { ["levels"] = Levels(config) })
             : "";
         return "\n\n" + Texts.Fill("desk-shapes", new Dictionary<string, string> { ["lines"] = string.Join('\n', lines), ["levels"] = levels });
     }
 
-    private static string Levels(SalonConfig config) => string.Join(", ", config.Models.Select(m => $"`{m.Key}` ({m.Value})"));
+    private static string Levels(SalonConfig config) => string.Join(", ", config.SelectedModels.Select(m => $"`{m.Key}` ({m.Value})"));
 
     /// <summary>That large or undecided work is planned first. Empty where the Desk has no <see cref="Plans.Workflow"/> workflow.</summary>
     private static string PlanFirst(IEnumerable<string> workflows)

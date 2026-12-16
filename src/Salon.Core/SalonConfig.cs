@@ -1,5 +1,9 @@
 namespace Salon.Core;
 
+public sealed record ProviderModels(
+    IReadOnlyDictionary<string, string> Models,
+    IReadOnlyDictionary<string, double> Weights);
+
 public sealed record SalonConfig
 {
     public const string RelativePath = "docs/salon/salon.json";
@@ -18,6 +22,12 @@ public sealed record SalonConfig
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, double> Weights { get; init; } = new Dictionary<string, double>();
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, ProviderModels> Providers { get; init; } = new Dictionary<string, ProviderModels>();
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string> SelectedModels => Providers.GetValueOrDefault(Provider)?.Models ?? Models;
 
     /// <summary>What the repository may spend in each period, in weighted tokens. Null means cost is not minded.</summary>
     public LimitConfig? Limit { get; init; }
@@ -125,8 +135,19 @@ public sealed record SalonConfig
     public long Budget { get; init; }
 
     /// <summary>The weight of a model by its concrete name: the heaviest of the role levels that name it, or 1.</summary>
-    public double WeightOf(string model) =>
-        Models.Where(m => m.Value == model && Weights.ContainsKey(m.Key)).Select(m => Weights[m.Key]).DefaultIfEmpty(1).Max();
+    public double WeightOf(string model)
+    {
+        var weight = Heaviest(Models, Weights);
+        foreach (var profile in Providers.Values)
+        {
+            weight = Math.Max(weight, Heaviest(profile.Models, profile.Weights));
+        }
+
+        return weight > 0 ? weight : 1;
+
+        double Heaviest(IReadOnlyDictionary<string, string> models, IReadOnlyDictionary<string, double> weights) =>
+            models.Where(m => m.Value == model).Select(m => weights.GetValueOrDefault(m.Key)).DefaultIfEmpty().Max();
+    }
 
     /// <summary>The start of every address of the project: three capital letters or digits. Null takes it from the repository's name.</summary>
     public string? Prefix { get; init; }
@@ -285,12 +306,13 @@ public sealed record PreflightError(PreflightCode Code, string StepId, string Me
 /// <summary>Checks that need the project configuration as well as the workflow.</summary>
 public static class Preflight
 {
-    public static IReadOnlyList<PreflightError> Check(Workflow workflow, SalonConfig config)
+    public static IReadOnlyList<PreflightError> Check(Workflow workflow, SalonConfig config, IReadOnlyDictionary<string, string>? pinned = null)
     {
+        var models = pinned ?? config.SelectedModels;
         var errors = new List<PreflightError>();
         foreach (var step in workflow.Steps)
         {
-            if (step.RunsOnProvider && !config.Models.ContainsKey(step.Model))
+            if (step.RunsOnProvider && !models.ContainsKey(step.Model))
             {
                 errors.Add(new(PreflightCode.UnmappedModel, step.Id,
                     $"Step '{step.Id}' uses model level '{step.Model}', which salon.json does not map."));
@@ -313,7 +335,7 @@ public static class Preflight
                 errors.Add(new(PreflightCode.RightNotOffered, step.Id, refusal));
             }
 
-            if (step.Kind != StepKind.Verify || !config.Models.TryGetValue(step.Model, out var verifierModel))
+            if (step.Kind != StepKind.Verify || !models.TryGetValue(step.Model, out var verifierModel))
             {
                 continue;
             }
@@ -322,7 +344,7 @@ public static class Preflight
             {
                 var author = workflow.FindStep(authorId);
                 if (author is not null
-                    && config.Models.TryGetValue(author.Model, out var authorModel)
+                    && models.TryGetValue(author.Model, out var authorModel)
                     && string.Equals(authorModel, verifierModel, StringComparison.OrdinalIgnoreCase))
                 {
                     errors.Add(new(PreflightCode.VerifierSharesModel, step.Id,

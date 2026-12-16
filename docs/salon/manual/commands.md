@@ -13,11 +13,20 @@ salon task direct --provider codex --description "Simplify the dispatch function
 Use `--codex-path <executable>` if `codex` is not on the path. The same option
 works with `salon eval`. The task keeps the path for later attempts.
 
-Set the workflow's model names in `salon.json` to ids available to the chosen
-provider. The example needs `strong` and `verifier` to name different Codex
-models. Choosing a provider leaves the model ids and weights as configured.
-For a probe, give `--model` directly. The Codex adapter runs steps only.
-Desk and plan owner conversations still need a provider that can resume them.
+For a repository that already names Claude models under `models`, add the
+`providers` member from [the Codex example](codex-models.json) to `salon.json`.
+Keep `claude-code` as the default `provider` for Desk and plan owner conversations.
+Codex runs steps only.
+
+Tasks and evals use the chosen provider's whole `providers.<name>.models` map.
+Only a provider without a map uses the top-level `models`. Include every level
+the workflow uses. For `direct`, give `strong` and `verifier` different ids.
+A task keeps the ids it started with when it resumes. For a probe, `--model`
+takes a level from the chosen map or a concrete id.
+
+The example includes extra levels for trying Terra and Astra in evals.
+The [trial weights](../plans/codex_adapter_plan.md) are estimates.
+SAL-CN-4 explains how the same weights apply across providers.
 
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate

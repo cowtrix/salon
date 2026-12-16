@@ -59,6 +59,18 @@ public class HardeningTests
     }
 
     [Fact]
+    public async Task A_provider_with_its_own_models_cannot_borrow_a_missing_verifier_from_the_default_map()
+    {
+        var config = SalonJson.ParseConfig("""{ "providers": { "fake": { "models": { "strong": "author" } } } }""");
+        using var repo = new SimulatedTestRepo(DefaultConfig with { Providers = config.Providers });
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+
+        var error = await Assert.ThrowsAsync<SalonSetupException>(() => driver.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
+
+        Assert.Equal(SetupError.UnmappedModel, error.Error);
+    }
+
+    [Fact]
     public async Task A_resumed_task_keeps_the_models_it_started_with()
     {
         using var repo = new SimulatedTestRepo();
@@ -67,7 +79,11 @@ public class HardeningTests
         await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
 
         var remapped = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b", ["verifier"] = "model-b" };
-        repo.WriteConfig(DefaultConfig with { Models = remapped });
+        repo.WriteConfig(DefaultConfig with
+        {
+            Provider = "fake",
+            Providers = new Dictionary<string, ProviderModels> { ["fake"] = new(remapped, DefaultConfig.Weights) },
+        });
         var provider = new FakeProvider(Script(Passing));
         var result = await repo.DriverWithChecks(provider).ResumeAsync("task");
 

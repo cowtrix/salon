@@ -241,7 +241,7 @@ public sealed class Driver
 
     public async Task<TaskResult> StartAsync(Workflow workflow, TaskOptions options, CancellationToken cancellationToken = default)
     {
-        var config = ConfigLoader.Load(_repo.RootFolder);
+        var config = ConfigLoader.Load(_repo.RootFolder) with { Provider = _provider.Name };
         if (options is { Mend: not null, Steps.Count: > 0 })
         {
             throw new SalonSetupException(SetupError.NothingToActOn, "A task is for steps of a plan or mends its branch, not both.");
@@ -390,7 +390,7 @@ public sealed class Driver
                 WritesPlan = writes?.ToString(),
                 RewrittenDocument = rewrite?.Document,
                 CatalogueUncommitted = uncommitted,
-                Models = config.Models,
+                Models = config.SelectedModels,
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,
             });
@@ -1008,8 +1008,8 @@ public sealed class Driver
             }
 
             // The models a task started with are the ones it finishes with, whatever salon.json says now.
-            config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
-            ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null);
+            config = ConfigLoader.Load(_repo.RootFolder);
+            ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null, pinned: state.Models);
         }
         catch (SalonSetupException)
         {

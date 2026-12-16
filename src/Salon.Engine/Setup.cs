@@ -109,11 +109,11 @@ public static class ConfigLoader
     }
 
     /// <summary>Throws unless the workflow passes the validator and fits the configuration.</summary>
-    public static void Require(Workflow workflow, SalonConfig config, bool inPlan = false)
+    public static void Require(Workflow workflow, SalonConfig config, bool inPlan = false, IReadOnlyDictionary<string, string>? pinned = null)
     {
         Refuse(workflow, Validator.Validate(workflow, Policy.ProtectedPaths(config), inPlan));
 
-        var errors = Preflight.Check(workflow, config);
+        var errors = Preflight.Check(workflow, config, pinned);
         if (errors.Count > 0)
         {
             var kind = errors[0].Code switch

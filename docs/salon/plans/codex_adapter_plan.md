@@ -214,11 +214,17 @@ allowances. Equal weights do not imply equal shares of either allowance.
 Haiku's price rises above 100,000 prompt tokens. Revisit the table when
 prices, speed settings or the usual prompt lengths change.
 
+## Model selection
+
+The [Codex map](../manual/codex-models.json) can sit alongside the existing
+Claude levels in `salon.json`. Tasks and evals select a map by provider.
+The driver's checks and the task's log use the same concrete ids. SAL-CN-4
+counts spending by id across all maps, including when the default changes.
+
 ## Next checks
 
 1. Check the same cases on Claude with the revised prompt. Check a real allowance
    stop when one occurs. The adapter has no reset time for it.
-2. Consider separate model maps and weights for repositories that switch
-   providers. For now each task uses the repository's model ids as given.
+2. Try the Codex map on a small task and check the reported spending.
 3. Add conversations separately. Verify isolation and recovery of a lost
    session before offering resumption.

@@ -27,6 +27,31 @@ public class WeightsConfigTests
     }
 
     [Fact]
+    public void Spending_across_providers_counts_each_models_tokens_at_its_own_rate()
+    {
+        var config = SalonJson.ParseConfig("""
+            {
+              "providers": {
+                "first": { "models": { "strong": { "id": "a", "weight": 0.05 } } },
+                "second": { "models": { "strong": { "id": "b", "weight": 4 } } }
+              }
+            }
+            """);
+
+        Assert.Equal(45, Spending.Weighted(new Dictionary<string, long> { ["a"] = 100, ["b"] = 10 }, config));
+    }
+
+    [Theory]
+    [InlineData("""null""")]
+    [InlineData("""{ "other": { "models": {} } }""")]
+    [InlineData("""{ "other": { "models": { "strong": " " } } }""")]
+    [InlineData("""{ "other": { "models": { "strong": { "id": "m", "weight": -1 } } } }""")]
+    public void A_bad_provider_map_is_refused_even_when_it_is_not_the_default(string providers)
+    {
+        Assert.Throws<JsonException>(() => SalonJson.ParseConfig($$"""{ "providers": {{providers}} }"""));
+    }
+
+    [Fact]
     public void A_fractional_weight_is_kept()
     {
         var config = SalonJson.ParseConfig("""{ "models": { "cheap": { "id": "model-a", "weight": 0.25 } } }""");
