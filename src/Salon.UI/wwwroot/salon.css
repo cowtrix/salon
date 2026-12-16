@@ -973,7 +973,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .outline .branch > .inside { border-left: 1px solid var(--line); margin-left: 0.85rem; padding-left: 0.5rem; }
 .outline > .branch { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 1rem; padding: 0.3rem 0.5rem 0.6rem; }
 .outline > .branch > .inside { border-left: 0; margin-left: 0; padding-left: 0; }
-.outline .row { align-items: center; border-radius: 6px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; padding: 0.3rem 0.5rem; }
+.outline .row { align-items: center; border-radius: 6px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; padding: 0.3rem 0.5rem; scroll-margin-block: 4rem; }
 .outline .row:hover { background: var(--soft); }
 .outline .row.selected { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .outline:focus-visible .row.focused { box-shadow: inset 0 0 0 2px var(--accent); }

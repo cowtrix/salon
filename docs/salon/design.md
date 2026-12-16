@@ -819,6 +819,14 @@ its heading alone. The plane's order and movement are unchanged.
 
 Changed 2026-12-16, in SAL-PL-41b: **names on the plane are sized and placed for the zoom.** A name is never smaller than 12 pixels on the screen. Names are given room in this order: the selected thing, what waits on you, what runs or is checked, the Desk, other unfinished work, finished work. A name goes under its mark, else over it, else is cut short the same two ways, else is left out; it never lies on a mark, another name or a control. Far out, finished work has no names. A mark's tip, on hover or keyboard focus, gives the whole name. Only names follow the zoom: which marks, links and detail are drawn still follows the state and the selection.
 
+Changed 2026-12-17, in SAL-PL-41d: **entering the list shows the selection, once.** The way to
+the selected row is opened when it is selected, not on each draw, and its row is scrolled into
+view on entry, or when it first arrives. Holding the way open for as long as a thing was
+selected undid the reader's folding, so the list keeps what the reader closed about the
+selection until it is selected anew; a plan that finishes under the keyboard leaves folded
+history folded. No change of the feed scrolls the list. The plane moves as before: what is
+closed in the list is not closed there.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

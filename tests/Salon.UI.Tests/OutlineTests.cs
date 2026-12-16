@@ -10,6 +10,113 @@ using SkinPlane = Salon.UI.Plane.Plane;
 
 namespace Salon.UI.Tests;
 
+/// <summary>Entering the list with a selection, and what the reader does after.</summary>
+public class OutlineRevealTests : PlaneContext
+{
+    /// <summary>A feed whose world lacks some things until they arrive.</summary>
+    private sealed class LateFeed(IWorldFeed inner, Func<string, bool> late) : IWorldFeed
+    {
+        private bool _arrived;
+
+        public WorldView World => _arrived ? inner.World : new WorldView(inner.World.Nodes.Where(n => !late(n.Id)), []);
+
+        public string? Notice => null;
+
+        public DeskDetail? Desk(string nodeId) => inner.Desk(nodeId);
+
+        public BoardDetail? Board(string nodeId) => inner.Board(nodeId);
+
+        public Conversation? Conversation(string id) => inner.Conversation(id);
+
+        public event Action? Changed;
+
+        public void Arrive()
+        {
+            _arrived = true;
+            Changed?.Invoke();
+        }
+
+        public void Refresh() => Changed?.Invoke();
+    }
+
+    private const string Plan = "demo/@plan/DEM-PL-30";
+    private const string History = "[id='history:demo/@desk']";
+
+    private static string RowOf(string nodeId) => $"[id='row:{nodeId}']";
+
+    /// <summary>The finished task of the last finished plan, and the step it is in.</summary>
+    private (string Task, string Step) Nested()
+    {
+        var step = Session.World.Children(Plan).Single().Id;
+        return (Session.World.Children(step).Single().Id, step);
+    }
+
+    private IRenderedComponent<TasksPage> EnterAt(string id)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"list?at={Uri.EscapeDataString(id)}");
+        return RenderList();
+    }
+
+    private IEnumerable<object?> Revealed() => Script.Of("reveal").Select(a => a[0]);
+
+    [Fact]
+    public async Task A_nested_finished_selection_is_shown_on_entry_and_brought_into_view_once()
+    {
+        Open("long-history");
+        var (task, _) = Nested();
+
+        var cut = EnterAt(task);
+
+        cut.WaitForAssertion(() => Assert.Equal([$"row:{task}"], Revealed()));
+        Assert.Equal("true", cut.Find(RowOf(task)).GetAttribute("aria-selected"));
+        await cut.InvokeAsync(() => Session.Show(World.World));
+        Assert.Single(Revealed());
+    }
+
+    [Fact]
+    public async Task What_the_reader_folds_about_the_selection_stays_folded_when_the_feed_changes()
+    {
+        LateFeed feed = null!;
+        Open("long-history", w => feed = new LateFeed(w, _ => false));
+        var (task, step) = Nested();
+        var cut = EnterAt(task);
+
+        cut.Find(RowOf(Plan)).QuerySelector("button.twist")!.Click();
+        await cut.InvokeAsync(feed.Refresh);
+
+        Assert.Empty(cut.FindAll(RowOf(step)));
+        Assert.Equal(task, Session.Selected);
+        Assert.Equal($"row:{Plan}", cut.Find(".outline").GetAttribute("aria-activedescendant"));
+
+        cut.Find(History).Click();
+        await cut.InvokeAsync(feed.Refresh);
+
+        Assert.Empty(cut.FindAll(RowOf(Plan)));
+        Assert.Single(Revealed());
+    }
+
+    [Fact]
+    public async Task A_link_opened_before_its_row_has_arrived_brings_it_into_view_when_it_does_and_only_then()
+    {
+        LateFeed feed = null!;
+        var task = "";
+        Open("long-history", w =>
+        {
+            task = w.World.Children(w.World.Children(Plan).Single().Id).Single().Id;
+            return feed = new LateFeed(w, id => id == task || id.StartsWith(Plan, StringComparison.Ordinal));
+        }, show: false);
+        var cut = EnterAt(task);
+        Assert.Empty(Revealed());
+
+        await cut.InvokeAsync(feed.Arrive);
+
+        cut.WaitForAssertion(() => Assert.Equal([$"row:{task}"], Revealed()));
+        Assert.Equal(task, Session.Selected);
+        await cut.InvokeAsync(feed.Refresh);
+        Assert.Single(Revealed());
+    }
+}
+
 public class OutlineTests : PlaneContext
 {
     public static TheoryData<string> SceneNames() => [.. Scenes.All.Select(s => s.Name)];

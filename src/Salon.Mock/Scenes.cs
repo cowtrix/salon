@@ -198,6 +198,7 @@ public static class Scenes
         (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
         (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two that run, one finished and one declined", false), PlanGroups),
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
+        (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
     ];
 
@@ -254,6 +255,21 @@ public static class Scenes
                 Step("a", "**Built.** It is built and tested.", PlanStepState.Done));
         }
 
+        TaskElsewhere(world);
+    }
+
+    private static void LongHistory(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        for (var n = 1; n < 30; n++)
+        {
+            world.AddPlan("demo", $"{Want(n)}, round {n}", finished: true, budget: null,
+                Step("a", "**Built.** It is built and tested.", PlanStepState.Done));
+        }
+
+        world.AddPlan("demo", "The export may be resumed", finished: true, budget: null,
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)));
         TaskElsewhere(world);
     }
 

@@ -27,6 +27,9 @@ public sealed class WorldSession
     private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
     private readonly HashSet<string> _plansSeen = new(StringComparer.Ordinal);
     private readonly HashSet<string> _history = new(StringComparer.Ordinal);
+    // What the reader closed in the list, which a selection or focus inside must not reopen. The plane reads neither.
+    private readonly HashSet<string> _folded = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _historyFolded = new(StringComparer.Ordinal);
     private string? _focus;
 
     public WorldView World { get; private set; } = WorldView.Empty;
@@ -212,6 +215,8 @@ public sealed class WorldSession
 
         _opened.RemoveWhere(id => world.Find(id) is null);
         _history.RemoveWhere(id => world.Find(id) is null);
+        _folded.RemoveWhere(id => world.Find(id) is null);
+        _historyFolded.RemoveWhere(id => world.Find(id) is null);
 
         // What holds a plan is opened once, when the plan is first seen, and may be closed after.
         foreach (var plan in world.Nodes.Where(n => n is { Kind: NodeKind.Plan, Parent: not null }))
@@ -244,7 +249,34 @@ public sealed class WorldSession
             Repository = RepositoryOf(node) ?? Repository;
         }
 
+        Reveal();
         Tell();
+    }
+
+    // A selection made anew opens the way to its row in the list, through whatever had been folded.
+    private void Reveal()
+    {
+        // A link's row is inside the node it starts from, so that node is opened too.
+        var at = SelectedLink is { } link ? World.Find(link.From) : SelectedNode;
+        if (at is not null && SelectedLink is not null)
+        {
+            _folded.Remove(at.Id);
+        }
+
+        for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
+        {
+            if (at.Parent is not { } holder)
+            {
+                continue;
+            }
+
+            _folded.Remove(holder);
+            if (GroupOf(at) == PlanGroup.History)
+            {
+                _historyFolded.Remove(holder);
+                _history.Add(holder);
+            }
+        }
     }
 
     public void Clear() => Select(null);
@@ -302,13 +334,31 @@ public sealed class WorldSession
         }
     }
 
+    /// <summary>The reader opens or closes a row of the list. Closing holds although the selection is inside.</summary>
     public void Open(string id, bool open = true)
     {
-        if (World.Find(id) is not null && (open ? _opened.Add(id) : _opened.Remove(id)))
+        if (World.Find(id) is null)
+        {
+            return;
+        }
+
+        var changed = open
+            ? _opened.Add(id) | _folded.Remove(id)
+            : _opened.Remove(id) | _folded.Add(id);
+        // The keyboard does not stay on a row that is folded away.
+        if (!open && Focus is { } focus && (OnHistory == id || Inside(World.Find(focus), id)))
+        {
+            Focus = id;
+        }
+
+        if (changed)
         {
             Changed?.Invoke();
         }
     }
+
+    /// <summary>Whether the list shows a node's children: as <see cref="IsOpened"/>, unless the reader closed it.</summary>
+    public bool IsListOpen(string id) => !_folded.Contains(id) && IsOpened(id);
 
     /// <summary>
     /// Whether a node's children are to be shown: it was opened, it is selected, or the selection or the focus
@@ -379,8 +429,13 @@ public sealed class WorldSession
             return;
         }
 
-        if (!_history.Remove(id))
+        if (_history.Remove(id))
         {
+            _historyFolded.Add(id);
+        }
+        else
+        {
+            _historyFolded.Remove(id);
             _history.Add(id);
         }
 
@@ -411,6 +466,11 @@ public sealed class WorldSession
                 Select(at);
                 return true;
             case "Enter":
+                if (Focus is { } into)
+                {
+                    _folded.Remove(into);
+                }
+
                 MoveListed(FocusMove.In);
                 return true;
             case "Escape" when Selected is null:
@@ -477,7 +537,8 @@ public sealed class WorldSession
         return rows;
     }
 
-    // A row that has the keyboard is not folded away beneath it, as when its plan finishes.
+    // A row that has the keyboard is not folded away beneath it, as when its plan finishes. Where the reader had
+    // folded the finished plans, they stay folded and the keyboard goes to their heading.
     private void Tell()
     {
         var at = Focus is { } focus ? World.Find(focus) : null;
@@ -485,7 +546,15 @@ public sealed class WorldSession
         {
             if (GroupOf(at) == PlanGroup.History && at.Parent is { } holder)
             {
-                _history.Add(holder);
+                if (_historyFolded.Contains(holder))
+                {
+                    Focus = holder;
+                    OnHistory = holder;
+                }
+                else
+                {
+                    _history.Add(holder);
+                }
             }
         }
 
