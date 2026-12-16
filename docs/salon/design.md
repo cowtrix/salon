@@ -306,7 +306,8 @@ What it shows:
 
 - **Task graph.** The workflow as nodes, with live state per step (waiting, running, passed,
   failed, escalated) and which model is on each.
-- **Step detail.** Streaming transcript, tool calls, files touched, tokens and cost. A call
+- **Step detail.** Streaming transcript, tool calls, one tree of the write scope and the
+  files touched, tokens and cost. A call
   or a check that waits for the machine shows "Waiting for resources", its place in line and
   how long, as waiting and not as failed; a call answered that it still waits shows "Still
   waiting".

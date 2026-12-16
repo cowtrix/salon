@@ -187,6 +187,7 @@ public static class Scenes
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("gate-asks", "a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
+        (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
     ];
@@ -972,6 +973,41 @@ public static class Scenes
 
         // A third task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>A task whose first try wrote where it may not, and whose second kept its work with one file put back.</summary>
+    private static void ScopeAndFiles(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed with
+        {
+            Steps = [.. MockWorkflows.Reviewed.Steps.Select(s => s.Id == "implement" ? s with { WriteScope = ["src/**", "tests/**/*.cs", "guide/export.md", "samples/**"] } : s)],
+        };
+        var implement = workflow.FindStep("implement")!;
+
+        List<Beat> strayed =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Record(new ScopeViolation { StepId = implement.Id, Attempt = task.Attempt(implement), Paths = ["docs/notes.md"] });
+                task.Finish(implement, false, "scope violation: docs/notes.md");
+                task.Start(implement);
+                task.Touch(implement, "src/Export.cs");
+                task.Touch(implement, "src/Export/Resume.cs");
+                task.Touch(implement, "src/Export/Formats/CommaSeparatedValuesWithAHeaderRowAndQuotedFieldsWriterForResumedExports.cs");
+                task.Touch(implement, "tests/ExportTests.cs");
+                task.Record(new FilesPutBack { StepId = implement.Id, Attempt = task.Attempt(implement), Paths = ["README.md"] });
+                task.Finish(implement, true, "The export resumes where it stopped.");
+            },
+        ];
+
+        world.AddTask("demo", workflow, Want(2), strayed, 100, Minutes(12));
+
+        // A second task is under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
     private static void Toolbars(MockWorld world)

@@ -39,7 +39,6 @@
                     }
                 </dd>
             </div>
-            <div><dt>Write scope</dt><dd>@(Step.Step.WriteScope.Count == 0 ? "None" : string.Join(", ", Step.Step.WriteScope))</dd></div>
         }
         @if (Step.Step.Verifies.Count > 0)
         {
@@ -55,7 +54,11 @@
         }
     </dl>
 
-    @if (Step.Attempts.Count > 0)
+    @if (Step.Attempts.Count == 0)
+    {
+        @Files(null, false)
+    }
+    else
     {
         var attempt = Chosen;
         @if (Step.Attempts.Count > 1)
@@ -126,31 +129,7 @@
                 </div>
             }
 
-            @if (attempt.ScopeViolations.Count > 0)
-            {
-                <div class="result failed">
-                    <h3>Out of scope</h3>
-                    <ul class="files">
-                        @foreach (var path in attempt.ScopeViolations)
-                        {
-                            <li><code>@path</code></li>
-                        }
-                    </ul>
-                </div>
-            }
-
-            @if (attempt.PutBack.Count > 0)
-            {
-                <div class="result">
-                    <h3 @attributes='Tip.On("Written out of scope; the rest was kept")'>Put back</h3>
-                    <ul class="files">
-                        @foreach (var path in attempt.PutBack)
-                        {
-                            <li><code>@path</code></li>
-                        }
-                    </ul>
-                </div>
-            }
+            @Files(attempt, reported)
 
             @if (attempt.Checks.Count > 0 || attempt.QueuedCheck is not null)
             {
@@ -205,23 +184,6 @@
                         <pre class="output">@(check.Output.Length == 0 ? "No output" : check.Output)</pre>
                     </details>
                 }
-            }
-
-            @if (attempt.Files.Count > 0)
-            {
-                <h3>
-                    Files changed
-                    @if (!reported)
-                    {
-                        <span class="count">@attempt.Files.Count</span>
-                    }
-                </h3>
-                <ul class="files">
-                    @foreach (var path in attempt.Files)
-                    {
-                        <li>@if (_kinds.TryGetValue(path, out var kind)) { <ChangeSign Kind="kind" /> }<code>@path</code></li>
-                    }
-                </ul>
             }
 
             @if (attempt.Compressions.Count > 0)
@@ -370,6 +332,33 @@
         _reading = open && Step.Attempts.Count > 0 ? (Step.Attempts.ToList().IndexOf(Chosen), FirstShown(Chosen)) : null;
         return OnReading.InvokeAsync(open);
     }
+
+    /// <summary>The write scope and what the attempt wrote, in one tree. A step run by no provider has no scope to show.</summary>
+    private RenderFragment Files(AttemptView? attempt, bool reported) => __builder =>
+    {
+        var files = attempt?.Files ?? [];
+        var changed = files.Count > 0 || attempt?.ScopeViolations.Count > 0 || attempt?.PutBack.Count > 0;
+        var scope = Step.Step.RunsOnProvider ? Step.Step.WriteScope : null;
+        if (!changed && scope is null)
+        {
+            return;
+        }
+
+        <h3>
+            @(changed ? "Files changed" : "Write scope")
+            @if (files.Count > 0 && !reported)
+            {
+                <span class="count">@files.Count</span>
+            }
+        </h3>
+        @if (scope is { Count: 0 })
+        {
+            <p class="muted">May write nothing</p>
+        }
+        @* Keyed, so that a folder folded in one step or attempt is not folded in the next. *@
+        <FileTree @key="(Step.Step.Id, attempt?.Number)" Paths="files" Scope="scope" Kinds="_kinds"
+                  OutOfScope="attempt?.ScopeViolations ?? []" PutBack="attempt?.PutBack ?? []" />
+    };
 
     private static string SlowText(SlowCheck slower) =>
         $"Took {ReportText.Duration(TimeSpan.FromMilliseconds(slower.TakenMs))}, usually {ReportText.Duration(TimeSpan.FromMilliseconds(slower.UsualMs))}";

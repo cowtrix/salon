@@ -78,6 +78,15 @@
   "Full account" opens the attempt's whole result. An attempt with no findings shows the
   first line of its result, with "Open". A task shows the report of its last author's step
   above its steps.
+- **A step's write scope and files are one tree** (`Components/FileTree.razor`), in the
+  step's detail under "Files changed", or "Write scope" where the attempt chosen changed
+  nothing. Folders fold. A pattern stands, marked "scope", on the folder its literal start
+  names, or as a row of its own. A folder or file in the write scope carries ✎, which its
+  contents do not repeat; a folder only partly covered has none. A file the attempt wrote
+  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". What
+  matches is decided by `Globs`, as when a scope is enforced. A step that may write nothing
+  says so. The task's change lists its files in the same tree, with no scope. The
+  `write-scope` scene shows both.
 - **A suggested act.** Where the agent of a task's step suggested an act, `AttemptReport`
   draws under that step's report "Suggested" with the act and the reason, and a way to the
   bar, not a button that acts. It is drawn only for the step's latest attempt and only while
@@ -162,6 +171,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

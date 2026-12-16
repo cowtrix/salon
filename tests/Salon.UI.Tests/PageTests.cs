@@ -468,7 +468,7 @@ public class StepDetailTests : BunitContext
         // A step with no title says its kind and still shows its role.
         Assert.StartsWith("Author", step["Role"]);
         Assert.EndsWith("Implement the task.", step["Role"]);
-        Assert.Equal("src/**, tests/**", step["Write scope"]);
+        Assert.Equal(["**", "**"], detail.FindAll(".file-tree .scope-pattern code").Select(c => c.TextContent));
         Assert.Equal(["Attempt 1 Failed", "Attempt 2 Passed", "Attempt 3 Passed"], detail.FindAll(".tabs.small button").Select(b => b.TextContent));
         Assert.Equal(["Failed", "Passed", "Passed"], detail.FindAll(".tabs.small button .state").Select(b => b.TextContent));
         // The stylesheet colours a tab's state by the button's class.
@@ -562,12 +562,9 @@ public class StepDetailTests : BunitContext
         Assert.Empty(detail.FindAll(".transcript script, .transcript b"));
 
         Assert.Equal("scope violation: docs/notes.md", detail.Find(".result.failed .markdown").TextContent.Trim());
-        var lists = detail.FindAll("ul.files").Select(l => l.TextContent.Trim()).ToList();
-        Assert.Equal(3, lists.Count);
-        Assert.Equal("docs/notes.md", lists[0]);
-        Assert.Equal("src/a.cs", lists[1]);
-        Assert.Contains("auto · 71,234 tokens before", lists[2]);
-        Assert.Contains("Out of scope", detail.Markup);
+        Assert.Equal(["docs/notes.md", "src/a.cs"], detail.FindAll("li.tree-file > code").Select(f => f.GetAttribute("data-tip")));
+        Assert.Contains("Out of scope", detail.Find("li.tree-file > code[data-tip='docs/notes.md']").ParentElement!.TextContent);
+        Assert.Contains("auto · 71,234 tokens before", detail.Find(".attempt > ul.files").TextContent);
     }
 
     [Fact]
@@ -607,7 +604,7 @@ public class StepDetailTests : BunitContext
         var step = Facts(detail, "section > dl.facts");
         Assert.Equal("implement", step["Reviews"]);
         Assert.Equal("implement", step["Inputs"]);
-        Assert.Equal("None", step["Write scope"]);
+        Assert.Contains("May write nothing", detail.Markup);
         Assert.Equal("Correct and complete.", detail.Find(".result.passed .markdown").TextContent.Trim());
         Assert.Empty(detail.FindAll(".transcript"));
         Assert.Empty(detail.FindAll(".tabs.small"));
