@@ -63,6 +63,9 @@ public sealed record WorldNode
 
     public string Label { get; init; } = "";
 
+    /// <summary>On a plan whose label has a display title: the heading of its document. Null otherwise.</summary>
+    public string? Heading { get; init; }
+
     /// <summary>For a task: the emoji its agent chose to stand for it. Null until one has.</summary>
     public string? Icon { get; init; }
 
@@ -294,6 +297,7 @@ public sealed class WorldView
                 Kind = NodeKind.Plan,
                 Address = plan.Address.ToString(),
                 Label = plan.Title.Length > 0 ? $"{plan.Address} {plan.Title}" : plan.Address.ToString(),
+                Heading = plan.Heading.Length > 0 && plan.Heading != plan.Title ? plan.Heading : null,
                 State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 // A gate's choices mark the gate's own node; one asked away from a gate has none but the plan's.

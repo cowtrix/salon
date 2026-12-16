@@ -104,6 +104,9 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>The paths the plan asks to write within, from its <c>Territory:</c> line; null where it has none.</summary>
     public IReadOnlyList<string>? Territory { get; init; }
 
+    /// <summary>The short title the page shows in place of the heading, from its <c>Display title:</c> line; null where it has none or a blank one.</summary>
+    public string? DisplayTitle { get; init; }
+
     /// <summary>The weighted tokens the plan asks for, from its <c>Budget:</c> line; null where it has none.</summary>
     public long? Budget { get; init; }
 
@@ -320,6 +323,9 @@ public static partial class Plans
     [GeneratedRegex(@"^Budget:\s*(.*?)(?:\s*tokens)?\.?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex BudgetLine();
 
+    [GeneratedRegex(@"^Display title:(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex DisplayTitleLine();
+
     /// <summary>Anything that looks like a list item with a box, however it is spaced or marked.</summary>
     [GeneratedRegex(@"^\s*(?:>\s*)*(?:[-*+]|[0-9]+[.)])\s*\[\s*[xX\-]?\s*\](?![(\[])")]
     private static partial Regex AnyBox();
@@ -382,7 +388,7 @@ public static partial class Plans
         return text;
     }
 
-    /// <summary>Reads a plan's steps from its document, and the territory and budget it asks for. A line inside a fenced block is not read.</summary>
+    /// <summary>Reads a plan's steps from its document, its display title, and the territory and budget it asks for. A line inside a fenced block is not read.</summary>
     public static PlanDocument Read(Address address, string text)
     {
         var steps = new List<PlanStep>();
@@ -395,6 +401,7 @@ public static partial class Plans
         (int Line, int Last, bool Ticked, string Content, List<(int Indent, string Text)> More)? item = null;
         IReadOnlyList<string>? territory = null;
         long? budget = null;
+        string? displayTitle = null;
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
@@ -474,7 +481,7 @@ public static partial class Plans
             steps[i] = step with { Ticked = parts.TrueForAll(p => p.Ticked) };
         }
 
-        return new PlanDocument(address, steps, problems) { Territory = territory, Budget = budget };
+        return new PlanDocument(address, steps, problems) { Territory = territory, Budget = budget, DisplayTitle = displayTitle };
 
         void Asked(string line, int at)
         {
@@ -489,6 +496,15 @@ public static partial class Plans
                 }
 
                 territory ??= given;
+            }
+            else if (DisplayTitleLine().Match(line) is { Success: true } shown && shown.Groups[1].Value.Trim() is { Length: > 0 } title)
+            {
+                if (displayTitle is not null)
+                {
+                    problems.Add(new(PlanProblemCode.BadAsking, address, null, at, $"Line {at} gives the plan's display title a second time."));
+                }
+
+                displayTitle ??= title;
             }
             else if (BudgetLine().Match(line) is { Success: true } tokens)
             {

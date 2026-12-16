@@ -48,7 +48,14 @@
                     <li @key="above.Id">
                         @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
                         {
+                            @* A step with one task has no view of its own: its state and whole text are had from here. *@
                             <span @attributes="Tip.On(Session.SpokenNameOf(above))">@Format.Cut(Crumb(above), 28)</span>
+                            <StatusBadge Kind="@Format.Css(above)" Text="@WorldSession.StateName(above)" />
+                            @InsideBadge(above.WaitsInside)
+                            @if (above.Text is { Length: > 0 } brief)
+                            {
+                                <LongText @key="above.Id" Title="Step" Text="@brief" ClosedLabel="Brief" />
+                            }
                         }
                         else
                         {
@@ -87,18 +94,6 @@
     }
     else
     {
-        @* A step with one task has no view of its own: what it says and asks is shown above the task. *@
-        @if (node.Kind == NodeKind.Task && Session.StepOfOnly(node.Id) is { } over)
-        {
-            <section class="step-above" aria-label="Step">
-                <h3>@over.Letter @StepTitles.Of(over.Text ?? "")</h3>
-                <StatusBadge Kind="@Format.Css(over)" Text="@WorldSession.StateName(over)" />
-                @InsideBadge(over.WaitsInside)
-                @Escalated(over)
-                @StepSaid(over)
-            </section>
-        }
-
         <header class="column-head">
             @if ((step is not null && node.Kind != NodeKind.Attempt ? Format.Label(step.Step.Kind) : WorldSession.KindName(node.Kind)) is var kind
                 && !string.Equals(kind, node.Label, StringComparison.OrdinalIgnoreCase))
@@ -106,7 +101,31 @@
                 <p class="kind">@kind</p>
             }
 
-            <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
+            @* A plan's and a plan step's labels hold what the address beside them says, so their headings do not. *@
+            @{
+                var planTitle = node is { Kind: NodeKind.Plan, Address: { } named } && node.Label.StartsWith(named, StringComparison.Ordinal)
+                    ? node.Label[named.Length..].Trim()
+                    : null;
+                var untitled = planTitle is { Length: 0 };
+            }
+            <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">
+                @if (node.Kind == NodeKind.PlanStep)
+                {
+                    <b class="step-letter">@node.Letter</b>@(" ")@StepTitles.Of(node.Text ?? "")
+                }
+                else if (untitled)
+                {
+                    @AddressCode(node.Address!)
+                }
+                else if (planTitle is not null)
+                {
+                    @((node.Icon is { Length: > 0 } icon ? $"{icon} " : "") + planTitle)
+                }
+                else
+                {
+                    @Format.Title(node)
+                }
+            </h2>
             @if (node.Kind == NodeKind.Desk)
             {
                 <button type="button" class="about" aria-label="About" @attributes="Tip.On(AboutDesk)"><Icon Name="info" /></button>
@@ -144,15 +163,22 @@
                 @InsideBadge(node.WaitsInside)
             }
 
-            @if (node.Address is { } address)
+            @if (node.Address is { } address && !untitled)
             {
-                <code class="address" @attributes='Tip.On("How to refer to this")'>@address</code>
+                @AddressCode(address)
             }
         </header>
 
         @if (tooled)
         {
-            <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk" />
+            <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk"
+                     FullWidth="@(node.Kind == NodeKind.Task && task is not null ? Format.Address(task) : null)" />
+        }
+
+        @* Keyed by the task, so that facts left open stay open between the task and its steps. *@
+        @if (tooled && task is not null)
+        {
+            <TaskFacts @key="@($"facts {task.Repository} {task.TaskId}")" Task="task" Folder="@(folder?.Path ?? task.Repository)" />
         }
 
         @if (speaker is not null)
@@ -177,6 +203,15 @@
             }
         }
 
+        @* What a step with one task asks of the person is answered from the task. *@
+        @if (node.Kind == NodeKind.Task && Session.StepOfOnly(node.Id) is { } over)
+        {
+            <section class="step-of" aria-label="Step">
+                @Escalated(over)
+                @StepSaid(over, withText: false)
+            </section>
+        }
+
         @Escalated(node)
 
         @switch (node.Kind)
@@ -189,6 +224,10 @@
                 var held = Session.World.Nodes.Where(n => n.Repository == node.Repository
                     && (n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep || (n.Kind == NodeKind.Board && n.Parent == node.Repository))).ToList();
                 var waiting = held.Where(n => n.Kind != NodeKind.Board && n.WaitsOnHuman).ToList();
+                // A plan listed as waiting is not listed again. Of the rest, those that hold something for the person come first.
+                var plans = held.Where(n => n is { Kind: NodeKind.Plan, Live: true } && !waiting.Contains(n))
+                    .OrderByDescending(n => n.AsksYou || n.WaitsInside || n.WaitingFor is not null)
+                    .ToList();
                 @if (node.Problem is { } wrong)
                 {
                     <div class="banner failed" role="alert">@wrong</div>
@@ -216,7 +255,8 @@
                         {
                             <li @key="one.Id">
                                 <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
-                                @if (one.State != NodeState.AwaitingHuman)
+                                @* A plan's state is not said by its place here: it may be not approved, or running. *@
+                                @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
                                 {
                                     <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
                                 }
@@ -226,14 +266,39 @@
                     </ul>
                 }
 
+                @if (plans.Count > 0)
+                {
+                    <h3>Active plans</h3>
+                    <ul class="desk-plans">
+                        @foreach (var plan in plans)
+                        {
+                            <li @key="plan.Id">
+                                <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@plan.Label</button>
+                                <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
+                                @if (plan.WaitingFor is { } left)
+                                {
+                                    <StatusBadge Kind="waiting" Text="@($"⏳ {left}")" />
+                                }
+                                @if (plan.AsksYou)
+                                {
+                                    <StatusBadge Kind="awaiting" Text="waiting on you" />
+                                }
+                                @InsideBadge(plan.WaitsInside)
+                            </li>
+                        }
+                    </ul>
+                }
+
                 @if (World.Notes(node.Id) is { } deskNotes)
                 {
-                    <DeskNotesPanel Notes="deskNotes" />
+                    var notesFold = $"notes {node.Id}";
+                    <DeskNotesPanel @key="notesFold" Notes="deskNotes" Open="_unfolded.Contains(notesFold)" OnToggle="() => Fold(notesFold)" />
                 }
 
                 @if (World.CommitHistory(node.Id) is { Count: > 0 } commits)
                 {
-                    <CommitHistory @key="@($"commits {node.Id}")" Commits="commits" Session="Session" Repository="@node.Repository" />
+                    var commitsFold = $"commits {node.Id}";
+                    <CommitHistory @key="commitsFold" Commits="commits" Session="Session" Repository="@node.Repository" Open="_unfolded.Contains(commitsFold)" OnToggle="() => Fold(commitsFold)" />
                 }
 
                 @if (commands is not null && folder is { Missing: false })
@@ -276,6 +341,13 @@
 
                 @StepMarks(node)
 
+                @if (node.Heading is { } heading)
+                {
+                    <dl class="facts plan-heading">
+                        <div><dt>Full title</dt><dd>@heading</dd></div>
+                    </dl>
+                }
+
                 @* A plan's other tasks are reached through its steps. *@
                 var mends = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
                 @if (mends.Count > 0)
@@ -311,26 +383,20 @@
 
                 break;
             case NodeKind.Task when task is not null:
-                <p><a class="full-width" href="@Format.Address(task)">Open at full width</a></p>
-                <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false" />
+                <CascadingValue Value="Session.Views" IsFixed="true">
+                    <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                                Instructions="PlanInstructions.Of(Session.World, task)" />
+                </CascadingValue>
 
                 break;
-            case NodeKind.Gate when task is not null && step is not null:
-                <StepDetail @key="node.Id" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Head="false" />
-                <ChangeView @key="@($"change {node.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
-                @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
-                {
-                    <StepDetail @key="@($"{node.Id} {check.Step.Id}")" Step="check" Stalled="task.Stalled" />
-                }
-
-                break;
-            case NodeKind.Agent or NodeKind.Check or NodeKind.Attempt when task is not null && step is not null:
-                @if (node.Kind == NodeKind.Agent && task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) is > 0 and var back)
-                {
-                    <p class="muted">Sent back @back @(back == 1 ? "time" : "times")</p>
-                }
-
-                <StepDetail @key="node.Id" Repository="@task.Repository" TaskId="@task.TaskId" Step="step" Task="task" Message="@message" OnMessage="Session.Talk" Stalled="task.Stalled" Attempt="@node.Attempt" Head="@(node.Kind == NodeKind.Attempt)" />
+            case NodeKind.Gate or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt when task is not null && step is not null:
+                var back = node.Kind == NodeKind.Agent ? task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) : 0;
+                <CascadingValue Value="Session.Views" IsFixed="true">
+                    <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                                Step="@step.Step.Id" Attempt="@node.Attempt" StepHead="@(node.Kind == NodeKind.Attempt)"
+                                StepNote="@(back > 0 ? $"Sent back {back} {(back == 1 ? "time" : "times")}" : null)"
+                                OnSelectStep="chosen => SelectStep(task, chosen)" Instructions="PlanInstructions.Of(Session.World, task)" />
+                </CascadingValue>
 
                 break;
             default:
@@ -347,6 +413,20 @@
     [Parameter]
     public bool Wide { get; set; }
 
+    /// <summary>A step chosen in the graph is selected in the world, so that the heading names what is shown.</summary>
+    private bool SelectStep(TaskView task, string stepId)
+    {
+        var chosen = Session.World.Nodes.FirstOrDefault(n => n.Repository == task.Repository && n.TaskId == task.TaskId && n.StepId == stepId
+            && n.Kind is NodeKind.Gate or NodeKind.Agent or NodeKind.Check);
+        if (chosen is null || chosen.Id == Session.Selected)
+        {
+            return false;
+        }
+
+        Session.Select(chosen.Id);
+        return true;
+    }
+
     [Parameter]
     public EventCallback OnWiden { get; set; }
 
@@ -354,8 +434,25 @@
 
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 
+    // Which of the Desks' folds are open, so that each Desk has its own and finds it as it left it.
+    private readonly HashSet<string> _unfolded = [];
+
+    private void Fold(string fold)
+    {
+        if (!_unfolded.Remove(fold))
+        {
+            _unfolded.Add(fold);
+        }
+    }
+
     private PlanMoveState MovesOn(string planNode) =>
         _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
+
+    // Focus selects the whole address, so that one press or a Tab to it is enough to copy it.
+    private static RenderFragment AddressCode(string address) => __builder =>
+    {
+        <code class="address" tabindex="0" onfocus="getSelection().selectAllChildren(this)" onclick="getSelection().selectAllChildren(this)" @attributes='Tip.On("How to refer to this")'>@address</code>
+    };
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 
@@ -429,9 +526,9 @@
     };
 
     /// <summary>A step's text, marks, moves and parts.</summary>
-    private RenderFragment StepSaid(WorldNode node, string? message = null) => __builder =>
+    private RenderFragment StepSaid(WorldNode node, string? message = null, bool withText = true) => __builder =>
     {
-        @if (StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
+        @if (withText && StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
         {
             <div class="step-text"><LongText @key="node.Id" Title="Step" Text="@beneath" /></div>
         }

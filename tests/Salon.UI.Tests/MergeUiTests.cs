@@ -80,7 +80,7 @@ public class MergeDetailTests : BunitContext
     }
 
     private static string[] Facts(IRenderedComponent<TaskDetail> cut) =>
-        [.. cut.FindAll("details.about dl.facts dt").Select(d => d.TextContent)];
+        [.. cut.FindAll("details.task-facts dl.facts dt").Select(d => d.TextContent)];
 
     [Fact]
     public void A_held_merge_shows_the_banner_with_the_reason_and_buttons_to_merge_or_decline()
@@ -117,7 +117,7 @@ public class MergeDetailTests : BunitContext
         var cut = Detail(MergeSamples.Merged());
 
         Assert.Empty(cut.FindAll(".banner.awaiting"));
-        var merged = cut.FindAll("details.about dl.facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Merged").QuerySelector("dd")!;
+        var merged = cut.FindAll("details.task-facts dl.facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Merged").QuerySelector("dd")!;
         Assert.Equal("main", merged.QuerySelector("code")!.TextContent);
         Assert.Contains(Format.Commit("ffffffff55555555"), merged.TextContent);
     }

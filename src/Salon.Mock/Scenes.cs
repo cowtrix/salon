@@ -144,6 +144,7 @@ public static class Scenes
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
+        (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
         (new("fully-held", "two tasks that build and hold all of the machine, with none waiting", false), FullyHeld),
@@ -177,7 +178,7 @@ public static class Scenes
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
-        (new("quiet-plans", "a plan that is checking after main moved, and one whose next step waits for a free place", false), QuietPlans),
+        (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, and one stopped by a failed check", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
         (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
@@ -192,7 +193,88 @@ public static class Scenes
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
+        (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
+        (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
     ];
+
+    private static void BusyDesk(MockWorld world)
+    {
+        static PlanStepView[] Two(PlanStepState first, PlanStepState landing) =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", first),
+            Step("b", "**The landing.** The record lands.", landing, gate: true) with { After = ["a"] },
+        ];
+
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Watching the exports.", NodeState.AwaitingHuman);
+        world.Offer(
+            desk,
+            "Desk",
+            "Where should the new report be written?",
+            [
+                new("docs", "docs/reports", "It is found with the other reports", "A move"),
+                new("out", "out/", "It is kept out of the repository", "A move and a change to the ignore list"),
+            ],
+            "docs",
+            "Every report so far lives there.",
+            "A report in the wrong place is lost to the one who looks for it.",
+            proceedsMeanwhile: false);
+
+        world.AddPlan("demo", "Report clearing", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Running, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Heading = "Reports are kept for a week and cleared away each night, and the clearing is logged" });
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Runs = false, Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]) });
+        world.AddPlan("demo", "Webhooks are retried", finished: true, budget: null, Two(PlanStepState.Done, PlanStepState.Done));
+
+        // One task at its gate, and one under way.
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+
+        world.Note("demo",
+        [
+            .. Enumerable.Range(1, 12).Select(n => new Salon.UI.DeskNoteEntry(
+                $"N{n}",
+                n <= 3 ? "rules" : n <= 9 ? "incidents" : "facts",
+                $"A check of the exporter failed while the machine was busy and passed when it ran again unchanged. Before asking for more budget, read the check's output and see whether the same test has passed unchanged before ({n}).",
+                MockWorld.Start - TimeSpan.FromDays(13 - n))),
+        ]);
+        foreach (var n in Enumerable.Range(1, 30))
+        {
+            world.Commit("demo", $"[DEM-PL-1 tick] step a, part {n} of the record of progress", "Robin Vale", "DEM-PL-1");
+        }
+    }
+
+    private static void PlanResults(MockWorld world)
+    {
+        static PlanStepView[] Two(PlanStepState first, PlanStepState landing) =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", first),
+            Step("b", "**The landing.** The record lands.", landing, gate: true) with { After = ["a"] },
+        ];
+        static PlanView Unapproved(PlanView plan) => plan with
+        {
+            Runs = false,
+            Unapproved = true,
+            Budget = 20_000,
+            Territory = ["src/Salon.Exports/Resume/**", "src/Salon.Exports/Progress/**", "src/Salon.Reports/Totals/**", "tests/Salon.Exports.Tests/**", "tests/Salon.Reports.Tests/**", "docs/reports/**"],
+        };
+
+        world.AddRepository("demo");
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(Unapproved);
+
+        world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(Unapproved);
+        world.RefusingApproval("docs/salon/plans/DEM-PL-2-reports.md has changes that are not committed. Commit them, or put them back, and approve again.");
+
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
+        world.LandingAtOnce();
+        // A task of no plan, under way, so that the scene moves.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
+    }
 
     private static void PlanToolbars(MockWorld world)
     {
@@ -296,6 +378,14 @@ public static class Scenes
         world.SendsAnswerAfter = TimeSpan.FromSeconds(8);
     }
 
+    private static void Inspector(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.LongRole;
+        world.Play(world.AddTask("demo", workflow, LongTexts.Description, Scripts.Of(workflow), 6, Minutes(20)));
+        world.Play(world.AddTask("demo", workflow, Want(0), Scripts.Of(workflow), 2, Minutes(2)));
+    }
+
     private static void LongTranscript(MockWorld world)
     {
         world.AddRepository("demo");
@@ -328,6 +418,10 @@ public static class Scenes
                 Ended(Called("test", "QueueTests", "ResumeTests"), 0, "All passed.", ToolCallFinished.Completed, "TestResults/run.trx");
                 Tool("Edit", "{\"file_path\":\"src/Export.cs\",\"old_string\":\"var row = 0;\",\"new_string\":\"var row = state.LastRow + 1;\"}");
                 task.Say(implement, "## Where it stands\n\nThe build passes again. Two things are left:\n\n- a resume after a **failed write**;\n- the importer, which keeps its offset in memory.");
+                task.Say(implement, "Next, a resume after a failed write.");
+                Tool("Read", "{\"file_path\":\"src/Export/Resume.cs\"}");
+                Ended(Called("build"), 0, "Build succeeded.");
+                task.Say(implement, "That holds. Now the full run.");
                 var queued = Called("test");
                 task.Record(new ResourceQueued { StepId = implement.Id, Attempt = attempt, Check = "test", Call = queued, Claim = new Dictionary<string, int> { ["cpus"] = 4 }, Place = 2, Total = 3 });
             },
@@ -1187,7 +1281,7 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
-    /// <summary>Two plans that run no task: one checking after <c>main</c> moved, one whose next step waits for a free place.</summary>
+    /// <summary>Three plans that run no task: one checking after <c>main</c> moved, one whose next step waits for a free place, one stopped by a failed check.</summary>
     private static void QuietPlans(MockWorld world)
     {
         world.AddRepository("demo");
@@ -1197,13 +1291,23 @@ public static class Scenes
             Step("b", "**Commands run inside the test.** A test runs a command in its own process.", PlanStepState.Waiting) with { After = ["a"], Next = PlanActivity.Next },
             Step("c", "**Slow tests are named.** The run says which tests are slow.", PlanStepState.Waiting) with { After = ["a"], Next = PlanActivity.Next },
             Step("d", "**Landing.** The faster tests land.", PlanStepState.Waiting, gate: true) with { After = ["b", "c"] });
-        world.Doing(new(PlanDoingKind.Checking, "Checking after main moved") { Check = "test", Since = MockWorld.Start.AddMinutes(-2), Next = "b, c", Tip = "Commit 59e2620" });
+        world.Doing(new(PlanDoingKind.Checking, "Checking after main moved")
+        {
+            State = "Checking", Check = "test", Since = MockWorld.Start.AddMinutes(-2), Tip = "Commit 59e2620",
+            Next = [new("b", "Commands run inside the test"), new("c", "Slow tests are named")],
+        });
 
         world.AddPlan("demo", "Webhooks are kept", finished: false, budget: (300, 20_000),
             Step("a", "**Webhooks are stored.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 5, 170)),
             Step("b", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["a"], Next = "No free place" },
             Step("c", "**Landing.** The webhooks land.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
-        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { Next = "b Webhooks are retried", Tip = "4 tasks may run at once" });
+        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { Next = [new("b", "Webhooks are retried")], Tip = "4 tasks may run at once" });
+
+        world.AddPlan("demo", "Old logs are removed", finished: false, budget: (900, 20_000),
+            Step("a", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Done, false, Merged(world, 6, 190)),
+            Step("b", "**Old logs are removed.** A log older than a month is removed.", PlanStepState.Waiting) with { After = ["a"] });
+        world.Doing(new(PlanDoingKind.Stopped, "test failed on the plan's branch"));
+        world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.AfterTask, "test", "867d7771a2b3")] });
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>

@@ -1,0 +1,85 @@
+@* A task's facts as one line under its toolbar, which opens in place into all of them. *@
+@{
+    var task = Task;
+    var key = $"{task.Repository}/{task.TaskId}";
+    var open = _openFor == key;
+}
+
+<details class="task-facts" open="@open">
+    <summary @onclick="() => _openFor = open ? null : key" @onclick:preventDefault="true">
+        <span>@task.WorkflowId</span>
+        @if (task.TaskBranch is { } branch)
+        {
+            <code>@branch</code>
+        }
+        <span class="started">Started @Format.Day(task.StartedAt)</span>
+    </summary>
+
+    <h4>Repository</h4>
+    <dl class="facts wide">
+        @if (ShowAddress && task.Address is { } address)
+        {
+            <div><dt>Address</dt><dd><code>@address</code></dd></div>
+        }
+
+        <div><dt>Id</dt><dd><code>@task.TaskId</code></dd></div>
+        <div><dt>Folder</dt><dd><code>@Folder</code></dd></div>
+        <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>
+        <div><dt>Branch</dt><dd><code>@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
+        @if (!task.Finished && task.DrivenBy is not null && task.Worktree is { } worktree)
+        {
+            <div><dt>Worktree</dt><dd><code>@worktree</code></dd></div>
+        }
+
+        @if (task.Merge is { Done: true } merged)
+        {
+            <div><dt>Merged</dt><dd>into <code>@merged.Into</code> at <code>@Format.Commit(merged.Commit)</code></dd></div>
+        }
+
+        @if (task.Tag is { } tag)
+        {
+            <div><dt>Tag</dt><dd><code>@tag</code></dd></div>
+        }
+        <div><dt>Commits</dt><dd><code>@Format.Commit(task.BaseCommit)</code> to <code>@Format.Commit(task.Head)</code></dd></div>
+    </dl>
+
+    <h4>Timing</h4>
+    <dl class="facts wide">
+        <div><dt>Started</dt><dd>@Format.Day(task.StartedAt)</dd></div>
+        <div><dt>Events</dt><dd>@task.EventCount <span class="muted">(last @Format.Day(task.LastEventAt))</span></dd></div>
+        @if (!task.Finished && task.DrivenBy is { } process)
+        {
+            <div><dt>Process</dt><dd><code>@process</code></dd></div>
+        }
+    </dl>
+
+    <h4>Usage</h4>
+    <dl class="facts wide">
+        <div>
+            <dt>Tokens</dt>
+            <dd @attributes='Tip.On("Weighted tokens")'>
+                @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
+                @if (task.Budget > 0)
+                {
+                    <span class="muted"> of @Format.Tokens(task.Budget)</span>
+                }
+            </dd>
+        </div>
+    </dl>
+</details>
+
+@code {
+    // Named for the task, so that facts opened for one task are not open for the next one drawn here.
+    private string? _openFor;
+
+    [Parameter, EditorRequired]
+    public TaskView Task { get; set; } = default!;
+
+    /// <summary>Where the repository is on disk.</summary>
+    [Parameter, EditorRequired]
+    public string Folder { get; set; } = "";
+
+    /// <summary>Whether the task's address is among the facts. Off where a heading already shows it.</summary>
+    [Parameter]
+    public bool ShowAddress { get; set; }
+}

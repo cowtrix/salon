@@ -20,7 +20,9 @@
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var others = _feed is null ? null : OthersWaiting.Of(_feed, listener?.Id);
     var answering = !line.IsCommand && conversation is { Answering: true };
-    var placeholder = listener is null ? "/ for commands" : "Message, or / for commands";
+    var placeholder = listener is null ? "/ for commands" : "Message…";
+    // With no one to talk to, the prompt itself names the stroke.
+    var stroke = listener is not null && _text.Length == 0;
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
     // What salon said of the last message to this listener, though it was answered while another was shown.
     var told = line.IsCommand || listener is null ? null : Sent.On(SentMoves.MessageTo(listener.Id));
@@ -57,6 +59,11 @@
     }
 
     <span class="bar-fake-box @(_text.Length == 0 ? "blank" : "")">@(_text.Length > 0 ? _text : placeholder)</span>
+    @if (stroke)
+    {
+        <kbd class="bar-key" aria-hidden="true" @attributes='Tip.On("Commands")'>/</kbd>
+        <span class="bar-key-said">or a command beginning with a stroke</span>
+    }
 </button>
 @* Outside the stand-in, which is a button itself. Pointing the bar elsewhere answers nothing and hides nothing: each item stays with the agent that put it. *@
 @if (others is not null)
@@ -71,6 +78,11 @@
                   placeholder="@placeholder" autocomplete="off" spellcheck="false"
                   @attributes='Tip.On("Enter sends. Shift+Enter makes a new line.")' @ref="_box"
                   @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
+        @* Kept in place while something is typed, so that the box does not change width. *@
+        @if (listener is not null)
+        {
+            <kbd class="bar-key @(stroke ? "" : "typed")" aria-hidden="true" @attributes='Tip.On("Commands")'>/</kbd>
+        }
         <button type="submit" class="bar-send icon-button" aria-label="Send" @attributes='Tip.On("Send")' disabled="@answering"><Icon Name="corner-down-left" /></button>
     </form>
     <header class="bar-panel-head">

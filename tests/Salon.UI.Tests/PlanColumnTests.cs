@@ -103,15 +103,14 @@ public class PlanColumnTests : PlaneContext
         cut.Render();
 
         Assert.Equal(task.Id, Session.Selected);
-        Assert.Contains("Look.", cut.Find(".step-above .step-text").TextContent);
-        Complete(cut, ".step-above");
+        Complete(cut, ".step-of");
         Answers(cut, $"Answered: done {First}b ''");
 
         await cut.InvokeAsync(() => Session.Show(new WorldView([.. world.Nodes, task, task with { Id = "demo/second" }], world.Links)));
         cut.Render();
 
         Assert.Equal(task.Id, Session.Selected);
-        Assert.Empty(cut.FindAll(".step-above"));
+        Assert.Empty(cut.FindAll(".step-of"));
     }
 
     private sealed class Feed : ITaskFeed
@@ -496,14 +495,66 @@ public class PlanColumnTests : PlaneContext
     public void A_landing_under_check_says_what_runs_before_there_is_a_landing()
     {
         var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = "d", At = DateTimeOffset.UnixEpoch };
-        var doing = new PlanDoing(PlanDoingKind.Checking, "Checking the landing at d") { Check = "process", Next = "gate d" };
+        var doing = new PlanDoing(PlanDoingKind.Checking, "Checking the landing at d") { State = "Checking", Check = "process", Gate = "d" };
         var cut = Column(true, Gated(null) with { Checks = new PlanChecksView("d", under, "Started again: main moved (fa03c14).", null), Doing = doing });
 
         var said = cut.Find(".plan-doing").TextContent;
-        Assert.Contains("Checking the landing at d", said);
         Assert.Contains("process", said);
-        Assert.Contains("Started again: main moved (fa03c14).", cut.Find(".plan-checking").TextContent);
+        Assert.DoesNotContain("moved", said);
+        var why = cut.Find(".plan-doing button[aria-label=Why]").GetAttribute("data-tip");
+        Assert.Contains("Checking the landing at d", why);
+        Assert.Contains("Started again: main moved (fa03c14).", why);
         Assert.Empty(cut.FindAll(".plan-landing"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Each_step_that_is_next_is_listed_with_its_letter_apart_from_its_title(int many)
+    {
+        PlanNextStep[] steps = [new("b", "Second"), new("c", "Third")];
+        var cut = Column(true, Running() with { Doing = new PlanDoing(PlanDoingKind.Waiting, "Waiting for a free place") { Next = steps[..many] } });
+
+        Assert.Equal(steps[..many].Select(step => step.Letter), cut.FindAll(".plan-next .step-letter").Select(letter => letter.TextContent));
+        Assert.Equal(many, cut.FindAll(".plan-next dd").Count);
+    }
+
+    [Fact]
+    public void A_failed_check_and_a_waiting_decision_are_shown_without_asking()
+    {
+        var failed = new PlanFailedCheckView(BranchFailure.AfterTask, "test", "0123456789abcdef");
+        var cut = Column(true, Gated(Waiting) with { Doing = new PlanDoing(PlanDoingKind.Stopped, "Gate d waits on you"), FailedChecks = [failed] });
+
+        Assert.Contains("Gate d waits on you", cut.Find(".plan-doing").TextContent);
+        Assert.NotEmpty(cut.FindAll(".plan-landing"));
+        Assert.Contains("test failed", cut.Find(".plan-checks").TextContent);
+    }
+
+    [Fact]
+    public async Task A_plan_header_and_a_step_header_say_the_address_once()
+    {
+        var cut = Column(true, Gated(null));
+
+        Assert.Equal("T", cut.Find(".column-head h2").TextContent.Trim());
+        Assert.Equal("TST-PL-1", cut.Find(".column-head code.address").TextContent);
+
+        await SelectStep(cut, "d");
+
+        Assert.Equal("d", cut.Find(".column-head h2 .step-letter").TextContent);
+        Assert.Equal("d The moves", cut.Find(".column-head h2").TextContent.Trim());
+        Assert.Equal("TST-PL-1d", cut.Find(".column-head code.address").TextContent);
+    }
+
+    [Theory]
+    [InlineData("Started again: main moved (fa03c14).", null, "Checks restarted")]
+    [InlineData(null, "Result on fa03c14 dropped: the branch moved (867d777).", "Result dropped")]
+    public void With_nothing_under_way_a_restart_and_a_dropped_result_are_told_apart(string? restarted, string? dropped, string heading)
+    {
+        var cut = Column(true, Running() with { Checks = new PlanChecksView(null, null, restarted, dropped) });
+
+        Assert.Equal(heading, cut.Find(".plan-doing-state").TextContent);
+        Assert.Contains(restarted ?? dropped!, cut.Find(".plan-doing button[aria-label=Why]").GetAttribute("data-tip"));
     }
 
     [Fact]
@@ -819,6 +870,66 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, "Answered: budget TST-PL-1 0");
         Assert.Equal("alert", cut.Find(".plan-answer").GetAttribute("role"));
         Assert.Contains("failed", cut.Find(".plan-answer").ClassList);
+    }
+
+    private static CommandOutcome Resulting(PlanResult result, bool done = true) => new(done, "The whole message.") { Plan = result };
+
+    private IRenderedComponent<WorldColumn> Answered(CommandOutcome outcome)
+    {
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        var cut = Column(true, Running(), Running(Second));
+        AddOther(cut);
+        _moves.Held.SetResult(outcome);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".plan-answer")));
+        return cut;
+    }
+
+    [Fact]
+    public async Task A_long_approval_is_fields_below_the_toolbar_with_territory_and_calculation_folded_and_is_there_on_coming_back()
+    {
+        string[] territory = [.. Enumerable.Range(1, 40).Select(n => $"src/Part{n}/**")];
+        var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
+        {
+            Facts = [new("Steps", "4"), new("Budget", "50,000", "Weighted tokens"), new("Branch", "tst/pl-1")],
+            Details = [new("Territory", territory), new("Budget calculation", ["a: 600", "b: 800"])],
+        }));
+
+        var moves = cut.Find(".plan-moves").Children.ToList();
+        Assert.True(moves.FindIndex(e => e.ClassList.Contains("plan-answer")) > moves.FindIndex(e => e.ClassList.Contains("toolbar")));
+        Assert.Equal(["Steps", "Budget", "Branch"], cut.FindAll(".plan-answer dt").Select(t => t.TextContent));
+        Assert.Equal(["4", "50,000", "tst/pl-1"], cut.FindAll(".plan-answer dd").Select(d => d.TextContent));
+        Assert.All(cut.FindAll(".plan-answer details"), d => Assert.False(d.HasAttribute("open")));
+        Assert.Equal(["Territory", "Budget calculation"], cut.FindAll(".plan-answer summary").Select(s => s.TextContent));
+        Assert.Contains("src/Part40/**", cut.Find(".plan-answer details").TextContent);
+        Assert.DoesNotContain("The whole message.", cut.Find(".plan-answer").TextContent);
+
+        await Select(cut, Second);
+        Assert.Empty(cut.FindAll(".plan-answer"));
+        await Select(cut, First);
+        Assert.Equal("Approved", cut.Find(".plan-verdict").TextContent);
+    }
+
+    [Theory]
+    [InlineData(PlanStanding.Done, true, "passed", "status")]
+    [InlineData(PlanStanding.Pending, true, "awaiting", "status")]
+    [InlineData(PlanStanding.Failed, false, "failed", "alert")]
+    public void Landed_merge_pending_and_refused_are_told_apart_and_their_warnings_are_never_folded(PlanStanding standing, bool done, string tone, string role)
+    {
+        var cut = Answered(Resulting(new PlanResult("Verdict", standing) { Warnings = ["Decline again to end it."] }, done));
+
+        var answer = cut.Find(".plan-answer");
+        Assert.Contains(tone, answer.ClassList);
+        Assert.Equal(role, answer.GetAttribute("role"));
+        Assert.Equal("Decline again to end it.", answer.QuerySelector("li")!.TextContent);
+        Assert.Empty(answer.QuerySelectorAll("details"));
+    }
+
+    [Fact]
+    public void An_answer_with_no_parts_shows_its_whole_message_with_its_lines()
+    {
+        var cut = Answered(new CommandOutcome(true, "First line.\nSecond line."));
+
+        Assert.Equal("First line.\nSecond line.", cut.Find(".plan-answer.plain").TextContent.Trim());
     }
 
     [Fact]

@@ -31,6 +31,24 @@ public sealed class TranscriptScriptTests(ScriptFixture scripts)
         tab.EvaluateAsync("new Promise(done => requestAnimationFrame(() => setTimeout(done, 150)))");
 
     [Fact]
+    public Task A_transcript_taken_away_and_drawn_again_is_where_the_reader_left_it() => scripts.RunAsync(Page, async tab =>
+    {
+        await tab.WaitUntilAsync("window.started", "the script started");
+        await tab.EvaluateAsync("fold.open = true");
+        await tab.WaitUntilAsync(AtBottom, "the newest entry on opening");
+
+        // The first frame was followed without a name, as the test above has it; its copy is given one.
+        const string Again = "(async () => { const { follow } = await import('/transcript.js'); const old = document.getElementById('frame'); const copy = old.cloneNode(true); old.replaceWith(copy); follow(copy, 'one'); })()";
+        await tab.EvaluateAsync(Again);
+        await tab.EvaluateAsync("document.getElementById('view').scrollTop = 300");
+        await tab.WaitUntilAsync("document.getElementById('frame').classList.contains('scrolled-up')", "the reader scrolled up");
+        await SettleAsync(tab);
+        await tab.EvaluateAsync(Again);
+
+        await tab.WaitUntilAsync("document.getElementById('view').scrollTop === 300", "the place the reader left");
+    });
+
+    [Fact]
     public Task The_transcript_opens_at_the_bottom_and_stays_there_until_the_reader_scrolls_up() => scripts.RunAsync(Page, async tab =>
     {
         await tab.WaitUntilAsync("window.started", "the script started");

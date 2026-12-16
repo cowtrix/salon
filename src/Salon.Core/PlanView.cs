@@ -190,7 +190,12 @@ public sealed record PlanEscalationView(string Key, string About, string Text, s
 public sealed record PlanView
 {
     public required Address Address { get; init; }
+
+    /// <summary>What the plan is called where it is listed: its display title, or its heading where it has none.</summary>
     public string Title { get; init; } = "";
+
+    /// <summary>The heading of its document, which says the whole of what the plan is for.</summary>
+    public string Heading { get; init; } = "";
 
     /// <summary>The plan is approved, not declined, and its last gate has not landed.</summary>
     public bool Runs { get; init; }
@@ -341,7 +346,8 @@ public sealed record PlanView
         return new PlanView
         {
             Address = document.Address,
-            Title = WithoutAddress(title, document.Address),
+            Title = WithoutAddress(document.DisplayTitle ?? title, document.Address),
+            Heading = WithoutAddress(title, document.Address),
             Runs = state.Approved && !declined && !landed,
             Landed = landed,
             Finished = finished,

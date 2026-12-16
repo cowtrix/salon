@@ -1,29 +1,77 @@
 @implements IDisposable
 @inject OptionalParts Parts
 
-@* What a plan that runs no task is doing: a sign, then why, the check that runs and for how long, and what is next. *@
-<p class="plan-doing @Doing.Kind.ToString().ToLowerInvariant()" role="status" tabindex="0" @attributes="Tip.On(Doing.Tip)">
-    <svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@Sign" /></svg>
-    <span>@Doing.What</span>
-    @if (Doing.Check is { } check)
+@* What a plan that runs no task is doing: a sign and its state, then as fields the check, how long it has been at it
+   and what is next. A routine cause is behind the button. With nothing it is doing, it is headed by what happened to
+   its checks. *@
+<div class="plan-doing @(Doing?.Kind.ToString().ToLowerInvariant() ?? "waiting")" role="status">
+    @if (Doing is { } doing)
     {
-        <span>@(Doing.Since is { } since && Clock is { } clock ? $"{check}, {PlanDoing.Ran(clock.Now - since)}" : check)</span>
+        <svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@Sign(doing.Kind)" /></svg>
+        <strong class="plan-doing-state">@(doing.State ?? doing.What)</strong>
     }
-    @if (Doing.Next is { } next)
+    else
     {
-        <span><b>Next</b> @next</span>
+        <strong class="plan-doing-state">@(Restarted is null ? "Result dropped" : "Checks restarted")</strong>
     }
-</p>
+
+    @if (Hint is { Length: > 0 } hint)
+    {
+        <button type="button" class="about" aria-label="Why" @attributes="Tip.On(hint)"><Icon Name="info" /></button>
+    }
+
+    @if (Doing is { } told && (told.Check is not null || told.Gate is not null || told.Next.Count > 0))
+    {
+        <dl class="facts plan-doing-facts">
+            @if (told.Check is { } check)
+            {
+                <div><dt>Check</dt><dd><code>@check</code></dd></div>
+                if (told.Since is { } since && Clock is { } clock)
+                {
+                    <div><dt>Elapsed</dt><dd>@PlanDoing.Ran(clock.Now - since)</dd></div>
+                }
+            }
+
+            @if (told.Gate is not null || told.Next.Count > 0)
+            {
+                <div class="plan-next">
+                    <dt>Next</dt>
+                    @if (told.Gate is { } gate)
+                    {
+                        <dd>Gate <b class="step-letter">@gate</b></dd>
+                    }
+
+                    @foreach (var step in told.Next)
+                    {
+                        <dd><b class="step-letter">@step.Letter</b> <span>@step.Title</span></dd>
+                    }
+                </div>
+            }
+        </dl>
+    }
+</div>
 
 @code {
     private IDisposable? _tick;
 
-    [Parameter, EditorRequired]
-    public PlanDoing Doing { get; set; } = default!;
+    [Parameter]
+    public PlanDoing? Doing { get; set; }
+
+    /// <summary>The line saying the landing went round again.</summary>
+    [Parameter]
+    public string? Restarted { get; set; }
+
+    /// <summary>The line saying a run's result was dropped.</summary>
+    [Parameter]
+    public string? Dropped { get; set; }
 
     private IPageClock? Clock => Parts.Clock;
 
-    private string Sign => Doing.Kind switch
+    private string Hint => string.Join(" ", new[] { Doing?.State is null ? null : Doing.What, Doing?.Tip, Restarted, Dropped }
+        .OfType<string>()
+        .Select(part => part.TrimEnd('.') + "."));
+
+    private static string Sign(PlanDoingKind kind) => kind switch
     {
         PlanDoingKind.Checking => "M1 -1 A2.5 2.5 0 1 0 -4 -1 A2.5 2.5 0 1 0 1 -1 M0.5 1 L3.5 4",
         PlanDoingKind.Waiting => "M-3 0 H3",

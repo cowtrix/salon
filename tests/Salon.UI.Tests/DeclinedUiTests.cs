@@ -79,9 +79,9 @@ public class DeclinedDetailTests : BunitContext
         var tagged = Detail(ApprovedThenDeclined(new BranchTagged { Tag = "salon/declined/sal/tk-5", Commit = "eeeeeeee44444444" }));
         var plain = Detail(MergeSamples.Held());
 
-        var tag = tagged.FindAll("details.about dl.facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Tag");
+        var tag = tagged.FindAll("details.task-facts dl.facts div").Single(d => d.QuerySelector("dt")!.TextContent == "Tag");
         Assert.Equal("salon/declined/sal/tk-5", tag.QuerySelector("dd code")!.TextContent);
-        Assert.DoesNotContain("Tag", plain.FindAll("details.about dl.facts dt").Select(d => d.TextContent));
+        Assert.DoesNotContain("Tag", plain.FindAll("details.task-facts dl.facts dt").Select(d => d.TextContent));
     }
 
     [Fact]

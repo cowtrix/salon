@@ -1,0 +1,68 @@
+@inject ITaskFeed Feed
+
+@* The write scope and what the attempt wrote, in one tree. A step run by no provider has no scope to show. *@
+@if (Changed || Scope is not null)
+{
+    <h3>
+        @Heading
+        @if (Attempt is { Files.Count: > 0 } && ShowCount)
+        {
+            <span class="count">@Attempt.Files.Count</span>
+        }
+    </h3>
+    @if (Scope is { Count: 0 })
+    {
+        <p class="muted">May write nothing</p>
+    }
+    @* Keyed, so that a folder folded in one step or attempt is not folded in the next. *@
+    <FileTree @key="(Step.Step.Id, Attempt?.Number)" Paths="Attempt?.Files ?? []" Scope="Scope" Kinds="_kinds"
+              OutOfScope="Attempt?.ScopeViolations ?? []" PutBack="Attempt?.PutBack ?? []" />
+}
+
+@code {
+    private string? _changeOf;
+    private IReadOnlyDictionary<string, ChangeKind> _kinds = new Dictionary<string, ChangeKind>();
+
+    /// <summary>With <see cref="TaskId"/>, the task whose change says how each reported file was changed. Without them no sign is shown.</summary>
+    [Parameter]
+    public string Repository { get; set; } = "";
+
+    [Parameter]
+    public string TaskId { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public StepView Step { get; set; } = default!;
+
+    [Parameter]
+    public AttemptView? Attempt { get; set; }
+
+    [Parameter]
+    public bool ShowCount { get; set; } = true;
+
+    private bool Changed => Attempt is { } attempt && (attempt.Files.Count > 0 || attempt.ScopeViolations.Count > 0 || attempt.PutBack.Count > 0);
+
+    private IReadOnlyList<string>? Scope => Step.Step.RunsOnProvider ? Step.Step.WriteScope : null;
+
+    private string Heading => Changed ? "Files changed" : "Write scope";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (TaskId.Length == 0 || Step.Attempts.All(a => a.Files.Count == 0))
+        {
+            return;
+        }
+
+        var wanted = $"{Repository} {TaskId} {string.Join(' ', Step.Attempts.Select(a => $"{a.Commit}:{a.Files.Count}"))}";
+        if (wanted == _changeOf)
+        {
+            return;
+        }
+
+        _changeOf = wanted;
+        var files = ChangedFile.Parse(await Feed.ChangeAsync(Repository, TaskId));
+        if (_changeOf == wanted)
+        {
+            _kinds = files.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Kind, StringComparer.Ordinal);
+        }
+    }
+}

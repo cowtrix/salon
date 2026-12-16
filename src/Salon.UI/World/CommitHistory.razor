@@ -2,30 +2,31 @@
 
 @* The repository's last commits, newest first. Every text from a commit is written as text and so is escaped. *@
 <section class="commit-history" aria-label="Commit history">
-    <h3>Commits</h3>
-    <ol>
-        @foreach (var commit in Commits)
-        {
-            <li>
-                <span class="commit-subject">@commit.Subject</span>
-                <span class="commit-about muted">
-                    <span>@commit.Author</span>
-                    <time datetime="@commit.Time.ToString("o")">@Format.Day(commit.Time)</time>
-                    @if (commit.Address is { } address)
-                    {
-                        if (NodeOf(address) is { } id)
+    <Fold Title="Commits" Count="Commits.Count" Open="Open" OnToggle="OnToggle">
+        <ol>
+            @foreach (var commit in Commits)
+            {
+                <li>
+                    <span class="commit-subject">@commit.Subject</span>
+                    <span class="commit-about muted">
+                        <span>@commit.Author</span>
+                        <time datetime="@commit.Time.ToString("o")">@Format.Day(commit.Time)</time>
+                        @if (commit.Address is { } address)
                         {
-                            <button type="button" class="as-link" @onclick="() => Session.Select(id)">@address</button>
+                            if (NodeOf(address) is { } id)
+                            {
+                                <button type="button" class="as-link" @onclick="() => Session.Select(id)">@address</button>
+                            }
+                            else
+                            {
+                                <code>@address</code>
+                            }
                         }
-                        else
-                        {
-                            <code>@address</code>
-                        }
-                    }
-                </span>
-            </li>
-        }
-    </ol>
+                    </span>
+                </li>
+            }
+        </ol>
+    </Fold>
 </section>
 
 @code {
@@ -37,6 +38,12 @@
 
     [Parameter, EditorRequired]
     public string Repository { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public bool Open { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnToggle { get; set; }
 
     private Dictionary<string, string> _nodes = [];
 

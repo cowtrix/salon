@@ -1,0 +1,61 @@
+@* What a plan's move answered. An answer with no parts is shown as its whole message. *@
+@{
+    var standing = Answer.Plan?.Standing ?? (Answer.Done ? PlanStanding.Done : PlanStanding.Failed);
+    var tone = standing switch { PlanStanding.Done => "passed", PlanStanding.Pending => "awaiting", _ => "failed" };
+}
+
+<div class="plan-answer @tone @(Answer.Plan is null ? "plain" : "")" role="@(Answer.Done ? "status" : "alert")">
+    @if (Answer.Plan is not { } result)
+    {
+        @Answer.Message
+    }
+    else
+    {
+        <span class="badge plan-verdict">@result.Verdict</span>
+        @if (result.Facts.Count > 0)
+        {
+            <dl class="plan-answer-facts">
+                @foreach (var fact in result.Facts)
+                {
+                    <dt>@fact.Name</dt>
+                    @if (fact.Tip is { } tip)
+                    {
+                        <dd tabindex="0" @attributes="Tip.On(tip)">@fact.Value</dd>
+                    }
+                    else
+                    {
+                        <dd>@fact.Value</dd>
+                    }
+                }
+            </dl>
+        }
+
+        @if (result.Warnings.Count > 0)
+        {
+            <ul class="plan-answer-warnings">
+                @foreach (var warning in result.Warnings)
+                {
+                    <li>@warning</li>
+                }
+            </ul>
+        }
+
+        @foreach (var detail in result.Details)
+        {
+            <details class="about" @key="detail">
+                <summary>@detail.Title</summary>
+                <ul>
+                    @foreach (var line in detail.Lines)
+                    {
+                        <li>@line</li>
+                    }
+                </ul>
+            </details>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CommandOutcome Answer { get; set; } = default!;
+}

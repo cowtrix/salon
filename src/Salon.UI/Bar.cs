@@ -85,7 +85,7 @@ public static class Bar
         }
 
         var nodes = world.Nodes
-            .Where(n => Holds(wanted, n.Label, n.Address, n.Id, n.Asked))
+            .Where(n => Holds(wanted, n.Label, n.Address, n.Id, n.Asked, n.Heading))
             .Select(n => new Found(n.Label.Length > 0 ? n.Label : n.Id, WorldSession.KindName(n.Kind), n.Repository ?? "", n.Id));
         // A common word must not fill the list with nodes and hide every archived task that matches.
         var shelved = Archived(archived, words).Take(limit).ToList();

@@ -47,7 +47,8 @@ public class PlanActivityTests
 
     private static string[] Marked(PlanView view) => [.. view.Steps.Select(step => step.Next ?? "")];
 
-    private static (PlanDoingKind, string, string?) Said(PlanView view) => (view.Doing!.Kind, view.Doing.What, view.Doing.Next);
+    private static (PlanDoingKind, string, string) Said(PlanView view) =>
+        (view.Doing!.Kind, view.Doing.What, view.Doing.Gate is { } gate ? $"gate {gate}" : string.Join(", ", view.Doing.Next.Select(step => step.Letter)));
 
     [Fact]
     public void A_plan_checking_after_main_moved_says_so_and_marks_every_step_that_starts_next()
@@ -71,7 +72,8 @@ public class PlanActivityTests
         var after = Told(Approved with { Checking = merged, Tasks = [new PlanTask("t", "TST-TK-1", ["a"]) { Merged = Tip }] });
 
         Assert.Equal((PlanDoingKind.Waiting, "Checking the landing at d", "gate d"), Said(waits));
-        Assert.Equal("process waiting its turn", waits.Doing!.Check);
+        Assert.Equal(("process", true), (waits.Doing!.Check, waits.Doing.AwaitsTurn));
+        Assert.Equal("Checking the landing at d · process waiting its turn, now · next: gate d", waits.Doing.Said(_ => "now"));
         Assert.Equal("Checking after a merged", after.Doing!.What);
     }
 
@@ -126,6 +128,9 @@ public class PlanActivityTests
             var view = Told(row.State, row.Held, Built);
             Assert.Equal((row.Kind, row.What), (view.Doing!.Kind, view.Doing.What));
         });
+
+        // The command line prints the landing's gate once.
+        Assert.Equal("Checks due for the landing at d", Told(Approved, spent, Built).Doing!.Said(_ => "now"));
     }
 
     [Fact]

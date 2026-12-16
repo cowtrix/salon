@@ -70,6 +70,7 @@ public class GivenUpUiTests : BunitContext
     public void The_graph_draws_the_step_a_given_up_task_stopped_at_as_failed_and_not_as_escalated()
     {
         var page = Open(GivenUp());
+        page.FindAll("[role=tab]").Single(t => t.TextContent == "Workflow").Click();
 
         var check = page.FindAll("g.node").Single(n => n.GetAttribute("aria-label")!.StartsWith("check,", StringComparison.Ordinal));
         Assert.Contains("failed", check.ClassList);
@@ -85,6 +86,7 @@ public class GivenUpUiTests : BunitContext
         Assert.Equal("Escalated", page.Find(".task-head .badge").TextContent);
         Assert.Contains("At check", page.Find(".banner.escalated").TextContent);
         Assert.Empty(page.FindAll(".banner.failed"));
+        page.FindAll("[role=tab]").Single(t => t.TextContent == "Workflow").Click();
         Assert.NotEmpty(page.FindAll("g.node.escalated"));
     }
 
