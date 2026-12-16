@@ -39,6 +39,12 @@ public sealed record TaskOptions
     /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
     public string? Mend { get; init; }
 
+    /// <summary>
+    /// The kind of a new address the task is to have as it starts, beyond what its workflow gives it anyway:
+    /// <see cref="Addresses.Concept"/> for a task that writes a new concept. Null asks for none.
+    /// </summary>
+    public string? NewAddress { get; init; }
+
     /// <summary>Stored in task.json so a later process can rebuild the same provider.</summary>
     public string ProviderName { get; init; } = "";
 
@@ -308,6 +314,14 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
         }
 
+        // Before anything is made or numbered: a request the workflow does not allow spends nothing.
+        var plansAnew = workflow.Id == Plans.Workflow && plan is null && options.Rewrites is null;
+        if (options.NewAddress is { } asked
+            && AddressRequests.Refusal(asked, workflow.WithinTerritory(plan?.State.Territory).Steps, config, plansAnew) is { } notGiven)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, notGiven);
+        }
+
         var head = plan?.Tip ?? _repo.Head();
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
@@ -323,6 +337,7 @@ public sealed class Driver
         // A number that was given and then not used, because the start failed after this, is not given again.
         Address address;
         var writes = rewrite?.Plan;
+        Address? concept = null;
         string? uncommitted;
         try
         {
@@ -336,6 +351,12 @@ public sealed class Driver
             }
 
             uncommitted = catalogue.LeftUncommitted;
+            if (options.NewAddress == Addresses.Concept)
+            {
+                // Claimed only for an id the caller gave: they alone can start it again after being cut off.
+                (concept, var left) = MintConcept(prefix, options.TaskId);
+                uncommitted = left ?? uncommitted;
+            }
         }
         catch (Exception e) when (e is CatalogueException or IOException or UnauthorizedAccessException)
         {
@@ -420,6 +441,7 @@ public sealed class Driver
                 Mend = plan?.Mend?.From,
                 Address = address.ToString(),
                 WritesPlan = writes?.ToString(),
+                Concept = concept?.ToString(),
                 RewrittenDocument = rewrite?.Document,
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
@@ -440,6 +462,24 @@ public sealed class Driver
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// A new concept's address, from the catalogue of the main checkout whatever branch is checked out there, and
+    /// why it could not be committed where it was to be. A <paramref name="taskId"/> makes it the task's claim,
+    /// which gives the same address again.
+    /// </summary>
+    private (Address Address, string? LeftUncommitted) MintConcept(string prefix, string? taskId)
+    {
+        var main = _repo.MainRootFolder;
+        var concepts = Path.Combine(main, "docs", "salon", "concepts");
+        var written = !Directory.Exists(concepts) ? 0 : Directory.EnumerateFiles(concepts, "*.md")
+            .Select(file => Path.GetFileName(file).Split('-') is [var of, Addresses.Concept, var number, ..] && of == prefix && long.TryParse(number, out var n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        var catalogue = _catalogues.For(main, prefix);
+        var address = catalogue.Mint(Addresses.Concept, written, taskId is null ? null : $"{taskId}/{Addresses.Concept}");
+        return (address, catalogue.LeftUncommitted);
     }
 
     public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default)
@@ -2747,7 +2787,8 @@ public sealed class Driver
                 description: State.Description,
                 budget: () => State.Budget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
-                    worktree.PrivateEntry, cancellationToken));
+                    worktree.PrivateEntry, cancellationToken),
+                address: kind => RequestAddress(step, action.Attempt, kind));
             var capabilities = provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -2991,6 +3032,36 @@ public sealed class Driver
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, NoAnswer = noAnswer, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
+        }
+
+        /// <summary>What a step is answered that asks for an address. The task's own record is given again before anything is numbered.</summary>
+        private (string Text, bool Refused) RequestAddress(Step step, int attempt, string kind)
+        {
+            if (AddressRequests.Refusal(kind, [step], config, State.WritesPlan is not null) is { } refusal)
+            {
+                return (refusal, true);
+            }
+
+            if (kind == Addresses.Plan)
+            {
+                return ($"The plan this task writes is {State.WritesPlan}.", false);
+            }
+
+            if (State.Concept is null)
+            {
+                try
+                {
+                    var prefix = Addresses.Parse(State.Address)?.Prefix ?? Addresses.PrefixFor(config.Prefix, Path.GetFileName(driver._repo.MainRootFolder));
+                    var (address, uncommitted) = driver.MintConcept(prefix, taskId);
+                    Append(new ConceptAddressed { StepId = step.Id, Attempt = attempt, Address = address.ToString(), CatalogueUncommitted = uncommitted });
+                }
+                catch (Exception e) when (e is CatalogueException or IOException or UnauthorizedAccessException)
+                {
+                    return ($"No address was given: {e.Message}", true);
+                }
+            }
+
+            return ($"The new concept's address is {State.Concept}. Its file is docs/salon/concepts/{State.Concept}-<term>.md.", false);
         }
 
         public void RequireBranchAtHead()

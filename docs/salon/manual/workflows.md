@@ -56,6 +56,12 @@ approved plan the author writes the plan's territory instead, and what it is off
 by that territory. A concept ticket is
 `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`.
 
+A step that may write a new concept file is offered `request_address`, which gives the new
+concept's `CN` address. No role or setting grants or removes it beyond the step's territory.
+A task has one such address: asking again, a retry or a resume gives the same one. Changing
+a concept that exists needs none. The address comes from the main checkout's catalogue, and
+grants no write access. [SAL-CN-1](../concepts/SAL-CN-1-address.md) has the rules.
+
 `specialist` drafts one [Specialist definition](server.md#specialist-definitions): an author, a
 review by another model and a gate that a person approves. The review may send the draft back
 twice. The Desk starts it without asking first, within the repository's usual limits, and a

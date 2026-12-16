@@ -48,7 +48,11 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
     /// committed alone where the main checkout has a branch checked out, other than a task's or a plan's, and
     /// nothing under way.
     /// </summary>
-    public Address Mint(string kind, long inUse = 0)
+    /// <param name="claim">
+    /// What the address is for. A claim made before is given the address it was given then, so that a caller cut
+    /// off before recording it spends no second number. Kept in the mark alone.
+    /// </param>
+    public Address Mint(string kind, long inUse = 0, string? claim = null)
     {
         if (!Addresses.IsPrefix(prefix))
         {
@@ -72,9 +76,24 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
                 next[other] = Math.Max(next.GetValueOrDefault(other, 1), least);
             }
 
-            var number = Math.Max(Math.Max(next.GetValueOrDefault(kind, 1), checked(inUse + 1)), 1);
-            next[kind] = checked(number + 1);
-            Replace(Path.Combine(kept, MarkFile), next);
+            var claims = ReadClaims(kept);
+            long number;
+            if (claim is not null && claims.TryGetValue(claim, out var claimed))
+            {
+                number = claimed;
+                next[kind] = Math.Max(next.GetValueOrDefault(kind, 1), checked(number + 1));
+            }
+            else
+            {
+                number = Math.Max(Math.Max(next.GetValueOrDefault(kind, 1), checked(inUse + 1)), 1);
+                next[kind] = checked(number + 1);
+                if (claim is not null)
+                {
+                    claims[claim] = number;
+                }
+            }
+
+            Replace(Path.Combine(kept, MarkFile), next, claims);
             Replace(FilePath, next);
             var given = new Address(prefix, kind, number);
             // Under the lock still, so that no other mint writes the file while it is committed.
@@ -218,6 +237,23 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         }
     }
 
+    /// <summary>The claims the mark holds, and the number each was given. Empty where it holds none that can be read.</summary>
+    private SortedDictionary<string, long> ReadClaims(string kept)
+    {
+        var none = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        try
+        {
+            var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(Path.Combine(kept, MarkFile)), Json);
+            return document is { Claims: { } claims } && document.Prefix == prefix
+                ? new SortedDictionary<string, long>(claims, StringComparer.Ordinal)
+                : none;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return none;
+        }
+    }
+
     /// <summary>
     /// Where the lock and the mark are kept: inside the git directory that every checkout of the repository
     /// shares, so that all of them, and every process whatever its temporary folder, draw from one place.
@@ -250,13 +286,13 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         return folder;
     }
 
-    private void Replace(string path, SortedDictionary<string, long> next)
+    private void Replace(string path, SortedDictionary<string, long> next, SortedDictionary<string, long>? claims = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var pending = path + "." + Guid.NewGuid().ToString("N")[..12];
         try
         {
-            File.WriteAllText(pending, JsonSerializer.Serialize(new Document(prefix, next), Json) + "\n");
+            File.WriteAllText(pending, JsonSerializer.Serialize(new Document(prefix, next, claims is { Count: > 0 } ? claims : null), Json) + "\n");
             for (var attempt = 0; ; attempt++)
             {
                 try
@@ -298,5 +334,8 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         }
     }
 
-    private sealed record Document(string? Prefix, IDictionary<string, long>? Next);
+    private sealed record Document(
+        string? Prefix,
+        IDictionary<string, long>? Next,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IDictionary<string, long>? Claims = null);
 }

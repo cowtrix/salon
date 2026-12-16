@@ -18,6 +18,7 @@ public enum TaskOutcome
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TaskStarted), "taskStarted")]
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
+[JsonDerivedType(typeof(ConceptAddressed), "conceptAddressed")]
 [JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
 [JsonDerivedType(typeof(FrictionReported), "frictionReported")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
@@ -123,6 +124,10 @@ public sealed record TaskStarted : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WritesPlan { get; init; }
 
+    /// <summary>The address of the new concept the task asked for as it started. Null where it asked for none then.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Concept { get; init; }
+
     /// <summary>
     /// For a task that rewrites the plan it writes: that plan's document, as a path in the repository, which was there
     /// where the task began. Null for any other task.
@@ -219,6 +224,18 @@ public sealed record QuestionRecorded : TaskEvent
 
     /// <summary>The commit that wrote it, which is the task branch's head.</summary>
     public required string Commit { get; init; }
+}
+
+/// <summary>A step's agent asked for the address of a new concept, and the catalogue gave the task one.</summary>
+public sealed record ConceptAddressed : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Address { get; init; }
+
+    /// <summary>Why the catalogue's file could not be committed with it. Null where there was nothing to report.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CatalogueUncommitted { get; init; }
 }
 
 /// <summary>An agent of the task gave it a name and an icon. A later one replaces an earlier.</summary>

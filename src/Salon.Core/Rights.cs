@@ -313,6 +313,11 @@ public static class Rights
             tools.Add(ReadLogTool);
         }
 
+        if (AddressRequests.OfferedTo(step, config))
+        {
+            tools.Add(AddressRequests.Tool);
+        }
+
         if (fileTools && step.RunsOnProvider)
         {
             tools.AddRange(ToolCommands.FileReaders);

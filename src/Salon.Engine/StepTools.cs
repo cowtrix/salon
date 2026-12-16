@@ -67,6 +67,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
     private readonly PlanDocumentChange? _planDocument;
+    private readonly Func<string, (string Text, bool Refused)>? _address;
     private readonly TimeSpan _callWait;
     private readonly WaitingPlaces _places;
     private readonly TimeProvider _time;
@@ -115,8 +116,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         int reported = 0,
         string description = "",
         Func<long>? budget = null,
-        StepFiles? files = null)
+        StepFiles? files = null,
+        Func<string, (string Text, bool Refused)>? address = null)
     {
+        _address = address;
         _budget = budget;
         _description = description;
         _fetches = fetched;
@@ -327,6 +330,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == PlanStepTool.Tool)
             {
                 return PlanStep(select);
+            }
+
+            if (tool == AddressRequests.Tool)
+            {
+                return AddressAsked(select);
             }
 
             if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report or ToolCommands.Look)
@@ -841,6 +849,25 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         _append(new TaskNamed { Name = name, Icon = icon });
         return new ToolCallResult($"The task is now called \"{name}\".", 0);
+    }
+
+    private ToolCallResult AddressAsked(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(AddressRequests.Tool) || _address is null)
+        {
+            return Refuse(AddressRequests.Tool, given, "This step writes no new concept, and is given no address.");
+        }
+
+        var kind = (given.FirstOrDefault() ?? "").Trim().ToUpperInvariant();
+        var (text, refused) = _address(kind);
+        if (refused)
+        {
+            return Refuse(AddressRequests.Tool, given, text);
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = AddressRequests.Tool, Select = [kind] });
+        _append(Finished(started, 0, text, ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
     }
 
     private ToolCallResult Refused(IReadOnlyList<string> given)

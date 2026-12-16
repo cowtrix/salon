@@ -220,6 +220,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Rights.ReadLogTool, [log, part?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", step ?? ""], cancellationToken);
 
+    [McpServerTool(Name = AddressRequests.Tool)]
+    [Description("Asks salon for the address of a new concept, before you write its file. A task has one: asking again gives the same. A change to a concept that exists uses its address and asks for nothing.")]
+    public static Task<string> RequestAddress(
+        IHttpContextAccessor accessor,
+        [Description("The kind of address: CN for a new concept.")] string kind,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, AddressRequests.Tool, [kind], cancellationToken);
+
     [McpServerTool(Name = TaskNames.Tool)]
     [Description("Names the task you are working on, so that people can find it among many others. Only the step whose instructions say to name the task may call it; from any other it is refused.")]
     public static Task<string> NameTask(
