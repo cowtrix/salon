@@ -239,7 +239,7 @@ public static class Scenes
         ]);
         foreach (var n in Enumerable.Range(1, 30))
         {
-            world.Commit("demo", $"salon: [DEM-PL-1 tick] step a, part {n} of the record of progress", "Robin Vale", "DEM-PL-1");
+            world.Commit("demo", $"[DEM-PL-1 tick] step a, part {n} of the record of progress", "Robin Vale", "DEM-PL-1");
         }
     }
 
