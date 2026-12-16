@@ -15,7 +15,11 @@ public class ChangeSignTests : BunitContext
 
     private readonly FakeFeed _feed = new();
 
-    public ChangeSignTests() => Services.AddSingleton<ITaskFeed>(_feed);
+    public ChangeSignTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddSingleton<ITaskFeed>(_feed);
+    }
 
     [Fact]
     public void The_change_lists_its_files_each_with_a_sign_of_how_it_changed()

@@ -626,28 +626,42 @@ button.link:hover { text-decoration: underline; }
 .report .log { margin-top: 0.45rem; }
 .report .log .output { max-height: 24rem; overflow: auto; }
 
+.transcript-search { font: inherit; margin: 0.3rem 0; max-width: 100%; width: 16rem; }
+/* Contained, or a call's unwrapped line widens the whole page to its length. */
+.transcript-frame { contain: inline-size; position: relative; }
+.transcript-scroll { max-height: min(32rem, 70vh); overflow-y: auto; }
+.transcript-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.transcript-frame > .to-bottom { bottom: 0.5rem; display: none; position: absolute; right: 1rem; }
+.transcript-frame.scrolled-up > .to-bottom { display: block; }
+
 .transcript { list-style: none; margin: 0; padding: 0; }
+.transcript > li { border-top: 1px solid var(--line); min-width: 0; padding: 0.15rem 0; }
+.transcript > li.said { padding: 0.45rem 0; }
+.transcript .when { color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.transcript .said .text { font-size: 0.95rem; overflow-wrap: anywhere; }
+.transcript .said .text > .markdown > :first-child { margin-top: 0.1rem; }
+.transcript .said .text > .markdown > :last-child { margin-bottom: 0; }
 
-.transcript > li {
-    border-top: 1px solid var(--line);
-    column-gap: 0.7rem;
-    display: grid;
-    grid-template-columns: 4.6rem 2.6rem minmax(0, 1fr);
-    padding: 0.4rem 0;
-}
-
-.transcript .when { color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; padding-top: 0.1rem; }
-.transcript .kind { color: var(--muted); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.05em; padding-top: 0.15rem; text-transform: uppercase; }
-.transcript .tool .kind { color: var(--accent); }
-.transcript .said .text { font-family: inherit; font-size: 0.93rem; }
-.transcript .tool .text { color: var(--muted); max-height: 9rem; overflow: auto; }
-.transcript .salon-tool .text { color: inherit; max-height: none; }
-.transcript .salon-tool .call-state { color: var(--muted); font-size: 0.85rem; margin-left: 0.5rem; }
-.transcript .salon-tool.failed .call-state,
-.transcript .salon-tool.timedOut .call-state,
-.transcript .salon-tool.refused .call-state { color: var(--failed); }
-.transcript .salon-tool .left-behind { color: var(--failed); font-size: 0.85rem; margin: 0.2rem 0 0; }
-.transcript .salon-tool details pre { max-height: 20rem; overflow: auto; }
+/* A call is one line, cut where it is too long, until it is opened. */
+.transcript .tool { color: var(--muted); font-size: 0.85rem; }
+.transcript summary { align-items: baseline; cursor: pointer; display: flex; gap: 0.3rem; }
+.transcript summary::before { content: "▸"; flex: none; width: 0.8rem; }
+.transcript details[open] > summary::before { content: "▾"; }
+.transcript summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.transcript .call-line { align-items: baseline; display: flex; flex: 1; gap: 0.5rem; min-width: 0; white-space: nowrap; }
+.transcript div.call-line { padding-left: 1.1rem; }
+.transcript .call-line code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.transcript .first-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.transcript .kind { color: var(--accent); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.transcript .tool pre { margin: 0.2rem 0 0.3rem 1.1rem; max-height: 14rem; overflow: auto; }
+.transcript .call-body { color: var(--text); margin-left: 1.1rem; }
+.transcript .report-line.summed { margin: 0; }
+.transcript .salon-tool.bad .call-state,
+.transcript .salon-tool.bad code,
+.transcript .left-flag,
+.transcript .left-behind { color: var(--failed); }
+.transcript .left-flag { font-weight: 600; }
+.transcript .left-behind { margin: 0.2rem 0 0; }
 
 .usage th, .usage td { padding: 0.3rem 0.6rem 0.3rem 0; text-align: left; }
 .usage .num { font-variant-numeric: tabular-nums; text-align: right; }
@@ -703,8 +717,11 @@ button.link:hover { text-decoration: underline; }
     .machine { grid-column: 1; }
     .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }
-    .transcript > li { grid-template-columns: 4.6rem minmax(0, 1fr); }
     .transcript .kind { display: none; }
+    /* The name and state are read before the time and the first words, so they wrap rather than be cut. */
+    .transcript .call-line { flex-wrap: wrap; }
+    .transcript .first-words { flex-basis: 100%; }
+    .transcript-search { width: 100%; }
 }
 
 /* The frame every skin's page shares */

@@ -1031,7 +1031,7 @@ public class TaskDetailParityTests : BunitContext
 
     private static string Headless(string markup) => Regex.Replace(markup, @"<div class=""(task-head|toolbar)[^""]*""[^>]*>.*?</div>\s*", "", RegexOptions.Singleline);
 
-    private static string Plain(string markup) => Regex.Replace(markup, @"blazor:on[a-z]+=""\d+""", "");
+    private static string Plain(string markup) => Regex.Replace(markup, @"blazor:(on[a-z]+|elementReference)=""[^""]*""", "");
 
     [Theory]
     [MemberData(nameof(Tasks))]

@@ -143,6 +143,7 @@ public static class Scenes
     private static readonly (SceneInfo Info, Action<MockWorld> Build)[] Known =
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
+        (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
         (new("fully-held", "two tasks that build and hold all of the machine, with none waiting", false), FullyHeld),
@@ -292,6 +293,45 @@ public static class Scenes
         // The agent at work may be sent a message, which is answered late, so that the page can be seen holding it as sent.
         world.MayTalkTo(world.StepNode(task, "implement"));
         world.SendsAnswerAfter = TimeSpan.FromSeconds(8);
+    }
+
+    private static void LongTranscript(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+
+        List<Beat> script =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                var attempt = task.Attempt(implement);
+                void Tool(string name, string input) => task.Record(new AgentOutput { StepId = implement.Id, Attempt = attempt, Kind = "toolCall", Text = $"{name} {input}" });
+                long Called(string tool, params string[] select) => task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = attempt, Tool = tool, Select = select });
+                void Ended(long call, int exit, string output, string end = ToolCallFinished.Completed, params string[] changed) =>
+                    task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = attempt, Call = call, ExitCode = exit, End = end, Output = output, ChangedPaths = changed, DurationMs = 12_400 });
+
+                for (var i = 1; i <= 12; i++)
+                {
+                    task.Say(implement, $"Part {i}: the export keeps the last row it wrote, so that a broken run is taken up where it stopped. I am reading `Export{i}.cs` and what calls it before changing anything.");
+                    Tool("Read", $"{{\"file_path\":\"src/Export/Part{i}.cs\"}}");
+                }
+
+                Tool("Grep", "{\"pattern\":\"ResumeFrom\",\"path\":\"src\",\"glob\":\"**/*.cs\",\"output_mode\":\"content\",\"head_limit\":50}");
+                Ended(Called("build"), 0, "Build succeeded.");
+                Ended(Called("build"), 1, MockOutput.BuildFailed);
+                task.Record(new ToolCallRefused { StepId = implement.Id, Attempt = attempt, Tool = "delete", Reason = "These files are outside where this step may write: README.md." });
+                Ended(Called("test", "ExportTests"), -1, "", ToolCallFinished.TimedOut);
+                Ended(Called("test", "QueueTests", "ResumeTests"), 0, "All passed.", ToolCallFinished.Completed, "TestResults/run.trx");
+                Tool("Edit", "{\"file_path\":\"src/Export.cs\",\"old_string\":\"var row = 0;\",\"new_string\":\"var row = state.LastRow + 1;\"}");
+                task.Say(implement, "## Where it stands\n\nThe build passes again. Two things are left:\n\n- a resume after a **failed write**;\n- the importer, which keeps its offset in memory.");
+                var queued = Called("test");
+                task.Record(new ResourceQueued { StepId = implement.Id, Attempt = attempt, Check = "test", Call = queued, Claim = new Dictionary<string, int> { ["cpus"] = 4 }, Place = 2, Total = 3 });
+            },
+        ];
+        world.AddTask("demo", workflow, Want(2), script, 1, Minutes(3));
     }
 
     private static void HeldRights(MockWorld world)

@@ -53,8 +53,11 @@ public class CommandReportUiTests : BunitContext
             ],
             config);
 
-    private IRenderedComponent<StepDetail> Open(TaskView task, string stepId) =>
-        Render<StepDetail>(parameters => parameters.Add(p => p.Step, task.FindStep(stepId)!));
+    private IRenderedComponent<StepDetail> Open(TaskView task, string stepId)
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        return Render<StepDetail>(parameters => parameters.Add(p => p.Step, task.FindStep(stepId)!));
+    }
 
     [Fact]
     public void A_failed_test_check_is_one_line_with_its_failure_its_message_in_a_details_and_the_log_behind_Log()
@@ -119,8 +122,8 @@ public class CommandReportUiTests : BunitContext
         var detail = Open(CallTask("build", MockOutput.BuildFailed, Config), "implement");
 
         var call = detail.Find(".transcript li.salon-tool");
-        Assert.Contains("2 errors, 2 warnings", call.QuerySelector(".report-line")!.TextContent);
-        Assert.Contains("failed", call.QuerySelector(".report-line")!.TextContent);
+        Assert.Contains("2 errors, 2 warnings", call.QuerySelector(".call-body .report-line")!.TextContent);
+        Assert.Contains("failed", call.QuerySelector("summary .report-line")!.TextContent);
         var errors = call.QuerySelectorAll("details.failure");
         Assert.Equal(2, errors.Length);
         Assert.Contains("CS0103", errors[0].QuerySelector("summary")!.TextContent);
@@ -142,12 +145,12 @@ public class CommandReportUiTests : BunitContext
     }
 
     [Fact]
-    public void A_call_with_no_report_keeps_its_Output_disclosure()
+    public void A_call_with_no_report_opens_to_its_output()
     {
         var detail = Open(CallTask("build", "<b>whatever</b>", Config), "implement");
 
         var call = detail.Find(".transcript li.salon-tool");
-        Assert.Equal("Output", call.QuerySelector("summary")!.TextContent);
+        Assert.Equal("<b>whatever</b>", call.QuerySelector("details .call-body > pre")!.TextContent);
         Assert.Empty(call.QuerySelectorAll(".report"));
     }
 
