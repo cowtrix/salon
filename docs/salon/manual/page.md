@@ -141,7 +141,6 @@
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
   and what is kept, as counts and step letters.
-<<<<<<< dcfb4340becbdd50d423975c196488b493bd71f1
 - **A step's transcript** reads as what the agent said, each entry whole with its time. Each
   call is one line that opens: a call of the agent's own tools to its input (no output is
   recorded), a call of salon's tools to its report or output and the paths it left changed.
@@ -149,7 +148,6 @@
   transcript scrolls in a view of its own, opens at the newest entry and follows it until you
   scroll up; `Bottom` goes back. The search field keeps the entries of the attempt whose
   text or input holds what you type, those older than the latest 500 too.
-=======
 - **A mend of a plan's branch sits beneath its plan**, under none of its steps: a conflict
   mend and an owner's `mend` of a failing check alike (`TaskView.Mends`). The plane draws
   mends in a row below the steps, the list groups them under the plan, the column gives
@@ -157,7 +155,6 @@
   counts toward no step's state. A plan that waits on a mend shows it as for its other tasks,
   and an ended plan with a mend under way is drawn as running. The `plan-mend` scene shows
   two.
->>>>>>> d28b1297cfe661562a6dfd1647194705e478b920
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.
@@ -189,10 +186,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-<<<<<<< dcfb4340becbdd50d423975c196488b493bd71f1
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
-=======
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
->>>>>>> d28b1297cfe661562a6dfd1647194705e478b920
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
