@@ -677,9 +677,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
         Doing(new(awaitsTurn ? PlanDoingKind.Waiting : PlanDoingKind.Checking, $"Checking the landing at {gate}")
         {
-            Check = awaitsTurn ? "process waiting its turn" : "process",
-            Since = awaitsTurn ? null : under.At,
-            Next = $"gate {gate}",
+            State = awaitsTurn ? "Waiting its turn" : "Checking",
+            Check = "process",
+            AwaitsTurn = awaitsTurn,
+            Since = under.At,
+            Gate = gate,
             Tip = "Commit 867d777",
         });
     }

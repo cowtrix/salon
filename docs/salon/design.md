@@ -743,6 +743,12 @@ territory. The heading is not rewritten: the plan's details show it, and the sum
 keeps it. The planner adds the line where the heading lists several features, and the reviewer
 checks it; code cannot tell such a heading.
 
+Changed 2026-12-16, in SAL-PL-40c: **a plan's state and next step are drawn from values, not as
+a sentence.** State, check, elapsed time and next steps are separate fields. A routine cause,
+such as a branch having moved, is in a hint; a failure, blocked work or a required decision is
+never only there. The page does not read the sentence to find these: `PlanDoing` carries them,
+and builds the command line's sentence from them.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

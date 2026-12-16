@@ -91,7 +91,7 @@
         @if (node.Kind == NodeKind.Task && Session.StepOfOnly(node.Id) is { } over)
         {
             <section class="step-above" aria-label="Step">
-                <h3>@over.Letter @StepTitles.Of(over.Text ?? "")</h3>
+                <h3><b class="step-letter">@over.Letter</b> @StepTitles.Of(over.Text ?? "")</h3>
                 <StatusBadge Kind="@Format.Css(over)" Text="@WorldSession.StateName(over)" />
                 @InsideBadge(over.WaitsInside)
                 @Escalated(over)
@@ -106,7 +106,31 @@
                 <p class="kind">@kind</p>
             }
 
-            <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">@Format.Title(node)</h2>
+            @* A plan's and a plan step's labels hold what the address beside them says, so their headings do not. *@
+            @{
+                var planTitle = node is { Kind: NodeKind.Plan, Address: { } named } && node.Label.StartsWith(named, StringComparison.Ordinal)
+                    ? node.Label[named.Length..].Trim()
+                    : null;
+                var untitled = planTitle is { Length: 0 };
+            }
+            <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">
+                @if (node.Kind == NodeKind.PlanStep)
+                {
+                    <b class="step-letter">@node.Letter</b>@(" ")@StepTitles.Of(node.Text ?? "")
+                }
+                else if (untitled)
+                {
+                    @AddressCode(node.Address!)
+                }
+                else if (planTitle is not null)
+                {
+                    @((node.Icon is { Length: > 0 } icon ? $"{icon} " : "") + planTitle)
+                }
+                else
+                {
+                    @Format.Title(node)
+                }
+            </h2>
             @if (node.Kind == NodeKind.Desk)
             {
                 <button type="button" class="about" aria-label="About" @attributes="Tip.On(AboutDesk)"><Icon Name="info" /></button>
@@ -144,9 +168,9 @@
                 @InsideBadge(node.WaitsInside)
             }
 
-            @if (node.Address is { } address)
+            @if (node.Address is { } address && !untitled)
             {
-                <code class="address" @attributes='Tip.On("How to refer to this")'>@address</code>
+                @AddressCode(address)
             }
         </header>
 
@@ -405,7 +429,13 @@
     private PlanMoveState MovesOn(string planNode) =>
         _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
 
-    private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
+    // Focus selects the whole address, so that one press or a Tab to it is enough to copy it.
+    private static RenderFragment AddressCode(string address) => __builder =>
+    {
+        <code class="address" tabindex="0" onfocus="getSelection().selectAllChildren(this)" onclick="getSelection().selectAllChildren(this)" @attributes='Tip.On("How to refer to this")'>@address</code>
+    };
+
+    private static string Crumb(WorldNode node) =>node.Label.Length > 0 ? node.Label : node.Id;
 
     private static RenderFragment InsideBadge(bool waits) => __builder =>
     {

@@ -877,7 +877,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && PlanChoiceView.Same(a.Choices, b.Choices) && PlanChoiceView.Same(a.EndedChoices, b.EndedChoices)
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && a.TasksUnderWay == b.TasksUnderWay
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
-            && a.Doing == b.Doing
+            && (a.Doing is null ? b.Doing is null : b.Doing is not null && a.Doing.Same(b.Doing))
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)
             && a.SideBySide.SequenceEqual(b.SideBySide)
             && a.Spent == b.Spent

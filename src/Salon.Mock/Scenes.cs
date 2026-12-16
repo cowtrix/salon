@@ -177,7 +177,7 @@ public static class Scenes
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
-        (new("quiet-plans", "a plan that is checking after main moved, and one whose next step waits for a free place", false), QuietPlans),
+        (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, and one stopped by a failed check", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
         (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
@@ -1237,7 +1237,7 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
-    /// <summary>Two plans that run no task: one checking after <c>main</c> moved, one whose next step waits for a free place.</summary>
+    /// <summary>Three plans that run no task: one checking after <c>main</c> moved, one whose next step waits for a free place, one stopped by a failed check.</summary>
     private static void QuietPlans(MockWorld world)
     {
         world.AddRepository("demo");
@@ -1247,13 +1247,22 @@ public static class Scenes
             Step("b", "**Commands run inside the test.** A test runs a command in its own process.", PlanStepState.Waiting) with { After = ["a"], Next = PlanActivity.Next },
             Step("c", "**Slow tests are named.** The run says which tests are slow.", PlanStepState.Waiting) with { After = ["a"], Next = PlanActivity.Next },
             Step("d", "**Landing.** The faster tests land.", PlanStepState.Waiting, gate: true) with { After = ["b", "c"] });
-        world.Doing(new(PlanDoingKind.Checking, "Checking after main moved") { Check = "test", Since = MockWorld.Start.AddMinutes(-2), Next = "b, c", Tip = "Commit 59e2620" });
+        world.Doing(new(PlanDoingKind.Checking, "Checking after main moved")
+        {
+            State = "Checking", Check = "test", Since = MockWorld.Start.AddMinutes(-2), Tip = "Commit 59e2620",
+            Next = [new("b", "Commands run inside the test"), new("c", "Slow tests are named")],
+        });
 
         world.AddPlan("demo", "Webhooks are kept", finished: false, budget: (300, 20_000),
             Step("a", "**Webhooks are stored.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 5, 170)),
             Step("b", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["a"], Next = "No free place" },
             Step("c", "**Landing.** The webhooks land.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
-        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { Next = "b Webhooks are retried", Tip = "4 tasks may run at once" });
+        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { Next = [new("b", "Webhooks are retried")], Tip = "4 tasks may run at once" });
+
+        world.AddPlan("demo", "Old logs are removed", finished: false, budget: (900, 20_000),
+            Step("a", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Done, false, Merged(world, 6, 190)),
+            Step("b", "**Old logs are removed.** A log older than a month is removed.", PlanStepState.Waiting) with { After = ["a"] });
+        world.Doing(new(PlanDoingKind.Stopped, "test failed on the plan's branch"));
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>

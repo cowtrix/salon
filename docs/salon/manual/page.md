@@ -69,6 +69,12 @@
   and part the task covers show "waiting inside" beside their state. On the plane the plan
   and the step carry the waiting sign. The counts of what waits on the person count the task
   alone.
+- **What a plan is doing is drawn as fields** (`PlanDoingLine`): a state, then the check,
+  the time elapsed and each next step, its letter apart from its title. Why it is checking,
+  such as `main` having moved, is in the hint on the button beside the state. A failed check,
+  blocked work and a required decision are written out. A header gives the plan's or step's
+  address once; a click or keyboard focus selects it whole, to be copied. The `quiet-plans`
+  and `waiting-check` scenes show the status.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
   its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
   one stopped at its time did not; an author: Done, Partly done or Needs you as the author

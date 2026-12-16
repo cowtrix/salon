@@ -158,23 +158,12 @@
     }
 
     @* Figures and findings come after what waits on the person. *@
-    @if (doing is not null)
-    {
-        <PlanDoingLine Doing="doing" />
+    @{
+        IReadOnlyList<string> notes = new[] { checks?.Restarted, checks?.Dropped }.OfType<string>().ToList();
     }
-
-    @if (checks is { Restarted: not null } or { Dropped: not null })
+    @if (doing is not null || notes.Count > 0)
     {
-        <section class="plan-checking" aria-label="Checks under way">
-            @if (checks.Restarted is { } restarted)
-            {
-                <p>@restarted</p>
-            }
-            @if (checks.Dropped is { } dropped)
-            {
-                <p class="muted">@dropped</p>
-            }
-        </section>
+        <PlanDoingLine Doing="doing" Notes="notes" />
     }
 
     @if (whole && runs && plan.FailedChecks.Count > 0)

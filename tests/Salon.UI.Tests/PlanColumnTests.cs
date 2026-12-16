@@ -496,14 +496,49 @@ public class PlanColumnTests : PlaneContext
     public void A_landing_under_check_says_what_runs_before_there_is_a_landing()
     {
         var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "process"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = "d", At = DateTimeOffset.UnixEpoch };
-        var doing = new PlanDoing(PlanDoingKind.Checking, "Checking the landing at d") { Check = "process", Next = "gate d" };
+        var doing = new PlanDoing(PlanDoingKind.Checking, "Checking the landing at d") { State = "Checking", Check = "process", Gate = "d" };
         var cut = Column(true, Gated(null) with { Checks = new PlanChecksView("d", under, "Started again: main moved (fa03c14).", null), Doing = doing });
 
         var said = cut.Find(".plan-doing").TextContent;
-        Assert.Contains("Checking the landing at d", said);
         Assert.Contains("process", said);
-        Assert.Contains("Started again: main moved (fa03c14).", cut.Find(".plan-checking").TextContent);
+        Assert.DoesNotContain("moved", said);
+        var why = cut.Find(".plan-doing button[aria-label=Why]").GetAttribute("data-tip");
+        Assert.Contains("Checking the landing at d", why);
+        Assert.Contains("Started again: main moved (fa03c14).", why);
         Assert.Empty(cut.FindAll(".plan-landing"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Each_step_that_is_next_is_listed_with_its_letter_apart_from_its_title(int many)
+    {
+        PlanNextStep[] steps = [new("b", "Second"), new("c", "Third")];
+        var cut = Column(true, Running() with { Doing = new PlanDoing(PlanDoingKind.Waiting, "Waiting for a free place") { Next = steps[..many] } });
+
+        Assert.Equal(steps[..many].Select(step => step.Letter), cut.FindAll(".plan-next .step-letter").Select(letter => letter.TextContent));
+        Assert.Equal(many, cut.FindAll(".plan-next dd").Count);
+    }
+
+    [Fact]
+    public void A_failed_check_and_a_waiting_decision_are_shown_without_asking()
+    {
+        var failed = new PlanFailedCheckView(BranchFailure.AfterTask, "test", "0123456789abcdef");
+        var cut = Column(true, Gated(Waiting) with { Doing = new PlanDoing(PlanDoingKind.Stopped, "Gate d waits on you"), FailedChecks = [failed] });
+
+        Assert.Contains("Gate d waits on you", cut.Find(".plan-doing").TextContent);
+        Assert.NotEmpty(cut.FindAll(".plan-landing"));
+        Assert.Contains("test failed", cut.Find(".plan-checks").TextContent);
+    }
+
+    [Fact]
+    public void A_plan_header_and_a_step_header_say_the_address_once()
+    {
+        var cut = Column(true, Gated(null));
+
+        Assert.Equal("T", cut.Find(".column-head h2").TextContent.Trim());
+        Assert.Equal("TST-PL-1", cut.Find(".column-head code.address").TextContent);
     }
 
     [Fact]
