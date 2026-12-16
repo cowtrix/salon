@@ -126,8 +126,8 @@ internal sealed class PreparedProbe : IDisposable
         {
             var desk = (DeskCase)probe;
             var workflows = desk.Workflows ?? Templates.Names;
-            var (writes, shapes) = DeskRoom.Known(Working, workflows);
             var config = desk.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : null;
+            var (writes, shapes) = DeskRoom.Known(Working, workflows, config);
             tools = Desk.Tools;
             standing = Desk.Standing(desk.Repository, Working, workflows, writes, config, shapes, desk.Notes);
             said = [.. probe.Said.Select(line => line is { Text: { } words, Ready: null, Event: null }

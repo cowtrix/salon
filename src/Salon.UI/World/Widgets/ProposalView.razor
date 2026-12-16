@@ -16,6 +16,13 @@
             @if (proposal.Assembled is null)
             {
                 <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
+                @foreach (var agent in proposal.Named?.Steps ?? [])
+                {
+                    @if (agent.Assignment is { } choice)
+                    {
+                        <div><dt>@agent.Id</dt><dd>@choice.Provider / @choice.Id <span class="muted" @attributes='Tip.On("Token weight")'>×@choice.Weight</span></dd></div>
+                    }
+                }
             }
             @if (proposal.Builds is { Count: > 0 } builds)
             {
@@ -41,7 +48,11 @@
                             <span class="muted">@Called(step)</span>
                         }
 
-                        @if (step.Model.Length > 0)
+                        @if (step.Assignment is { } choice)
+                        {
+                            <span class="tag" @attributes='Tip.On("Model and token weight")'>@choice.Provider / @choice.Id ×@choice.Weight</span>
+                        }
+                        else if (step.Model.Length > 0)
                         {
                             <span class="tag" @attributes='Tip.On("Model level")'>@step.Model</span>
                         }
@@ -96,7 +107,7 @@
             }
         }
 
-        @if (proposal.Assembled is null && proposal.Named is { } named)
+        @if (proposal.Assembled is null && proposal.Named is { } named && named.Steps.Any(s => s.Rights is { Count: > 0 }))
         {
             <ul class="assembled rights" aria-label="Rights this workflow grants">
                 @foreach (var step in named.Steps.Where(s => s.Rights is { Count: > 0 }))

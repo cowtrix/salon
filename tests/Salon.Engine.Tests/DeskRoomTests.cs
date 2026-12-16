@@ -310,7 +310,7 @@ public class DeskProposalTests
         { [], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
         { [.. DeskFixture.Propose(workflow: ""), "{}"], "No workflow can be assembled here" },
-        { [.. DeskFixture.Propose(), "seven", "eight", "nine", "ten"], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "seven", "eight", "nine", "ten", "eleven"], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "", "", "TST-PL-9"], "A plan is rewritten by a task of the `plan` workflow, and this one runs `direct`." },
         { [.. DeskFixture.Propose(), "", "TST-PL-9a"], "There is not one document of plan TST-PL-9 in docs/salon/plans as committed." },
         { [.. DeskFixture.Propose(), "", "nothing"], "'nothing' is not a step of a plan." },
@@ -938,6 +938,45 @@ public class DeskAssembledProposalTests : IDisposable
         Room.Tools(_host).CallAsync(Desk.ProposeTask, [.. DeskFixture.Propose(workflow: workflow), document], CancellationToken.None);
 
     private IReadOnlyList<Proposal> Proposals => ConversationHost.Read(Room.Settings.Directory).Proposals;
+
+    [Fact]
+    public async Task The_Desk_can_choose_two_providers_for_one_plan_without_rebuilding_the_workflow()
+    {
+        var config = SalonJson.ParseConfig("""
+            {
+              "prefix": "TST", "provider": "one",
+              "models": { "ordinary": "usual", "fable": "reviewer" },
+              "providers": { "two": { "models": { "astra": { "id": "planner", "weight": 4 } } } },
+              "roleModels": { "plan": "ordinary", "review-plan": "fable" }
+            }
+            """);
+        var room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["plan"], "usual", _repo.Source, config);
+        var result = await room.Tools(_host).CallAsync(Desk.ProposeTask,
+            [.. DeskFixture.Propose(workflow: "plan"), "", "", "", """{"plan":"two/astra","review":"one/fable"}"""], CancellationToken.None);
+
+        Assert.False(result.Refused, result.Text);
+        var named = Assert.Single(Proposals).Asked.Named!;
+        Assert.Equal(Plans.Workflow, named.Id);
+        Assert.Equal(new ModelChoice("two/astra", "two", "planner", 4), named.FindStep("plan")!.Assignment);
+        Assert.Equal("reviewer", named.FindStep("review")!.Assignment!.Id);
+        Assert.Contains(Plans.CheckName, named.FindStep("check")!.Checks);
+        Assert.Equal(StepKind.HumanGate, named.Steps[^1].Kind);
+    }
+
+    [Theory]
+    [InlineData("""{"check":"strong"}""")]
+    [InlineData("""{"missing":"strong"}""")]
+    [InlineData("""{"implement":"missing"}""")]
+    [InlineData("""{"review":"strong"}""")]
+    [InlineData("""{"review":"cheap","review":"strong"}""")]
+    public async Task A_bad_step_choice_creates_no_proposal(string choices)
+    {
+        var result = await Room.Tools(_host).CallAsync(Desk.ProposeTask,
+            [.. DeskFixture.Propose(), "", "", "", choices], CancellationToken.None);
+
+        Assert.True(result.Refused);
+        Assert.Empty(Proposals);
+    }
 
     [Fact]
     public async Task Steps_given_in_place_of_a_name_are_assembled_and_kept_with_the_proposal()

@@ -18,6 +18,11 @@ For a repository that already names Claude models under `models`, add the
 Keep `claude-code` as the default `provider` for Desk and plan owner conversations.
 Codex runs steps only.
 
+For projects that choose agents by role, see [model selection](workflows.md#which-model-runs-a-step).
+Task evals still compare a single provider. For a catalogue without the
+original levels, supply the levels the cases use, for example
+`--model strong=sol --model verifier=sol-6.1`.
+
 Tasks and evals use the chosen provider's whole `providers.<name>.models` map.
 Only a provider without a map uses the top-level `models`. Include every level
 the workflow uses. For `direct`, give `strong` and `verifier` different ids.

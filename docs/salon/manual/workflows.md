@@ -2,6 +2,12 @@
 
 ## Which model runs a step
 
+The [example model catalogue and role defaults](model-roles.json) covers
+every built-in workflow. Copy its members into `salon.json` alongside the
+repository's checks and scopes. Keep the aliases that existing workflows
+name in the provider's own map. Set `desk` and `owner` to models of the
+default provider, which must support conversations.
+
 In `salon.json`, give models names independent of their jobs. Map library
 steps to those names in `roleModels`. For example, a repository with
 `fast` and `deep` under `models` can set
@@ -18,6 +24,26 @@ Use `provider/name` to choose a model from another provider's map, for
 example `"review-plan": "codex/astra-6.3"`. Each step uses its provider's
 tools. A usage limit stops the task at that step. On resumption the same
 provider runs it again, even if the project's defaults have changed.
+
+The Desk can give `propose_task` a `stepModels` object with either a
+workflow name or assembled steps. For example, with the catalogue above,
+`"workflow": "plan", "stepModels": { "plan": "codex/astra" }` changes the
+planner for one task. The reviewer still uses Opus. To give the review
+to Fable too, the Desk includes both choices in the proposal.
+
+```json
+{
+  "workflow": "plan",
+  "stepModels": {
+    "plan": "codex/astra",
+    "review": "claude-code/fable"
+  }
+}
+```
+
+The proposal shows
+each agent's provider, concrete model and token weight. If a choice or
+weight changes before approval, ask the Desk for a fresh proposal.
 
 ## Files and tools
 

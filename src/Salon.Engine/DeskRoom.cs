@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Salon.Core;
 using Salon.Providers;
 
@@ -38,7 +39,7 @@ public sealed class DeskRoom
         _sourceControl = sourceControl;
         _archive = archives.For(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
-        var (writes, shapes) = Known(_archive.Root, workflows);
+        var (writes, shapes) = Known(_archive.Root, workflows, config);
         Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
     }
 
@@ -63,7 +64,7 @@ public sealed class DeskRoom
     }
 
     /// <summary>Where each workflow's agents may write, and its steps in a line. One that cannot be read is left out of both.</summary>
-    public static (Dictionary<string, IReadOnlyList<string>> Writes, Dictionary<string, string> Shapes) Known(string repositoryRoot, IReadOnlyList<string> workflows)
+    public static (Dictionary<string, IReadOnlyList<string>> Writes, Dictionary<string, string> Shapes) Known(string repositoryRoot, IReadOnlyList<string> workflows, SalonConfig? config = null)
     {
         var writes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var shapes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -73,7 +74,7 @@ public sealed class DeskRoom
             {
                 var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(repositoryRoot, "docs", "salon", "workflows", name));
                 writes[name] = [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope ?? []).Distinct(StringComparer.Ordinal)];
-                shapes[name] = Desk.Shape(workflow);
+                shapes[name] = Desk.Shape(config is null ? workflow : ModelSelection.Bind(workflow, config, out _));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
             {
@@ -87,13 +88,12 @@ public sealed class DeskRoom
 
     public IReadOnlyList<string> Workflows { get; }
 
-    /// <summary>The named workflow as the repository has it now, where a step of it holds a right; null where none does or it cannot be read.</summary>
-    internal Workflow? NamedWithRights(string name)
+    private Workflow? ReadNamed(string name)
     {
         try
         {
             var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(_archive.Root, "docs", "salon", "workflows", name));
-            return workflow.Steps.Any(s => s.Rights is { Count: > 0 }) ? workflow : null;
+            return workflow;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
         {
@@ -468,6 +468,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds] => Propose(name, description, workflow, budget, why, steps, builds),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, steps, builds, rewrites),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
@@ -627,7 +628,7 @@ public sealed class DeskRoom
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
         /// <param name="rewrites">The plan, not approved, that the task rewrites in place; empty for none.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "")
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "")
         {
             (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
@@ -640,6 +641,25 @@ public sealed class DeskRoom
                 return Refused($"{unnamed} Give the task a name of a few plain words, at most {TaskNames.Longest} characters.");
             }
 
+            Dictionary<string, string>? choices = null;
+            if (models.Length > 0)
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(models);
+                    choices = document.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "");
+                }
+                catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
+                {
+                    return Refused("Give stepModels as an object mapping each agent step id to one model name.");
+                }
+
+                if (room._config is null)
+                {
+                    return Refused("The repository's models could not be read.");
+                }
+            }
+
             Salon.Core.Workflow? assembled = null;
             Salon.Core.Workflow? named = null;
             if (string.IsNullOrWhiteSpace(steps))
@@ -649,7 +669,28 @@ public sealed class DeskRoom
                     return Refused($"'{workflow}' is not a workflow of this repository. There are: {string.Join(", ", room.Workflows)}.");
                 }
 
-                named = room.NamedWithRights(workflow);
+                named = room.ReadNamed(workflow);
+                if (room._config is { } config && named is not null)
+                {
+                    named = ModelSelection.Bind(named with { StepModels = choices ?? named.StepModels }, config, out var refusal, preview: true);
+                    if (refusal is not null)
+                    {
+                        return Refused(refusal);
+                    }
+
+                    if (Preflight.Check(named, config).FirstOrDefault(e => e.Code is PreflightCode.UnmappedModel or PreflightCode.VerifierSharesModel) is { } error)
+                    {
+                        return Refused(error.Message);
+                    }
+                }
+                else if (choices is not null)
+                {
+                    return Refused($"The workflow '{workflow}' could not be read.");
+                }
+                else if (named?.Steps.Any(s => s.Rights is { Count: > 0 }) != true)
+                {
+                    named = null;
+                }
             }
             else if (workflow.Length > 0)
             {
@@ -661,13 +702,19 @@ public sealed class DeskRoom
             }
             else
             {
-                var built = Assembly.Build(steps, room._config, Assembly.Id);
+                var built = Assembly.Build(steps, room._config, Assembly.Id, choices);
                 if (built.Workflow is null)
                 {
                     return Refused($"That workflow cannot be run:\n{string.Join('\n', built.Problems.Select(p => $"- {p}"))}");
                 }
 
-                (assembled, workflow) = (built.Workflow, Assembly.Id);
+                assembled = ModelSelection.Bind(built.Workflow, room._config, out var problem, preview: true);
+                if (problem is not null)
+                {
+                    return Refused(problem);
+                }
+
+                workflow = Assembly.Id;
             }
 
             if (!long.TryParse(budget.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens))

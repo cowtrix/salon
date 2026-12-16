@@ -154,13 +154,6 @@ public static class SalonJson
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
         config = config with { Weights = weights, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
-        if (config.RoleModels is null || config.RoleModels.Any(pair =>
-            StepLibrary.Find(pair.Key)?.Kind is not (StepKind.Author or StepKind.Verify)
-            || string.IsNullOrWhiteSpace(pair.Value) || ModelSelection.Find(config, pair.Value) is null))
-        {
-            throw new JsonException("roleModels must map library agent steps to configured models.");
-        }
-
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -191,6 +184,25 @@ public static class SalonJson
             || config.ProviderOptions.Any(o => o.Value is null || !o.Key.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || o.Key.Length == 0 || o.Key.StartsWith('-')))
         {
             throw new JsonException("provider must be named, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
+        }
+
+        if (config.RoleModels is null)
+        {
+            throw new JsonException("roleModels must map roles to model names.");
+        }
+
+        foreach (var (role, name) in config.RoleModels)
+        {
+            if (string.IsNullOrWhiteSpace(name) || ModelSelection.Find(config, name) is not { } choice)
+            {
+                throw new JsonException($"The role '{role}' names an unknown model '{name}'.");
+            }
+
+            if (role is "desk" or "owner" ? choice.Provider != config.Provider
+                : StepLibrary.Find(role)?.Kind is not (StepKind.Author or StepKind.Verify))
+            {
+                throw new JsonException($"Give '{role}' a library agent role, or use the default provider for desk and owner.");
+            }
         }
 
         if (config.Prefix is not null && !Addresses.IsPrefix(config.Prefix))

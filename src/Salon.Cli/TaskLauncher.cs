@@ -53,9 +53,27 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             return (null, $"The workflow '{name}' could not be read: {e.Message}");
         }
 
-        return Rights.SameGrants(shown, now)
-            ? (now, null)
-            : (null, $"The workflow '{name}' changed since it was shown: its steps carry other rights. Turn the proposal down and have it proposed again.");
+        if (!Rights.SameGrants(shown, now))
+        {
+            return (null, $"The workflow '{name}' changed since it was shown: its steps carry other rights. Turn the proposal down and have it proposed again.");
+        }
+
+        if (shown?.Steps.Any(s => s.Assignment is not null) == true)
+        {
+            var agents = shown.Steps.Where(s => s.RunsOnProvider).Select(s => s.Id);
+            if (!agents.SequenceEqual(now.Steps.Where(s => s.RunsOnProvider).Select(s => s.Id)))
+            {
+                return (null, $"The agents of '{name}' changed. Have the task proposed again.");
+            }
+
+            now = now with
+            {
+                StepModels = shown.StepModels,
+                Steps = [.. now.Steps.Select(s => s with { Assignment = shown.FindStep(s.Id)?.Assignment })],
+            };
+        }
+
+        return (now, null);
     }
 
     /// <summary>Has the repository's Desk take its turns on whatever has been said to it, in a process of its own.</summary>
@@ -134,6 +152,15 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         catch (SalonSetupException e)
         {
             return new CommandOutcome(false, e.Message);
+        }
+
+        if (assembled is not null && assembled.Steps.Any(s => s.Assignment is not null))
+        {
+            assembled = ModelSelection.Bind(assembled, config, out var refusal);
+            if (refusal is not null)
+            {
+                return new CommandOutcome(false, refusal);
+            }
         }
 
         // The description goes in a file, so that no command line carries its text; an assembled workflow beside it.

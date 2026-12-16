@@ -19,8 +19,8 @@ public sealed record TaskProposed : TaskEvent
     public Salon.Core.Workflow? Assembled { get; init; }
 
     /// <summary>
-    /// The repository's workflow that <see cref="Workflow"/> names, as it stood when proposed, kept only where a step of it holds a right,
-    /// so that the preview can show what approving would grant. Null otherwise. It is shown, not run: the task runs the workflow by name.
+    /// The named workflow as proposed, so the person can see its rights and model choices.
+    /// Older proposals kept it only where a step held a right.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Salon.Core.Workflow? Named { get; init; }
@@ -290,8 +290,8 @@ public static class Desk
     /// <summary>A workflow's steps in order, each author and reviewer with its level, and its loops.</summary>
     public static string Shape(Workflow workflow)
     {
-        var steps = string.Join(", ", workflow.Steps.Select(s => s.Model.Length > 0
-            ? Texts.Fill("desk-shape-step", new Dictionary<string, string> { ["step"] = s.Id, ["model"] = s.Model })
+        var steps = string.Join(", ", workflow.Steps.Select(s => s.SelectedModel.Length > 0
+            ? Texts.Fill("desk-shape-step", new Dictionary<string, string> { ["step"] = s.Id, ["model"] = s.SelectedModel })
             : $"`{s.Id}`"));
         var loops = string.Join("", workflow.Loops.Select(l => Texts.Fill(l.Limit == 1 ? "desk-shape-loop-once" : "desk-shape-loop",
             new Dictionary<string, string> { ["from"] = l.From, ["backTo"] = l.BackTo, ["limit"] = $"{l.Limit}" })));
@@ -306,13 +306,22 @@ public static class Desk
             return "";
         }
 
-        var levels = config is { SelectedModels.Count: > 0 } && Assembly.Territories(config) is not { Count: > 0 }
+        var levels = config is { SelectedModels.Count: > 0 } or { Providers.Count: > 0 } && Assembly.Territories(config) is not { Count: > 0 }
             ? Texts.Fill("desk-levels", new Dictionary<string, string> { ["levels"] = Levels(config) })
             : "";
         return "\n\n" + Texts.Fill("desk-shapes", new Dictionary<string, string> { ["lines"] = string.Join('\n', lines), ["levels"] = levels });
     }
 
-    private static string Levels(SalonConfig config) => string.Join(", ", config.SelectedModels.Select(m => $"`{m.Key}` ({m.Value})"));
+    private static string Levels(SalonConfig config)
+    {
+        var names = config.SelectedModels.Keys.Concat(config.Providers.SelectMany(p => p.Value.Models.Keys.Select(k => $"{p.Key}/{k}")));
+        return string.Join(", ", names.Select(name =>
+        {
+            var choice = ModelSelection.Find(config, name)!;
+            var rate = choice.Weight == 1 ? "" : FormattableString.Invariant($" ×{choice.Weight}");
+            return $"`{name}` ({choice.Id}){rate}";
+        }));
+    }
 
     /// <summary>That large or undecided work is planned first. Empty where the Desk has no <see cref="Plans.Workflow"/> workflow.</summary>
     private static string PlanFirst(IEnumerable<string> workflows)
@@ -361,7 +370,8 @@ public static class Desk
         return "\n\n" + Texts.Fill("desk-assembling", new Dictionary<string, string>
         {
             ["proposeTask"] = ProposeTask,
-            ["steps"] = string.Join('\n', StepLibrary.ForAssembly.Select(s => $"- `{s.Name}`: {s.What}")),
+            ["steps"] = string.Join('\n', StepLibrary.ForAssembly.Select(s => $"- `{s.Name}`: {s.What}"
+                + (config.RoleModels.TryGetValue(s.Name, out var model) ? $" ({model})" : ""))),
             ["levels"] = Levels(config),
             ["territories"] = string.Join(", ", territories.Select(t => $"`{t}` ({string.Join(", ", (config.PathsOf(t) ?? []).Select(p => $"`{p}`"))})")),
             ["gateDesk"] = GateTo.Desk,

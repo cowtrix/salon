@@ -196,6 +196,21 @@ public class DeskCorruptConversationTests
 public class DeskWithoutModelTests
 {
     [Fact]
+    public async Task The_Desk_uses_the_model_chosen_for_its_conversation()
+    {
+        using var world = new SimulatedDesk();
+        world.Repo.WriteConfig(ConfigLoader.Load(world.Repo.Root) with
+        {
+            Models = new Dictionary<string, string> { ["strong"] = "ordinary", ["selected"] = "special" },
+            RoleModels = new Dictionary<string, string> { ["desk"] = "selected" },
+        });
+
+        await world.RunAsync("desk", "say", world.Key, "hello");
+
+        Assert.Equal("special", Assert.Single(world.Log.OfType<TurnStarted>()).Model);
+    }
+
+    [Fact]
     public async Task A_repository_whose_config_names_no_model_fails_the_desk_with_a_message_and_writes_nothing()
     {
         using var world = new SimulatedDesk();

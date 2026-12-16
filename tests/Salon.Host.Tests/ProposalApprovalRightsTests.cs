@@ -33,6 +33,23 @@ public sealed class ProposalApprovalRightsTests : IDisposable
 
     private TaskLauncher Launcher() => new(_root, "no-such-salon", []);
 
+    [Fact]
+    public async Task A_changed_weight_on_a_model_chosen_by_the_Desk_needs_a_new_proposal()
+    {
+        Save(With());
+        var workflow = With() with { StepModels = new Dictionary<string, string> { ["implement"] = "cheap" } };
+        var shown = ModelSelection.Bind(workflow, SimulatedTestRepo.DefaultConfig, out _);
+        var config = SimulatedTestRepo.DefaultConfig with { Weights = new Dictionary<string, double> { ["cheap"] = 4 } };
+        File.WriteAllText(Path.Combine(_root, SalonConfig.RelativePath), SalonJson.Serialize(config));
+
+        var (now, refusal) = Launcher().AsShown(Name, shown);
+        Assert.Null(refusal);
+        var result = await Launcher().StartAsync("Fix it", Name, null, Desk.Dispatcher, now);
+
+        Assert.False(result.Done);
+        Assert.Contains("implement", result.Message);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("docs.example.com")]

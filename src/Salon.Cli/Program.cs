@@ -912,7 +912,7 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if ((config.SelectedModels.GetValueOrDefault("owner") ?? config.SelectedModels.GetValueOrDefault("strong") ?? config.SelectedModels.Values.FirstOrDefault()) is not { } model)
+        if (ModelSelection.ConversationModel(config, "owner") is not { } model)
         {
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
@@ -975,7 +975,7 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if ((config.SelectedModels.GetValueOrDefault("desk") ?? config.SelectedModels.GetValueOrDefault("strong") ?? config.SelectedModels.Values.FirstOrDefault()) is not { } model)
+        if (ModelSelection.ConversationModel(config, "desk") is not { } model)
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }

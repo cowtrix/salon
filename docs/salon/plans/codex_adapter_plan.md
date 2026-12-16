@@ -186,6 +186,7 @@ The two ratios agree for every model below.
 | Claude Haiku 5.5 | 0.10 | 0.50 | 0.05 |
 | Claude Sonnet 5.5 | 2 | 10 | 1 |
 | Claude Opus 5.5 | 4 | 20 | 2 |
+| Claude Fable 5.2 | 8 | 40 | 4 |
 | GPT-6 Luna | 0.10 | 0.50 | 0.05 |
 | GPT-6.1 Terra | 1 | 5 | 0.5 |
 | GPT-6.1 Sol | 2 | 10 | 1 |
@@ -193,7 +194,8 @@ The two ratios agree for every model below.
 | GPT-6.2 Astra | 8 | 40 | 4 |
 | GPT-6.3 Astra | 8 | 40 | 4 |
 
-Sources are Anthropic's [Haiku](https://www.anthropic.com/claude/haiku)
+Sources are Anthropic's [Haiku](https://www.anthropic.com/claude/haiku),
+[Fable](https://www.anthropic.com/claude/fable)
 and [Sonnet and Opus](https://www.anthropic.com/claude-sonnet-5-5) prices
 and [OpenAI's API prices](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en).
 The [ChatGPT rate card](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
@@ -221,7 +223,12 @@ Claude levels in `salon.json`. Tasks and evals select a map by provider.
 The driver's checks and the task's log use the same concrete ids. SAL-CN-4
 counts spending by id across all maps, including when the default changes.
 
-## Proposal for choosing a model per step
+## Choosing a model per step
+
+The [role configuration](../manual/model-roles.json) gives an example.
+The mixed plan test uses two simulated providers. It covers a stop at
+the reviewer's limit, resumption after a change of defaults, a return to
+the planner and spending by provider. A live mixed plan remains to try.
 
 The current levels mix price, capability and purpose. Give each model a
 short name under its provider, such as `codex/astra`. Keep its concrete id
@@ -235,8 +242,8 @@ its model explicitly. Keep the Desk and owner choices separate since those
 agents need conversations.
 
 For example, the project might usually choose `codex/sol` for `plan` and
-`claude-code/opus` for `review-plan`. If the project has also configured
-Astra and Fable, the Desk could propose this change for one task.
+`claude-code/opus` for `review-plan`. The Desk can propose Astra and
+Fable for one task.
 
 ```json
 {
@@ -254,7 +261,7 @@ different models. Keep the named plan workflow, its checks, rights, loops
 and gate. Its two special agents remain unavailable for general assembly.
 Allow the same choices for steps in a workflow the Desk assembles.
 
-### Order of work
+### Implementation
 
 1. Resolve each agent step before validation. Take a task choice first,
    then an explicit workflow choice, then the project role default.
