@@ -207,6 +207,12 @@ public sealed record PlanView
     /// <summary>The choices written away from a gate that are asked, answered or not, in the order written.</summary>
     public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
 
+    /// <summary>
+    /// The choices written away from a gate that have ended: dropped, or of a plan that landed, was declined or was
+    /// rejected. None may be answered.
+    /// </summary>
+    public IReadOnlyList<PlanChoiceView> EndedChoices { get; init; } = [];
+
     /// <summary>The letters of the choices written away from a gate that are asked and wait on the person's answer.</summary>
     public IReadOnlyList<string> AskedOfYou => [.. Choices.Where(choice => choice.Answer is null).Select(choice => choice.Choice.Step)];
 
@@ -341,6 +347,11 @@ public sealed record PlanView
             Finished = finished,
             LeftToYou = [.. left.Select(step => step.Letter)],
             Choices = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Select(choice => Asked(document, state, choice))],
+            EndedChoices = [.. document.Steps
+                .Where(step => step is { Choice: true, Of: null }
+                    && state.Steps.FirstOrDefault(approved => approved.Letter == step.Letter) is { } approved
+                    && (step.Dropped || approved.Dropped || landed || declined || (state.Rejected is not null && document.GateOfChoice(step) is null)))
+                .Select(step => new PlanChoiceView(GateChoice.Of(step), state.AnswerTo(GateChoice.Of(step)), false))],
             Declined = declined,
             Steps = steps,
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, onInto) },

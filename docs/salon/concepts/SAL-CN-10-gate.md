@@ -130,5 +130,6 @@ and the steps of the stretch are then started again; `salon plan decline` ends t
 
 On the page a gate's acts are in the plan's toolbar: Approve, Send back and Decline, with
 Revert… in a menu, which asks with the number of steps that lose their ticks. While a choice
-of the gate has no answer Approve is off and says how many wait. A choice is answered beside
-its question, by its own options, never from the toolbar.
+of the gate has no answer Approve is off and says how many wait. A choice is answered in the
+command bar, in the plan owner's conversation, by its own options or in words, never from the
+toolbar or the column; `salon plan answer` remains in the terminal and changes the same record.

@@ -8,10 +8,19 @@
     var answerable = CanAnswer && (open || (CanChange && choose.State != ChooseState.Withdrawn));
     var sent = _busy || Move is { AsSent: true };
     var held = sent || Held;
-    <article class="widget choose @choose.State.ToString().ToLowerInvariant()" aria-label="@(Name ?? $"Choice from {choose.From}"): @choose.Fork">
-        <header>
-            <span class="tool">@(Name ?? "Choice")</span>
-            <span @attributes='Tip.On(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")'><StatusBadge Kind="@(open ? "awaiting" : choose.State == ChooseState.Withdrawn ? "waiting" : "passed")" Text="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })" /></span>
+    var taker = choose.Options.FirstOrDefault(o => o.Id == choose.Taken);
+    var said = choose.State switch
+    {
+        ChooseState.Chosen when taker is not null => $"{taker.Label}{(choose.TakenBy is { Length: > 0 } by ? $" by {by}" : "")}",
+        ChooseState.Answered when Said is { Length: > 0 } => $"{Format.Cut(Said, 60)}{(choose.TakenBy is { Length: > 0 } by ? $" by {by}" : "")}",
+        _ => null,
+    };
+    <PendingItem State="choose.Pending" Kind="@(Name ?? "Choice")" From="@choose.From" Class="@($"choose {choose.State.ToString().ToLowerInvariant()}")"
+                 Label="@($"{Name ?? $"Choice from {choose.From}"}: {choose.Fork}")"
+                 BadgeText="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })"
+                 Said="@said"
+                 StateTip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")">
+        <Actions>
             @if (open && CanAnswer && CanWithdraw)
             {
                 <button type="button" class="withdraw" @attributes='Tip.On("Not to be answered")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Withdraw, null)">Withdraw</button>
@@ -20,7 +29,8 @@
             {
                 <SentMark />
             }
-        </header>
+        </Actions>
+        <ChildContent>
         <p class="fork">@choose.Fork</p>
         @ChildContent
         <ul class="options">
@@ -152,7 +162,8 @@
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
-    </article>
+        </ChildContent>
+    </PendingItem>
 }
 
 @code {

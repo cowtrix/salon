@@ -11,6 +11,7 @@ public static class Widgets
     public const string Ask = "ask";
     public const string Choose = "choose";
     public const string Propose = Desk.ProposeTask;
+    public const string PassUp = Escalations.Tool;
 
     /// <summary>The options a proposal is answered with.</summary>
     public const string Approve = "approve";
@@ -21,12 +22,20 @@ public static class Widgets
 }
 
 /// <summary>
+/// Where a pending item stands: it waits on the human, the human answered it, or it ended without their answer
+/// (withdrawn, or settled elsewhere).
+/// </summary>
+public enum PendingState { Open, Answered, Ended }
+
+/// <summary>
 /// The record of one call an agent made to one of salon's conversation tools, drawn by the tool's name.
 /// <see cref="Open"/> is true while the call waits on the human.
 /// </summary>
 public abstract record Widget(string Tool, string From, DateTimeOffset At)
 {
-    public abstract bool Open { get; }
+    public abstract PendingState Pending { get; }
+
+    public bool Open => Pending == PendingState.Open;
 
     /// <summary>What kind of thing it is, in a word or two, for a list of what waits.</summary>
     public virtual string Label => Tool;
@@ -50,7 +59,12 @@ public sealed record AskWidget(
     AskState State,
     IReadOnlyList<WorldMessage> Replies) : Widget(Widgets.Ask, From, At)
 {
-    public override bool Open => State == AskState.Open;
+    public override PendingState Pending => State switch
+    {
+        AskState.Open => PendingState.Open,
+        AskState.Answered => PendingState.Answered,
+        _ => PendingState.Ended,
+    };
 
     public override string Label => "Question";
 
@@ -80,7 +94,12 @@ public sealed record ChooseWidget(
     string? Taken,
     string? TakenBy) : Widget(Widgets.Choose, From, At)
 {
-    public override bool Open => State == ChooseState.Open;
+    public override PendingState Pending => State switch
+    {
+        ChooseState.Open => PendingState.Open,
+        ChooseState.Withdrawn => PendingState.Ended,
+        _ => PendingState.Answered,
+    };
 
     public IReadOnlyList<WorldMessage> Replies { get; init; } = [];
 
@@ -121,21 +140,52 @@ public sealed record ProposalWidget(
     string? Rewrites = null,
     string? Address = null) : Widget(Widgets.Propose, From, At)
 {
-    public override bool Open => State == ProposalState.Open;
+    public override PendingState Pending => State == ProposalState.Open ? PendingState.Open : PendingState.Answered;
 
     public override string Label => "Proposed task";
 
     public override string Summary => Name;
 }
 
+public enum EscalationState { Open, Ended }
+
+/// <summary>
+/// An escalation of a plan that an agent passed up to the person: who passed it, what it is about and the act suggested.
+/// It is open while it waits on the person, and ended once it no longer does, whoever answered it.
+/// <see cref="TaskId"/> and <see cref="Step"/> say what it is about; both are null for the plan itself.
+/// </summary>
+public sealed record EscalationWidget(
+    string From,
+    DateTimeOffset At,
+    string Title,
+    string Text,
+    string Passing,
+    string Repository,
+    Salon.Core.Address Plan,
+    string Key,
+    string? TaskId,
+    string? Step,
+    SuggestedAct? Suggestion,
+    EscalationState State) : Widget(Widgets.PassUp, From, At)
+{
+    public override PendingState Pending => State == EscalationState.Open ? PendingState.Open : PendingState.Ended;
+
+    public override string Label => "Escalation";
+
+    public override string Summary => Title;
+}
+
 /// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>
 public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IReadOnlyList<KeyValuePair<string, string>> Arguments) : Widget(Tool, From, At)
 {
-    public override bool Open => false;
+    public override PendingState Pending => PendingState.Ended;
 }
 
 /// <summary>One entry of a conversation: a message or a widget, never both. <see cref="Id"/> is unique within its conversation.</summary>
-public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null);
+public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null, ItemTag? Tag = null);
+
+/// <summary>A word set beside an item, with a tip that says more.</summary>
+public sealed record ItemTag(string Text, string Tip);
 
 /// <summary>Everything said or raised between the user and one node, or between the two ends of a link, oldest first.</summary>
 public sealed record Conversation(IReadOnlyList<ConversationItem> Items)

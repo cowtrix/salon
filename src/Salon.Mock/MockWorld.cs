@@ -212,12 +212,38 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     {
         lock (_gate)
         {
+            // A task's own conversation holds what its agents put to the person.
+            if (_shown.Tasks.FirstOrDefault(t => WorldView.TaskNodeId(t.Repository, t.TaskId) == id) is { Questions.Count: > 0 } asking)
+            {
+                return new Conversation(QuestionWidgets.Of(asking));
+            }
+
             var conversation = _said.TryGetValue(id, out var items) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. items])
                 : _talkable.Contains(id) ? new Conversation([])
                 : null;
+            if (conversation is not null && PlanOf(id) is { } owned)
+            {
+                // As the owner's conversation holds them: the choices of the plan, ended where they can no longer be answered.
+                var plan = owned.Plan;
+                var asked = plan.Choices.Concat(plan.Landing?.Choices ?? []).Concat(plan.EndedChoices).Select(choice =>
+                {
+                    var widget = QuestionWidgets.Of(choice, plan.Address);
+                    return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget);
+                });
+                conversation = new Conversation([.. conversation.Items, .. asked]);
+            }
+
+            // As the Desk's conversation holds the escalations that wait on the person.
+            if (conversation is not null && World.Find(id) is { Kind: NodeKind.Desk, Repository: { } repository })
+            {
+                conversation = new Conversation([.. conversation.Items, .. EscalationWidgets.Items(repository, _shown.Plans, _escalations, Now)]);
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
+
+    private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The made-up turns of an agent: a task's agent has its step's attempts, its context standing for the tokens
@@ -313,7 +339,34 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             ? new CommandOutcome(true, "")
             : new CommandOutcome(false, $"No repository '{repository}' is listed."));
 
-    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => Do(() =>
+    /// <summary>The plan shown whose node has the id, where it is one that may be talked to.</summary>
+    private RepositoryPlan? PlanOf(string nodeId) =>
+        _talkable.Contains(nodeId) ? _plans.FirstOrDefault(p => WorldView.PlanNodeId(p.Repository, p.Plan.Address) == nodeId) : null;
+
+    public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
+    {
+        // A choice of a plan is answered in its owner's conversation as `salon plan answer` answers it.
+        RepositoryPlan? owner;
+        lock (_gate)
+        {
+            owner = PlanOf(nodeId);
+        }
+
+        if (owner is { } owned && itemId.StartsWith(owned.Plan.Address.ToString(), StringComparison.Ordinal))
+        {
+            return AnswerChoiceAsync(owned.Repository, owned.Plan.Address, itemId[owned.Plan.Address.ToString().Length..], option, text);
+        }
+
+        // A task's questions are made-up threads; the mock records no answer to them.
+        if (World.Find(nodeId) is { Kind: NodeKind.Task })
+        {
+            return Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+        }
+
+        return AnswerInConversationAsync(nodeId, itemId, option, text);
+    }
+
+    private Task<CommandOutcome> AnswerInConversationAsync(string nodeId, string itemId, string? option, string? text) => Do(() =>
     {
         if (!_talkable.Contains(nodeId) || World.Find(nodeId) is null)
         {
@@ -778,7 +831,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         WorldNode[] nodes =
         [
             .. mapped.Nodes.Where(n => !made.Contains(n.Id)).Select(n => n.TaskId is { } id && n.Address is { } address
-                ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) }
+                ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) || (n.Kind == NodeKind.Task && all.FirstOrDefault(t => t.Repository == n.Repository && t.TaskId == id) is { } asking && QuestionWidgets.Asks(asking)) }
                 : n.Kind == NodeKind.Plan && _talkable.Contains(n.Id) ? n with { MayBeTalkedTo = true }
                 : n),
             .. _extras.Where(n => listed.Contains(n.Repository!)),

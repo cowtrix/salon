@@ -48,90 +48,12 @@ public class PlanColumnTests : PlaneContext
         return new PlanChoiceView(asked, answer, mayAnswer) { Holds = holds };
     }
 
-    /// <summary>The page is told of the plan again, as it is after a move.</summary>
-    private async Task Told(IRenderedComponent<WorldColumn> cut, PlanView plan)
-    {
-        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, plan)];
-        await cut.InvokeAsync(() => Session.Show(WorldView.Of([new(FakeFeed.Demo)], [], _feed.Plans)));
-        cut.Render();
-    }
-
-    private static AngleSharp.Dom.IElement Approval(IRenderedComponent<WorldColumn> cut) =>
-        cut.FindAll(".plan-moves .toolbar button").Single(b => b.TextContent == "Approve" || b.TextContent.EndsWith("to answer", StringComparison.Ordinal));
-
     [Fact]
-    public async Task A_gates_choice_is_answered_and_answered_again_on_the_page_and_approve_waits_for_it()
-    {
-        var cut = Column(true, Gated(Waiting with { Choices = [Choice("c")] }));
-        Assert.Equal("1 choice to answer", Approval(cut).TextContent);
-        Assert.True(Approval(cut).HasAttribute("disabled"));
-
-        Press(cut, ".widget.choose li:first-child", "Choose");
-        await Told(cut, Gated(Waiting with { Choices = [Choice("c", taken: "a")] }));
-
-        Assert.Equal("Approve", Approval(cut).TextContent);
-        Assert.False(Approval(cut).HasAttribute("disabled"));
-        Assert.Contains("Taken by you", cut.Find(".widget.choose li:first-child").TextContent);
-        // The option taken is not offered again; the other is.
-        Press(cut, ".widget.choose", "Choose");
-        Assert.Equal(["answer TST-PL-1c a ''", "answer TST-PL-1c b ''"], _moves.Asked);
-    }
-
-    [Fact]
-    public async Task Ticks_are_picked_and_sent_together_and_the_set_sent_can_be_changed_to_none()
-    {
-        var asked = new GateChoice("e", "Which are done?", [])
-        {
-            Text = "Which are done?",
-            Does = ["Does: R1, R2, R3 of `docs/hand.md`"],
-            Ticks = [.. new[] { "a", "b", "c" }.Select((letter, at) => new PlanTick(letter, null, $"R{at + 1}", "docs/hand.md") { Line = $"- [ ] R{at + 1}. Sweep." })],
-        };
-        var cut = Column(true, Gated(Waiting with { Choices = [new PlanChoiceView(asked, null, true)] }));
-
-        cut.FindAll(".widget.choose input[type=checkbox]")[2].Change(true);
-        cut.FindAll(".widget.choose input[type=checkbox]")[0].Change(true);
-        Press(cut, ".widget.choose", "Send");
-        var answer = new ChoiceAnswered { Choice = asked, Picked = ["a", "c"], By = "you" };
-        await Told(cut, Gated(Waiting with { Choices = [new PlanChoiceView(asked, answer, true)] }));
-
-        Assert.Equal([true, false, true], cut.FindAll(".widget.choose input[type=checkbox]").Select(box => box.HasAttribute("checked")));
-        Assert.True(cut.Find(".widget.choose .send-ticks").HasAttribute("disabled"));
-
-        cut.FindAll(".widget.choose input[type=checkbox]")[0].Change(false);
-        cut.FindAll(".widget.choose input[type=checkbox]")[2].Change(false);
-        cut.Find(".widget.choose textarea").Input("a b");
-        Press(cut, ".widget.choose", "Send none");
-
-        Assert.Equal(["answer TST-PL-1e a,c ''", "answer TST-PL-1e none 'a b'"], _moves.Asked);
-    }
-
-    [Fact]
-    public void A_refused_answer_is_said_in_its_choice()
-    {
-        var cut = Column(true, Gated(Waiting with { Choices = [Choice("c")] }));
-        _moves.Refuses = true;
-
-        Press(cut, ".widget.choose li:first-child", "Choose");
-
-        cut.WaitForAssertion(() => Assert.Contains("Answered: answer TST-PL-1c a ''", cut.Find(".widget.choose [role=alert]").TextContent));
-        Assert.Empty(cut.FindAll(".plan-answer"));
-    }
-
-    [Fact]
-    public void A_choice_that_can_no_longer_change_offers_no_answer()
-    {
-        var cut = Column(true, Running() with { Choices = [Choice("e", taken: "b", mayAnswer: false)] });
-
-        Assert.Contains("Taken by you", cut.Find(".widget.choose").TextContent);
-        Assert.Empty(cut.FindAll(".widget.choose button, .widget.choose textarea"));
-    }
-
-    [Fact]
-    public void A_choice_asked_away_from_a_gate_names_what_it_holds_and_its_plan_waits_on_the_person()
+    public void A_choice_asked_away_from_a_gate_is_not_drawn_in_the_column_and_its_plan_waits_on_the_person()
     {
         var cut = Column(true, Gated(null) with { Choices = [Choice("e", holds: "d")] });
 
-        Assert.Equal("Holds d The moves", cut.Find(".widget.choose .holds").TextContent);
+        Assert.Empty(cut.FindAll(".widget.choose"));
         Assert.True(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!.WaitsOnHuman);
     }
 
@@ -710,7 +632,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void A_plans_column_draws_a_gates_quotes_and_choices_and_a_choice_away_from_a_gate_with_what_it_holds_open_and_above_the_figures()
+    public void A_plans_column_draws_a_gates_quotes_open_and_above_the_figures_and_no_choice()
     {
         var landing = Waiting with
         {
@@ -725,9 +647,8 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, plan);
 
         Assert.Single(cut.FindAll(".plan-landing .gate-quote"));
-        Assert.Single(cut.FindAll(".plan-landing .widget.choose"));
-        Assert.Equal("Holds d The moves", cut.Find(".plan-choices .widget.choose .holds").TextContent);
-        Assert.Empty(cut.FindAll("details .plan-choices, details .plan-landing, details .widget.choose"));
+        Assert.Empty(cut.FindAll(".widget.choose"));
+        Assert.Empty(cut.FindAll("details .plan-landing"));
         Assert.NotEmpty(cut.FindAll(".plan-budget"));
         Assert.NotEmpty(cut.FindAll(".step-marks"));
         ColumnOrder.Holds(cut);
@@ -997,7 +918,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void An_escalation_with_a_title_and_a_suggested_amount_is_drawn_with_the_toolbars_own_button_and_one_from_before_is_drawn_as_it_was()
+    public void An_escalation_with_a_title_and_a_suggested_amount_is_drawn_in_the_column_without_a_button_for_the_act()
     {
         var plan = Counted(60_000, 60_000) with
         {
@@ -1011,26 +932,37 @@ public class PlanColumnTests : PlaneContext
 
         var shown = cut.FindAll(".escalations li");
         Assert.Equal(["Budget used up", "More is needed"], shown.Select(li => li.QuerySelector("b")!.TextContent));
-        Assert.Empty(shown[0].QuerySelectorAll(".suggested"));
-        Assert.Equal(["Add 25,000"], shown[1].QuerySelectorAll(".suggested button").Select(b => b.TextContent.Trim()).Take(1));
-        Assert.Contains("Two gaps were found.", shown[1].QuerySelector(".suggested")!.TextContent);
+        Assert.Empty(cut.FindAll(".escalations .suggested"));
+    }
+
+    private IRenderedComponent<Salon.UI.World.Widgets.EscalationView> Widget(IRenderedComponent<WorldColumn> column, PlanEscalationView escalation, EscalationState state = EscalationState.Open) =>
+        Render<Salon.UI.World.Widgets.EscalationView>(p => p.Add(x => x.Item, new ConversationItem(
+            EscalationWidgets.ItemId(First, escalation.Key),
+            Widget: EscalationWidgets.Of(FakeFeed.Demo, First, escalation, DateTimeOffset.UnixEpoch, state))));
+
+    [Fact]
+    public void An_escalation_in_the_chat_has_the_suggested_act_as_a_button_that_does_the_toolbars_move_once()
+    {
+        var escalation = new PlanEscalationView("budget:1", "budget", "Used up.", Escalations.User) { Open = true, Title = "More", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") };
+        var cut = Widget(Column(true, Counted(60_000, 60_000) with { Escalations = [escalation] }), escalation);
+
+        Assert.Contains("Two gaps.", cut.Find(".suggested").TextContent);
+        cut.FindAll(".suggested button").First(b => b.TextContent.Trim() == "Add 25,000").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["budget TST-PL-1 25000"], _moves.Asked));
     }
 
     [Fact]
-    public void A_suggestion_the_toolbar_does_not_offer_or_an_escalation_not_waiting_on_the_person_is_not_drawn()
+    public void An_escalation_in_the_chat_with_no_suggestion_or_one_the_toolbar_does_not_offer_has_no_button_for_an_act_and_one_that_ended_has_none_either()
     {
-        var plan = Counted(60_000, 60_000) with
-        {
-            Escalations =
-            [
-                new("budget:1", "budget", "Not offered.", Escalations.User) { Open = true, Title = "Merge it", Suggestion = new SuggestedAct("merge", null, "It is done.") },
-                new("budget:2", "budget", "With the Desk.", Escalations.Desk) { Open = true, Title = "More is needed", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") },
-            ],
-        };
-        var cut = Column(true, plan);
+        var none = new PlanEscalationView("budget:1", "budget", "Used up.", Escalations.User) { Open = true };
+        var merge = none with { Suggestion = new SuggestedAct("merge", null, "It is done.") };
+        var gone = none with { Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") };
+        var column = Column(true, Counted(60_000, 60_000) with { Escalations = [none] });
 
-        Assert.Empty(cut.FindAll(".escalations .suggested"));
-        Assert.Equal(["Merge it", "More is needed"], cut.FindAll(".escalations li").Select(li => li.QuerySelector("b")!.TextContent));
+        Assert.Empty(Widget(column, none).FindAll(".suggested"));
+        Assert.Empty(Widget(column, merge).FindAll(".suggested"));
+        Assert.Empty(Widget(column, gone, EscalationState.Ended).FindAll(".suggested"));
     }
 
     [Fact]
@@ -1042,20 +974,6 @@ public class PlanColumnTests : PlaneContext
         });
 
         Assert.Contains("Add 25,000", Buttons(cut));
-    }
-
-    [Fact]
-    public void Pressing_the_suggested_button_of_an_escalation_does_what_the_toolbars_own_button_does_and_nothing_more()
-    {
-        var cut = Column(true, Counted(60_000, 60_000) with
-        {
-            Escalations = [new("budget:1", "budget", "Used up.", Escalations.User) { Open = true, Title = "More", Suggestion = new SuggestedAct("add budget", 25_000, "Two gaps.") }],
-        });
-
-        cut.FindAll(".escalations .suggested button").First(b => b.TextContent.Trim() == "Add 25,000").Click();
-
-        Answers(cut, "Answered: budget TST-PL-1 25000");
-        Assert.Equal(["budget TST-PL-1 25000"], _moves.Asked);
     }
 
     [Fact]

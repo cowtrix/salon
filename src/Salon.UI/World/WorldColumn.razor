@@ -18,6 +18,7 @@
     {
         { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
+        { Kind: NodeKind.Task, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) ?? owner,
         { Kind: NodeKind.Repository } => Session.Listener is { Kind: NodeKind.Desk or NodeKind.Plan } listener ? listener : null,
         _ => owner,
@@ -25,7 +26,8 @@
 
     // A plan and its steps have their own acts, so the message to their owner stands apart from the toolbar.
     var tooled = node?.Kind is NodeKind.Desk or NodeKind.Repository || (task is not null && node?.Kind is NodeKind.Task or NodeKind.Gate or NodeKind.Merge or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt);
-    var message = speaker is null || commands is null ? null : speaker.Id == node!.Id ? "Message" : $"Message {WorldSession.SpeakerName(speaker)}";
+    // A task with a question open is pointed at only to answer it: it takes no message.
+    var message = speaker is null || commands is null || speaker is { Kind: NodeKind.Task } ? null : speaker.Id == node!.Id ? "Message" : $"Message {WorldSession.SpeakerName(speaker)}";
 }
 
 <aside class="column" aria-label="What is selected">
@@ -153,15 +155,16 @@
             <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk" />
         }
 
-        @if (message is not null)
+        @if (speaker is not null)
         {
             // A plan's and a step's toolbar are drawn with their moves, and hold the act themselves.
             var planned = Parts.Moves is not null && node.Kind is NodeKind.Plan or NodeKind.PlanStep;
-            var open = World.Conversation(speaker!.Id)?.OpenWidgets.ToList() ?? [];
-            if ((!tooled && !planned) || open.Count > 0)
+            var open = commands is null ? new List<ConversationItem>() : World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
+            var drawn = message is not null && !tooled && !planned;
+            if (drawn || open.Count > 0)
             {
                 <div class="talk">
-                    @if (!tooled && !planned)
+                    @if (drawn)
                     {
                         <button type="button" class="message" @onclick="Session.Talk">@message</button>
                     }
@@ -378,12 +381,8 @@
                     @foreach (var escalation in node.Escalations)
                     {
                         <li @key="@($"{node.Id} {escalation.Key}")">
-                            <b>@(escalation.Title.Length > 0 ? escalation.Title : EscalationName(escalation))</b>
+                            <b>@EscalationWidgets.NameOf(escalation)</b>
                             <StatusBadge Kind="@(escalation.WaitsOnYou ? "awaiting" : "waiting")" Text="@Holder(escalation)" />
-                            @if (escalation is { WaitsOnYou: true, Suggestion: { } suggestion } && Acts.OfSuggestion(suggestion.Act) is { } act)
-                            {
-                                @Suggested(node, escalation, suggestion, act)
-                            }
                             @foreach (var passing in escalation.Passes)
                             {
                                 <p class="passing">@passing</p>
@@ -402,27 +401,6 @@
                     }
                 </ul>
             </section>
-        }
-    };
-
-    /// <summary>
-    /// The act an agent suggests for an escalation, as the toolbar's own button: the task's where the escalation is of a task,
-    /// the plan's otherwise. The toolbar draws it only where it offers the act now.
-    /// </summary>
-    private RenderFragment Suggested(WorldNode node, PlanEscalationView escalation, SuggestedAct suggestion, ActKind act) => __builder =>
-    {
-        @if (escalation.TaskId is { } taskId)
-        {
-            @if (Tasks.Find(node.Repository ?? "", taskId) is { } suggestedTask)
-            {
-                <Toolbar @key="@($"suggested {node.Id} {escalation.Key}")" Task="suggestedTask" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
-            }
-        }
-        else if (Parts.Moves is { } moves
-            && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository
-                && (node.Kind == NodeKind.Plan ? p.Plan.Address.ToString() == node.Address : WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id)) is { } plan)
-        {
-            <Toolbar @key="@($"suggested {node.Id} {escalation.Key}")" Plan="plan" Moves="moves" MoveState="MovesOn(WorldView.PlanNodeId(plan.Repository, plan.Plan.Address))" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
         }
     };
 
@@ -460,14 +438,6 @@
                 }
             </ul>
         }
-    };
-
-    private static string EscalationName(PlanEscalationView escalation) => escalation.About switch
-    {
-        Escalations.Budget => "Budget used up",
-        Escalations.Branch => "Branch",
-        Escalations.Conflict => "Conflict",
-        _ => $"{(escalation.TaskId is null ? "Step" : "Task")} {escalation.About}",
     };
 
     private static string Holder(PlanEscalationView escalation) => !escalation.Open ? "Plan ended"

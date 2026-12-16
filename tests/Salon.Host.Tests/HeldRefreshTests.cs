@@ -193,7 +193,7 @@ public class HeldRefreshTests
         var feed = repo.Source.FeedOf(FixedRepositories.Of(repo.Root, repo.Source));
         Until.True(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, "the task to be read");
         var inner = new WaitingCommands();
-        var commands = new FreshCommands(inner, feed, new WorkflowFeed(feed, inner));
+        var commands = new FreshCommands(inner, feed, new WorkflowFeed(feed, inner), moves: null);
         var key = feed.Only();
 
         Func<Task<CommandOutcome>>[] every = [.. EveryCommand.Of(commands).Where((_, i) => i != 7), () => commands.ArchiveAsync(key, "a-run", false)];

@@ -1,0 +1,70 @@
+@namespace Salon.UI.World.Widgets
+
+@* The one shape of what an agent put to the human: who and what kind, one state line, the body, and the buttons that answer. Once answered or ended, the body is folded behind the header. *@
+<article class="widget pending @Class" data-pending="@State.ToString().ToLowerInvariant()" aria-label="@Label">
+    <header>
+        <span class="tool">@Kind</span>
+        <span class="from">@From</span>
+        <span class="state" @attributes='Tip.On(StateTip)'>
+            <StatusBadge Kind="@Badge" Text="@BadgeText" />
+            @if (Said is { Length: > 0 })
+            {
+                <span class="state-line">@Said</span>
+            }
+        </span>
+        @Actions
+    </header>
+    @if (State == PendingState.Open)
+    {
+        @ChildContent
+    }
+    else
+    {
+        <details class="fold">
+            <summary>Details</summary>
+            @ChildContent
+        </details>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public PendingState State { get; set; }
+
+    /// <summary>What kind of thing it is, as the header names it.</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string From { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>The classes that say the kind of widget and its state in its own words.</summary>
+    [Parameter, EditorRequired]
+    public string Class { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string BadgeText { get; set; } = "";
+
+    /// <summary>One of the kinds of <see cref="StatusBadge"/>; the state's own where it is left out.</summary>
+    [Parameter]
+    public string? BadgeKind { get; set; }
+
+    /// <summary>The answer and who gave it, or why it ended, beside the badge.</summary>
+    [Parameter]
+    public string? Said { get; set; }
+
+    [Parameter]
+    public string? StateTip { get; set; }
+
+    /// <summary>What sits at the end of the header: a withdrawing button and the mark of a move on its way.</summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string Badge => BadgeKind ?? State switch { PendingState.Open => "awaiting", PendingState.Answered => "passed", _ => "waiting" };
+}

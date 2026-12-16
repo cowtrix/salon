@@ -350,8 +350,9 @@ network drawn representing the state of salon", "core to the value of the projec
   with a floor per task, is a new component and one entry in a list.
 - The inbox is no longer a list of its own: what waits on the human is a sign on a mark, a
   count on a repository, and the first group under each repository in the outline.
-- Conversation is in the column. The constraint above holds and is how it is seen: a node
-  says whether it may be talked to, and a message box is drawn only for one that may.
+- Conversation is in the command bar (changed 2026-11-27). The constraint above holds and is
+  how it is seen: a node says whether it may be talked to, and the bar names a listener only
+  for one that may.
   Nothing real may be talked to yet. When a repository's Desk can be (section 16), a
   message to it will carry the power to start work in that repository, which a message to
   a task's agent does not.
@@ -523,8 +524,9 @@ budget; a landing at a gate Approve, Send back, Decline and, in a menu, Revertâ€
 budget the amount to add (a quarter of the budget, or what clears what is used, whichever is
 more), Other amount and Decline; a running plan Message, Add budget and Decline; a plan with
 failed checks Check again; a landing approved and not merged Approve again; a step that is the
-person's Complete step. A plan change is decided beside the change, Approve then Decline, and a
-choice beside its question. Revert replaces "Discard" and the command
+person's Complete step. A plan change is decided beside the change, Approve then Decline. A
+choice is not answered from the toolbar nor in the column: it is answered in the bar's chat
+(below), and Approve stays off while a gate's choice has no answer. Revert replaces "Discard" and the command
 `salon plan decide <plan> reject`: it asks with the number of steps that lose their ticks.
 
 Changed 2026-11-26, in `plans/done/bar_and_archive_plan.md`: **one bar for messages and commands,
@@ -546,6 +548,44 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   opens them. Pressing a plan's owner or a Desk's mark selects it, so the column shows its
   detail; where it may be talked to, the press also points the bar at it and opens the
   bar's panel, as the "Message" button does.
+- Changed 2026-12-16, in SAL-PL-37: **where each item appears: the chat holds what agents ask
+  the person.** The human, 2026-12-15: "Feedback to an agent is a conversation, and
+  conversations take place in the command bar at the top of the page, never in the right-hand
+  column", and the same for what an agent puts to the person, "in the chat window and not in
+  the sidebar".
+  - *What moves to the chat*, because an agent puts it and waits for an answer, which is a
+    conversation: a plan's questions and choices, at a gate and away from it, in the plan
+    owner's conversation, the owner being told of the answer (SAL-CN-12); a planning task's
+    `ask` and `choose`, in a conversation with the task's agent; a Desk's fork, in the Desk's
+    conversation; an escalation that waits on the person, with the act suggested, in the
+    conversation of whoever passed it up; a Desk's proposal.
+  - *What stays on the page*, because the person reads it or starts it and no agent waits in
+    words: a diff, a log, a transcript, an attempt's report, a check's output and a gate's
+    `Read:` quotations, which are read, not answered; the toolbar's acts, which the person
+    starts unasked, Approve staying disabled while a gate's choice is unanswered; the column's
+    detail of an escalation (what stopped, why, the attempts), which is read.
+  - *One shape.* Every pending item is drawn the same: a header naming who put it and its
+    kind, the body, the buttons that answer it, and a state line. Open has the accent border
+    and its buttons. Answered folds to one line with the answer and who gave it. Ended (the
+    plan landed or was declined, the choice was dropped, the escalation was answered
+    elsewhere, a fork's subject is gone) folds to one line, greyed, with no buttons. An answer
+    in words is a reply in the item's thread.
+  - *What an answer, an ending and pointing the bar elsewhere do.* An answer calls the move
+    the terminal's command calls (`salon plan answer`, `salon answer`), so there is one
+    record, and an item answered in either place shows so in the other. An ending changes the
+    item's state and nothing else. Pointing the bar at another agent hides nothing and answers
+    nothing: each item stays in the conversation of the agent that put it, and a command typed
+    in the bar answers none.
+  - *The closed bar's sign.* The closed bar shows the count of the listener's open items,
+    always, also while a command is typed. Where other agents have open items, it shows their
+    total with the first agent's name, and pressing it points the bar at that agent.
+    The column keeps a `.waits` button for each open item of the selection, which points the
+    bar at its speaker, and its detail.
+  - *The Desk has `choose`,* the same tool as a planning task's, with the same rules (two to
+    six options, an elevated option has a reason). The fork is recorded in the Desk's
+    conversation, the answer is told to the Desk at its next turn as a proposal's decision is,
+    and the Desk cannot withdraw it. A fork asks and starts no work: `propose_task` is for a
+    task to start.
 - A press on the empty plane selects nothing and clears nothing. Zooming out until the
   selected thing would fit the view twice over steps the selection out to what holds it.
   The column carries the way down to the selection and a Close.
@@ -580,14 +620,14 @@ be capable of rendering mcp-driven widgets like threads and choices."
 - A table from tool name to component is the only place a widget is chosen, so another
   widget is a component and a row.
 - Something with an open widget waits on the human, and carries that sign on every skin.
-- The newest is at the bottom with the box fixed beneath, in a part of the column of its
-  own under the detail.
+- The newest is at the bottom with the box fixed beneath, in the bar's chat. The column holds
+  a button for each open widget that points the bar at its speaker.
 - The page is built against the made-up world. The tools are built for the author of a
   `plan` task only (2026-12-01, `SAL-PL-5-ideation-and-suggestions.md` P2): each call is a
   `questionAsked` or `choicesOffered` event in the task's log, numbered by its place there.
   A step that ends with one open that blocks neither passes nor fails, and the task waits
-  on the person (P3). The task's page shows each as a thread, and the person replies,
-  takes an option, follows up or withdraws there or with `salon answer`, each a
+  on the person (P3). Each is a widget in the task's conversation in the bar, and the person
+  replies, takes an option, follows up or withdraws there or with `salon answer`, each a
   `questionReplied` or `questionWithdrawn` event; once none that blocks is open the step
   runs again (P4), from its draft, told each question it put with what the person said,
   who said it and when, and to write the answers into the plan's "Decided". A step asks in
@@ -1183,9 +1223,12 @@ every author step, mends included. Since `SAL-PL-32k` a plan's owner and the Des
   agent, and the rest of the report is kept. Only the reports of a task's steps carry one: the
   owner's and the Desk's are asked for none and keep none, for a conversation has no act to draw
   it as.
-  An amount is for Add budget only; where none is given, salon offers its own. The act is drawn
-  as the toolbar's own button, marked as suggested with the reason beside it, and only where the
-  toolbar offers it now: a suggestion that has gone stale is not drawn. A suggestion passes no note
+  An amount is for Add budget only; where none is given, salon offers its own. The act of a
+  task's report is drawn under the report with the reason, and a way to the bar. The act of an
+  escalation that waits on the person is the button of a pending item in the chat of the agent
+  that passed it up, with the reason beside it; the column draws no `Suggested(...)` toolbar.
+  Either is drawn only where the toolbar offers the act now: a suggestion that has gone stale is
+  not drawn. A suggestion passes no note
   or other text of the agent's to the act, and never answers a choice. The reason says only what
   differs this time; what is always true of the act stays in the button's tip.
 - **An owner's or the Desk's report belongs to a message.** It is the same tool, with the same
@@ -2912,7 +2955,7 @@ this just pollutes that context window."
   exchanges do not pass through the Desk and are not in its context.
 - An isolated agent still cannot be talked to (section 3).
 - The page already draws this in made-up scenes: a Desk at the centre of a repository's
-  region, with a conversation in the column.
+  region, with a conversation in the command bar.
 
 **Decided 2026-11-26** (`plans/desk_and_dogfooding_plan.md`): **large work is previewed and
 approved; small spends are not.** The human: "when an agent is about to create some large
@@ -2961,9 +3004,10 @@ owner's and the Desk's texts say to suggest an act and not to write a `salon` co
 say only what differs this time. The title and the act go with the line from the owner to the
 Desk to the user, in the conversation's `PassedUp` and the plan log's `EscalationPassed`; an
 escalation or a log from before has neither and is drawn as it was. The page draws an
-escalation that waits on the person with its title and holder, its text folded behind a
-button that opens it, and the suggested act as the toolbar's own button with its question
-before acting, only where the toolbar still offers it. A plan out of budget offers the amount
+escalation that waits on the person with its title and holder and its text folded behind a
+button that opens it, in the column; the suggested act is the button of the escalation's
+pending item in the conversation of the one who passed it up (see "where each item
+appears" under the bar), with its question before acting, only where the toolbar still offers it. A plan out of budget offers the amount
 suggested, else a quarter of the budget or what brings it past what is used, whichever is more.
 
 **Built 2026-11-29** (`plans/done/desk_notes_plan.md`): the Desk keeps notes about its own

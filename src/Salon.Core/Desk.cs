@@ -38,6 +38,25 @@ public sealed record TaskProposed : TaskEvent
     public string? Rewrites { get; init; }
 }
 
+/// <summary>
+/// The Desk put a fork to the human: a closed list of options for what to do. It starts nothing and has no <c>Builds</c>;
+/// the Desk cannot withdraw it.
+/// </summary>
+public sealed record ForkPut : TaskEvent
+{
+    /// <summary>The fork's address, minted as a proposal's is.</summary>
+    public required string Id { get; init; }
+    public required string Fork { get; init; }
+    public required IReadOnlyList<ForkOption> Options { get; init; }
+
+    /// <summary>The letter of the option the Desk elevates; null when it elevates none.</summary>
+    public string? Elevated { get; init; }
+    public string Why { get; init; } = "";
+
+    /// <summary>Any stake the Desk has in the outcome.</summary>
+    public string Stake { get; init; } = "";
+}
+
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
 public sealed record ProposalDecided : TaskEvent
 {
@@ -50,6 +69,22 @@ public sealed record ProposalDecided : TaskEvent
     /// <summary>What the task was asked in the end, where the human changed it.</summary>
     public string? Description { get; init; }
     public string Note { get; init; } = "";
+}
+
+/// <summary>
+/// The person answered a fork the Desk put: with an option's letter, with words, or with both. It closes the fork.
+/// The Desk is told of it with its next turn and is not woken by it.
+/// </summary>
+public sealed record ForkAnswered : TaskEvent
+{
+    public required string Id { get; init; }
+
+    /// <summary>The letter of the option taken; null where the answer is in words only.</summary>
+    public string? Option { get; init; }
+    public string Words { get; init; } = "";
+
+    /// <summary>Who answered.</summary>
+    public string By { get; init; } = "";
 }
 
 /// <summary>The Desk has been told how one of the tasks it dispatched stands, so that it is told once.</summary>
@@ -66,6 +101,12 @@ public sealed record TaskReported : TaskEvent
 public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
 {
     public bool Open => Decided is null;
+}
+
+/// <summary>A fork as a conversation's log holds it. <paramref name="Answer"/> is null until the person answers it.</summary>
+public sealed record Fork(ForkPut Put, ForkAnswered? Answer)
+{
+    public bool Open => Answer is null;
 }
 
 /// <summary>
@@ -89,6 +130,22 @@ public static class Desk
     public const string Note = "note";
     public const string RepositoryState = "repository_state";
     public const string PassUp = Escalations.Tool;
+
+    /// <summary>What salon says to the Desk of an answer to one of its forks. An answer in words only is told as words.</summary>
+    public static string ForkAnswerLine(ForkPut put, ForkAnswered answer)
+    {
+        var taken = answer.Option is { Length: > 0 } letter
+            ? $"option {letter}{(put.Options.FirstOrDefault(o => o.Id == letter) is { } option ? $" ({OneLine(option.Label)})" : "")}"
+            : "";
+        var words = answer.Words.Trim();
+        var said = (taken.Length, words.Length) switch
+        {
+            (> 0, > 0) => $"took {taken}, saying: {OneLine(words)}",
+            (> 0, _) => $"took {taken}",
+            _ => $"answered in words, taking none of the options: {OneLine(words)}",
+        };
+        return $"The user answered fork {put.Id}, \"{OneLine(put.Fork)}\": they {said}.";
+    }
 
     /// <summary>The tool by which a Desk adds to the budget of a plan that has used its own up, once for a plan.</summary>
     public const string AddPlanBudget = "add_plan_budget";
@@ -174,7 +231,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, AgentReports.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, AgentReports.Tool];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -274,6 +331,7 @@ public static class Desk
             ["frictionListed"] = $"{FrictionListed}",
             ["taskChanges"] = TaskChanges,
             ["proposeTask"] = ProposeTask,
+            ["choose"] = Questions.Choose,
             ["handOver"] = HandOver,
             ["note"] = Note,
             ["repositoryState"] = RepositoryState,

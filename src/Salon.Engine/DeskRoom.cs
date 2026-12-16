@@ -468,6 +468,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds] => Propose(name, description, workflow, budget, why, steps, builds),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, steps, builds, rewrites),
+                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
@@ -476,7 +477,7 @@ public sealed class DeskRoom
                 Desk.PassUp when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 AgentReports.Tool => host.Report(room.Settings, select),
-                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -727,13 +728,45 @@ public sealed class DeskRoom
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
-        /// <summary>The next proposal address of the repository's catalogue, above those of the Desk's proposals. It spends no task number.</summary>
+        /// <summary>
+        /// A fork the person is to settle. It takes an address as a proposal does, and is refused as a task author's fork is.
+        /// An empty <paramref name="elevated"/> elevates none.
+        /// </summary>
+        private ToolCallResult Choose(string fork, string options, string elevated, string why, string stake)
+        {
+            static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
+            (fork, why, stake) = (Clean(fork), Clean(why), Clean(stake));
+            var lifted = Clean(elevated).ToLowerInvariant() is { Length: > 0 } letter ? letter : null;
+            var (taken, refusal) = Questions.Fork(fork, options, lifted, why, stake);
+            if (taken is null)
+            {
+                return Refused(refusal!);
+            }
+
+            string id;
+            string? uncommitted;
+            try
+            {
+                (var minted, uncommitted) = MintProposalAddress();
+                id = minted.ToString();
+            }
+            catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return Refused($"The fork could not be given an address: {e.Message}");
+            }
+
+            host.Record(room.Settings, new ForkPut { Id = id, Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake });
+            return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+        }
+
+        /// <summary>The next proposal address of the repository's catalogue, above those of the Desk's proposals and forks. It spends no task number.</summary>
         private (Address Address, string? Uncommitted) MintProposalAddress()
         {
             var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
             var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
-            var proposed = ConversationHost.Read(room.Settings.Directory).Proposals
-                .Select(p => Addresses.Parse(p.Asked.Id))
+            var state = ConversationHost.Read(room.Settings.Directory);
+            var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id))
+                .Select(id => Addresses.Parse(id))
                 .OfType<Address>()
                 .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
                 .Select(a => a.Number)

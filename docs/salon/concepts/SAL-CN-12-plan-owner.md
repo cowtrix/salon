@@ -31,7 +31,9 @@ a task merged or ended, a task that waits escalated or stopped, an escalation or
 of the plan's branch, a merged task sent back, a landing merged, sent back or reverted, a
 step that can no longer be met. A landing merged or sent back is told with the user's answers
 to its gate's choices. Each answer to a
-choice not at a gate is told too. It then gives the
+choice not at a gate is told too. The owner's questions, choices and escalations that wait on
+the user are pending items in its conversation in the command bar, where the user answers;
+`salon plan answer` is the terminal's way. It then gives the
 owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
 Nothing else does, and no timer. What had happened before the owner was first told
 anything is not said to it.

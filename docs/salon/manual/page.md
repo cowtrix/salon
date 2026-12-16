@@ -56,12 +56,14 @@
   What the plan's owner found is listed there, each finding marked "Owner". A choice the owner
   added stands with the gate's choices and names the steps it holds (SAL-CN-12). The gate is
   not shown until the owner's turn about it has ended.
-- **An escalation shows a title, who has it and a suggested act.** An escalation that waits on
-  you shows the title its agent gave, or its kind where it gave none. The full text opens
-  from a button. Where the agent suggested an act, the same button the toolbar has is drawn
-  beside the reason, and it asks before it acts. An act that is no longer offered is not
-  drawn. A plan out of budget offers the amount the agent suggested, or else a quarter of its
-  budget, or what brings it past what is used, whichever is more.
+- **An escalation shows its detail in the column and is answered in the bar.** The column
+  shows the title its agent gave, or its kind where it gave none, who has it, and the full
+  text from a button, and a `.waits` button that points the bar at the selection's speaker, the owner on a plan.
+  There, a pending item (`EscalationView`) draws who passed it up, the reason, and the
+  suggested act as a button that carries out the toolbar's act and asks before it acts. An act
+  that is no longer offered is not drawn, and the item is ended once the escalation is
+  answered elsewhere. A plan out of budget offers the amount the agent suggested, or else a
+  quarter of its budget, or what brings it past what is used, whichever is more.
 - **A plan shows that something inside it waits.** While a task of a plan is escalated, over
   budget or at its provider's limit, and the person has not ended it, the plan and each step
   and part the task covers show "waiting inside" beside their state. On the plane the plan
@@ -76,11 +78,11 @@
   "Full account" opens the attempt's whole result. An attempt with no findings shows the
   first line of its result, with "Open". A task shows the report of its last author's step
   above its steps.
-- **A suggested act.** Where the agent of a task's step suggested an act, it is drawn under
-  that step's report as the toolbar's own button, with "Suggested" and the reason beside it. It
-  is drawn only for the step's latest attempt and only while the toolbar offers that act: once the
-  task has moved on, it is gone. It asks what the toolbar's button asks, and takes only what the
-  person types. Decline and Revert are never suggested. The `reports` scene shows a suggested
+- **A suggested act.** Where the agent of a task's step suggested an act, `AttemptReport`
+  draws under that step's report "Suggested" with the act and the reason, and a way to the
+  bar, not a button that acts. It is drawn only for the step's latest attempt and only while
+  the toolbar offers that act: once the task has moved on, it is gone. The act is made with the
+  toolbar. Decline and Revert are never suggested. The `reports` scene shows a suggested
   retry and a suggested amount.
 - **Words on the page cost the reader.** A label is a short, usual noun phrase or verb:
   "Notes", "Add budget", "Decline". It does not explain what the thing is, whose it is or
@@ -113,16 +115,17 @@
   and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
   again, and a step that is yours offers Complete step. Revert… asks with the number of
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
-  work is kept under a tag. A plan change is approved or declined beside the change, and a
-  choice is answered beside its question.
+  work is kept under a tag. A plan change is approved or declined beside the change. The
+  toolbar answers no choice: Approve is off while a choice of the gate has no answer.
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
 - **The column leads with the person.** From the top: title and state, the toolbar, what
   waits on the person, then figures and findings, then what is folded away. What waits is a
-  task's banners and questions, a plan's landing with its quotations and choices, each
-  choice asked away from a gate with the steps it holds, a change, and a widget's "waits"
-  button; none is folded behind the figures. Folded, each opened by its summary: a task's
+  task's banners, a plan's landing with its quotations, a change, an escalation's detail, and
+  a `.waits` button for each open item of the selection (a question, a choice, an escalation,
+  a fork or a proposal), which points the bar at the agent that put it; none is folded behind
+  the figures. A question or choice is not drawn in the column. Folded, each opened by its summary: a task's
   details, an owner's note, a role, a transcript. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
@@ -130,18 +133,33 @@
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written.
-- **A plan's choices are answered on the page.** A gate's choices are in its section, and a
-  choice asked away from a gate is on the plan, with the steps that wait on it. Each is
-  answered by an option or in words, and answered again for as long as `salon plan answer`
-  allows. None can be withdrawn. Approve is disabled while a choice of the gate has no
-  answer. A plan with an unanswered choice away from a gate waits on you: it is counted and
-  listed as whatever else does. A choice of ticks has a box for each step it offers, with
-  the step's line, and one button that sends the boxes ticked, with a note where one is
-  written. No box ticked is an answer. The boxes show what was sent, and may be changed and
-  sent again like any answer.
+- **A plan's choices are answered in the plan owner's conversation in the bar,** at a gate
+  and away from one, as items of `ChooseView`; `salon plan answer` is the terminal's way and
+  both change the same record. Each is answered by an option or in words, and answered again
+  for as long as `salon plan answer` allows. None can be withdrawn. Approve is disabled while
+  a choice of the gate has no answer. A plan with an unanswered choice away from a gate waits
+  on you: it is counted and listed as whatever else does. A choice of ticks has a box for each
+  step it offers, with the step's line, and one button that sends the boxes ticked, with a
+  note where one is written. No box ticked is an answer. The boxes show what was sent, and
+  may be changed and sent again like any answer.
+- **A planning task's questions and choices** are items in a conversation with the task's
+  agent in the bar; the task's `.waits` button points the bar at it. A question can be
+  answered, followed up or withdrawn there, as `salon answer` does. A Desk's `choose` fork is
+  an item in the Desk's conversation, answered there, told to the Desk at its next turn, and
+  not withdrawn.
+- **Every pending item has one shape** (`ProposalView`, `AskView`, `ChooseView`,
+  `EscalationView`): a header with who put it and its kind, the body, the buttons that answer
+  it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the
+  answer and who gave it; or *ended*, greyed, folded to a line and with no buttons, where the
+  plan landed or was declined, the choice was dropped or the escalation was answered
+  elsewhere. Open items are last, below the messages.
+- **The closed bar's sign** shows the count of the listener's open items, also while a command
+  is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
+  and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers
+  nothing: each item stays with the agent that put it.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `toolbar`, `plan-toolbar`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

@@ -112,26 +112,36 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private volatile IReadOnlyDictionary<string, ConversationState> _owners = new Dictionary<string, ConversationState>();
     private volatile IReadOnlyDictionary<string, OwnerNoteView> _ownerNotes = new Dictionary<string, OwnerNoteView>();
 
+    /// <summary>The escalations the Desks passed to the person that this server has drawn, by item id, so that one answered elsewhere is shown ended.</summary>
+    private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
+
     public Conversation? Conversation(string id)
     {
         var agent = "Desk";
         var state = Of(id);
-        if (state is null && PlanOf(id) is { Plan: { Landed: false, Declined: false, Unapproved: false } })
+        IReadOnlyList<ConversationItem> asked = [];
+        if (state is null && PlanOf(id) is { Plan: { Unapproved: false } plan })
         {
             agent = "Owner";
             state = _owners.GetValueOrDefault(id, ConversationState.Initial);
+            asked = [.. plan.Choices.Concat(plan.Landing?.Choices ?? []).Concat(plan.EndedChoices).Select(choice => Asking(choice, plan.Address))];
         }
 
         if (state is null)
         {
-            return null;
+            return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) : null;
         }
 
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report))))
             .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p)))))
+            .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f)))))
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
+            .Concat(asked)
+            .Concat(agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } desk
+                ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow())
+                : [])
             .ToList();
         return new Conversation(items)
         {
@@ -141,6 +151,19 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
             TurnSince = state.OpenSince,
         };
+    }
+
+    private TaskView? TaskOf(string nodeId) =>
+        _tasks.Tasks.FirstOrDefault(t => WorldView.TaskNodeId(t.Repository, t.TaskId) == nodeId);
+
+    /// <summary>
+    /// A plan's choice as the owner's conversation holds it, its id the choice's address. One that can no longer be
+    /// answered and has no answer is ended, as a withdrawn question is.
+    /// </summary>
+    private static ConversationItem Asking(PlanChoiceView choice, Core.Address plan)
+    {
+        var widget = QuestionWidgets.Of(choice, plan);
+        return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget);
     }
 
     /// <summary>The conversation of a repository's Desk as last read, or null when it has none.</summary>
@@ -344,8 +367,14 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             : null;
 
     /// <summary>A Desk whose repository is there may be talked to; it runs while it takes a turn and waits on the human while a proposal is open.</summary>
-    private static WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks)
+    private WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks)
     {
+        // A task with a question open is where the person is pointed to answer it; it takes no message.
+        if (node is { Kind: NodeKind.Task, Repository: { } repository, TaskId: { } taskId } && _tasks.Find(repository, taskId) is { } asking && QuestionWidgets.Asks(asking))
+        {
+            return node with { MayBeTalkedTo = true };
+        }
+
         // A plan's node is live until the plan is declined or has landed its last gate, which is when it has no owner.
         // A plan awaiting the user is one not yet approved, which has no owner either.
         if (node is { Kind: NodeKind.Plan, Live: true, State: not NodeState.AwaitingHuman })

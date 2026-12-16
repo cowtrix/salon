@@ -5,10 +5,12 @@
     var open = ask.State == AskState.Open;
     var takesReply = CanAnswer && (open || (CanFollowUp && ask.State == AskState.Answered));
     var sent = _busy || Move is { AsSent: true };
-    <article class="widget ask @ask.State.ToString().ToLowerInvariant()" aria-label="Question from @ask.From: @ask.Question">
-        <header>
-            <span class="tool">Question</span>
-            <StatusBadge Kind="@(open ? "awaiting" : ask.State == AskState.Answered ? "passed" : "waiting")" Text="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")" />
+    var answer = ask.Replies.LastOrDefault(r => r.Mine);
+    <PendingItem State="ask.Pending" Kind="Question" From="@ask.From" Class="@($"ask {ask.State.ToString().ToLowerInvariant()}")"
+                 Label="@($"Question from {ask.From}: {ask.Question}")"
+                 BadgeText="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")"
+                 Said="@(ask.State == AskState.Answered && answer is not null ? $"{answer.From}: {Format.Cut(answer.Text, 60)}" : null)">
+        <Actions>
             @if (open && CanAnswer && CanWithdraw)
             {
                 <button type="button" class="withdraw" @attributes='Tip.On("Not to be answered")' disabled="@sent" @onclick="WithdrawAsync">Withdraw</button>
@@ -17,7 +19,8 @@
             {
                 <SentMark />
             }
-        </header>
+        </Actions>
+        <ChildContent>
         <p class="ask-question">@ask.Question</p>
         @if (ask.Blocks.Length > 0)
         {
@@ -62,7 +65,8 @@
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
-    </article>
+        </ChildContent>
+    </PendingItem>
 }
 
 @code {

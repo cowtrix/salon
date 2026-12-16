@@ -44,6 +44,35 @@ public static partial class QuestionWidgets
         _ => throw new ArgumentException($"A question of kind {thread.Put.GetType().Name} has no widget.", nameof(thread)),
     };
 
+    /// <summary>A task that has not finished and has put a question, open or answered: the bar may be pointed at it to answer or follow up.</summary>
+    public static bool Asks(TaskView task) => !task.Finished && task.Questions.Count > 0;
+
+    /// <summary>
+    /// What a task's agents put to the person, a widget for each thread, its id <c>q</c> and the question's number.
+    /// A question of a task that has finished can no longer be answered, and is ended as a withdrawn one is.
+    /// </summary>
+    public static IReadOnlyList<ConversationItem> Of(TaskView task) =>
+    [
+        .. task.Questions.Select(thread =>
+        {
+            var widget = Of(thread);
+            if (task.Finished && widget.Open)
+            {
+                widget = widget switch
+                {
+                    AskWidget ask => ask with { State = AskState.Withdrawn },
+                    ChooseWidget choose => choose with { State = ChooseState.Withdrawn },
+                    _ => widget,
+                };
+            }
+
+            var tag = task.QuestionsNotRecorded.Contains(thread.Number) ? new ItemTag("Not yet recorded", "Kept; the task's process records it")
+                : task.QuestionsNotSeen.Contains(thread.Number) ? new ItemTag("Not yet seen", "The step is told at its next attempt")
+                : null;
+            return new ConversationItem($"q{thread.Number}", Widget: widget, Tag: tag);
+        }),
+    ];
+
     /// <summary>A plan's choice and its answer. It has no thread, and words given as an answer are not in the widget.</summary>
     public static ChooseWidget Of(PlanChoiceView choice, Address plan)
     {
@@ -63,6 +92,28 @@ public static partial class QuestionWidgets
         {
             Ticks = asked.Does.Count > 0 ? asked.Ticks : null,
             Picked = answer?.Picked,
+        };
+    }
+
+    /// <summary>A fork the Desk put and its answer. Words given with an option are in the widget as a reply; words alone are its answer.</summary>
+    public static ChooseWidget Of(Fork fork)
+    {
+        var (put, answer) = (fork.Put, fork.Answer);
+        var by = answer is null ? null : answer.By is ConversationState.Human or "" ? "you" : answer.By;
+        return new ChooseWidget(
+            "Desk",
+            put.At,
+            put.Fork,
+            [.. put.Options.Select(o => new ChoiceOption(o.Id, o.Label, o.LeadsTo, o.CostToUndo))],
+            put.Elevated,
+            put.Why,
+            put.Stake,
+            ProceedsMeanwhile: false,
+            answer is null ? ChooseState.Open : answer.Option is null ? ChooseState.Answered : ChooseState.Chosen,
+            answer?.Option,
+            by)
+        {
+            Replies = answer is { Words.Length: > 0 } ? [new WorldMessage(by!, answer.Words, answer.At, Mine: true)] : [],
         };
     }
 

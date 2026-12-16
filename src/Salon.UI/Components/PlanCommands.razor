@@ -13,13 +13,6 @@
     var doing = whole || checks?.UnderWay is not null ? plan.Doing : null;
     var answered = whole || shownLanding is not null || State.LandingGate == Step || State.MarkedFrom == Step ? State.Answer : null;
 
-    var asked = whole && runs ? plan.Choices : [];
-    // An answer to a choice that is drawn is shown by the choice itself.
-    if (State.Choice is { } choice && asked.Concat(shownLanding?.Choices ?? []).Any(one => one.Choice.Step == choice))
-    {
-        answered = null;
-    }
-
     var yours = !whole && plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Any(one => one.YourTurn);
     var busy = State.Busy;
     var pressed = State.Pressed;
@@ -101,13 +94,6 @@
         </section>
     }
 
-    @if (asked.Count > 0)
-    {
-        <section class="plan-choices" aria-label="Choices">
-            <PlanChoiceList Moves="Moves" State="State" Repository="@repository" Plan="address" Choices="asked" Steps="plan.Steps" />
-        </section>
-    }
-
     @if (shownLanding is { } landing)
     {
         <section class="plan-landing" aria-label="Landing">
@@ -135,8 +121,6 @@
                     }
                 </ul>
             }
-
-            <PlanChoiceList Moves="Moves" State="State" Repository="@repository" Plan="address" Choices="landing.Choices" Steps="plan.Steps" />
 
             @if (landing.Carried is { } carried)
             {

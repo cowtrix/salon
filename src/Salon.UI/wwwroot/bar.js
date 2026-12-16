@@ -38,10 +38,21 @@ export function start(wrap) {
         }
     });
     wrap.addEventListener('input', reopen);
-    wrap.addEventListener('pointerdown', reopen);
+    // The button for other agents lies on the stand-in: its press must not open the panel, which would cover it before the click.
+    const others = (e) => e.target instanceof Element && e.target.closest('.bar-others');
+    wrap.addEventListener('pointerdown', (e) => {
+        if (!others(e)) {
+            reopen();
+        }
+    });
 
     // The open panel covers the stand-in before the press ends, so no click would reach it: open on the press.
     wrap.addEventListener('mousedown', (e) => {
+        if (others(e)) {
+            e.preventDefault();
+            return;
+        }
+
         if (e.button === 0 && e.target instanceof Element && e.target.closest('[data-bar-open]')) {
             e.preventDefault();
             open();

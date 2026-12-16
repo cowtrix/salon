@@ -5,12 +5,12 @@
 {
     var open = proposal.State == ProposalState.Open;
     var sent = _busy || Move is { AsSent: true };
-    <article class="widget proposal @proposal.State.ToString().ToLowerInvariant()" aria-label="Task proposed by @proposal.From: @proposal.Name">
-        <header>
-            <span class="tool">Proposed task</span>
-            <StatusBadge Kind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
-                         Text="@(open ? "Waiting on you" : proposal.State == ProposalState.Approved ? "Approved" : "Declined")" />
-        </header>
+    <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
+                 Label="@($"Task proposed by {proposal.From}: {proposal.Name}")"
+                 BadgeKind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
+                 BadgeText="@(open ? "Waiting on you" : proposal.State == ProposalState.Approved ? "Approved" : "Declined")"
+                 Said="@(proposal.TaskId is { } started ? started : null)">
+        <ChildContent>
         <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
         <dl class="facts">
             @if (proposal.Assembled is null)
@@ -157,7 +157,8 @@
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
-    </article>
+        </ChildContent>
+    </PendingItem>
 }
 
 @code {

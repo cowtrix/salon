@@ -18,6 +18,7 @@
     var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
+    var others = _feed is null ? null : OthersWaiting.Of(_feed, listener?.Id);
     var answering = !line.IsCommand && conversation is { Answering: true };
     var placeholder = listener is null ? "/ for commands" : "Message, or / for commands";
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
@@ -49,13 +50,20 @@
         <span class="bar-state answering" role="status">Answering</span>
     }
 
-    @if (!line.IsCommand && waiting > 0)
+    @* A command answers nothing, so what waits is shown while one is typed too. *@
+    @if (waiting > 0)
     {
         <span class="bar-state awaiting" aria-label="@waiting waiting on you">@waiting</span>
     }
 
     <span class="bar-fake-box @(_text.Length == 0 ? "blank" : "")">@(_text.Length > 0 ? _text : placeholder)</span>
 </button>
+@* Outside the stand-in, which is a button itself. Pointing the bar elsewhere answers nothing and hides nothing: each item stays with the agent that put it. *@
+@if (others is not null)
+{
+    <button type="button" class="bar-others bar-state awaiting" aria-label="@others.Total waiting on you with @WorldSession.SpeakerName(others.First)"
+            @attributes='Tip.On($"Talk to {WorldSession.SpeakerName(others.First)}")' @onclick="() => TalkTo(others.First)">+@others.Total <span class="bar-others-name">@WorldSession.SpeakerName(others.First)</span></button>
+}
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <form class="bar" role="search" @onsubmit="SubmitAsync">
@@ -132,7 +140,7 @@
     else if (_feed is not null)
     {
         <TurnFigures @key="@($"figures {listener.Id}")" ContextTokens="conversation?.ContextTokens" Since="conversation?.TurnSince" />
-        <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Docked="true" Writes="false" />
+        <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false" />
     }
 
     @if (said is not null)
@@ -214,6 +222,12 @@
             {
             }
         }
+    }
+
+    private void TalkTo(WorldNode node)
+    {
+        Session.Select(node.Id);
+        Session.Talk();
     }
 
     private void OnTalkAsked() => _ = InvokeAsync(FocusAsync);

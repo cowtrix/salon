@@ -6,9 +6,14 @@
     <AgentReport Verdict="@verdict" Icon="@icon" Figures="Figures ?? Of(Attempt)" Findings="Attempt.Report"
                  Account="@(Kind == StepKind.Verify && Attempt is { Succeeded: true, Result: "pass" } ? "" : Attempt.Result)"
                  AccountClosed="@(!Unjudged && Attempt.Report is { Count: > 0 })" OnOpenChanged="OnOpenChanged" />
-    @if (Task is not null && Attempt.Suggestion is { } suggestion && Acts.OfSuggestion(suggestion.Act) is { } act)
+    @if (Task is not null && Attempt.Suggestion is { } suggestion && Acts.OfSuggestion(suggestion.Act) is not null)
     {
-        <Toolbar @key="@($"suggested {Task.Repository} {Task.TaskId} {Attempt.Number}")" Task="Task" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" Message="@Message" OnMessage="OnMessage" />
+        <p class="suggest-reason"><b>Suggested</b> @suggestion.Act: @suggestion.Reason
+            @if (Message is not null)
+            {
+                <button type="button" class="as-link" @onclick="OnMessage">@Message</button>
+            }
+        </p>
     }
 </div>
 

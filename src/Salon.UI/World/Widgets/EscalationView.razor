@@ -1,0 +1,77 @@
+@namespace Salon.UI.World.Widgets
+@inject ITaskFeed Tasks
+@inject OptionalParts Parts
+@inject SentMoves Sent
+@inject WorldSession Session
+
+@* An escalation the Desk passed up to the person. Its suggested act is the toolbar's own button, so that pressing it is the move the toolbar makes. *@
+@if (Item.Widget is EscalationWidget escalation)
+{
+    var open = escalation.Open;
+    var act = open && escalation.Suggestion is { } suggested ? Acts.OfSuggestion(suggested.Act) : null;
+    <PendingItem State="escalation.Pending" Kind="Escalation" From="@escalation.From" Class="@($"escalation {escalation.State.ToString().ToLowerInvariant()}")"
+                 Label="@($"Escalation from {escalation.From}: {escalation.Title}")"
+                 BadgeKind="@(open ? "awaiting" : "waiting")" BadgeText="@(open ? "Waiting on you" : "Ended")">
+        <ChildContent>
+        <p class="fork">@escalation.Title <span class="tag">@escalation.Plan</span></p>
+        <p class="why">@escalation.Passing</p>
+        @if (act is { } kind && escalation.Suggestion is { } suggestion)
+        {
+            @Suggested(escalation, suggestion, kind)
+        }
+
+        <button type="button" class="as-link" @onclick="() => Session.Select(Subject(escalation))">Details</button>
+        </ChildContent>
+    </PendingItem>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+
+    private readonly Dictionary<string, PlanMoveState> _planMoves = [];
+
+    /// <summary>The node whose column holds the escalation's detail: what it is about where that is in the world, the plan otherwise.</summary>
+    private string Subject(EscalationWidget escalation)
+    {
+        var plan = WorldView.PlanNodeId(escalation.Repository, escalation.Plan);
+        var about = escalation.TaskId is { } taskId ? WorldView.TaskNodeId(escalation.Repository, taskId)
+            : escalation.Step is { } letter ? WorldView.PlanStepNodeId(escalation.Repository, escalation.Plan, letter)
+            : plan;
+        return Session.World.Find(about) is not null ? about : plan;
+    }
+
+    /// <summary>The task's toolbar where the escalation is of a task, the plan's otherwise; it draws the act only where it offers it now.</summary>
+    private RenderFragment Suggested(EscalationWidget escalation, SuggestedAct suggestion, ActKind act) => __builder =>
+    {
+        @if (escalation.TaskId is { } taskId)
+        {
+            @if (Tasks.Find(escalation.Repository, taskId) is { } task)
+            {
+                <Toolbar @key="@($"suggested {Item.Id}")" Task="task" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
+            }
+        }
+        else if (Parts.Moves is { } moves && Tasks.Plans.FirstOrDefault(p => p.Repository == escalation.Repository && p.Plan.Address == escalation.Plan) is { } plan)
+        {
+            var node = WorldView.PlanNodeId(plan.Repository, plan.Plan.Address);
+            if (!_planMoves.TryGetValue(node, out var state))
+            {
+                _planMoves[node] = state = new PlanMoveState(Sent, node);
+            }
+
+            <Toolbar @key="@($"suggested {Item.Id}")" Plan="plan" Moves="moves" MoveState="state" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
+        }
+    };
+}

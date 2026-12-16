@@ -70,7 +70,8 @@
                             <p>@unlisted</p>
                         </li>
                     }
-                    @foreach (var item in (said ?? []).Reverse())
+                    @* What waits on the human comes last, nearest the bar. *@
+                    @foreach (var item in (said ?? []).Reverse().OrderBy(i => i.Widget is { Open: true }))
                     {
                         @if (item.Message is { } message)
                         {
@@ -97,6 +98,10 @@
                         {
                             <li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
                                 <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
+                                @if (item.Tag is { } tag)
+                                {
+                                    <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
+                                }
                                 <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
                                     <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
                                 </CascadingValue>
@@ -110,6 +115,16 @@
                 <p class="muted none">Nothing said yet.</p>
             }
         </div>
+        @if (Node is { Kind: NodeKind.Task, TaskId: { } taskId } && Commands is null && waiting.Count > 0)
+        {
+            <div class="commands">
+                <span class="muted">In a terminal in @(Folder ?? Node.Repository):</span>
+                <code>salon answer @taskId &lt;number&gt; "&lt;reply&gt;"</code>
+                <code>salon answer @taskId &lt;number&gt; --option &lt;letter&gt;</code>
+                <code>salon answer @taskId &lt;number&gt; --withdraw</code>
+            </div>
+        }
+
         <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
 
         @if (waiting.Count > 0)
@@ -149,6 +164,10 @@
 
     [Parameter]
     public ITaskCommands? Commands { get; set; }
+
+    /// <summary>The repository's folder, named where a task's question is answered in a terminal.</summary>
+    [Parameter]
+    public string? Folder { get; set; }
 
     /// <summary>Set where the conversation has a part of the column to itself and scrolls within it.</summary>
     [Parameter]
@@ -222,14 +241,27 @@
         }
     }
 
-    private Dictionary<string, object?> Parameters(ConversationItem item, bool mayWrite) => new()
+    private Dictionary<string, object?> Parameters(ConversationItem item, bool mayWrite)
     {
-        ["Item"] = item,
-        ["CanAnswer"] = mayWrite && item.Widget is { Open: true },
-        ["Answer"] = (AnswerWidget)((option, text) => AnswerAsync(item.Id, option, text)),
-        ["Expanded"] = _expanded.Contains(item.Id),
-        ["OnExpand"] = EventCallback.Factory.Create<bool>(this, open => _ = open ? _expanded.Add(item.Id) : _expanded.Remove(item.Id)),
-    };
+        var parameters = new Dictionary<string, object?>
+        {
+            ["Item"] = item,
+            ["CanAnswer"] = mayWrite && item.Widget is { Open: true },
+            ["Answer"] = (AnswerWidget)((option, text) => AnswerAsync(item.Id, option, text)),
+            ["Expanded"] = _expanded.Contains(item.Id),
+            ["OnExpand"] = EventCallback.Factory.Create<bool>(this, open => _ = open ? _expanded.Add(item.Id) : _expanded.Remove(item.Id)),
+        };
+
+        // A task's question may be withdrawn, and an answered one given more words.
+        if (Node is { Kind: NodeKind.Task } && item.Widget is AskWidget or ChooseWidget)
+        {
+            parameters["CanWithdraw"] = true;
+            parameters["CanFollowUp"] = true;
+            parameters["CanAnswer"] = mayWrite;
+        }
+
+        return parameters;
+    }
 
     private async Task<string?> AnswerAsync(string itemId, string? option, string? text)
     {
