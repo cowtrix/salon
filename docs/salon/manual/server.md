@@ -31,6 +31,69 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
   once the first is approved.
 
+## Specialist definitions
+
+A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
+every checkout shares. Salon can read and check definitions. Nothing runs from one yet, and no
+command or page shows them.
+
+| Key | What it holds |
+| --- | --- |
+| `name` | The stable name, the same as the file's: letters, digits, hyphens and underscores. |
+| `parent` | `desk`. Nested Specialists are not supported. |
+| `goal` | What it is for. |
+| `sources` | Its source documents, as repository paths. |
+| `progress` | How progress is judged. |
+| `territory` | The name of a scope in `salon.json`, at any depth: where its tasks may write. |
+| `workflows` | The workflows its tasks may run: built-in names, or files of `docs/salon/workflows/` such as `ours.json`. |
+| `rights` | Rights as a workflow's step gives them. |
+| `listeners` | The default listeners. |
+| `cap` | The most it may spend in a period, in weighted tokens. |
+
+A listener has a `name` and at least one of `assignment` and `paths`. It is data alone.
+`assignment` lists `activated`, `message`, `task-started`, `task-landed`, `task-declined` or
+`task-needs-help`. `paths` lists patterns of changed files. `origin` is `own` (its own tasks),
+`others` or `any`, and `any` where left out. Listening to a path gives no leave to write it.
+
+Activation, local adjustments, notes and spending are never in the file. A key salon does not
+know is refused.
+
+Salon reads definitions, `salon.json` and workflows as committed in what the main checkout
+has checked out. Uncommitted edits are not read. A definition is refused, without keeping
+others from loading, when:
+
+- its file is not a regular file or not valid JSON
+- its name is taken, also by one that differs only in case, or is the Desk's
+- its parent is not the Desk
+- its territory is not a scope, or would write a protected path
+- it has a workflow that does not exist, or a right or host the repository does not offer
+- its cap is above the repository's limit, where there is one
+
+While the committed `salon.json` is not valid, every definition is refused. A scope over a
+protected path makes it so.
+
+A grant can only narrow what the Desk has. A cap sets nothing aside, so the caps of several
+Specialists may add up to more than the limit. Their territories may overlap.
+
+An example for Nova, where `concepts` is a scope over the concept documents alone:
+
+```json
+{
+  "name": "Migration",
+  "parent": "desk",
+  "goal": "Document the observed state that the old fog-of-war notes describe.",
+  "sources": ["docs/plan/fog-of-war-networking.md", "docs/plan/observation-driven-channels.md"],
+  "progress": "Each claim is covered, deferred with a reason, disputed or still to do.",
+  "territory": "concepts",
+  "workflows": ["docs"],
+  "listeners": [
+    { "name": "sources", "paths": ["docs/plan/fog-of-war-networking.md", "docs/plan/observation-driven-channels.md"], "origin": "others" },
+    { "name": "outcomes", "assignment": ["activated", "message", "task-landed", "task-declined", "task-needs-help"] }
+  ],
+  "cap": 2000000
+}
+```
+
 ## How the feed reads
 
 - **The look interval.** For each approved plan the feed asks the repository for its branch's

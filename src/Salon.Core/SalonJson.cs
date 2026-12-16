@@ -431,7 +431,7 @@ public static class SalonJson
         }
     }
 
-    private static bool LeavesRepository(string path) =>
+    internal static bool LeavesRepository(string path) =>
         path[0] is '/' or '\\' || path.Contains(':') || path.Split('/', '\\').Contains("..");
 
 
