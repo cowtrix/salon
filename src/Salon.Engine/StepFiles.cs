@@ -15,6 +15,7 @@ public sealed partial class StepFiles
     private const int TotalLimit = 64 * 1024 * 1024;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly SortedDictionary<string, string> _texts = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pictures = new(StringComparer.Ordinal);
     private int _left = TotalLimit;
     private bool _partial;
 
@@ -128,11 +129,28 @@ public sealed partial class StepFiles
         }
     }
 
+    internal void RememberPictures(IEnumerable<string> paths) => _pictures.UnionWith(paths);
+
     public ToolCallResult Read(string tool, IReadOnlyList<string> given, CancellationToken token)
     {
         if (tool == ToolCommands.ReadFile && given is [string path, string number]
             && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var part) && part > 0)
         {
+            if (part == 1 && _pictures.Contains(path))
+            {
+                try
+                {
+                    if (Plain(Path.GetDirectoryName(path)!) && Plain(path))
+                    {
+                        return new("Picture", 0) { Picture = File.ReadAllBytes(path) };
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    return new("The picture could not be read.", null, Refused: true);
+                }
+            }
+
             if (!_texts.TryGetValue(path, out var text))
             {
                 return new("Give a path listed by list_files.", null, Refused: true);

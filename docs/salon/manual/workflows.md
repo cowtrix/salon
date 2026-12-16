@@ -59,7 +59,7 @@ by that territory. A concept ticket is
 When a provider asks salon for file tools, authors and reviewers can read across
 the working copy, including paths outside the author's write scope. This grants
 no right to write. Salon takes a copy of the text before the step starts. It includes the
-diffs named in the prompt and nothing else from scratch. It skips links, the
+diffs named in the prompt. It skips links, the
 source control's private entry, files with a zero byte and files outside UTF-8.
 It takes up to 2 MiB per file, 64 MiB and 50,000 files in all, with the diffs
 first. A list or search says when a limit or read error left files out.
@@ -90,7 +90,8 @@ now. The texts are `src/Salon.Core/Texts/plan.md` and `review-plan.md`.
 "env": { "NAME": "{home}" }, "settle": 6 }`. Every step offered `build` is then offered
 `look`: it gives paths, each beginning with `/`, and salon runs the command in the step's
 worktree on a free port, has headless Edge or Chrome take a picture of each path, and stops
-both. The pictures are files in the step's scratch directory, which the agent reads to see.
+both. Give `read_file` the full path returned by `look` to see a picture.
+Only the review diffs and pictures from this attempt are available from scratch.
 `{home}` is an empty folder made for the call, `settle` the seconds a page is given before
 its picture, `browser` the browser's executable where salon is not to look for one, and
 `claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.
