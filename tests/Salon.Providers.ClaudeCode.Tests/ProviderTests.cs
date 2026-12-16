@@ -63,7 +63,7 @@ public sealed class ProviderTests : IDisposable
         var configPath = arguments[arguments.IndexOf("--mcp-config") + 1];
         Assert.Equal("mcp__salon__build,mcp__salon__test", arguments[arguments.IndexOf("--allowedTools") + 1]);
         Assert.Contains("--strict-mcp-config", arguments);
-        Assert.Equal(ClaudeCommand.AuthorTools, arguments[arguments.IndexOf("--tools") + 1]);
+        Assert.Equal("", arguments[arguments.IndexOf("--tools") + 1]);
         Assert.Equal(
             """{"mcpServers":{"salon":{"type":"http","url":"http://127.0.0.1:5999/mcp","headers":{"Authorization":"Bearer token-123"},"timeout":240000}}}""",
             File.ReadAllText(Path.Combine(Scratch, "stub.mcp")));

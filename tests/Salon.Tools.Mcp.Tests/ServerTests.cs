@@ -6,6 +6,7 @@ using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Salon.Core;
+using Salon.Engine;
 using Salon.Providers;
 
 namespace Salon.Tools.Mcp.Tests;
@@ -14,6 +15,8 @@ namespace Salon.Tools.Mcp.Tests;
 public sealed class ServerTests : IAsyncLifetime
 {
     private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+
+    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "task_changes", "task_status", "test", "update_task"];
 
     private McpToolServer _server = null!;
     private readonly Recording _tools = new();
@@ -75,7 +78,7 @@ public sealed class ServerTests : IAsyncLifetime
         await client.CallToolAsync("search_files", new Dictionary<string, object?> { ["query"] = "Dispatch", ["prefix"] = "docs/" });
         await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B" }, ["everyTier"] = true });
 
-        Assert.Equal(["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "look", "mend", "name_task", "note", "pass_up", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "task_changes", "task_status", "test", "update_task"], tools.Select(t => t.Name).Order());
+        Assert.Equal(EveryTool, tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
@@ -417,8 +420,45 @@ public sealed class ServerTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task Each_session_is_listed_the_tools_it_is_granted_and_no_other()
+    {
+        string[] plain = ["build", "report", "send_report"];
+        string[] reading = [.. plain, .. ToolCommands.FileReaders, ToolCommands.EditFile];
+        await using var without = await Connect(_server.Register(new Recording { Names = plain }));
+        await using var with = await Connect(_server.Register(new Recording { Names = reading }));
+
+        Assert.Equal(plain.Order(), (await without.ListToolsAsync()).Select(t => t.Name).Order());
+        Assert.Equal(reading.Order(), (await with.ListToolsAsync()).Select(t => t.Name).Order());
+    }
+
+    [Fact]
+    public async Task A_call_of_a_tool_the_session_is_not_granted_is_answered_so_and_reaches_nothing()
+    {
+        var tools = new Recording { Names = ["build"] };
+        await using var client = await Connect(_server.Register(tools));
+
+        var result = await client.CallToolAsync("edit_file", new Dictionary<string, object?> { ["path"] = "src/new.txt", ["before"] = "", ["after"] = "abc" });
+
+        Assert.True(result.IsError);
+        Assert.Equal("The tool edit_file is not offered to this session.", Text(result));
+        Assert.Empty(tools.Calls);
+    }
+
+    [Fact]
+    public async Task Reading_a_picture_returns_the_image_to_the_client()
+    {
+        _tools.Picture = [137, 80, 78, 71];
+        await using var client = await Connect(_endpoint);
+        var response = await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "one.png" });
+        var image = Assert.IsType<ImageContentBlock>(Assert.Single(response.Content));
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(_tools.Picture, image.DecodedData.ToArray());
+    }
+
     private sealed class Recording : IStepTools
     {
+        public byte[]? Picture { get; set; }
         private readonly List<string> _calls = [];
 
         public bool Hang { get; set; }
@@ -427,7 +467,7 @@ public sealed class ServerTests : IAsyncLifetime
 
         public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public IReadOnlyList<string> Names => ["build", "test"];
+        public IReadOnlyList<string> Names { get; init; } = EveryTool;
 
         public IReadOnlyList<string> Calls
         {
@@ -462,7 +502,7 @@ public sealed class ServerTests : IAsyncLifetime
                 }
             }
 
-            return new ToolCallResult($"ran {call}", 0);
+            return new ToolCallResult($"ran {call}", 0) { Picture = Picture };
         }
     }
 }

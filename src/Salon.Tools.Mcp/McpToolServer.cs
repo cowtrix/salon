@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Salon.Core;
 using Salon.Engine;
@@ -48,7 +49,10 @@ public sealed class McpToolServer : IToolServer, IAsyncDisposable
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddMcpServer().WithHttpTransport(transport => transport.Stateless = true).WithTools<StepToolCalls>();
+        builder.Services.AddMcpServer()
+            .WithHttpTransport(transport => transport.Stateless = true)
+            .WithTools<StepToolCalls>()
+            .WithRequestFilters(OfferOnlyGranted);
 
         var app = builder.Build();
         var server = new McpToolServer(app);
@@ -65,6 +69,29 @@ public sealed class McpToolServer : IToolServer, IAsyncDisposable
 
         server.Address = new Uri($"{url}/mcp");
         return server;
+    }
+
+    /// <summary>Every tool is registered once for all sessions, so each request is held to the names its own session was granted.</summary>
+    private static void OfferOnlyGranted(IMcpRequestFilterBuilder filters)
+    {
+        var accessor = new HttpContextAccessor();
+        IReadOnlyList<string> Granted() => ((IStepTools)accessor.HttpContext!.Items[ToolsItem]!).Names;
+
+        filters.AddListToolsFilter(next => async (request, cancellationToken) =>
+        {
+            var listed = await next(request, cancellationToken);
+            var granted = Granted();
+            listed.Tools = [.. listed.Tools.Where(tool => granted.Contains(tool.Name))];
+            return listed;
+        });
+        filters.AddCallToolFilter(next => (request, cancellationToken) =>
+            request.Params?.Name is { } name && !Granted().Contains(name)
+                ? ValueTask.FromResult(new CallToolResult
+                {
+                    IsError = true,
+                    Content = [new TextContentBlock { Text = $"The tool {name} is not offered to this session." }],
+                })
+                : next(request, cancellationToken));
     }
 
     public ToolEndpoint Register(IStepTools tools)
@@ -111,9 +138,17 @@ internal sealed class StepToolCalls
         Call(accessor, ToolCommands.ListFiles, [prefix ?? ""], cancellationToken);
 
     [McpServerTool(Name = ToolCommands.ReadFile)]
-    [Description("Read a listed path or the full path of a review diff. Parts start at 1.")]
-    public static Task<string> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default) =>
-        Call(accessor, ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+    [Description("Read a listed path, a review diff or a picture returned by look. Parts start at 1.")]
+    public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default)
+    {
+        var tools = (IStepTools)accessor.HttpContext!.Items[McpToolServer.ToolsItem]!;
+        var result = await tools.CallAsync(ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+        return new CallToolResult
+        {
+            Content = result.Picture is { } bytes ? [ImageContentBlock.FromBytes(bytes, "image/png")] : [new TextContentBlock { Text = result.Text }],
+            IsError = result.Refused,
+        };
+    }
 
     [McpServerTool(Name = ToolCommands.SearchFiles)]
     [Description("Find a literal, case-sensitive query in lines of text files. Optionally restrict paths to a prefix.")]

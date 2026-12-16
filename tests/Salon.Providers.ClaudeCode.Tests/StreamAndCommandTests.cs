@@ -314,7 +314,8 @@ public class CommandTests
         "-p", "--output-format", "stream-json", "--verbose",
         "--model", "model-a",
         "--restricted",
-        "--permission-mode", "acceptEdits", "--permission-prompts", "none",
+        "--permission-prompts", "none",
+        "--tools", "",
     ];
 
     private static readonly string[] Tail =
@@ -325,16 +326,16 @@ public class CommandTests
     ];
 
     [Fact]
-    public void An_author_step_gets_the_file_tools()
+    public void An_author_step_has_no_native_tools_that_could_write_outside_its_scope()
     {
-        Assert.Equal([.. Common, "--tools", "Read,Glob,Grep,Edit,Write", .. Tail], ClaudeCommand.Arguments(Requests.Author()));
+        Assert.Equal([.. Common, .. Tail], ClaudeCommand.Arguments(Requests.Author()));
     }
 
     [Fact]
     public void A_verify_step_cannot_edit_and_must_answer_in_the_verdict_schema()
     {
         Assert.Equal(
-            [.. Common, "--tools", "Read,Glob,Grep,Write", .. Tail, "--json-schema", ClaudeCommand.VerdictSchema],
+            [.. Common, .. Tail, "--json-schema", ClaudeCommand.VerdictSchema],
             ClaudeCommand.Arguments(Requests.Verify()));
         using var schema = System.Text.Json.JsonDocument.Parse(ClaudeCommand.VerdictSchema);
         Assert.Equal(["verdict"], schema.RootElement.GetProperty("required").EnumerateArray().Select(e => e.GetString()));
@@ -346,7 +347,7 @@ public class CommandTests
     public void A_compression_size_is_passed_on_and_raised_to_the_floor(long compressAt, string expected)
     {
         Assert.Equal(
-            [.. Common, "--tools", "Read,Glob,Grep,Edit,Write", .. Tail, "--autocompact", expected],
+            [.. Common, .. Tail, "--autocompact", expected],
             ClaudeCommand.Arguments(Requests.Author() with { CompressAt = compressAt }));
     }
 

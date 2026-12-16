@@ -8,13 +8,12 @@ namespace Salon.Engine;
 /// <summary>Text at the start of the attempt, updated by the author's own edits. Reads only consult this copy.</summary>
 public sealed partial class StepFiles
 {
-    public static IReadOnlyList<string> Tools { get; } = [ToolCommands.ListFiles, ToolCommands.ReadFile, ToolCommands.SearchFiles];
-
     private const int Part = 16_000;
     private const int FileLimit = 2 * 1024 * 1024;
     private const int TotalLimit = 64 * 1024 * 1024;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly SortedDictionary<string, string> _texts = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pictures = new(StringComparer.Ordinal);
     private int _left = TotalLimit;
     private bool _partial;
 
@@ -28,9 +27,6 @@ public sealed partial class StepFiles
         _privateEntry = privateEntry;
         _author = author;
     }
-
-    public IReadOnlyList<string> Offer(IReadOnlyList<string> names) =>
-        _author && names.Contains(DeleteFiles.Tool) ? [.. names, .. Tools, ToolCommands.EditFile] : [.. names, .. Tools];
 
     public static StepFiles? For(ProviderCapabilities capabilities, StepKind kind, string working, string? diff, string? since,
         string? privateEntry = null, CancellationToken cancellationToken = default)
@@ -128,11 +124,28 @@ public sealed partial class StepFiles
         }
     }
 
+    internal void RememberPictures(IEnumerable<string> paths) => _pictures.UnionWith(paths);
+
     public ToolCallResult Read(string tool, IReadOnlyList<string> given, CancellationToken token)
     {
         if (tool == ToolCommands.ReadFile && given is [string path, string number]
             && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var part) && part > 0)
         {
+            if (part == 1 && _pictures.Contains(path))
+            {
+                try
+                {
+                    if (Plain(Path.GetDirectoryName(path)!) && Plain(path))
+                    {
+                        return new("Picture", 0) { Picture = File.ReadAllBytes(path) };
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    return new("The picture could not be read.", null, Refused: true);
+                }
+            }
+
             if (!_texts.TryGetValue(path, out var text))
             {
                 return new("Give a path listed by list_files.", null, Refused: true);

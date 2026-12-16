@@ -1,3 +1,9 @@
+Codex and Claude file tools (16 December 2026)
+	- SAL-TK-478 (SAL-PL-40c, Plan state and next step) escalated on implement·2. Sonnet used native Edit and Write on the first pass. The build and tests passed, but Opus requested four fixes.
+	- On retry, Sonnet reported nine denied attempts to use mcp__salon__edit_file and made no changes. Salon logged no edit_file calls for that attempt. The four fixes remained outstanding at escalation.
+	- Bring Codex and Claude into sync on file access. Codex uses Salon's edit_file and Claude uses native Edit and Write. Make the tools each agent sees and the instructions it receives match what it can actually use, including on retries.
+	- Check both providers on the same review and retry. An author should be able to read across the repository and apply in-scope fixes without interactive approval. Out-of-scope writes must still be refused.
+
 Command Bar
 	- Doubling up of text when answering:
 		"To Owner of SAL-PL-32 in salon - Owner of SAL-PL-32 is answering" or something like that

@@ -61,7 +61,7 @@ public sealed class LookToolTests
     private static Step Reviewer => new() { Id = "review", Kind = StepKind.Verify, Verifies = ["implement"] };
 
     private static (StepTools Tools, List<TaskEvent> Log, FakeLooker Looker, string Worktree) Make(
-        SimulatedTestRepo repo, SalonConfig config, Step step, bool commands = true, string? scratch = "scratch", Func<IReadOnlyList<string>, IReadOnlyList<string>>? outside = null, IResourceQueue? resources = null)
+        SimulatedTestRepo repo, SalonConfig config, Step step, bool commands = true, string? scratch = "scratch", Func<IReadOnlyList<string>, IReadOnlyList<string>>? outside = null, IResourceQueue? resources = null, StepFiles? files = null)
     {
         var log = new List<TaskEvent>();
         var looker = new FakeLooker();
@@ -83,7 +83,7 @@ public sealed class LookToolTests
             resources: resources,
             taskId: "task-1",
             looker: looker,
-            scratch: scratch);
+            scratch: scratch, files: files);
         return (tools, log, looker, folder);
     }
 
@@ -104,6 +104,28 @@ public sealed class LookToolTests
         Assert.Contains(ToolCommands.Look, reviewer.Names);
         Assert.DoesNotContain(ToolCommands.Look, unserved.Names);
         Assert.DoesNotContain(ToolCommands.Look, documents.Names);
+    }
+
+    [Fact]
+    public async Task Only_pictures_returned_by_this_attempts_look_are_readable_from_scratch()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var files = StepFiles.For(Providers.ProviderCapabilities.NeedsFileTools, Reviewer.Kind, repo.Root, null, null);
+        var (tools, _, looker, _) = Make(repo, Config, Reviewer, scratch: scratch.Path, files: files);
+        await using var held = tools;
+        var folder = Directory.CreateDirectory(Path.Combine(scratch.Path, "looks")).FullName;
+        var picture = Path.Combine(folder, "one.png");
+        var other = Path.Combine(folder, "two.png");
+        byte[] bytes = [137, 80, 78, 71];
+        File.WriteAllBytes(picture, bytes);
+        File.WriteAllBytes(other, bytes);
+        looker.Gives = _ => new LookResult([new LookedPage("/plane", [picture], "Title", [], null)], null, "", TimeSpan.Zero, ToolProcessEnd.Completed);
+
+        await tools.CallAsync(ToolCommands.Look, ["plans", "false", "", "", "/plane"], CancellationToken.None);
+
+        Assert.Equal(bytes, (await tools.CallAsync(ToolCommands.ReadFile, [picture, "1"], CancellationToken.None)).Picture);
+        Assert.True((await tools.CallAsync(ToolCommands.ReadFile, [other, "1"], CancellationToken.None)).Refused);
     }
 
     [Fact]
