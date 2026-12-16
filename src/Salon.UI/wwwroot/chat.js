@@ -19,7 +19,7 @@ export function start(section) {
         }
     });
 
-    // The newest is first, at scroll position zero.
+    // What is open and then the newest are first, at scroll position zero.
     const list = section.querySelector('.said-scroll');
     if (list) {
         list.addEventListener('scroll', () => section.classList.toggle('scrolled-away', list.scrollTop > 40), { passive: true });
