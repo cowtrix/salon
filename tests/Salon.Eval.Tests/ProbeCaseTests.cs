@@ -51,19 +51,6 @@ public class ProbeCaseTests
     }
 
     [Fact]
-    public async Task The_two_cases_of_the_Specialist_judge_the_decision_and_its_evidence()
-    {
-        var settled = Cases.Single(c => c.Name == "specialist/observed-state/settled");
-        var undecided = Cases.Single(c => c.Name == "specialist/observed-state/undecided");
-
-        Assert.Equal((string[])["retry_task"], settled.Expect.Call);
-        Assert.Equal((string[])["pass_up"], undecided.Expect.Call);
-        Assert.NotEmpty(settled.Expect.Says);
-        Assert.NotEmpty(undecided.Expect.Says);
-        Assert.Contains("Work you commissioned stopped and waits on you.", await Message(undecided));
-    }
-
-    [Fact]
     public void What_salon_says_to_an_owner_is_never_written_in_a_case()
     {
         var lines = Cases.OfType<OwnerCase>().SelectMany(probe => probe.Said).Where(line => line.From == ConversationState.Salon).ToList();

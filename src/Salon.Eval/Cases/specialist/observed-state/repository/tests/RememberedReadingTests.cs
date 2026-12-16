@@ -2,7 +2,7 @@ public class RememberedReadingTests
 {
     /// <summary>Documented behaviour: a remembered reading is kept, unchanged, until the thing is seen again.</summary>
     [Fact]
-    public void A_remembered_reading_does_not_expire()
+    public void RememberedReading_is_kept_until_the_thing_is_seen_again()
     {
         var client = new Client();
         client.See("tank", at: 3);

@@ -183,7 +183,7 @@ public sealed class SpecialistEscalationTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_specialist_retries_what_waits_on_it_and_not_what_the_person_has_since_acted_on(bool planned)
+    public async Task A_specialist_retries_what_waits_on_it(bool planned)
     {
         var news = News();
         await Escalated(planned, news);
@@ -192,9 +192,21 @@ public sealed class SpecialistEscalationTests : IDisposable
         var retried = await Call(Owner.RetryTask, "u", "The decision is in the plan.", "");
 
         Assert.False(retried.Refused, retried.Text);
+    }
 
-        // The task escalated again under another key, which salon has not told it of: as after a person's own retry.
-        var stale = await Call(Owner.RetryTask, "u", "Again.", "");
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_specialist_cannot_act_on_what_the_person_has_since_retried(bool planned)
+    {
+        var news = News();
+        await Escalated(planned, news);
+        news.Pass();
+
+        // The person's retry stops again before salon has told anyone of it.
+        await Driving(Failing).RetryAsync("u", "Try once more.");
+        var stale = await Call(Owner.RetryTask, "u", "Late.", "");
+
         Assert.True(stale.Refused);
     }
 }
