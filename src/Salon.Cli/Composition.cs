@@ -113,6 +113,7 @@ internal static class Composition
             services.GetRequiredService<DriverFactory>(),
             services.GetRequiredService<DeskRoomFactory>(),
             services.GetRequiredService<OwnerRoomFactory>(),
+            services.GetRequiredService<SpecialistRoomFactory>(),
             services.GetRequiredService<SpendingLimitFactory>(),
             services.GetRequiredService<PlanCheckFactory>(),
             services.GetRequiredService<TaskEvals>(),

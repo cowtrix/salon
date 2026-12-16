@@ -23,7 +23,7 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
@@ -33,6 +33,7 @@ public sealed class Program
         salon task <workflow> --default-provider <provider> --description <text>
                   [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
+        salon task <workflow> ... --specialist <name> [--task-id <id>] [--new-address CN]
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|decline [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
@@ -73,6 +74,10 @@ public sealed class Program
         salon plan owner <address> [<text>]
         salon desk say <repository> <text>
         salon desk turn <repository>
+        salon specialist turn <repository> <name>
+        salon specialist say <repository> <name> <text>
+        salon specialist retry <repository> <name>
+        salon specialist show <repository> <name>
         salon start <workflow> --description <text> | --description-file <path> [--budget <weighted tokens>]
         salon serve [--port <number>]
         salon serve --mock <scene> [--port <number>]
@@ -90,6 +95,9 @@ public sealed class Program
         plan's branch, runs without the gate at the workflow's end, and is merged into the plan's branch when its review passes.
         --builds names the steps of one plan that is not approved which a task builds, such as SAL-PL-3a. The task runs as any
         task does, and ticks those steps itself.
+        --specialist starts the task as that Specialist's own, within its grant on this machine; it lands only when you approve
+        it. It is how a Specialist's dispatch is started. Given again with the same --task-id, a start that was cut off before
+        the task was recorded as started begins over; one that was recorded is continued with resume.
         --rewrites names a plan that is not approved, such as SAL-PL-4, which a task of the plan workflow rewrites in place:
         the plan keeps its address, and what is ticked in it stays as it is.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
@@ -147,6 +155,7 @@ public sealed class Program
     private readonly DriverFactory _drivers;
     private readonly DeskRoomFactory _deskRooms;
     private readonly OwnerRoomFactory _ownerRooms;
+    private readonly SpecialistRoomFactory _specialistRooms;
     private readonly SpendingLimitFactory _spending;
     private readonly PlanCheckFactory _planChecks;
     private readonly TaskEvals _evals;
@@ -170,6 +179,7 @@ public sealed class Program
         DriverFactory drivers,
         DeskRoomFactory deskRooms,
         OwnerRoomFactory ownerRooms,
+        SpecialistRoomFactory specialistRooms,
         SpendingLimitFactory spending,
         PlanCheckFactory planChecks,
         TaskEvals evals,
@@ -181,6 +191,7 @@ public sealed class Program
         _drivers = drivers;
         _deskRooms = deskRooms;
         _ownerRooms = ownerRooms;
+        _specialistRooms = specialistRooms;
         _evals = evals;
         _logging = logging;
         _variables = variables;
@@ -270,6 +281,10 @@ public sealed class Program
                 ["allow", var tokens] when long.TryParse(tokens, out var more) => Allow(more),
                 ["desk", "turn", var repository] => await DeskAsync(repository, null),
                 ["desk", "say", var repository, var text] => await DeskAsync(repository, text),
+                ["specialist", "turn", var repository, var name] => await SpecialistAsync(repository, name, null, retry: false),
+                ["specialist", "say", var repository, var name, var text] => await SpecialistAsync(repository, name, text, retry: false),
+                ["specialist", "retry", var repository, var name] => await SpecialistAsync(repository, name, null, retry: true),
+                ["specialist", "show", var repository, var name] => ShowSpecialist(repository, name),
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
@@ -761,7 +776,7 @@ public sealed class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
+        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -775,9 +790,16 @@ public sealed class Program
             return Fail(Invalid, "--builds takes the steps of a plan that is not approved which the task builds, such as SAL-PL-3a.");
         }
 
+        if (flags.TryGetValue("new-address", out var newAddress) && newAddress != Addresses.Concept)
+        {
+            return Fail(Invalid, $"--new-address takes {Addresses.Concept}, for a task that writes a new concept.");
+        }
+
         var options = new TaskOptions
         {
             TaskId = flags.GetValueOrDefault("task-id"),
+            Specialist = flags.GetValueOrDefault("specialist"),
+            NewAddress = newAddress,
             ProviderName = providerName,
             ProviderOptions = providerOptions,
             Budget = budget,
@@ -1054,6 +1076,104 @@ public sealed class Program
         }
 
         return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
+    }
+
+    /// <summary>
+    /// Gives a listed repository's Specialist one turn on everything that waits for it. With <paramref name="say"/>,
+    /// that is said to it first, and waits for the next turn where one is under way. With <paramref name="retry"/>,
+    /// the turn is given also after one that failed or was refused.
+    /// </summary>
+    private async Task<int> SpecialistAsync(string repository, string name, string? say, bool retry)
+    {
+        if (Repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
+        {
+            return Fail(SetupFailed, $"No repository '{repository}' is listed. salon repos lists them.");
+        }
+
+        if (say is not null && string.IsNullOrWhiteSpace(say))
+        {
+            return Fail(Invalid, "Say something.");
+        }
+
+        var config = ConfigLoader.Load(listed.Path);
+        if (ModelSelection.ConversationModel(config, "specialist") is not { } model)
+        {
+            return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Specialists to use.");
+        }
+
+        var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
+        var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, model, config, launcher.Specialists);
+        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        _process.EndChildrenWithIt();
+        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        {
+            _toolServer = await _toolServers();
+        }
+
+        var host = new ConversationHost(provider, _clock, _toolServer);
+        var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
+        Directory.CreateDirectory(room.Settings.Directory);
+        if (say is not null)
+        {
+            host.Say(room.Settings, ConversationState.Human, say.Trim());
+        }
+
+        if (_detachedAs is not null)
+        {
+            Detach($"specialist:{repository}:{room.Name}", room.Settings.Directory);
+        }
+
+        string? held;
+        try
+        {
+            held = await room.TakeTurnAsync(host, retry);
+        }
+        catch (SalonSetupException e) when (say is not null && e.Error == SetupError.TaskBusy)
+        {
+            Out.WriteLine("Said. A turn is under way, and the next one answers it.");
+            return Ok;
+        }
+        catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
+        {
+            // The server was told a turn is under way: what waits on it must not wait on one that never began.
+            host.Refuse(room.Settings, $"The Specialist's turn could not be given: {e.Message}");
+            throw;
+        }
+
+        if (held is not null)
+        {
+            return Fail(SetupFailed, held);
+        }
+
+        var state = ConversationHost.Read(room.Settings.Directory);
+        foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
+        {
+            Out.WriteLine(line.Text);
+        }
+
+        return state.ProblemAt > from && state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
+    }
+
+    /// <summary>Prints what waits for a Specialist's turn and why the last one failed, consuming nothing.</summary>
+    private int ShowSpecialist(string repository, string name)
+    {
+        if (Repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
+        {
+            return Fail(SetupFailed, $"No repository '{repository}' is listed. salon repos lists them.");
+        }
+
+        var state = ConversationHost.Read(SpecialistRoom.Folder(_data, listed.Key, name));
+        foreach (var line in state.Pending)
+        {
+            Out.WriteLine($"waiting, from {line.From}: {line.Text}");
+        }
+
+        if (state.LastProblem is { } problem)
+        {
+            Out.WriteLine($"last turn: {problem}");
+        }
+
+        return Ok;
     }
 
     private Workflow LoadWorkflow(string nameOrPath)

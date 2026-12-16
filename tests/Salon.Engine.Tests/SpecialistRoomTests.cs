@@ -6,7 +6,7 @@ using Salon.SourceControl;
 
 namespace Salon.Engine.Tests;
 
-/// <summary>Turns are given here by the test: no part of salon gives a Specialist one yet.</summary>
+/// <summary>Turns are given here by the test: what the server gives is tested through the server.</summary>
 public sealed class SpecialistRoomTests : IDisposable
 {
     private const string Key = "atlas";
@@ -175,25 +175,5 @@ public sealed class SpecialistRoomTests : IDisposable
 
         Assert.Contains("It is not active.", refused.Message);
         Assert.False(Directory.Exists(Path.Combine(_data.Path, SpecialistRoom.FolderName)));
-    }
-
-    /// <summary>No turn is wired yet. The spending limit names the room only for where its conversation is kept.</summary>
-    [Fact]
-    public void Nothing_in_salon_starts_a_specialists_turn()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(directory!.FullName, "Salon.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        var naming = Directory.EnumerateFiles(Path.Combine(directory.FullName, "src"), "*.*", SearchOption.AllDirectories)
-            .Where(f => f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".razor", StringComparison.Ordinal))
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
-            .Where(f => File.ReadAllText(f).Contains("SpecialistRoom", StringComparison.Ordinal))
-            .Select(Path.GetFileName)
-            .Order(StringComparer.Ordinal);
-
-        Assert.Equal(["EngineServices.cs", "Factories.cs", "SpecialistRoom.cs", "SpendingLimit.cs"], naming);
     }
 }

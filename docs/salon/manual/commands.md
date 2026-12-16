@@ -42,6 +42,21 @@ requires another provider. The page uses the repository's default.
 Give each executable its own option, such as `--codex-path` and `--claude-path`.
 On resumption salon uses the original providers, executable paths and model ids.
 
+A Specialist's [dispatch](server.md#a-specialists-tasks) starts its task with this command:
+
+```
+salon task <workflow> ... --specialist <name> --task-id <id> [--new-address CN]
+```
+
+The task is held to the Specialist's grant and spending bounds, and waits for a person at its
+last gate. A refused start says why, makes no task and gives no address. `--new-address CN` asks
+for a concept's address, for a task that writes a new concept.
+
+With `--specialist`, giving a `--task-id` again starts over where the earlier start was cut off
+before its log recorded that the task started. It gets a new `TK` number and the same concept
+address. Where the log records the start, `salon task` refuses the id, and `salon resume <task-id>`
+continues the task from its log.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note

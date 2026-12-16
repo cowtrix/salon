@@ -39,6 +39,12 @@ public sealed record TaskOptions
     /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
     public string? Mend { get; init; }
 
+    /// <summary>
+    /// The kind of a new address the task is to have as it starts, beyond what its workflow gives it anyway:
+    /// <see cref="Addresses.Concept"/> for a task that writes a new concept. Null asks for none.
+    /// </summary>
+    public string? NewAddress { get; init; }
+
     /// <summary>Stored in task.json so a later process can rebuild the same provider.</summary>
     public string ProviderName { get; init; } = "";
 
@@ -111,6 +117,9 @@ internal enum DriverPoint
     AfterProvider,
     AfterCommit,
     DuringToolCall,
+
+    /// <summary>A start has written the task's files and not yet recorded that the task started.</summary>
+    BeforeStartRecorded,
 
     /// <summary>The task's branch holds the merge of its plan's branch, and nothing says so yet.</summary>
     AfterConflictBranch,
@@ -276,7 +285,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.UnmappedModel, modelRefusal);
         }
 
-        ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory);
+        ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory, delegated: options.Specialist is not null);
         foreach (var step in workflow.Steps.Where(s => s.RunsOnProvider))
         {
             ProviderFor(step);
@@ -286,9 +295,20 @@ public sealed class Driver
             workflow = workflow.WithoutLastUsersGate();
         }
 
-        if (options.Specialist is { } delegator && Limit.StandingRefusal(delegator) is { } unable)
+        DelegatedAuthority? authority = null;
+        if (options.Specialist is { } delegator)
         {
-            throw new SalonSetupException(SetupError.NothingToActOn, unable);
+            if (Limit.StandingRefusal(delegator) is { } unable)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, unable);
+            }
+
+            var (granted, gone) = Delegation(delegator, plan?.State.Territory, Policy.ProtectedPaths(config));
+            authority = granted ?? throw new SalonSetupException(SetupError.NothingToActOn, gone!);
+            if (authority.Refusals(workflow) is { Count: > 0 } barred)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, string.Join(" ", barred));
+            }
         }
 
         if (Limit.Refusal(config, options.Specialist) is { } refusal)
@@ -302,10 +322,24 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.InvalidTaskId, $"'{taskId}' is not a usable task id.");
         }
 
-        var task = new Work(this, taskId, workflow.WithinTerritory(plan?.State.Territory), config);
-        if (HoldsMore(task.Directory))
+        var task = new Work(this, taskId, authority is null ? workflow.WithinTerritory(plan?.State.Territory) : workflow, config);
+        // A delegated start is repeated under the same id, so what a cut-off one left does not stand in its way.
+        if (HoldsMore(task.Directory) && !(options.Specialist is not null && CutOffStart(task.Directory)))
         {
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
+        }
+
+        // Before anything is made or numbered: a request the workflow does not allow spends nothing.
+        var plansAnew = workflow.Id == Plans.Workflow && plan is null && options.Rewrites is null;
+        if (options.NewAddress is { } asked
+            && AddressRequests.Refusal(
+                asked,
+                authority is null
+                    ? workflow.WithinTerritory(plan?.State.Territory).Steps
+                    : workflow.Steps.Where(s => authority.Writes(s, AddressRequests.NewConceptFile(config))),
+                config, plansAnew) is { } notGiven)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, notGiven);
         }
 
         var head = plan?.Tip ?? _repo.Head();
@@ -315,6 +349,14 @@ public sealed class Driver
         using var held = TaskLock.Take(task.Directory, taskId);
 
         // Another start of this id may have finished between the look above and the lock.
+        if (options.Specialist is not null && CutOffStart(task.Directory))
+        {
+            foreach (var file in StartFiles)
+            {
+                File.Delete(Path.Combine(task.Directory, file));
+            }
+        }
+
         if (HoldsMore(task.Directory))
         {
             throw new SalonSetupException(SetupError.TaskExists, $"Task '{taskId}' already exists. Use resume to continue it.");
@@ -323,6 +365,7 @@ public sealed class Driver
         // A number that was given and then not used, because the start failed after this, is not given again.
         Address address;
         var writes = rewrite?.Plan;
+        Address? concept = null;
         string? uncommitted;
         try
         {
@@ -336,6 +379,12 @@ public sealed class Driver
             }
 
             uncommitted = catalogue.LeftUncommitted;
+            if (options.NewAddress == Addresses.Concept)
+            {
+                // Claimed only for an id the caller gave: they alone can start it again after being cut off.
+                (concept, var left) = MintConcept(prefix, options.TaskId);
+                uncommitted = left ?? uncommitted;
+            }
         }
         catch (Exception e) when (e is CatalogueException or IOException or UnauthorizedAccessException)
         {
@@ -405,6 +454,11 @@ public sealed class Driver
         {
             File.WriteAllText(Path.Combine(task.Directory, "workflow.json"), SalonJson.Serialize(workflow));
             File.WriteAllText(Path.Combine(task.Directory, "task.json"), TaskInfoJson.Write(info));
+            if (Probe?.Invoke(DriverPoint.BeforeStartRecorded, taskId, 0) == true)
+            {
+                throw new DriverInterruptedException();
+            }
+
             task.Append(new TaskStarted
             {
                 TaskId = taskId,
@@ -420,6 +474,7 @@ public sealed class Driver
                 Mend = plan?.Mend?.From,
                 Address = address.ToString(),
                 WritesPlan = writes?.ToString(),
+                Concept = concept?.ToString(),
                 RewrittenDocument = rewrite?.Document,
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
@@ -427,7 +482,8 @@ public sealed class Driver
                 Provider = _provider.Name,
             });
         }
-        catch
+        // A crash runs no clean-up, so the one a test stages runs none either.
+        catch (Exception e) when (e is not DriverInterruptedException)
         {
             held.Dispose();
             Directory.Delete(task.Directory, recursive: true);
@@ -440,6 +496,24 @@ public sealed class Driver
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// A new concept's address, from the catalogue of the main checkout whatever branch is checked out there, and
+    /// why it could not be committed where it was to be. A <paramref name="taskId"/> makes it the task's claim,
+    /// which gives the same address again.
+    /// </summary>
+    private (Address Address, string? LeftUncommitted) MintConcept(string prefix, string? taskId)
+    {
+        var main = _repo.MainRootFolder;
+        var concepts = Path.Combine(main, "docs", "salon", "concepts");
+        var written = !Directory.Exists(concepts) ? 0 : Directory.EnumerateFiles(concepts, "*.md")
+            .Select(file => Path.GetFileName(file).Split('-') is [var of, Addresses.Concept, var number, ..] && of == prefix && long.TryParse(number, out var n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        var catalogue = _catalogues.For(main, prefix);
+        var address = catalogue.Mint(Addresses.Concept, written, taskId is null ? null : $"{taskId}/{Addresses.Concept}");
+        return (address, catalogue.LeftUncommitted);
     }
 
     public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default)
@@ -507,7 +581,8 @@ public sealed class Driver
                     task.RequireRepliesInPlan();
 
                     // Refused before it is recorded, so the gate stays open to be sent back.
-                    if (task.DraftRefusal() is { } refused)
+                    // Refused here, the gate stays open, and the work may still be rejected.
+                    if ((task.DraftRefusal() ?? task.Unauthorised()) is { } refused)
                     {
                         throw new SalonSetupException(SetupError.NothingToActOn, refused);
                     }
@@ -994,6 +1069,15 @@ public sealed class Driver
         Directory.Exists(taskDirectory)
         && Directory.EnumerateFileSystemEntries(taskDirectory).Any(e => Path.GetFileName(e) is not (TaskLock.LockFile or TaskLock.OwnerFile));
 
+    private static readonly string[] StartFiles = ["workflow.json", "task.json", "events.jsonl"];
+
+    /// <summary>True for a folder a start was cut off in: it holds only what a start writes, and no record that the task started.</summary>
+    private static bool CutOffStart(string taskDirectory) =>
+        HoldsMore(taskDirectory)
+        && Directory.EnumerateFileSystemEntries(taskDirectory)
+            .All(e => Path.GetFileName(e) is TaskLock.LockFile or TaskLock.OwnerFile || StartFiles.Contains(Path.GetFileName(e)))
+        && TaskState.Fold(new EventStore(Path.Combine(taskDirectory, "events.jsonl")).ReadAll()).TaskBranch is null;
+
     private string Folder(string taskId)
     {
         var directory = Path.Combine(TasksDirectory(_repo.RootFolder), taskId);
@@ -1055,7 +1139,7 @@ public sealed class Driver
             throw;
         }
 
-        var task = new Work(this, taskId, workflow.WithinTerritory(state.Territory), config);
+        var task = new Work(this, taskId, state.Specialist is null ? workflow.WithinTerritory(state.Territory) : workflow, config);
         task.Holding(held);
         task.Replay();
         if (held.Unfinished)
@@ -1067,6 +1151,13 @@ public sealed class Driver
         task.TakeUpRecord();
         task.TakeIn();
         return task;
+    }
+
+    /// <summary>The bounds of a task a Specialist delegated, under its grant as it stands now; or why there is none.</summary>
+    private (DelegatedAuthority? Authority, string? Refused) Delegation(string specialist, IReadOnlyList<string>? territory, IReadOnlyList<string> protectedPaths)
+    {
+        var (grant, problem) = Limit.Grant(specialist);
+        return grant is null ? (null, problem) : (new DelegatedAuthority(grant, territory, protectedPaths), null);
     }
 
     private string NewTaskId(string workflowId)
@@ -1247,6 +1338,31 @@ public sealed class Driver
         public string? DraftRefusal() =>
             SpecialistDrafting.Is(workflow) ? SpecialistLoader.Landing(Repo, State.BaseCommit!, State.Head!) : null;
 
+        /// <summary>
+        /// Why a delegated task may not go on or land as things stand now: its workflow, its rights or what it has
+        /// changed is beyond what every bound on it allows. Null when it may, and for every other task.
+        /// </summary>
+        public string? Unauthorised() =>
+            State.Specialist is { } specialist
+                ? DelegatedWork.Refusal(driver.Limit, Repo, specialist, taskId, State, workflow, _protectedPaths, Plan?.State().Document)
+                : null;
+
+        /// <summary><see cref="OutsideScope"/> for this task: a delegated one is held to every bound on it together.</summary>
+        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document)
+        {
+            if (State.Specialist is not { } specialist)
+            {
+                return OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
+            }
+
+            var changed = changedPaths.ToList();
+            var (authority, _) = driver.Delegation(specialist, State.Territory, _protectedPaths);
+            var beyondStep = OutsideScope(step, _protectedPaths, changed, territory: null, document);
+            return changed
+                .Where(path => beyondStep.Contains(path) || (document?.Holds(path) != true && authority?.Within(path) != true))
+                .ToList();
+        }
+
         public string Directory { get; } = Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId);
 
         public string WorktreeRoot { get; } = WorktreeRootOf(driver._repo.RootFolder, taskId);
@@ -1348,6 +1464,9 @@ public sealed class Driver
                     case RunStep step when step.Step.RunsOnProvider && PlanSpent() is { Out: true } spent:
                         Append(new BudgetExceeded { Used = spent.Used, Budget = spent.Budget, Plan = State.Plan });
                         break;
+                    case RunStep step when Unauthorised() is { } barred:
+                        Append(new Escalated { StepId = step.Step.Id, Reason = barred });
+                        break;
                     case RunStep when !_admitted:
                         await TakingInAsync(() => AdmitAsync(cancellationToken));
                         break;
@@ -1372,6 +1491,9 @@ public sealed class Driver
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = marks });
+                        break;
+                    case Finish { Outcome: TaskOutcome.Approved } when Unauthorised() is { } barred:
+                        Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = barred });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when TakeInConflict():
                         break;
@@ -1663,7 +1785,7 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
                 }
-                else if (DraftRefusal() is { } refused)
+                else if ((DraftRefusal() ?? Unauthorised()) is { } refused)
                 {
                     Append(new MergeHeld { Into = into, Reason = refused });
                 }
@@ -1778,7 +1900,7 @@ public sealed class Driver
                 }
 
                 var theirs = conflicts.Where(path => path != document).ToList();
-                if (OutsideScope(author, _protectedPaths, theirs, State.Territory) is { Count: > 0 } barred)
+                if (Outside(author, theirs, document: null) is { Count: > 0 } barred)
                 {
                     return Unresolved($"Its author may not write {string.Join(", ", barred)}.");
                 }
@@ -2083,6 +2205,10 @@ public sealed class Driver
                     else if (Repo.CheckedOutBranch() == branch)
                     {
                         held = $"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to another branch.";
+                    }
+                    else if (!within && Unauthorised() is { } barred)
+                    {
+                        held = barred;
                     }
                     else if (conflicts is null)
                     {
@@ -2728,7 +2854,7 @@ public sealed class Driver
             await using var tools = driver._tools.For(
                 config, step, action.Attempt, worktree, Repo,
                 toolTimeout,
-                paths => OutsideScope(step, _protectedPaths, paths, State.Territory, PlanDocumentIn(worktree)),
+                paths => Outside(step, paths, PlanDocumentIn(worktree)),
                 Append,
                 driver.Commands,
                 driver._time,
@@ -2747,7 +2873,8 @@ public sealed class Driver
                 description: State.Description,
                 budget: () => State.Budget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
-                    worktree.PrivateEntry, cancellationToken));
+                    worktree.PrivateEntry, cancellationToken),
+                address: kind => RequestAddress(step, action.Attempt, kind));
             var capabilities = provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -2772,7 +2899,7 @@ public sealed class Driver
                     Attempt = action.Attempt,
                     Role = step.Role,
                     // Every step runs in a working copy made for it.
-                    Prompt = PromptBuilder.Build(step, action.Attempt, State, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since),
+                    Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since),
                     Model = model,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Folder,
@@ -2906,7 +3033,7 @@ public sealed class Driver
                 }
 
                 var document = PlanDocumentIn(worktree);
-                var outside = OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
+                var outside = Outside(step, changedPaths, document);
                 if (outside.Count == 0)
                 {
                     break;
@@ -2994,6 +3121,51 @@ public sealed class Driver
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, NoAnswer = noAnswer, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
+        }
+
+        /// <summary>A step's prompt. A delegated task's says what bounds its writing besides the step's scope.</summary>
+        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since)
+        {
+            var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null;
+            // The plan's territory is one of those bounds, and not the step's scope as it is for other tasks.
+            var state = authority is null ? State : State with { Territory = null };
+            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since);
+            return authority is null ? prompt : $"{prompt}\n\n{authority.Told()}";
+        }
+
+        /// <summary>What a step is answered that asks for an address. The task's own record is given again before anything is numbered.</summary>
+        private (string Text, bool Refused) RequestAddress(Step step, int attempt, string kind)
+        {
+            // A delegated task's step writes a new concept only where every bound on it lets it.
+            IReadOnlyList<Step> asking = State.Specialist is not { } specialist
+                || driver.Delegation(specialist, State.Territory, _protectedPaths).Authority?.Writes(step, AddressRequests.NewConceptFile(config)) == true
+                    ? [step]
+                    : [];
+            if (AddressRequests.Refusal(kind, asking, config, State.WritesPlan is not null) is { } refusal)
+            {
+                return (refusal, true);
+            }
+
+            if (kind == Addresses.Plan)
+            {
+                return ($"The plan this task writes is {State.WritesPlan}.", false);
+            }
+
+            if (State.Concept is null)
+            {
+                try
+                {
+                    var prefix = Addresses.Parse(State.Address)?.Prefix ?? Addresses.PrefixFor(config.Prefix, Path.GetFileName(driver._repo.MainRootFolder));
+                    var (address, uncommitted) = driver.MintConcept(prefix, taskId);
+                    Append(new ConceptAddressed { StepId = step.Id, Attempt = attempt, Address = address.ToString(), CatalogueUncommitted = uncommitted });
+                }
+                catch (Exception e) when (e is CatalogueException or IOException or UnauthorizedAccessException)
+                {
+                    return ($"No address was given: {e.Message}", true);
+                }
+            }
+
+            return ($"The new concept's address is {State.Concept}. Its file is docs/salon/concepts/{State.Concept}-<term>.md.", false);
         }
 
         public void RequireBranchAtHead()

@@ -6,7 +6,13 @@ public static class SpecialistAgent
     /// <summary>What a plan's line begins with to say that the plan holds a Specialist's work: <c>Specialist: Migration</c>.</summary>
     public const string PlanLine = "Specialist:";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool];
+    /// <summary>Starts a task of its own, once for each key.</summary>
+    public const string StartTask = "start_task";
+
+    /// <summary>Lists its own tasks and where each stands.</summary>
+    public const string OwnTasks = "own_tasks";
+
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool];
 
     public static bool Holds(string plan, string name) =>
         plan.ReplaceLineEndings("\n").Split('\n').Any(line =>
@@ -36,6 +42,8 @@ public static class SpecialistAgent
             ["cap"] = definition.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["listeners"] = string.Join('\n', listeners.Select(SpecialistListening.Line)),
             ["listenersTool"] = SpecialistListening.Tool,
+            ["startTool"] = StartTask,
+            ["ownTool"] = OwnTasks,
             ["plans"] = plans.Count == 0
                 ? "No committed plan has your line yet."
                 : $"The committed plans with your line are:\n\n{string.Join('\n', plans.Select(p => $"- `{p}`"))}",

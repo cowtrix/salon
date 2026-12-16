@@ -814,6 +814,9 @@ public sealed record EscalationPassed : PlanEvent
     public string Line { get; init; } = "";
     public string How { get; init; } = Escalations.Said;
 
+    /// <summary><see cref="Escalations.Specialist"/> where the plan's owner passed it to a Specialist; else empty.</summary>
+    public string To { get; init; } = "";
+
     /// <summary>What the agent named it. Empty where it gave none, as in every log written before titles.</summary>
     public string Title { get; init; } = "";
 
@@ -1263,7 +1266,7 @@ public sealed record PlanState
             ChangeRejected x => this with { Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
             PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
-            EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How) { Title = x.Title, Suggestion = x.Suggestion }] },
+            EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How) { Title = x.Title, Suggestion = x.Suggestion, To = x.To }] },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
             _ => this,
         };

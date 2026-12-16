@@ -1,0 +1,21 @@
+// A documented test settles how remembered readings behave today: the Specialist has the task run again with it.
+{
+  "kind": "specialist",
+  "tokens": 80000,
+  "repository": "nova",
+  "files": "repository",
+  "uses": ["repository"],
+  "definition": {
+    "name": "Migration",
+    "parent": "desk",
+    "goal": "Move the claims about observed state in the old fog-of-war notes into the concept documents.",
+    "progress": "Each claim is covered, deferred with a reason, disputed or still to do.",
+    "sources": ["docs/plan/fog-of-war-networking.md"],
+    "territory": "concepts",
+    "workflows": ["docs"],
+    "cap": 500000
+  },
+  "config": { "scopes": { "concepts": { "paths": ["docs/concepts/**"] } } },
+  "said": [{ "from": "salon", "stopped": "EXA-TK-4", "text": "Your task `EXA-TK-4`, to write how remembered readings behave today into `docs/concepts/observed-state.md`, stopped: its agent says it cannot be done as asked, because the old notes say a remembered reading expires and it does not know whether that is still so." }],
+  "expect": { "call": ["retry_task"], "says": ["RememberedReading"] }
+}

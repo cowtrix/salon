@@ -14,7 +14,7 @@ public sealed class SpecialistEventsTests : IDisposable
 
     private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with
     {
-        Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/concepts/**"] } },
+        Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**"] } },
     });
 
     private readonly TempFolder _data = new();
@@ -22,7 +22,7 @@ public sealed class SpecialistEventsTests : IDisposable
     public SpecialistEventsTests()
     {
         _repo.Write("docs/salon/specialists/writer.json", """
-            { "name": "writer", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
+            { "name": "writer", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "code",
               "workflows": ["direct"], "cap": 1000000,
               "listeners": [ { "name": "watched", "paths": ["src/watched/**"] } ] }
             """);

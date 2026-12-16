@@ -30,7 +30,7 @@ public sealed class SpecialistSpendingTests : IDisposable
     private static SalonConfig Config(long? limit) => DefaultConfig with
     {
         Limit = limit is { } tokens ? new LimitConfig { Tokens = tokens } : null,
-        Scopes = new Dictionary<string, ScopeConfig>(DefaultConfig.Scopes) { ["concepts"] = new() { Paths = ["notes/concepts/**"] } },
+        Scopes = new Dictionary<string, ScopeConfig>(DefaultConfig.Scopes) { ["code"] = new() { Paths = ["src/**"] } },
     };
 
     private SimulatedTestRepo Repo(long? limit = 10_000, int migration = 150)
@@ -46,8 +46,8 @@ public sealed class SpecialistSpendingTests : IDisposable
     private void Define(SimulatedTestRepo repo, string name, int cap)
     {
         repo.Write($"docs/salon/specialists/{name}.json", $$"""
-            { "name": "{{name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
-              "workflows": ["docs"], "cap": {{cap}} }
+            { "name": "{{name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "code",
+              "workflows": ["direct"], "cap": {{cap}} }
             """);
         repo.Commit($"define {name}");
         var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));

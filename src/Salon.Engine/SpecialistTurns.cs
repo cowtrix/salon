@@ -1,0 +1,39 @@
+using Salon.Core;
+
+namespace Salon.Engine;
+
+/// <summary>What tells whether a Specialist's conversation has a turn to be given.</summary>
+internal static class SpecialistTurns
+{
+    /// <summary>The key under which the conversation records that a batch of reasons was said.</summary>
+    public static string BatchKey(long batch) => $"reasons:{batch}";
+
+    /// <summary>
+    /// Whether a turn failed or was refused and what it was to answer still waits: then no turn is given until the
+    /// person asks for one. A turn cut off, or ended by the provider's limit, is not one that failed.
+    /// </summary>
+    public static bool Stopped(ConversationState conversation) =>
+        conversation.Pending.Any(line => line.Seq <= conversation.FailedUpTo);
+
+    /// <summary>Whether something waits for a turn: a word of the person's, a matter salon told of, or a reason that earns one.</summary>
+    public static bool Waiting(ConversationState conversation, IReadOnlyList<SpecialistReason> reasons) =>
+        conversation.Asked
+        || reasons.Any(r => r.Turn || r.Batch is not null)
+        || conversation.Told.Keys.Any(key => !conversation.Passed.ContainsKey(key) && Owner.Waits(conversation, key));
+
+    /// <summary>What a turn is told of the reasons it answers.</summary>
+    public static string Say(SpecialistBatch batch)
+    {
+        var lines = batch.Reasons.SelectMany(r => r.Matches).Select(Line).Distinct(StringComparer.Ordinal).ToList();
+        return $"What happened that your listeners heard (batch {batch.Number}):\n{string.Join('\n', lines)}";
+    }
+
+    private static string Line(ListenerMatch match)
+    {
+        var what = match.Assignment ?? "a committed change";
+        var task = match.Task is { } t ? $" of task {t}" : "";
+        var at = match.Revision is { } revision ? $" at {revision}" : "";
+        var paths = match.Paths.Count == 0 ? "" : $": {string.Join(", ", match.Paths.Take(20))}{(match.Paths.Count > 20 ? $" and {match.Paths.Count - 20} more" : "")}";
+        return $"- {what}{task}{at}{paths}";
+    }
+}

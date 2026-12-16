@@ -6,7 +6,8 @@ Kind `CN`: a project term with an agreed meaning.
 
 A plan's **owner** is the agent that keeps an approved plan: it is told what happens to the
 plan, briefs the tasks of its steps, settles or passes up what waits (SAL-CN-3), and proposes
-changes (SAL-CN-11).
+changes (SAL-CN-11). What it passes up of a task that a Specialist commissioned goes to that
+Specialist before the Desk (SAL-CN-3).
 
 ## Its note
 

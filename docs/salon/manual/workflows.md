@@ -53,8 +53,17 @@ The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `test
 none before its review. Such an author, and the reviewer of nothing but such authors, is
 offered no `build`, `test` or `report`. That is so of a task of no plan: in a task of an
 approved plan the author writes the plan's territory instead, and what it is offered is judged
-by that territory. A concept ticket is
+by that territory. A task a Specialist delegated is different: each step writes only what its
+own scope, the Specialist's grant and any plan's territory all allow, the grant must permit
+the workflow, and both are checked again at review, retry, resume, merge and a plan's landing
+([SAL-CN-2](../concepts/SAL-CN-2-task.md)). A concept ticket is
 `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`.
+
+A step that may write a new concept file is offered `request_address`, which gives the new
+concept's `CN` address. No role or setting grants or removes it beyond the step's territory.
+A task has one such address: asking again, a retry or a resume gives the same one. Changing
+a concept that exists needs none. The address comes from the main checkout's catalogue, and
+grants no write access. [SAL-CN-1](../concepts/SAL-CN-1-address.md) has the rules.
 
 `specialist` drafts one [Specialist definition](server.md#specialist-definitions): an author, a
 review by another model and a gate that a person approves. The review may send the draft back

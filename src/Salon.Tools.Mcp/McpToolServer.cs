@@ -220,6 +220,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Rights.ReadLogTool, [log, part?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", step ?? ""], cancellationToken);
 
+    [McpServerTool(Name = AddressRequests.Tool)]
+    [Description("Asks salon for the address of a new concept, before you write its file. A task has one: asking again gives the same. A change to a concept that exists uses its address and asks for nothing.")]
+    public static Task<string> RequestAddress(
+        IHttpContextAccessor accessor,
+        [Description("The kind of address: CN for a new concept.")] string kind,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, AddressRequests.Tool, [kind], cancellationToken);
+
     [McpServerTool(Name = TaskNames.Tool)]
     [Description("Names the task you are working on, so that people can find it among many others. Only the step whose instructions say to name the task may call it; from any other it is refused.")]
     public static Task<string> NameTask(
@@ -332,7 +340,7 @@ internal sealed class StepToolCalls
         Call(accessor, Owner.ShowAtGate, [string.Join("\n", quotes ?? []), string.Join("\n", findings ?? []), Raw(choices) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Owner.RetryTask)]
-    [Description("For a plan's owner: has a task of its plan that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]
+    [Description("For a plan's owner, or a Specialist whose task it is: has a task that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]
     public static Task<string> RetryTask(
         IHttpContextAccessor accessor,
         [Description("The task, by its address or its id.")] string task,
@@ -378,7 +386,7 @@ internal sealed class StepToolCalls
         Call(accessor, Owner.ProposeChange, [lines, why, territory ?? "", tokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Escalations.Tool)]
-    [Description("For a plan's owner or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
+    [Description("For a plan's owner, a Specialist or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
     public static Task<string> PassUp(
         IHttpContextAccessor accessor,
         [Description("What waits, named as salon named it.")] string about,
@@ -396,6 +404,22 @@ internal sealed class StepToolCalls
         [Description("How many weighted tokens to add, a whole number.")] long tokens,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.AddPlanBudget, [plan, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+
+    [McpServerTool(Name = SpecialistAgent.StartTask)]
+    [Description("For a Specialist: starts a task of your own within your grant, without asking anyone. The task lands only when a person approves it. Refused from anything else.")]
+    public static Task<string> StartTask(
+        IHttpContextAccessor accessor,
+        [Description("Your own short name for this dispatch. Give the same key when you try the same dispatch again: it starts one task.")] string key,
+        [Description("What the task's agents are to be told: what is wanted, where, and how to tell it is done. They know nothing of your conversation.")] string description,
+        [Description("The workflow that runs it, one of your grant's.")] string workflow,
+        [Description("True for a task that writes a new concept, which is then given its address.")] bool newConcept = false,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.StartTask, [key, description, workflow, newConcept ? "yes" : ""], cancellationToken);
+
+    [McpServerTool(Name = SpecialistAgent.OwnTasks)]
+    [Description("For a Specialist: lists the tasks you started and how each stands. Refused from anything else.")]
+    public static Task<string> OwnTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.OwnTasks, [], cancellationToken);
 
     [McpServerTool(Name = Desk.ListTasks)]
     [Description("For a repository's Desk: lists the repository's tasks and how each stands. Refused from anything else.")]

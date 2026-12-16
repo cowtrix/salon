@@ -5,8 +5,9 @@ Kind `CN`: a project term with an agreed meaning.
 ## Definition
 
 An **escalation** is work stopping to wait on someone above it. A task that escalates waits for
-a person, or for its plan's owner; what of a plan waits goes up one agent at a time: the plan's
-owner (SAL-CN-12), the repository's Desk, the user.
+a person, or for an agent above it; what waits goes up one agent at a time: the plan's
+owner (SAL-CN-12) where there is a plan, the Specialist that commissioned the work where one
+did, the repository's Desk, the user.
 
 ## A task
 
@@ -19,6 +20,22 @@ and stops. The author skips `describe_change` and `send_report`. Salon discards 
 attempt's changes. The task escalates at once, whatever loop the step is in.
 `decline` on a running task ends
 the process driving it and everything that process started.
+
+## Work a Specialist commissioned
+
+A Specialist's task in a plan goes to the plan's owner, then the Specialist, the Desk and the
+user. One of no plan goes to the Specialist, then the Desk; it waits on the person all the
+while, and the Desk's line reaches them in its conversation. Each passing carries what the
+agent below said: what is known, what remains uncertain, who must decide and a recommendation
+where there is one. Passing a question up is a successful outcome. Approval gates stay with a
+person.
+
+The Specialist has `retry_task` and `pass_up` for this, within its own effective grant. A
+matter goes on by itself, without its line, where its turn ends with nothing done or fails, or
+it can be given none: it is not active, is paused or at a limit, has no grant in effect, or
+nothing gives Specialists turns. Once a matter has passed up, or the person has acted on the
+task, its act is refused. Nothing in salon gives a Specialist an automatic turn yet, so today
+every such matter goes on by itself.
 
 ## In a plan
 

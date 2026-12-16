@@ -9,6 +9,9 @@ namespace Salon.Engine;
 /// <param name="OpenTurn">The turn its log has as under way though no process holds the conversation; null when none is.</param>
 public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limited = 0);
 
+/// <summary>A Specialist due a turn, and what tells one such state of it from the next.</summary>
+public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int? OpenTurn, long Limited);
+
 /// <summary>
 /// What the server tells the owners of one repository's plans, each thing once: salon says it in the owner's
 /// conversation and records that it did. It gives no turn; it says which owners are due one.
@@ -173,6 +176,57 @@ public sealed class OwnerNews(
                 }
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+            {
+            }
+        }
+
+        return due;
+    }
+
+    /// <summary>
+    /// The active Specialists that have something to answer and may be given a turn on it now. Call
+    /// <see cref="Pass"/> first, which tells them their matters. Those paused, at a limit, taking a turn or waiting
+    /// for a retry are left out, and lose nothing.
+    /// </summary>
+    public IReadOnlyList<SpecialistTurnDue> SpecialistTurnsDue()
+    {
+        var due = new List<SpecialistTurnDue>();
+        if (!File.Exists(Path.Combine(dataFolder, SpecialistActivations.FileName)))
+        {
+            return due;
+        }
+
+        _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
+        var events = new SpecialistEvents(dataFolder);
+        foreach (var standing in new SpecialistActivations(dataFolder).Look(_repository))
+        {
+            try
+            {
+                if (standing is not { Active: true, Paused: false, Effective: not null })
+                {
+                    continue;
+                }
+
+                var reasons = events.Rescan(_repository, standing.Name).Reasons;
+                var settings = SpecialistSettings(standing.Name);
+                if (TaskLock.Driver(settings.Directory) is not null)
+                {
+                    continue;
+                }
+
+                var conversation = ConversationHost.Read(settings.Directory);
+                if (SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
+                    || !SpecialistTurns.Waiting(conversation, reasons)
+                    || Config() is not { } config || Spending.NewWorkRefusal(config, standing.Name) is not null)
+                {
+                    continue;
+                }
+
+                due.Add(new SpecialistTurnDue(
+                    standing.Name, conversation.Pending.LastOrDefault()?.Seq ?? 0, reasons.LastOrDefault()?.Number ?? 0,
+                    conversation.OpenTurn, conversation.Limited?.Seq ?? 0));
+            }
+            catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException or SpecialistActivationException)
             {
             }
         }
@@ -503,7 +557,9 @@ public sealed class OwnerNews(
     public (long UpTo, int? OpenTurn, long Limited)? Pass()
     {
         var desk = Desk;
+        var due = new List<SpecialistDue>();
         TellDesk();
+        PassSpecialistTasks(desk, due);
         foreach (var plan in Approved())
         {
             try
@@ -526,13 +582,24 @@ public sealed class OwnerNews(
 
                     if (conversation.Passed.TryGetValue(escalation.Key, out var said))
                     {
-                        Passed(log, escalation, Escalations.Owner, said, Escalations.Said, conversation.PassedWith.GetValueOrDefault(escalation.Key));
+                        Passed(log, escalation, Escalations.Owner, said, Escalations.Said, conversation.PassedWith.GetValueOrDefault(escalation.Key), To(escalation));
                     }
                     else if (!Escalations.Held(conversation, state, escalation)
                         && !Escalations.Rechecking(state, escalation, _time.GetUtcNow())
                         && Escalations.Ended(conversation, line, TaskLock.Driver(settings.Directory) is not null) is { } how)
                     {
-                        Passed(log, escalation, Escalations.Owner, "", how);
+                        Passed(log, escalation, Escalations.Owner, "", how, to: To(escalation));
+                    }
+                }
+
+                state = log.State();
+                foreach (var escalation in escalations.Where(e => e.Specialist is not null && Escalations.With(state.Passes, e.Key) == Escalations.Specialist))
+                {
+                    var owners = state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner);
+                    var about = escalation.About;
+                    if (AtSpecialist(escalation.Specialist!, escalation.Key, Escalations.SpecialistText(about, escalation.Text, owners), due) is { } passed)
+                    {
+                        Passed(log, escalation, Escalations.Specialist, passed.Line, passed.How, passed.Note);
                     }
                 }
 
@@ -546,7 +613,9 @@ public sealed class OwnerNews(
                         long? mayAdd = escalation.About == Escalations.Budget && state.DeskAdded == 0
                             ? Escalations.TopUp(state.Budget, Config()?.EscalationTopUp ?? EscalationConfig.DefaultTopUp)
                             : null;
-                        Tell(desk, key, Escalations.DeskText(plan, escalation, state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner), mayAdd));
+                        var owners = state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner);
+                        var specialists = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.From == Escalations.Specialist);
+                        Tell(desk, key, Escalations.DeskText(plan, escalation, specialists ?? owners, mayAdd, specialists is null ? null : owners));
                     }
                     else if (told.Asks.Any(ask => ask.About == key))
                     {
@@ -567,6 +636,7 @@ public sealed class OwnerNews(
             }
         }
 
+        SpecialistsDue = [.. due.DistinctBy(specialist => specialist.Name)];
         if (!Directory.Exists(desk.Directory) || TaskLock.Driver(desk.Directory) is not null)
         {
             return null;
@@ -581,8 +651,103 @@ public sealed class OwnerNews(
     /// <summary>Records that the Desk could not be given a turn, so that what waits on that turn goes up without it.</summary>
     public void DeskRefused(string why) => _host.Refuse(Desk, why);
 
-    private void Passed(PlanLog log, PlanEscalation escalation, string from, string line, string how, PassedNote? note = null) =>
+    private void Passed(PlanLog log, PlanEscalation escalation, string from, string line, string how, PassedNote? note = null, string to = "") =>
         log.Append(_time, state => state.Passes.Any(pass => pass.Key == escalation.Key && pass.From == from)
             ? null
-            : new EscalationPassed { Key = escalation.Key, About = escalation.About, Text = escalation.Text, From = from, Line = line, How = how, Title = note?.Title ?? "", Suggestion = note?.Suggestion });
+            : new EscalationPassed { Key = escalation.Key, About = escalation.About, Text = escalation.Text, From = from, Line = line, How = how, Title = note?.Title ?? "", Suggestion = note?.Suggestion, To = to });
+
+    private static string To(PlanEscalation escalation) => escalation.Specialist is null ? "" : Escalations.Specialist;
+
+    /// <summary>
+    /// Whether whoever calls <see cref="Pass"/> gives Specialists their turns. Where it does not, no Specialist can
+    /// run, and what would wait on one goes on to the Desk.
+    /// </summary>
+    public bool GivesSpecialistTurns { get; set; }
+
+    /// <summary>The Specialists the last <see cref="Pass"/> found due a turn.</summary>
+    public IReadOnlyList<SpecialistDue> SpecialistsDue { get; private set; } = [];
+
+    /// <summary>Records that a Specialist could not be given a turn, so that what waits on that turn goes up.</summary>
+    public void SpecialistRefused(string name, string why) => _host.Refuse(SpecialistSettings(name), why);
+
+    private ConversationSettings SpecialistSettings(string name) =>
+        new(SpecialistRoom.Folder(dataFolder, repository, name), repositoryRoot, "", "");
+
+    /// <summary>
+    /// Puts a matter to its Specialist, telling it the first time. Gives the passing where the matter is to go on:
+    /// the Specialist passed it up, its turn on it ended with nothing done or failed, or it can be given none.
+    /// </summary>
+    private (string Line, string How, PassedNote? Note)? AtSpecialist(string name, string key, string text, List<SpecialistDue> due)
+    {
+        var settings = SpecialistSettings(name);
+        var conversation = ConversationHost.Read(settings.Directory);
+        if (conversation.Passed.TryGetValue(key, out var said))
+        {
+            return (said, Escalations.Said, conversation.PassedWith.GetValueOrDefault(key));
+        }
+
+        var held = TaskLock.Driver(settings.Directory) is not null;
+        if (held || conversation.ActedOn.Contains(key))
+        {
+            return null;
+        }
+
+        if (!GivesSpecialistTurns || SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
+            || Config() is not { } config || Spending.NewWorkRefusal(config, name) is not null)
+        {
+            return ("", Escalations.Failed, null);
+        }
+
+        if (!conversation.Told.TryGetValue(key, out var line))
+        {
+            Tell(settings, key, text);
+            conversation = ConversationHost.Read(settings.Directory);
+        }
+        else if (Escalations.Ended(conversation, line, held) is { } how)
+        {
+            return ("", how, null);
+        }
+
+        due.Add(new SpecialistDue(name, conversation.Pending.Last().Seq, conversation.OpenTurn));
+        return null;
+    }
+
+    /// <summary>
+    /// The route of a Specialist's task of no plan: its Specialist, then the Desk. The task itself waits on the
+    /// person all the while, so nothing more is recorded once the Desk is told.
+    /// </summary>
+    private void PassSpecialistTasks(ConversationSettings desk, List<SpecialistDue> due)
+    {
+        if (!File.Exists(Path.Combine(dataFolder, SpecialistActivations.FileName)))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var id in Archive.TaskIds())
+            {
+                if (SpecialistMatters.Waiting(Archive, id) is not { Plan: false } matter)
+                {
+                    continue;
+                }
+
+                var key = Escalations.SpecialistKeys + Owner.TaskKey(matter.Task);
+                if (ConversationHost.Read(desk.Directory).Told.ContainsKey(key))
+                {
+                    continue;
+                }
+
+                var (about, text) = (matter.Task.Reference, Core.Desk.Report(matter.Task));
+                if (AtSpecialist(matter.Task.Specialist!, key, Escalations.SpecialistText(about, text, null), due) is { } passed)
+                {
+                    var pass = new EscalationPass(key, about, text, Escalations.Specialist, passed.Line, passed.How);
+                    Tell(desk, key, Escalations.SpecialistDeskText(about, text, pass));
+                }
+            }
+        }
+        catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+        {
+        }
+    }
 }
