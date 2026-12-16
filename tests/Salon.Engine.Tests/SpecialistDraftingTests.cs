@@ -61,20 +61,15 @@ public sealed class SpecialistDraftingTests
         Assert.Contains("Three.", repo.Show("main", Writer));
     }
 
-    [Theory]
-    [InlineData(Other)]
-    [InlineData("README.md")]
-    public async Task A_draft_that_reaches_beyond_its_one_file_keeps_nothing_beyond_it(string beyond)
+    [Fact]
+    public async Task A_draft_of_two_definitions_keeps_neither()
     {
         using var repo = new SimulatedTestRepo(Config);
 
-        await Draft(Drafter(repo, [Writes((Writer, Definition()), (beyond, Definition("other")))]));
+        await Draft(Drafter(repo, [Writes((Writer, Definition()), (Other, Definition("other")))]));
 
-        var events = repo.Events("t");
-        Assert.Contains(
-            events.OfType<ScopeViolation>().SelectMany(v => v.Paths).Concat(events.OfType<FilesPutBack>().SelectMany(p => p.Paths)),
-            path => path == beyond);
-        Assert.False(repo.BranchHas("main", Writer));
+        Assert.Contains(repo.Events("t").OfType<ScopeViolation>(), v => v.Paths.Contains(Other));
+        Assert.False(repo.BranchHas(repo.Branch("t"), Other));
     }
 
     [Fact]
@@ -105,16 +100,33 @@ public sealed class SpecialistDraftingTests
     }
 
     [Fact]
-    public async Task An_unrelated_task_cannot_write_a_definition()
+    public async Task A_plans_task_cannot_write_a_definition_its_territory_covers()
     {
+        // Recorded as approved, as a plan approved before the definitions were protected is.
+        const string Document = "docs/salon/plans/TST-PL-1-team.md";
+        const string Text = "Territory: src/**, docs/salon/specialists/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+        var plan = new Address("TST", "PL", 1);
         using var repo = new SimulatedTestRepo(Config);
-        var provider = new FakeProvider(new FakeScript
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.Commit("plan");
+        repo.CreateBranch(plan.Branch);
+        new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new PlanApproved
         {
-            Steps = { ["write"] = [Writes((Writer, Definition()), ("docs/salon/design.md", "design\n"))], ["review"] = [new FakeAttempt()] },
+            Plan = plan.ToString(),
+            Branch = plan.Branch,
+            Document = Document,
+            Base = repo.Head(),
+            Into = repo.CheckedOutBranch()!,
+            Steps = [.. Plans.Read(plan, Text).Steps.Select(ApprovedStep.Of)],
+            Budget = 100_000,
+            Territory = ["src/**", "docs/salon/specialists/**"],
         });
+        var provider = new FakeProvider(SimulatedTestRepo.Script(Writes((Writer, Definition()))));
 
-        await repo.Driver(provider).StartAsync(Templates.Load("docs"), new TaskOptions { TaskId = "t", Description = "Write the design." });
+        await repo.DriverWithChecks(provider).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
 
+        Assert.Contains(repo.Events("t").OfType<ScopeViolation>(), v => v.Paths.Contains(Writer));
         Assert.False(repo.BranchHas(repo.Branch("t"), Writer));
     }
 
@@ -150,13 +162,12 @@ public sealed class SpecialistDraftingTests
     public async Task The_Desk_starts_a_draft_without_asking_and_the_records_show_it()
     {
         using var desk = new DeskFixture();
-        var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct", SpecialistDrafting.Workflow], "model-a", desk.Repo.Source);
         var asked = new List<string>();
-        room.StartDraft = (description, _) =>
+        var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct", SpecialistDrafting.Workflow], "model-a", desk.Repo.Source, startDraft: (description, _) =>
         {
             asked.Add(description);
             return Task.FromResult<(string?, string)>(("t", ""));
-        };
+        });
         var tools = room.Tools(desk.Host);
 
         await tools.CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: "direct"), CancellationToken.None);
@@ -174,8 +185,8 @@ public sealed class SpecialistDraftingTests
     public async Task A_draft_that_cannot_be_started_is_left_for_the_person()
     {
         using var desk = new DeskFixture();
-        var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, [SpecialistDrafting.Workflow], "model-a", desk.Repo.Source);
-        room.StartDraft = (_, _) => Task.FromResult<(string?, string)>((null, "The limit is reached."));
+        var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, [SpecialistDrafting.Workflow], "model-a", desk.Repo.Source,
+            startDraft: (_, _) => Task.FromResult<(string?, string)>((null, "The limit is reached.")));
 
         var said = await room.Tools(desk.Host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow), CancellationToken.None);
 

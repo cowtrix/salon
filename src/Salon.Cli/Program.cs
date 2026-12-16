@@ -981,12 +981,11 @@ public sealed class Program
         }
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
-        var room = _deskRooms.For(_data, repository, listed.Path, launcher.Workflows, model, config);
-        room.StartDraft = async (description, _) =>
+        var room = _deskRooms.For(_data, repository, listed.Path, launcher.Workflows, model, async (description, _) =>
         {
             var started = await launcher.StartAsync(description, SpecialistDrafting.Workflow, budget: null, Desk.Dispatcher);
             return (started.Done ? started.TaskId : null, started.Message);
-        };
+        }, config);
         var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
         _process.EndChildrenWithIt();
         if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))

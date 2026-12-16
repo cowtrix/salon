@@ -26,9 +26,10 @@ public sealed class DeskRoom
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
-        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl,
-        TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
+        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Func<string, CancellationToken, Task<(string? TaskId, string Why)>>? startDraft,
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
     {
+        _startDraft = startDraft;
         _time = time;
         _catalogues = catalogues;
         _spending = spending;
@@ -107,7 +108,7 @@ public sealed class DeskRoom
     /// Starts the drafting task the Desk asked for, with what it is to do; the task's id, or null and why not. Null where
     /// nothing here can start a process, and a draft then waits on the person as any proposal does.
     /// </summary>
-    public Func<string, CancellationToken, Task<(string? TaskId, string Why)>>? StartDraft { get; set; }
+    private readonly Func<string, CancellationToken, Task<(string? TaskId, string Why)>>? _startDraft;
 
     /// <summary>Where the conversation of a repository's Desk is kept.</summary>
     public static string Folder(string dataFolder, string repository) => Path.Combine(dataFolder, FolderName, repository);
@@ -290,7 +291,7 @@ public sealed class DeskRoom
         /// </summary>
         private async Task<ToolCallResult> StartedAsync(TaskProposed draft, ToolCallResult recorded, CancellationToken cancellationToken)
         {
-            var (taskId, why) = await room.StartDraft!(draft.Description, cancellationToken);
+            var (taskId, why) = await room._startDraft!(draft.Description, cancellationToken);
             if (taskId is null)
             {
                 return new ToolCallResult($"{recorded.Text} Salon could not start it: {why}", 0);
@@ -810,7 +811,7 @@ public sealed class DeskRoom
 
             var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting };
             host.Record(room.Settings, proposed);
-            if (drafting && room.StartDraft is not null)
+            if (drafting && room._startDraft is not null)
             {
                 _draft = proposed;
                 return new ToolCallResult($"Recorded as proposal {id}.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);

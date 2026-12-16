@@ -400,7 +400,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         }
 
         ChildProcesses.KeepStandardHandles();
-        var process = Process.Start(info)!;
+        var process = ChildProcesses.StartLasting(() => Process.Start(info)!);
         process.StandardInput.Close();
         return process;
     }
