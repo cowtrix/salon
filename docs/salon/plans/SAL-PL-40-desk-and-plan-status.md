@@ -4,15 +4,28 @@
 
 Show what needs attention before history. A person opening the Desk can find a running plan without recognising a mark or reading incident reports.
 
-Territory: src/Salon.UI/**, src/Salon.Mock/**, src/Salon.Core/**, tests/Salon.Core.Tests/**, src/Salon.Host/FolderTaskFeed.cs, tests/Salon.Host.Tests/**, docs/salon/concepts/SAL-CN-7-plan.md, tests/Salon.UI.Tests/**, tests/Salon.Engine.Tests/Scripts/**, docs/salon/manual/page.md, docs/salon/design.md
+Territory: src/Salon.UI/**, src/Salon.Mock/**, src/Salon.Core/**, tests/Salon.Core.Tests/**, src/Salon.Host/FolderTaskFeed.cs, src/Salon.Host/PlanMoves.cs, tests/Salon.Host.Tests/**, docs/salon/concepts/SAL-CN-7-plan.md, tests/Salon.UI.Tests/**, tests/Salon.Engine.Tests/Scripts/**, docs/salon/manual/page.md, docs/salon/design.md
 
 ## What is there already
 
 On build 9dca01baa0b7, the Desk opened with incidents from 3 December. World/DeskNotesPanel.razor renders each entry in full. World/WorldColumn.razor draws the address beside a heading that already included SAL-PL-39. Core/PlanDoing.cs supplies the check reason and next step. SAL-PL-39g replaces the change log with commit history. SAL-PL-39h opens the owner’s note in a modal.
 
+On 2026-12-16 in Firefox, SAL-TK-466 opened with the parent step above the task, then a toolbar, a separate full-width link, a report and a workflow graph. The selected review appeared below the graph. Its 14 transcript entries and the task facts were behind separate closed controls at the bottom. SAL-TK-467 showed the same arrangement during implementation.
+
+SAL-TK-466 built role titles (SAL-PL-39c). SAL-PL-39e still specifies an outer transcript disclosure. The inspector work below supersedes that instruction after SAL-PL-39 lands. Keep the search, scrolling, file tree and short roles from that plan.
+
+A fresh visit to SAL-PL-39 showed no command response. In Components/PlanCommands.razor the last response, when present, appears above the toolbar. Salon.Host/PlanMoves.cs joins approval facts and the budget calculation into one message. The task and step reports are separate.
+
 ## Decided
 
 The person, 2026-12-16: “We especially want to avoid "agent writing", a distinctive style of UX that agentic development can produce that sounds unhuman, overcomplicated, and difficult to parse.”
+
+The person, 2026-12-16, on the inspector for SAL-TK-466:
+
+- “This should be prominent, towards the top, and should expand/collapse between a 1-line summary and an expanded details”
+- “We dedicate entire rows of layout to things like "Open at full width", which should be an icon button in our toolbar.”
+- “We show a large, green, unstructured message when we select a plan that talks about a bunch of stuff. This should be structured, and below the toolbar.”
+- “The advice was to collapse tool calls, and show the transcript of text with the ability to dive deeper into the calls via progressive disclosure.”
 
 ## The author's choices
 
@@ -34,8 +47,14 @@ None.
 - [ ] [[b]] {after a; large} **Short titles for plans.** In Salon.Core/PlanView.cs and Salon.Host/FolderTaskFeed.cs support an optional single-line Display title field beside Territory (SAL-CN-7). Use the document heading when absent or blank. Keep the heading intact and available in details. Carry the short title through WorldView and the UI to the Desk, inspector, List and plane. Keep addresses and links stable. Preserve the heading used by PlanSummaries through PlanView.TitleOf. Update SAL-CN-7 and the planning and review templates in Salon.Core/Texts. Ask for the change in a few words when the heading lists several features. Test old and new documents through selection and a plan edit that preserves the field. Run TextRulesTests.
 - [ ] [[c]] {after b} **Plan state and next step.** In World/WorldColumn.razor and the plan activity components, show the address once per header and retain copying. Use separate fields for state, check name, elapsed time and next step. Separate the step letter from the title. Use existing duration formatting. Put routine causes such as a branch moving in an accessible hint. Keep failures, blocked work and required decisions visible. Use structured values from Salon.Core/PlanDoing.cs. Never parse the activity sentence. Check one, several and no next steps. Test that a failed check and a waiting decision stay discoverable.
 - [ ] [[d]] {after c; small} **Shorter message prompt.** In Layout/CommandBar.razor keep the recipient visible, use Message… and show / as a separate shortcut. Retain a spoken command hint and the open bar’s controls. Walk slash commands, a change of recipient and reopening an unsent draft. Record the rule in design.md that titles name changes, states describe current work and explanations open on request. Include the before and after for SAL-PL-39.
-- [ ] [[e]] {after d; gate} **Desk and plan details.** Review the quiet and busy Desk, a long plan title, a failed check and the command bar accounts.
+- [ ] [[f]] {after d} **Task facts beside the toolbar.** In World/WorldColumn.razor, Components/Toolbar.razor, TaskDetail.razor and StepDetail.razor, lead with the selected title, state and toolbar. Keep parent context in the breadcrumb with access to the full brief. Put a one-line summary of workflow, branch and start time just below the toolbar. Expand the line in place into the existing task facts grouped by repository, timing and usage. Collapse back to actual values. Keep urgent decisions and errors visible. Show the summary once for a task, a directly selected workflow step or an attempt. Move Open at full width into the toolbar as an icon link with a hint and spoken name. Keep Widen distinct. Test the destination and keyboard expansion across a feed update. Check the full-width page for redundant navigation.
+- [ ] [[g]] {after f; large} **Plan results below the toolbar.** In Salon.Host/PlanMoves.cs and Salon.UI/ITaskCommands.cs carry structured plan results to Components/PlanCommands.razor. Place the result below the toolbar on plans and their steps. Show a compact verdict with colour confined to the status. For approval, align step count, weighted budget and branch as fields. Allow the territory and budget calculation to open separately. Keep warnings and recovery actions visible. Distinguish approval pending merge from a completed landing. Preserve announcements and any original detail needed for older results. Never parse the message. Test a long approval, a refusal and a pending merge using simulated moves. Walk away and back to the selected plan and verify which result belongs there.
+- [ ] [[h]] {after g; large} **Show agent text and fold each call.** In Components/TaskDetail.razor, StepDetail.razor and the transcript view, make the selected attempt’s transcript the main reading area. Keep step, role, model and timing together. Put the full workflow graph and file tree after the reading area or behind compact controls. Preserve step navigation, urgent findings and decisions. Show agent text inline in time order without opening anything. Fold each tool call independently to a single line with tool, target and state. Open input and available output in place. Preserve the bounded view, search, older entries, Latest and scroll position while reading. Test interleaved text and calls, a failed call, a live update with one call open and switching attempts. Update the column order and transcript rules in the page manual.
+- [ ] [[e]] {after h; gate} **Desk and inspector changes.** Review the Desk, plan results and first view of a running and completed step. Require evidence from both the task’s Step tab and a directly selected agent. In a scene with two short text entries separated by calls, both texts must be readable before expanding anything. Opening one call must leave the others closed. Check the summary collapsed and expanded, and the toolbar link. Record any missing view as unverified.
   - Read: account of SAL-PL-40a
   - Read: account of SAL-PL-40b
   - Read: account of SAL-PL-40c
   - Read: account of SAL-PL-40d
+  - Read: account of SAL-PL-40f
+  - Read: account of SAL-PL-40g
+  - Read: account of SAL-PL-40h
