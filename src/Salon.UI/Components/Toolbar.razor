@@ -52,9 +52,13 @@
 }
 else if (commands is null)
 {
-    @if (task is not null && !archived && Only is null)
+    if (task is not null && !archived && Only is null && stands is not (Stands.Idle or Stands.Finished))
     {
         @Typed(task, stands)
+    }
+    else if (FullWidth is not null)
+    {
+        <div class="toolbar">@FullWidthLink()</div>
     }
 }
 else if (_asking is { } asking)
@@ -104,8 +108,9 @@ else if (_open is { } open && sent is null)
         <button type="button" disabled="@busy" @onclick="Close">Cancel</button>
     </div>
 }
-else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not null || archiving)))
+else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is not null || pressed is not null || archiving)))
 {
+    var linked = FullWidth is null;
     <div class="@(Only is null ? "toolbar" : "toolbar suggested")" role="group" aria-label="@(Only is null ? "Acts" : "Suggested act")">
         @if (sent is not null && Only is null)
         {
@@ -119,12 +124,23 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
                 continue;
             }
 
+            // The act that ends the thing stays last and apart.
+            if (!linked && act.Ends)
+            {
+                linked = true;
+                @FullWidthLink()
+            }
+
             var waits = act.Kind != ActKind.Message && (busy || archiving);
             <button @key="act.Kind" type="button" class="@Css(act)" disabled="@waits" @attributes="Tip.On(act.Tip)" @onclick="() => PressAsync(commands, act.Kind)">@act.Label</button>
             if (pressed == act.Kind || (archiving && act.Kind is ActKind.Archive or ActKind.Unarchive))
             {
                 <SentMark @key="@($"sent {act.Kind}")" />
             }
+        }
+        @if (!linked)
+        {
+            @FullWidthLink()
         }
         @* A move whose button the task's new state no longer offers is still marked. *@
         @if (Only is null && pressed is { } gone && acts.All(a => a.Kind != gone))
@@ -172,6 +188,10 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
 
     [Parameter]
     public EventCallback OnMessage { get; set; }
+
+    /// <summary>The address of the task's full-width page, drawn as a link among the acts; null where there is none to offer.</summary>
+    [Parameter]
+    public string? FullWidth { get; set; }
 
     /// <summary>The plan acted on, with <see cref="Moves"/> and <see cref="MoveState"/>; null where no plan is.</summary>
     [Parameter]
@@ -759,6 +779,10 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
                 }
                 <code>salon decide @id decline --reason "&lt;why&gt;"</code>
                 <code>salon decide @id revise --reason "&lt;what to change&gt;"</code>
+                @if (FullWidth is not null)
+                {
+                    @FullWidthLink()
+                }
             </div>
         }
         else if (stands is not (Stands.Idle or Stands.Finished))
@@ -796,8 +820,17 @@ else if (acts.Count > 0 || (Only is null && (sent is not null || pressed is not 
                     <code>salon resume @id</code>
                 }
                 <code>salon decline @id</code>
+                @if (FullWidth is not null)
+                {
+                    @FullWidthLink()
+                }
             </div>
         }
+    };
+
+    private RenderFragment FullWidthLink() => __builder =>
+    {
+        <a class="full-width icon-button" href="@FullWidth" aria-label="Open at full width" @attributes='Tip.On("Open at full width")'><Icon Name="maximize-2" /></a>
     };
 
     private sealed record Decision(ActKind Button, string Note);

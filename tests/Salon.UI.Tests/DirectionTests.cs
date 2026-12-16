@@ -85,7 +85,7 @@ public class StylesheetIsolationTests
     [Fact]
     public void The_stylesheet_isolates_every_place_a_name_is_drawn_that_markup_does_not_wrap_in_a_bdi()
     {
-        string[] wanted = [".column-head h2", ".task-head h1", ".what", ".column-crumbs li", ".waiting-list li", ".bar-list button", ".mark .label", ".bar-to b", ".column .talk .message"];
+        string[] wanted = [".column-head h2", ".task-head h1", ".what", ".column-crumbs li", ".waiting-list li", ".desk-plans li", ".bar-list button", ".mark .label", ".bar-to b", ".column .talk .message"];
 
         Assert.All(wanted, selector => Assert.Contains(selector, Isolation.Selectors));
     }

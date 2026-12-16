@@ -307,13 +307,25 @@ What it shows:
 - **Task graph.** The workflow as nodes, with live state per step (waiting, running, passed,
   failed, escalated) and which model is on each.
 - **Step detail.** Streaming transcript, tool calls, one tree of the write scope and the
-  files touched, tokens and cost. In the transcript the agent's text is the main reading and
-  each call is one collapsed line; it scrolls in a view of its own that follows the newest
+  files touched, tokens and cost. The transcript is the main reading of an attempt and is
+  shown without opening anything; a report stands before it only where it asks something of
+  the person, and after it otherwise. In the transcript the agent's text is the main reading
+  and each call is one collapsed line; it scrolls in a view of its own that follows the newest
   entry, and it can be searched. A call to the agent's own tools opens to its input: no
   output of it is recorded. A call
   or a check that waits for the machine shows "Waiting for resources", its place in line and
   how long, as waiting and not as failed; a call answered that it still waits shows "Still
   waiting".
+- **Tabs own a task's body.** A task, one of its steps and one of its attempts are one view:
+  above the tabs only the head, the toolbar, the facts and what needs the person, and nothing
+  after the open panel. The tabs are Step, Workflow, Brief, Budget, Change and Records, and
+  each thing is in one of them, so that a long brief or graph moves nothing else. Step opens
+  for a new selection; the tab is the view's own, so an update of the feed leaves it. What the
+  reader did in Step (attempt, search, open calls) is held by the page's session and the
+  place in the transcript by its script, since the panel is taken down when another tab is
+  shown. The task account is in Records and an attempt's files are in Change, apart from the
+  task's diff. Brief shows only recorded texts, each with its source, and says that the whole
+  prompt is not recorded.
 - **Machine.** A button of the top toolbar: how much of the machine's budget is held, how many
   wait, and any problem with the machine. It opens a panel of the commands that hold it, with
   what each holds now of its claim, and those waiting. Escape or a press outside closes it.
@@ -739,6 +751,55 @@ figures, a row for each finding with its detail closed, and the whole result one
   failed, whatever it said, except that needs you is shown as said.
 - An attempt whose agent gave no answer, or that salon failed on other grounds, shows "No
   verdict", not a fail.
+
+Changed 2026-12-16, in SAL-PL-40a: **a Desk's column shows what needs attention before what
+has happened.** After what waits on the person come the active plans, by title and state, and
+only then the notes and the commit history, both folded with a count of what is loaded. A plan
+listed as waiting is not listed again among the active ones, so that no request is hidden and
+no plan is shown twice. A failure to read the notes is never folded away.
+
+Changed 2026-12-16, in SAL-PL-40b: **one short title is used for navigation, and the complete
+scope stays in the document.** A plan may give it on a `Display title:` line beside its
+territory. The heading is not rewritten: the plan's details show it, and the summary commit
+keeps it. The planner adds the line where the heading lists several features, and the reviewer
+checks it; code cannot tell such a heading.
+
+Changed 2026-12-16, in SAL-PL-40c: **a plan's state and next step are drawn from values, not as
+a sentence.** State, check, elapsed time and next steps are separate fields. A routine cause,
+such as a branch having moved, is in a hint; a failure, blocked work or a required decision is
+never only there. The page does not read the sentence to find these: `PlanDoing` carries them,
+and builds the command line's sentence from them.
+
+Changed 2026-12-16, in SAL-PL-40d: **titles name changes, states describe current work, and
+explanations open on request.** The person, 2026-12-16: "We especially want to avoid "agent
+writing", a distinctive style of UX that agentic development can produce that sounds unhuman,
+overcomplicated, and difficult to parse." The bar's prompt follows it: "Message…", with `/`
+shown apart as a key. SAL-PL-39 before and after:
+
+- *Before.* The column's heading was "SAL-PL-39 Left bar and inspector: resource popup,
+  transcript view, files tree, role titles, commit history", with SAL-PL-39 drawn again
+  beside it.
+- *After.* The heading is "Left bar and inspector: resource popup, transcript view, files
+  tree, role titles, commit history", with SAL-PL-39 once beside it, and its state in a field
+  of its own. Its document has no `Display title:` line, so the page's title is still the
+  whole heading: the rule is not yet met for this plan.
+
+Changed 2026-12-16, in SAL-PL-40f: **a task's facts are one line below the toolbar, and
+opening at full width is an icon in it.** The person, of the inspector: "This should be
+prominent, towards the top, and should expand/collapse between a 1-line summary and an
+expanded details", and "We dedicate entire rows of layout to things like "Open at full
+width", which should be an icon button in our toolbar." The line shows actual values,
+workflow, branch and start time, not a label such as "Details". Decisions and errors are
+not folded into it. A plan step with one task no longer stands above the task's title: its
+state and brief are in the breadcrumbs.
+
+Changed 2026-12-16, in SAL-PL-40g: **a plan's move is answered in parts, below the toolbar.**
+The person: "We show a large, green, unstructured message when we select a plan that talks
+about a bunch of stuff. This should be structured, and below the toolbar." The move gives the
+page a verdict, facts, warnings and folded details beside its message, which stays as it was
+for the command line and older readers. The page never reads the message for them. Warnings
+and what to do next are not folded, and an approval that waits for its merge is not called a
+landing.
 
 ## 4. Triage
 
@@ -2679,6 +2740,52 @@ Proposed: a plan with an address finishes itself. When its last step is ticked o
 after it has landed, salon moves its document to `plans/done/` and commits the move, as
 `salon plan finish` does now. `salon plan finish` stays for plans with no address and for
 a finish that could not be made at once.
+
+### Observed: a gate's work is out of sight
+
+2026-12-16. Once a plan reaches a gate, salon checks the landing before the person can decide
+it, and that can take minutes. The person, 2026-12-16: "there isn't a lot of visibility into
+what the gate is doing (e.g. running checks)".
+
+The page says it in one line (`PlanDoingLine`): "Checking the landing at <gate>", the check
+that runs and for how long, and what is next. The person saw it, 2026-12-16: "it is neither
+structured nor detailed enough. We should see a similar level of detail as a task section that
+runs checks."
+
+A task's step shows its checks as a section (`StepDetail`'s Checks): each check by name, one
+waiting its turn with its place, each that ran with its verdict, exit code, time and how much
+slower than usual, its report or output opened where it failed, and a rerun shown as such.
+
+Nor does the plan's view show the gate as under way. The person, 2026-12-16: "The gate also
+doesn't show as "in progress" on the plan view". `PlanView.StateOf` makes a gate Running only
+once its landing is approved; while the landing's checks run, before it is shown, the gate
+falls through to Ready or Waiting.
+
+Proposed: a plan's checks, of a landing, after a merge or after taking in, are drawn the
+same way, from the same parts. The gate shows the checks of its landing as that section,
+those that ran, the one that runs and those still to run, and stays the place to read them
+once they end. `salon plan show` lists them as plainly. A gate whose landing is being checked
+is Running, on the plane, in the list and in the column.
+
+### Observed: an approved landing stood still, and said nothing why
+
+2026-12-16, at SAL-PL-40e. The person approved the landing at 21:13. Forty minutes later the
+plan still read "Landing at e approved, not merged", and the person asked whether salon was
+stuck. The person, 2026-12-16: "We should note this wasn't clear to the user".
+
+The repository's branch was checked out in the person's own folder, so `PlanLandings.Land`
+merges there. That folder held an uncommitted change to `docs/salon/design.md`, which the
+landing also changes, and git refused the merge. `Land` gave that refusal to the one call that
+approved, and recorded nothing in the plan's log. Nothing tried the merge again: the scheduler
+looks at a plan when its branch or log moves, and neither did. The plan's status and
+`salon plan show` said only that the landing waits. With the change set aside, approving again
+landed it at 22:03.
+
+Proposed: a landing that cannot be merged says so where the plan's state is shown, as a stop
+that is the person's to clear, not a wait: what refused it, in a line, the files where that is
+the cause, and what clears it, such as committing or setting aside those changes. The plan's
+log records it, so the page and `salon plan show` say the same. Salon tries the merge again
+when the folder's changes are gone, and the stop clears once the merge goes through.
 
 ### Salon changing salon
 

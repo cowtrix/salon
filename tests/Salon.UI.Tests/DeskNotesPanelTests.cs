@@ -8,7 +8,17 @@ public class DeskNotesPanelTests : BunitContext
     private const string Heading = "The Desk's own notes (kept by the Desk across tasks; they belong to no task):";
     private static readonly DateTimeOffset At = new(2026, 11, 29, 10, 30, 0, TimeSpan.Zero);
 
-    private IRenderedComponent<DeskNotesPanel> Render(DeskNotesView view) => Render<DeskNotesPanel>(p => p.Add(x => x.Notes, view));
+    private IRenderedComponent<DeskNotesPanel> Render(DeskNotesView view, bool open = true) =>
+        Render<DeskNotesPanel>(p => p.Add(x => x.Notes, view).Add(x => x.Open, open).Add(x => x.OnToggle, () => { }));
+
+    [Fact]
+    public void Closed_notes_say_how_many_entries_there_are_and_show_none()
+    {
+        var cut = Render(new DeskNotesView(Heading, [new DeskNoteEntry("r1", "rules", "a rule", At), new DeskNoteEntry("f1", "facts", "a fact", At)]), open: false);
+
+        Assert.Equal("Notes 2", cut.Find("button[aria-expanded=false]").TextContent);
+        Assert.Empty(cut.FindAll("li"));
+    }
 
     [Fact]
     public void Entries_show_by_section_with_id_and_time_and_the_heading_says_whose_words_they_are()
@@ -43,7 +53,8 @@ public class DeskNotesPanelTests : BunitContext
     [Fact]
     public void A_file_that_cannot_be_understood_shows_its_message_in_an_alert()
     {
-        var cut = Render(new DeskNotesView(Heading, [], "The Desk's notes at x cannot be understood. Mend it or delete it."));
+        // Nothing has to be opened to see it.
+        var cut = Render(new DeskNotesView(Heading, [], "The Desk's notes at x cannot be understood. Mend it or delete it."), open: false);
 
         Assert.Equal("The Desk's notes at x cannot be understood. Mend it or delete it.", cut.Find("div.banner.failed[role=alert]").TextContent);
         // A file that cannot be read is not shown as one with no notes.

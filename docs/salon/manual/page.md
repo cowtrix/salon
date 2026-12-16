@@ -69,6 +69,14 @@
   and part the task covers show "waiting inside" beside their state. On the plane the plan
   and the step carry the waiting sign. The counts of what waits on the person count the task
   alone.
+- **What a plan is doing is drawn as fields** (`PlanDoingLine`): a state, then the check,
+  the time elapsed and each next step, its letter apart from its title. Why it is checking,
+  such as `main` having moved, is in the hint on the button beside the state. With nothing
+  under way, the status is headed "Checks restarted" where a landing went round again and
+  "Result dropped" where only a run's result was dropped, with the reason in the same hint. A
+  failed check, blocked work and a required decision are written out. A header gives the plan's or step's
+  address once; a click or keyboard focus selects it whole, to be copied. The `quiet-plans`
+  and `waiting-check` scenes show the status.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
   its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
   one stopped at its time did not; an author: Done, Partly done or Needs you as the author
@@ -106,7 +114,11 @@
   What a line means is `Bar.cs`; a new command is an entry there and a case in
   `Layout/CommandBar.razor`. It is the only place a message is written: focus in it drops
   a panel with the listener's conversation and the commands that apply. `bar.js` opens
-  and closes the panel; the server knows only whether it is pinned.
+  and closes the panel; the server knows only whether it is pinned. The empty box reads
+  "Message…" beside a `/` key mark, the shortcut that opens the bar on a command from
+  anywhere on the page where nothing is being written; a screen reader is told of commands in
+  words. With no one to talk to the box reads "/ for commands". The recipient is named before
+  the box, and an unsent draft takes the prompt's place in the closed bar.
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
@@ -117,7 +129,9 @@
   `Components/Toolbar.razor`. A note's field appears after its act is pressed. Decline asks
   again, and so does Archive on a task that waits on the person; the question says only how
   many changed files will not be merged, and what is always so is in the button's tip.
-  With no commands the toolbar says what to type.
+  With no commands the toolbar says what to type. A task's toolbar in the column, finished
+  and archived ones too, has an icon link, "Open at full width", before the act that ends.
+  It is left out while the toolbar asks for a note, a number or a confirmation.
 - **A plan and its steps have the same toolbar.** A plan not approved offers Approve and
   Other budget. A landing at a gate offers Approve, Send back, Decline and, under "More",
   Revert…; a landing approved and not merged, Approve again. A running plan offers Message,
@@ -128,31 +142,68 @@
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. A plan change is approved or declined beside the change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
+- **A plan's move is answered below the toolbar,** on the plan and on the step it was made
+  from, and the answer stays with the plan while something else is selected. A verdict
+  alone takes the status's colour. Approving gives the steps, the weighted budget and the
+  branch as fields, with `Territory` and `Budget calculation` folded. A landing says
+  whether it landed, waits for the server to merge it, or was not merged. Warnings and what
+  to do next are never folded. Any other answer is its whole message, with its line breaks.
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
-- **A Desk's column** has its counts, what waits on the person, its notes and then the
-  repository's commit history: the last 100 commits of the checked-out head, newest first, on
+- **A plan is called by its short title** where its document gives one (SAL-CN-7), and by its
+  heading otherwise: on the Desk, in the column, the list and the plane. A selected plan with a
+  short title shows its heading as its full title beneath its steps, and the bar finds it by either.
+- **A Desk's column** has its counts, what waits on the person, the active plans, its notes
+  and then the repository's commit history. **Active plans** are the repository's live plans
+  not already listed as waiting, each with its title as a link that selects it and its
+  state; those that ask something of the person, or hold something that waits, come first. The
+  group is left out when there is none. Notes and commits are each folded under their heading,
+  which counts the entries loaded; an opened one stays open while the page is up, for that
+  Desk only. A note file that cannot be read says so without opening anything.
+  The history is the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
   a link to it, or as text where it is not on the page. A part of a step leads to its step.
   It follows the head as the server reads it.
-- **The column leads with the person.** From the top: title and state, the toolbar, what
-  waits on the person, then figures and findings, then what is folded away. What waits is a
+- **The column leads with the person.** From the top: title and state, the toolbar, a task's
+  facts in one line, what waits on the person, then figures and findings, then what is folded
+  away. The line has the workflow, branch and start time, and opens in place into the facts
+  grouped as repository, timing and usage. A task, its steps and its attempts show it once,
+  and it stays open while one of them is selected. A plan step with only one task has no view
+  of its own: its state and a `Brief` button stand in the task's breadcrumbs, and what it
+  asks of the person below the toolbar. What waits is a
   task's banners, a plan's landing with its quotations, a change, an escalation's detail, and
   a `.waits` button for each open item of the selection (a question, a choice, an escalation,
   a fork or a proposal), which points the bar at the agent that put it; none is folded behind
   the figures. A question or choice is not drawn in the column. Folded, each opened by its summary: a task's
-  details, a transcript. A step's role and the note left for a plan's owner each open in a
-  dialog, from the step's title and from a `Notes for the owner` button; a note that cannot be
+  facts and a Desk's notes and commits. The note left for a plan's owner opens in a dialog from
+  a `Notes for the owner` button; a note that cannot be
   read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
   and what is kept, as counts and step letters.
-- **A step's transcript** reads as what the agent said, each entry whole with its time. Each
-  call is one line that opens: a call of the agent's own tools to its input (no output is
-  recorded), a call of salon's tools to its report or output and the paths it left changed.
-  A call that failed, was refused, timed out or left files changed shows so on its line. The
+- **A task's body is in tabs**, the same for a task, a step and an attempt. Above them are
+  only the head, the toolbar, the facts, what waits on the person, and a link to Records where
+  the task's report asks for you; nothing follows the open panel. **Step** (opens first) is the
+  selected step and attempt, and for a gate its checks' results too. **Workflow** is the graph;
+  choosing a step opens Step for it. **Brief** is the task's description, its plan step's
+  instructions and the role instructions, each named by source; the whole prompt is not
+  recorded. A step's role name opens it. **Budget** is the usage. **Change** is the selected
+  attempt's write scope and files, then the task's diff. **Records** is the task's report,
+  friction, summary and outcome. The arrow keys, Home and End move among the tabs. A feed
+  update keeps the tab, and coming back to an attempt keeps its search, open calls and place
+  in the transcript.
+- **A step's transcript** is the main reading of an attempt, shown without opening anything.
+  Above it are the attempt tabs, the step's and attempt's facts, a gate's decision and a report
+  that asks something of the person (the attempt failed or has no verdict, it needs you, or it
+  has a finding to fix or a suggestion). Below it are any other report, checks and
+  compressions. It reads as what the agent said, each entry whole with its time, in time order
+  among the calls. Each call is one line that opens on its own: a call of the agent's own tools
+  names the tool and its target (the first text of its input) and opens to its input (no output
+  is recorded, and no state), a call of salon's tools opens to the tests it selected, its report
+  or output and the paths it left changed. A salon call that failed, was refused, timed out or
+  left files changed shows so on its line, which wraps in a narrow column. The
   transcript scrolls in a view of its own, opens at the newest entry and follows it until you
   scroll up; `Bottom` goes back. The search field keeps the entries of the attempt whose
   text or input holds what you type, those older than the latest 500 too.
@@ -194,6 +245,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `busy-desk`, `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

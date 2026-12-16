@@ -13,11 +13,14 @@ public sealed class BarScriptTests(ScriptFixture scripts)
             <div class="bar-wrap">
               <button type="button" class="bar-fake" data-bar-open aria-controls="bar-panel">
                 <span class="bar-to">To <b>demo</b></span>
-                <span class="bar-fake-box blank">Message, or / for commands</span>
+                <span class="bar-fake-box blank">Message…</span>
+                <kbd class="bar-key" aria-hidden="true">/</kbd>
+                <span class="bar-key-said">or a command beginning with a stroke</span>
               </button>
               <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
                 <form class="bar" role="search">
                   <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to demo, or a command beginning with a stroke" autocomplete="off" spellcheck="false"></textarea>
+                  <kbd class="bar-key" aria-hidden="true">/</kbd>
                   <button type="submit" class="bar-send icon-button" aria-label="Send"><svg class="icon"></svg></button>
                 </form>
                 <header class="bar-panel-head">

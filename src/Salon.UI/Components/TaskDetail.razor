@@ -2,6 +2,9 @@
     var task = Task;
     var folder = Folder;
     var selected = task.FindStep(_readingStep ?? _selectedStep ?? task.CurrentStep ?? "") ?? task.Steps.FirstOrDefault();
+    var prefix = $"inspector-{task.TaskId}";
+    var account = Account();
+    var asked = selected?.Step.Id == Step ? Attempt : null;
 }
 
 @if (Head)
@@ -11,9 +14,10 @@
         <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
     </div>
     <Toolbar @key="@($"toolbar {task.Repository} {task.TaskId}")" Task="task" Folder="@folder" Message="@Message" OnMessage="OnMessage" />
+    <TaskFacts Task="task" Folder="@folder" ShowAddress="true" />
 }
 
-@* What waits on the person comes first, then the figures and findings, then what is folded away. *@
+@* What waits on the person comes first, then the figures and findings. *@
 @if (task.Problem is not null)
 {
     <div class="banner failed" role="alert"><b>Log cut short.</b> @task.Problem</div>
@@ -111,103 +115,169 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
     </div>
 }
 
-@* Not drawn twice: the step below draws the same attempt where it is the one selected. *@
-@if (Account() is var (author, attempted) && !(_tab == "step" && selected?.Step.Id == author.Step.Id))
+@* A report that asks something of the person is pointed to from every tab. *@
+@if (!task.Finished && _tab != "records" && account is var (asker, asking) && (asking.Verdict == ReportVerdict.NeedsYou || asking.Suggestion is not null)
+    && !(_tab == "step" && selected?.Step.Id == asker.Step.Id))
 {
-    <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
-                   Task="@(attempted.Number == author.Attempts[^1].Number ? task : null)" Message="@Message" OnMessage="OnMessage"
-                   OnOpenChanged="open => _readingReport = open ? (author.Step.Id, attempted.Number) : null" />
-}
-
-<TaskFriction Task="task" />
-
-@* A short description of a task with no name is its title already. *@
-@if (!string.IsNullOrWhiteSpace(task.Description) && (task.Name is not null || !LongText.IsShort(task.Description)))
-{
-    <div class="task-description">
-        <LongText @key="task.TaskId" Title="Description" Text="@task.Description" />
+    <div class="banner awaiting">
+        <button type="button" class="link" @onclick='() => _tab = "records"'>Report of <code>@asker.Step.Id</code> asks for you</button>
     </div>
 }
 
-<TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="Select" />
+@Urgent
 
-<div class="tabs" role="tablist" aria-label="Views of the task">
-    @foreach (var (id, label) in Tabs)
-    {
-        <button type="button" role="tab" aria-selected="@(_tab == id ? "true" : "false")" @onclick="() => _tab = id">@label</button>
-    }
+<TabStrip @ref="_strip" Label="Views of the task" Prefix="@prefix" Tabs="Views" Selected="@_tab" SelectedChanged="id => _tab = id" />
+
+<div class="tab-panel" role="tabpanel" id="@($"{prefix}-panel")" aria-labelledby="@($"{prefix}-tab-{_tab}")" tabindex="0">
+    <CascadingValue Value="Memory ?? _own" IsFixed="true">
+        @switch (_tab)
+        {
+            case "workflow":
+                <TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="SelectStep" />
+                break;
+            case "brief":
+                @Brief(selected)
+                break;
+            case "budget":
+                <BudgetPanel @key="task.TaskId" Task="task" />
+                break;
+            case "change":
+                @* A gate or a check has no write scope, so it has a part here only where it wrote something. *@
+                @if (selected is not null && (selected.Step.RunsOnProvider || selected.Attempts.Any(a => a.Files.Count + a.ScopeViolations.Count + a.PutBack.Count > 0)))
+                {
+                    var shownAttempt = ShownAttempt(selected, asked);
+                    <section class="panel attempt-change" aria-label="Write scope of the selected step">
+                        <p class="note"><code>@selected.Step.Id</code>@(shownAttempt is null ? "" : $" · attempt {shownAttempt.Number}")</p>
+                        <AttemptFiles @key="(task.TaskId, selected.Step.Id)" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Attempt="shownAttempt" />
+                    </section>
+                }
+
+                <ChangeView @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
+                break;
+            case "records":
+                @if (account is var (author, attempted))
+                {
+                    <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
+                                   Task="@(attempted.Number == author.Attempts[^1].Number ? task : null)" Message="@Message" OnMessage="OnMessage"
+                                   OnOpenChanged="open => _readingReport = open ? (author.Step.Id, attempted.Number) : null" />
+                }
+
+                <TaskFriction Task="task" />
+                <RecordsView @key="task.TaskId" Task="task" />
+                break;
+            default:
+                @if (selected is not null)
+                {
+                    @if (selected.Step.Id == Step && StepNote is not null)
+                    {
+                        <p class="muted">@StepNote</p>
+                    }
+
+                    <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled"
+                                Head="StepHead" Attempt="asked" ShowFiles="false" OnBrief='() => _tab = "brief"' OnReading="open => _readingStep = open ? selected.Step.Id : null" />
+
+                    @* A decision is read with what the checks found. *@
+                    @if (selected.Step.Kind == StepKind.HumanGate)
+                    {
+                        @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
+                        {
+                            <StepDetail @key="@($"{selected.Step.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="check" Stalled="task.Stalled" ShowFiles="false" />
+                        }
+                    }
+                }
+
+                @Conversation
+                break;
+        }
+    </CascadingValue>
 </div>
 
-@switch (_tab)
-{
-    case "budget":
-        <BudgetPanel @key="task.TaskId" Task="task" />
-        break;
-    case "change":
-        <ChangeView @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
-        break;
-    case "records":
-        <RecordsView @key="task.TaskId" Task="task" />
-        break;
-    default:
-        @if (selected is not null)
-        {
-            <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" OnReading="open => _readingStep = open ? selected.Step.Id : null" />
-        }
-
-        break;
-}
-
-<details class="about">
-<summary>Details</summary>
-<dl class="facts wide">
-    @if (Head && task.Address is { } address)
-    {
-        <div><dt>Address</dt><dd><code>@address</code></dd></div>
-    }
-
-    <div><dt>Id</dt><dd><code>@task.TaskId</code></dd></div>
-    <div><dt>Folder</dt><dd><code>@folder</code></dd></div>
-    <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>
-    <div><dt>Branch</dt><dd><code>@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
-    @if (!task.Finished && task.DrivenBy is { } process)
-    {
-        <div><dt>Process</dt><dd><code>@process</code></dd></div>
-        @if (task.Worktree is { } worktree)
-        {
-            <div><dt>Worktree</dt><dd><code>@worktree</code></dd></div>
-        }
-    }
-
-    @if (task.Merge is { Done: true } merged)
-    {
-        <div><dt>Merged</dt><dd>into <code>@merged.Into</code> at <code>@Format.Commit(merged.Commit)</code></dd></div>
-    }
-
-    @if (task.Tag is { } tag)
-    {
-        <div><dt>Tag</dt><dd><code>@tag</code></dd></div>
-    }
-    <div><dt>Commits</dt><dd><code>@Format.Commit(task.BaseCommit)</code> to <code>@Format.Commit(task.Head)</code></dd></div>
-    <div><dt>Started</dt><dd>@Format.Day(task.StartedAt)</dd></div>
-    <div><dt>Events</dt><dd>@task.EventCount <span class="muted">(last @Format.Day(task.LastEventAt))</span></dd></div>
-    <div>
-        <dt>Tokens</dt>
-        <dd @attributes='Tip.On("Weighted tokens")'>
-            @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
-            @if (task.Budget > 0)
-            {
-                <span class="muted"> of @Format.Tokens(task.Budget)</span>
-            }
-        </dd>
-    </div>
-</dl>
-</details>
-
 @code {
-    private static readonly (string Id, string Label)[] Tabs = [("step", "Step"), ("budget", "Budget"), ("change", "Change"), ("records", "Records")];
+    private static readonly TabStrip.Tab[] Views =
+    [
+        View("step", "Step"), View("workflow", "Workflow"), View("brief", "Brief"),
+        View("budget", "Budget"), View("change", "Change"), View("records", "Records"),
+    ];
 
+    private static TabStrip.Tab View(string id, string label) => new(id, builder => builder.AddContent(0, label));
+
+    private readonly ViewMemory _own = new();
+    private TabStrip? _strip;
     private string? _shown;
+
+    [CascadingParameter]
+    public ViewMemory? Memory { get; set; }
+
+    /// <summary>The number of the attempt of <see cref="Step"/> to open on.</summary>
+    [Parameter]
+    public int? Attempt { get; set; }
+
+    /// <summary>Whether the selected step is headed by its name and state.</summary>
+    [Parameter]
+    public bool StepHead { get; set; } = true;
+
+    /// <summary>What is said of <see cref="Step"/> besides what the task holds of it.</summary>
+    [Parameter]
+    public string? StepNote { get; set; }
+
+    /// <summary>Where given, a step chosen in the graph is for what holds this to show.</summary>
+    [Parameter]
+    public Func<string, bool>? OnSelectStep { get; set; }
+
+    /// <summary>The parent plan's words on the steps the task builds.</summary>
+    [Parameter]
+    public IReadOnlyList<(string Source, string Text)> Instructions { get; set; } = [];
+
+    /// <summary>What waits on the person and is not part of the task's own state; it stands above the tabs.</summary>
+    [Parameter]
+    public RenderFragment? Urgent { get; set; }
+
+    [Parameter]
+    public RenderFragment? Conversation { get; set; }
+
+    private AttemptView? ShownAttempt(StepView step, int? asked)
+    {
+        if (step.Attempts.Count == 0)
+        {
+            return null;
+        }
+
+        var picked = (Memory ?? _own).Picked((Task.Repository, Task.TaskId, step.Step.Id, asked));
+        return picked is { } index && index < step.Attempts.Count ? step.Attempts[index]
+            : step.Attempts.FirstOrDefault(a => a.Number == asked) ?? step.Attempts[^1];
+    }
+
+    private RenderFragment Brief(StepView? selected) => __builder =>
+    {
+        <section class="panel brief" aria-label="Brief">
+            @if (!string.IsNullOrWhiteSpace(Task.Description))
+            {
+                <h3>Task description</h3>
+                <div class="task-description"><MarkdownText Text="@Task.Description" /></div>
+            }
+
+            @foreach (var (source, text) in Instructions)
+            {
+                <h3>Plan step <code>@source</code></h3>
+                <div class="plan-instructions"><MarkdownText Text="@text" /></div>
+            }
+
+            @if (selected is { Step.RunsOnProvider: true })
+            {
+                <h3>Role instructions · <code>@selected.Step.Id</code></h3>
+                <p class="muted">The whole prompt is not recorded.</p>
+                @if (selected.Step.Role.Length > 0)
+                {
+                    <div class="role-instructions"><MarkdownText Text="@selected.Step.Role" /></div>
+                }
+                else
+                {
+                    <p class="muted">No role instructions recorded.</p>
+                }
+            }
+        </section>
+    };
+
     private string? _selectedStep;
     private string _tab = "step";
 
@@ -254,7 +324,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
             _selectedStep = Step;
             _readingStep = null;
             _readingReport = null;
-            _tab = Tabs.Any(t => t.Id == Tab) ? Tab! : "step";
+            _tab = Views.Any(t => t.Id == Tab) ? Tab! : "step";
         }
     }
 
@@ -270,9 +340,15 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
         return attempts.OrderBy(a => a.Attempt.StartedAt).LastOrDefault() is { Attempt.FinishedAt: not null } last ? last : null;
     }
 
-    private void Select(string stepId)
+    private void SelectStep(string stepId)
     {
+        if (OnSelectStep?.Invoke(stepId) == true)
+        {
+            return;
+        }
+
         _selectedStep = stepId;
         _tab = "step";
+        _strip?.FocusSelected();
     }
 }

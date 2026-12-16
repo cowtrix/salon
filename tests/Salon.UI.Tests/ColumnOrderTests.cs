@@ -34,7 +34,8 @@ public static class ColumnOrder
 
         var folded = cut.FindAll("aside.column details:not(.quoted)").SelectMany(d => d.QuerySelectorAll("*")).ToHashSet();
         var firstFigure = cut.FindAll(Figures).Where(f => !folded.Contains(f)).Select(f => all.IndexOf(f)).DefaultIfEmpty(int.MaxValue).Min();
-        var firstFold = cut.FindAll("aside.column > .column-detail > details, aside.column details.about").Select(f => all.IndexOf(f)).DefaultIfEmpty(int.MaxValue).Min();
+        // The line of a task's facts stands under its toolbar, above what waits.
+        var firstFold = cut.FindAll("aside.column > .column-detail > details:not(.task-facts), aside.column details.about").Select(f => all.IndexOf(f)).DefaultIfEmpty(int.MaxValue).Min();
         foreach (var waiting in cut.FindAll(Waiting))
         {
             var at = all.IndexOf(waiting);

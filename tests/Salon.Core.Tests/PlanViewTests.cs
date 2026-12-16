@@ -471,6 +471,26 @@ public class PlanViewTests
     }
 
     [Theory]
+    [InlineData("", "Reports are kept, cleared and logged", null)]
+    [InlineData("Display title:   \n", "Reports are kept, cleared and logged", null)]
+    [InlineData("Display title: Report clearing\n", "Report clearing", "Reports are kept, cleared and logged")]
+    [InlineData("```\nDisplay title: Fenced\n```\n", "Reports are kept, cleared and logged", null)]
+    public void A_plan_is_listed_by_its_display_title_and_keeps_its_heading(string line, string title, string? heading)
+    {
+        var text = $"# Reports are kept, cleared and logged\n\nTerritory: src/**\n{line}\n- [ ] [[a]] {{gate}} Land.\n";
+        var edited = Plans.WithTerritory(text, ["src/**", "docs/**"]);
+
+        var plan = PlanView.OfUnapproved(Read(edited), [Read(edited)], PlanView.TitleOf(edited), [], uncommitted: false);
+        var world = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", plan)]);
+        var node = world.Find(WorldView.PlanNodeId("demo", plan.Address))!;
+
+        Assert.Equal($"TST-PL-1 {title}", node.Label);
+        Assert.Equal("TST-PL-1", node.Address);
+        Assert.Equal(heading, node.Heading);
+        Assert.Equal("Reports are kept, cleared and logged", PlanView.TitleOf(edited));
+    }
+
+    [Theory]
     [InlineData("TST-PL-1: Loose faults", "Loose faults")]
     [InlineData("TST-PL-1 - Loose faults", "Loose faults")]
     [InlineData("TST-PL-1 -- Loose faults", "Loose faults")]

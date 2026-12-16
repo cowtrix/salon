@@ -52,15 +52,15 @@ public class TaskDetailAddressTests : BunitContext
     }
 
     private static string[] Facts(IRenderedComponent<TaskDetail> cut) =>
-        [.. cut.FindAll("details.about dl.facts dt").Select(d => d.TextContent)];
+        [.. cut.FindAll("details.task-facts dl.facts dt").Select(d => d.TextContent)];
 
     [Fact]
     public void A_task_with_an_address_shows_it_before_the_id()
     {
         var cut = Detail(Samples.AtGate("t-1") with { Address = "SAL-TK-7" });
 
-        Assert.Equal("SAL-TK-7", cut.Find("details.about dl.facts div:first-child dd").TextContent);
-        Assert.Equal("t-1", cut.FindAll("details.about dl.facts div")[1].QuerySelector("dd")!.TextContent);
+        Assert.Equal("SAL-TK-7", cut.Find("details.task-facts dl.facts div:first-child dd").TextContent);
+        Assert.Equal("t-1", cut.FindAll("details.task-facts dl.facts div")[1].QuerySelector("dd")!.TextContent);
     }
 
     [Fact]

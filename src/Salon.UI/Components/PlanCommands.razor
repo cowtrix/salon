@@ -22,12 +22,12 @@
 @if (whole || shownLanding is not null || checks is not null || answered is not null || yours || Message is not null)
 {
 <div class="plan-moves">
+    <Toolbar Plan="Plan" Moves="Moves" MoveState="State" Step="@Step" Message="@Message" OnMessage="OnMessage" />
+
     @if (answered is { } answer)
     {
-        <div class="banner plan-answer @(answer.Done ? "passed" : "failed")" role="@(answer.Done ? "status" : "alert")">@answer.Message</div>
+        <PlanAnswer @key="answer" Answer="answer" />
     }
-
-    <Toolbar Plan="Plan" Moves="Moves" MoveState="State" Step="@Step" Message="@Message" OnMessage="OnMessage" />
 
     @if (whole && plan.LeftToYou.Count > 0)
     {
@@ -158,23 +158,9 @@
     }
 
     @* Figures and findings come after what waits on the person. *@
-    @if (doing is not null)
+    @if (doing is not null || checks?.Restarted is not null || checks?.Dropped is not null)
     {
-        <PlanDoingLine Doing="doing" />
-    }
-
-    @if (checks is { Restarted: not null } or { Dropped: not null })
-    {
-        <section class="plan-checking" aria-label="Checks under way">
-            @if (checks.Restarted is { } restarted)
-            {
-                <p>@restarted</p>
-            }
-            @if (checks.Dropped is { } dropped)
-            {
-                <p class="muted">@dropped</p>
-            }
-        </section>
+        <PlanDoingLine Doing="doing" Restarted="@checks?.Restarted" Dropped="@checks?.Dropped" />
     }
 
     @if (whole && runs && plan.FailedChecks.Count > 0)

@@ -60,6 +60,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     private readonly Dictionary<string, string> _doing = [];
     private readonly Dictionary<string, IReadOnlyList<CommitHistoryEntry>> _commits = [];
     private readonly Dictionary<string, OwnerNoteView> _ownerNotes = [];
+    private readonly Dictionary<string, DeskNotesView> _notes = [];
     private readonly List<WorldLink> _links = [];
     private readonly HashSet<string> _talkable = new(StringComparer.Ordinal);
     private readonly HashSet<(string Repository, string TaskId)> _archived = [];
@@ -209,6 +210,18 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             return _commits.GetValueOrDefault(nodeId);
         }
     }
+
+    public DeskNotesView? Notes(string nodeId)
+    {
+        lock (_gate)
+        {
+            return _notes.GetValueOrDefault(nodeId);
+        }
+    }
+
+    /// <summary>What the repository's Desk has noted.</summary>
+    internal void Note(string repository, params DeskNoteEntry[] notes) =>
+        _notes[WorldView.DeskNodeId(repository)] = new DeskNotesView("The Desk's own notes:", notes);
 
     public OwnerNoteView? OwnerNote(string nodeId)
     {
@@ -648,6 +661,92 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return new CommandOutcome(true, $"{plan}{choice} is answered: {answer.Said()}");
     });
 
+    private readonly Dictionary<(string Repository, Address Plan), string> _refusals = [];
+    private readonly HashSet<(string Repository, Address Plan)> _landsAtOnce = [];
+
+    /// <summary>Approving the last plan added is refused for this, as where its document changed under the page.</summary>
+    internal void RefusingApproval(string why) => _refusals[(_plans[^1].Repository, _plans[^1].Plan.Address)] = why;
+
+    /// <summary>The landing of the last plan added merges as it is approved; any other is left for the server.</summary>
+    internal void LandingAtOnce() => _landsAtOnce.Add((_plans[^1].Repository, _plans[^1].Plan.Address));
+
+    public Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => Do(() =>
+    {
+        var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
+        if (at < 0)
+        {
+            return CannotDo();
+        }
+
+        if (_plans[at].Plan is not { Unapproved: true } view)
+        {
+            return NotDone($"{plan} is not waiting to be approved.");
+        }
+
+        if (_refusals.TryGetValue((repository, plan), out var why))
+        {
+            return NotDone(why);
+        }
+
+        var given = budget ?? view.Budget ?? 0;
+        var steps = view.Steps.Count(s => !s.Dropped);
+        var tokens = given.ToString("N0", CultureInfo.InvariantCulture);
+        string[] account =
+        [
+            "The budget is the one the document's `Budget:` line names. Worked out from the steps:",
+            .. view.Steps.Select(s => $"  {s.Letter}: 6,000 weighted tokens, as the past tasks of its workflow used"),
+            "  A sixth more for what goes round again.",
+        ];
+        _plans[at] = _plans[at] with { Plan = view with { Unapproved = false, Runs = true, Spent = new PlanSpent(0, 0, given) } };
+        return new CommandOutcome(true, string.Join("\n", [$"{plan} approved: {steps} steps, {given} weighted tokens, on branch {plan.Branch}. Its tasks may write: {string.Join(", ", view.Territory)}", .. account]))
+        {
+            Plan = new PlanResult("Approved", PlanStanding.Done)
+            {
+                Facts = [new("Steps", steps.ToString(CultureInfo.InvariantCulture)), new("Budget", tokens, "Weighted tokens"), new("Branch", plan.Branch)],
+                Details = [new("Territory", view.Territory), new("Budget calculation", account)],
+            },
+        };
+    });
+
+    public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Do(() =>
+    {
+        var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
+        if (at < 0)
+        {
+            return CannotDo();
+        }
+
+        if (_plans[at].Plan is not { Landing: { Waits: true } landing } view)
+        {
+            return NotDone($"No landing of {plan} waits.");
+        }
+
+        if (_landsAtOnce.Contains((repository, plan)))
+        {
+            _plans[at] = _plans[at] with
+            {
+                Plan = view with { Landing = null, Steps = [.. view.Steps.Select(s => s.Letter == landing.Gate ? s with { State = PlanStepState.Done } : s)] },
+            };
+            return new CommandOutcome(true, $"{plan} landed at gate {landing.Gate}: main is at 4f2a9c1d7e3b.")
+            {
+                Plan = new PlanResult("Landed", PlanStanding.Done) { Facts = [new("Gate", landing.Gate), new("Branch", "main"), new("Commit", "4f2a9c1d7e3b")] },
+            };
+        }
+
+        _plans[at] = _plans[at] with { Plan = view with { Landing = landing with { Approved = true, Waits = false } } };
+        const string Next = "Where main has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.";
+        return new CommandOutcome(true, $"Approved, and not merged yet. {Next}")
+        {
+            Plan = new PlanResult("Approved, merge pending", PlanStanding.Pending) { Warnings = [Next] },
+        };
+    });
+
+    // A plan the made-up world does not hold is refused as a server that makes no moves refuses it.
+    private static CommandOutcome CannotDo() => new(false, "This server cannot do that.");
+
+    private static CommandOutcome NotDone(string why) =>
+        new(false, why) { Plan = new PlanResult("Not done", PlanStanding.Failed) { Warnings = [why] } };
+
     /// <summary>The waiting landing of the last plan added quotes these.</summary>
     internal void Quoting(params GateQuote[] quotes)
     {
@@ -664,9 +763,11 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _plans[^1] = plan with { Plan = plan.Plan with { Checks = new PlanChecksView(gate, under, restarted, null) } };
         Doing(new(awaitsTurn ? PlanDoingKind.Waiting : PlanDoingKind.Checking, $"Checking the landing at {gate}")
         {
-            Check = awaitsTurn ? "process waiting its turn" : "process",
-            Since = awaitsTurn ? null : under.At,
-            Next = $"gate {gate}",
+            State = awaitsTurn ? "Waiting its turn" : "Checking",
+            Check = "process",
+            AwaitsTurn = awaitsTurn,
+            Since = under.At,
+            Gate = gate,
             Tip = "Commit 867d777",
         });
     }

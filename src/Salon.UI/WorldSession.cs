@@ -21,6 +21,8 @@ public sealed class WorldSession
 
     public WorldView World { get; private set; } = WorldView.Empty;
 
+    public ViewMemory Views { get; } = new();
+
     /// <summary>The id of the selected node or link.</summary>
     public string? Selected { get; private set; }
 

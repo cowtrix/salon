@@ -13,20 +13,39 @@ public enum PlanDoingKind
     Stopped,
 }
 
+/// <summary>A step or part that starts next.</summary>
+public sealed record PlanNextStep(string Letter, string Title);
+
 /// <summary>What a plan that runs no task is doing, why, and what comes next. Derived, never stored.</summary>
 /// <param name="What">What it does and why, in a few words.</param>
 public sealed record PlanDoing(PlanDoingKind Kind, string What)
 {
+    /// <summary>
+    /// The state in a word or two, where <see cref="What"/> adds only a routine cause, such as a branch that moved:
+    /// the page shows this and tells the cause on request. Null where <see cref="What"/> must stay in sight.
+    /// </summary>
+    public string? State { get; init; }
+
     /// <summary>The check the run is at.</summary>
     public string? Check { get; init; }
+
+    /// <summary>Whether <see cref="Check"/> has not begun, as another run of it is under way.</summary>
+    public bool AwaitsTurn { get; init; }
 
     /// <summary>When that check began to run, or to wait its turn.</summary>
     public DateTimeOffset? Since { get; init; }
 
-    public string? Next { get; init; }
+    /// <summary>The steps that start next; empty where none does, or where <see cref="Gate"/> is next.</summary>
+    public IReadOnlyList<PlanNextStep> Next { get; init; } = [];
+
+    /// <summary>The gate that is next.</summary>
+    public string? Gate { get; init; }
 
     /// <summary>The commit checked, or what else is told only when asked for.</summary>
     public string? Tip { get; init; }
+
+    /// <summary>Whether two say the same, their next steps compared one by one.</summary>
+    public bool Same(PlanDoing other) => this with { Next = [] } == other with { Next = [] } && Next.SequenceEqual(other.Next);
 
     public static string Ran(TimeSpan span) => span switch
     {
@@ -36,12 +55,20 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     };
 
     /// <param name="ran">How long the check has been at it, as the reader is told a length of time.</param>
-    public string Said(Func<DateTimeOffset, string> ran) => string.Join(" · ", new[]
+    public string Said(Func<DateTimeOffset, string> ran)
     {
-        What,
-        Check is null ? null : Since is { } since ? $"{Check}, {ran(since)}" : Check,
-        Next is null ? null : $"next: {Next}",
-    }.OfType<string>());
+        var check = Check is null || !AwaitsTurn ? Check : $"{Check} waiting its turn";
+        var next = Gate is not null ? $"gate {Gate}"
+            : Next.Count == 0 ? null
+            : Next.Count == 1 ? $"{Next[0].Letter} {Next[0].Title}".TrimEnd()
+            : string.Join(", ", Next.Select(step => step.Letter));
+        return string.Join(" · ", new[]
+        {
+            What,
+            check is null ? null : Since is { } since ? $"{check}, {ran(since)}" : check,
+            next is null ? null : $"next: {next}",
+        }.OfType<string>());
+    }
 }
 
 /// <summary>What holds a plan that is known from outside its log. All false or empty where nothing does.</summary>
@@ -104,9 +131,9 @@ public static class PlanActivity
     {
         var into = state.Into ?? "main";
         var gate = PlanSchedule.Reached(state, document, met)?.Letter;
-        string? Starts() => next.Count == 0 ? gate is null ? null : $"gate {gate}"
-            : next.Count == 1 ? $"{next[0].Letter} {StepTitles.Of(next[0].Text)}".TrimEnd()
-            : string.Join(", ", next.Select(step => step.Letter));
+        PlanDoing Starting(PlanDoing doing) => next.Count == 0
+            ? doing with { Gate = gate }
+            : doing with { Next = [.. next.Select(step => new PlanNextStep(step.Letter, StepTitles.Of(step.Text)))] };
 
         if (state.Checking is { Running: { } check } checking)
         {
@@ -118,17 +145,19 @@ public static class PlanActivity
                     ? $"Checking after {string.Join(", ", merged.Steps)} merged"
                     : "Checking after a merge",
             };
-            return new PlanDoing(checking.AwaitsTurn ? PlanDoingKind.Waiting : PlanDoingKind.Checking, cause)
+            var told = new PlanDoing(checking.AwaitsTurn ? PlanDoingKind.Waiting : PlanDoingKind.Checking, cause)
             {
-                Check = checking.AwaitsTurn ? $"{check} waiting its turn" : check,
+                State = checking.AwaitsTurn ? "Waiting its turn" : "Checking",
+                Check = check,
+                AwaitsTurn = checking.AwaitsTurn,
                 Since = checking.At,
-                Next = checking.Why == BranchFailure.ForLanding ? $"gate {checking.Gate}" : Starts(),
                 Tip = $"Commit {PlanChecksText.Short(checking.Commit)}",
             };
+            return checking.Why == BranchFailure.ForLanding ? told with { Gate = checking.Gate } : Starting(told);
         }
 
-        static PlanDoing Waits(string what, string? then = null) => new(PlanDoingKind.Waiting, what) { Next = then };
-        static PlanDoing Stops(string what, string? then = null) => new(PlanDoingKind.Stopped, what) { Next = then };
+        static PlanDoing Waits(string what) => new(PlanDoingKind.Waiting, what);
+        static PlanDoing Stops(string what) => new(PlanDoingKind.Stopped, what);
 
         // A task under way is what the plan is doing. A mend is for no step, so no step shows it.
         if (state.Tasks.LastOrDefault(task => task is { Dropped: false, Discarded: false, Merged: null }) is not null)
@@ -158,7 +187,7 @@ public static class PlanActivity
         // What ran them is gone, or they have not begun.
         if (state.Owed is not null)
         {
-            return Waits($"Checks due after {into} moved", Starts()) with { Tip = $"Commit {PlanChecksText.Short(state.Owed)}" };
+            return Starting(Waits($"Checks due after {into} moved") with { State = "Checks due", Tip = $"Commit {PlanChecksText.Short(state.Owed)}" });
         }
 
         if (view.Landing is { } landing)
@@ -182,7 +211,7 @@ public static class PlanActivity
         {
             return state.HeldGate?.Gate == gate ? Waits($"Gate {gate} held for the owner")
                 : state.LandingEscalation is { } landingFailed && landingFailed.Commit == tip ? Stops($"{landingFailed.Check} failed for the landing at {gate}")
-                : held.CheckedOut ? Stops(checkedOut, Starts())
+                : held.CheckedOut ? Starting(Stops(checkedOut))
                 : tip is not null && state.LandingDue(gate, tip) ? Waits($"Checks due for the landing at {gate}")
                 : null;
         }
@@ -190,10 +219,10 @@ public static class PlanActivity
         if (next.Count > 0)
         {
             // A used-up budget holds only what would start: a landing and owed checks go on.
-            return held.SpentOut ? Stops("Budget used up", Starts())
-                : held.CheckedOut ? Stops(checkedOut, Starts())
-                : next.All(step => held.Unbriefed.Contains(step.Letter)) ? Waits("Waiting for the owner's brief", Starts())
-                : held.Full is { } most ? Waits("Waiting for a free place", Starts()) with { Tip = most == 1 ? "1 task may run at once" : $"{most} tasks may run at once" }
+            return held.SpentOut ? Starting(Stops("Budget used up"))
+                : held.CheckedOut ? Starting(Stops(checkedOut))
+                : next.All(step => held.Unbriefed.Contains(step.Letter)) ? Starting(Waits("Waiting for the owner's brief"))
+                : held.Full is { } most ? Starting(Waits("Waiting for a free place") with { Tip = most == 1 ? "1 task may run at once" : $"{most} tasks may run at once" })
                 : null;
         }
 

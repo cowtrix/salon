@@ -22,7 +22,11 @@ salon writes it. The document names what the plan asks for in lines of their own
 step: `Territory: src/**, tests/**`, the paths its tasks may write, and `Budget: 2,000,000`, in
 tokens. A plan that names no territory is not approved, and `salon plan check` says so;
 `--budget` at the approval is used in place of the document's, and one or the other is needed.
-Approving the plan as committed is the grant, and the approval prints the territory. An
+Approving the plan as committed is the grant, and the approval prints the territory.
+A line `Display title: Report clearing`, also outside any step, is optional. The page shows it
+where the plan is listed or selected, and keeps the heading in the plan's details. Where the
+line is absent or blank, the heading is shown. The plan's summary commit keeps the heading.
+Addresses do not change with it. A second such line is refused. An
 approved change of territory is written into that line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
