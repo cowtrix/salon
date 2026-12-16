@@ -131,8 +131,14 @@
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
-- **A Desk's column** has its counts, what waits on the person, its notes and then the
-  repository's commit history: the last 100 commits of the checked-out head, newest first, on
+- **A Desk's column** has its counts, what waits on the person, the active plans, its notes
+  and then the repository's commit history. **Active plans** are the repository's live plans
+  not already listed as waiting, each with its heading as a link that selects it and its
+  state; those that ask something of the person, or hold something that waits, come first. The
+  group is left out when there is none. Notes and commits are each folded under their heading,
+  which counts the entries loaded; an opened one stays open while the page is up, for that
+  Desk only. A note file that cannot be read says so without opening anything.
+  The history is the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
   a link to it, or as text where it is not on the page. A part of a step leads to its step.
@@ -143,7 +149,7 @@
   a `.waits` button for each open item of the selection (a question, a choice, an escalation,
   a fork or a proposal), which points the bar at the agent that put it; none is folded behind
   the figures. A question or choice is not drawn in the column. Folded, each opened by its summary: a task's
-  details, a transcript. A step's role and the note left for a plan's owner each open in a
+  details, a transcript, a Desk's notes and commits. A step's role and the note left for a plan's owner each open in a
   dialog, from the step's title and from a `Notes for the owner` button; a note that cannot be
   read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
@@ -194,6 +200,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `sixty-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `busy-desk`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

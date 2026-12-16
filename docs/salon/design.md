@@ -731,6 +731,12 @@ figures, a row for each finding with its detail closed, and the whole result one
 - An attempt whose agent gave no answer, or that salon failed on other grounds, shows "No
   verdict", not a fail.
 
+Changed 2026-12-16, in SAL-PL-40a: **a Desk's column shows what needs attention before what
+has happened.** After what waits on the person come the active plans, by title and state, and
+only then the notes and the commit history, both folded with a count of what is loaded. A plan
+listed as waiting is not listed again among the active ones, so that no request is hidden and
+no plan is shown twice. A failure to read the notes is never folded away.
+
 ## 4. Triage
 
 Triage decides two separate things: the **shape** of the workflow, and the **model** on each

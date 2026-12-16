@@ -60,6 +60,7 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
     private readonly Dictionary<string, string> _doing = [];
     private readonly Dictionary<string, IReadOnlyList<CommitHistoryEntry>> _commits = [];
     private readonly Dictionary<string, OwnerNoteView> _ownerNotes = [];
+    private readonly Dictionary<string, DeskNotesView> _notes = [];
     private readonly List<WorldLink> _links = [];
     private readonly HashSet<string> _talkable = new(StringComparer.Ordinal);
     private readonly HashSet<(string Repository, string TaskId)> _archived = [];
@@ -209,6 +210,18 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
             return _commits.GetValueOrDefault(nodeId);
         }
     }
+
+    public DeskNotesView? Notes(string nodeId)
+    {
+        lock (_gate)
+        {
+            return _notes.GetValueOrDefault(nodeId);
+        }
+    }
+
+    /// <summary>What the repository's Desk has noted.</summary>
+    internal void Note(string repository, params DeskNoteEntry[] notes) =>
+        _notes[WorldView.DeskNodeId(repository)] = new DeskNotesView("The Desk's own notes:", notes);
 
     public OwnerNoteView? OwnerNote(string nodeId)
     {

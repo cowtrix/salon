@@ -192,7 +192,56 @@ public static class Scenes
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
+        (new("busy-desk", "a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
     ];
+
+    private static void BusyDesk(MockWorld world)
+    {
+        static PlanStepView[] Two(PlanStepState first, PlanStepState landing) =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", first),
+            Step("b", "**The landing.** The record lands.", landing, gate: true) with { After = ["a"] },
+        ];
+
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Watching the exports.", NodeState.AwaitingHuman);
+        world.Offer(
+            desk,
+            "Desk",
+            "Where should the new report be written?",
+            [
+                new("docs", "docs/reports", "It is found with the other reports", "A move"),
+                new("out", "out/", "It is kept out of the repository", "A move and a change to the ignore list"),
+            ],
+            "docs",
+            "Every report so far lives there.",
+            "A report in the wrong place is lost to the one who looks for it.",
+            proceedsMeanwhile: false);
+
+        world.AddPlan("demo", "Reports are kept for a week and cleared away each night, and the clearing is logged", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Running, PlanStepState.Waiting));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Runs = false, Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]) });
+        world.AddPlan("demo", "Webhooks are retried", finished: true, budget: null, Two(PlanStepState.Done, PlanStepState.Done));
+
+        // One task at its gate, and one under way.
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+
+        world.Note("demo",
+        [
+            .. Enumerable.Range(1, 12).Select(n => new Salon.UI.DeskNoteEntry(
+                $"N{n}",
+                n <= 3 ? "rules" : n <= 9 ? "incidents" : "facts",
+                $"A check of the exporter failed while the machine was busy and passed when it ran again unchanged. Before asking for more budget, read the check's output and see whether the same test has passed unchanged before ({n}).",
+                MockWorld.Start - TimeSpan.FromDays(13 - n))),
+        ]);
+        foreach (var n in Enumerable.Range(1, 30))
+        {
+            world.Commit("demo", $"salon: [DEM-PL-1 tick] step a, part {n} of the record of progress", "Robin Vale", "DEM-PL-1");
+        }
+    }
 
     private static void PlanToolbars(MockWorld world)
     {

@@ -761,8 +761,14 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .talk .waits { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); color: var(--awaiting); max-width: 100%; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 .world.wide .column { width: min(76rem, 68vw); }
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
-.column .waiting-list { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
-.column .waiting-list li { align-items: center; display: flex; gap: 0.6rem; }
+.column .waiting-list, .column .desk-plans { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
+.column .waiting-list li, .column .desk-plans li { align-items: center; display: flex; gap: 0.6rem; }
+.column .desk-plans li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
+.column .desk-plans button { overflow-wrap: anywhere; text-align: left; }
+.column .fold-head { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
+.column .fold-head::before { content: "▸"; display: inline-block; width: 1rem; }
+.column .fold-head[aria-expanded="true"]::before { content: "▾"; }
+.column .desk-notes .note-text { overflow-wrap: anywhere; unicode-bidi: isolate; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }
 .column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }
@@ -780,7 +786,7 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column-head h2 { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; }
 
 /* A name may read right to left; it does not reorder what is drawn beside it. */
-.column-head h2, .task-head h1, .what, .column-crumbs li, .waiting-list li, .bar-list button, .mark .label, .bar-to b, .column .talk .message, .column .toolbar .message, .column .facts dd { unicode-bidi: isolate; }
+.column-head h2, .task-head h1, .what, .column-crumbs li, .waiting-list li, .desk-plans li, .bar-list button, .mark .label, .bar-to b, .column .talk .message, .column .toolbar .message, .column .facts dd { unicode-bidi: isolate; }
 code.address { background: var(--soft); border-radius: 5px; color: var(--muted); font-size: 0.78rem; padding: 0.05rem 0.4rem; }
 .column .task-head h1 { display: none; }
 .column .task-head .badge { display: none; }
