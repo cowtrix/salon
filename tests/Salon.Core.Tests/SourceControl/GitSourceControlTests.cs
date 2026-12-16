@@ -26,6 +26,17 @@ public sealed class GitSourceControlTests : SourceControlContractTests
     }
 
     [Fact]
+    public void ListFilesAt_lists_a_link_so_that_reading_it_can_be_refused()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["dir/a.txt"] = "alpha\n" }, Author);
+        var repository = fixture.SourceControl.Open(folder, Author);
+        var withLink = fixture.CommitLink(folder, repository.Head(), "dir/link", "a.txt");
+
+        Assert.Equal(["dir/a.txt", "dir/link"], repository.ListFilesAt(withLink, "dir"));
+    }
+
+    [Fact]
     public void RemoveWorkingCopy_does_not_follow_a_link_left_in_the_copy()
     {
         using var fixture = new GitSourceControlFixture();

@@ -692,6 +692,19 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Null(repo.R.ReadFileAt("no-such-commit", "a.txt"));
     }
 
+    [Fact]
+    public void ListFilesAt_gives_what_is_committed_directly_in_a_folder_and_nothing_for_a_file_or_a_missing_folder_or_commit()
+    {
+        var repo = Make(new Dictionary<string, string> { ["a.txt"] = "alpha\n", ["dir/z.txt"] = "z\n", ["dir/b.txt"] = "b\n", ["dir/deep/d.txt"] = "d\n", ["dirt/e.txt"] = "e\n" });
+        Write(repo.Folder, "dir/uncommitted.txt", "new\n");
+
+        Assert.Equal(["dir/b.txt", "dir/z.txt"], repo.R.ListFilesAt(repo.Base, "dir"));
+        Assert.Equal(["dir/deep/d.txt"], repo.R.ListFilesAt(repo.Base, "dir/deep"));
+        Assert.Empty(repo.R.ListFilesAt(repo.Base, "a.txt"));
+        Assert.Empty(repo.R.ListFilesAt(repo.Base, "missing"));
+        Assert.Empty(repo.R.ListFilesAt("no-such-commit", "dir"));
+    }
+
     // ---- Export
 
     [Fact]

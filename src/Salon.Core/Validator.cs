@@ -27,7 +27,8 @@ public static partial class Validator
     /// </summary>
     public static IReadOnlyList<Violation> Validate(Workflow workflow, IReadOnlyList<string>? protectedPaths = null, bool inPlan = false)
     {
-        protectedPaths ??= Policy.BuiltInProtectedPaths;
+        // A plan's task runs without the person's gate, so it is never the drafting workflow.
+        protectedPaths = SpecialistDrafting.Guarding(protectedPaths ?? Policy.BuiltInProtectedPaths, !inPlan && SpecialistDrafting.Is(workflow));
 
         var structural = CheckStructure(workflow);
         if (structural.Count > 0)

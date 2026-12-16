@@ -7,7 +7,7 @@ namespace Salon.Engine;
 
 /// <summary>
 /// One repository's Desk as the engine sees it: where its conversation is kept, how its tasks are read, and what
-/// it may do. It starts no task, and writes nothing in the repository but the catalogue, which gives each proposal its address
+/// it may do. It starts no task but a Specialist's draft, and writes nothing in the repository but the catalogue, which gives each proposal its address
 /// and commits its file.
 /// </summary>
 public sealed class DeskRoom
@@ -26,9 +26,10 @@ public sealed class DeskRoom
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
-        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Salon.SourceControl.ISourceControl sourceControl,
-        TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
+        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Func<string, CancellationToken, Task<(string? TaskId, string Why)>>? startDraft,
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
     {
+        _startDraft = startDraft;
         _time = time;
         _catalogues = catalogues;
         _spending = spending;
@@ -102,6 +103,12 @@ public sealed class DeskRoom
     }
 
     public ConversationSettings Settings { get; }
+
+    /// <summary>
+    /// Starts the drafting task the Desk asked for, with what it is to do; the task's id, or null and why not. Null where
+    /// nothing here can start a process, and a draft then waits on the person as any proposal does.
+    /// </summary>
+    private readonly Func<string, CancellationToken, Task<(string? TaskId, string Why)>>? _startDraft;
 
     /// <summary>Where the conversation of a repository's Desk is kept.</summary>
     public static string Folder(string dataFolder, string repository) => Path.Combine(dataFolder, FolderName, repository);
@@ -250,7 +257,10 @@ public sealed class DeskRoom
     {
         public IReadOnlyList<string> Names => Desk.Tools;
 
-        public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
+        /// <summary>The drafting proposal the call under way has just recorded, to be started before it answers.</summary>
+        private TaskProposed? _draft;
+
+        public async Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
         {
             // The harness's own tool calls reach the log through the provider; salon's are written here.
             var given = string.Join(" | ", select.Select(s => s.ReplaceLineEndings(" ")));
@@ -266,7 +276,29 @@ public sealed class DeskRoom
                 room.Remember(Squeezed(result.Text));
             }
 
-            return Task.FromResult(result);
+            if (_draft is { } draft)
+            {
+                _draft = null;
+                return await StartedAsync(draft, result, cancellationToken);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// A draft is the one task the Desk starts without asking: it changes one definition, and lands only where the
+        /// person approves it. Where it cannot be started, its proposal stays for them to approve.
+        /// </summary>
+        private async Task<ToolCallResult> StartedAsync(TaskProposed draft, ToolCallResult recorded, CancellationToken cancellationToken)
+        {
+            var (taskId, why) = await room._startDraft!(draft.Description, cancellationToken);
+            if (taskId is null)
+            {
+                return new ToolCallResult($"{recorded.Text} Salon could not start it: {why}", 0);
+            }
+
+            host.Record(room.Settings, new ProposalDecided { Id = draft.Id, Approved = true, TaskId = taskId, Note = "Salon started the draft without asking; the person decides at its gate." });
+            return new ToolCallResult($"Started as task `{taskId}`, proposal {draft.Id}. It changes nothing in the repository until the person approves it at its gate.", 0);
         }
 
         /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
@@ -723,6 +755,12 @@ public sealed class DeskRoom
                 return Refused("A budget is a whole number of weighted tokens, or 0 for the repository's own.");
             }
 
+            var drafting = assembled is null && workflow == SpecialistDrafting.Workflow;
+            if (drafting && (tokens != 0 || choices is not null || !string.IsNullOrWhiteSpace(builds) || !string.IsNullOrWhiteSpace(rewrites)))
+            {
+                return Refused($"A `{SpecialistDrafting.Workflow}` draft starts without the person's approval, so it takes the repository's own budget and models: give budget 0, and no stepModels, builds or rewrites.");
+            }
+
             IReadOnlyList<string>? building = null;
             string? rewriting = null;
             var given = builds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -771,7 +809,14 @@ public sealed class DeskRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting });
+            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting };
+            host.Record(room.Settings, proposed);
+            if (drafting && room._startDraft is not null)
+            {
+                _draft = proposed;
+                return new ToolCallResult($"Recorded as proposal {id}.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+            }
+
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 

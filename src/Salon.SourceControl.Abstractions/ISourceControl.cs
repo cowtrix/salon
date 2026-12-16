@@ -216,6 +216,12 @@ public interface IRepository
     /// </summary>
     string? ReadFileAt(string commit, string path);
 
+    /// <summary>
+    /// The paths (forward slashes, from the top) of what is directly in a folder of a commit and is not itself a folder,
+    /// a link among them, sorted ordinally. Empty when the folder is missing or is a file, or the commit is not there.
+    /// </summary>
+    IReadOnlyList<string> ListFilesAt(string commit, string folder);
+
     /// <summary>The name the person has configured for their own commits here, or an empty string when none is.</summary>
     string UserName();
 

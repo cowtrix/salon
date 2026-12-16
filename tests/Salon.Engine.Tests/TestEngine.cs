@@ -20,8 +20,8 @@ internal static partial class TestEngine
         Driver(repositoryPath, provider, sourceControl, time, toolServer);
 
     public static DeskRoom DeskRoom(
-        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, ISourceControl sourceControl, SalonConfig? config = null) =>
-        Of<DeskRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, workflows, model, config);
+        string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, ISourceControl sourceControl, SalonConfig? config = null, Func<string, CancellationToken, Task<(string? TaskId, string Why)>>? startDraft = null) =>
+        Of<DeskRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, workflows, model, startDraft, config);
 
     public static OwnerRoom OwnerRoom(
         string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl, SalonConfig? config = null) =>
