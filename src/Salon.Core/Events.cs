@@ -255,6 +255,7 @@ public sealed record FrictionReported : TaskEvent
 
 public sealed record StepStarted : TaskEvent
 {
+    public string? Provider { get; init; }
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
 
@@ -645,6 +646,7 @@ public sealed record BudgetExceeded : TaskEvent
 /// </summary>
 public sealed record ProviderLimitReached : TaskEvent
 {
+    public string? Provider { get; init; }
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
 

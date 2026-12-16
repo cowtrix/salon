@@ -23,14 +23,15 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "script", "budget", "description", "description-file", "claude-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "steps", "builds", "rewrites", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
         salon task <workflow> --provider fake --script <script.json> [--budget <weighted tokens>]
                   [--description <text> | --description-file <path>] [--task-id <id>]
-        salon task <workflow> --provider claude-code --description <text> | --description-file <path>
-                  [--budget <weighted tokens>] [--claude-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+        salon task <workflow> --provider claude-code|codex --description <text> | --description-file <path>
+        salon task <workflow> --default-provider <provider> --description <text>
+                  [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|decline [--reason <text>]
@@ -49,7 +50,7 @@ public sealed class Program
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon friction
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval review [<case>...], with the options of probes
         salon eval pin <run>
         salon eval reviews
@@ -599,9 +600,12 @@ public sealed class Program
         }
 
         // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
-        if (full.TryGetValue("claude-path", out var claude) && claude.IndexOfAny(['/', '\\']) >= 0)
+        foreach (var key in new[] { "claude-path", "codex-path" })
         {
-            full["claude-path"] = Full(claude);
+            if (full.TryGetValue(key, out var executable) && executable.IndexOfAny(['/', '\\']) >= 0)
+            {
+                full[key] = Full(executable);
+            }
         }
 
         return full;
@@ -621,15 +625,20 @@ public sealed class Program
                 && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
     }
 
-    private async Task<Driver> NewDriver(IAgentProvider provider)
+    private async Task<Driver> NewDriver(IAgentProvider provider, IReadOnlyList<IAgentProvider> others)
     {
         _process.EndChildrenWithIt();
-        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        if (others.Append(provider).Any(p => p.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)))
         {
             _toolServer = await _toolServers();
         }
 
         var driver = _drivers.For(_working, provider, _queues(_data), _data, _toolServer);
+        foreach (var other in others)
+        {
+            driver.RegisterProvider(other);
+        }
+
         driver.Driving = _detachedAs is null ? null : Detach;
         driver.BuildVersion = KnownBuild(Version, Revision);
         return driver;
@@ -723,11 +732,13 @@ public sealed class Program
     private async Task<int> TaskAsync(string nameOrPath, string[] rest)
     {
         var flags = ParseFlags(rest);
-        if (flags is null || !flags.TryGetValue("provider", out var providerName) || flags.Keys.Any(k => !KnownFlags.Contains(k)))
+        if (flags is null || flags.ContainsKey("provider") == flags.ContainsKey("default-provider") || flags.Keys.Any(k => !KnownFlags.Contains(k)))
         {
             return Fail(Invalid, Usage);
         }
 
+        var pinned = flags.ContainsKey("provider");
+        var providerName = flags[pinned ? "provider" : "default-provider"];
         long? budget = null;
         if (flags.TryGetValue("budget", out var budgetText))
         {
@@ -750,7 +761,7 @@ public sealed class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
+        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -778,9 +789,27 @@ public sealed class Program
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };
-        var driver = await NewDriver(_providers(providerName, providerOptions));
+        var workflow = LoadWorkflow(nameOrPath);
+        var provider = _providers(providerName, providerOptions);
+        List<IAgentProvider> others = [];
+        if (!pinned)
+        {
+            var config = ConfigLoader.Load(_working) with { Provider = providerName };
+            workflow = ModelSelection.Bind(workflow, config, out var refusal);
+            if (refusal is not null)
+            {
+                return Fail(SetupFailed, refusal);
+            }
+
+            foreach (var name in workflow.Steps.Select(s => s.Assignment?.Provider).OfType<string>().Distinct().Where(n => n != providerName))
+            {
+                others.Add(_providers(name, providerOptions));
+            }
+        }
+
+        var driver = await NewDriver(provider, others);
         WarnOfClaims();
-        return Report(await driver.StartAsync(LoadWorkflow(nameOrPath), options));
+        return Report(await driver.StartAsync(workflow, options));
     }
 
     /// <summary>Prints a warning for each claim in the repository's salon.json that the machine's budget could never grant.</summary>
@@ -883,7 +912,7 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if ((config.Models.GetValueOrDefault("owner") ?? config.Models.GetValueOrDefault("strong") ?? config.Models.Values.FirstOrDefault()) is not { } model)
+        if (ModelSelection.ConversationModel(config, "owner") is not { } model)
         {
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
@@ -946,7 +975,7 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if ((config.Models.GetValueOrDefault("desk") ?? config.Models.GetValueOrDefault("strong") ?? config.Models.Values.FirstOrDefault()) is not { } model)
+        if (ModelSelection.ConversationModel(config, "desk") is not { } model)
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
@@ -1041,7 +1070,8 @@ public sealed class Program
     private Task<Driver> DriverFor(string taskId)
     {
         var info = Driver.ReadTaskInfo(_working, taskId, _sourceControl);
-        return NewDriver(_providers(info.ProviderName, FullOptions(info.ProviderOptions)));
+        var options = FullOptions(info.ProviderOptions);
+        return NewDriver(_providers(info.ProviderName, options), [.. info.OtherProviders.Select(name => _providers(name, options))]);
     }
 
     private static Dictionary<string, string>? ParseFlags(string[] args)

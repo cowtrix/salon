@@ -84,6 +84,11 @@ public sealed record ToolPlan(string? CommandLine, string? Refusal);
 /// <summary>Turns a call to one of salon's tools into the project's command line. The caller never supplies one.</summary>
 public static class ToolCommands
 {
+    public const string ListFiles = "list_files";
+    public const string ReadFile = "read_file";
+    public const string SearchFiles = "search_files";
+    public const string EditFile = "edit_file";
+
     public const string Build = "build";
     public const string Test = "test";
 

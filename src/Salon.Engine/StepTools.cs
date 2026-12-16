@@ -36,6 +36,7 @@ internal sealed record RecordedCall(int Number, string Tool, string Output, Comm
 /// <summary>Carries out the tool calls of one attempt of a step, one at a time, in that attempt's worktree.</summary>
 internal sealed class StepTools : IStepTools, IAsyncDisposable
 {
+    private readonly StepFiles? _files;
     private readonly SalonConfig _config;
     private readonly Step _step;
     private readonly int _attempt;
@@ -113,7 +114,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         int fetched = 0,
         int reported = 0,
         string description = "",
-        Func<long>? budget = null)
+        Func<long>? budget = null,
+        StepFiles? files = null)
     {
         _budget = budget;
         _description = description;
@@ -142,6 +144,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _append = append;
         _afterStarted = afterStarted;
         Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description);
+        if (files is not null)
+        {
+            _files = files;
+            Names = files.Offer(Names);
+        }
+
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
 
@@ -231,6 +239,43 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (_closed || stop.IsCancellationRequested)
             {
                 return NotCarriedOut();
+            }
+
+            if (tool == ToolCommands.EditFile)
+            {
+                var path = select.FirstOrDefault() ?? "";
+                if (_files is null || !Names.Contains(tool))
+                {
+                    return Refuse(tool, [path], "This step cannot edit files.");
+                }
+
+                var edit = _files.Edit(select, file => _outsideScope([file]).Count == 0);
+                if (edit.Refused)
+                {
+                    return Refuse(tool, [path], edit.Text);
+                }
+
+                AgentWrote(path);
+                _append(new FileChanged { StepId = _step.Id, Attempt = _attempt, Path = path });
+                return edit;
+            }
+
+            if (StepFiles.Tools.Contains(tool))
+            {
+                if (_files is null)
+                {
+                    return Refuse(tool, select, "This step has no file reader.");
+                }
+
+                var result = _files.Read(tool, select, stop.Token);
+                if (result.Refused)
+                {
+                    return Refuse(tool, select, result.Text);
+                }
+
+                var read = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = Shown(select) });
+                _append(Finished(read, 0, $"Gave {result.Text.Length} characters.", ToolCallFinished.Completed));
+                return result;
             }
 
             if (tool == TaskNames.Tool)
@@ -876,6 +921,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             foreach (var file in files)
             {
                 File.Delete(Path.Combine(_worktree.Folder, file));
+                _files?.Deleted(file);
                 deleted.Add(file);
             }
         }

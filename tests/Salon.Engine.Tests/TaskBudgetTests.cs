@@ -47,6 +47,24 @@ public sealed class TaskBudgetTests
     }
 
     [Fact]
+    public async Task A_task_uses_its_providers_models_and_their_weights_even_when_the_repository_defaults_to_another()
+    {
+        var config = SalonJson.ParseConfig("""
+            {
+              "models": { "strong": "other" },
+              "providers": { "fake": { "models": {
+                "strong": { "id": "author", "weight": 2 }, "verifier": "reviewer"
+              } } }
+            }
+            """);
+        using var repo = new SimulatedTestRepo(config with { Checks = DefaultConfig.Checks });
+
+        await Start(Made(repo), 150);
+
+        Assert.Equal(200, Assert.Single(repo.Events("r").OfType<BudgetExceeded>()).Used);
+    }
+
+    [Fact]
     public async Task A_log_already_written_counts_under_the_weights_of_now_and_a_task_thereby_used_up_stops()
     {
         using var repo = new SimulatedTestRepo();

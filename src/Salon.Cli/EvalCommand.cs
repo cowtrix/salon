@@ -52,10 +52,10 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 
     public const string Usage = """
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval review [<case>...], with the options of probes
         salon eval tasks [<case>...] --provider <provider> --budget <weighted tokens> [--model <level>=<model>]...
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable>]
+                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval pin <run>
         salon eval reviews
         """;
@@ -172,7 +172,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 continue;
             }
 
-            if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
+            if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path" or "codex-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
             {
                 return Fail(Program.Invalid, Usage);
             }
@@ -201,8 +201,8 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         }
 
         var root = world.Root();
-        var config = ConfigLoader.Load(root);
-        var model = config.Models.GetValueOrDefault(named, named);
+        var config = ConfigLoader.Load(root) with { Provider = providerName };
+        var model = config.SelectedModels.GetValueOrDefault(named, named);
         var review = command == "review";
         var all = Probes.Reader().ReadAll(world.CasesFolder)
             .Where(c => tasks ? c is TaskCase : review ? c is ReviewCase : c is ProbeCase)
@@ -229,7 +229,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 
         var saved = results.Read();
         var baseline = Baseline.Read(root);
-        var options = flags.Where(f => f.Key is "script" or "claude-path").ToDictionary(f => f.Key, f => f.Value);
+        var options = flags.Where(f => f.Key is "script" or "claude-path" or "codex-path").ToDictionary(f => f.Key, f => f.Value);
         var provider = world.Provider(providerName, options);
         var (commit, changed) = world.Salon(root);
         var serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null;
@@ -246,7 +246,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 return Fail(Program.Invalid, $"No task case uses the level '{unused}'. The levels are: {string.Join(", ", used)}.");
             }
 
-            if (used.FirstOrDefault(level => !levels.ContainsKey(level) && !config.Models.ContainsKey(level)) is { } missing)
+            if (used.FirstOrDefault(level => !levels.ContainsKey(level) && !config.SelectedModels.ContainsKey(level)) is { } missing)
             {
                 return Fail(Program.SetupFailed, $"No model is given for the level '{missing}': give --model {missing}=<model>, or map it under models in {SalonConfig.RelativePath}.");
             }
@@ -254,7 +254,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             var settings = new TaskSettings
             {
                 Provider = provider,
-                Models = used.ToDictionary(level => level, level => levels.TryGetValue(level, out var chosen) ? config.Models.GetValueOrDefault(chosen, chosen) : config.Models[level]),
+                Models = used.ToDictionary(level => level, level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels[level]),
                 Weights = config,
                 CasesFolder = world.CasesFolder,
                 Commit = commit,

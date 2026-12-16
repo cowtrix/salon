@@ -1,0 +1,147 @@
+using Salon.Core;
+using Salon.Providers;
+
+namespace Salon.Engine.Tests;
+
+public sealed class ReviewFilesTests
+{
+    private sealed class Reader : IAgentProvider
+    {
+        public string Name => "reader";
+        public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools | ProviderCapabilities.NeedsFileTools;
+
+        public async IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var read = await request.Tools!.CallAsync("read_file", ["README.md", "1"], cancellationToken);
+            yield return new AgentText(read.Refused ? "refused" : read.Text);
+            var path = request.Kind == AgentStepKind.Author ? "src/ok.txt" : "src/reviewer.txt";
+            var edit = await request.Tools.CallAsync("edit_file", [path, "", "pass"], cancellationToken);
+            yield return new AgentText(edit.Refused ? "refused edit" : "wrote");
+            var outside = await request.Tools.CallAsync("edit_file", ["README.md", "readme", "changed"], cancellationToken);
+            yield return new AgentText(outside.Refused ? "outside refused" : "outside written");
+            yield return new AgentFinished("pass", true);
+        }
+    }
+
+    [Fact]
+    public async Task Both_author_and_reviewer_can_read_beyond_the_authors_write_scope()
+    {
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.Driver(new Reader());
+        driver.Commands = new SimulatedChecks();
+        var run = await driver.StartAsync(Templates.Load("reviewed"), new TaskOptions());
+        var messages = repo.Events(run.TaskId).OfType<AgentOutput>().ToList();
+        Assert.Contains(messages, m => m.StepId == "implement" && m.Text.Contains("readme", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.StepId == "review" && m.Text.Contains("readme", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.StepId == "implement" && m.Text == "outside refused");
+        Assert.Contains(messages, m => m.StepId == "review" && m.Text == "refused edit");
+        Assert.Equal(TaskOutcome.AwaitingGate, run.Outcome);
+        Assert.Equal("src/ok.txt", Assert.Single(repo.Events(run.TaskId).OfType<FileChanged>()).Path);
+    }
+
+    [Fact]
+    public void A_protected_path_is_refused_even_when_the_write_scope_would_allow_it()
+    {
+        using var repo = new SimulatedTestRepo();
+        var author = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, author.Kind, repo.Root, null, null)!;
+        var edit = files.Edit(["src/guarded.txt", "", "changed"],
+            path => Driver.OutsideScope(author, ["src/guarded.txt"], [path]).Count == 0);
+        Assert.True(edit.Refused);
+        Assert.False(File.Exists(Path.Combine(repo.Root, "src/guarded.txt")));
+    }
+
+    [Fact]
+    public void An_author_sees_an_edit_and_cannot_overwrite_a_later_change()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("src/source.txt", "one\r\ntwo\r\n");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Author, repo.Root, null, null)!;
+        Assert.False(files.Edit(["src/source.txt", "one\ntwo", "new\ntext"], _ => true).Refused);
+        Assert.Contains("new\r\ntext\r\n", files.Read("read_file", ["src/source.txt", "1"], default).Text);
+        repo.Write("src/source.txt", "newer text");
+        Assert.True(files.Edit(["src/source.txt", "text", "words"], _ => true).Refused);
+        Assert.Equal("newer text", File.ReadAllText(Path.Combine(repo.Root, "src/source.txt")));
+    }
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("src/../other")]
+    [InlineData("src/file:stream")]
+    [InlineData("/absolute")]
+    [InlineData("private/info")]
+    public void An_edit_cannot_leave_the_copy_or_write_source_control_metadata(string path)
+    {
+        using var repo = new SimulatedTestRepo();
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Author, repo.Root, null, null, "private")!;
+        Assert.True(files.Edit([path, "", "change"], _ => true).Refused);
+    }
+
+    [Fact]
+    public void A_long_file_can_be_read_in_full_across_a_split_character()
+    {
+        using var repo = new SimulatedTestRepo();
+        var text = string.Concat(Enumerable.Repeat("🍐a", 9000));
+        repo.Write("long.txt", text);
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        string Part(string part)
+        {
+            var answer = files.Read("read_file", ["long.txt", part], default).Text;
+            return System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(answer)).Split('\n', 2)[1];
+        }
+
+        Assert.Equal(text, Part("1") + Part("2"));
+        Assert.True(files.Read("read_file", ["long.txt", "3"], default).Refused);
+    }
+
+    [Fact]
+    public void A_link_to_another_directory_cannot_bring_its_files_into_a_review()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var outside = new SimulatedTestRepo();
+        outside.Write("private.txt", "hidden text");
+        var link = Path.Combine(repo.Root, "linked");
+        try
+        {
+            Directory.CreateSymbolicLink(link, outside.Root);
+        }
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is IOException or UnauthorizedAccessException)
+        {
+            // Some Windows accounts cannot make symbolic links.
+            return;
+        }
+
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Author, repo.Root, null, null)!;
+        var edit = files.Edit(["linked/new.txt", "", "contents"], _ => true);
+        Directory.Delete(link);
+        Assert.True(edit.Refused);
+        Assert.True(files.Read("read_file", ["linked/private.txt", "1"], default).Refused);
+        Assert.DoesNotContain("hidden text", files.Read("search_files", ["hidden", ""], default).Text);
+    }
+
+    [Fact]
+    public void A_review_can_search_context_outside_the_change_but_only_its_own_diffs_in_scratch()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("docs/limits.md", "Limits\nAccept 1..37\n");
+        repo.Write("docs/other.md", "Accept 10037");
+        using var scratch = new SimulatedTestRepo();
+        scratch.Write("change.diff", "first change");
+        scratch.Write("since-last-review.diff", "second change");
+        scratch.Write("private.txt", "Accept 1..37");
+        var diff = Path.Combine(scratch.Root, "change.diff");
+        var since = Path.Combine(scratch.Root, "since-last-review.diff");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, diff, since)!;
+        repo.Write("docs/limits.md", "later edit");
+
+        Assert.Contains("docs/limits.md", files.Read("list_files", ["docs/"], default).Text);
+        Assert.Equal("docs/limits.md:2: Accept 1..37", files.Read("search_files", ["1..37", ""], default).Text.Trim());
+        Assert.Contains("Accept 1..37", files.Read("read_file", ["docs/limits.md", "1"], default).Text);
+        Assert.Contains("first change", files.Read("read_file", [diff, "1"], default).Text);
+        Assert.Contains("second change", files.Read("read_file", [since, "1"], default).Text);
+        var other = Path.Combine(scratch.Root, "private.txt");
+        Assert.True(files.Read("read_file", [other, "1"], default).Refused);
+        Assert.True(files.Read("read_file", [Path.GetRelativePath(repo.Root, other), "1"], default).Refused);
+    }
+}

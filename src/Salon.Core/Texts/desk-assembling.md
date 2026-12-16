@@ -6,7 +6,7 @@ The steps are:
 A step has the form `{ "id": ..., "step": ..., "model": ..., "territories": [...], "verifies": [...], "inputs": [...], "goesTo": ... }`:
 - `id` is the step's own name in the workflow. The name has at most 48 letters, digits, `-` and `_`, and begins with a letter or digit.
 - `step` is one of the steps listed above. Where a step does not take a field, leave the field out. Do not give the field as null.
-- `model` is a level. Give a level to every author and reviewer. The levels are {{levels}}. The level of a reviewer must differ from the level of the author. The models that the two levels stand for must differ too.
+- The models are {{levels}}. Give each author and reviewer a `model` from this list. Where the library step above gives a default in brackets, you may leave out `model`. An author and its reviewer must use different models.
 - `territories` are the places where an author may write, by name: {{territories}}. An author can write nowhere else. Give every author at least one territory. Give no territory to any other step.
 - `verifies` are the ids of the authors that a reviewer reviews. A later step must review every author.
 - `inputs` are the ids of earlier steps. The step is given the closing account of each of the earlier steps.

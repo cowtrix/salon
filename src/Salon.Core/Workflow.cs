@@ -43,8 +43,17 @@ public sealed record Step
 
     public string Role { get; init; } = "";
 
-    /// <summary>A role level resolved through <see cref="SalonConfig.Models"/>, never a concrete model name.</summary>
+    /// <summary>A configured name. Built-in steps use it only when the project has no default for the role.</summary>
     public string Model { get; init; } = "";
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ModelFallback { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelChoice? Assignment { get; init; }
+
+    [JsonIgnore]
+    public string SelectedModel => Assignment?.Name ?? Model;
 
     public IReadOnlyList<string> Inputs { get; init; } = [];
 
@@ -96,6 +105,9 @@ public sealed record Workflow
     public required string Id { get; init; }
     public IReadOnlyList<Step> Steps { get; init; } = [];
     public IReadOnlyList<Loop> Loops { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? StepModels { get; init; }
 
     /// <summary>
     /// Set by <see cref="Assembly.Build"/>: the workflow was put together by the Desk and is held to <see cref="Assembly.Hold"/>

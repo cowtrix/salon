@@ -28,3 +28,9 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
 Salon starts Claude Code without `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so that an
 agent is charged to the sign-in Claude Code has and not to an API account; a headless run
 uses a key whenever one is in its environment. `SALON_CLAUDE_USE_API_KEY=1` keeps them.
+
+For Codex, install the Codex CLI and sign in with `codex login`. Check with
+`codex login status`. Salon invokes `codex exec` and removes `OPENAI_API_KEY`,
+`CODEX_API_KEY` and `OPENAI_BASE_URL` from its environment. It uses the CLI's
+existing sign-in. The adapter was tried with `0.178.0-alpha.5` on Windows.
+It needs JSON events, structured output, ephemeral runs and HTTP MCP tools.

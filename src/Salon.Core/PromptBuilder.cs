@@ -297,9 +297,12 @@ public static class PromptBuilder
             if (tools.Contains(CannotDo.Tool))
             {
                 sb.Append("\n## If the work cannot be done\n\n");
-                sb.Append($"If what is asked cannot be done within what this step may write, or with what you have, call `{CannotDo.Tool}` and stop. ");
-                sb.Append("Give `reason` what stands in the way and what would have to change. The task then goes back to whoever asked for it. ");
-                sb.Append("Do not finish as though the work were done: a step that changes nothing has failed.\n");
+                sb.Append("Check whether the requirements can all be met with the information and write access you have. ");
+                sb.Append($"If the requirements conflict, call `{CannotDo.Tool}` immediately. ");
+                sb.Append($"If you lack the information or write access the work needs, call `{CannotDo.Tool}` immediately. ");
+                sb.Append("In `reason`, say what prevents the work and what would have to change. ");
+                sb.Append($"Stop after `{CannotDo.Tool}`. Skip the change description and the report. ");
+                sb.Append("Salon discards the attempt's changes and returns the task to whoever asked for the work.\n");
             }
 
             if (tools.Contains(DeleteFiles.Tool))
@@ -312,8 +315,9 @@ public static class PromptBuilder
             if (tools.Contains(DescribeChange.Tool))
             {
                 sb.Append("\n## Saying what you changed\n\n");
-                sb.Append($"Before you end, call `{DescribeChange.Tool}`. Give `text` what your change does, for its commit message: ");
-                sb.Append($"at most {DescribeChange.MostWords} words of plain text, with no line beginning `Salon-`. A later call replaces an earlier one.\n");
+                sb.Append($"If you have a change for salon to commit, call `{DescribeChange.Tool}` before you finish. ");
+                sb.Append($"In `text`, describe the change in at most {DescribeChange.MostWords} words of plain text. ");
+                sb.Append("No line may begin with `Salon-`. A later call replaces an earlier one.\n");
             }
 
             // A reviewer is asked for its report with its verdict, above.
@@ -470,6 +474,10 @@ public static class PromptBuilder
         {
             sb.Append(tool switch
             {
+                ToolCommands.ListFiles => "- `list_files` lists the text files of this step. Give `prefix` to narrow the paths.\n",
+                ToolCommands.EditFile => "- Use `edit_file` for all edits. Give a relative `path` with forward slashes, the exact text `before` found once and its replacement `after`. Give an empty `before` only to create a file. Read first.\n",
+                ToolCommands.ReadFile => "- `read_file` reads a listed `path` or the full path of a review diff. Give `part` from 1 for long files.\n",
+                ToolCommands.SearchFiles => "- `search_files` finds a literal `query` in those files. Case counts. Give `prefix` to narrow the paths.\n",
                 ToolCommands.Build => $"- `build` builds the project.{Runs(tool)} It returns a report of what failed and where, where one can be made from its output, and the whole output where not.\n",
                 ToolCommands.Test when selectTests => $"- `test` runs the project's tests.{Runs(tool)} Give `select` a list of test class or method names to run only those{RunsSelected()}.{Filters()} It returns a report of what failed, where one can be made from its output, and the whole output where not. Run the tests you added and those your change may have broken, by name. Do not run the whole suite: salon runs the workflow's checks after your step.\n",
                 ToolCommands.Test => $"- `test` runs all of the project's tests.{Runs(tool)} It cannot be narrowed to some of them. It returns a report of what failed, where one can be made from its output, and the whole output where not. Call it only where you need to know before you finish: salon runs the workflow's checks after your step.\n",

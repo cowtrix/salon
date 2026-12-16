@@ -9,6 +9,7 @@
     <Project Path="src/Salon.Mock/Salon.Mock.csproj" />
     <Project Path="src/Salon.Providers.Abstractions/Salon.Providers.Abstractions.csproj" />
     <Project Path="src/Salon.Providers.ClaudeCode/Salon.Providers.ClaudeCode.csproj" />
+    <Project Path="src/Salon.Providers.Codex/Salon.Providers.Codex.csproj" />
     <Project Path="src/Salon.Providers.Fake/Salon.Providers.Fake.csproj" />
     <Project Path="src/Salon.SourceControl.Abstractions/Salon.SourceControl.Abstractions.csproj" />
     <Project Path="src/Salon.Tools.Mcp/Salon.Tools.Mcp.csproj" />
@@ -20,6 +21,7 @@
     <Project Path="tests/Salon.Eval.Tests/Salon.Eval.Tests.csproj" />
     <Project Path="tests/Salon.Host.Tests/Salon.Host.Tests.csproj" />
     <Project Path="tests/Salon.Providers.ClaudeCode.Tests/Salon.Providers.ClaudeCode.Tests.csproj" />
+    <Project Path="tests/Salon.Providers.Codex.Tests/Salon.Providers.Codex.Tests.csproj" />
     <Project Path="tests/Salon.Tools.Mcp.Tests/Salon.Tools.Mcp.Tests.csproj" />
     <Project Path="tests/Salon.UI.Tests/Salon.UI.Tests.csproj" />
     <Project Path="tests/StubClaude/StubClaude.csproj" />

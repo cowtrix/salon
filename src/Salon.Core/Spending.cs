@@ -55,7 +55,7 @@ public static class Spending
     {
         var spent = new List<Spent>();
         var provider = "";
-        var models = new Dictionary<(string Step, int Attempt), string>();
+        var models = new Dictionary<(string Step, int Attempt), (string Provider, string Model)>();
         (int Turn, string Provider, string Model) began = (0, "", "");
         foreach (var e in log)
         {
@@ -65,10 +65,11 @@ public static class Spending
                     provider = x.Provider;
                     break;
                 case StepStarted x:
-                    models[(x.StepId, x.Attempt)] = x.Model ?? "";
+                    models[(x.StepId, x.Attempt)] = (x.Provider ?? provider, x.Model ?? "");
                     break;
                 case UsageReported x:
-                    spent.Add(new Spent(x.At, provider, models.GetValueOrDefault((x.StepId, x.Attempt), ""), x.InputTokens, x.OutputTokens, x.CachedInputTokens));
+                    var (source, model) = models.GetValueOrDefault((x.StepId, x.Attempt), (provider, ""));
+                    spent.Add(new Spent(x.At, source, model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
                     break;
                 case TurnStarted x:
                     began = (x.Turn, x.Provider, x.Model);

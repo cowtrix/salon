@@ -7,6 +7,7 @@ using Salon.Host;
 using Salon.Install;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
+using Salon.Providers.Codex;
 using Salon.Providers.Fake;
 using Salon.SourceControl;
 using Salon.Tools.Mcp;
@@ -160,6 +161,7 @@ internal static class Composition
         "fake" when options.TryGetValue("script", out var script) => new FakeProvider(FakeScript.Load(script)),
         "fake" => throw new ArgumentException("The fake provider needs --script <script.json>."),
         ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(time, options.GetValueOrDefault("claude-path", "claude")),
+        CodexProvider.ProviderName => new CodexProvider(options.GetValueOrDefault("codex-path", "codex")),
         _ => throw new ArgumentException($"Unknown provider '{name}'."),
     };
 

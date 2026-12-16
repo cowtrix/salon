@@ -232,10 +232,12 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
             models[level] = new JsonObject
             {
                 ["id"] = model,
-                ["weight"] = settings.Weights.Weights.GetValueOrDefault(model, 1),
+                ["weight"] = settings.Weights.WeightOf(model),
             };
         }
 
+        json.Remove("providers");
+        json.Remove("roleModels");
         json["models"] = models;
         var text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         return (text, SalonJson.ParseConfig(text));

@@ -47,6 +47,7 @@ public sealed record TaskOptions
 
 public sealed record TaskInfo
 {
+    public IReadOnlyList<string> OtherProviders { get; init; } = [];
     public required string TaskId { get; init; }
     public required string WorkflowId { get; init; }
     public required string TaskBranch { get; init; }
@@ -168,6 +169,17 @@ public sealed class Driver
     /// <summary>The version of the build this driver is part of, which the engine cannot tell for itself; empty where none is known.</summary>
     public string BuildVersion { get; set; } = "";
 
+    private readonly Dictionary<string, IAgentProvider> _others = new();
+
+    public void RegisterProvider(IAgentProvider provider) => _others.Add(provider.Name, provider);
+
+    private IAgentProvider ProviderFor(Step step)
+    {
+        var name = step.Assignment?.Provider ?? _provider.Name;
+        return name == _provider.Name ? _provider : _others.GetValueOrDefault(name)
+            ?? throw new SalonSetupException(SetupError.UnmappedModel, $"Step '{step.Id}' needs '{name}'. This task is restricted to '{_provider.Name}'.");
+    }
+
     /// <summary>The machine's queue for memory and processors. Without one, tool calls start at once.</summary>
     public IResourceQueue? Resources { get; set; }
 
@@ -241,7 +253,7 @@ public sealed class Driver
 
     public async Task<TaskResult> StartAsync(Workflow workflow, TaskOptions options, CancellationToken cancellationToken = default)
     {
-        var config = ConfigLoader.Load(_repo.RootFolder);
+        var config = ConfigLoader.Load(_repo.RootFolder) with { Provider = _provider.Name };
         if (options is { Mend: not null, Steps.Count: > 0 })
         {
             throw new SalonSetupException(SetupError.NothingToActOn, "A task is for steps of a plan or mends its branch, not both.");
@@ -255,7 +267,17 @@ public sealed class Driver
         var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
             : options.Steps.Count > 0 ? _planTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
+        workflow = ModelSelection.Bind(workflow, config, out var modelRefusal);
+        if (modelRefusal is not null)
+        {
+            throw new SalonSetupException(SetupError.UnmappedModel, modelRefusal);
+        }
+
         ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory);
+        foreach (var step in workflow.Steps.Where(s => s.RunsOnProvider))
+        {
+            ProviderFor(step);
+        }
         if (plan is not null)
         {
             workflow = workflow.WithoutLastUsersGate();
@@ -326,6 +348,7 @@ public sealed class Driver
             WorkflowId = workflow.Id,
             TaskBranch = address.Branch,
             ProviderName = options.ProviderName,
+            OtherProviders = [.. _others.Keys],
             ProviderOptions = options.ProviderOptions,
             Version = options.Version,
             KnowsDecline = true,
@@ -390,7 +413,7 @@ public sealed class Driver
                 WritesPlan = writes?.ToString(),
                 RewrittenDocument = rewrite?.Document,
                 CatalogueUncommitted = uncommitted,
-                Models = config.Models,
+                Models = ModelSelection.Ids(workflow, config),
                 Budget = options.Budget ?? config.Budget,
                 Provider = _provider.Name,
             });
@@ -1008,8 +1031,8 @@ public sealed class Driver
             }
 
             // The models a task started with are the ones it finishes with, whatever salon.json says now.
-            config = ConfigLoader.Load(_repo.RootFolder) with { Models = state.Models };
-            ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null);
+            config = ConfigLoader.Load(_repo.RootFolder);
+            ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null, pinned: state.Models);
         }
         catch (SalonSetupException)
         {
@@ -2411,13 +2434,14 @@ public sealed class Driver
                 Repo.RewindBranch(State.TaskBranch!, head);
             }
 
-            var model = step.RunsOnProvider ? State.Models[step.Model] : null;
+            var model = step.RunsOnProvider ? State.Models[step.SelectedModel] : null;
             Append(new StepStarted
             {
                 StepId = step.Id,
                 Attempt = action.Attempt,
                 BaseCommit = head,
                 Model = model,
+                Provider = step.Assignment?.Provider,
                 RoleMark = step.RunsOnProvider ? TextMarks.OfRole(step.Role) : "",
                 TextsMark = TextMarks.OfBuiltInTemplates,
                 BuildVersion = driver.BuildVersion,
@@ -2644,6 +2668,7 @@ public sealed class Driver
         private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, string scratch, CancellationToken cancellationToken)
         {
             var step = action.Step;
+            var provider = driver.ProviderFor(step);
             string? diffPath = null;
             ChangeSinceReview? since = null;
             if (step.Kind == StepKind.Verify)
@@ -2694,8 +2719,10 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
-                budget: () => State.Budget);
-            var capabilities = driver._provider.Capabilities;
+                budget: () => State.Budget,
+                files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
+                    worktree.PrivateEntry, cancellationToken));
+            var capabilities = provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
             var succeeded = false;
@@ -2731,7 +2758,7 @@ public sealed class Driver
                     Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
                 };
 
-                await foreach (var e in driver._provider.RunStepAsync(request, cancellationToken))
+                await foreach (var e in provider.RunStepAsync(request, cancellationToken))
                 {
                     switch (e)
                     {
@@ -2803,7 +2830,7 @@ public sealed class Driver
             // it is run again from its base: what it had written goes with its working copy, and what it asked stays.
             if (limit is not null)
             {
-                Append(new ProviderLimitReached { StepId = step.Id, Attempt = action.Attempt, Until = limit.ResetsAt, Said = result });
+                Append(new ProviderLimitReached { StepId = step.Id, Attempt = action.Attempt, Provider = provider.Name, Until = limit.ResetsAt, Said = result });
                 return;
             }
 
