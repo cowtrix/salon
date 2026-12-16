@@ -10,7 +10,6 @@ internal sealed class CodexStream(AgentStepKind kind)
     private bool _completed;
     private bool _failed;
     private bool _limit;
-    private bool _reported;
 
     private static string? Text(JsonElement value, string key) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.String
@@ -28,9 +27,6 @@ internal sealed class CodexStream(AgentStepKind kind)
             var root = document.RootElement;
             switch (Text(root, "type"))
             {
-                case "thread.started" or "turn.started" when !_reported && Text(root, "model") is { Length: > 0 } model:
-                    _reported = true;
-                    return new AgentModels([model]);
                 case "item.completed" when root.TryGetProperty("item", out var item):
                     switch (Text(item, "type"))
                     {

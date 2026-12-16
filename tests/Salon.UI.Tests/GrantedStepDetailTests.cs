@@ -14,22 +14,18 @@ public class ReportedModelStepDetailTests : BunitContext
     }
 
     [Theory]
-    [InlineData("model-b", false)]
+    [InlineData("model-strong", false)]
     [InlineData("model-x", true)]
-    public void A_steps_details_name_the_model_reported_only_where_it_is_not_the_one_asked_for(string reported, bool named)
+    public void A_step_names_the_model_reported_only_where_it_is_not_the_one_asked_for(string reported, bool named)
     {
-        var step = new StepView
-        {
-            Step = new Step { Id = "implement", Kind = StepKind.Author, Model = "strong", WriteScope = ["src/**"] },
-            Status = StepStatus.Running,
-            Model = "model-b",
-            Attempts = [new AttemptView { Number = 1, StartedAt = DateTimeOffset.UnixEpoch, Model = "model-b", ReportedModels = [reported] }],
-        };
+        var task = Samples.RunningThen(new ModelsReported { StepId = "implement", Attempt = 1, Models = [reported] });
 
-        var cut = Render<StepDetail>(p => p.Add(x => x.Step, step));
+        var details = Render<StepDetail>(p => p.Add(x => x.Step, task.FindStep("implement")!));
+        var graph = Render<TaskGraph>(p => p.Add(x => x.Task, task));
 
-        var fact = cut.FindAll(".facts div").First(d => d.QuerySelector("dt")!.TextContent == "Model");
+        var fact = details.FindAll(".facts div").First(d => d.QuerySelector("dt")!.TextContent == "Model");
         Assert.Equal(named, fact.QuerySelector("dd")!.TextContent.Contains($"reported {reported}", StringComparison.Ordinal));
+        Assert.Equal(named, graph.Find("text.model").TextContent.Contains($"≠ {reported}", StringComparison.Ordinal));
     }
 }
 
