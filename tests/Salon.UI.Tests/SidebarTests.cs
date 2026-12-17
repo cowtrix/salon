@@ -120,7 +120,6 @@ public class SidebarTests : BunitContext
 
         Assert.True(side.Find("aside.side").ClassList.Contains("collapsed"));
         Assert.Equal("false", side.Find(".side-toggle").GetAttribute("aria-expanded"));
-        Assert.Equal("+", side.Find("button.side-add").TextContent);
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.GetAttribute("data-tip")));
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
         Assert.Equal(2, side.FindAll(".side-list .repo-icon").Count);
@@ -138,7 +137,7 @@ public class SidebarTests : BunitContext
     {
         var side = Render<Sidebar>();
         // The markup says nothing of what the stylesheet hides.
-        var hidden = System.Text.RegularExpressions.Regex.Matches(Sources.Wwwroot("salon.css"), @"(?m)^(\.side\.collapsed [^{]*)\{[^}]*display: none")
+        var hidden = System.Text.RegularExpressions.Regex.Matches(Sources.Wwwroot("salon.css"), @"(?m)^\s*(\.side\.collapsed [^{]*)\{[^}]*display: none")
             .Select(m => m.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(hidden);
 
@@ -283,7 +282,7 @@ public class SidebarTests : BunitContext
             Services.AddSingleton<IFolders>(new FakeFolders());
         }
 
-        Assert.Single(Render<Sidebar>().FindAll("button"));
+        Assert.Empty(Render<Sidebar>().FindAll("button.side-add"));
     }
 
     [Fact]

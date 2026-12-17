@@ -140,7 +140,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-others { align-items: center; background: var(--bg); border: 0; display: flex; gap: 0.3rem; max-width: 40%; padding: 0.1rem 0.4rem; position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); z-index: 1; }
 .bar-others-name { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-wrap:has(.bar-others) .bar-fake { padding-right: 9rem; }
-@media (max-width: 640px) { .bar-to { max-width: 50%; } .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } }
+@media (max-width: 640px) { .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } }
 /* The panel opens over the stand-in, its box where the stand-in was. */
 .bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
@@ -152,6 +152,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-target li + li::before { color: var(--muted); content: "/"; margin: 0 0.35rem; }
 .bar-target .as-link { color: var(--muted); }
 .bar-target .as-link:hover { color: var(--text); }
+.bar-target .full { display: none; }
 .bar-panel-head button:not(.as-link) { align-items: center; display: inline-flex; font-size: 0.8rem; height: 1.9rem; padding-block: 0; }
 .bar-panel-head .icon-button { color: var(--muted); flex: none; }
 .bar-panel-head .icon-button:hover { color: var(--text); }
@@ -193,13 +194,18 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
     padding: 0.6rem 0.6rem 1.5rem;
     width: var(--side-width);
 }
-.side.collapsed { align-items: center; padding-left: 0.4rem; padding-right: 0.4rem; width: 3.4rem; }
-.side.collapsed .name, .side.collapsed .side-heading, .side.collapsed .problem { display: none; }
-.side.collapsed .side-toggle { align-self: center; }
-.side.collapsed .side-link { justify-content: center; padding: 0.3rem; position: relative; }
-.side.collapsed .side-link .count { font-size: 0.65rem; padding: 0 0.3rem; position: absolute; right: -0.15rem; top: -0.1rem; }
-.side.collapsed .side-list { margin-top: 0.6rem; }
-.side.collapsed .side-add { text-align: center; }
+/* Folding is the desktop's: the drawer of a narrow window shows the whole sidebar. */
+@media (min-width: 641px) {
+    .side.collapsed { align-items: center; padding-left: 0.4rem; padding-right: 0.4rem; width: 3.4rem; }
+    .side.collapsed .name, .side.collapsed .side-heading, .side.collapsed .problem { display: none; }
+    .side.collapsed .side-toggle { align-self: center; }
+    .side.collapsed .side-link { justify-content: center; padding: 0.3rem; position: relative; }
+    .side.collapsed .side-link .count { font-size: 0.65rem; padding: 0 0.3rem; position: absolute; right: -0.15rem; top: -0.1rem; }
+    .side.collapsed .side-list { margin-top: 0.6rem; }
+    .side.collapsed .side-add { font-size: 0; text-align: center; }
+    .side.collapsed .side-add::before { content: "+"; font-size: 1rem; }
+}
+.menu.icon-button, .side-close.icon-button, .side-backdrop { display: none; }
 .repo-icon {
     align-items: center;
     border-radius: 50%;
@@ -712,6 +718,8 @@ button.link:hover { text-decoration: underline; }
 @media (min-width: 641px) { .usage-passed .test-name { min-width: 18rem; } }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
 .usage-zone { font-size: 0.85rem; }
+/* Just above the stacked width a table may still be wider than its panel; it scrolls there, and the page does not. */
+.panel:has(> .usage) { overflow-x: auto; }
 /* Too wide for a narrow window as columns, so each row is a list and each figure carries its column's name. */
 @media (max-width: 640px) {
     .usage.stacked, .usage.stacked tbody, .usage.stacked tfoot, .usage.stacked tr { display: block; }
@@ -766,7 +774,33 @@ button.link:hover { text-decoration: underline; }
 
 @media (max-width: 640px) {
     .frame { flex-direction: column; }
-    .side, .side.collapsed { border-bottom: 1px solid var(--line); border-right: 0; padding-bottom: 0.6rem; width: auto; }
+    /* The sidebar is a drawer over the page. */
+    .side { bottom: 0; box-shadow: 0 0 32px rgba(0, 0, 0, 0.3); left: 0; overflow-y: auto; position: fixed; top: 0; width: min(19rem, 85vw); z-index: 30; }
+    /* Shut, it has no box, and shows only the dialog opened from it. */
+    .side:not([data-open]) { display: contents; }
+    .side:not([data-open]) > :not(.modal-backdrop) { display: none; }
+    .side-toggle { display: none; }
+    .side-close.icon-button { align-self: flex-end; display: inline-flex; flex: none; }
+    .side-nav, .side-add { flex: none; }
+    .side-link, .side-add { min-height: 2.75rem; }
+    .side[data-open] + .side-backdrop { background: rgba(10, 14, 20, 0.55); display: block; inset: 0; position: fixed; z-index: 29; }
+    .menu.icon-button { align-items: center; align-self: center; display: inline-flex; gap: 0.2rem; min-height: 2.5rem; min-width: 2.5rem; justify-content: center; }
+    .menu .count { margin: 0; }
+    /* One thing over the page at a time: a panel held open gives way to the drawer, its dialog, the machine and the View switch. */
+    body:has(.side[data-open], .side > .modal-backdrop, .machine-panel, .skins details[open]) .bar-wrap:not([data-open]) .bar-panel { display: none; }
+    .top > .name { align-items: center; flex-wrap: wrap; }
+    /* Who a message goes to is read whole, on a line of its own. */
+    .bar-fake { flex-wrap: wrap; row-gap: 0.15rem; }
+    .bar-to { flex: 1 1 100%; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+    .bar-others { bottom: 0.2rem; top: auto; transform: none; }
+    .bar-panel-head { flex-wrap: wrap; }
+    .bar-target { flex-basis: 100%; }
+    .bar-target .short { display: none; }
+    .bar-target .full { display: inline; }
+    .bar-target .as-link { overflow-wrap: anywhere; text-align: left; }
+    .bar-target ol { flex-wrap: wrap; }
+    .bar-target li, .bar-target li:last-child { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+    .bar-chips { flex: 1 1 0; }
     /* Auto margins would size it to its widest content, past the edge of the window. */
     main { margin: 0; padding: 1rem 0.8rem 3rem; }
     /* Beside the name and the build there is too little room to type in. */
@@ -774,10 +808,14 @@ button.link:hover { text-decoration: underline; }
     .bar-wrap { grid-column: 1; }
     /* Beside the name, with the bar beneath them; its panel is a sheet across the foot of the window. */
     .top > .name { grid-column: 1; grid-row: 1; }
-    .top:has(> .machine) > .bar-wrap { grid-row: 2; }
-    .machine { grid-column: 1; }
+    .top:has(> .machine) { grid-template-columns: minmax(0, 1fr) auto; }
+    .top:has(> .machine) > .bar-wrap { grid-column: 1 / -1; grid-row: 2; }
+    .machine { grid-column: 2; grid-row: 1; }
+    .build { overflow: hidden; text-overflow: ellipsis; }
     .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }
+    /* An amount's field takes what its row leaves, so its button and Cancel stay beside it. */
+    .toolbar input[type="number"] { flex: 1 1 6rem; min-width: 0; width: auto; }
     .transcript .kind { display: none; }
     /* A salon call's state is read whole, so its line wraps rather than cut it. */
     .transcript .salon-tool .call-line { flex-wrap: wrap; }
@@ -791,12 +829,6 @@ button.link:hover { text-decoration: underline; }
 body:has(.world) { height: 100vh; }
 body:has(.world) > .frame { flex: 1 1 0; min-height: 0; }
 body:has(.world) .side { overflow-y: auto; }
-@media (max-width: 640px) {
-    body:has(.world) .side { max-height: 40vh; }
-    /* The list keeps a width it can be read at, and the column is scrolled to beside it. */
-    .world-body { overflow-x: auto; }
-    .world-skin:has(> .outline) { min-width: 100%; }
-}
 main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width: none; min-height: 0; padding: 0; }
 .world { display: flex; flex: 1; flex-direction: column; min-height: 0; position: relative; }
 .world-body { display: flex; flex: 1; min-height: 0; }
@@ -824,10 +856,18 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .talk .waits { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); color: var(--awaiting); max-width: 100%; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 /* Widened, the column still leaves the skin room for its View switch. */
 .world.wide .column { width: min(76rem, 68vw, 100% - 9rem); }
-/* Below 641 pixels the column is scrolled to beside the skin, and so need not make room for it. */
+/* At 640 pixels and below the skin has the whole width until something is selected, and then the column has it. The
+   covered skin is hidden rather than removed, so that it keeps its size, its scroll and the plane's view. */
+.column > .back { display: none; }
 @media (max-width: 640px) {
-    .column { width: 22rem; }
-    .world.wide .column { width: 68vw; }
+    .world-body { position: relative; }
+    .column { display: none; }
+    .world.detail .column { border-left: 0; display: flex; inset: 0; position: absolute; width: auto; z-index: 4; }
+    .world.detail .world-skin { visibility: hidden; }
+    .column > .back { align-items: center; align-self: flex-start; background: none; border: 0; color: var(--accent); cursor: pointer; display: inline-flex; flex: none; font: inherit; gap: 0.2rem; margin: 0.2rem 0.4rem 0; min-height: 2.75rem; padding: 0 0.6rem; }
+    .column .widen.icon-button, .column .close.icon-button { display: none; }
+    .column .column-crumbs { margin-right: 0; }
+    .column .column-head { padding-right: 0; }
 }
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
 .column .waiting-list, .column .desk-plans { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
@@ -1013,6 +1053,14 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .outline .row .step-title { font-weight: 600; margin-right: 0.35em; }
 .outline .row .open { flex: none; font-size: 0.85rem; }
 .outline .group-name { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0.7rem 0 0.2rem 0.5rem; text-transform: uppercase; }
+/* The twist, the kind and the title share a line; only what follows the title goes under it. */
+@media (max-width: 640px) {
+    .outline { margin-inline: 0.8rem; }
+    .outline .row .kind { width: auto; }
+    .outline .row .what { flex-basis: 9rem; }
+    .outline .row { padding-inline: 0.3rem; }
+    .outline .row .open { min-height: 2.5rem; align-items: center; display: inline-flex; }
+}
 .outline .row.is-fold { margin-top: 0.5rem; }
 .outline .row.is-fold .group-name { margin: 0; }
 .outline .none { margin: 0.3rem 0.5rem; }
