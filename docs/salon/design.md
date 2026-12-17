@@ -2912,6 +2912,26 @@ decided. Where the step has already started, the change offers what will use it,
 step, so one decision settles it. Where a pending change no longer applies, it says so where it
 is decided. The owner says a change waits once, not again with each message.
 
+### Observed: a Specialist was defined by its first job
+
+2026-12-17, preparing SAL-PL-44x. The brief drafted for Nova's Desk made Migration's goal,
+sources and listeners the two fog-of-war notes and NOV-CN-1. That is one assignment, not a
+purpose. The person, 2026-12-17: "This is a narrow specialist definition, which seems counter
+to our goal. Its goal is about a specific task, not a general jurisdiction or purpose." The
+narrowness came from the plan: SAL-PL-44x asks for "the narrow documentation scope" and the
+example definition in manual/server.md names the same two notes. Neither says where Migration
+keeps its record, which the `concepts` scope gave no home until the person chose the manual.
+
+The brief also told the Desk to activate nothing, to check the scope resolved and to report a
+cap over the limit. Salon already holds each of these: no agent can activate, and a definition
+that fails a check is refused with the reason. The person, 2026-12-17: "we shouldn't need to
+tell it to 'activate nothing' - that is a backstop request that should be guarded against in
+salon."
+
+Proposed: a definition states a jurisdiction, such as all of `docs/plan/**`; the first job is a
+message at activation. The manual's example says the same, and names where the Specialist keeps
+its record. A brief to an agent leaves out what salon enforces.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
