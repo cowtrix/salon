@@ -144,6 +144,16 @@ public sealed class SpecialistTurnTests : IDisposable
     }
 
     [Fact]
+    public async Task A_turn_started_the_servers_way_with_detached_first_is_run()
+    {
+        var (exit, output) = await Salon(TaskLauncher.Detached, "specialist", "turn", _listed.Key, Name);
+
+        Assert.True(exit == Program.Ok, output);
+        Assert.Equal(1, Specialist.Turns);
+        Assert.Contains("activated", Told);
+    }
+
+    [Fact]
     public async Task A_paused_specialist_is_given_no_turn_and_loses_nothing()
     {
         var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
@@ -189,7 +199,7 @@ public sealed class SpecialistTurnTests : IDisposable
 
         public async Task<CommandOutcome> SpecialistTurnAsync(string repository, string name)
         {
-            await test.Salon("specialist", "turn", repository, name);
+            await test.Salon(TaskLauncher.Detached, "specialist", "turn", repository, name);
             return new CommandOutcome(true, "");
         }
     }
