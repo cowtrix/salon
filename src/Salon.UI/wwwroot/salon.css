@@ -899,7 +899,7 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .fold-head[aria-expanded="true"]::before { content: "▾"; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
 .column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
-.column .desk-notes .notes-list > li > :is(.long-text, .markdown) { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .column .desk-notes .notes-list > li > :is(code, time) { flex: none; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }

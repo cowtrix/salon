@@ -377,14 +377,14 @@ public static class Scenes
 
         world.Note("demo",
         [
-            .. Enumerable.Range(1, 12).Select(n => new Salon.UI.DeskNoteEntry(
+            .. Enumerable.Range(1, 10).Select(n => new Salon.UI.DeskNoteEntry(
                 $"N{n}",
                 n <= 3 ? "rules" : n <= 9 ? "incidents" : "facts",
                 $"A check of the exporter failed while the machine was busy and passed when it ran again unchanged. Before asking for more budget, read the check's output and see whether the same test has passed unchanged before ({n}).",
                 MockWorld.Start - TimeSpan.FromDays(13 - n))),
-            new Salon.UI.DeskNoteEntry("N13", "facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(1)),
+            new Salon.UI.DeskNoteEntry("N11", "facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(1)),
             new Salon.UI.DeskNoteEntry(
-                "N14",
+                "N12",
                 "facts",
                 "# A check of the exporter failed\n\nBefore asking for more budget:\n\n- read the check's output\n- see whether the *same* test has passed unchanged before\n\nA `<b>` in a note stays text.",
                 MockWorld.Start - TimeSpan.FromHours(5)),
