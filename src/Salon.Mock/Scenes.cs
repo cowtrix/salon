@@ -204,6 +204,12 @@ public static class Scenes
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
         (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
         (new("specialist-states", "four Specialists of one repository that do not work: one inactive, one paused, one archived and one whose definition does not hold", false), SpecialistStates),
+        (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), world =>
+        {
+            OperatedSpecialists.Build(world);
+            // A task under way, so that the scene moves as the others do.
+            world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        }),
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
     ];
 

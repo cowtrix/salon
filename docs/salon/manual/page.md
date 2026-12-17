@@ -40,6 +40,30 @@
   not holding are told apart by the banner and the state name. The `specialists` scene
   has two: Exports, with tasks, notes, spending and a question for the Desk, and Reports,
   which is idle.
+- **A Specialist is operated from its column** (`SpecialistOperations`), through
+  `ISpecialistCommands`, which the host implements and the mock world stands in for; no agent
+  has a tool for any of it. It shows nothing where the server gives no such commands.
+  - *Definition and Activate.* An inactive Specialist shows its committed definition and cap
+    (`SpecialistComparison`). Activate is a button of its own, apart from the moves, and
+    acts on the difference shown. If the definition changed meanwhile, the refusal is shown
+    and the table is read again, so the new difference stands where the old one was.
+  - *Local grant.* An active one with something waiting shows what is accepted here against
+    what is committed now, the rows that wait marked. Confirm and Decline act on that
+    difference. What a narrower definition withdrew was applied before the difference is
+    formed, so the table cannot list it; the page says only that it holds.
+  - *Moves.* Pause, Resume, Rescan and Archive are always drawn. One that is unavailable is
+    disabled with its reason beside it, and what is running is named.
+  - *Archive* opens a dialog (`role="dialog"`, named for the Specialist) that names it and what
+    runs. Cancel and Escape close it and change nothing. A refusal at confirmation, because
+    work began after it was opened, stays in the dialog.
+  - *Listeners.* Each rule is listed with its origin (intrinsic, shared or local) and who last
+    changed a local one. Set, Edit and Remove stay in the Specialist's scope, and a refusal
+    is shown as the engine words it. Promotion lists what it would change, and Promote
+    starts a task of the `specialist` workflow, which a person approves at its gate. Preview
+    shows what a rescan would find and consumes nothing.
+  - Conversation stays in the bar. The `specialist-operations` scene has five Specialists to
+    walk it: one to activate whose definition changes meanwhile, one with a mixed grant, one
+    busy, one quiet, and one that takes work as it is archived. It fits at 390 and 1280 pixels.
 - **Pressing an agent that lasts opens its conversation in the command bar.** Pressing a
   plan's owner in the plan's scene, or a Desk's or a Specialist's mark, selects it, so the column shows its
   detail as for any selection. Where it may be talked to, the press also points the command

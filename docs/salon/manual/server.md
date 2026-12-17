@@ -37,8 +37,8 @@ A Specialist is defined by one committed file, `docs/salon/specialists/<name>.js
 every checkout shares. Salon can read and check definitions, keep their
 [activation](#activation-on-this-machine), match its [listeners](#listeners) and keep an active
 Specialist's [conversation](#a-specialists-conversation), from which it starts its
-[tasks](#a-specialists-tasks). The server gives it [turns](#a-specialists-turns). No page shows
-Specialists yet.
+[tasks](#a-specialists-tasks). The server gives it [turns](#a-specialists-turns). The page shows
+Specialists and lets a person operate them.
 
 | Key | What it holds |
 | --- | --- |
@@ -106,8 +106,8 @@ An example for Nova, where `concepts` is a scope over the concept documents alon
 ## Activation on this machine
 
 Every definition starts inactive. Finding or landing one activates nothing. Activating,
-confirming and declining are a person's acts; no agent has a tool for them, and no command or
-page offers them yet. So are [pause, resume, rescan and archive](#pause-resume-rescan-and-archive).
+confirming and declining are a person's acts; no agent has a tool for them, and the page offers
+them through the server's Specialist moves. So are [pause, resume, rescan and archive](#pause-resume-rescan-and-archive).
 
 Salon keeps in `specialists.json` of its data folder, by the root of the main checkout and the
 Specialist's name: whether it is active, the definition accepted here with what its territory
@@ -142,7 +142,8 @@ before salon reads it is not seen.
 
 These are a person's moves on an active Specialist, and no agent has a tool for them. Salon
 offers them to a page through `ISpecialistCommands`, with why each is unavailable now and what
-of the Specialist is running. No page or command calls them yet. Completing an objective leaves
+of the Specialist is running. The page calls them, with Activate, Confirm, Decline, the
+listeners' inspection, edits, promotion and preview, from a Specialist's column. Completing an objective leaves
 a Specialist available, and there is no lifetime setting.
 
 - **Pause** stops new turns and dispatch, including a repeated dispatch that would resume an
@@ -190,7 +191,8 @@ The person, the repository's Desk and the Specialist itself, for its own only, c
 listeners and add, change or remove custom ones. An edit holds at once, is kept in
 `specialists.json` of the data folder, and is never committed. Editing needs an active
 Specialist with a grant in effect. The Desk and the Specialist use the `listeners` tool. The
-person's side is an engine operation, `SpecialistListeners`; no command or page offers it yet.
+person's side is an engine operation, `SpecialistListeners`, which the page offers from the
+Specialist's column. Promotion there starts the same `specialist` workflow task.
 
 - **Scope.** A watched path must lie within the Specialist's write territory, its sources or the
   paths of its default listeners. Any other is refused. To watch gives no leave to write.
@@ -213,7 +215,8 @@ nothing here.
 Salon collects what an active Specialist's listeners hear as reasons for a later turn, each with
 the rules that matched and their evidence: the assignment event, or the paths and the commit. It
 runs no model and spends nothing. The server's look for [turns](#a-specialists-turns) collects
-them, through the engine's `SpecialistEvents`. No command or page shows the waiting reasons.
+them, through the engine's `SpecialistEvents`. No command or page shows the waiting reasons;
+the page's preview shows what a rescan would find.
 
 - **The baseline.** Activating records the branch and commit checked out in the main checkout,
   and what its earlier tasks' logs already said. Nothing before that is an event. The activation

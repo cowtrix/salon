@@ -9,7 +9,7 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed
+public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISpecialistCommands
 {
     private readonly List<UnchangedPass> _passes = [];
     private readonly List<(string Repository, UnreadTask Task)> _unread = [];

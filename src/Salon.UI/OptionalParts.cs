@@ -16,8 +16,11 @@ public sealed class OptionalParts(
     IMachineFeed? machine = null,
     IPageClock? clock = null,
     PageBuild? build = null,
-    WorldSession? session = null)
+    WorldSession? session = null,
+    ISpecialistCommands? specialists = null)
 {
+    public ISpecialistCommands? Specialists => specialists;
+
     public ITaskCommands? Commands => commands;
 
     public IPlanMoves? Moves => moves;

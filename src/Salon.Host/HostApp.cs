@@ -152,7 +152,8 @@ public static class HostApp
                 provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<SpendingLimitFactory>(),
                 provider.GetRequiredService<UsageFeed>().RequestRefresh));
             services.AddSingleton<ISpecialistCommands>(provider => new SpecialistCommands(
-                provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ISourceControl>(), Data(provider)!));
+                provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ISourceControl>(), Data(provider)!,
+                provider.GetRequiredService<TimeProvider>(), () => provider.GetService<ITaskCommands>()));
             AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
             services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
         }
