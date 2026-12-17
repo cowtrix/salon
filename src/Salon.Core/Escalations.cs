@@ -105,7 +105,8 @@ public static class Escalations
     /// <summary>What a Desk is told of a matter a Specialist raised itself, with no task behind it.</summary>
     public static string GapDeskText(string specialist, string line, string title) =>
         $"The Specialist {specialist} raised a matter of its own, with no task behind it{(title.Length == 0 ? "" : $", titled \"{title.Replace('"', '\'')}\"")}, saying: \"{line.Replace('"', '\'')}\" "
-        + "It is work or a decision that its grant does not cover. You have no tool that acts on it. Say what you make of it for the user, who reads your reply here.";
+        + "It is work or a decision that its grant does not cover. No tool of yours settles it, and nothing is passed up with `pass_up`. "
+        + "Where work or a wider definition of the Specialist would meet it, you may propose that. Say what you make of it for the user, who reads your reply here.";
 
     /// <summary>What a Desk names a Specialist's task of no plan by.</summary>
     public static string SpecialistAbout(string task) => $"{Specialist}/{task}";

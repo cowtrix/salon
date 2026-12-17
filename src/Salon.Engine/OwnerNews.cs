@@ -725,9 +725,9 @@ public sealed class OwnerNews(
             return;
         }
 
-        try
+        foreach (var directory in Directory.GetDirectories(folder).Order(StringComparer.Ordinal))
         {
-            foreach (var directory in Directory.GetDirectories(folder).Order(StringComparer.Ordinal))
+            try
             {
                 var name = Path.GetFileName(directory);
                 var conversation = ConversationHost.Read(directory);
@@ -740,9 +740,9 @@ public sealed class OwnerNews(
                     }
                 }
             }
-        }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
-        {
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 

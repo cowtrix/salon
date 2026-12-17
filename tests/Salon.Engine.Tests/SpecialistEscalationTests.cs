@@ -208,8 +208,11 @@ public sealed class SpecialistEscalationTests : IDisposable
     public async Task A_gap_raised_while_the_desks_turn_runs_is_told_at_once_and_starts_no_turn_until_that_one_has_ended()
     {
         var news = News();
+        var store = new EventStore(Path.Combine(DeskRoom.Folder(_data.Path, Key), ConversationHost.LogFile));
         await Call(Escalations.Tool, "", "First gap.");
-        Assert.NotNull(news.Pass());
+        var first = news.Pass();
+        Assert.NotNull(first);
+        Stamped(store, new TurnStarted { Turn = 1, SessionId = "s", UpTo = first.Value.UpTo });
 
         await Call(Escalations.Tool, "", "Second gap.");
         using (TaskLock.Take(DeskRoom.Folder(_data.Path, Key), "conversation"))
@@ -219,9 +222,21 @@ public sealed class SpecialistEscalationTests : IDisposable
 
         Assert.Equal(2, Salon(Desk).Length);
         Assert.Contains("\"Second gap.\"", Salon(Desk)[1]);
-        Assert.NotNull(news.Pass());
+        Stamped(store, new TurnFinished { Turn = 1, Succeeded = true });
+
+        var next = news.Pass();
+        Assert.NotNull(next);
+        Assert.Equal(Desk.Pending.Last().Seq, next.Value.UpTo);
+        Assert.True(next.Value.UpTo > first.Value.UpTo);
         Assert.Equal(2, Salon(Desk).Length);
+
+        Stamped(store, new TurnStarted { Turn = 2, SessionId = "s", UpTo = next.Value.UpTo });
+        Stamped(store, new TurnFinished { Turn = 2, Succeeded = true });
+        Assert.Null(news.Pass());
     }
+
+    private static void Stamped(EventStore store, TaskEvent e) =>
+        store.Append(e with { Seq = ConversationState.Fold(store.ReadAll()).LastSeq + 1, At = DateTimeOffset.UtcNow });
 
     [Theory]
     [InlineData(true)]

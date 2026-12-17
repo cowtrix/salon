@@ -328,8 +328,9 @@ never as prose in its message. A call with an `about` is as before, for a task t
 - **It is kept** in the Specialist's conversation as passed up, under a key of its own (`gap:1`,
   `gap:2`), and the server tells the Desk of it once, as raised by that Specialist, at its next look.
   An empty line or one too long is refused.
-- **The Desk is given a turn** on it, as on a Specialist's task that it is told of. It has no tool
-  that acts on a gap; it says what it makes of it, and the user reads that in its conversation.
+- **The Desk is given a turn** on it, as on a Specialist's task that it is told of. No tool of
+  its own settles a gap and it passes nothing up with `pass_up`. It may propose work, or a wider
+  definition, that would meet it, and it says what it makes of it; the user reads that in its conversation.
 - **While the Desk's turn runs**, a gap is told at once and waits: it starts no second turn, and
   the Desk answers it at the next, as it does other news.
 
