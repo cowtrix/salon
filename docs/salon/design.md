@@ -3013,10 +3013,20 @@ that author and the Desk. A Specialist's tools are `note`, `listeners`, `start_t
 Specialist's question has no record of its own: it is not shown as waiting, cannot be answered
 in place, and is lost in the scroll once the next turn speaks.
 
+Three of the four should not have been asked. The person, 2026-12-17: "many of these questions
+would be answered if the specialist just read the code". Whether the rogue trader and `Founds`
+are built, and what `set-stance` does, are what the code says now; Migration cited
+`IncidentEffect.cs` and `SetStanceKind.cs` itself. A plan that disagrees with the code is out of
+date on what is built, and that is a fact to record, not a dispute. Only what the project should
+do, such as whether contested sites are an open question of NOV-CN-2, is the person's. The goal
+the Desk wrote into the definition pushed the other way: "Where a claim in a source disagrees
+with the code or with another source, record the dispute and ask the person".
+
 Proposed: a Specialist has `ask` and `choose`, recorded in its conversation as the Desk's forks
 are, each with its sources, shown on the page as waiting on the person and answered in place.
 An answer is told to the Specialist at its next turn. Its standing text says to put a question
-that way, not in prose.
+that way, not in prose. Before asking, it reads the code: what is built is settled there, and
+only intent goes to the person.
 
 ### Salon changing salon
 
