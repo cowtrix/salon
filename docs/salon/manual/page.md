@@ -142,6 +142,14 @@
   pixels, with the column not widened. Widen gives the column most of what is beside the left
   bar, and collapsing the left bar gives its width to the skin. Where there is no room on one
   line, a repository's name, a list row and a task's facts wrap and are not cut off.
+- **At 640 pixels and below the skin has the whole width, and a selection has the whole
+  page.** With nothing selected the column is not shown. Selecting something, or opening
+  `?at=`, shows its detail at full width with Back above it; the skin stays beneath, where
+  it was. Back returns to the selection before, or to the skin, with the same focus and
+  scroll, and also from the browser's Back. A link opened straight on a selection has no
+  history of its own, so Back clears the selection. With a chat or a dialog open, Back
+  closes that first. `detail.js` keeps the places; the Desk, chats, drafts and pending
+  actions are not touched. The `three-repositories` scene shows it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
   point in the middle stay. A reload keeps which of the two it was.

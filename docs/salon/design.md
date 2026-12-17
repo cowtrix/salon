@@ -816,6 +816,31 @@ before; at 641 pixels, and while the column is widened, the skin has less than h
 folding the bar away stay the ways to trade room. Up to 640 pixels the layout is as it was
 (but see SAL-PL-43a below).
 
+Changed 2026-12-17, SAL-PL-43b: **at 640 pixels and below, the column is full-width detail
+with a Back.** The skin has the whole width until something is selected, and the Desk the
+column shows by default is not drawn over it. A selection, also one from a `?at=` link,
+makes the column the whole page, with Back above it. The skin is hidden beneath, not removed,
+so it keeps its size, scroll and the plane's view; the plane does not move to a selection
+made while it is covered. Choices made:
+- *History.* A selection the person makes on a narrow window adds a history entry, marked
+  with the entry state `salon-detail`, so the browser's Back returns to the previous
+  selection or to the skin. A change the world makes, a link followed to this page and the
+  first write of the address replace the entry as before. Above 640 pixels every write still
+  replaces the entry, so Back leaves the page.
+- *Back.* Where the entry is marked, Back goes back in history. Where it is not (a direct
+  link, or a link from the bar), it clears the selection in place, so there is always a way
+  to the skin and the page is not left.
+- *Chat and dialogs.* With a chat or a dialog open, a step through history closes that and
+  is refused (`NavigationLock`, asked of `detail.js`), so the selection stays. The Back button
+  does the same. The sidebar drawer already shuts on any step.
+- *Place.* `detail.js` keeps each selection's focus and detail scroll, and puts them back on
+  the way back. A selection opened afresh starts at the top with focus on Back, unless the
+  focus is in the bar.
+- *Known limits.* A window made wider after selecting on a narrow one keeps those entries, so
+  Back steps through them. A task's note being typed is lost when the selection changes, as
+  it is above 640 pixels. On a phone a plan's inside is not drawn on the plane, since selecting
+  it opens detail; its steps are reached from the column.
+
 Changed 2026-12-17, SAL-PL-43a: **at 640 pixels and below, navigation is a drawer.** The
 stacked sidebar filled the upper half of a phone's screen.
 

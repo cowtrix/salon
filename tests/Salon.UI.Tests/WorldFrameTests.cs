@@ -334,6 +334,58 @@ public class WorldFrameTests : PlaneContext
         Assert.Contains("selected", page.Find($"[id='row:{task.Id}']").ClassList);
     }
 
+    private string? LastAt => At(Navigation.Uri);
+
+    [Fact]
+    public async Task On_a_narrow_window_each_selection_adds_an_entry_and_a_change_in_the_world_does_not()
+    {
+        var frame = Frame(null);
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        var repository = World.World.Nodes.First(n => n.Kind == NodeKind.Repository);
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
+
+        await frame.InvokeAsync(() => Session.Select(repository.Id));
+        await frame.InvokeAsync(() => Session.Select(task.Id));
+
+        frame.WaitForAssertion(() => Assert.Equal(task.Id, LastAt));
+        Assert.Equal([false, false], Navigation.History.Take(2).Select(e => e.Options.ReplaceHistoryEntry));
+
+        var entries = Navigation.History.Count;
+        await frame.InvokeAsync(() => World.Advance(MockWorld.Start.AddHours(1)));
+        Assert.All(Navigation.History.Take(Navigation.History.Count - entries), e => Assert.True(e.Options.ReplaceHistoryEntry));
+        Assert.Equal(task.Id, Session.Selected);
+    }
+
+    [Fact]
+    public async Task Back_from_a_selection_that_was_linked_straight_to_shows_the_skin_without_leaving_the_page()
+    {
+        Open("three-repositories");
+        var id = FirstOf(World.World, NodeKind.Task, n => n.Live).Id;
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(id)}");
+        var frame = Render<World.WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, id));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+
+        frame.Find("aside.column > .back").Click();
+
+        frame.WaitForAssertion(() => Assert.Null(LastAt));
+        Assert.Null(Session.Selected);
+        Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
+        Assert.Empty(frame.FindAll("aside.column > .back"));
+        Assert.Empty(Script.Of("back"));
+    }
+
+    [Fact]
+    public async Task Back_after_a_selection_made_on_a_narrow_window_goes_back_in_the_browsers_history()
+    {
+        var frame = Frame(null);
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        await frame.InvokeAsync(() => Session.Select(FirstOf(World.World, NodeKind.Task, n => n.Live).Id));
+
+        frame.Find("aside.column > .back").Click();
+
+        frame.WaitForAssertion(() => Assert.Single(Script.Of("back")));
+    }
+
     private IRenderedComponent<World.WorldFrame> Frame(string? at)
     {
         Open("three-repositories");

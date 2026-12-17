@@ -823,11 +823,6 @@ button.link:hover { text-decoration: underline; }
 body:has(.world) { height: 100vh; }
 body:has(.world) > .frame { flex: 1 1 0; min-height: 0; }
 body:has(.world) .side { overflow-y: auto; }
-@media (max-width: 640px) {
-    /* The list keeps a width it can be read at, and the column is scrolled to beside it. */
-    .world-body { overflow-x: auto; }
-    .world-skin:has(> .outline) { min-width: 100%; }
-}
 main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width: none; min-height: 0; padding: 0; }
 .world { display: flex; flex: 1; flex-direction: column; min-height: 0; position: relative; }
 .world-body { display: flex; flex: 1; min-height: 0; }
@@ -855,10 +850,18 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .talk .waits { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); color: var(--awaiting); max-width: 100%; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 /* Widened, the column still leaves the skin room for its View switch. */
 .world.wide .column { width: min(76rem, 68vw, 100% - 9rem); }
-/* Below 641 pixels the column is scrolled to beside the skin, and so need not make room for it. */
+/* At 640 pixels and below the skin has the whole width until something is selected, and then the column has it. The
+   covered skin is hidden rather than removed, so that it keeps its size, its scroll and the plane's view. */
+.column > .back { display: none; }
 @media (max-width: 640px) {
-    .column { width: 22rem; }
-    .world.wide .column { width: 68vw; }
+    .world-body { position: relative; }
+    .column { display: none; }
+    .world.detail .column { border-left: 0; display: flex; inset: 0; position: absolute; width: auto; z-index: 4; }
+    .world.detail .world-skin { visibility: hidden; }
+    .column > .back { align-items: center; align-self: flex-start; background: none; border: 0; color: var(--accent); cursor: pointer; display: inline-flex; flex: none; font: inherit; gap: 0.2rem; margin: 0.2rem 0.4rem 0; min-height: 2.75rem; padding: 0 0.6rem; }
+    .column .widen.icon-button, .column .close.icon-button { display: none; }
+    .column .column-crumbs { margin-right: 0; }
+    .column .column-head { padding-right: 0; }
 }
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
 .column .waiting-list, .column .desk-plans { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
