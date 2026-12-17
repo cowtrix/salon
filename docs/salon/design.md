@@ -609,9 +609,11 @@ and "Allow archiving, which removes from view unless explicitly searched for".
     conversation, the answer is told to the Desk at its next turn as a proposal's decision is,
     and the Desk cannot withdraw it. A fork asks and starts no work: `propose_task` is for a
     task to start.
-  - *The Desk drafts Specialist definitions without asking* (2026-12-16, `SAL-PL-44b`). A
-    `propose_task` naming the `specialist` workflow is recorded as a proposal and started at
-    once, within the repository's usual limits. The record shows that the Desk asked for it.
+  - *A Specialist definition is drafted by a proposal like any other* (2026-12-17). It was
+    started at once, without asking (2026-12-16, `SAL-PL-44b`). At Nova's first draft that read
+    as the Desk approving its own proposal. The person, 2026-12-17: "I think we should remove
+    this exception for a standard behaviour of proposals." A `propose_task` naming the
+    `specialist` workflow waits for the person's approval as any proposal does.
     The workflow is an author, an independent review and a gate only a person approves. Its
     task changes one `docs/salon/specialists/*.json` file and nothing else, which salon checks
     on the changed paths. Every other task is refused those files, whatever its territory or
