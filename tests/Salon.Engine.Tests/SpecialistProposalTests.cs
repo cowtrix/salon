@@ -73,6 +73,37 @@ public sealed class SpecialistProposalTests : IDisposable
         Assert.False(State.Asked);
     }
 
+    private static SalonConfig Models(string reviewer) => SalonJson.ParseConfig($$"""
+        {
+          "prefix": "TST", "provider": "one",
+          "models": { "ordinary": "usual", "fable": "reviewer" },
+          "roleModels": { "plan": "ordinary", "review-plan": "{{reviewer}}" }
+        }
+        """);
+
+    private Task<ToolCallResult> ProposeWith(SalonConfig config) =>
+        TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, config: config).Tools(TestEngine.Conversations())
+            .CallAsync(SpecialistAgent.ProposePlan, ["Move the concepts", "Move every concept document.", "", "", ""], CancellationToken.None);
+
+    [Fact]
+    public async Task A_proposal_holds_the_bound_models_of_the_plan_workflow_as_the_desks_does()
+    {
+        var result = await ProposeWith(Models("fable"));
+
+        Assert.False(result.Refused, result.Text);
+        var named = Assert.Single(State.Proposals).Asked.Named!;
+        Assert.Equal("reviewer", named.FindStep("review")!.Assignment!.Id);
+    }
+
+    [Fact]
+    public async Task A_proposal_whose_models_the_configuration_refuses_is_not_recorded()
+    {
+        var result = await ProposeWith(Models("ordinary"));
+
+        Assert.True(result.Refused);
+        Assert.Empty(State.Proposals);
+    }
+
     [Fact]
     public async Task A_proposal_of_another_workflow_is_refused_and_recorded_nowhere()
     {

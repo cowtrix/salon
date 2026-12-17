@@ -88,17 +88,37 @@ public sealed class DeskRoom
 
     public IReadOnlyList<string> Workflows { get; }
 
-    private Workflow? ReadNamed(string name)
+    private Workflow? ReadNamed(string name) => ReadNamed(_archive.Root, name);
+
+    /// <summary>A named workflow as the repository has it; null where it cannot be read.</summary>
+    internal static Workflow? ReadNamed(string repositoryRoot, string name)
     {
         try
         {
-            var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(_archive.Root, "docs", "salon", "workflows", name));
+            var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(repositoryRoot, "docs", "salon", "workflows", name));
             return workflow;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// A named workflow with its models and weights bound as the proposal shows them, or why the configuration refuses it.
+    /// A proposal of the Desk or of a Specialist is checked by this alone.
+    /// </summary>
+    internal static (Workflow? Named, string? Refusal) BindNamed(Workflow named, SalonConfig config, Dictionary<string, string>? choices = null)
+    {
+        var bound = ModelSelection.Bind(named with { StepModels = choices ?? named.StepModels }, config, out var refusal, preview: true);
+        if (refusal is not null)
+        {
+            return (null, refusal);
+        }
+
+        return Preflight.Check(bound, config).FirstOrDefault(e => e.Code is PreflightCode.UnmappedModel or PreflightCode.VerifierSharesModel) is { } error
+            ? (null, error.Message)
+            : (bound, null);
     }
 
     public ConversationSettings Settings { get; }
@@ -751,16 +771,13 @@ public sealed class DeskRoom
                 named = room.ReadNamed(workflow);
                 if (room._config is { } config && named is not null)
                 {
-                    named = ModelSelection.Bind(named with { StepModels = choices ?? named.StepModels }, config, out var refusal, preview: true);
-                    if (refusal is not null)
+                    var (bound, refused) = BindNamed(named, config, choices);
+                    if (refused is not null)
                     {
-                        return Refused(refusal);
+                        return Refused(refused);
                     }
 
-                    if (Preflight.Check(named, config).FirstOrDefault(e => e.Code is PreflightCode.UnmappedModel or PreflightCode.VerifierSharesModel) is { } error)
-                    {
-                        return Refused(error.Message);
-                    }
+                    named = bound;
                 }
                 else if (choices is not null)
                 {

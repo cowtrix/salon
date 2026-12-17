@@ -312,6 +312,18 @@ public sealed class SpecialistRoom
                 return Refused("A budget is a whole number of weighted tokens, or left out for the repository's own.");
             }
 
+            Workflow? named = null;
+            if (room._config is { } config && DeskRoom.ReadNamed(room._repository.MainRootFolder, SpecialistAgent.PlanWorkflow) is { } read)
+            {
+                var (bound, refused) = DeskRoom.BindNamed(read, config);
+                if (refused is not null)
+                {
+                    return Refused(refused);
+                }
+
+                named = bound;
+            }
+
             string id;
             string? uncommitted;
             try
@@ -324,7 +336,7 @@ public sealed class SpecialistRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = SpecialistAgent.WithLine(description, room.Name), Workflow = SpecialistAgent.PlanWorkflow, Budget = tokens, Why = why });
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = SpecialistAgent.WithLine(description, room.Name), Workflow = SpecialistAgent.PlanWorkflow, Named = named, Budget = tokens, Why = why });
             return new($"Put to the user as proposal {id}. Nothing has started. You will be told at a later turn whether they approved it, changed it or turned it down, which gives you a turn.{(uncommitted is null ? "" : $" {uncommitted}")}", null);
         }
 

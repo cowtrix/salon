@@ -2,6 +2,7 @@ using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
+using Salon.UI;
 
 namespace Salon.Host.Tests;
 
@@ -49,6 +50,24 @@ public sealed class SpecialistAnswerTests : IDisposable
         var state = ConversationHost.Read(_settings.Directory);
         Assert.All(state.Forks, f => Assert.NotNull(f.Answer));
         Assert.Equal(2, state.Pending.Count(l => l.From == ConversationState.Human));
+    }
+
+    [Fact]
+    public async Task A_plan_proposal_of_a_specialist_declined_from_the_bar_is_told_to_it_and_one_approved_where_nothing_can_start_stays_open()
+    {
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        host.Record(_settings, new TaskProposed { Id = "SAL-PR-3", Name = "Move", Description = "Move it.", Workflow = "plan" });
+        host.Record(_settings, new TaskProposed { Id = "SAL-PR-4", Name = "Move more", Description = "Move more.", Workflow = "plan" });
+
+        var approved = await _commands.AnswerAsync(Node, "SAL-PR-3", Widgets.Approve, null);
+        var declined = await _commands.AnswerAsync(Node, "SAL-PR-4", Widgets.Decline, "Not now.");
+
+        Assert.False(approved.Done);
+        Assert.True(declined.Done, declined.Message);
+        var proposals = ConversationHost.Read(_settings.Directory).Proposals;
+        Assert.True(proposals.Single(p => p.Asked.Id == "SAL-PR-3").Open);
+        Assert.False(proposals.Single(p => p.Asked.Id == "SAL-PR-4").Open);
+        Assert.Contains(ConversationHost.Read(_settings.Directory).Pending, l => l.Text.Contains("Not now.", StringComparison.Ordinal));
     }
 
     [Fact]
