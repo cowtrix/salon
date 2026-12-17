@@ -349,11 +349,95 @@ public class WorldFrameTests : PlaneContext
 
         frame.WaitForAssertion(() => Assert.Equal(task.Id, LastAt));
         Assert.Equal([false, false], Navigation.History.Take(2).Select(e => e.Options.ReplaceHistoryEntry));
+    }
 
+    /// <summary>A feed whose world the test replaces, as the host does when the work goes on.</summary>
+    private sealed class ChangingFeed(MockWorld inner) : IWorldFeed
+    {
+        private WorldView? _world;
+
+        public WorldView World => _world ?? inner.World;
+
+        public string? Notice => inner.Notice;
+
+        public DeskDetail? Desk(string nodeId) => inner.Desk(nodeId);
+
+        public BoardDetail? Board(string nodeId) => inner.Board(nodeId);
+
+        public Conversation? Conversation(string id) => inner.Conversation(id);
+
+        public event Action? Changed;
+
+        public void Replace(WorldView world)
+        {
+            _world = world;
+            Changed?.Invoke();
+        }
+    }
+
+    [Fact]
+    public async Task A_selection_the_world_takes_away_while_detail_is_open_rewrites_the_entry_and_back_still_goes_back()
+    {
+        ChangingFeed? feed = null;
+        Open("three-repositories", world => feed = new ChangingFeed(world));
+        var frame = Render<World.WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, null));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live && n.Parent is not null);
+        await frame.InvokeAsync(() => Session.Select(task.Parent!));
+        await frame.InvokeAsync(() => Session.Select(task.Id));
+        frame.WaitForAssertion(() => Assert.Equal(task.Id, LastAt));
         var entries = Navigation.History.Count;
-        await frame.InvokeAsync(() => World.Advance(MockWorld.Start.AddHours(1)));
-        Assert.All(Navigation.History.Take(Navigation.History.Count - entries), e => Assert.True(e.Options.ReplaceHistoryEntry));
-        Assert.Equal(task.Id, Session.Selected);
+
+        bool Beneath(WorldNode node)
+        {
+            for (var at = node; at is not null; at = at.Parent is { } parent ? World.World.Find(parent) : null)
+            {
+                if (at.Id == task.Id)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        await frame.InvokeAsync(() => feed!.Replace(new WorldView(World.World.Nodes.Where(n => !Beneath(n)), World.World.Links.Where(l => l.From != task.Id && l.To != task.Id))));
+
+        frame.WaitForAssertion(() => Assert.Equal(task.Parent, LastAt));
+        Assert.Equal(task.Parent, Session.Selected);
+        // The browser's history holds as many entries as before: the new address took the place of the old.
+        Assert.Equal(entries, Navigation.History.Count);
+        Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
+        Assert.Equal("salon-detail", Navigation.HistoryEntryState);
+
+        frame.Find("aside.column > .back").Click();
+
+        frame.WaitForAssertion(() => Assert.Single(Script.Of("back")));
+        Assert.Equal(task.Parent, Session.Selected);
+    }
+
+    [Fact]
+    public async Task A_decision_made_in_full_width_detail_is_sent_once_and_stays_pending_when_the_person_goes_back()
+    {
+        Open("three-repositories");
+        var commands = new FakeCommands();
+        WithCommands(commands);
+        var frame = Render<World.WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, null));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        var gate = FirstOf(World.World, NodeKind.Gate, n => n.State == NodeState.AwaitingHuman);
+        await frame.InvokeAsync(() => Session.Select(gate.Repository!));
+        await frame.InvokeAsync(() => Session.Select(gate.Id));
+        frame.WaitForAssertion(() => Assert.Equal(gate.Id, LastAt));
+        IEnumerable<AngleSharp.Dom.IElement> Buttons() => frame.FindAll("aside.column .toolbar button");
+
+        Buttons().Single(b => b.TextContent == "Approve").Click();
+        frame.WaitForAssertion(() => Assert.DoesNotContain(Buttons(), b => b.TextContent == "Approve"));
+        frame.Find("aside.column > .back").Click();
+
+        frame.WaitForAssertion(() => Assert.Single(Script.Of("back")));
+        Assert.Equal([(gate.Repository!, gate.TaskId!, true, "")], commands.Decided);
+        Assert.Equal(gate.Id, Session.Selected);
+        Assert.DoesNotContain(Buttons(), b => b.TextContent == "Approve");
     }
 
     [Fact]
