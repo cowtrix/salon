@@ -99,7 +99,7 @@ None.
   `salon plan show`. Salon tries the merge again when the folder no longer holds those
   changes, and the stop clears once the merge is made. Test, on the simulated repository, a
   landing refused by an uncommitted change, then made once the change is gone. Update SAL-CN-10.
-- [ ] [[e]] {after c, d, f; gate} **Gate checks shown.** The person watches a landing being
+- [x] [[e]] {after c, d, f; gate} **Gate checks shown.** The person watches a landing being
   checked on the page and with `salon plan show`, and says whether it reads as well as a
   task's checks, and reads a landing refused by an uncommitted change.
   - Read: account of SAL-PL-45a
