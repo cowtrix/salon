@@ -2958,7 +2958,7 @@ Nothing on the page or in `decide` said so. Two more things went wrong on the wa
   migration.json", in the summary, and failed the work for following the later one, which
   asked for a lowercase name. The loop limit then escalated the task.
 
-The person, 2026-12-17: "Bit of a mess - it seems that TK-250 did not actually make the error
+The person, 2026-12-17: "Bit of a mess - it seems that [SAL-TK-519] did not actually make the error
 go away on reinstall (perhaps the underlying NOV-TK-9 was locked to an old process?) and then
 because it could see the old contradicting advice when we tried to fix it the other way, it
 got very confused."
