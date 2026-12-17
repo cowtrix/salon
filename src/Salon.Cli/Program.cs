@@ -216,9 +216,13 @@ public sealed class Program
 
     public static Task<int> Main(string[] args) => Composition.RunAsync(Composition.Services(), args);
 
+    /// <summary>The commands the server starts with --detached in front; <see cref="TaskLauncher"/> may start no other so.</summary>
+    internal static bool TakesDetached(string command) =>
+        command is "task" or "resume" or "decide" or "retry" or "budget" or "decline" or "merge" or "answer" or "desk" or "plan" or "specialist";
+
     internal async Task<int> CommandAsync(string[] args)
     {
-        if (args is [TaskLauncher.Detached, "task" or "resume" or "decide" or "retry" or "budget" or "decline" or "merge" or "answer" or "desk" or "plan", ..])
+        if (args is [TaskLauncher.Detached, var command, ..] && TakesDetached(command))
         {
             _detachedAs = args;
             args = args[1..];
