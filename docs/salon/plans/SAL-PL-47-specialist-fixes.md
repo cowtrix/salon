@@ -142,7 +142,7 @@ None.
   gives that line, and says how the Specialist stands when nothing failed. Keep the recorded
   problem whole for whoever reads the log. Add a scene of a failed turn. Update manual/page.md
   and manual/server.md.
-- [ ] [[i]] {after h; small} **The example is a jurisdiction.** In manual/server.md, make the
+- [x] [[i]] {after h; by SAL-TK-535; small} **The example is a jurisdiction.** In manual/server.md, make the
   example definition and the Migration trial's setup a jurisdiction, such as all of
   `docs/plan/**`, with the record's place named in `progress`, and the first job given as the
   message at activation.

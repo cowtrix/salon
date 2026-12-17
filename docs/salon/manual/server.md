@@ -84,24 +84,40 @@ cannot list the `specialist` workflow. Landing a definition starts nothing.
 A grant can only narrow what the Desk has. A cap sets nothing aside, so the caps of several
 Specialists may add up to more than the limit. Their territories may overlap.
 
-An example for Nova, where `concepts` is a scope over the concept documents alone:
+A definition states a jurisdiction: an area of the repository the Specialist answers for, and
+the record it keeps there. It is not one job. The first job is a message to the Specialist
+once it is [activated](#activation-on-this-machine), and later jobs are more messages.
+
+An example for Nova, where `concepts` is a scope over the concept documents and the record
+`docs/salon/manual/migration.md`:
 
 ```json
 {
   "name": "Migration",
   "parent": "desk",
-  "goal": "Document the observed state that the old fog-of-war notes describe.",
-  "sources": ["docs/plan/fog-of-war-networking.md", "docs/plan/observation-driven-channels.md"],
-  "progress": "Each claim is covered, deferred with a reason, disputed or still to do.",
+  "goal": "Keep the concept documents true to what Nova has built, from its old plans in docs/plan.",
+  "sources": ["docs/plan/**"],
+  "progress": "The record, docs/salon/manual/migration.md, lists each plan under docs/plan with its claims: covered, deferred with a reason, disputed or still to do. A plan is done when none of its claims is still to do.",
   "territory": "concepts",
   "workflows": ["docs"],
   "listeners": [
-    { "name": "sources", "paths": ["docs/plan/fog-of-war-networking.md", "docs/plan/observation-driven-channels.md"], "origin": "others" },
+    { "name": "plans", "paths": ["docs/plan/**"], "origin": "others" },
     { "name": "outcomes", "assignment": ["activated", "message", "task-landed", "task-declined", "task-needs-help"] }
   ],
   "cap": 2000000
 }
 ```
+
+Nothing in it names a plan, so a new plan under `docs/plan/` is within it. Its first job is
+given after activation, as a message:
+
+> Start with the fog-of-war plans, `docs/plan/fog-of-war-networking.md` and
+> `docs/plan/observation-driven-channels.md`. Document the observed state their claims
+> describe as concepts, and record each claim in `docs/salon/manual/migration.md`.
+
+`progress` is judged by the record, not by the claim states of one job. The `docs` workflow may
+write the record only where the territory covers it, so a scope that left it out would make the
+Specialist unable to keep it.
 
 ## Activation on this machine
 
@@ -458,20 +474,25 @@ what a model does or what Nova holds.
 **Setup**
 
 1. In Nova, confirm the branch the main checkout has. Salon reads committed work on it alone.
-2. Have a scope, such as `concepts`, over the concept documents, the Salon index and the
-   migration plan alone, and check that the `docs` workflow runs in Nova. The
+2. Have a scope, such as `concepts`, over the concept documents and the record
+   `docs/salon/manual/migration.md`, and check that the `docs` workflow runs in Nova. The
    [example definition](#specialist-definitions) names both.
-3. Have the Desk draft `Migration`, then read its paths, listeners and cap before approving
+3. Have the Desk draft `Migration` over the jurisdiction, all of `docs/plan/**`, with the
+   record named in `progress`. Read its paths, listeners and cap before approving
    the definition at Nova's own gate. Landing it starts nothing: the Specialist shows inactive.
+   The definition holds no job.
 4. Preview what its listeners would hear from a commit you name. This runs no model.
 5. Activate on one machine, having seen the definition and cap. The activation is its first
    reason, and the history before it is not heard.
+6. Give the first job as a message to it, such as the fog-of-war plans and the record to
+   keep them in (the bar, or `salon specialist say`). It earns a turn, and the message
+   is the job, not the definition.
 
 **The evidence to expect**
 
 - No turn, spend or task while it is inactive.
-- One turn for the activation, then one turn for all the commits to its sources between two
-  looks, naming each path and commit.
+- One turn for the activation, one for the first job's message, then one turn for all the
+  commits to its sources between two looks, naming each path and commit.
 - A task of the `docs` workflow, one for each key however often the Specialist repeats the call,
   waiting at the last gate for you. A new concept has one `CN` address, recorded on the task;
   a change to an existing concept has none and keeps its own.
