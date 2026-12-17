@@ -345,6 +345,62 @@ resumes and restarts.
 - **A paused or archived Specialist** is given no new turn and dispatches nothing. See
   [pause, resume, rescan and archive](#pause-resume-rescan-and-archive).
 
+## Migration trial
+
+The trial is the person's. It is run on Nova by the person, with an installed build that holds
+the landing of this plan's last step. No agent writes to Nova or activates a Specialist there,
+and approving the plan authorises neither. The same course was rehearsed offline, with
+simulated source control and a scripted provider, on a repository laid out like Nova
+(`NovaMigrationDispatchTests`, `NovaMigrationRehearsalTests`). That shows how salon behaves, not
+what a model does or what Nova holds.
+
+**Setup**
+
+1. In Nova, confirm the branch the main checkout has. Salon reads committed work on it alone.
+2. Have a scope, such as `concepts`, over the concept documents, the Salon index and the
+   migration plan alone, and check that the `docs` workflow runs in Nova. The
+   [example definition](#specialist-definitions) names both.
+3. Have the Desk draft `Migration`, then read its paths, listeners and cap before approving
+   the definition at Nova's own gate. Landing it starts nothing: the Specialist shows inactive.
+4. Preview what its listeners would hear from a commit you name. This runs no model.
+5. Activate on one machine, having seen the definition and cap. The activation is its first
+   reason, and the history before it is not heard.
+
+**The evidence to expect**
+
+- No turn, spend or task while it is inactive.
+- One turn for the activation, then one turn for all the commits to its sources between two
+  looks, naming each path and commit.
+- A task of the `docs` workflow, one for each key however often the Specialist repeats the call,
+  waiting at the last gate for you. A new concept has one `CN` address, recorded on the task;
+  a change to an existing concept has none and keeps its own.
+- A turn for the task's landing or decline, once. The landed files are not heard again as a change.
+- A declined task is not started again by the Specialist. It is given the outcome as a reason,
+  and what it does next is its judgement; the brief says to pass a matter up when unsure.
+- A cap reached stops turns and dispatch, and its reasons wait.
+
+**Recovery**
+
+- *A failed or refused turn* keeps its reasons. Read `salon specialist show <repository> <name>`
+  and, when the cause is mended, `salon specialist retry <repository> <name>`.
+- *A cut-off task* is carried on by the same dispatch repeated or by the next turn, which sets
+  each recorded dispatch against its task log first. `salon resume <task>` does the same by hand.
+  It makes no second task and takes no second address.
+- *A restart* of the server or the machine gives the same batch of reasons again until a turn
+  that was told of it has succeeded. Rescan looks again at the committed branch.
+- *A branch switch or a lost baseline* asks for a fresh baseline; nothing is heard until you take it.
+
+**How to stop**
+
+- **Pause** stops new turns and dispatch at once. Running tasks go on, and what it hears is
+  kept for **Resume**.
+- **Archive** is refused while a turn or a running task of its own runs; the page names what.
+  Confirm it with the Specialist named. It cannot be undone, and a gate it left stays yours.
+- **A grant is withdrawn** at once when its definition is committed with less: a narrower
+  scope, fewer workflows, a lower cap, or the file deleted. Declining a later expansion does
+  not bring a withdrawn permission back. Nothing runs on a Specialist with no grant in effect,
+  and a task of it is held before its next step and before landing.
+
 ## How the feed reads
 
 - **The look interval.** For each approved plan the feed asks the repository for its branch's
