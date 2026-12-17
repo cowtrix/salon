@@ -405,6 +405,7 @@ public sealed record TaskState
                 WaitsOn = null,
                 SentBackBy = x.StepId,
                 Notes = Noted(x.BackTo, x.Note, x.At),
+                RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.BackTo, new StepNote(x.Note, x.At))),
                 SummaryRecorded = false,
                 WaitEndReason = null,
             },

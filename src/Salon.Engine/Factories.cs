@@ -129,9 +129,8 @@ public sealed class PlanSchedulerFactory(
 
 public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending)
 {
-    /// <param name="startDraft">Starts a drafting task; null where nothing here can start a process.</param>
-    public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, Func<string, CancellationToken, Task<(string? TaskId, string Why)>>? startDraft, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, startDraft, sourceControl, time, archives, catalogues, spending, config);
+    public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)

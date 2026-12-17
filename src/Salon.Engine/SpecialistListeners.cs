@@ -45,10 +45,11 @@ public sealed class SpecialistListeners(string dataFolder, TimeProvider time)
     /// </summary>
     public (string? Description, string? Refusal) Promotion(IRepository repository, string name, IReadOnlyList<string> listeners)
     {
-        var view = Inspect(repository, name);
-        if (view.Unable is not null)
+        var (view, path) = _activations.Holding(
+            repository, name, (standing, record, committed) => ((SpecialistActivation?)null, (View(standing, record, committed), committed?.Path)));
+        if (view.Unable is not null || path is null)
         {
-            return (null, view.Unable);
+            return (null, view.Unable ?? $"{view.Specialist} has no committed definition.");
         }
 
         if (listeners.Count == 0)
@@ -60,7 +61,7 @@ public sealed class SpecialistListeners(string dataFolder, TimeProvider time)
         return unknown.Count > 0
             ? (null, $"Promotion would change nothing for: {string.Join(", ", unknown)}.")
             : (SpecialistListening.PromotionDescription(
-                view.Specialist, [.. view.Promotion.Where(c => listeners.Contains(c.Name, StringComparer.OrdinalIgnoreCase))]), null);
+                path, [.. view.Promotion.Where(c => listeners.Contains(c.Name, StringComparer.OrdinalIgnoreCase))]), null);
     }
 
     /// <summary>

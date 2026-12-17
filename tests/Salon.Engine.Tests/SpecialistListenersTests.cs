@@ -188,6 +188,20 @@ public sealed class SpecialistListenersTests : IDisposable
     }
 
     [Fact]
+    public void A_promotion_names_the_file_the_definition_is_kept_in_whatever_the_case_of_its_name()
+    {
+        _repo.Write(Path, Definition(800).Replace("\"writer\"", "\"Writer\""));
+        _repo.Commit("define");
+        Accept(_data.Path);
+        Assert.Null(On(_data.Path).Set(Repository, Name, SpecialistListening.Person, Watch("mine", "notes/concepts/a.md")).Refusal);
+
+        var (description, refusal) = On(_data.Path).Promotion(Repository, "WRITER", ["mine"]);
+
+        Assert.Null(refusal);
+        Assert.Contains($"`{Path}`", description);
+    }
+
+    [Fact]
     public async Task A_promoted_listener_is_heard_once_after_it_lands()
     {
         Define(800, Sources);
@@ -218,7 +232,7 @@ public sealed class SpecialistListenersTests : IDisposable
     }
 
     [Fact]
-    public async Task A_specialist_edits_its_own_listeners_alone_and_the_desk_promotes_them_by_a_draft()
+    public async Task A_specialist_edits_its_own_listeners_alone_and_the_desk_proposes_promoting_them_by_a_draft()
     {
         Define(800, Sources);
         Accept(_data.Path);
@@ -226,14 +240,7 @@ public sealed class SpecialistListenersTests : IDisposable
         var tools = room.Tools(TestEngine.Conversations());
         Task<ToolCallResult> Set(string specialist) =>
             tools.CallAsync(SpecialistListening.Tool, ["set", specialist, "mine", "", "notes/concepts/**", ""], CancellationToken.None);
-        var asked = new List<string>();
-        var desk = TestEngine.DeskRoom(
-            _data.Path, "atlas", _repo.Root, [SpecialistDrafting.Workflow], "model-a", _repo.Source,
-            startDraft: (description, _) =>
-            {
-                asked.Add(description);
-                return Task.FromResult<(string?, string)>(("t", ""));
-            });
+        var desk = TestEngine.DeskRoom(_data.Path, "atlas", _repo.Root, [SpecialistDrafting.Workflow], "model-a", _repo.Source);
 
         Assert.True((await Set("other")).Refused);
         Assert.False((await Set("")).Refused);
@@ -241,6 +248,9 @@ public sealed class SpecialistListenersTests : IDisposable
             SpecialistListening.Tool, ["promote", Name, "mine", "", "", ""], CancellationToken.None);
 
         Assert.False(promoted.Refused);
-        Assert.Contains("notes/concepts/**", Assert.Single(asked));
+        var proposal = Assert.Single(ConversationHost.Read(desk.Settings.Directory).Proposals);
+        Assert.True(proposal.Open);
+        Assert.Contains("notes/concepts/**", proposal.Asked.Description);
+        Assert.Empty(desk.Tasks());
     }
 }

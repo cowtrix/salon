@@ -45,6 +45,18 @@ public sealed class SpecialistDraftingTests
     }
 
     [Fact]
+    public async Task A_draft_whose_name_differs_from_its_files_only_in_case_lands()
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        var driver = Drafter(repo, [Writes((Writer, Definition(name: "Writer")))]);
+
+        await Draft(driver);
+        await driver.DecideAsync("t", approve: true);
+
+        Assert.True(repo.BranchHas("main", Writer));
+    }
+
+    [Fact]
     public async Task A_draft_is_revised_after_a_failed_review_and_after_being_sent_back()
     {
         using var repo = new SimulatedTestRepo(Config);
@@ -159,38 +171,18 @@ public sealed class SpecialistDraftingTests
     }
 
     [Fact]
-    public async Task The_Desk_starts_a_draft_without_asking_and_the_records_show_it()
+    public async Task A_draft_the_Desk_proposes_is_put_to_the_person_with_the_budget_it_asks_for()
     {
         using var desk = new DeskFixture();
-        var asked = new List<string>();
-        var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, ["direct", SpecialistDrafting.Workflow], "model-a", desk.Repo.Source, startDraft: (description, _) =>
-        {
-            asked.Add(description);
-            return Task.FromResult<(string?, string)>(("t", ""));
-        });
-        var tools = room.Tools(desk.Host);
+        var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, [SpecialistDrafting.Workflow], "model-a", desk.Repo.Source);
 
-        await tools.CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: "direct"), CancellationToken.None);
-        var budgeted = await tools.CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow, budget: "5000000"), CancellationToken.None);
-        await tools.CallAsync(Desk.ProposeTask, DeskFixture.Propose(description: "Draft the writer.", workflow: SpecialistDrafting.Workflow), CancellationToken.None);
+        var said = await room.Tools(desk.Host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow, budget: "5000"), CancellationToken.None);
 
-        Assert.True(budgeted.Refused);
-        Assert.Equal(["Draft the writer."], asked);
-        var proposals = ConversationHost.Read(room.Settings.Directory).Proposals;
-        Assert.Equal([true, false], proposals.Select(p => p.Open));
-        Assert.Equal("t", proposals[1].Decided!.TaskId);
-    }
-
-    [Fact]
-    public async Task A_draft_that_cannot_be_started_is_left_for_the_person()
-    {
-        using var desk = new DeskFixture();
-        var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, [SpecialistDrafting.Workflow], "model-a", desk.Repo.Source,
-            startDraft: (_, _) => Task.FromResult<(string?, string)>((null, "The limit is reached.")));
-
-        var said = await room.Tools(desk.Host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow), CancellationToken.None);
-
-        Assert.Contains("The limit is reached.", said.Text);
-        Assert.True(Assert.Single(ConversationHost.Read(room.Settings.Directory).Proposals).Open);
+        Assert.False(said.Refused);
+        Assert.Contains("Nothing has started", said.Text);
+        var proposal = Assert.Single(ConversationHost.Read(room.Settings.Directory).Proposals);
+        Assert.True(proposal.Open);
+        Assert.Equal((SpecialistDrafting.Workflow, 5000L), (proposal.Asked.Workflow, proposal.Asked.Budget));
+        Assert.Empty(room.Tasks());
     }
 }

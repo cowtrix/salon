@@ -220,7 +220,7 @@ public sealed partial class MockWorld
         var unknown = listeners.Where(l => !changes.Any(c => string.Equals(c.Name, l, StringComparison.OrdinalIgnoreCase))).ToList();
         return listeners.Count == 0 || unknown.Count > 0
             ? new CommandOutcome(false, listeners.Count == 0 ? "Name the listeners to promote." : $"Promotion would change nothing for: {string.Join(", ", unknown)}.")
-            : StartAsync(repository, SpecialistListening.PromotionDescription(held.Name, changes), SpecialistDrafting.Workflow, 0).Result;
+            : StartAsync(repository, SpecialistListening.PromotionDescription(held.Committed.Path, changes), SpecialistDrafting.Workflow, 0).Result;
     });
 
     public Task<(IReadOnlyList<string> Lines, string? Problem)> PreviewAsync(string repository, string specialist, string? since)

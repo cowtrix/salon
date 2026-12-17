@@ -390,7 +390,7 @@ public class InterveningPromptTests
 
     private const string Heading = "## A note on why this step runs again";
 
-    private const string Kept = "## Notes the task was retried with";
+    private const string Kept = "## Notes the task was retried or sent back with";
 
     private static int Times(string prompt, string text) => prompt.Split(text).Length - 1;
 
@@ -434,11 +434,51 @@ public class InterveningPromptTests
             new Retried { StepId = "review", From = "review", Note = "second" },
             new GateSentBack { StepId = "approve", BackTo = "implement", Note = "from the gate" });
 
-        Assert.Equal(["first", "second"], state.RetryNotes.Select(n => n.Note.Text));
         var review = PromptBuilder.Build(Review, 2, state, [], "change.diff");
-        Assert.Equal((1, 1, 0), (Times(review, "first"), Times(review, "~~~\nsecond\n~~~"), Times(review, "from the gate")));
+        Assert.Equal((1, 1, 1), (Times(review, "~~~\nfirst\n~~~"), Times(review, "~~~\nsecond\n~~~"), Times(review, "~~~\nfrom the gate\n~~~")));
         var author = PromptBuilder.Build(Implement, 2, state, []);
-        Assert.Equal((1, 0, 1), (Times(author, "~~~\nfirst\n~~~"), Times(author, "~~~\nsecond\n~~~"), Times(author, "from the gate")));
+        Assert.Equal((1, 0, 1), (Times(author, "~~~\nfirst\n~~~"), Times(author, "~~~\nsecond\n~~~"), Times(author, "~~~\nfrom the gate\n~~~")));
+    }
+
+    [Fact]
+    public void Every_note_given_at_the_gate_reaches_the_third_attempt_and_the_reviewer_in_order_and_survives_a_loop_back()
+    {
+        var first = new DateTimeOffset(2026, 12, 17, 15, 29, 0, TimeSpan.Zero);
+        var second = first.AddMinutes(4);
+        var state = State(
+            Done("implement"), Done("review"), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "say where it is kept", At = first },
+            Done("implement"), Done("review"), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "capitalise the file name", At = second },
+            Done("implement"), Done("review", false), new LoopIteration { From = "review", BackTo = "implement", Count = 1 });
+
+        foreach (var prompt in new[] { PromptBuilder.Build(Implement, 4, state, []), PromptBuilder.Build(Review, 4, state, [], "change.diff") })
+        {
+            Assert.Contains(Kept, prompt);
+            var one = prompt.IndexOf("2026-12-17:\n\n~~~\nsay where it is kept\n~~~\n", StringComparison.Ordinal);
+            var two = prompt.IndexOf("2026-12-17:\n\n~~~\ncapitalise the file name\n~~~\n", StringComparison.Ordinal);
+            Assert.True(one >= 0 && two > one);
+        }
+    }
+
+    [Fact]
+    public void The_third_attempt_is_told_both_gate_notes_and_which_came_later_though_they_were_given_on_one_day()
+    {
+        var first = new DateTimeOffset(2026, 12, 17, 15, 29, 0, TimeSpan.Zero);
+        var state = State(
+            Done("implement"), Done("review"), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "say where it is kept", At = first },
+            Done("implement"), Done("review"), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "capitalise the file name", At = first.AddMinutes(4) });
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        var kept = prompt[prompt.IndexOf(Kept, StringComparison.Ordinal)..];
+        Assert.Equal(1, Times(prompt, "capitalise the file name"));
+        Assert.Equal(1, Times(prompt, "say where it is kept"));
+        // The latest note is the one printed above, and the list puts it after the earlier one.
+        Assert.True(kept.IndexOf("say where it is kept", StringComparison.Ordinal) < kept.IndexOf("the note above, on why this step runs again", StringComparison.Ordinal));
+        Assert.True(prompt.IndexOf("capitalise the file name", StringComparison.Ordinal) < prompt.IndexOf(Kept, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -463,20 +503,25 @@ public class InterveningPromptTests
     }
 
     [Fact]
-    public void A_gates_note_is_gone_once_the_step_has_finished_an_attempt()
+    public void A_gates_note_is_no_longer_said_to_be_why_the_step_runs_again_once_it_has_finished_an_attempt_but_is_kept()
     {
         var state = State(new GateSentBack { StepId = "approve", BackTo = "implement", Note = "use the other API" }, Done("implement", ok: false));
 
-        Assert.DoesNotContain(Heading, PromptBuilder.Build(Implement, 3, state, []));
-        Assert.DoesNotContain("use the other API", PromptBuilder.Build(Implement, 3, state, []));
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        Assert.DoesNotContain(Heading, prompt);
+        Assert.Contains("~~~\nuse the other API\n~~~", prompt);
     }
 
     [Fact]
-    public void A_note_given_to_one_step_is_not_given_to_a_later_one_when_the_first_finishes()
+    public void A_note_given_to_the_author_at_the_gate_reaches_the_reviewer_when_the_author_finishes()
     {
         var state = State(new GateSentBack { StepId = "approve", BackTo = "implement", Note = "smaller" }, Done("implement"));
 
-        Assert.DoesNotContain("smaller", PromptBuilder.Build(Review, 1, state, [], "change.diff"));
+        var prompt = PromptBuilder.Build(Review, 1, state, [], "change.diff");
+
+        Assert.Contains("~~~\nsmaller\n~~~", prompt);
+        Assert.DoesNotContain(Heading, prompt);
     }
 
     [Fact]
