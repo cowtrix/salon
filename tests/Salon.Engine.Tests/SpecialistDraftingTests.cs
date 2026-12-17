@@ -126,6 +126,27 @@ public sealed class SpecialistDraftingTests
     }
 
     [Fact]
+    public async Task A_draft_revised_to_another_file_passes_the_check_and_lands_only_that_file()
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        var driver = Drafter(
+            repo,
+            [
+                Writes((Writer, Definition())),
+                Writes((Other, Definition("other"))) with { ToolCalls = [new FakeToolCall { Tool = DeleteFiles.Tool, Select = [Writer] }, Check] },
+            ],
+            [new FakeAttempt { Succeeded = false }, new FakeAttempt()]);
+
+        await Draft(driver);
+        await driver.DecideAsync("t", approve: true);
+
+        Assert.Contains(Said(repo, "write"), said => said.Contains("passes", StringComparison.Ordinal));
+        Assert.DoesNotContain(repo.Events("t").OfType<ToolCallFinished>(), f => f.Output.Contains("refuse", StringComparison.OrdinalIgnoreCase));
+        Assert.True(repo.BranchHas("main", Other));
+        Assert.False(repo.BranchHas("main", Writer));
+    }
+
+    [Fact]
     public async Task A_draft_of_two_definitions_keeps_neither()
     {
         using var repo = new SimulatedTestRepo(Config);
