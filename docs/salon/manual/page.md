@@ -95,8 +95,16 @@
 - **A gate shows what to read.** While a landing waits at a gate, or is approved and not
   yet merged, its section, on the plan and on the gate's step, shows each thing the gate's
   `Read:` lines name, under a heading saying what it is quoted from (SAL-CN-10). The words
-  are drawn as Markdown where they stand. A long quotation is folded under its first line.
-  One not found says "Not found", and one cut says how many characters were left out.
+  are drawn as Markdown. Each is a `LongText` preview: a short line stands where it is, and
+  anything longer shows its first line and opens the whole quotation, once, in a dialog. An
+  account (`account of <step>`) is matched to its step or part of the plan. A list of accounts
+  alone is headed "Accounts" once, each row leading with the step's letter and title (`f · Task
+  facts beside the toolbar`); the full step address is its tip and shows on focus. In a list
+  that holds file passages or added lines too, there is no such heading, the gate's order is
+  kept, and each is headed by its source. A step of another plan, or one the plan does not
+  have, is headed by its full address. The dialog is titled with the step's address and
+  title, or the source. One not found says "Not found", and one cut says how many characters
+  were left out, beside the preview.
   What the plan's owner found is listed there, each finding marked "Owner". A choice the owner
   added stands with the gate's choices and names the steps it holds (SAL-CN-12). The gate is
   not shown until the owner's turn about it has ended.
@@ -363,6 +371,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

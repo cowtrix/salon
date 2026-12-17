@@ -1,23 +1,44 @@
-@* What a gate names to be read, each under what it is quoted from. Read where it stands, a long one folded. The words
-   are from files and agents, so they are drawn only as Markdown. *@
-@foreach (var quote in Quotes)
+@* What a gate names to be read, each under what it is quoted from. A quotation is a preview that opens the whole of it in a
+   dialog. A list of accounts alone is headed once, each row leading with its step. The words are from files and agents,
+   so they are drawn only as Markdown. *@
+@{
+    var rows = Quotes.Select(Row).ToList();
+    var accounts = rows.Count > 0 && rows.All(row => row.Step is not null);
+}
+@if (accounts)
 {
-    <div class="gate-quote">
-        <div class="quote-source" role="heading" aria-level="4"><MarkdownText Text="@quote.Source" /></div>
+    <div class="quote-group" role="heading" aria-level="4">Accounts</div>
+}
+
+@foreach (var (row, index) in rows.Select((row, index) => (row, index)))
+{
+    var quote = row.Quote;
+    <div class="gate-quote" role="group" aria-label="@row.Name" @key="index">
+        @if (row.Step is not null)
+        {
+            <div class="quote-source quote-step" tabindex="0" title="@row.Address">
+                @if (row.Letter is not null)
+                {
+                    <span class="step-letter">@row.Letter</span><text> · @row.Title</text>
+                }
+                else
+                {
+                    <code>@row.Address</code>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="quote-source" role="heading" aria-level="4"><MarkdownText Text="@quote.Source" /></div>
+        }
+
         @if (!quote.Found)
         {
             <p class="muted">Not found</p>
         }
-        else if (IsLong(quote.Text))
+        else if (!string.IsNullOrWhiteSpace(quote.Text))
         {
-            <details class="quoted">
-                <summary>@LongText.FirstWords(quote.Text)</summary>
-                <MarkdownText Text="@quote.Text" />
-            </details>
-        }
-        else
-        {
-            <div class="quoted"><MarkdownText Text="@quote.Text" /></div>
+            <div class="quoted"><LongText Title="@row.Name" Text="@quote.Text" /></div>
         }
 
         @if (quote.Left > 0)
@@ -28,13 +49,32 @@
 }
 
 @code {
-    /// <summary>A quotation over either of these is folded.</summary>
-    internal const int LongChars = 1_200;
+    private const string AccountOf = "account of ";
 
-    internal const int LongLines = 20;
+    private sealed record QuoteRow(GateQuote Quote, StepAddress? Step, string? Letter, string Title, string Address, string Name);
+
+    /// <summary>The plan the quotations are read at, whose steps are named by letter and title.</summary>
+    [Parameter, EditorRequired]
+    public Address PlanAddress { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanStepView> Steps { get; set; } = [];
 
     [Parameter, EditorRequired]
     public IReadOnlyList<GateQuote> Quotes { get; set; } = [];
 
-    private static bool IsLong(string text) => text.Length > LongChars || text.AsSpan().Count('\n') >= LongLines;
+    private QuoteRow Row(GateQuote quote)
+    {
+        if (!quote.Source.StartsWith(AccountOf, StringComparison.Ordinal) || Addresses.ParseStep(quote.Source[AccountOf.Length..]) is not { } step)
+        {
+            return new QuoteRow(quote, null, null, "", "", quote.Source.Replace("`", ""));
+        }
+
+        var found = step.Plan == PlanAddress
+            ? Steps.SelectMany(one => one.Parts.Prepend(one)).FirstOrDefault(one => one.Letter == step.Letter)
+            : null;
+        var title = found is null ? "" : StepTitles.Plain(found.Title);
+        var named = title.Length > 0;
+        return new QuoteRow(quote, step, named ? step.Letter : null, title, step.ToString(), named ? $"{step} {title}" : step.ToString());
+    }
 }

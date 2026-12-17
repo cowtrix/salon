@@ -111,7 +111,7 @@
                 <h3>Landing</h3>
             }
 
-            <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' Quotes="landing.Quotes" />
+            <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' PlanAddress="address" Steps="plan.Steps" Quotes="landing.Quotes" />
 
             @if (landing.Findings.Count > 0)
             {
