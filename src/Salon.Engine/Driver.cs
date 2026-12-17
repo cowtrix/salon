@@ -1340,19 +1340,25 @@ public sealed class Driver
         private readonly EventStore _store = new(Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId, "events.jsonl"));
         private readonly IReadOnlyList<string> _protectedPaths = SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), SpecialistDrafting.Is(workflow));
 
-        /// <summary>Why a drafting task's work may not be landed as things stand now, or null; null for every other task.</summary>
         /// <summary>
-        /// What landing's check says of the draft in a step's working copy: what it changed since the task began,
-        /// committed or not. The configuration and workflows are those committed in the main checkout.
+        /// What landing's check says of the draft in a step's working copy: what differs there from the task's base,
+        /// committed or not. A path an earlier attempt committed and this one undid is not changed, as at landing.
+        /// The configuration and workflows are those committed in the main checkout.
         /// </summary>
         private string CheckDefinition(WorkingCopy worktree, string head)
         {
-            var changed = Repo.PathsChanged(State.BaseCommit!, head).Union(Repo.ChangedPaths(worktree), StringComparer.Ordinal).ToList();
-            var refusal = SpecialistLoader.Refusal(Repo, changed, path =>
-                Path.Combine(worktree.Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null);
+            string? Read(string path) =>
+                Path.Combine(worktree.Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
+
+            var changed = Repo.PathsChanged(State.BaseCommit!, head)
+                .Union(Repo.ChangedPaths(worktree), StringComparer.Ordinal)
+                .Where(path => Read(path) != Repo.ReadFileAt(State.BaseCommit!, path))
+                .ToList();
+            var refusal = SpecialistLoader.Refusal(Repo, changed, Read);
             return refusal is null ? "The draft passes the check landing applies." : $"Landing would refuse the draft. {refusal}";
         }
 
+        /// <summary>Why a drafting task's work may not be landed as things stand now, or null; null for every other task.</summary>
         public string? DraftRefusal() =>
             SpecialistDrafting.Is(workflow) ? SpecialistLoader.Landing(Repo, State.BaseCommit!, State.Head!) : null;
 
