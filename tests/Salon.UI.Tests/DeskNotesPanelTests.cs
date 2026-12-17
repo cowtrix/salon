@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Salon.UI.World;
 
 namespace Salon.UI.Tests;
@@ -72,11 +73,11 @@ public class DeskNotesPanelTests : BunitContext
         Assert.Equal(Evil, cut.Find("li .markdown").TextContent);
         Assert.Empty(cut.FindAll("script, li b"));
 
-        var long_ = Render(new DeskNotesView(Heading, [new DeskNoteEntry("r1", "rules", Evil + "\nmore", At)]));
-        long_.Find(".long-open").Click();
+        var longNote = Render(new DeskNotesView(Heading, [new DeskNoteEntry("r1", "rules", Evil + "\nmore", At)]));
+        longNote.Find(".long-open").Click();
 
-        Assert.Contains(Evil, long_.Find("[role=dialog]").TextContent);
-        Assert.Empty(long_.FindAll("script, b"));
+        Assert.Contains(Evil, longNote.Find("[role=dialog]").TextContent);
+        Assert.Empty(longNote.FindAll("script, b"));
     }
 
     [Fact]
@@ -111,11 +112,25 @@ public class DeskNotesPanelTests : BunitContext
         Assert.Empty(cut.FindAll("[role=dialog]"));
         Assert.Equal(3, cut.FindAll("li").Count);
         Assert.Equal("true", cut.Find(".fold-head, button[aria-expanded]").GetAttribute("aria-expanded"));
-        // Focus is given back to the preview that was opened: the last element focused is the one this note's button holds.
-        var focused = JSInterop.Invocations.Where(i => i.Identifier == "Blazor._internal.domWrapper.focus").ToList();
-        Assert.Equal(2, focused.Count);
-        Assert.Contains("Desk note r3", cut.FindAll("li")[2].QuerySelector("button.long-open")!.GetAttribute("aria-label"));
-        Assert.NotEqual(((Microsoft.AspNetCore.Components.ElementReference)focused[0].Arguments[0]!).Id, ((Microsoft.AspNetCore.Components.ElementReference)focused[1].Arguments[0]!).Id);
+        // bUnit gives a button no element id to compare with, so the preview that gets the focus is told by closing each note twice:
+        // the same note's preview is focused again, and another note's is not.
+        var third = LastFocused();
+        OpenAndClose(cut, 1);
+        var second = LastFocused();
+        OpenAndClose(cut, 2);
+
+        Assert.NotEqual(third, second);
+        Assert.Equal(third, LastFocused());
+        Assert.Equal(3, cut.FindAll("li").Count);
+    }
+
+    private string LastFocused() =>
+        ((ElementReference)JSInterop.Invocations.Last(i => i.Identifier == "Blazor._internal.domWrapper.focus").Arguments[0]!).Id;
+
+    private static void OpenAndClose(IRenderedComponent<DeskNotesPanel> cut, int note)
+    {
+        cut.FindAll("li")[note].QuerySelector("button.long-open")!.Click();
+        cut.Find(".long-close").Click();
     }
 
     [Fact]
