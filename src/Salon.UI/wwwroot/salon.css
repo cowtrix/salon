@@ -897,7 +897,10 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .fold-head { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
 .column .fold-head::before { content: "▸"; display: inline-block; width: 1rem; }
 .column .fold-head[aria-expanded="true"]::before { content: "▾"; }
-.column .desk-notes .note-text { overflow-wrap: anywhere; unicode-bidi: isolate; }
+/* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
+.column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
+.column .desk-notes .notes-list > li > :is(.long-text, .markdown) { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .desk-notes .notes-list > li > :is(code, time) { flex: none; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }
 .column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }

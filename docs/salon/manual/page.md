@@ -285,7 +285,10 @@
   state; those that ask something of the person, or hold something that waits, come first. The
   group is left out when there is none. Notes and commits are each folded under their heading,
   which counts the entries loaded; an opened one stays open while the page is up, for that
-  Desk only. A note file that cannot be read says so without opening anything.
+  Desk only. Each note shows its id and time and its text as Markdown (HTML stays text): a short
+  single line in place, a longer one as a preview of its first line that opens whole in a dialog
+  titled "Desk note", its id, section and time, and closing it returns to that note's preview.
+  A note file that cannot be read says so without opening anything.
   The history is the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
