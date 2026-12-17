@@ -11,6 +11,7 @@
     var shownLanding = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
     var checks = runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
     var doing = whole || checks?.UnderWay is not null ? plan.Doing : null;
+    var latest = runs && plan.ChecksRun is { } ran && (whole || ran.Gate == Step) ? ran : null;
     var answered = whole || shownLanding is not null || State.LandingGate == Step || State.MarkedFrom == Step ? State.Answer : null;
 
     var yours = !whole && plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Any(one => one.YourTurn);
@@ -19,7 +20,7 @@
     RenderFragment Beside(string button) => @<text>@if (pressed == button) { <SentMark /> }</text>;
 }
 
-@if (whole || shownLanding is not null || checks is not null || answered is not null || yours || Message is not null)
+@if (whole || shownLanding is not null || checks is not null || latest is not null || answered is not null || yours || Message is not null)
 {
 <div class="plan-moves">
     <Toolbar Plan="Plan" Moves="Moves" MoveState="State" Step="@Step" Message="@Message" OnMessage="OnMessage" />
@@ -136,6 +137,10 @@
             @if (landing.Approved)
             {
                 <p class="muted">Approved, not yet merged.</p>
+                @if (!whole && landing.Refused is { } refused)
+                {
+                    <p>@refused.Clears</p>
+                }
             }
         </section>
     }
@@ -161,6 +166,11 @@
     @if (doing is not null || checks?.Restarted is not null || checks?.Dropped is not null)
     {
         <PlanDoingLine Doing="doing" Restarted="@checks?.Restarted" Dropped="@checks?.Dropped" />
+    }
+
+    @if (latest is not null)
+    {
+        <PlanChecksSection Run="latest" />
     }
 
     @if (whole && runs && plan.FailedChecks.Count > 0)

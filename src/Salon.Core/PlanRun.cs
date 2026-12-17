@@ -25,6 +25,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(LandingApproved), "landingApproved")]
 [JsonDerivedType(typeof(LandingMerged), "landingMerged")]
 [JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
+[JsonDerivedType(typeof(LandingRefused), "landingRefused")]
 [JsonDerivedType(typeof(LandingRevised), "landingRevised")]
 [JsonDerivedType(typeof(LandingRejected), "landingRejected")]
 [JsonDerivedType(typeof(ChangeProposed), "changeProposed")]
@@ -409,6 +410,10 @@ public sealed record BranchChecked : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FailedTests { get; init; }
 
+    /// <summary>How each check that was run ended, and how long it took, the failed one among them. Null in a log written before it was recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CheckTook>? Took { get; init; }
+
     /// <summary>
     /// The checks of a commit that came after this one had already been recorded, so this neither raises an
     /// escalation about the branch nor ends one: the newest commit checked says how the branch stands.
@@ -469,6 +474,10 @@ public sealed record BranchRechecked : PlanEvent
     /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FailedTests { get; init; }
+
+    /// <summary><see cref="BranchChecked.Took"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CheckTook>? Took { get; init; }
 
     /// <summary>The gate a passing run of a landing's checks shows; null where it shows none, the plan's branch having moved or waiting on something else.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -614,6 +623,10 @@ public sealed record LandingChecked : PlanEvent
     /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FailedTests { get; init; }
+
+    /// <summary><see cref="BranchChecked.Took"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CheckTook>? Took { get; init; }
 }
 
 /// <summary>
@@ -675,6 +688,21 @@ public sealed record LandingWithdrawn : PlanEvent
     /// <summary>The gate stays shown, for the person to decide again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Shown { get; init; }
+}
+
+/// <summary>
+/// The merge of an approved landing was refused by the checkout. The approval stands, and the merge is made once
+/// the folder no longer holds the changes in the way.
+/// </summary>
+public sealed record LandingRefused : PlanEvent
+{
+    public required string Gate { get; init; }
+
+    /// <summary>What refused it, in a line.</summary>
+    public string Reason { get; init; } = "";
+
+    /// <summary>The paths of the folder's uncommitted changes that the landing also changes; empty where none could be named.</summary>
+    public IReadOnlyList<string> Paths { get; init; } = [];
 }
 
 /// <summary>
@@ -866,6 +894,15 @@ public sealed record BranchConflict(string Tip, string From, IReadOnlyList<strin
 /// <summary>A landing whose gate is shown: the plan's branch as it stood, having passed the landing's checks.</summary>
 public sealed record PlanLanding(string Gate, string Commit);
 
+/// <summary>Why an approved landing was not merged: the checkout refused it, and these paths of its changes stand in the way.</summary>
+public sealed record LandingRefusal(string Gate, string Reason, IReadOnlyList<string> Paths)
+{
+    /// <summary>What clears it, as the person is told: where no path could be named, the reason itself.</summary>
+    public string Clears => Paths.Count > 0
+        ? $"Commit, stash or discard {string.Join(", ", Paths)} in the folder, and salon merges by itself."
+        : $"{Reason}{(Reason.EndsWith('.') ? "" : ".")} Salon tries again when a branch moves.";
+}
+
 /// <summary>A landing sent back, with the person's note.</summary>
 public sealed record LandingRevision(string Gate, string Commit, string Note, string By);
 
@@ -961,6 +998,12 @@ public sealed record PlanState
     /// since. Null when none is.
     /// </summary>
     public PlanLanding? Approving { get; init; }
+
+    /// <summary>
+    /// Why the landing approved was not merged, while the checkout refuses it. It ends with the approval, and with
+    /// a taking in, which changes the landing.
+    /// </summary>
+    public LandingRefusal? Refusal { get; init; }
 
     /// <summary>The landing the person sent back, until a task is merged into the plan's branch; null when none is.</summary>
     public LandingRevision? Revising { get; init; }
@@ -1188,7 +1231,7 @@ public sealed record PlanState
             GateQuoted x => this with { Quoted = [.. Quoted.Where(q => q.Gate != x.Gate || q.Commit != x.Commit), x] },
             ChoiceAnswered x => this with { Answers = [.. Answers.Where(a => a.Choice.Step != x.Choice.Step), x] },
             CheckPassedUnchanged x => this with { PassedUnchanged = [.. PassedUnchanged, x] },
-            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, HeldGate = null, Holds = x.From, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
+            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, HeldGate = null, Holds = x.From, Refusal = null, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             GateAdded x => this with { Added = [.. Added, x] },
             GateShown x when HeldGate == new PlanLanding(x.Gate, x.Commit) => this with { Landing = HeldGate, HeldGate = null },
             LandingChecked { Failed: null } x => this with
@@ -1209,6 +1252,7 @@ public sealed record PlanState
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
             LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
+            LandingRefused x => this with { Refusal = new LandingRefusal(x.Gate, x.Reason, x.Paths) },
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             // The landing's commit wrote what was added into the plan's document.
             LandingMerged x => this with { Added = [], Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
@@ -1271,11 +1315,14 @@ public sealed record PlanState
             _ => this,
         };
 
-        return next.Followed(e) with { LastSeq = e.Seq };
+        return next.Followed(e) with { LastSeq = e.Seq, Refusal = next.Approving is null ? null : next.Refusal };
     }
 
     /// <summary>The checks that began and have not ended. Whether what ran them still lives is not known here.</summary>
     public ChecksBegun? Checking { get; init; }
+
+    /// <summary>The latest run of checks of any kind: under way, or as it ended. It stays until a later run begins.</summary>
+    public PlanChecksRun? LatestRun { get; init; }
 
     /// <summary>The last run that gave no result because the branch moved, until a result is recorded.</summary>
     public ChecksStopped? DroppedRun { get; init; }
@@ -1290,13 +1337,15 @@ public sealed record PlanState
 
     private ChecksBegun? Unended(string commit) => Checking?.Commit == commit ? null : Checking;
 
+    private ChecksBegun? BegunOf(string commit) => Checking?.Commit == commit ? Checking : null;
+
     private PlanState Followed(PlanEvent e) => e switch
     {
-        ChecksBegun x => this with { Checking = x, Gating = x.Why == BranchFailure.ForLanding ? x.Gate ?? Gating : Gating },
-        ChecksCutOff x => this with { Checking = Unended(x.Commit) },
-        BranchChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
-        BranchRechecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
-        LandingChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, Gating = x.Gate },
+        ChecksBegun x => this with { Checking = x, Gating = x.Why == BranchFailure.ForLanding ? x.Gate ?? Gating : Gating, LatestRun = PlanChecksRun.Under(x, PassedUnchanged, LatestRun) },
+        ChecksCutOff x => this with { Checking = Unended(x.Commit), LatestRun = PlanChecksRun.Cut(LatestRun, x.Commit) },
+        BranchChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, LatestRun = PlanChecksRun.Latest(LatestRun, PlanChecksRun.Ended(x, BegunOf(x.Commit), PassedUnchanged)) },
+        BranchRechecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, LatestRun = PlanChecksRun.Latest(LatestRun, PlanChecksRun.Ended(x, BegunOf(x.Commit), PassedUnchanged, LatestRun)) },
+        LandingChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, Gating = x.Gate, LatestRun = PlanChecksRun.Latest(LatestRun, PlanChecksRun.Ended(x, BegunOf(x.Commit), PassedUnchanged)) },
         LandingApproved x => this with { Gating = x.Gate },
         BranchTookIn x => this with
         {
@@ -1307,6 +1356,7 @@ public sealed record PlanState
         ChecksStopped x => this with
         {
             Checking = Unended(x.Commit),
+            LatestRun = PlanChecksRun.Cut(LatestRun, x.Commit),
             DroppedRun = x,
             Gating = x.Gate ?? Gating,
             Restarted = (x.Gate ?? Gating) is not { } gate || Restarted?.To == x.MovedTo ? Restarted

@@ -801,6 +801,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         });
     }
 
+    /// <summary>The latest run of checks of the last plan added.</summary>
+    internal void ShowRun(PlanChecksRun run)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with { Plan = plan.Plan with { ChecksRun = run } };
+    }
+
     /// <summary>What the last plan added is doing between its steps.</summary>
     internal void Doing(PlanDoing doing)
     {

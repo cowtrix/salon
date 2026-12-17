@@ -36,6 +36,18 @@ public sealed record ChecksBegun : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChecksRunner? Runner { get; init; }
 
+    /// <summary>The checks the run did not make because an earlier commit's pass carried; not among <see cref="Checks"/>. Null where it carried none, and in a log written before it was recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CarriedCheck>? Carried { get; init; }
+
+    /// <summary>How each of <see cref="Passed"/> ended and how long it took. Null in a log written before it was recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CheckTook>? Took { get; init; }
+
+    /// <summary>The user asked for the run, to run failed checks again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Rechecked { get; init; }
+
     /// <summary>Whether <see cref="Running"/> has not begun, as another run of the check is under way.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AwaitsTurn { get; init; }

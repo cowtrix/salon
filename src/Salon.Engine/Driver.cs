@@ -2330,14 +2330,16 @@ public sealed class Driver
                 CheckRerun? rerun = null;
                 IReadOnlyList<string>? failedTests = null;
                 List<string> passed = [];
+                List<CheckTook> took = [];
                 var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
                     foreach (var name in names)
                     {
-                        void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
+                        void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Took = [.. took], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
                         Begin();
                         CheckOutcome outcome;
+                        var started = driver._time.GetTimestamp();
                         var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
                         using (var turn = new CheckTurn(driver.DataFolder, () => Begin(true), () => Begin()))
                         {
@@ -2348,6 +2350,7 @@ public sealed class Driver
                                 () => CheckReruns.Changed(Repo, log.State(), commit));
                         }
 
+                        took.Add(new CheckTook(name, outcome.ExitCode, (long)driver._time.GetElapsedTime(started).TotalMilliseconds));
                         if (outcome.ExitCode != 0)
                         {
                             report = FailureReport.Of(config, name, outcome.Output);
@@ -2382,6 +2385,7 @@ public sealed class Driver
                     Report = report,
                     Rerun = rerun,
                     FailedTests = failedTests,
+                    Took = took,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
             }

@@ -169,6 +169,57 @@ public class PlanMovesTests
     }
 
     [Fact]
+    public async Task A_landing_refused_by_an_uncommitted_change_is_recorded_with_the_files_and_not_retried_until_they_are_gone()
+    {
+        using var repo = await Shown();
+        repo.Write("src/ok.txt", "mine\n");
+        await Moves(repo).ApproveLandingAsync(Key, One);
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
+
+        var refusals = () => Log(repo).Read().OfType<LandingRefused>().Count();
+        Assert.Equal(1, refusals());
+        var refusal = State(repo).Refusal!;
+        Assert.Equal("b", refusal.Gate);
+        Assert.Equal(["src/ok.txt"], refusal.Paths);
+        Assert.DoesNotContain('\n', refusal.Reason);
+        Assert.Contains("src/ok.txt", refusal.Clears);
+
+        // Another change the landing would also overwrite: a merge tried again would find both and record them.
+        repo.Write(Document, Text + "\nMine.\n");
+        scheduler.Next(Noon);
+        scheduler.Next(Noon);
+        Assert.Equal(1, refusals());
+        Assert.Empty(State(repo).Landed);
+
+        repo.Write(Document, Text);
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        scheduler.Next(Noon);
+
+        Assert.Single(State(repo).Landed);
+        Assert.Null(State(repo).Refusal);
+        Assert.Null(State(repo).Approving);
+    }
+
+    [Fact]
+    public async Task A_log_written_before_a_landing_could_be_refused_still_reads_and_a_refusal_with_a_gate_alone_reads_too()
+    {
+        using var repo = await Shown();
+        var shown = State(repo).Landing!;
+        Log(repo).Append(TimeProvider.System, _ => new LandingApproved { Gate = shown.Gate, Commit = shown.Commit });
+
+        var before = State(repo);
+        Assert.Null(before.Refusal);
+        Assert.Equal(shown, before.Approving);
+        Assert.Empty(before.Landed);
+
+        File.AppendAllText(Log(repo).File, $$"""{"type":"landingRefused","seq":{{before.LastSeq + 1}},"at":"2026-11-30T12:00:00Z","gate":"b"}""" + "\n");
+
+        var after = State(repo);
+        Assert.Equal(("b", "", 0), (after.Refusal!.Gate, after.Refusal.Reason, after.Refusal.Paths.Count));
+        Assert.Equal(shown, after.Approving);
+    }
+
+    [Fact]
     public async Task A_landing_is_sent_back_with_a_note_and_an_empty_one_is_refused()
     {
         using var repo = await Shown();

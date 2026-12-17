@@ -1,0 +1,20 @@
+@* The two runs of a check that was run again. *@
+<details class="check-runs">
+    <summary @attributes="Tip.On(About)">@Summary</summary>
+    <h4>First run</h4>
+    <pre class="output">@(Rerun.First.Length == 0 ? "No output" : Rerun.First)</pre>
+    <h4 @attributes='Tip.On($"Ran {Rerun.Again()}")'>Second run</h4>
+    <pre class="output">@(Rerun.Second.Length == 0 ? "No output" : Rerun.Second)</pre>
+</details>
+
+@code {
+    [Parameter, EditorRequired]
+    public CheckRerun Rerun { get; set; } = default!;
+
+    /// <summary>What the summary's tip says of how the runs went.</summary>
+    [Parameter, EditorRequired]
+    public string About { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public RenderFragment Summary { get; set; } = default!;
+}

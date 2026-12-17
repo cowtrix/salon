@@ -19,7 +19,7 @@ public static class RunningChecks
 
     /// <summary>The state with no checks under way where what ran them is gone.</summary>
     public static PlanState Standing(PlanState state) =>
-        state.Checking is { } begun && !Lives(begun) ? state with { Checking = null } : state;
+        state.Checking is { } begun && !Lives(begun) ? state with { Checking = null, LatestRun = PlanChecksRun.Cut(state.LatestRun, begun.Commit) } : state;
 
     internal static void Begin(PlanLog log, TimeProvider time, ChecksBegun begun) =>
         log.Append(time, _ => begun with { Runner = Here });

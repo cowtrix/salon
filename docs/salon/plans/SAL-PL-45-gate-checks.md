@@ -72,34 +72,34 @@ None.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-44w; small} **A gate being checked is under way.** In
+- [x] [[a]] {after SAL-PL-44w; by SAL-TK-514; small} **A gate being checked is under way.** In
   Salon.Core/PlanView.cs, a gate whose landing's checks run, or wait their turn, is Running
   until the landing is shown or its checks fail. Test a gate from reached, through checking,
   to shown, to approved, and one whose landing's checks fail. Update SAL-CN-10.
-- [ ] [[b]] {after a} **What each of a plan's checks did.** In Salon.Core, give the
+- [x] [[b]] {after a; by SAL-TK-515} **What each of a plan's checks did.** In Salon.Core, give the
   page and `salon plan show` one structured view of a plan's latest run of checks: why it
   runs, the gate, the commit, and each check in order as passed, failed, carried, running,
   waiting its turn or still to run, with its time, and its output, report and rerun where it
   has them. Where the log lacks a check's exit code or time, record it in Salon.Engine when
   the check ends; older logs read without it. Test a landing's run part way, one that failed,
   one with a carried check, a rerun, and a log written before this step.
-- [ ] [[c]] {after b, SAL-PL-43d} **The gate draws its checks.** In Components/ and
+- [x] [[c]] {after b, SAL-PL-43d; by SAL-TK-517} **The gate draws its checks.** In Components/ and
   wwwroot/salon.css, draw the view of SAL-PL-45b as a Checks section on a plan and on its gate,
   made from the parts of StepDetail's Checks section. Show the check that runs with how long it
   has run, the ones left, and a failed one opened. Keep `PlanDoingLine` as the one line above.
   Add a scene of a landing part way through its checks, and one whose landing failed a check.
   Update the page manual's scenes.
-- [ ] [[d]] {after b; small} **`salon plan show` lists the checks.** In Salon.Cli/PlanCheck.cs,
+- [x] [[d]] {after b; by SAL-TK-518; small} **`salon plan show` lists the checks.** In Salon.Cli/PlanCheck.cs,
   list the checks of the plan's latest run, one a line, with their state and time, and say
   where to read a failed one's output. Update commands.md.
-- [ ] [[f]] {after d} **A refused landing says why.** In Salon.Engine/PlanLandings.cs and
+- [x] [[f]] {after d; by SAL-TK-521} **A refused landing says why.** In Salon.Engine/PlanLandings.cs and
   Salon.Core, record in the plan's log a merge of an approved landing that is refused: what
   refused it, in a line, and the files of the folder's changes that stand in its way. The
   plan's state shows it as a stop for the person, saying what clears it, on the page and in
   `salon plan show`. Salon tries the merge again when the folder no longer holds those
   changes, and the stop clears once the merge is made. Test, on the simulated repository, a
   landing refused by an uncommitted change, then made once the change is gone. Update SAL-CN-10.
-- [ ] [[e]] {after c, d, f; gate} **Gate checks shown.** The person watches a landing being
+- [x] [[e]] {after c, d, f; gate} **Gate checks shown.** The person watches a landing being
   checked on the page and with `salon plan show`, and says whether it reads as well as a
   task's checks, and reads a landing refused by an uncommitted change.
   - Read: account of SAL-PL-45a

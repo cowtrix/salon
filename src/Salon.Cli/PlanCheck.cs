@@ -459,6 +459,11 @@ public sealed class PlanCheck
             output.WriteLine(passed.Said());
         }
 
+        if (state.LatestRun is { } run)
+        {
+            WriteChecks(run, into);
+        }
+
         if (state.Escalation is { } escalation)
         {
             output.WriteLine($"The check '{escalation.Check}' failed {(escalation.Rerun is null ? "" : "twice ")}on {branch} at {Short(escalation.Commit)}.");
@@ -486,6 +491,7 @@ public sealed class PlanCheck
             if (state.Approving == landing)
             {
                 output.WriteLine("  It is approved, and not yet merged.");
+                WriteRefusal(state, landing);
             }
             else
             {
@@ -497,6 +503,7 @@ public sealed class PlanCheck
         else if (state.Approving is { } approving)
         {
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
+            WriteRefusal(state, approving);
             WriteCarried(state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
             WriteQuotes(state.QuotesOf(approving));
             WriteChoices(plan, state, approving, open: false);
@@ -504,6 +511,50 @@ public sealed class PlanCheck
 
         return Program.Ok;
     }
+
+    /// <summary>Why the checkout refused the merge of the landing approved, and what clears it.</summary>
+    private void WriteRefusal(PlanState state, PlanLanding landing)
+    {
+        if (state.Refusal is { } refusal && refusal.Gate == landing.Gate)
+        {
+            output.WriteLine($"  The checkout refused the merge: {refusal.Reason}");
+            output.WriteLine($"  {refusal.Clears}");
+        }
+    }
+
+    /// <summary>The checks of the plan's latest run, one a line, headed by why it ran.</summary>
+    private void WriteChecks(PlanChecksRun run, string into)
+    {
+        var why = run.Why switch
+        {
+            BranchFailure.ForLanding => $"for the landing at gate {run.Gate}",
+            BranchFailure.AfterTask => run.TaskId.Length > 0 ? $"after {run.TaskId} was merged" : "after a task was merged",
+            _ => $"after {into} was taken in",
+        };
+        output.WriteLine($"Checks {(run.Rechecked ? "run again " : "")}{why}, at {Short(run.Commit)}:");
+        foreach (var check in run.Checks)
+        {
+            var time = check.DurationMs is { } ms ? $", {Took(ms)}" : "";
+            output.WriteLine($"  {check.Name}: {check.State switch
+            {
+                PlanCheckState.Passed => "passed",
+                PlanCheckState.Failed => check.ExitCode is { } code ? $"failed, exit code {code}" : "failed",
+                PlanCheckState.Carried => check.CarriedBy is { } by ? $"carried from {Short(by.From)}, {by.Changed} {(by.Changed == 1 ? "path" : "paths")} changed since" : "carried",
+                PlanCheckState.Running => "running",
+                PlanCheckState.Waiting => "waiting its turn",
+                _ => "still to run",
+            }}{time}");
+            if (check.State == PlanCheckState.Failed)
+            {
+                output.WriteLine("    Its output is on the plan's page.");
+            }
+        }
+    }
+
+    private static string Took(long milliseconds) =>
+        milliseconds < 60_000
+            ? $"{(milliseconds / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}s"
+            : $"{milliseconds / 60_000}m {milliseconds % 60_000 / 1000:00}s";
 
     /// <summary>What a gate quotes, each under the name of what it is quoted from.</summary>
     private void WriteQuotes(IReadOnlyList<GateQuote> quotes)

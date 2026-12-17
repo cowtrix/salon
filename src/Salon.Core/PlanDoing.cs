@@ -194,6 +194,7 @@ public static class PlanActivity
         {
             return !landing.Approved ? Stops($"Gate {landing.Gate} waits on you")
                 : held.CheckedOut ? Stops(checkedOut)
+                : landing.Refused is { } refused ? Stops($"Landing at {landing.Gate} approved, not merged. {refused.Clears}")
                 : Waits($"Landing at {landing.Gate} approved, not merged");
         }
 

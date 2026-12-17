@@ -279,6 +279,7 @@ public sealed partial class PlanBranches(
                 Report = ran.Report,
                 Rerun = ran.Rerun,
                 FailedTests = ran.FailedTests,
+                Took = ran.Took,
                 Overtaken = plan.Checked.Any(later => later != commit && repository.IsAncestor(commit, later)),
             });
             if (made is null)
@@ -328,7 +329,7 @@ public sealed partial class PlanBranches(
                 _quoting.Record(repository, log, gate, commit);
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -378,7 +379,7 @@ public sealed partial class PlanBranches(
         var watching = WatchAsync(branch, commit, overtaken, ended.Token);
         try
         {
-            return (await RunInWorktreeAsync(log, config, left, begun, running.Token), carried);
+            return (await RunInWorktreeAsync(log, config, left, begun with { Carried = carried }, running.Token), carried);
         }
         catch (OperationCanceledException) when (overtaken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -423,7 +424,7 @@ public sealed partial class PlanBranches(
     }
 
     /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
-    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null, IReadOnlyList<string>? FailedTests = null);
+    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null, IReadOnlyList<string>? FailedTests = null, IReadOnlyList<CheckTook>? Took = null);
 
     /// <summary>
     /// Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it
@@ -439,7 +440,8 @@ public sealed partial class PlanBranches(
         var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
         repository.RemoveWorkingCopiesUnder(worktrees);
         List<string> passed = [];
-        void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed], AwaitsTurn = waits });
+        List<CheckTook> took = [];
+        void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed], Took = [.. took], AwaitsTurn = waits });
         Begin();
         var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
@@ -452,6 +454,7 @@ public sealed partial class PlanBranches(
                 }
 
                 CheckOutcome outcome;
+                var started = _time.GetTimestamp();
                 using (var turn = new CheckTurn(DataFolder, () => Begin(true), () => Begin()))
                 {
                     outcome = await CheckReruns.RunAsync(
@@ -461,9 +464,10 @@ public sealed partial class PlanBranches(
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 
+                took.Add(new CheckTook(name, outcome.ExitCode, (long)_time.GetElapsedTime(started).TotalMilliseconds));
                 if (outcome.ExitCode != 0)
                 {
-                    return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun, outcome.Tests.Count > 0 ? outcome.Tests : null);
+                    return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun, outcome.Tests.Count > 0 ? outcome.Tests : null, took);
                 }
 
                 if (outcome.PassedUnchanged)
@@ -475,7 +479,7 @@ public sealed partial class PlanBranches(
                 passed.Add(name);
             }
 
-            return new Ran(null, "", passed);
+            return new Ran(null, "", passed, Took: took);
         }
         finally
         {

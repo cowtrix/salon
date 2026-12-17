@@ -117,6 +117,7 @@ public class PlanActivityTests
             (Approved, new() { CheckedOut = true }, PlanDoingKind.Stopped, "Plan's branch is checked out, main not taken in"),
             (Approved with { Landing = shown }, spent, PlanDoingKind.Stopped, "Gate d waits on you"),
             (Approved with { Landing = shown, Approving = shown }, spent, PlanDoingKind.Waiting, "Landing at d approved, not merged"),
+            (Approved with { Landing = shown, Approving = shown, Refusal = new LandingRefusal("d", "Not merged.", ["src/a.cs"]) }, spent, PlanDoingKind.Stopped, "Landing at d approved, not merged. Commit, stash or discard src/a.cs in the folder, and salon merges by itself."),
             (Approved with { Landing = shown, Approving = shown }, new() { CheckedOut = true }, PlanDoingKind.Stopped, "Plan's branch is checked out, main not taken in"),
             (Approved with { HeldGate = shown }, spent, PlanDoingKind.Waiting, "Gate d held for the owner"),
             (Approved with { LandingEscalation = failed }, spent, PlanDoingKind.Stopped, "test failed for the landing at d"),

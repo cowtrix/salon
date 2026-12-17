@@ -190,6 +190,9 @@ public static class Scenes
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
+        (new("landing-checks", "a plan whose landing is part way through its checks: one carried, two passed, one running and one left", false), LandingChecks),
+        (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
+        (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
@@ -1588,6 +1591,72 @@ public static class Scenes
         world.Commit("demo", $"[{stopped.Shortcode} DEM-PL-2c.1 implement·1] A broken export is found where it stopped", "salon", stopped.Shortcode);
         world.Commit("demo", "[DEM-TK-999 outcome] A task that is no longer listed", "salon", "DEM-TK-999");
         world.Commit("demo", $"[{export.Shortcode} DEM-PL-2c.2 implement·1] It is taken up from there, shown whole: src/Salon.Exports/Resume/BrokenExportResumptionCoordinator.cs", "salon", export.Shortcode);
+    }
+
+    private static void ChecksPlan(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddPlan("demo", "The tests run faster", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Builds are shared.** Two checks of one commit build once.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Landing.** The faster tests land.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+    }
+
+    /// <summary>A landing's checks part way: one carried, two passed, one running and one left.</summary>
+    private static void LandingChecks(MockWorld world)
+    {
+        ChecksPlan(world);
+        world.CheckingLanding("b", awaitsTurn: false);
+        world.ShowRun(new PlanChecksRun("867d7771a2b3", BranchFailure.ForLanding,
+        [
+            new PlanCheckRow("format", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("format", "59e2620f13aa", 3) },
+            new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000 },
+            new PlanCheckRow("test", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 185_000 },
+            new PlanCheckRow("process", PlanCheckState.Running),
+            new PlanCheckRow("slow", PlanCheckState.ToRun),
+        ])
+        {
+            Gate = "b",
+            At = MockWorld.Start.AddMinutes(-3),
+        });
+    }
+
+    /// <summary>A landing's checks that ended with a failed check, which ran twice, and one left unrun.</summary>
+    private static void LandingFailed(MockWorld world)
+    {
+        ChecksPlan(world);
+        world.Doing(new(PlanDoingKind.Stopped, "test failed for the landing at b"));
+        world.ShowRun(new PlanChecksRun("867d7771a2b3", BranchFailure.ForLanding,
+        [
+            new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000 },
+            new PlanCheckRow("test", PlanCheckState.Failed)
+            {
+                ExitCode = 1,
+                DurationMs = 431_000,
+                Output = MockOutput.TestFailed,
+                Report = new FailureReport("Failed: 1 of 88 tests.\nDemo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", "1 test failed"),
+                Rerun = new CheckRerun { Check = "test", First = MockOutput.TestFailed, Second = MockOutput.TestFailed },
+            },
+            new PlanCheckRow("process", PlanCheckState.ToRun),
+        ])
+        {
+            Gate = "b",
+            At = MockWorld.Start.AddMinutes(-1),
+            End = PlanRunEnd.Failed,
+        });
+    }
+
+    /// <summary>A landing the person approved that the checkout refused: three of the folder's changes, with long paths, stand in its way.</summary>
+    private static void LandingRefused(MockWorld world)
+    {
+        ChecksPlan(world);
+        var refusal = new LandingRefusal("b", "Your local changes to the following files would be overwritten by merge.",
+            ["src/Salon.Engine/PlanLandings.cs", "src/Salon.Core/PlanRun.cs", "tests/Salon.Engine.Tests/PlanMovesTests.cs"]);
+        world.ShownAs(plan => plan with
+        {
+            Landing = new PlanLandingView("b", "**Landing.** The faster tests land.", "0a1b2c3d4e5f", true, true) { Refused = refusal },
+            Doing = new(PlanDoingKind.Stopped, $"Landing at b approved, not merged. {refusal.Clears}"),
+            Steps = [.. plan.Steps.Select(s => s.Gate ? s with { State = PlanStepState.Running } : s)],
+        });
     }
 
     private static void StalledPlan(MockWorld world)
