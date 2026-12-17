@@ -327,7 +327,11 @@ salon specialist show <repository> <name>          what waits, and how it stands
 - **Retry from the page.** A Specialist whose last turn failed shows Retry in its column. It
   calls `ISpecialistCommands.RetryTurnAsync`, which the server answers through
   `IPlanCommands.SpecialistRetryAsync`: the same detached `salon specialist retry`, with no
-  second path. It is refused, and says so, where the last turn did not fail.
+  second path. It is refused, and says so, where the last turn did not fail or the Specialist
+  is paused, since the detached command answers before the turn starts. A retry that is
+  held at a spending bound, or fails again for the same reason, leaves the picture as it was:
+  the column shows the failure and Retry again after two readings of it. The chat bar shows
+  the same short reason as the column.
 - **The reason is one line.** `SpecialistTurnLine.Reason` is the one function that words it,
   for the page and for `show`. It takes the first line that says something, leaves out a
   usage text and stack frames, and keeps at most 160 characters. Where nothing is left, it says

@@ -9,7 +9,7 @@ namespace Salon.Host;
 /// <param name="tasks">Starts the drafting task of a promotion; null where the server starts none.</param>
 /// <param name="turns">Gives a Specialist its turn again; null where the server gives none.</param>
 public sealed class SpecialistCommands(
-    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns = null) : ISpecialistCommands
+    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns) : ISpecialistCommands
 {
     public async Task<CommandOutcome> RetryTurnAsync(string repository, string specialist)
     {
@@ -31,6 +31,18 @@ public sealed class SpecialistCommands(
         if (state.OpenTurn is not null || state.LastProblem is null)
         {
             return new CommandOutcome(false, $"The last turn of {specialist} did not fail, so there is nothing to retry.");
+        }
+
+        // The detached command answers before the turn starts, so a turn it holds back is told here instead.
+        var (look, problem) = await LookAsync(repository, specialist);
+        if (look is null)
+        {
+            return new CommandOutcome(false, problem!);
+        }
+
+        if (look.Standing.Paused)
+        {
+            return new CommandOutcome(false, $"{look.Standing.Name} is paused, so no turn is given. Resume it first.");
         }
 
         if (turns?.Invoke() is not { } giving)

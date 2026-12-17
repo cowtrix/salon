@@ -94,6 +94,15 @@ public sealed class SpecialistFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_specialists_conversation_gives_the_short_reason_of_a_failed_turn_and_not_the_usage_text_it_recorded()
+    {
+        new ConversationHost(provider: null, TimeProvider.System).Refuse(Settings(Migration), "salon refused the command.\nsalon validate <workflow>\nsalon task <workflow>");
+        Look();
+
+        Assert.Equal("salon refused the command.", _feed.Conversation(IdOf(Migration))!.Problem);
+    }
+
+    [Fact]
     public void A_specialists_open_question_and_fork_are_in_its_conversation_with_their_sources_and_the_column_only_counts_them()
     {
         Put(

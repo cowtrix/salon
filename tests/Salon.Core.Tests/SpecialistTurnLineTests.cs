@@ -36,6 +36,45 @@ public class SpecialistTurnLineTests
     }
 
     [Fact]
+    public void A_reason_that_begins_with_at_is_kept_where_it_is_no_stack_frame()
+    {
+        Assert.Equal("at the limit of the repository's spending", SpecialistTurnLine.Reason("at the limit of the repository's spending\nat Salon.Thing.Run()"));
+    }
+
+    private static ConversationState Told(params string[] texts) =>
+        ConversationState.Initial with { Lines = [.. texts.Select((t, i) => new Line(i + 1, DateTimeOffset.UnixEpoch, ConversationState.Human, t))] };
+
+    [Fact]
+    public void A_turn_under_way_is_running_even_where_an_earlier_one_failed()
+    {
+        var state = Told("hello") with { OpenTurn = 2, LastProblem = "It broke." };
+
+        Assert.StartsWith("running", SpecialistTurnLine.Standing(state));
+    }
+
+    [Fact]
+    public void A_failed_turn_stands_as_its_short_reason_and_never_as_usage_text()
+    {
+        var state = ConversationState.Initial with { LastProblem = "salon refused the command.\nsalon validate <workflow>\nsalon task <workflow>" };
+
+        Assert.Equal("last turn failed: salon refused the command.", SpecialistTurnLine.Standing(state));
+    }
+
+    [Theory]
+    [InlineData(1, "waiting, 1 matter waits for its next turn")]
+    [InlineData(2, "waiting, 2 matters wait for its next turn")]
+    public void A_specialist_with_matters_waiting_says_how_many(int count, string expected)
+    {
+        Assert.Equal(expected, SpecialistTurnLine.Standing(Told([.. Enumerable.Range(1, count).Select(i => $"Matter {i}")])));
+    }
+
+    [Fact]
+    public void A_specialist_with_nothing_waiting_is_idle()
+    {
+        Assert.StartsWith("idle", SpecialistTurnLine.Standing(ConversationState.Initial));
+    }
+
+    [Fact]
     public void A_short_problem_is_shown_whole()
     {
         Assert.Equal("The provider's usage limit was reached.", SpecialistTurnLine.Reason("The provider's usage limit  was reached.\n"));

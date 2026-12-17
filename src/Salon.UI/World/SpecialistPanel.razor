@@ -134,7 +134,13 @@
     private CommandOutcome? _message;
 
     // The turn was given again: the failure shown is the one before it, until the feed shows the Specialist as it now is.
+    // A turn that was held, or failed again for the same reason, changes nothing in the picture, so the failure
+    // is shown again after the second reading that finds it so.
+    private const int ReadingsToWait = 2;
+
     private bool _given;
+    private int _readings;
+    private SpecialistPicture? _last;
     private (string? Problem, DateTimeOffset? LastTurn, bool Turning) _shown;
 
     protected override void OnParametersSet()
@@ -143,7 +149,17 @@
         if (_shown != now)
         {
             (_shown, _given) = (now, false);
+            if (Picture.Problem is not null)
+            {
+                _message = null;
+            }
         }
+        else if (_given && !ReferenceEquals(_last, Picture) && ++_readings >= ReadingsToWait)
+        {
+            (_given, _message) = (false, null);
+        }
+
+        _last = Picture;
     }
 
     [Parameter, EditorRequired]
@@ -163,7 +179,7 @@
         try
         {
             _message = await commands.RetryTurnAsync(Repository, Picture.Name);
-            _given = _message.Done;
+            (_given, _readings) = (_message.Done, 0);
         }
         finally
         {

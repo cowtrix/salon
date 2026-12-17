@@ -190,7 +190,7 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
-    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, null, () => _commands);
+    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, tasks: null, turns: () => _commands);
 
     [Fact]
     public async Task The_page_retries_a_failed_turn_through_the_same_command_as_salon_specialist_retry()
@@ -217,6 +217,38 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.False(outcome.Done);
         Assert.Contains("did not fail", outcome.Message);
         Assert.Equal(1, Specialist.Turns);
+    }
+
+    [Fact]
+    public async Task The_page_cannot_retry_a_turn_of_a_paused_specialist_and_says_why()
+    {
+        Answering(succeeds: false);
+        Assert.Equal(1, await Tick());
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("paused", outcome.Message);
+        Assert.Equal(turns, Specialist.Turns);
+    }
+
+    [Fact]
+    public async Task Show_gives_a_short_reason_for_a_problem_that_carries_usage_text_and_the_log_keeps_it_whole()
+    {
+        await Tick();
+        var problem = "salon refused the command.\nsalon validate <workflow>\nsalon task <workflow> --provider fake";
+        var folder = SpecialistRoom.Folder(_data.Path, _listed.Key, Name);
+        new ConversationHost(provider: null, TimeProvider.System).Refuse(new ConversationSettings(folder, _repo.Root, "model-a", ""), problem);
+
+        var shown = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: last turn failed: salon refused the command.", shown.Output);
+        Assert.DoesNotContain("salon validate", shown.Output);
+        Assert.Equal(problem, Specialist.LastProblem);
+        Assert.Contains("salon validate", File.ReadAllText(Path.Combine(folder, ConversationHost.LogFile)));
     }
 
     [Fact]

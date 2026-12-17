@@ -44,7 +44,7 @@ public static partial class SpecialistTurnLine
         : state.Pending.Count() is var waiting and > 0 ? $"waiting, {(waiting == 1 ? "1 matter waits" : $"{waiting} matters wait")} for its next turn"
         : "idle, nothing waits for a turn";
 
-    [GeneratedRegex(@"^at\s+\S+")]
+    [GeneratedRegex(@"^at\s+\S+\(.*\)")]
     private static partial Regex StackFrame();
 
     [GeneratedRegex(@"\s+")]
