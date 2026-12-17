@@ -72,7 +72,7 @@ None.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-44w; small} **A gate being checked is under way.** In
+- [x] [[a]] {after SAL-PL-44w; by SAL-TK-514; small} **A gate being checked is under way.** In
   Salon.Core/PlanView.cs, a gate whose landing's checks run, or wait their turn, is Running
   until the landing is shown or its checks fail. Test a gate from reached, through checking,
   to shown, to approved, and one whose landing's checks fail. Update SAL-CN-10.

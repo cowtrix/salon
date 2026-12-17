@@ -88,7 +88,9 @@ and the landing's checks are run on it: those `salon.json` names in
 `"landing": ["build", "process"]`, or the checks a task runs where it names none. When they
 pass the landing is recorded in the plan's log as shown, and when one fails none is and it
 is an escalation about the branch, which holds the plan only at that gate; checks that
-failed are run again only when the branch has moved. A gate shown stands though the
+failed are run again only when the branch has moved. A gate is under way (running on the page) while its landing's checks run or wait their turn, and
+until the landing is shown or its checks fail; checks run for a task's merge or for taking in leave
+the gate as it was. A gate shown stands though the
 repository's branch moves. It is withdrawn when a task is merged into the plan's branch,
 and the checks are then run again, or when a task's checks of its merge fail, which is an
 escalation of its own. A check given as `{ "run": "...", "landing": true }` is for

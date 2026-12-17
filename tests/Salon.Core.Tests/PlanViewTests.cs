@@ -321,6 +321,56 @@ public class PlanViewTests
         Assert.False(done.Declined);
     }
 
+    private const string AllTicked = """
+        - [x] [[a]] One.
+        - [x] [[h]] {gate} Land.
+        """;
+
+    private static string Unticked(string text) => text.Replace("- [x] [[h]]", "- [ ] [[h]]");
+
+    private static PlanState AtLanding(params PlanEvent[] then) => Approved(Unticked(AllTicked), then);
+
+    private static ChecksBegun Checks(BranchFailure why, params string[] passed) =>
+        new() { Seq = 2, Commit = "c1", Checks = ["build", "test"], Passed = passed, Why = why, Gate = why == BranchFailure.ForLanding ? "h" : null };
+
+    private static PlanStepState GateState(PlanState state) => Step(PlanView.Of(Read(Unticked(AllTicked)), state, ""), "h").State;
+
+    [Fact]
+    public void A_gate_is_running_while_its_landings_checks_run_or_wait_and_is_at_the_gate_once_shown()
+    {
+        Assert.Contains(GateState(AtLanding()), new[] { PlanStepState.Ready, PlanStepState.Waiting });
+
+        var running = AtLanding(Checks(BranchFailure.ForLanding));
+        Assert.Equal(PlanStepState.Running, GateState(running));
+        Assert.Equal(PlanStepState.Running, GateState(running.Apply(Checks(BranchFailure.ForLanding, "build") with { Seq = 3 })));
+        Assert.Equal(PlanStepState.Running, GateState(running.Apply(Checks(BranchFailure.ForLanding) with { Seq = 3, AwaitsTurn = true })));
+
+        var shown = running.Apply(new LandingChecked { Seq = 3, Gate = "h", Commit = "c1" });
+        Assert.Equal(PlanStepState.AtGate, GateState(shown));
+
+        var approved = shown.Apply(new LandingApproved { Seq = 4, Gate = "h", Commit = "c1" });
+        Assert.Equal(PlanStepState.Running, GateState(approved));
+
+        var landed = approved.Apply(new LandingMerged { Seq = 5, Gate = "h", Commit = "c2", From = "m1" });
+        Assert.Equal(PlanStepState.Done, Step(PlanView.Of(Read(AllTicked), landed, ""), "h").State);
+    }
+
+    [Fact]
+    public void A_gate_whose_landings_checks_failed_is_not_running()
+    {
+        var failed = AtLanding(Checks(BranchFailure.ForLanding), new LandingChecked { Seq = 3, Gate = "h", Commit = "c1", Failed = "test", Output = "x" });
+
+        Assert.Equal(GateState(AtLanding()), GateState(failed));
+    }
+
+    [Theory]
+    [InlineData(BranchFailure.AfterTask)]
+    [InlineData(BranchFailure.AfterTakingIn)]
+    public void Checks_of_a_merge_or_a_taking_in_leave_a_gate_as_it_was(BranchFailure why)
+    {
+        Assert.Equal(GateState(AtLanding()), GateState(AtLanding(Checks(why))));
+    }
+
     [Fact]
     public void A_landed_plan_waits_on_an_unticked_human_step_and_is_finished_once_it_is_marked()
     {

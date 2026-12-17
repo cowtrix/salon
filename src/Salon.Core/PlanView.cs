@@ -464,7 +464,10 @@ public sealed record PlanView
             return PlanStepState.AtGate;
         }
 
-        if ((step.Gate && state.Approving?.Gate == step.Letter) || state.TaskOf(step.Letter) is { Merged: null })
+        // A landing's checks that run or wait their turn end with a result, so a failed landing is not under way.
+        if ((step.Gate && state.Approving?.Gate == step.Letter)
+            || (step.Gate && state.Checking is { Why: BranchFailure.ForLanding } checking && checking.Gate == step.Letter)
+            || state.TaskOf(step.Letter) is { Merged: null })
         {
             return PlanStepState.Running;
         }
