@@ -843,6 +843,32 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         return id;
     }
 
+    private readonly Dictionary<string, SpecialistPicture> _specialists = new(StringComparer.Ordinal);
+
+    public SpecialistPicture? Specialist(string nodeId)
+    {
+        lock (_gate)
+        {
+            return _specialists.GetValueOrDefault(nodeId);
+        }
+    }
+
+    /// <summary>
+    /// A Specialist of the repository, inside its Desk. One that is active or paused may be talked to. Returns its node's id.
+    /// </summary>
+    internal string AddSpecialist(string repository, SpecialistPicture picture)
+    {
+        var node = WorldView.SpecialistNode(repository, picture);
+        _extras.Add(node);
+        _specialists[node.Id] = picture;
+        if (node.MayBeTalkedTo)
+        {
+            _talkable.Add(node.Id);
+        }
+
+        return node.Id;
+    }
+
     /// <summary>A commit newer than those the repository already has.</summary>
     internal void Commit(string repository, string subject, string author, string? address)
     {

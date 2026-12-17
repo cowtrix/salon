@@ -13,6 +13,9 @@ public enum NodeKind
     Merge,
     Plan,
     PlanStep,
+
+    /// <summary>A persistent agent for one system, a child of its repository's Desk.</summary>
+    Specialist,
 }
 
 public enum NodeState
@@ -100,6 +103,9 @@ public sealed record WorldNode
 
     /// <summary>On a step of a plan that can start: that it is next, or in a few words what holds it.</summary>
     public string? Next { get; init; }
+
+    /// <summary>On a Specialist: how it stands on this machine.</summary>
+    public SpecialistPhase? Phase { get; init; }
 
     /// <summary>On a plan: a check of its branch runs now.</summary>
     public bool Checking { get; init; }
@@ -223,6 +229,26 @@ public sealed class WorldView
     public static string DeskNodeId(string repository) => $"{repository}/@desk";
 
     public static string BoardNodeId(string repository, string name) => $"{repository}/@board/{name}";
+
+    /// <summary>No task id begins with '@', so a Specialist cannot share an id with a task. Names differing only in case are one.</summary>
+    public static string SpecialistNodeId(string repository, string name) => $"{repository}/@specialist/{name.ToLowerInvariant()}";
+
+    /// <summary>
+    /// A Specialist's node, a child of its repository's Desk. It may be talked to while it is active or paused,
+    /// which is when salon would give it a turn.
+    /// </summary>
+    public static WorldNode SpecialistNode(string repository, SpecialistPicture picture) => new()
+    {
+        Id = SpecialistNodeId(repository, picture.Name),
+        Kind = NodeKind.Specialist,
+        Label = picture.Name,
+        State = picture.Turning ? NodeState.Running : NodeState.Waiting,
+        Phase = picture.Phase,
+        Live = picture.Phase is SpecialistPhase.Active or SpecialistPhase.Paused,
+        MayBeTalkedTo = picture.Phase is SpecialistPhase.Active or SpecialistPhase.Paused,
+        Parent = DeskNodeId(repository),
+        Repository = repository,
+    };
 
     /// <summary>
     /// The world as far as tasks give it: a node for each repository and its Desk, each task, step and attempt,

@@ -125,7 +125,7 @@
     /// <summary>A Desk's mark opens the bar to talk to it; any other mark selects its node.</summary>
     private void Pressed(string id)
     {
-        if (Session.World.Find(id) is { Kind: NodeKind.Desk })
+        if (Session.World.Find(id) is { Kind: NodeKind.Desk or NodeKind.Specialist })
         {
             Session.SelectToTalk(id);
         }

@@ -564,7 +564,11 @@ and "Allow archiving, which removes from view unless explicitly searched for".
   commands that apply, as buttons. The panel is not modal and can be pinned. The column
   holds detail and a way to the bar, and no conversation.
 - Conversations with agents take place in the command bar and never in the column, whatever
-  opens them. Pressing a plan's owner or a Desk's mark selects it, so the column shows its
+  opens them. Pressing a plan's owner, a Desk's mark or a Specialist's mark selects it (built 2026-12-17,
+   SAL-PL-44t: a Specialist is a child of its repository's Desk, drawn with the persistent
+   agent mark, and its column is read-only, with its goal, plans, progress, notes, delegated
+   tasks, reasons, spend and open questions; a question it passed up shows on the Desk), so
+   the column shows its
   detail; where it may be talked to, the press also points the bar at it and opens the
   bar's panel, as the "Message" button does.
 - Changed 2026-12-16, in SAL-PL-37: **where each item appears: the chat holds what agents ask

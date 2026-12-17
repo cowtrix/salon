@@ -22,12 +22,26 @@
   is a proxy beside the bound (`PlaneLayout.Proxies`). On a change of scene the page writes
   `data-passage` and `plane.js` moves the view from the mark to its scene or back.
   `plans/done/plane_scenes_plan.md` and `plans/done/plane_passage_plan.md` have the rest.
-- **An agent that lasts is a circle with a second ring inside it and no glyph.** The Desk
-  and a plan's owner are drawn so (`PersistentMark`), on the plane, in its key and in the
+- **An agent that lasts is a circle with a second ring inside it and no glyph.** The Desk,
+  a plan's owner and a Specialist are drawn so (`PersistentMark`), on the plane, in its key and in the
   header of their conversation. A task's agents keep one ring and a glyph for their role.
   The signs of state (running, waiting on you) stay as they were.
+- **A Specialist is a child of its repository's Desk, on the plane and in the list.** Each one
+  committed or activated stands beside the Desk's other marks (`NodeKind.Specialist`,
+  `WorldView.SpecialistNode`). The host reads them every few seconds (`SpecialistPictures`
+  in `Salon.Engine`, kept by `DeskFeed`); showing them writes nothing and adds no control.
+  Pressing one selects it and, where it may be talked to (active or paused), opens its
+  conversation in the bar. The column (`SpecialistPanel`) shows its state, goal, progress,
+  last turn, spending against its cap and the repository's limit, the plans that hold it
+  (`Specialist: <name>`), the tasks it delegated (each a link), why it will take a turn,
+  its questions and its local notes. A question it passed up is listed as "With the
+  Desk" and is also an item in the Desk's conversation, named for the Specialist. What
+  belongs to one Specialist is never shown under another. Inactive, paused, archived and
+  not holding are told apart by the banner and the state name. The `specialists` scene
+  has two: Exports, with tasks, notes, spending and a question for the Desk, and Reports,
+  which is idle.
 - **Pressing an agent that lasts opens its conversation in the command bar.** Pressing a
-  plan's owner in the plan's scene, or a Desk's mark, selects it, so the column shows its
+  plan's owner in the plan's scene, or a Desk's or a Specialist's mark, selects it, so the column shows its
   detail as for any selection. Where it may be talked to, the press also points the command
   bar at that agent and opens the bar's panel with the box focused (`WorldSession.SelectToTalk`).
   Where it may not be talked to, the press only selects.
@@ -312,7 +326,7 @@
   or a table in a message scrolls only inside its own box.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
-  `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
+  `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
   `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

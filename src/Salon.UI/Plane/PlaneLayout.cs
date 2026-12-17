@@ -909,7 +909,9 @@ public sealed class PlaneLayout
 
         // The world gives the newest first; the oldest live task comes first round the circle, after the plans.
         var tasks = inside.Where(n => n.Kind == NodeKind.Task).ToList();
-        List<WorldNode> live = [.. running, .. tasks.Where(t => t.Live).Reverse()];
+        // A Specialist is inside the Desk like a plan, and as lasting: it comes first on the rings, whatever state it is in.
+        var specialists = inside.Where(n => n.Kind == NodeKind.Desk).SelectMany(desk => world.Children(desk.Id)).Where(n => n.Kind == NodeKind.Specialist).ToList();
+        List<WorldNode> live = [.. specialists, .. running, .. tasks.Where(t => t.Live).Reverse()];
         var finished = tasks.Where(t => !t.Live)
             .OrderByDescending(t => t.ChangedAt ?? DateTimeOffset.MinValue).ThenBy(t => t.Id, StringComparer.Ordinal)
             .ToList();

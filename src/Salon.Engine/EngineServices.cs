@@ -20,6 +20,7 @@ public static class EngineServices
             s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>()))
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
         .AddSingleton<CommitHistoryReader>()
+        .AddSingleton<SpecialistPictures>()
         .AddSingleton<GateQuoting>()
         .AddSingleton<GateShowing>()
         .AddSingleton<OutsideMet>()
