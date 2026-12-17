@@ -253,13 +253,21 @@ public static class Scenes
         LongNames(world);
         world.AddRepository("retired-experiments");
         world.Lose("retired-experiments");
+        // The page names a step's agent by the step's id.
+        const string Author = "implement-reconciliation-adapters-and-provider-contract-tests";
         var workflow = MockWorkflows.Reviewed with
         {
-            Steps = [.. MockWorkflows.Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Title = "Implementer of the reconciliation adapters and their provider contract tests" } : s)],
+            Steps =
+            [
+                .. MockWorkflows.Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Id = Author }
+                    : s.Id == "review" ? s with { Verifies = [Author], Inputs = [Author] }
+                    : s),
+            ],
+            Loops = [new Loop("check", Author, 2), new Loop("review", Author, 3)],
         };
         var task = world.AddTask("payments-reconciliation-service-and-provider-adapters", workflow, Want(2), Scripts.Of(workflow), 2, Minutes(2));
         world.Play(task);
-        world.MayTalkTo(world.StepNode(task, "implement"));
+        world.MayTalkTo(world.StepNode(task, Author));
     }
 
     /// <summary>A scene has a task; this one is kept apart so that the list of plans holds plans only.</summary>
