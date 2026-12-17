@@ -8,7 +8,7 @@ namespace Salon.Host;
 /// <summary>Makes a page's moves on Specialists with the engine's <see cref="SpecialistControls"/>.</summary>
 /// <param name="tasks">Starts the drafting task of a promotion; null where the server starts none.</param>
 public sealed class SpecialistCommands(
-    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, Func<ITaskCommands?>? tasks = null) : ISpecialistCommands
+    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, Func<ITaskCommands?>? tasks) : ISpecialistCommands
 {
     public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) => Task.Run(() =>
     {

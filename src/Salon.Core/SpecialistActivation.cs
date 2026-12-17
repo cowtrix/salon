@@ -24,6 +24,12 @@ public sealed record SpecialistActivation(string Name, bool Active, Specialist? 
 
     /// <summary>What has been looked at and heard since activation; null where there is no baseline to look from.</summary>
     public SpecialistInbox? Inbox { get; init; }
+
+    /// <summary>
+    /// What the definition has withdrawn from <see cref="Accepted"/> while something else still waits: each line is
+    /// what was accepted and what holds now. Cleared where the person accepts or declines, and where nothing waits.
+    /// </summary>
+    public IReadOnlyList<GrantRow> Withdrawn { get; init; } = [];
 }
 
 /// <summary>What activating or confirming would accept: from what holds here to what is committed.</summary>
@@ -53,6 +59,9 @@ public sealed record SpecialistStanding(
 
     /// <summary>The difference an active Specialist still asks the person about.</summary>
     public SpecialistDifference? Pending => Active && !Declined ? Difference : null;
+
+    /// <inheritdoc cref="SpecialistActivation.Withdrawn"/>
+    public IReadOnlyList<GrantRow> Withdrawn { get; init; } = [];
 }
 
 /// <summary>What of a Specialist is under way: a turn of its own, and the tasks it delegated that are running (SAL-CN-5).</summary>
@@ -96,6 +105,9 @@ public static class SpecialistGrants
         return activation with
         {
             Accepted = accepted,
+            Withdrawn = accepted is null ? activation.Withdrawn
+                : committed is not null && Same(accepted, committed) ? []
+                : activation.Accepted is { } was ? WithdrawnBy(activation.Withdrawn, was, accepted) : activation.Withdrawn,
             // With nothing accepted nothing is heard, and the edits wait for a grant to be held to.
             Edits = accepted is null ? activation.Edits : SpecialistListening.Rechecked(activation.Edits, accepted),
         };
@@ -118,8 +130,27 @@ public static class SpecialistGrants
             difference is not null && activation?.Declined == difference.Fingerprint, problems)
         {
             Paused = activation?.Paused == true,
+            Withdrawn = difference is null ? [] : activation?.Withdrawn ?? [],
         };
     }
+
+    /// <summary>The lines already withdrawn, with those <paramref name="reduced"/> withdrew from <paramref name="was"/> now.</summary>
+    private static IReadOnlyList<GrantRow> WithdrawnBy(IReadOnlyList<GrantRow> already, Specialist was, Specialist reduced)
+    {
+        var now = SpecialistComparison.Of(new SpecialistDifference(was, reduced))
+            .Where(r => !SameItems(r.Accepted, r.Committed))
+            .Select(r => r with { Waits = true })
+            .ToList();
+        return
+        [
+            .. already.Select(a => now.FirstOrDefault(r => r.Field == a.Field) is { } r ? a with { Committed = r.Committed } : a),
+            .. now.Where(r => already.All(a => a.Field != r.Field)),
+        ];
+    }
+
+    /// <summary>Two lines list the same items, in any order.</summary>
+    private static bool SameItems(string a, string b) =>
+        a.Split(", ").Order(StringComparer.Ordinal).SequenceEqual(b.Split(", ").Order(StringComparer.Ordinal));
 
     private static bool Same(Specialist a, Specialist b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
 

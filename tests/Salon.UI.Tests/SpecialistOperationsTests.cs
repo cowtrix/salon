@@ -79,6 +79,7 @@ public class SpecialistOperationsTests : PlaneContext
         Assert.NotEmpty(waiting);
         Assert.All(waiting, row => Assert.Contains("waits for you", row.TextContent));
         Assert.Contains(moves.FindAll(".specialist-decide button"), b => b.TextContent == "Decline");
+        Assert.Contains("Cap: 300,000 tokens, now 150,000 tokens", moves.Find(".grant-withdrawn").TextContent);
 
         Button(moves, "Confirm").Click();
 

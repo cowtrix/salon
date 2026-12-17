@@ -86,6 +86,22 @@ public sealed class SpecialistGrantsTests
         Assert.Equal("others", listeners[1].Origin);
     }
 
+    [Fact]
+    public void What_the_definition_withdrew_is_kept_while_something_else_waits_and_dropped_once_nothing_does()
+    {
+        var accepted = new SpecialistDefinition { Cap = 300_000, Workflows = ["light"] };
+        var committed = new Specialist("migration.json", new SpecialistDefinition { Cap = 150_000, Workflows = ["light", "reviewed"] }, []);
+
+        var reduced = SpecialistGrants.Reduced(Accepted(accepted), committed);
+        var again = SpecialistGrants.Reduced(reduced, committed);
+        var standing = SpecialistGrants.Standing("migration", again, committed, []);
+
+        var withdrawn = Assert.Single(standing.Withdrawn);
+        Assert.Equal(("Cap", "300,000 tokens", "150,000 tokens"), (withdrawn.Field, withdrawn.Accepted, withdrawn.Committed));
+        var settled = SpecialistGrants.Reduced(again with { Accepted = committed }, committed);
+        Assert.Empty(settled.Withdrawn);
+    }
+
     [Theory]
     [InlineData("src/**", "src/*.cs", "src/*.cs")]
     [InlineData("docs/a.md", "docs/*.md", "docs/a.md")]

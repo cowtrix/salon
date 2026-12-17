@@ -49,8 +49,10 @@
     and the table is read again, so the new difference stands where the old one was.
   - *Local grant.* An active one with something waiting shows what is accepted here against
     what is committed now, the rows that wait marked. Confirm and Decline act on that
-    difference. What a narrower definition withdrew was applied before the difference is
-    formed, so the table cannot list it; the page says only that it holds.
+    difference. In a mixed change, "Withdrawn already" lists what the definition has cut
+    from what was accepted (field, what was accepted, what holds now); that already holds
+    here. The list is kept in the activation (`SpecialistActivation.Withdrawn`) while
+    something else waits, and goes when the person accepts or declines or nothing waits.
   - *Moves.* Pause, Resume, Rescan and Archive are always drawn. One that is unavailable is
     disabled with its reason beside it, and what is running is named.
   - *Archive* opens a dialog (`role="dialog"`, named for the Specialist) that names it and what

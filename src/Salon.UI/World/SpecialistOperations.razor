@@ -49,7 +49,18 @@
                 </table>
                 @if (standing.Active)
                 {
-                    <p class="muted">Anything withdrawn from the definition already holds here. A permission withdrawn and committed again waits for you.</p>
+                    @if (standing.Withdrawn.Count > 0)
+                    {
+                        <h4>Withdrawn already</h4>
+                        <ul class="grant-withdrawn">
+                            @foreach (var row in standing.Withdrawn)
+                            {
+                                <li @key="row.Field">@row.Field: @row.Accepted, now @row.Committed</li>
+                            }
+                        </ul>
+                    }
+
+                    <p class="muted">A permission withdrawn and committed again waits for you.</p>
                     @if (standing.Declined)
                     {
                         <p class="muted">You declined this. It may still be confirmed.</p>
