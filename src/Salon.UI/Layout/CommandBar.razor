@@ -96,15 +96,20 @@
                 <ol>
                     @foreach (var above in Session.PathTo(listener.Id).SkipLast(1))
                     {
-                        var crumb = Format.Cut(above.Label.Length > 0 ? above.Label : above.Id, 24);
+                        var full = above.Label.Length > 0 ? above.Label : above.Id;
+                        var crumb = Format.Cut(full, 24);
+                        // A narrow window has no tooltip to give the rest of a cut name, so it shows the whole one.
+                        RenderFragment label = crumb == full
+                            ? @<text>@full</text>
+                            : @<text><span class="short">@crumb</span><span class="full">@full</span></text>;
                         <li @key="above.Id">
                             @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
                             {
-                                <span @attributes="Tip.On(Session.SpokenNameOf(above))">@crumb</span>
+                                <span @attributes="Tip.On(Session.SpokenNameOf(above))">@label</span>
                             }
                             else
                             {
-                                <button type="button" class="as-link" @attributes="Tip.On(Session.SpokenNameOf(above))" @onclick="() => Session.Select(above.Id)">@crumb</button>
+                                <button type="button" class="as-link" @attributes="Tip.On(Session.SpokenNameOf(above))" @onclick="() => Session.Select(above.Id)">@label</button>
                             }
                         </li>
                     }

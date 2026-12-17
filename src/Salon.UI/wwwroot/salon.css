@@ -140,7 +140,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-others { align-items: center; background: var(--bg); border: 0; display: flex; gap: 0.3rem; max-width: 40%; padding: 0.1rem 0.4rem; position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); z-index: 1; }
 .bar-others-name { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-wrap:has(.bar-others) .bar-fake { padding-right: 9rem; }
-@media (max-width: 640px) { .bar-to { max-width: 50%; } .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } }
+@media (max-width: 640px) { .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } }
 /* The panel opens over the stand-in, its box where the stand-in was. */
 .bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
@@ -152,6 +152,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-target li + li::before { color: var(--muted); content: "/"; margin: 0 0.35rem; }
 .bar-target .as-link { color: var(--muted); }
 .bar-target .as-link:hover { color: var(--text); }
+.bar-target .full { display: none; }
 .bar-panel-head button:not(.as-link) { align-items: center; display: inline-flex; font-size: 0.8rem; height: 1.9rem; padding-block: 0; }
 .bar-panel-head .icon-button { color: var(--muted); flex: none; }
 .bar-panel-head .icon-button:hover { color: var(--text); }
@@ -193,13 +194,18 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
     padding: 0.6rem 0.6rem 1.5rem;
     width: var(--side-width);
 }
-.side.collapsed { align-items: center; padding-left: 0.4rem; padding-right: 0.4rem; width: 3.4rem; }
-.side.collapsed .name, .side.collapsed .side-heading, .side.collapsed .problem { display: none; }
-.side.collapsed .side-toggle { align-self: center; }
-.side.collapsed .side-link { justify-content: center; padding: 0.3rem; position: relative; }
-.side.collapsed .side-link .count { font-size: 0.65rem; padding: 0 0.3rem; position: absolute; right: -0.15rem; top: -0.1rem; }
-.side.collapsed .side-list { margin-top: 0.6rem; }
-.side.collapsed .side-add { text-align: center; }
+/* Folding is the desktop's: the drawer of a narrow window shows the whole sidebar. */
+@media (min-width: 641px) {
+    .side.collapsed { align-items: center; padding-left: 0.4rem; padding-right: 0.4rem; width: 3.4rem; }
+    .side.collapsed .name, .side.collapsed .side-heading, .side.collapsed .problem { display: none; }
+    .side.collapsed .side-toggle { align-self: center; }
+    .side.collapsed .side-link { justify-content: center; padding: 0.3rem; position: relative; }
+    .side.collapsed .side-link .count { font-size: 0.65rem; padding: 0 0.3rem; position: absolute; right: -0.15rem; top: -0.1rem; }
+    .side.collapsed .side-list { margin-top: 0.6rem; }
+    .side.collapsed .side-add { font-size: 0; text-align: center; }
+    .side.collapsed .side-add::before { content: "+"; font-size: 1rem; }
+}
+.menu.icon-button, .side-close.icon-button, .side-backdrop { display: none; }
 .repo-icon {
     align-items: center;
     border-radius: 50%;
@@ -766,7 +772,33 @@ button.link:hover { text-decoration: underline; }
 
 @media (max-width: 640px) {
     .frame { flex-direction: column; }
-    .side, .side.collapsed { border-bottom: 1px solid var(--line); border-right: 0; padding-bottom: 0.6rem; width: auto; }
+    /* The sidebar is a drawer over the page. */
+    .side { bottom: 0; box-shadow: 0 0 32px rgba(0, 0, 0, 0.3); left: 0; overflow-y: auto; position: fixed; top: 0; width: min(19rem, 85vw); z-index: 30; }
+    /* Shut, it has no box, and shows only the dialog opened from it. */
+    .side:not([data-open]) { display: contents; }
+    .side:not([data-open]) > :not(.modal-backdrop) { display: none; }
+    .side-toggle { display: none; }
+    .side-close.icon-button { align-self: flex-end; display: inline-flex; flex: none; }
+    .side-nav, .side-add { flex: none; }
+    .side-link, .side-add { min-height: 2.75rem; }
+    .side[data-open] + .side-backdrop { background: rgba(10, 14, 20, 0.55); display: block; inset: 0; position: fixed; z-index: 29; }
+    .menu.icon-button { align-items: center; align-self: center; display: inline-flex; gap: 0.2rem; min-height: 2.5rem; min-width: 2.5rem; justify-content: center; }
+    .menu .count { margin: 0; }
+    /* One thing over the page at a time: a panel held open gives way to the drawer, its dialog, the machine and the View switch. */
+    body:has(.side[data-open], .side > .modal-backdrop, .machine-panel, .skins details[open]) .bar-wrap:not([data-open]) .bar-panel { display: none; }
+    .top > .name { align-items: center; flex-wrap: wrap; }
+    /* Who a message goes to is read whole, on a line of its own. */
+    .bar-fake { flex-wrap: wrap; row-gap: 0.15rem; }
+    .bar-to { flex: 1 1 100%; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+    .bar-others { bottom: 0.2rem; top: auto; transform: none; }
+    .bar-panel-head { flex-wrap: wrap; }
+    .bar-target { flex-basis: 100%; }
+    .bar-target .short { display: none; }
+    .bar-target .full { display: inline; }
+    .bar-target .as-link { overflow-wrap: anywhere; text-align: left; }
+    .bar-target ol { flex-wrap: wrap; }
+    .bar-target li, .bar-target li:last-child { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+    .bar-chips { flex: 1 1 0; }
     /* Auto margins would size it to its widest content, past the edge of the window. */
     main { margin: 0; padding: 1rem 0.8rem 3rem; }
     /* Beside the name and the build there is too little room to type in. */
@@ -792,7 +824,6 @@ body:has(.world) { height: 100vh; }
 body:has(.world) > .frame { flex: 1 1 0; min-height: 0; }
 body:has(.world) .side { overflow-y: auto; }
 @media (max-width: 640px) {
-    body:has(.world) .side { max-height: 40vh; }
     /* The list keeps a width it can be read at, and the column is scrolled to beside it. */
     .world-body { overflow-x: auto; }
     .world-skin:has(> .outline) { min-width: 100%; }

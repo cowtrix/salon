@@ -813,7 +813,18 @@ to the left bar, 53% to the skin and 32% to the column. The bar and the column f
 window's width between a smallest and a largest size. What it costs: names in the left bar
 and in a narrow list wrap onto more lines, and are not cut off; the column is narrower than
 before; at 641 pixels, and while the column is widened, the skin has less than half. Widen and
-folding the bar away stay the ways to trade room. Up to 640 pixels the layout is as it was.
+folding the bar away stay the ways to trade room. Up to 640 pixels the layout is as it was
+(but see SAL-PL-43a below).
+
+Changed 2026-12-17, SAL-PL-43a: **at 640 pixels and below, navigation is a drawer.** The
+stacked sidebar filled the upper half of a phone's screen.
+
+- The drawer is the same sidebar, opened by a Menu button in the header that carries the number
+  waiting on the person. It is always labelled: collapsing is a desktop preference and is kept.
+- One thing lies over the page at a time: the drawer, the bar's panel, the machine panel, the
+  Add repository dialog or the View switch.
+- Who a message goes to is readable before it is sent: it has its own line in the closed bar,
+  and no name in the open panel is cut.
 
 A change of size refits the plane's view while it is the one the page chose. After the person
 has panned or zoomed, the zoom and the point in the middle are kept instead.

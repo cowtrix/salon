@@ -197,6 +197,7 @@ public static class Scenes
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
         (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
         (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
+        (new("long-recipient", "long-names, with a missing repository and an agent with a long name that may be sent a message", false), LongRecipient),
         (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two that run, one finished and one declined", false), PlanGroups),
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
@@ -244,6 +245,21 @@ public static class Scenes
         world.ShowsMachine = true;
         world.AddTask(Hyphened, MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
         world.Play(world.AddTask(Unbroken, MockWorkflows.Light, Want(1), Scripts.Of(MockWorkflows.Light), 5, Minutes(2)), Minutes(10));
+    }
+
+    /// <summary>What a narrow window has least room for.</summary>
+    private static void LongRecipient(MockWorld world)
+    {
+        LongNames(world);
+        world.AddRepository("retired-experiments");
+        world.Lose("retired-experiments");
+        var workflow = MockWorkflows.Reviewed with
+        {
+            Steps = [.. MockWorkflows.Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Title = "Implementer of the reconciliation adapters and their provider contract tests" } : s)],
+        };
+        var task = world.AddTask("payments-reconciliation-service-and-provider-adapters", workflow, Want(2), Scripts.Of(workflow), 2, Minutes(2));
+        world.Play(task);
+        world.MayTalkTo(world.StepNode(task, "implement"));
     }
 
     /// <summary>A scene has a task; this one is kept apart so that the list of plans holds plans only.</summary>

@@ -1,6 +1,10 @@
+@using Microsoft.AspNetCore.Components.Sections
+@using Microsoft.JSInterop
 @inherits FeedComponent
+@implements IAsyncDisposable
 @inject OptionalParts Parts
 @inject NavigationManager Navigation
+@inject IJSRuntime Script
 
 @{
     var repositories = Feed.Repositories;
@@ -14,7 +18,19 @@
     var everywhere = repositories.Sum(r => Waiting(r.Key));
 }
 
-<aside class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories">
+@* On a narrow window the sidebar is a drawer, which this button in the header opens. drawer.js works it. *@
+<SectionContent SectionName="menu">
+    <button type="button" class="menu icon-button" data-drawer-open aria-controls="side" aria-expanded="false" aria-label="@(everywhere > 0 ? $"Menu, {everywhere} waiting on you" : "Menu")">
+        <Icon Name="menu" />
+        @if (everywhere > 0)
+        {
+            <span class="count waiting-on-you" aria-hidden="true">@everywhere</span>
+        }
+    </button>
+</SectionContent>
+
+<aside id="side" class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories" @ref="_side">
+    <button type="button" class="side-close icon-button" data-drawer-close aria-label="Close menu"><Icon Name="x" /></button>
     <button type="button" class="side-toggle" aria-expanded="@(_collapsed ? "false" : "true")" @attributes='Tip.On(_collapsed ? "Show sidebar" : "Hide sidebar")' aria-label="@(_collapsed ? "Show sidebar" : "Hide sidebar")" @onclick="() => _collapsed = !_collapsed">@(_collapsed ? "»" : "«")</button>
     <nav class="side-nav">
         <a class="side-link @(Skin is null ? "" : "active")" aria-current="@(Skin is null ? null : "page")" href="@(Skin?.Address ?? "")" @attributes='Tip.On("All repositories")'>
@@ -59,11 +75,15 @@
         </ul>
     </nav>
 
-    <AddRepository Class="side-add" Label="@(_collapsed ? "+" : "+ Add repository")" />
+    <AddRepository Class="side-add" Label="+ Add repository" />
 </aside>
+<div class="side-backdrop" data-drawer-close></div>
 
 @code {
     private bool _collapsed;
+    private bool _disposed;
+    private ElementReference _side;
+    private IJSObjectReference? _drawer;
 
     /// <summary>On the plane a repository is somewhere to go, not another page.</summary>
     private bool At(RepositoryView repository) =>
@@ -83,6 +103,40 @@
     }
 
     protected override void OnDisposed() => Navigation.LocationChanged -= OnLocationChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _drawer = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/drawer.js");
+            await _drawer.InvokeVoidAsync("start", _side);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Dispose();
+        if (_drawer is not null)
+        {
+            try
+            {
+                await _drawer.InvokeVoidAsync("stop", _side);
+                await _drawer.DisposeAsync();
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException)
+            {
+            }
+        }
+    }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
 

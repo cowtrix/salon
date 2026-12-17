@@ -816,6 +816,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, escalation] } };
     }
 
+    /// <summary>The repository's folder is no longer there.</summary>
+    internal void Lose(string repository)
+    {
+        var at = _repositories.FindIndex(r => r.Key == repository);
+        _repositories[at] = _repositories[at] with { Missing = true };
+    }
+
     /// <summary>The repository's Desk, which may be talked to.</summary>
     internal string AddDesk(string repository, string doing, NodeState state = NodeState.Waiting)
     {
