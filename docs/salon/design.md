@@ -2997,6 +2997,37 @@ judged at one gate. Its standing text and its definition agree on where its reco
 definition that names a record does not also ask for a plan. A session is told what each of
 its granted workflows is and where it writes. A gap meant for the Desk reaches the Desk.
 
+### Observed: a Specialist's questions came as a numbered list
+
+2026-12-17, Nova. After NOV-TK-11 landed, Migration put four disputes to the person: whether
+the rogue trader is built, what `set-stance` does, whether `Founds` is built, and whether
+contested sites belong in NOV-CN-2. Each had sources on both sides and an answer the person can
+give in a word. They came as a numbered list at the end of a long message in its conversation.
+The person, 2026-12-17: the Specialist "did not present the questions to the user in the way
+that salon is meant to provide, which gives a rich UX instead of the 'numbered list in a
+conversation'".
+
+It could not do otherwise. `ask` is for the author of a planning task alone, and `choose` for
+that author and the Desk. A Specialist's tools are `note`, `listeners`, `start_task`,
+`own_tasks`, `retry_task` and `pass_up`, and `pass_up` takes only what salon told it of. So a
+Specialist's question has no record of its own: it is not shown as waiting, cannot be answered
+in place, and is lost in the scroll once the next turn speaks.
+
+Three of the four should not have been asked. The person, 2026-12-17: "many of these questions
+would be answered if the specialist just read the code". Whether the rogue trader and `Founds`
+are built, and what `set-stance` does, are what the code says now; Migration cited
+`IncidentEffect.cs` and `SetStanceKind.cs` itself. A plan that disagrees with the code is out of
+date on what is built, and that is a fact to record, not a dispute. Only what the project should
+do, such as whether contested sites are an open question of NOV-CN-2, is the person's. The goal
+the Desk wrote into the definition pushed the other way: "Where a claim in a source disagrees
+with the code or with another source, record the dispute and ask the person".
+
+Proposed: a Specialist has `ask` and `choose`, recorded in its conversation as the Desk's forks
+are, each with its sources, shown on the page as waiting on the person and answered in place.
+An answer is told to the Specialist at its next turn. Its standing text says to put a question
+that way, not in prose. Before asking, it reads the code: what is built is settled there, and
+only intent goes to the person.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
