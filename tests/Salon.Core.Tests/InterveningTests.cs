@@ -462,6 +462,26 @@ public class InterveningPromptTests
     }
 
     [Fact]
+    public void The_third_attempt_is_told_both_gate_notes_and_which_came_later_though_they_were_given_on_one_day()
+    {
+        var first = new DateTimeOffset(2026, 12, 17, 15, 29, 0, TimeSpan.Zero);
+        var state = State(
+            Done("implement"), Done("review"), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "say where it is kept", At = first },
+            Done("implement"), Done("review"), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "capitalise the file name", At = first.AddMinutes(4) });
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        var kept = prompt[prompt.IndexOf(Kept, StringComparison.Ordinal)..];
+        Assert.Equal(1, Times(prompt, "capitalise the file name"));
+        Assert.Equal(1, Times(prompt, "say where it is kept"));
+        // The latest note is the one printed above, and the list puts it after the earlier one.
+        Assert.True(kept.IndexOf("say where it is kept", StringComparison.Ordinal) < kept.IndexOf("the note above, on why this step runs again", StringComparison.Ordinal));
+        Assert.True(prompt.IndexOf("capitalise the file name", StringComparison.Ordinal) < prompt.IndexOf(Kept, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_same_retry_note_given_twice_is_printed_once()
     {
         var state = State(
