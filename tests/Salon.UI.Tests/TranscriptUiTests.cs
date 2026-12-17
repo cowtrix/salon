@@ -74,16 +74,18 @@ public class TranscriptUiTests : BunitContext
         Assert.StartsWith("Collapse Bash call, ", summary.GetAttribute("aria-label"));
         Assert.Equal("Bash", summary.QuerySelector("code")!.TextContent);
         Assert.NotEmpty(summary.QuerySelector(".when")!.TextContent);
-        Assert.Null(summary.QuerySelector(".first-words"));
+        // The target stays in the markup, hidden, so that a toggle changes only an attribute and the transcript keeps its place.
+        Assert.True(summary.QuerySelector(".first-words")!.HasAttribute("hidden"));
         Assert.Equal(input, first().QuerySelector("pre.text")!.TextContent);
         Assert.True(first().QuerySelector("details")!.HasAttribute("open"));
-        Assert.Single(first().InnerHtml.Split("distinct-needle").Skip(1));
+        var shown = first().QuerySelectorAll("*").Where(e => !e.HasAttribute("hidden") && e.ChildNodes.Any(n => n.NodeType == AngleSharp.Dom.NodeType.Text && n.TextContent.Contains("distinct-needle", StringComparison.Ordinal)));
+        Assert.Single(shown);
         // The neighbour is still closed with its target.
         Assert.Equal("src/other.cs", cut.FindAll(".transcript > li")[1].QuerySelector("summary .first-words")!.TextContent);
 
         first().QuerySelector("summary")!.Click();
         Assert.Empty(cut.FindAll(".transcript details[open]"));
-        Assert.NotNull(first().QuerySelector("summary .first-words"));
+        Assert.False(first().QuerySelector("summary .first-words")!.HasAttribute("hidden"));
         first().QuerySelector("summary")!.Click();
         Assert.Equal(input, first().QuerySelector("pre.text")!.TextContent);
     }

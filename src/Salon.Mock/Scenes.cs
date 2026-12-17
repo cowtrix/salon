@@ -641,6 +641,7 @@ public static class Scenes
                 Ended(Called("test", "ExportTests"), -1, "", ToolCallFinished.TimedOut);
                 Ended(Called("test", "QueueTests", "ResumeTests"), 0, "All passed.", ToolCallFinished.Completed, "TestResults/run.trx");
                 Tool("Edit", "{\"file_path\":\"src/Export.cs\",\"old_string\":\"var row = 0;\",\"new_string\":\"var row = state.LastRow + 1;\"}");
+                Tool("Write", "{\n  \"file_path\": \"src/Export/State.cs\",\n  \"content\": \"namespace Export;\\n\\npublic record State(int LastRow);\"\n}");
                 task.Say(implement, "## Where it stands\n\nThe build passes again. Two things are left:\n\n- a resume after a **failed write**;\n- the importer, which keeps its offset in memory.");
                 task.Say(implement, "Next, a resume after a failed write.");
                 Tool("Read", "{\"file_path\":\"src/Export/Resume.cs\"}");

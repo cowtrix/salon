@@ -334,7 +334,9 @@
   names the tool and its target (the first text of its input) and opens to its input (no output
   is recorded, and no state). Open, the line keeps the time and the tool and drops the target, so
   the input is shown once, whole and as received; the line is a button named "Collapse <tool>
-  call" or "Expand <tool> call" with the time, and says whether it is expanded. A call of salon's tools opens to the tests it selected, its report
+  call" or "Expand <tool> call" with the time, and says whether it is expanded. The target is
+  only hidden while open, so that opening a call changes no more than an attribute and the
+  transcript keeps its place. A call of salon's tools opens to the tests it selected, its report
   or output and the paths it left changed. A salon call that failed, was refused, timed out or
   left files changed shows so on its line, which wraps in a narrow column. The
   transcript scrolls in a view of its own, opens at the newest entry and follows it until you
