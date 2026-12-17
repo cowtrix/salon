@@ -194,6 +194,7 @@ public static class Scenes
         (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
+        (new("landing-accounts", "a plan at a gate that quotes only accounts, three with one opening, and a plan whose gate mixes an account, a file passage with a wide table and a link, an account of another plan's step and one of a step it does not have", false), LandingAccounts),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
@@ -376,11 +377,17 @@ public static class Scenes
 
         world.Note("demo",
         [
-            .. Enumerable.Range(1, 12).Select(n => new Salon.UI.DeskNoteEntry(
+            .. Enumerable.Range(1, 10).Select(n => new Salon.UI.DeskNoteEntry(
                 $"N{n}",
                 n <= 3 ? "rules" : n <= 9 ? "incidents" : "facts",
                 $"A check of the exporter failed while the machine was busy and passed when it ran again unchanged. Before asking for more budget, read the check's output and see whether the same test has passed unchanged before ({n}).",
                 MockWorld.Start - TimeSpan.FromDays(13 - n))),
+            new Salon.UI.DeskNoteEntry("N11", "facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(1)),
+            new Salon.UI.DeskNoteEntry(
+                "N12",
+                "facts",
+                "# A check of the exporter failed\n\nBefore asking for more budget:\n\n- read the check's output\n- see whether the *same* test has passed unchanged before\n\nA `<b>` in a note stays text.",
+                MockWorld.Start - TimeSpan.FromHours(5)),
         ]);
         foreach (var n in Enumerable.Range(1, 30))
         {
@@ -634,6 +641,7 @@ public static class Scenes
                 Ended(Called("test", "ExportTests"), -1, "", ToolCallFinished.TimedOut);
                 Ended(Called("test", "QueueTests", "ResumeTests"), 0, "All passed.", ToolCallFinished.Completed, "TestResults/run.trx");
                 Tool("Edit", "{\"file_path\":\"src/Export.cs\",\"old_string\":\"var row = 0;\",\"new_string\":\"var row = state.LastRow + 1;\"}");
+                Tool("Write", "{\n  \"file_path\": \"src/Export/State.cs\",\n  \"content\": \"namespace Export;\\n\\npublic record State(int LastRow);\"\n}");
                 task.Say(implement, "## Where it stands\n\nThe build passes again. Two things are left:\n\n- a resume after a **failed write**;\n- the importer, which keeps its offset in memory.");
                 task.Say(implement, "Next, a resume after a failed write.");
                 Tool("Read", "{\"file_path\":\"src/Export/Resume.cs\"}");
@@ -1869,6 +1877,38 @@ public static class Scenes
             },
             "f");
         world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1)));
+    }
+
+    /// <summary>
+    /// A running plan at a gate that quotes accounts of its steps f and g, which open alike, a file passage with a wide
+    /// table and a web link, an account of a step of another plan, and one of a step this plan does not have.
+    /// </summary>
+    private static void LandingAccounts(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("f", "**Task facts beside the toolbar.** The facts stand beside the toolbar.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("g", "**Plan results below the toolbar.** The results stand below the toolbar.", PlanStepState.Done, false, Merged(world, 5, 170)),
+            Step("h", "**The landing.** The facts and the results land.", PlanStepState.AtGate, gate: true) with { After = ["f", "g"] });
+        const string Opening = "The summary shows workflow, branch and start time, and says where each of them is read from when the task is opened.";
+        world.Quoting(
+            new GateQuote("account of DEM-PL-1f", $"{Opening}\n\n# What changed\n\nThe facts are drawn beside the toolbar.", true),
+            new GateQuote("account of DEM-PL-1g",
+                $"{Opening}\n\n## What changed\n\nThe approval *now* shows the branch and budget:\n\n- the branch the plan lands on\n- the budget left\n\n```\nsalon plan show DEM-PL-1\n```\n\nSee [the manual](https://example.com/docs/manual/page) for more.\n\nThe last paragraph says what was not done.",
+                true,
+                1_234),
+            new GateQuote("account of DEM-PL-1h", "The gate's own account.\n\nIt is an account too.", true));
+
+        world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (300, 10_000),
+            Step("a", "**Webhooks are kept.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 10, 130)),
+            Step("b", "**The landing.** The webhooks land.", PlanStepState.AtGate, gate: true) with { After = ["a"] });
+        world.Quoting(
+            new GateQuote("account of DEM-PL-2a", "The webhooks are kept before they are sent.\n\nThey are tried again after a failure.", true),
+            new GateQuote("`docs/export.md`, \"What a record holds\"",
+                "| Field | Meaning | Where it is written |\n|---|---|---|\n| `export` | The export's id, as the page lists it | `exports/<id>/record.json` beside the export's own file |\n| `row` | The last row written, counted from one | `exports/<id>/record.json` after each batch of five hundred rows |\n\nhttps://example.com/a/very/long/address/that/does/not/break/the/page/width/when/the/window/is/narrow",
+                true),
+            new GateQuote("account of DEM-PL-1f", "An account of a step of another plan.\n\nIt is named by its address.", true),
+            new GateQuote("account of DEM-PL-2z", "", false));
     }
 
     /// <summary>A running plan whose step b is split, with the task of its second part escalated, and c under way.</summary>
