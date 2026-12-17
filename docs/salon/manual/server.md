@@ -45,7 +45,7 @@ Specialists and lets a person operate them.
 | `name` | The stable name, the same as the file's: letters, digits, hyphens and underscores. |
 | `parent` | `desk`. Nested Specialists are not supported. |
 | `goal` | What it is for. |
-| `sources` | Its source documents, as repository paths. |
+| `sources` | Its source documents, as repository paths: a file or a folder, not a pattern. |
 | `progress` | How progress is judged. |
 | `territory` | The name of a scope in `salon.json`, at any depth: where its tasks may write. |
 | `workflows` | The workflows its tasks may run: built-in names, or files of `docs/salon/workflows/` such as `ours.json`. |
@@ -88,15 +88,15 @@ A definition states a jurisdiction: an area of the repository the Specialist ans
 the record it keeps there. It is not one job. The first job is a message to the Specialist
 once it is [activated](#activation-on-this-machine), and later jobs are more messages.
 
-An example for Nova, where `concepts` is a scope over the concept documents and the record
-`docs/salon/manual/migration.md`:
+An example for Nova, where `concepts` is a scope over the concept documents, the Salon index
+(`docs/salon/README.md`) and the record `docs/salon/manual/migration.md`:
 
 ```json
 {
   "name": "Migration",
   "parent": "desk",
   "goal": "Keep the concept documents true to what Nova has built, from its old plans in docs/plan.",
-  "sources": ["docs/plan/**"],
+  "sources": ["docs/plan"],
   "progress": "The record, docs/salon/manual/migration.md, lists each plan under docs/plan with its claims: covered, deferred with a reason, disputed or still to do. A plan is done when none of its claims is still to do.",
   "territory": "concepts",
   "workflows": ["docs"],
@@ -474,7 +474,7 @@ what a model does or what Nova holds.
 **Setup**
 
 1. In Nova, confirm the branch the main checkout has. Salon reads committed work on it alone.
-2. Have a scope, such as `concepts`, over the concept documents and the record
+2. Have a scope, such as `concepts`, over the concept documents, the Salon index and the record
    `docs/salon/manual/migration.md`, and check that the `docs` workflow runs in Nova. The
    [example definition](#specialist-definitions) names both.
 3. Have the Desk draft `Migration` over the jurisdiction, all of `docs/plan/**`, with the

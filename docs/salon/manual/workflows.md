@@ -48,8 +48,8 @@ weight changes before approval, ask the Desk for a fresh proposal.
 ## Files and tools
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
-`docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
-`docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
+`docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md`,
+`docs/salon/manual/**` and `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
 none before its review. Such an author, and the reviewer of nothing but such authors, is
 offered no `build`, `test` or `report`. That is so of a task of no plan: in a task of an
 approved plan the author writes the plan's territory instead, and what it is offered is judged
