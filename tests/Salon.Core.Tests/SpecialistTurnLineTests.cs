@@ -49,7 +49,34 @@ public class SpecialistTurnLineTests
     {
         var state = Told("hello") with { OpenTurn = 2, LastProblem = "It broke." };
 
-        Assert.StartsWith("running", SpecialistTurnLine.Standing(state));
+        Assert.StartsWith("running", SpecialistTurnLine.Standing(state, Now));
+    }
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+
+    private static ConversationState Limited(DateTimeOffset? until) =>
+        ConversationState.Initial.Apply(new TurnStarted { Turn = 1, SessionId = "s", Seq = 1, At = Now - TimeSpan.FromMinutes(1) })
+            .Apply(new TurnFinished { Turn = 1, Succeeded = false, Problem = "The provider's usage limit was reached.", AtLimit = true, Until = until, Seq = 2, At = Now - TimeSpan.FromMinutes(1) });
+
+    [Fact]
+    public void A_specialist_held_at_the_providers_limit_says_until_when_and_a_passed_limit_is_a_failed_turn()
+    {
+        var held = Limited(Now + TimeSpan.FromHours(1));
+
+        Assert.Equal("2026-12-17 13:00 UTC", SpecialistTurnLine.HeldUntil(held, Now)!["until ".Length..]);
+        Assert.Equal("held at the provider's usage limit until 2026-12-17 13:00 UTC", SpecialistTurnLine.Standing(held, Now));
+        Assert.Null(SpecialistTurnLine.HeldUntil(held, Now + TimeSpan.FromHours(2)));
+        Assert.Equal("last turn failed: The provider's usage limit was reached.", SpecialistTurnLine.Standing(held, Now + TimeSpan.FromHours(2)));
+    }
+
+    [Fact]
+    public void A_limit_with_no_reset_named_holds_for_fifteen_minutes_at_the_latest()
+    {
+        var held = Limited(null);
+
+        Assert.Contains("at the latest", SpecialistTurnLine.HeldUntil(held, Now)!);
+        Assert.Contains("2026-12-17 12:14 UTC", SpecialistTurnLine.HeldUntil(held, Now)!);
+        Assert.Null(SpecialistTurnLine.HeldUntil(held, Now + TimeSpan.FromMinutes(15)));
     }
 
     [Fact]
@@ -57,7 +84,7 @@ public class SpecialistTurnLineTests
     {
         var state = ConversationState.Initial with { LastProblem = "salon refused the command.\nsalon validate <workflow>\nsalon task <workflow>" };
 
-        Assert.Equal("last turn failed: salon refused the command.", SpecialistTurnLine.Standing(state));
+        Assert.Equal("last turn failed: salon refused the command.", SpecialistTurnLine.Standing(state, Now));
     }
 
     [Theory]
@@ -65,13 +92,13 @@ public class SpecialistTurnLineTests
     [InlineData(2, "waiting, 2 matters wait for its next turn")]
     public void A_specialist_with_matters_waiting_says_how_many(int count, string expected)
     {
-        Assert.Equal(expected, SpecialistTurnLine.Standing(Told([.. Enumerable.Range(1, count).Select(i => $"Matter {i}")])));
+        Assert.Equal(expected, SpecialistTurnLine.Standing(Told([.. Enumerable.Range(1, count).Select(i => $"Matter {i}")]), Now));
     }
 
     [Fact]
     public void A_specialist_with_nothing_waiting_is_idle()
     {
-        Assert.StartsWith("idle", SpecialistTurnLine.Standing(ConversationState.Initial));
+        Assert.StartsWith("idle", SpecialistTurnLine.Standing(ConversationState.Initial, Now));
     }
 
     [Fact]

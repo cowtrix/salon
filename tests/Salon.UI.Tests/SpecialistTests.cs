@@ -260,11 +260,11 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
-    public void A_retry_that_changes_nothing_in_the_picture_shows_the_failure_and_retry_again_after_two_more_readings()
+    public void A_retry_that_fails_again_for_the_same_reason_shows_the_failure_and_retry_again_and_a_redraw_alone_does_not()
     {
         Scene("specialist-failed");
         Services.AddSingleton<ISpecialistCommands>(new GivingRetries(World));
-        var failed = new SpecialistPicture("Migration", SpecialistPhase.Active) { Problem = "The provider refused.", TurnFailed = true };
+        var failed = new SpecialistPicture("Migration", SpecialistPhase.Active) { Problem = "The provider refused.", TurnFailed = true, ProblemAt = 7 };
         var panel = Render<SpecialistPanel>(p => p.Add(x => x.Picture, failed).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
 
         panel.Find(".specialist-retry").Click();
@@ -272,14 +272,35 @@ public class SpecialistTests : PlaneContext
         Assert.Contains("takes its turn again", panel.Find(".banner.passed").TextContent);
         Assert.Empty(panel.FindAll(".specialist-failure"));
 
-        // Each reading is a new object, as the feed gives them, whether or not anything in it differs.
+        // The feed gives a new object at each look, whether or not anything in it differs.
+        panel.Render(p => p.Add(x => x.Picture, failed with { }));
+        panel.Render(p => p.Add(x => x.Picture, failed with { }));
         panel.Render(p => p.Add(x => x.Picture, failed with { }));
         Assert.Empty(panel.FindAll(".specialist-failure"));
 
-        panel.Render(p => p.Add(x => x.Picture, failed with { }));
+        panel.Render(p => p.Add(x => x.Picture, failed with { ProblemAt = 9 }));
         Assert.Contains("The provider refused.", panel.Find(".specialist-failure").TextContent);
         Assert.NotNull(panel.Find(".specialist-retry"));
         Assert.Empty(panel.FindAll(".banner.passed"));
+    }
+
+    [Fact]
+    public void A_specialist_held_at_the_providers_limit_shows_when_the_hold_ends_and_offers_no_retry_until_it_has_passed()
+    {
+        Scene("specialist-failed");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        var held = new SpecialistPicture("Migration", SpecialistPhase.Active)
+        {
+            Problem = "The provider's usage limit was reached.", TurnFailed = true, Held = "Held at the provider's usage limit until 2026-12-17 13:00 UTC.",
+        };
+        var panel = Render<SpecialistPanel>(p => p.Add(x => x.Picture, held).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+
+        Assert.Contains("until 2026-12-17 13:00 UTC", panel.Find(".specialist-failure").TextContent);
+        Assert.Empty(panel.FindAll(".specialist-retry"));
+
+        panel.Render(p => p.Add(x => x.Picture, held with { Held = null }));
+
+        Assert.NotNull(panel.Find(".specialist-retry"));
     }
 
     /// <summary>Answers Done to a retry and leaves the picture as it was, as a turn held back or failing again the same way does.</summary>

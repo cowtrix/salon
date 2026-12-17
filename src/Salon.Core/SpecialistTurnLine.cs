@@ -37,10 +37,26 @@ public static partial class SpecialistTurnLine
         return first.Length <= LongestReason ? first : first[..(LongestReason - 1)].TrimEnd() + "…";
     }
 
+    /// <summary>
+    /// Where a turn ended by the provider's usage limit is still held back, until when: no turn is given until then, so none
+    /// is to be offered again. Null where the Specialist is not held. Where the provider named no reset, the hold ends at the latest after
+    /// <see cref="ConversationState.UnknownLimitPause"/>, or when the person speaks.
+    /// </summary>
+    public static string? HeldUntil(ConversationState state, DateTimeOffset now) =>
+        state.OpenTurn is null && state.Limited is { } limit && state.HeldAtLimit(now)
+            ? limit.Until is { } until
+                ? $"until {Stamp(until)}"
+                : $"until {Stamp(limit.At + ConversationState.UnknownLimitPause)} at the latest, or until the person speaks"
+            : null;
+
+    private static string Stamp(DateTimeOffset at) => $"{at.UtcDateTime:yyyy-MM-dd HH:mm} UTC";
+
     /// <summary>How a Specialist's conversation stands: why its last turn failed, or that a turn is under way, or what waits, or that it is idle.</summary>
+    /// <param name="now">When the standing is asked, which tells a Specialist held at the provider's limit from one whose limit has passed.</param>
     /// <param name="heard">How many reasons its listeners heard wait for a turn, besides what was said in the conversation.</param>
-    public static string Standing(ConversationState state, int heard = 0) =>
+    public static string Standing(ConversationState state, DateTimeOffset now, int heard = 0) =>
         state.OpenTurn is not null ? "running, a turn is under way"
+        : HeldUntil(state, now) is { } held ? $"held at the provider's usage limit {held}"
         : state.LastProblem is { } problem ? $"last turn failed: {Reason(problem)}"
         : state.Pending.Count() + heard is var waiting and > 0 ? $"waiting, {(waiting == 1 ? "1 matter waits" : $"{waiting} matters wait")} for its next turn"
         : "idle, nothing waits for a turn";

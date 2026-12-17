@@ -253,6 +253,50 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.NotNull(Specialist.LastProblem);
     }
 
+    /// <summary>Ends a turn as the provider's usage limit does, which a fake provider does not.</summary>
+    private void EndedAtLimit(DateTimeOffset? until)
+    {
+        var folder = SpecialistRoom.Folder(_data.Path, _listed.Key, Name);
+        var said = new ConversationHost(provider: null, TimeProvider.System).Say(new ConversationSettings(folder, _repo.Root, "model-a", ""), ConversationState.Human, "Carry on.");
+        var store = new EventStore(Path.Combine(folder, ConversationHost.LogFile));
+        var (turn, seq, now) = (Specialist.Turns + 1, Specialist.LastSeq, DateTimeOffset.UtcNow);
+        store.Append(new TurnStarted { Turn = turn, SessionId = "limited", UpTo = said, Seq = seq + 1, At = now });
+        store.Append(new TurnFinished { Turn = turn, Succeeded = false, Problem = "The provider's usage limit was reached.", AtLimit = true, Until = until, Seq = seq + 2, At = now });
+    }
+
+    [Fact]
+    public async Task The_page_cannot_retry_a_turn_while_the_provider_holds_it_at_its_limit_and_says_until_when()
+    {
+        Assert.Equal(1, await Tick());
+        EndedAtLimit(DateTimeOffset.UtcNow.AddHours(1));
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+        var command = await Salon("specialist", "retry", _listed.Key, Name);
+        var shown = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("usage limit until", outcome.Message);
+        Assert.NotEqual(Program.Ok, command.ExitCode);
+        Assert.Contains("usage limit until", command.Output);
+        Assert.Contains($"{Name}: held at the provider's usage limit until", shown.Output);
+        Assert.Equal(turns, Specialist.Turns);
+    }
+
+    [Fact]
+    public async Task The_page_retries_a_turn_the_providers_limit_ended_once_the_limit_has_passed()
+    {
+        Assert.Equal(1, await Tick());
+        EndedAtLimit(DateTimeOffset.UtcNow.AddHours(-1));
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.True(Specialist.Turns > turns);
+        Assert.Null(Specialist.LastProblem);
+    }
+
     [Fact]
     public async Task Show_gives_a_short_reason_for_a_problem_that_carries_usage_text_and_the_log_keeps_it_whole()
     {

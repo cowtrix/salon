@@ -33,6 +33,11 @@ public sealed class SpecialistCommands(
             return new CommandOutcome(false, $"The last turn of {specialist} did not fail, so there is nothing to retry.");
         }
 
+        if (SpecialistTurnLine.HeldUntil(state, time.GetUtcNow()) is { } until)
+        {
+            return new CommandOutcome(false, $"{specialist} is held at the provider's usage limit {until}.");
+        }
+
         // The detached command answers before the turn starts, so a turn the engine would hold back is refused here, as the engine words it.
         var held = await Task.Run(() =>
         {

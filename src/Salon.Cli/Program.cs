@@ -1179,7 +1179,7 @@ public sealed class Program
         }
 
         var heard = standing.Active ? SpecialistPictures.Heard(opened, _data, name).Count : 0;
-        Out.WriteLine($"{name}: {SpecialistTurnLine.Standing(state, heard)}");
+        Out.WriteLine($"{name}: {SpecialistTurnLine.Standing(state, _clock.GetUtcNow(), heard)}");
         return Ok;
     }
 

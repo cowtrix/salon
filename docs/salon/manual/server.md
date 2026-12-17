@@ -330,17 +330,21 @@ salon specialist show <repository> <name>          what waits, and how it stands
   second path. Before it launches, the move is refused with the engine's own reason
   (`SpendingLimit.NewWorkRefusal`) where the last turn did not fail, or the Specialist is
   paused, archived or not active, or the Specialist's cap or the repository's limit is
-  reached, since the detached command answers before the turn starts. A retry that fails
-  again for the same reason leaves the picture as it was: the column shows the failure and
-  Retry again after two further readings of it. The chat bar shows the same short reason as
-  the column.
+  reached, or the provider's usage limit still holds the Specialist (`ConversationState.HeldAtLimit`:
+  the reply names when it ends, or at the latest 15 minutes after a limit that named no
+  reset), since the detached command answers before the turn starts. The command itself
+  refuses a held Specialist too, with the same words. Once the limit has passed, a turn it ended is
+  retried like any failed turn. A retry that fails again for the same reason shows the failure and
+  Retry again, since the picture carries the log's number of the failure (`ProblemAt`), which
+  differs after each. The chat bar shows the same short reason as the column.
 - **The reason is one line.** `SpecialistTurnLine.Reason` is the one function that words it,
   for the page and for `show`. It takes the first line that says something, leaves out a
   usage text and stack frames, and keeps at most 160 characters. Where nothing is left, it says
   that salon refused the command, or that no reason was given. The whole problem stays in the
   log and the events.
 - **`show` says how it stands**, in a last line, `<name>: <standing>`: `running`, `last turn
-  failed: <reason>`, `waiting` for its next turn (what was said and the reasons its listeners
+  failed: <reason>`, `held at the provider's usage limit until <time>` (while the limit holds; after it, the
+  turn is a failed one), `waiting` for its next turn (what was said and the reasons its listeners
   heard are counted), or `idle`. A name that is not active here, or is archived, is said so and
   not called idle.
 - **After a crash or a restart** the same batch of reasons is given again until a turn that was

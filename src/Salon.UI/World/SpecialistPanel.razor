@@ -11,8 +11,8 @@
     @if (Picture.Problem is { } problem && !_given)
     {
         <div class="banner failed specialist-failure" role="alert">
-            <span>@problem</span>
-            @if (Picture.TurnFailed && Parts.Specialists is { } commands)
+            <span>@problem@(Picture.Held is { } held ? $" {held}" : "")</span>
+            @if (Picture.TurnFailed && Picture.Held is null && Parts.Specialists is { } commands)
             {
                 <button type="button" class="specialist-retry" disabled="@_busy" @attributes='Tip.On("Give the turn again")' @onclick="() => RetryAsync(commands)">Retry</button>
             }
@@ -133,33 +133,17 @@
     private bool _busy;
     private CommandOutcome? _message;
 
-    // The turn was given again: the failure shown is the one before it, until the feed shows the Specialist as it now is.
-    // A turn that was held, or failed again for the same reason, changes nothing in the picture, so the failure
-    // is shown again after the second reading that finds it so.
-    private const int ReadingsToWait = 2;
-
+    // The turn was given again: the failure shown is the one before it, until the picture is of a later one or of a turn
+    // begun or done. A failure that comes again for the same reason has a later ProblemAt.
     private bool _given;
-    private int _readings;
-    private SpecialistPicture? _last;
-    private (string? Problem, DateTimeOffset? LastTurn, bool Turning) _shown;
+    private (long ProblemAt, bool Turning, bool Failed) _givenFrom;
 
     protected override void OnParametersSet()
     {
-        var now = (Picture.Problem, Picture.LastTurn, Picture.Turning);
-        if (_shown != now)
-        {
-            (_shown, _given) = (now, false);
-            if (Picture.Problem is not null)
-            {
-                _message = null;
-            }
-        }
-        else if (_given && !ReferenceEquals(_last, Picture) && ++_readings >= ReadingsToWait)
+        if (_given && (Picture.ProblemAt, Picture.Turning, Picture.Problem is not null) != _givenFrom)
         {
             (_given, _message) = (false, null);
         }
-
-        _last = Picture;
     }
 
     [Parameter, EditorRequired]
@@ -176,10 +160,12 @@
         }
 
         _busy = true;
+        var from = (Picture.ProblemAt, Picture.Turning, Picture.Problem is not null);
         try
         {
             _message = await commands.RetryTurnAsync(Repository, Picture.Name);
-            (_given, _readings) = (_message.Done, 0);
+            _given = _message.Done;
+            _givenFrom = from;
         }
         finally
         {
