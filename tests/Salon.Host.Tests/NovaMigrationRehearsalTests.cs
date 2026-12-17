@@ -162,7 +162,7 @@ public sealed class NovaMigrationRehearsalTests : IDisposable
     }
 
     [Fact]
-    public async Task A_landing_of_its_own_task_is_heard_as_the_outcome_alone_and_a_declined_change_is_told_once_and_not_resubmitted()
+    public async Task A_landing_of_its_own_task_is_heard_as_the_outcome_alone_and_a_declined_change_is_told_once()
     {
         Activate();
         Assert.Equal(1, await Tick());
@@ -183,11 +183,10 @@ public sealed class NovaMigrationRehearsalTests : IDisposable
 
         Assert.Equal(1, await Tick());
         Assert.Equal(1, Told.Split("task-declined").Length - 1);
-        Assert.Equal(2, Tasks);
         Assert.Contains("Observed state is what a client last heard.", _repo.Show("main", Observed));
-        // Another look, and a later quiet one, start nothing and say nothing more.
+        // Another look says nothing more of it.
         Assert.Equal(0, await Tick());
-        Assert.Equal(2, Tasks);
+        Assert.Equal(1, Told.Split("task-declined").Length - 1);
     }
 
     [Fact]

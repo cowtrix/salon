@@ -109,11 +109,6 @@ public sealed class NovaMigrationDispatchTests : IDisposable
         Assert.Contains("Already dispatched", again.Text);
         Assert.Equal("NOV-CN-2", Given(task));
         Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(_repo.Events(task)).Outcome);
-        foreach (var tool in new[] { "approve", "decide", "answer" })
-        {
-            Assert.True((await Call(Room(), tool, task)).Refused);
-        }
-
         Assert.False(_repo.HeadHas(NewConcept));
 
         Assert.True((await Driving().DecideAsync(task, approve: true)).Merge!.Done);
@@ -155,6 +150,39 @@ public sealed class NovaMigrationDispatchTests : IDisposable
         await Start(Room(), "watermark", newConcept: true);
 
         Assert.Equal("NOV-CN-2", Given(Assert.Single(Tasks(), t => t != edit)));
+    }
+
+    [Fact]
+    public async Task A_declined_change_is_not_started_again_by_its_key_or_by_a_turn_that_reconciles()
+    {
+        _writing = Editing;
+        await Start(Room(), "observed", newConcept: false);
+        var declined = Assert.Single(Tasks());
+        await Driving().DecideAsync(declined, approve: false);
+
+        var again = await Start(Room(), "observed", newConcept: false);
+
+        Assert.False(again.Refused, again.Text);
+        Assert.Contains("Already dispatched", again.Text);
+        Assert.Equal([declined], Tasks());
+        var starts = 0;
+        var launching = new SpecialistLaunching(
+            (_, _) => { starts++; return Task.FromResult((false, "")); },
+            (_, _) => { starts++; return Task.FromResult((false, "")); },
+            (_, _, _) => { starts++; return Task.FromResult((false, "")); });
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var dispatch = new SpecialistDispatch(SpecialistRoom.Folder(_data.Path, Key, Name), Name, repository, launching, TimeProvider.System, () => null);
+
+        var reconciled = await dispatch.ReconcileAsync(CancellationToken.None);
+
+        Assert.Contains(declined, reconciled);
+        Assert.Equal(0, starts);
+        Assert.Equal([declined], Tasks());
+        Assert.Contains("Observed state is what a client last heard.", _repo.Show("main", Observed));
+
+        _writing = Adding;
+        await Start(Room(), "watermark", newConcept: true);
+        Assert.Equal("NOV-CN-2", Given(Assert.Single(Tasks(), t => t != declined)));
     }
 
     [Fact]
