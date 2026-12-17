@@ -418,17 +418,18 @@ public static class PromptBuilder
             return;
         }
 
-        sb.Append("\n## Notes the task was retried with\n\n");
-        sb.Append("Such a note may withdraw or correct what the task asked. It amends the brief and the task's description, never a plan's step line: a step line as approved still stands.\n");
-        if (shown is not null && held.Contains(shown))
-        {
-            sb.Append("The note above, on why this step runs again, is one of them.\n");
-        }
-
+        sb.Append("\n## Notes the task was retried or sent back with\n\n");
+        sb.Append("Such a note may withdraw or correct what the task asked. It amends the brief and the task's description, never a plan's step line: a step line as approved still stands. ");
+        sb.Append(step.Kind == StepKind.Verify
+            ? "Check that what each note asked was done.\n"
+            : "Do what each note asks, and keep what an earlier note asked unless a later one withdraws it.\n");
         // The same words given again are printed once, at the latest date, so the order still tells which came after which.
-        foreach (var note in held.Where(n => n.Text != shown?.Text).Reverse().DistinctBy(n => n.Text).Reverse())
+        // The note printed above stands in its place in that order, without its words again.
+        foreach (var note in held.Reverse<StepNote>().DistinctBy(n => n.Text).Reverse())
         {
-            sb.Append($"\nGiven on {Date(note.At)}:\n\n").Append(Fenced(note.Text)).Append('\n');
+            sb.Append(note.Text == shown?.Text
+                ? $"\nGiven on {Date(note.At)}: the note above, on why this step runs again.\n"
+                : $"\nGiven on {Date(note.At)}:\n\n{Fenced(note.Text)}\n");
         }
     }
 

@@ -297,7 +297,8 @@ public class InterveningTests
         Assert.Contains("make it shorter", second);
         Assert.Contains("at `mid` sent the work back.", second);
         Assert.Equal([1, 2], provider.Requests.Where(r => r.StepId == "review").Select(r => r.Attempt));
-        Assert.DoesNotContain("make it shorter", provider.Requests.Last(r => r.StepId == "review").Prompt);
+        Assert.Contains("make it shorter", provider.Requests.Last(r => r.StepId == "review").Prompt);
+        Assert.DoesNotContain("make it shorter", provider.Requests.First(r => r.StepId == "review").Prompt);
         Assert.Equal(0, repo.WorkingCopyCount());
     }
 
