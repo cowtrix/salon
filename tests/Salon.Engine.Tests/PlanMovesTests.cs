@@ -169,6 +169,44 @@ public class PlanMovesTests
     }
 
     [Fact]
+    public async Task A_landing_refused_by_an_uncommitted_change_is_recorded_with_the_files_and_not_retried_until_they_are_gone()
+    {
+        using var repo = await Shown();
+        repo.Write("src/ok.txt", "mine\n");
+        await Moves(repo).ApproveLandingAsync(Key, One);
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
+
+        var refusals = () => Log(repo).Read().OfType<LandingRefused>().Count();
+        Assert.Equal(1, refusals());
+        var refusal = State(repo).Refusal!;
+        Assert.Equal("b", refusal.Gate);
+        Assert.Equal(["src/ok.txt"], refusal.Paths);
+        Assert.DoesNotContain('\n', refusal.Reason);
+        Assert.Contains("src/ok.txt", refusal.Clears);
+
+        scheduler.Next(Noon);
+        scheduler.Next(Noon);
+        Assert.Equal(1, refusals());
+        Assert.Empty(State(repo).Landed);
+
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        scheduler.Next(Noon);
+
+        Assert.Single(State(repo).Landed);
+        Assert.Null(State(repo).Refusal);
+        Assert.Null(State(repo).Approving);
+    }
+
+    [Fact]
+    public void A_log_written_before_a_landing_could_be_refused_still_reads_and_an_old_refusal_without_files_reads_too()
+    {
+        var event1 = System.Text.Json.JsonSerializer.Deserialize<PlanEvent>("""{"type":"landingRefused","seq":1,"at":"2026-11-30T12:00:00Z","gate":"b"}""", new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        var refused = Assert.IsType<LandingRefused>(event1);
+        Assert.Equal(("b", "", 0), (refused.Gate, refused.Reason, refused.Paths.Count));
+    }
+
+    [Fact]
     public async Task A_landing_is_sent_back_with_a_note_and_an_empty_one_is_refused()
     {
         using var repo = await Shown();

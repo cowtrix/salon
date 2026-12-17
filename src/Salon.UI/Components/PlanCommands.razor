@@ -137,6 +137,10 @@
             @if (landing.Approved)
             {
                 <p class="muted">Approved, not yet merged.</p>
+                @if (!whole && landing.Refused is { } refused)
+                {
+                    <p>@refused.Clears</p>
+                }
             }
         </section>
     }

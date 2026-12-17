@@ -491,6 +491,7 @@ public sealed class PlanCheck
             if (state.Approving == landing)
             {
                 output.WriteLine("  It is approved, and not yet merged.");
+                WriteRefusal(state, landing);
             }
             else
             {
@@ -502,12 +503,23 @@ public sealed class PlanCheck
         else if (state.Approving is { } approving)
         {
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
+            WriteRefusal(state, approving);
             WriteCarried(state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
             WriteQuotes(state.QuotesOf(approving));
             WriteChoices(plan, state, approving, open: false);
         }
 
         return Program.Ok;
+    }
+
+    /// <summary>Why the checkout refused the merge of the landing approved, and what clears it.</summary>
+    private void WriteRefusal(PlanState state, PlanLanding landing)
+    {
+        if (state.Refusal is { } refusal && refusal.Gate == landing.Gate)
+        {
+            output.WriteLine($"  The checkout refused the merge: {refusal.Reason}");
+            output.WriteLine($"  {refusal.Clears}");
+        }
     }
 
     /// <summary>The checks of the plan's latest run, one a line, headed by why it ran.</summary>

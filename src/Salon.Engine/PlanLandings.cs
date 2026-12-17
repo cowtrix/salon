@@ -359,6 +359,7 @@ public sealed class PlanLandings(
     public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending)
     {
         var landed = new Landed(null, null, true);
+        (string Gate, string Reason, string From, string Tick)? refused = null;
         log.Append(time, state =>
         {
             if (state is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into, Document: { } document, Approving: { Gate: var gate } approving })
@@ -462,7 +463,9 @@ public sealed class PlanLandings(
             }
             else if (repository.Merge(tick, CommitLines.Message(CommitKind.Land, $"gate {gate}") with { Plan = log.Plan }) is { } said)
             {
-                landed = new Landed(null, $"It was not merged into {into}: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}", false);
+                var reason = (said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ").Trim();
+                landed = new Landed(null, $"It was not merged into {into}: {reason}", false);
+                refused = (gate, reason, from, tick);
                 return null;
             }
 
@@ -473,7 +476,28 @@ public sealed class PlanLandings(
             return new LandingMerged { Gate = gate, Commit = stands, From = from, NotTicked = notTicked.Count > 0 ? notTicked : null };
         });
 
+        if (refused is { } refusal)
+        {
+            Refuse(repository, log, refusal);
+        }
+
         return landed;
+    }
+
+    /// <summary>
+    /// Records that the checkout refused the merge, with the files of its uncommitted changes that the landing also
+    /// changes: what git would overwrite. Done once the log's lock is let go, as the checkout is read. Not recorded
+    /// again while the same files stand.
+    /// </summary>
+    private void Refuse(IRepository repository, PlanLog log, (string Gate, string Reason, string From, string Tick) refusal)
+    {
+        var changing = repository.PathsChanged(refusal.From, refusal.Tick);
+        string[] paths = [.. repository.UncommittedPaths().Where(path => changing.Contains(path)).Order(StringComparer.Ordinal)];
+        log.Append(time, state =>
+            state.Approving?.Gate != refusal.Gate
+            || (state.Refusal is { } known && known.Gate == refusal.Gate && known.Paths.SequenceEqual(paths) && (paths.Length > 0 || known.Reason == refusal.Reason))
+                ? null
+                : new LandingRefused { Gate = refusal.Gate, Reason = refusal.Reason, Paths = paths });
     }
 
     /// <summary>

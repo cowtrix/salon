@@ -260,7 +260,7 @@ public sealed class PlanScheduler(
         // A landing's merge cut off before it was recorded left the gate ticked; a branch moved by hand ends the approval.
         if (state.Approving is { } approved && (approved.Commit != tip || document.Find(approved.Gate) is { Ticked: true }))
         {
-            return ([], !Land(log, state), null);
+            return ([], Landed(log, state), null);
         }
 
         bool Met(After after) => Holds(tip, after) || Holds(from, after);
@@ -294,7 +294,7 @@ public sealed class PlanScheduler(
                     return ([], true, null);
                 }
 
-                return behind ? TakeIn() : ([], !Land(log, state), null);
+                return behind ? TakeIn() : ([], Landed(log, state), null);
             }
 
             // A runner that dies moves no log and no branch, so a taking in that waits on one is never settled.
@@ -365,6 +365,17 @@ public sealed class PlanScheduler(
 
     // Kept from look to look for what it has read of the repository.
     private PlanBranches Branches() => _branches ??= planBranches.For(_repository!, resources: null, dataFolder: null);
+
+    /// <summary>
+    /// Merges the landing the person approved, where it can be, and whether the read stands until a branch or the
+    /// log moves. It does not while the folder holds changes that refused the merge: they go with no branch or log
+    /// moving, so each look sees whether they have, and the merge is not tried while they stand.
+    /// </summary>
+    private bool Landed(PlanLog log, PlanState state)
+    {
+        bool Standing(PlanState s) => s.Refusal is { Paths.Count: > 0 } refusal && _repository!.UncommittedPaths().Intersect(refusal.Paths).Any();
+        return !Standing(state) && !Land(log, state) && !Standing(log.State());
+    }
 
     /// <summary>
     /// Merges the landing the person approved, where it can be. Whether the plan's log moved: where it did not,

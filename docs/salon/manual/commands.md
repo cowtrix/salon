@@ -94,3 +94,5 @@ salon plan owner <address> [<text>]                           says something to 
 ```
 
 `salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A failed check says that its output is on the plan's page; the command does not print it. A plan with no run prints no section.
+
+Where the checkout refused the merge of an approved landing, `salon plan show` says so beneath the landing: git's reason, then the files in the way and that they are to be committed, stashed or discarded in the folder, after which salon merges by itself.

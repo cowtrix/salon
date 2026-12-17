@@ -102,8 +102,17 @@ document, the repository's branch is moved up to the plan's branch, and the plan
 after the gate start. Where the repository's branch has moved since the gate was shown,
 the approval stands while the server takes that in and runs the checks again, and the plan
 lands without a second asking if they pass; a failure or a conflict withdraws the gate and
-the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made, and approving again
-tries it.
+the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made.
+
+Where the repository's branch is checked out and its folder holds uncommitted changes to files the
+landing also changes, git refuses the merge. Salon records that in the plan's log as
+`landingRefused`: the gate, git's reason in one line, and the files in the way (the folder's
+uncommitted paths that the landing changes). It is recorded once, and again only where those files
+change. The approved landing is then a stop for the person, not a wait: the page and
+`salon plan show` say "Commit, stash or discard" those files in the folder, "and salon merges by
+itself". The scheduler looks again at its usual tick, and not while any of the named files still
+has changes. Once they are gone it makes the merge, and the stop clears with it, as it does where
+the approval ends some other way. A log with no such record reads as before.
 
 `salon plan decide SAL-PL-1 revise --reason <text>` sends the landing back. The plan's branch
 is kept as it is, the gate is no longer shown, and the plan's owner is given the note as an

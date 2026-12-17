@@ -92,7 +92,7 @@ None.
 - [x] [[d]] {after b; by SAL-TK-518; small} **`salon plan show` lists the checks.** In Salon.Cli/PlanCheck.cs,
   list the checks of the plan's latest run, one a line, with their state and time, and say
   where to read a failed one's output. Update commands.md.
-- [ ] [[f]] {after d} **A refused landing says why.** In Salon.Engine/PlanLandings.cs and
+- [x] [[f]] {after d; by SAL-TK-521} **A refused landing says why.** In Salon.Engine/PlanLandings.cs and
   Salon.Core, record in the plan's log a merge of an approved landing that is refused: what
   refused it, in a line, and the files of the folder's changes that stand in its way. The
   plan's state shows it as a stop for the person, saying what clears it, on the page and in

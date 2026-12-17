@@ -5,6 +5,20 @@ using Salon.UI.Components;
 
 namespace Salon.UI.Tests;
 
+public class PlanRefusedLandingLineTests : BunitContext
+{
+    [Fact]
+    public void A_stop_for_a_refused_landing_names_the_files_to_clear_and_says_salon_merges_by_itself()
+    {
+        var refusal = new LandingRefusal("b", "Not merged: changes in src/ok.txt would be overwritten.", ["src/ok.txt", "src/b.txt"]);
+
+        var cut = Render<PlanDoingLine>(parameters => parameters.Add(p => p.Doing, new PlanDoing(PlanDoingKind.Stopped, $"Landing at b approved, not merged. {refusal.Clears}")));
+
+        var line = cut.Find(".plan-doing.stopped");
+        Assert.Contains("Commit, stash or discard src/ok.txt, src/b.txt in the folder, and salon merges by itself.", line.TextContent);
+    }
+}
+
 public class PlanChecksSectionTests : BunitContext
 {
     private static readonly DateTimeOffset Began = new(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);

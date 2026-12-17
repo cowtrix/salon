@@ -119,6 +119,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the landing's checks carried to the commit; null where they carried none.</summary>
     public CarriedRun? Carried { get; init; }
 
+    /// <summary>Why the checkout refused the merge of the landing approved, and so what the person is to clear; null where it did not.</summary>
+    public LandingRefusal? Refused { get; init; }
+
     /// <summary>What the gate quotes, in the order it names them; none where it names nothing.</summary>
     public IReadOnlyList<GateQuote> Quotes { get; init; } = [];
 
@@ -133,7 +136,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 
     /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
-        this with { Carried = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, Quotes = [], Choices = [], Findings = [] }
+        this with { Carried = null, Refused = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, Refused = null, Quotes = [], Choices = [], Findings = [] }
+        && Refused?.Gate == other.Refused?.Gate && Refused?.Reason == other.Refused?.Reason
+        && (Refused?.Paths ?? []).SequenceEqual(other.Refused?.Paths ?? [])
         && Findings.SequenceEqual(other.Findings)
         && Quotes.SequenceEqual(other.Quotes)
         && PlanChoiceView.Same(Choices, other.Choices)
@@ -439,6 +444,7 @@ public sealed record PlanView
         return new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
         {
             Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
+            Refused = state.Approving == landing && state.Refusal is { } refusal && refusal.Gate == landing.Gate ? refusal : null,
             Quotes = state.QuotesOf(landing),
             Findings = state.FindingsOf(landing),
             Choices = [.. state.ChoicesOf(landing).Select(choice => new PlanChoiceView(choice, state.AnswerTo(choice), open)
