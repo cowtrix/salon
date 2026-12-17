@@ -718,6 +718,8 @@ button.link:hover { text-decoration: underline; }
 @media (min-width: 641px) { .usage-passed .test-name { min-width: 18rem; } }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
 .usage-zone { font-size: 0.85rem; }
+/* Just above the stacked width a table may still be wider than its panel; it scrolls there, and the page does not. */
+.panel:has(> .usage) { overflow-x: auto; }
 /* Too wide for a narrow window as columns, so each row is a list and each figure carries its column's name. */
 @media (max-width: 640px) {
     .usage.stacked, .usage.stacked tbody, .usage.stacked tfoot, .usage.stacked tr { display: block; }
@@ -806,8 +808,10 @@ button.link:hover { text-decoration: underline; }
     .bar-wrap { grid-column: 1; }
     /* Beside the name, with the bar beneath them; its panel is a sheet across the foot of the window. */
     .top > .name { grid-column: 1; grid-row: 1; }
-    .top:has(> .machine) > .bar-wrap { grid-row: 2; }
-    .machine { grid-column: 1; }
+    .top:has(> .machine) { grid-template-columns: minmax(0, 1fr) auto; }
+    .top:has(> .machine) > .bar-wrap { grid-column: 1 / -1; grid-row: 2; }
+    .machine { grid-column: 2; grid-row: 1; }
+    .build { overflow: hidden; text-overflow: ellipsis; }
     .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }
     .transcript .kind { display: none; }
@@ -1047,6 +1051,14 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .outline .row .step-title { font-weight: 600; margin-right: 0.35em; }
 .outline .row .open { flex: none; font-size: 0.85rem; }
 .outline .group-name { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0.7rem 0 0.2rem 0.5rem; text-transform: uppercase; }
+/* The twist, the kind and the title share a line; only what follows the title goes under it. */
+@media (max-width: 640px) {
+    .outline { margin-inline: 0.8rem; }
+    .outline .row .kind { width: auto; }
+    .outline .row .what { flex-basis: 9rem; }
+    .outline .row { padding-inline: 0.3rem; }
+    .outline .row .open { min-height: 2.5rem; align-items: center; display: inline-flex; }
+}
 .outline .row.is-fold { margin-top: 0.5rem; }
 .outline .row.is-fold .group-name { margin: 0; }
 .outline .none { margin: 0.3rem 0.5rem; }

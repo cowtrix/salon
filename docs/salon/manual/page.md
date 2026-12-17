@@ -303,6 +303,12 @@
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers
   nothing: each item stays with the agent that put it.
+- **At 640 pixels and below, the page never scrolls sideways.** With the machine shown, the
+  header puts it beside the name and the build, which gives way, and the bar is under both. An
+  outline row keeps its twist, kind and title on one line; its id and `Open` wrap under it
+  where they must. Usage's tables are lists of figures, each with its column's name. Just above
+  640 pixels a Usage panel scrolls its table sideways inside itself. A diff, a transcript line
+  or a table in a message scrolls only inside its own box.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
