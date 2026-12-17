@@ -395,9 +395,11 @@
                                 <li @key="at" class="tool">
                                     @if (input.Length > 0)
                                     {
-                                        <details open="@kept.Open.Contains(place)">
-                                            <summary @onclick="() => Toggle(kept, place)" @onclick:preventDefault="true">
-                                                <span class="call-line"><span class="when">@Format.Time(item.At)</span> <code>@name</code> <span class="first-words">@Target(input)</span></span>
+                                        var opened = kept.Open.Contains(place);
+                                        var time = Format.Time(item.At);
+                                        <details open="@opened">
+                                            <summary @onclick="() => Toggle(kept, place)" @onclick:preventDefault="true" aria-expanded="@(opened ? "true" : "false")" aria-label="@($"{(opened ? "Collapse" : "Expand")} {name} call, {time}")">
+                                                <span class="call-line"><span class="when">@time</span> <code>@name</code>@if (!opened) {<text> </text><span class="first-words">@Target(input)</span>}</span>
                                             </summary>
                                             <pre class="text">@input</pre>
                                         </details>

@@ -55,6 +55,39 @@ public class TranscriptUiTests : BunitContext
         Assert.Equal("src/a.cs", entries[1].QuerySelector("summary .first-words")!.TextContent);
     }
 
+    [Theory]
+    [InlineData("Bash", "{\n  \"command\": \"echo  distinct-needle\",\n  \"description\": \"d\"\n}")]
+    [InlineData("Bash", "plain  distinct-needle\n    indented line")]
+    public void An_open_call_shows_its_input_once_and_a_closed_one_only_its_target(string tool, string input)
+    {
+        var cut = Show(Implement([.. Start, Used(3, $"{tool} {input}"), Used(4, "Read {\"file_path\":\"src/other.cs\"}")]));
+        var first = () => cut.FindAll(".transcript > li")[0];
+        Assert.StartsWith("Expand Bash call, ", first().QuerySelector("summary")!.GetAttribute("aria-label"));
+        Assert.Equal("false", first().QuerySelector("summary")!.GetAttribute("aria-expanded"));
+        Assert.Contains("distinct-needle", first().QuerySelector("summary .first-words")!.TextContent);
+        Assert.False(first().QuerySelector("details")!.HasAttribute("open"));
+
+        first().QuerySelector("summary")!.Click();
+
+        var summary = first().QuerySelector("summary")!;
+        Assert.Equal("true", summary.GetAttribute("aria-expanded"));
+        Assert.StartsWith("Collapse Bash call, ", summary.GetAttribute("aria-label"));
+        Assert.Equal("Bash", summary.QuerySelector("code")!.TextContent);
+        Assert.NotEmpty(summary.QuerySelector(".when")!.TextContent);
+        Assert.Null(summary.QuerySelector(".first-words"));
+        Assert.Equal(input, first().QuerySelector("pre.text")!.TextContent);
+        Assert.True(first().QuerySelector("details")!.HasAttribute("open"));
+        Assert.Single(first().InnerHtml.Split("distinct-needle").Skip(1));
+        // The neighbour is still closed with its target.
+        Assert.Equal("src/other.cs", cut.FindAll(".transcript > li")[1].QuerySelector("summary .first-words")!.TextContent);
+
+        first().QuerySelector("summary")!.Click();
+        Assert.Empty(cut.FindAll(".transcript details[open]"));
+        Assert.NotNull(first().QuerySelector("summary .first-words"));
+        first().QuerySelector("summary")!.Click();
+        Assert.Equal(input, first().QuerySelector("pre.text")!.TextContent);
+    }
+
     [Fact]
     public void A_failed_call_says_so_on_its_line_and_opens_alone_to_its_output()
     {
