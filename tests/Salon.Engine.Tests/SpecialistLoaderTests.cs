@@ -76,6 +76,19 @@ public sealed class SpecialistLoaderTests
     }
 
     [Fact]
+    public void A_name_that_differs_from_its_files_only_in_case_loads()
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        Define(repo, "migration", Definition("Migration"));
+        repo.Commit("specialists");
+
+        var set = Load(repo);
+
+        Assert.Equal("Migration", Assert.Single(set.Loaded).Definition.Name);
+        Assert.Empty(set.Broken);
+    }
+
+    [Fact]
     public void A_committed_scope_over_a_protected_path_refuses_the_definitions_that_would_be_granted_it()
     {
         using var repo = new SimulatedTestRepo(Config with
