@@ -129,7 +129,7 @@ None.
   and each source's last change. Its standing text says to survey a source's claims before
   dispatching work on it, and to size a task so that one gate can judge it. Test a built-in and
   a file workflow, and sources changed between turns. Update manual/server.md.
-- [ ] [[f]] {after e; gate} **Specialists ask in place.** The person reads a Specialist's
+- [x] [[f]] {after e; gate} **Specialists ask in place.** The person reads a Specialist's
   question and fork in the bar, answers them, approves or declines a proposed plan, and sees a
   raised gap at the Desk.
 - [ ] [[g]] {after f; small} **A draft checks its definition.** In Salon.Core, Salon.Engine and
