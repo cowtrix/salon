@@ -87,6 +87,61 @@ public class PlanChecksBegunTests
         Assert.Contains("(Commit 867d777)", shown.ToString());
     }
 
+    private static string Shown(SimulatedTestRepo repo)
+    {
+        var shown = new StringWriter();
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
+        return shown.ToString();
+    }
+
+    [Fact]
+    public void Plan_show_lists_the_checks_of_a_landing_part_way_in_order_with_time_where_known()
+    {
+        using var repo = Approved();
+        Log(repo).Append(TimeProvider.System, _ => new ChecksBegun
+        {
+            Commit = "867d7771a2b3", Checks = ["build", "test", "lint"], Passed = ["build"], Why = BranchFailure.ForLanding, Gate = "b",
+            Took = [new CheckTook("build", 0, 4200)],
+        });
+
+        var lines = Shown(repo).ReplaceLineEndings("\n").Split('\n').SkipWhile(line => !line.StartsWith("Checks ", StringComparison.Ordinal)).Take(4);
+
+        Assert.Equal(["Checks for the landing at gate b, at 867d7771a2b3:", "  build: passed, 4.2s", "  test: running", "  lint: still to run"], lines);
+    }
+
+    [Fact]
+    public void Plan_show_says_where_a_failed_checks_output_is_and_does_not_print_it()
+    {
+        using var repo = Approved();
+        Log(repo).Append(TimeProvider.System, _ => new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "test"], Why = BranchFailure.AfterTakingIn });
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked
+        {
+            Commit = "867d7771a2b3", Failed = "build", Output = "error CS1002 in the output", Took = [new CheckTook("build", 1, 75_000)],
+        });
+
+        var shown = Shown(repo);
+
+        Assert.Contains("  build: failed, exit code 1, 1m 15s\n    Its output is on the plan's page.\n  test: still to run", shown.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("CS1002 in the output", shown.Split("Checks after")[1]);
+    }
+
+    [Fact]
+    public void Plan_show_says_a_check_was_carried_and_from_where()
+    {
+        using var repo = Approved();
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = "867d7771a2b3", Carried = [new CarriedCheck("build", "fa03c1490d2e", 2)], Passed = ["test"] });
+
+        Assert.Contains("  build: carried from fa03c1490d2e, 2 paths changed since\n  test: passed", Shown(repo).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Plan_show_prints_no_checks_for_a_plan_that_has_run_none()
+    {
+        using var repo = Approved();
+
+        Assert.DoesNotMatch(@"(?m)^Checks (for|after|run again) ", Shown(repo));
+    }
+
     [Fact]
     public async Task A_run_records_the_exit_code_and_time_of_each_check_as_it_ends_and_the_view_reads_them()
     {

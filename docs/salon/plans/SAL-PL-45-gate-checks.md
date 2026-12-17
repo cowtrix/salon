@@ -89,7 +89,7 @@ None.
   has run, the ones left, and a failed one opened. Keep `PlanDoingLine` as the one line above.
   Add a scene of a landing part way through its checks, and one whose landing failed a check.
   Update the page manual's scenes.
-- [ ] [[d]] {after b; small} **`salon plan show` lists the checks.** In Salon.Cli/PlanCheck.cs,
+- [x] [[d]] {after b; by SAL-TK-518; small} **`salon plan show` lists the checks.** In Salon.Cli/PlanCheck.cs,
   list the checks of the plan's latest run, one a line, with their state and time, and say
   where to read a failed one's output. Update commands.md.
 - [ ] [[f]] {after d} **A refused landing says why.** In Salon.Engine/PlanLandings.cs and

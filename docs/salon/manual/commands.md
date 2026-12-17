@@ -80,7 +80,7 @@ salon plan check                                              reads every plan w
 salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished plan is refused
-salon plan show <address>                                     where an approved plan stands, the landing that waits, and each choice that is asked with its answer
+salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan answer <choice address> <letter or words>          answers a choice that is asked; the answer may be changed until its gate is approved, or, away from a gate, until a task begins on a step that waits on it
 salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans
@@ -92,3 +92,5 @@ salon plan change <address> decline <number> [--reason <text>] declines it, and 
 salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
+
+`salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A failed check says that its output is on the plan's page; the command does not print it. A plan with no run prints no section.
