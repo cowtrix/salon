@@ -78,8 +78,9 @@ public static class SpecialistAgent
     public sealed record WorkflowTold(string Name, bool BuiltIn, string? Shape, IReadOnlyList<string>? Scopes);
 
     /// <summary>A source and the commit that last changed it; null where it is not in the commit or no recent commit changed it.</summary>
-    /// <param name="Before">What the previous turn was told of it; null where there was none.</param>
-    public sealed record SourceTold(string Path, string? Commit, string? Before);
+    /// <param name="Before">What the last turn that answered was told of it; null where there was none.</param>
+    /// <param name="Looked">Where there is no commit and the source exists, how many commits were looked at; 0 where it is not in the commit.</param>
+    public sealed record SourceTold(string Path, string? Commit, string? Before, int Looked = 0);
 
     /// <summary>One granted workflow as the standing text has it: its kind, its steps, and where it writes within the grant.</summary>
     public static string WorkflowLine(WorkflowTold workflow, IReadOnlyList<string> grant)
@@ -139,7 +140,9 @@ public static class SpecialistAgent
         {
             lines.Add("The commit that last changed each of your sources:");
             lines.AddRange(sources.Select(s => s.Commit is null
-                ? $"- `{s.Path}`: not in this commit, or not changed in the commits looked at."
+                ? s.Looked > 0
+                    ? $"- `{s.Path}`: it exists, and last changed before the {s.Looked} commits looked at."
+                    : $"- `{s.Path}`: not in this commit."
                 : s.Before is null || s.Before == s.Commit
                     ? $"- `{s.Path}`: `{Short(s.Commit)}`"
                     : $"- `{s.Path}`: `{Short(s.Commit)}`, changed since your last turn, when it was `{Short(s.Before)}`"));

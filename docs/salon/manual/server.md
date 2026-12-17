@@ -287,11 +287,14 @@ salon enforces none of them.
   so its steps stand for what it is.
 - **At each turn** the session is told the branch and commit of the main checkout at the start
   of the turn, and for each source the commit that last changed it. A source that is not in the
-  commit, or that no commit in the last 200 changed, is said so. Where a source's commit differs
-  from the one the turn before was told, the line says it changed since the last turn and gives
-  the earlier commit. The first turn of a session is told this after the standing text, the others
-  as a note of their own. What the turn before was told is kept in `sources.json` in the
-  Specialist's folder. Only committed changes are read.
+  commit is said so, and one that exists but last changed before the 200 commits looked at is
+  said so differently. Where a source's commit differs from the one the last turn that answered
+  was told, the line says it changed since the last turn and gives the earlier commit; a turn
+  that failed, or a session begun again, still marks the change. The first turn of a session is
+  told this after the standing text, the others as a note of their own. What was told is kept in
+  `sources.json` in the Specialist's folder, with the head it was told at, so that only the
+  commits since are walked. A record that cannot be read is taken as none. Only committed
+  changes are read.
 
 ## A Specialist's turns
 

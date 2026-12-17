@@ -106,6 +106,32 @@ public sealed class SpecialistToldTests : IDisposable
         Assert.EndsWith($"`{Short(first)}`", SourceLine(two, "b.md"));
     }
 
+    [Fact]
+    public async Task A_change_is_still_marked_at_the_retry_of_a_turn_that_failed()
+    {
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Commit("source");
+        var first = _repo.Head();
+        Define("writer", "concepts", "\"docs\"", "\"notes/concepts/a.md\"");
+        var room = Room("writer");
+        await Turn(room, new FakeProvider(new FakeScript { Sessions = _sessions.Path }), "hello");
+        _repo.Write("notes/concepts/a.md", "two\n");
+        _repo.Commit("change a");
+        var second = _repo.Head();
+
+        var failing = new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = [new FakeReply { When = "again", Succeeded = false }] });
+        var host = TestEngine.Conversations(failing);
+        host.Say(room.Settings, ConversationState.Human, "again");
+        await host.RunTurnAsync(room.Settings);
+        var retry = new FakeProvider(new FakeScript { Sessions = _sessions.Path });
+        host = TestEngine.Conversations(retry);
+        Assert.True(await host.RunTurnAsync(room.Settings));
+
+        var marked = $"`{Short(second)}`, changed since your last turn, when it was `{Short(first)}`";
+        Assert.Contains(marked, SourceLine(failing.Turns[^1].Message, "a.md"));
+        Assert.Contains(marked, SourceLine(retry.Turns[^1].Message, "a.md"));
+    }
+
     private static string SourceLine(string message, string file) =>
         message.Split('\n').Select(l => l.Trim()).Single(l => l.StartsWith($"- `notes/concepts/{file}`", StringComparison.Ordinal));
 }

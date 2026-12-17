@@ -18,44 +18,72 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    private sealed record Kept(int Turn, Dictionary<string, string> Before, Dictionary<string, string> Now);
+    /// <summary>
+    /// What was last told. <c>Turns</c> is the count of turns begun when it was written; <c>Before</c> is what the last
+    /// turn that answered was told, and <c>Now</c> what was told at <c>Head</c> since.
+    /// </summary>
+    private sealed record Kept(int Turns, string? Head, Dictionary<string, string> Before, Dictionary<string, string> Now);
 
     /// <summary>
-    /// The text for the turn about to begin. Asked again for the same turn, as when a lost session is begun again, it
-    /// says the same.
+    /// The text for the turn about to begin. Asked again before a turn has answered, as when a turn fails or a lost
+    /// session is begun again, it still marks what changed since the last turn that answered. A record that cannot be
+    /// read is taken as none.
     /// </summary>
     public string Told(ConversationState conversation)
     {
         try
         {
             var head = repository.Head();
-            var found = LastChanges(head);
-            var turn = conversation.Turns + 1;
             var kept = Read();
-            var before = kept is { } k && k.Turn == turn ? k.Before : kept?.Now ?? new();
-            Write(new Kept(turn, before, found));
+            var (found, looked) = LastChanges(head, kept);
+            // A turn has answered since the record was written where more turns have begun and the last of them did not fail.
+            var answered = kept is { } k && conversation.Turns > k.Turns && conversation.OpenTurn is null && conversation.LastProblem is null;
+            var before = answered ? kept!.Now : kept?.Before ?? new();
+            Write(new Kept(conversation.Turns, head, before, found));
             return SpecialistAgent.RevisionsText(
                 repository.CheckedOutBranch(), head,
-                [.. sources.Select(s => new SpecialistAgent.SourceTold(s, found.GetValueOrDefault(s), before.GetValueOrDefault(s)))]);
+                [.. sources.Select(s => new SpecialistAgent.SourceTold(s, found.GetValueOrDefault(s), before.GetValueOrDefault(s), looked.GetValueOrDefault(s)))]);
         }
-        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
         {
             return $"Salon could not read where the repository stands: {e.Message.ReplaceLineEndings(" ")}";
         }
     }
 
-    /// <summary>For each source in the commit, the commit that last changed it, along first parents.</summary>
-    private Dictionary<string, string> LastChanges(string head)
+    /// <summary>
+    /// For each source in the commit, the commit that last changed it, along first parents, and for one not found the
+    /// commits looked at. Where the head last looked at is behind this one, only the commits since are walked and the
+    /// commit then known stands for a source none of them touched.
+    /// </summary>
+    private (Dictionary<string, string> Found, Dictionary<string, int> Looked) LastChanges(string head, Kept? kept)
     {
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        var looked = new Dictionary<string, int>(StringComparer.Ordinal);
         var open = sources.Where(s => repository.FileExistsAt(head, s)).ToList();
         if (open.Count == 0)
         {
-            return found;
+            return (found, looked);
         }
 
+        var known = kept?.Head is { } last && repository.IsAncestor(last, head) ? kept : null;
+        var count = 0;
         foreach (var entry in repository.Log(head, Depth))
         {
+            count++;
+            if (known is not null && entry.Commit == known.Head)
+            {
+                foreach (var source in open.Where(s => known.Now.ContainsKey(s)).ToList())
+                {
+                    found[source] = known.Now[source];
+                    open.Remove(source);
+                }
+
+                if (open.Count == 0)
+                {
+                    break;
+                }
+            }
+
             // The first commit added whatever it holds.
             var parent = entry.Info.Parents.FirstOrDefault();
             IReadOnlyList<string> changed = parent is null ? [] : repository.PathsChanged(parent, entry.Commit);
@@ -71,7 +99,12 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
             }
         }
 
-        return found;
+        foreach (var source in open)
+        {
+            looked[source] = count;
+        }
+
+        return (found, looked);
     }
 
     private static bool Touches(string source, string changed)
@@ -83,12 +116,29 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
     private Kept? Read()
     {
         var path = Path.Combine(folder, RecordFile);
-        return File.Exists(path) ? JsonSerializer.Deserialize<Kept>(File.ReadAllText(path), Json) : null;
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var kept = JsonSerializer.Deserialize<Kept>(File.ReadAllText(path), Json);
+            return kept is { Before: not null, Now: not null } ? kept : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
+    /// <summary>Written whole or not at all, so that a crash part way leaves no cut file.</summary>
     private void Write(Kept kept)
     {
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, RecordFile), JsonSerializer.Serialize(kept, Json));
+        var path = Path.Combine(folder, RecordFile);
+        var temporary = path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(kept, Json));
+        File.Move(temporary, path, overwrite: true);
     }
 }
