@@ -68,6 +68,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly string? _scratch;
     private readonly PlanDocumentChange? _planDocument;
     private readonly Func<string, (string Text, bool Refused)>? _address;
+    private readonly Func<string>? _definition;
     private readonly TimeSpan _callWait;
     private readonly WaitingPlaces _places;
     private readonly TimeProvider _time;
@@ -87,6 +88,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="fetched">The fetches the step made in earlier attempts, which count toward the most it may make.</param>
     /// <param name="reported">The reports of friction this attempt left before it was resumed, which count toward the most it may leave.</param>
     /// <param name="description">The task's description, which says whose logs the step may read.</param>
+    /// <param name="definition">What landing's check says of the draft in the working copy. Null for a task that does not draft a definition.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -117,8 +119,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         string description = "",
         Func<long>? budget = null,
         StepFiles? files = null,
-        Func<string, (string Text, bool Refused)>? address = null)
+        Func<string, (string Text, bool Refused)>? address = null,
+        Func<string>? definition = null)
     {
+        _definition = definition;
         _address = address;
         _budget = budget;
         _description = description;
@@ -147,7 +151,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _append = append;
         _afterStarted = afterStarted;
         _files = files;
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
@@ -335,6 +339,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == AddressRequests.Tool)
             {
                 return AddressAsked(select);
+            }
+
+            if (tool == SpecialistDrafting.CheckTool)
+            {
+                return DefinitionChecked(select);
             }
 
             if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report or ToolCommands.Look)
@@ -866,6 +875,29 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = AddressRequests.Tool, Select = [kind] });
+        _append(Finished(started, 0, text, ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
+    }
+
+    private ToolCallResult DefinitionChecked(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(SpecialistDrafting.CheckTool) || _definition is null)
+        {
+            return Refuse(SpecialistDrafting.CheckTool, given, "This step does not draft a Specialist definition.");
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = SpecialistDrafting.CheckTool });
+        string text;
+        try
+        {
+            text = _definition();
+        }
+        catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+        {
+            _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
+            return new ToolCallResult($"{SpecialistDrafting.CheckTool} could not be carried out: {e.Message}", null);
+        }
+
         _append(Finished(started, 0, text, ToolCallFinished.Completed));
         return new ToolCallResult(text, 0);
     }

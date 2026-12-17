@@ -228,6 +228,11 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, AddressRequests.Tool, [kind], cancellationToken);
 
+    [McpServerTool(Name = SpecialistDrafting.CheckTool)]
+    [Description("Runs the check landing applies to the Specialist definition you are drafting, on the draft in your working copy, and says what it refuses or that the draft passes. Takes no arguments. Only the author and the reviewer of a Specialist draft have it.")]
+    public static Task<string> CheckDefinition(IHttpContextAccessor accessor, CancellationToken cancellationToken) =>
+        Call(accessor, SpecialistDrafting.CheckTool, [], cancellationToken);
+
     [McpServerTool(Name = TaskNames.Tool)]
     [Description("Names the task you are working on, so that people can find it among many others. Only the step whose instructions say to name the task may call it; from any other it is refused.")]
     public static Task<string> NameTask(

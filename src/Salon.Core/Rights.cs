@@ -256,7 +256,8 @@ public static class Rights
     /// <param name="planSteps">Whether the step's task builds steps of a plan, and may say so in the plan.</param>
     /// <param name="description">The task's description: what it cites decides <see cref="ReadLogTool"/>.</param>
     /// <param name="fileTools">Whether salon serves the working copy for this attempt.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false)
+    /// <param name="drafting">Whether the task's workflow is the Specialist drafting workflow: <see cref="SpecialistDrafting.Is"/>.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false)
     {
         var held = Held(step, checks, naming, asking, planSteps);
         var tools = new List<string>();
@@ -316,6 +317,11 @@ public static class Rights
         if (AddressRequests.OfferedTo(step, config))
         {
             tools.Add(AddressRequests.Tool);
+        }
+
+        if (SpecialistDrafting.OfferedTo(step, drafting))
+        {
+            tools.Add(SpecialistDrafting.CheckTool);
         }
 
         if (fileTools && step.RunsOnProvider)

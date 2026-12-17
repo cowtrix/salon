@@ -132,7 +132,7 @@ None.
 - [x] [[f]] {after e; gate} **Specialists ask in place.** The person reads a Specialist's
   question and fork in the bar, answers them, approves or declines a proposed plan, and sees a
   raised gap at the Desk.
-- [ ] [[g]] {after f; small} **A draft checks its definition.** In Salon.Core, Salon.Engine and
+- [x] [[g]] {after f; by SAL-TK-533; small} **A draft checks its definition.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp give the `specialist` workflow's author and reviewer a tool that runs the
   check landing applies to the draft in the working copy, and says what it refuses. Test a
   draft that passes and one refused, as landing would refuse it. Update manual/workflows.md.

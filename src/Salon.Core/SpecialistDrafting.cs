@@ -8,6 +8,12 @@ public static class SpecialistDrafting
 {
     public const string Workflow = "specialist";
 
+    /// <summary>The tool that runs the check landing applies to the draft in the working copy.</summary>
+    public const string CheckTool = "check_definition";
+
+    /// <summary>Whether the step is offered <see cref="CheckTool"/>: the author or the reviewer of the drafting workflow.</summary>
+    public static bool OfferedTo(Step step, bool drafting) => drafting && step.RunsOnProvider && step.Kind is StepKind.Author or StepKind.Verify;
+
     /// <summary>The definitions as a protected path.</summary>
     public const string Protected = $"{SpecialistDefinition.Folder}/**";
 
