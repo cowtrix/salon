@@ -159,6 +159,32 @@ public sealed class SpecialistToldTests : IDisposable
     }
 
     [Fact]
+    public void A_source_changed_before_more_than_the_commits_looked_at_came_after_is_marked_and_the_mark_stays_until_a_turn_answers()
+    {
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Commit("source");
+        var first = _repo.Head();
+        var sources = new SpecialistSources(Repository, Path.Combine(_data.Path, "far"), ["notes/concepts/a.md"]);
+        sources.Told(ConversationState.Initial);
+        _repo.Write("notes/concepts/a.md", "two\n");
+        _repo.Commit("change a");
+        for (var i = 0; i < 205; i++)
+        {
+            _repo.Write($"other/{i}.txt", "x\n");
+            _repo.Commit($"other {i}");
+        }
+
+        var two = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+        var retry = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+        var three = sources.Told(ConversationState.Initial with { AnsweredUpTo = 2 });
+
+        Assert.Contains("changed since your last turn", SourceLine(two, "a.md"));
+        Assert.Contains($"`{Short(first)}`", SourceLine(two, "a.md"));
+        Assert.Contains("changed since your last turn", SourceLine(retry, "a.md"));
+        Assert.DoesNotContain("changed since", three);
+    }
+
+    [Fact]
     public void A_refusal_between_two_turns_marks_nothing_that_the_turn_that_answered_was_told()
     {
         _repo.Write("notes/concepts/a.md", "one\n");

@@ -21,6 +21,9 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
     /// <summary>What a source holds in the record where it exists and no commit within the depth changed it.</summary>
     private const string Older = "";
 
+    /// <summary>What a source holds in the record where the two heads compared whole showed it changed, and its commit is not known.</summary>
+    private const string Changed = "?";
+
     /// <summary>
     /// What was last told. <c>Answered</c> is the conversation's <c>AnsweredUpTo</c> when it was written; <c>Before</c> is
     /// what the last turn that answered was told, and <c>Now</c> what was told at <c>Head</c> since. A source in either
@@ -39,20 +42,29 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
         {
             var head = repository.Head();
             var kept = Read();
-            var (found, looked) = LastChanges(head, kept);
+            var (found, looked, touched, carried) = LastChanges(head, kept);
+
+            // A turn has answered since the record was written where the conversation's answered line has passed it.
+            // A change found by the comparison is told again until a turn has answered.
+            var answered = kept is { } k && conversation.AnsweredUpTo > k.Answered;
+            var marked = new HashSet<string>(touched, StringComparer.Ordinal);
+            if (!answered)
+            {
+                marked.UnionWith(carried);
+            }
+
             var now = new Dictionary<string, string>(found, StringComparer.Ordinal);
             foreach (var source in looked.Keys)
             {
-                now[source] = Older;
+                now[source] = marked.Contains(source) ? Changed : Older;
             }
 
-            // A turn has answered since the record was written where the conversation's answered line has passed it.
-            var answered = kept is { } k && conversation.AnsweredUpTo > k.Answered;
             var before = answered ? kept!.Now : kept?.Before ?? new();
             Write(new Kept(conversation.AnsweredUpTo, head, before, now));
             return SpecialistAgent.RevisionsText(
                 repository.CheckedOutBranch(), head,
-                [.. sources.Select(s => new SpecialistAgent.SourceTold(s, found.GetValueOrDefault(s), before.GetValueOrDefault(s), looked.GetValueOrDefault(s)))]);
+                [.. sources.Select(s => new SpecialistAgent.SourceTold(
+                    s, found.GetValueOrDefault(s), before.GetValueOrDefault(s) is Changed ? Older : before.GetValueOrDefault(s), looked.GetValueOrDefault(s), marked.Contains(s)))]);
         }
         catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
         {
@@ -64,16 +76,19 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
     /// For each source in the commit, the commit that last changed it, along first parents, and for one not found the
     /// commits looked at. Where the head last looked at is behind this one, only the commits since are walked and what
     /// the record then held stands for a source none of them touched, one held as <see cref="Older"/> included. Where
-    /// the walk ends before that head, the two are compared whole for such a source.
+    /// the walk ends before that head, the two are compared whole for such a source: one they show
+    /// changed is in <c>Touched</c>, with no commit; one the record held as changed so is in <c>Carried</c>.
     /// </summary>
-    private (Dictionary<string, string> Found, Dictionary<string, int> Looked) LastChanges(string head, Kept? kept)
+    private (Dictionary<string, string> Found, Dictionary<string, int> Looked, HashSet<string> Touched, HashSet<string> Carried) LastChanges(string head, Kept? kept)
     {
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
         var looked = new Dictionary<string, int>(StringComparer.Ordinal);
+        var touched = new HashSet<string>(StringComparer.Ordinal);
+        var carried = new HashSet<string>(StringComparer.Ordinal);
         var open = sources.Where(s => repository.FileExistsAt(head, s)).ToList();
         if (open.Count == 0)
         {
-            return (found, looked);
+            return (found, looked, touched, carried);
         }
 
         var known = kept?.Head is { } last && repository.IsAncestor(last, head) ? kept : null;
@@ -85,7 +100,7 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
             if (known is not null && entry.Commit == known.Head)
             {
                 reached = true;
-                Settle(known, open.Where(known.Now.ContainsKey).ToList(), open, found, looked);
+                Settle(known, open.Where(known.Now.ContainsKey).ToList(), open, found, looked, carried);
                 if (open.Count == 0)
                 {
                     break;
@@ -110,7 +125,12 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
         if (known is not null && !reached && open.Count > 0)
         {
             var changed = repository.PathsChanged(known.Head!, head);
-            Settle(known, open.Where(s => known.Now.ContainsKey(s) && !changed.Any(p => Touches(s, p))).ToList(), open, found, looked);
+            var kept2 = open.Where(s => known.Now.ContainsKey(s)).ToList();
+            Settle(known, kept2.Where(s => !changed.Any(p => Touches(s, p))).ToList(), open, found, looked, carried);
+            foreach (var source in kept2.Where(open.Contains))
+            {
+                touched.Add(source);
+            }
         }
 
         foreach (var source in open)
@@ -118,17 +138,21 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
             looked[source] = count;
         }
 
-        return (found, looked);
+        return (found, looked, touched, carried);
     }
 
     /// <summary>Takes the sources as the record held them: a commit, or none found within the depth.</summary>
-    private static void Settle(Kept known, List<string> settled, List<string> open, Dictionary<string, string> found, Dictionary<string, int> looked)
+    private static void Settle(Kept known, List<string> settled, List<string> open, Dictionary<string, string> found, Dictionary<string, int> looked, HashSet<string> carried)
     {
         foreach (var source in settled)
         {
-            if (known.Now[source] == Older)
+            if (known.Now[source] is Older or Changed)
             {
                 looked[source] = Depth;
+                if (known.Now[source] == Changed)
+                {
+                    carried.Add(source);
+                }
             }
             else
             {

@@ -296,7 +296,9 @@ salon enforces none of them.
   `sources.json` in the Specialist's folder, with the head it was told at and the conversation's
   answered line, so that only the commits since are walked, a source older than the window
   included. Where more than 200 commits came between, the two heads are compared whole for a
-  source the walk did not reach. A record that cannot be read is taken as none. Only committed
+  source the walk did not reach. One that comparison shows changed is told as changed since the
+  last turn, with its commit not known and the earlier one where there is one, until a turn has
+  answered. A record that cannot be read is taken as none. Only committed
   changes are read.
 
 ## A Specialist's turns

@@ -80,7 +80,8 @@ public static class SpecialistAgent
     /// <summary>A source and the commit that last changed it; null where it is not in the commit or no recent commit changed it.</summary>
     /// <param name="Before">What the last turn that answered was told of it: a commit, empty where it was told as older than the commits looked at, null where there was none.</param>
     /// <param name="Looked">Where there is no commit and the source exists, how many commits were looked at; 0 where it is not in the commit.</param>
-    public sealed record SourceTold(string Path, string? Commit, string? Before, int Looked = 0);
+    /// <param name="Changed">Where there is no commit: the two heads, compared whole, showed it changed since the last turn that answered.</param>
+    public sealed record SourceTold(string Path, string? Commit, string? Before, int Looked = 0, bool Changed = false);
 
     /// <summary>One granted workflow as the standing text has it: its kind, its steps, and where it writes within the grant.</summary>
     public static string WorkflowLine(WorkflowTold workflow, IReadOnlyList<string> grant)
@@ -141,7 +142,10 @@ public static class SpecialistAgent
             lines.Add("The commit that last changed each of your sources:");
             lines.AddRange(sources.Select(s => s.Commit is null
                 ? s.Looked > 0
-                    ? $"- `{s.Path}`: it exists, and last changed before the {s.Looked} commits looked at."
+                    ? s.Changed
+                        ? $"- `{s.Path}`: it exists, and changed since your last turn, but more than the {s.Looked} commits looked at came between, so its commit is not known" +
+                            (string.IsNullOrEmpty(s.Before) ? "." : $"; it was `{Short(s.Before)}`.")
+                        : $"- `{s.Path}`: it exists, and last changed before the {s.Looked} commits looked at."
                     : $"- `{s.Path}`: not in this commit."
                 : s.Before is null || s.Before == s.Commit
                     ? $"- `{s.Path}`: `{Short(s.Commit)}`"
