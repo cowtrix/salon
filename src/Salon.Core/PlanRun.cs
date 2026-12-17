@@ -409,6 +409,10 @@ public sealed record BranchChecked : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FailedTests { get; init; }
 
+    /// <summary>How each check that was run ended, and how long it took, the failed one among them. Null in a log written before it was recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CheckTook>? Took { get; init; }
+
     /// <summary>
     /// The checks of a commit that came after this one had already been recorded, so this neither raises an
     /// escalation about the branch nor ends one: the newest commit checked says how the branch stands.
@@ -469,6 +473,10 @@ public sealed record BranchRechecked : PlanEvent
     /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FailedTests { get; init; }
+
+    /// <summary><see cref="BranchChecked.Took"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CheckTook>? Took { get; init; }
 
     /// <summary>The gate a passing run of a landing's checks shows; null where it shows none, the plan's branch having moved or waiting on something else.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -614,6 +622,10 @@ public sealed record LandingChecked : PlanEvent
     /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FailedTests { get; init; }
+
+    /// <summary><see cref="BranchChecked.Took"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CheckTook>? Took { get; init; }
 }
 
 /// <summary>
@@ -1277,6 +1289,9 @@ public sealed record PlanState
     /// <summary>The checks that began and have not ended. Whether what ran them still lives is not known here.</summary>
     public ChecksBegun? Checking { get; init; }
 
+    /// <summary>The latest run of checks of any kind: under way, or as it ended. It stays until a later run begins.</summary>
+    public PlanChecksRun? LatestRun { get; init; }
+
     /// <summary>The last run that gave no result because the branch moved, until a result is recorded.</summary>
     public ChecksStopped? DroppedRun { get; init; }
 
@@ -1290,13 +1305,15 @@ public sealed record PlanState
 
     private ChecksBegun? Unended(string commit) => Checking?.Commit == commit ? null : Checking;
 
+    private ChecksBegun? BegunOf(string commit) => Checking?.Commit == commit ? Checking : null;
+
     private PlanState Followed(PlanEvent e) => e switch
     {
-        ChecksBegun x => this with { Checking = x, Gating = x.Why == BranchFailure.ForLanding ? x.Gate ?? Gating : Gating },
-        ChecksCutOff x => this with { Checking = Unended(x.Commit) },
-        BranchChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
-        BranchRechecked x => this with { Checking = Unended(x.Commit), DroppedRun = null },
-        LandingChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, Gating = x.Gate },
+        ChecksBegun x => this with { Checking = x, Gating = x.Why == BranchFailure.ForLanding ? x.Gate ?? Gating : Gating, LatestRun = PlanChecksRun.Under(x, PassedUnchanged, LatestRun) },
+        ChecksCutOff x => this with { Checking = Unended(x.Commit), LatestRun = PlanChecksRun.Cut(LatestRun, x.Commit) },
+        BranchChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, LatestRun = PlanChecksRun.Latest(LatestRun, PlanChecksRun.Ended(x, BegunOf(x.Commit), PassedUnchanged)) },
+        BranchRechecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, LatestRun = PlanChecksRun.Latest(LatestRun, PlanChecksRun.Ended(x, BegunOf(x.Commit), PassedUnchanged, LatestRun)) },
+        LandingChecked x => this with { Checking = Unended(x.Commit), DroppedRun = null, Gating = x.Gate, LatestRun = PlanChecksRun.Latest(LatestRun, PlanChecksRun.Ended(x, BegunOf(x.Commit), PassedUnchanged)) },
         LandingApproved x => this with { Gating = x.Gate },
         BranchTookIn x => this with
         {
@@ -1307,6 +1324,7 @@ public sealed record PlanState
         ChecksStopped x => this with
         {
             Checking = Unended(x.Commit),
+            LatestRun = PlanChecksRun.Cut(LatestRun, x.Commit),
             DroppedRun = x,
             Gating = x.Gate ?? Gating,
             Restarted = (x.Gate ?? Gating) is not { } gate || Restarted?.To == x.MovedTo ? Restarted

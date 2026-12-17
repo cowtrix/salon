@@ -255,6 +255,9 @@ public sealed record PlanView
     /// <summary>The checks under way, and why a landing went round again; null where there is neither, and for a plan that has ended.</summary>
     public PlanChecksView? Checks { get; init; }
 
+    /// <summary>The plan's latest run of checks of any kind, each check as it stands; null where none has run, and for a declined plan.</summary>
+    public PlanChecksRun? ChecksRun { get; init; }
+
     /// <summary>What the plan does while no task shows it. <see cref="Of"/> leaves it to <see cref="PlanActivity"/>.</summary>
     public PlanDoing? Doing { get; init; }
 
@@ -362,6 +365,7 @@ public sealed record PlanView
             Steps = steps,
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, onInto) },
             Checks = declined || landed ? null : PlanChecksView.Of(state),
+            ChecksRun = declined ? null : state.LatestRun,
             Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
             FailedChecks = declined || landed
                 ? []

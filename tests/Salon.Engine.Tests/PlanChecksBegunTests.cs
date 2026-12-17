@@ -87,6 +87,26 @@ public class PlanChecksBegunTests
         Assert.Contains("(Commit 867d777)", shown.ToString());
     }
 
+    [Fact]
+    public async Task A_run_records_the_exit_code_and_time_of_each_check_as_it_ends_and_the_view_reads_them()
+    {
+        using var passing = Approved();
+        using var failing = Approved();
+
+        await Branches(passing, new SimulatedChecks()).CheckAsync(Log(passing));
+        await Branches(failing, new Failing()).CheckAsync(Log(failing));
+
+        var passed = Log(passing).Read().OfType<BranchChecked>().Single();
+        Assert.NotEmpty(passed.Passed);
+        Assert.Equal(passed.Passed, passed.Took!.Select(t => t.Check));
+        Assert.All(passed.Took!, t => Assert.True(t.ExitCode == 0 && t.DurationMs >= 0));
+        var failed = Log(failing).Read().OfType<BranchChecked>().Single();
+        var took = Assert.Single(failed.Took!);
+        Assert.Equal((failed.Failed, 1), (took.Check, took.ExitCode));
+        var row = Assert.Single(Log(failing).State().LatestRun!.Checks, r => r.State == PlanCheckState.Failed);
+        Assert.Equal((1, took.DurationMs), (row.ExitCode, row.DurationMs));
+    }
+
     private sealed class Failing : ICommandRunner
     {
         private readonly SimulatedChecks _checks = new();

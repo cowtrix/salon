@@ -76,7 +76,7 @@ None.
   Salon.Core/PlanView.cs, a gate whose landing's checks run, or wait their turn, is Running
   until the landing is shown or its checks fail. Test a gate from reached, through checking,
   to shown, to approved, and one whose landing's checks fail. Update SAL-CN-10.
-- [ ] [[b]] {after a} **What each of a plan's checks did.** In Salon.Core, give the
+- [x] [[b]] {after a; by SAL-TK-515} **What each of a plan's checks did.** In Salon.Core, give the
   page and `salon plan show` one structured view of a plan's latest run of checks: why it
   runs, the gate, the commit, and each check in order as passed, failed, carried, running,
   waiting its turn or still to run, with its time, and its output, report and rerun where it
