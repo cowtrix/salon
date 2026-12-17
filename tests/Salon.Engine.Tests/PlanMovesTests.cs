@@ -184,11 +184,14 @@ public class PlanMovesTests
         Assert.DoesNotContain('\n', refusal.Reason);
         Assert.Contains("src/ok.txt", refusal.Clears);
 
+        // Another change the landing would also overwrite: a merge tried again would find both and record them.
+        repo.Write(Document, Text + "\nMine.\n");
         scheduler.Next(Noon);
         scheduler.Next(Noon);
         Assert.Equal(1, refusals());
         Assert.Empty(State(repo).Landed);
 
+        repo.Write(Document, Text);
         File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
         scheduler.Next(Noon);
 
@@ -198,12 +201,22 @@ public class PlanMovesTests
     }
 
     [Fact]
-    public void A_log_written_before_a_landing_could_be_refused_still_reads_and_an_old_refusal_without_files_reads_too()
+    public async Task A_log_written_before_a_landing_could_be_refused_still_reads_and_a_refusal_with_a_gate_alone_reads_too()
     {
-        var event1 = System.Text.Json.JsonSerializer.Deserialize<PlanEvent>("""{"type":"landingRefused","seq":1,"at":"2026-11-30T12:00:00Z","gate":"b"}""", new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        using var repo = await Shown();
+        var shown = State(repo).Landing!;
+        Log(repo).Append(TimeProvider.System, _ => new LandingApproved { Gate = shown.Gate, Commit = shown.Commit });
 
-        var refused = Assert.IsType<LandingRefused>(event1);
-        Assert.Equal(("b", "", 0), (refused.Gate, refused.Reason, refused.Paths.Count));
+        var before = State(repo);
+        Assert.Null(before.Refusal);
+        Assert.Equal(shown, before.Approving);
+        Assert.Empty(before.Landed);
+
+        File.AppendAllText(Log(repo).File, $$"""{"type":"landingRefused","seq":{{before.LastSeq + 1}},"at":"2026-11-30T12:00:00Z","gate":"b"}""" + "\n");
+
+        var after = State(repo);
+        Assert.Equal(("b", "", 0), (after.Refusal!.Gate, after.Refusal.Reason, after.Refusal.Paths.Count));
+        Assert.Equal(shown, after.Approving);
     }
 
     [Fact]

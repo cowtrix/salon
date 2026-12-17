@@ -129,7 +129,8 @@
   with its report, errors, output and both runs; the one that runs with how long it has run,
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
   marked as carried with where it passed. The `landing-checks` scene shows a landing part
-  way through its checks, and `landing-failed` one that failed a check.
+  way through its checks, and `landing-failed` one that failed a check. `landing-refused`
+  shows an approved landing the checkout refused: a stop that names the files in the way.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
   its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
   one stopped at its time did not; an author: Done, Partly done or Needs you as the author

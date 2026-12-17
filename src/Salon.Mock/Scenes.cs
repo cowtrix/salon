@@ -192,6 +192,7 @@ public static class Scenes
         (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
         (new("landing-checks", "a plan whose landing is part way through its checks: one carried, two passed, one running and one left", false), LandingChecks),
         (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
+        (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
@@ -1641,6 +1642,20 @@ public static class Scenes
             Gate = "b",
             At = MockWorld.Start.AddMinutes(-1),
             End = PlanRunEnd.Failed,
+        });
+    }
+
+    /// <summary>A landing the person approved that the checkout refused: three of the folder's changes, with long paths, stand in its way.</summary>
+    private static void LandingRefused(MockWorld world)
+    {
+        ChecksPlan(world);
+        var refusal = new LandingRefusal("b", "Your local changes to the following files would be overwritten by merge.",
+            ["src/Salon.Engine/PlanLandings.cs", "src/Salon.Core/PlanRun.cs", "tests/Salon.Engine.Tests/PlanMovesTests.cs"]);
+        world.ShownAs(plan => plan with
+        {
+            Landing = new PlanLandingView("b", "**Landing.** The faster tests land.", "0a1b2c3d4e5f", true, true) { Refused = refusal },
+            Doing = new(PlanDoingKind.Stopped, $"Landing at b approved, not merged. {refusal.Clears}"),
+            Steps = [.. plan.Steps.Select(s => s.Gate ? s with { State = PlanStepState.Running } : s)],
         });
     }
 
