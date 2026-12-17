@@ -93,6 +93,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 {
                     return picture with
                     {
+                        Waiting = _specialistConversations.GetValueOrDefault(nodeId) is { } conversation ? conversation.Forks.Count(f => f.Open) + conversation.Proposals.Count(p => p.Open) : 0,
                         Tasks = [.. _tasks.Tasks
                             .Where(t => t.Repository == key && string.Equals(t.Specialist, picture.Name, StringComparison.OrdinalIgnoreCase))
                             .Select(t => new SpecialistTaskLink(WorldView.TaskNodeId(t.Repository, t.TaskId), t.Name ?? (t.Description.Length > 0 ? t.Description : t.TaskId)))],
@@ -298,8 +299,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report))))
-            .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p)))))
-            .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f)))))
+            .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent)))))
+            .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent)))))
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
             .Concat(asked)
@@ -632,8 +633,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         };
     }
 
-    private static ProposalWidget Widget(Proposal proposal) => new(
-        "Desk",
+    private static ProposalWidget Widget(Proposal proposal, string agent) => new(
+        agent,
         proposal.Asked.At,
         proposal.Asked.Name,
         proposal.Decided?.Description ?? proposal.Asked.Description,

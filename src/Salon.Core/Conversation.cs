@@ -480,6 +480,8 @@ public sealed record ConversationState
             ForkPut x => this with { Forks = Forks.Add(new Fork(x, null)) },
             ForkAnswered x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with { Forks = Forks.SetItem(at, Forks[at] with { Answer = x }) },
+            ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
+                this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawn = true }) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
             // Older logs hold the word that standing had, and the task is not to be told of again.

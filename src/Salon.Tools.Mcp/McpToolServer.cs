@@ -299,17 +299,18 @@ internal sealed class StepToolCalls
         Call(accessor, PlanStepTool.Tool, [action, step, Raw(parts) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Questions.Ask)]
-    [Description("Asks the person something only they can say: what they intend, a requirement, a preference. Recorded on the task, where they answer it. Only the author of a planning task may call it.")]
+    [Description("Asks the person something only they can say: what they intend, a requirement, a preference. Recorded on the task, or in a Specialist's conversation, where they answer it. Only the author of a planning task and a Specialist may call it.")]
     public static Task<string> Ask(
         IHttpContextAccessor accessor,
         [Description("The question, in a sentence or two.")] string question,
         [Description("What the person needs to answer it: what you found and why it matters. May be empty.")] string background,
         [Description("Which part of the plan waits on the answer.")] string blocks,
+        [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Ask, [question, background, blocks], cancellationToken);
+        Call(accessor, Questions.Ask, string.IsNullOrWhiteSpace(sources) ? [question, background, blocks] : [question, background, blocks, sources], cancellationToken);
 
     [McpServerTool(Name = Questions.Choose)]
-    [Description("Puts a fork to the person: a closed list of options you have worked out, which they can settle in a word. Recorded on the task, or in the Desk's conversation. It starts nothing: a task to start is put with propose_task. Only the author of a planning task and the Desk may call it.")]
+    [Description("Puts a fork to the person: a closed list of options you have worked out, which they can settle in a word. Recorded on the task, or in the conversation of the Desk or a Specialist. It starts nothing: a task to start is put with propose_task. Only the author of a planning task, the Desk and a Specialist may call it.")]
     public static Task<string> Choose(
         IHttpContextAccessor accessor,
         [Description("What is to be decided.")] string fork,
@@ -317,8 +318,29 @@ internal sealed class StepToolCalls
         [Description("The letter of the option you elevate. Leave out to elevate none.")] string? elevated = null,
         [Description("Why that option is elevated. Leave out when none is.")] string? why = null,
         [Description("Any stake you have in the outcome. May be empty.")] string? stake = null,
+        [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Choose, [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""], cancellationToken);
+        Call(accessor, Questions.Choose, string.IsNullOrWhiteSpace(sources) ? [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""] : [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? "", sources], cancellationToken);
+
+    [McpServerTool(Name = SpecialistAgent.Withdraw)]
+    [Description("For a Specialist: takes back a question or choice you put to the person that is not yet answered. Refused from anything else.")]
+    public static Task<string> Withdraw(
+        IHttpContextAccessor accessor,
+        [Description("The question or choice, by the address salon gave it.")] string id,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.Withdraw, [id], cancellationToken);
+
+    [McpServerTool(Name = SpecialistAgent.ProposePlan)]
+    [Description("For a Specialist: puts a task of the plan workflow to the person, who approves, changes or turns it down in the chat. It starts nothing. Salon adds your `Specialist:` line to the brief, so the plan is yours. No other workflow is proposed. Refused from anything else.")]
+    public static Task<string> ProposePlan(
+        IHttpContextAccessor accessor,
+        [Description("A working name for the task, a few plain words.")] string name,
+        [Description("The brief: what the plan is to achieve, where in the code, and how to tell it is done. The planner knows nothing of your conversation.")] string description,
+        [Description("One line saying why the work needs a plan.")] string why,
+        [Description("The workflow. Only plan is proposed; leave out.")] string? workflow = null,
+        [Description("Weighted tokens for the task, a whole number. Leave out for the repository's own.")] long? budget = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.ProposePlan, [name, description, why, workflow ?? "", budget?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Owner.Brief)]
     [Description("For a plan's owner: gives a step salon has said is ready its brief, which salon starts the step's task with. Refused from anything else, and for a step salon has not said is ready or a task has begun on.")]
@@ -389,8 +411,8 @@ internal sealed class StepToolCalls
     [Description("For a plan's owner, a Specialist or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
     public static Task<string> PassUp(
         IHttpContextAccessor accessor,
-        [Description("What waits, named as salon named it.")] string about,
-        [Description("One line saying why it could not be settled here.")] string line,
+        [Description("What waits, named as salon named it. A Specialist leaves it empty to raise a matter of its own, with no task behind it.")] string about,
+        [Description("One line saying why it could not be settled here, or, for a matter of a Specialist's own, what it is.")] string line,
         [Description("What to call it, at most 60 characters. Leave out where the line says it.")] string? title = null,
         [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the plan's budget. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act. Never write a command for the person to run.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>

@@ -88,17 +88,37 @@ public sealed class DeskRoom
 
     public IReadOnlyList<string> Workflows { get; }
 
-    private Workflow? ReadNamed(string name)
+    private Workflow? ReadNamed(string name) => ReadNamed(_archive.Root, name);
+
+    /// <summary>A named workflow as the repository has it; null where it cannot be read.</summary>
+    internal static Workflow? ReadNamed(string repositoryRoot, string name)
     {
         try
         {
-            var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(_archive.Root, "docs", "salon", "workflows", name));
+            var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(repositoryRoot, "docs", "salon", "workflows", name));
             return workflow;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// A named workflow with its models and weights bound as the proposal shows them, or why the configuration refuses it.
+    /// A proposal of the Desk or of a Specialist is checked by this alone.
+    /// </summary>
+    internal static (Workflow? Named, string? Refusal) BindNamed(Workflow named, SalonConfig config, Dictionary<string, string>? choices = null)
+    {
+        var bound = ModelSelection.Bind(named with { StepModels = choices ?? named.StepModels }, config, out var refusal, preview: true);
+        if (refusal is not null)
+        {
+            return (null, refusal);
+        }
+
+        return Preflight.Check(bound, config).FirstOrDefault(e => e.Code is PreflightCode.UnmappedModel or PreflightCode.VerifierSharesModel) is { } error
+            ? (null, error.Message)
+            : (bound, null);
     }
 
     public ConversationSettings Settings { get; }
@@ -244,6 +264,22 @@ public sealed class DeskRoom
         {
             return _read.Any(r => r.Contains(run, StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>The next proposal address of the repository's catalogue, above those of the conversation's proposals and forks. It spends no task number.</summary>
+    internal static (Address Address, string? Uncommitted) MintProposalAddress(CatalogueFactory catalogues, string main, SalonConfig? config, ConversationState state)
+    {
+        var prefix = Addresses.PrefixFor((config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
+        var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id))
+            .Select(id => Addresses.Parse(id))
+            .OfType<Address>()
+            .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
+            .Select(a => a.Number)
+            .DefaultIfEmpty(0)
+            .Max();
+        var catalogue = catalogues.For(main, prefix);
+        var address = catalogue.Mint(Addresses.Proposal, proposed);
+        return (address, catalogue.LeftUncommitted);
     }
 
     /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
@@ -735,16 +771,13 @@ public sealed class DeskRoom
                 named = room.ReadNamed(workflow);
                 if (room._config is { } config && named is not null)
                 {
-                    named = ModelSelection.Bind(named with { StepModels = choices ?? named.StepModels }, config, out var refusal, preview: true);
-                    if (refusal is not null)
+                    var (bound, refused) = BindNamed(named, config, choices);
+                    if (refused is not null)
                     {
-                        return Refused(refusal);
+                        return Refused(refused);
                     }
 
-                    if (Preflight.Check(named, config).FirstOrDefault(e => e.Code is PreflightCode.UnmappedModel or PreflightCode.VerifierSharesModel) is { } error)
-                    {
-                        return Refused(error.Message);
-                    }
+                    named = bound;
                 }
                 else if (choices is not null)
                 {
@@ -873,18 +906,7 @@ public sealed class DeskRoom
         private (Address Address, string? Uncommitted) MintProposalAddress()
         {
             var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
-            var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
-            var state = ConversationHost.Read(room.Settings.Directory);
-            var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id))
-                .Select(id => Addresses.Parse(id))
-                .OfType<Address>()
-                .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
-                .Select(a => a.Number)
-                .DefaultIfEmpty(0)
-                .Max();
-            var catalogue = room._catalogues.For(main, prefix);
-            var address = catalogue.Mint(Addresses.Proposal, proposed);
-            return (address, catalogue.LeftUncommitted);
+            return DeskRoom.MintProposalAddress(room._catalogues, main, room._config, ConversationHost.Read(room.Settings.Directory));
         }
 
         private ToolCallResult HandOver(string note)

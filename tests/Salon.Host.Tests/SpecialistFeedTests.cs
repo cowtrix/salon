@@ -84,6 +84,65 @@ public sealed class SpecialistFeedTests : IDisposable
         Assert.Null(_feed.Specialist(IdOf("nobody")));
     }
 
+    private void Put(string name, params ForkPut[] puts)
+    {
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        foreach (var put in puts)
+        {
+            host.Record(Settings(name), put);
+        }
+    }
+
+    [Fact]
+    public void A_specialists_open_question_and_fork_are_in_its_conversation_with_their_sources_and_the_column_only_counts_them()
+    {
+        Put(
+            Migration,
+            new ForkPut { Id = "SAL-PR-1", Fork = "Which database?", Options = [], Background = "Two are possible.", Blocks = "The move", Sources = ["docs/db.md"] },
+            new ForkPut
+            {
+                Id = "SAL-PR-2", Fork = "How to cut over?", Options = [new("a", "At once", "Fast", "A restore"), new("b", "By table", "Slow", "Nothing")],
+                Elevated = "b", Sources = ["docs/cutover.md", "src/Cut.cs:3"],
+            });
+        Look();
+
+        var items = _feed.Conversation(IdOf(Migration))!.Items;
+        var question = Assert.IsType<AskWidget>(items.Single(i => i.Id == "SAL-PR-1").Widget);
+        Assert.Equal("Migration", question.From, ignoreCase: true);
+        Assert.Equal((AskState.Open, "Which database?", "Two are possible.", "The move"), (question.State, question.Question, question.Background, question.Blocks));
+        Assert.Equal(["docs/db.md"], question.Sources);
+        var fork = Assert.IsType<ChooseWidget>(items.Single(i => i.Id == "SAL-PR-2").Widget);
+        Assert.Equal((ChooseState.Open, 2), (fork.State, fork.Options.Count));
+        Assert.Equal(["docs/cutover.md", "src/Cut.cs:3"], fork.Sources);
+        Assert.Equal(2, _feed.Specialist(IdOf(Migration))!.Waiting);
+        Assert.Equal(0, _feed.Specialist(IdOf(Docs))!.Waiting);
+        Assert.DoesNotContain(_feed.Conversation(IdOf(Docs))!.Items, i => i.Widget is not null);
+    }
+
+    [Fact]
+    public void An_answered_or_withdrawn_question_no_longer_waits_in_the_bar_or_the_column()
+    {
+        Put(
+            Migration,
+            new ForkPut { Id = "SAL-PR-1", Fork = "Which database?", Options = [] },
+            new ForkPut { Id = "SAL-PR-2", Fork = "How to cut over?", Options = [new("a", "At once", "Fast", "A restore"), new("b", "By table", "Slow", "Nothing")] },
+            new ForkPut { Id = "SAL-PR-3", Fork = "Rename it?", Options = [] });
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        Assert.True(ForkAnswers.Record(host, Settings(Migration), "SAL-PR-1", null, "Postgres.", ConversationState.Human).Done);
+        Assert.True(ForkAnswers.Record(host, Settings(Migration), "SAL-PR-2", "b", null, ConversationState.Human).Done);
+        Assert.True(ForkAnswers.Withdraw(host, Settings(Migration), "SAL-PR-3").Done);
+        Look();
+
+        var items = _feed.Conversation(IdOf(Migration))!.Items;
+        var question = Assert.IsType<AskWidget>(items.Single(i => i.Id == "SAL-PR-1").Widget);
+        Assert.Equal(AskState.Answered, question.State);
+        Assert.Equal("Postgres.", Assert.Single(question.Replies).Text);
+        var fork = Assert.IsType<ChooseWidget>(items.Single(i => i.Id == "SAL-PR-2").Widget);
+        Assert.Equal(("b", ChooseState.Chosen), (fork.Taken, fork.State));
+        Assert.Equal(AskState.Withdrawn, Assert.IsType<AskWidget>(items.Single(i => i.Id == "SAL-PR-3").Widget).State);
+        Assert.Equal(0, _feed.Specialist(IdOf(Migration))!.Waiting);
+    }
+
     [Fact]
     public void A_question_one_specialist_passed_to_the_desk_is_on_the_desks_conversation_and_in_its_own_picture_only()
     {

@@ -98,19 +98,19 @@ None.
 
 ## Steps
 
-- [ ] [[a]] {large} **A Specialist asks and chooses.** In Salon.Core, Salon.Engine and
+- [x] [[a]] {by SAL-TK-526; large} **A Specialist asks and chooses.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp give a Specialist `ask` and `choose`, recorded in its conversation as the
   Desk's forks are, with the sources it cites. An answer is told to it at its next turn and
   gives it a turn. Its standing text says to put a question or a choice this way and never as
   prose, and to read the code first: what is built is settled there, and only what the project
   should do goes to the person. Test a question and a fork asked, answered and told, an answer
   given during a turn, and a fork withdrawn. Update manual/server.md.
-- [ ] [[b]] {after a, SAL-PL-46b; large} **The bar carries a Specialist's questions.** In Salon.Host,
+- [x] [[b]] {after a, SAL-PL-46b; by SAL-TK-529; large} **The bar carries a Specialist's questions.** In Salon.Host,
   Salon.UI and Salon.Mock show a Specialist's open questions and forks in the chat bar's
   conversation with it, answered in place as the Desk's forks are. The column says one waits
   and points to the bar, and holds no question. Add a scene of a Specialist with a question and
   a fork. Update manual/page.md.
-- [ ] [[c]] {after b} **A Specialist proposes a plan.** In Salon.Core, Salon.Engine and
+- [x] [[c]] {after b; by SAL-TK-530} **A Specialist proposes a plan.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp let a Specialist propose a task of the `plan` workflow, recorded and shown in
   the bar as the Desk's proposals are, which the person approves, changes or declines. The
   plan's brief carries `Specialist: <name>`. Refuse any other workflow. Its standing text says
@@ -118,18 +118,18 @@ None.
   and no longer asks the person to have the Desk commission a plan. Test a proposal approved,
   declined and refused for another workflow, and that the plan's line reaches the Specialist.
   Update manual/server.md.
-- [ ] [[d]] {after c} **A Specialist raises a gap to the Desk.** In Salon.Core, Salon.Engine and
+- [x] [[d]] {after c; by SAL-TK-531} **A Specialist raises a gap to the Desk.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp let `pass_up` take a matter the Specialist raises itself, with no task, which
   reaches the Desk's conversation as passed by that Specialist and gives the Desk a turn.
   Update the standing text's "Gaps". Test a gap raised, its arrival at the Desk, and a gap
   raised while the Desk's turn runs. Update SAL-CN-3 and manual/server.md.
-- [ ] [[e]] {after d} **Workflows and sources are told.** In Salon.Core and
+- [x] [[e]] {after d; by SAL-TK-532} **Workflows and sources are told.** In Salon.Core and
   Salon.Engine tell a Specialist's session what each granted workflow is, built in or a file,
   and where it writes within the grant; and, at each turn, the commit of the checked-out branch
   and each source's last change. Its standing text says to survey a source's claims before
   dispatching work on it, and to size a task so that one gate can judge it. Test a built-in and
   a file workflow, and sources changed between turns. Update manual/server.md.
-- [ ] [[f]] {after e; gate} **Specialists ask in place.** The person reads a Specialist's
+- [x] [[f]] {after e; gate} **Specialists ask in place.** The person reads a Specialist's
   question and fork in the bar, answers them, approves or declines a proposed plan, and sees a
   raised gap at the Desk.
 - [ ] [[g]] {after f; small} **A draft checks its definition.** In Salon.Core, Salon.Engine and

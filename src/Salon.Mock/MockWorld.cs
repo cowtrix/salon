@@ -856,7 +856,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     {
         lock (_gate)
         {
-            return _specialists.GetValueOrDefault(nodeId);
+            return _specialists.GetValueOrDefault(nodeId) is { } picture
+                ? picture with { Waiting = (_said.GetValueOrDefault(nodeId) ?? []).Count(i => i.Widget is { Open: true }) }
+                : null;
         }
     }
 
@@ -947,6 +949,15 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
     internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null) =>
         Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", "reviewed", 0, Salon.Core.Desk.Alongside, "", state, taskId, "", Address: address));
+
+    /// <summary>The sources an agent cites for the question or choices <paramref name="itemId"/>.</summary>
+    internal void Sources(string conversationId, string itemId, params string[] sources) =>
+        Change(conversationId, itemId, w => w switch
+        {
+            AskWidget ask => ask with { Sources = sources },
+            ChooseWidget choose => choose with { Sources = sources },
+            _ => w,
+        });
 
     /// <summary>A reply inside the thread <paramref name="itemId"/>.</summary>
     internal void Reply(string conversationId, string itemId, string from, string text, bool mine = false) =>

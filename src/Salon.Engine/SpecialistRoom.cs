@@ -54,12 +54,14 @@ public sealed class SpecialistRoom
     private readonly SalonConfig? _config;
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
+    private readonly CatalogueFactory _catalogues;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
-        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending)
+        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues)
     {
+        _catalogues = catalogues;
         _dataFolder = dataFolder;
         _repositoryKey = repository;
         _config = config;
@@ -87,9 +89,21 @@ public sealed class SpecialistRoom
         _repository = opened;
         _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name));
         var listening = _listeners.Inspect(opened, Name).Rules;
+        var sources = new SpecialistSources(opened, folder, grant.Definition.Sources);
         Settings = new ConversationSettings(
-            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder)), config?.CompressAt);
+            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
+            config?.CompressAt, Aside: sources.Told, Opening: sources.Told);
     }
+
+    /// <summary>The granted workflows as the repository has them. A workflow that cannot be read is told by its name alone, as not known.</summary>
+    private static IReadOnlyList<SpecialistAgent.WorkflowTold> WorkflowsTold(string checkout, IReadOnlyList<string> names) =>
+    [
+        .. names.Select(name => DeskRoom.ReadNamed(checkout, name) is { } workflow
+            ? new SpecialistAgent.WorkflowTold(
+                name, Templates.Names.Contains(name), Desk.Shape(workflow),
+                [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope).Distinct(StringComparer.Ordinal)])
+            : new SpecialistAgent.WorkflowTold(name, Templates.Names.Contains(name), null, null)),
+    ];
 
     /// <summary>The name as the definition writes it.</summary>
     public string Name { get; }
@@ -190,6 +204,13 @@ public sealed class SpecialistRoom
         }
     }
 
+    /// <summary>
+    /// Records the person's answer to a question or choice the Specialist put, and tells it as the person's word, so that it
+    /// earns a turn. An answer given during a turn is told at the next, and starts no second turn.
+    /// </summary>
+    public (bool Done, string Message) Answer(ConversationHost host, string id, string? option, string? text) =>
+        ForkAnswers.Record(host, Settings, id, option, text, ConversationState.Human);
+
     /// <summary>The Specialist's tools for one turn.</summary>
     public IStepTools Tools(ConversationHost host) => new SpecialistTools(this, host);
 
@@ -237,19 +258,151 @@ public sealed class SpecialistRoom
                 return await RetryAsync(select[0], select[1], select[2], cancellationToken);
             }
 
+            if (tool == Questions.Ask && select.Count is 3 or 4)
+            {
+                return Put(Questions.Ask, select);
+            }
+
+            if (tool == Questions.Choose && select.Count is 5 or 6)
+            {
+                return Put(Questions.Choose, select);
+            }
+
+            if (tool == SpecialistAgent.ProposePlan && select.Count == 5)
+            {
+                return ProposePlan(select[0], select[1], select[2], select[3], select[4]);
+            }
+
+            if (tool == SpecialistAgent.Withdraw && select.Count == 1)
+            {
+                var (done, why) = ForkAnswers.Withdraw(host, room.Settings, select[0]);
+                return done ? new("Withdrawn. It no longer waits on the user.", null) : Refused(why);
+            }
+
             return tool switch
             {
                 SpecialistAgent.OwnTasks when select.Count == 0 => new(room._dispatch.Own(), null),
                 Desk.Note when select.Count is 2 or 3 =>
                     DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or Escalations.Tool or Owner.RetryTask =>
+                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or Escalations.Tool or Owner.RetryTask
+                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan =>
                     Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
             };
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+
+        private const int MostSources = 20;
+
+        /// <summary>
+        /// A task of the planning workflow, put to the person as the Desk's proposals are. The grant does not bound it, as the person
+        /// decides it. The brief carries the line that makes the plan the Specialist's, and approval adds it again where the person's change took it out.
+        /// </summary>
+        private ToolCallResult ProposePlan(string name, string description, string why, string workflow, string budget)
+        {
+            (name, description, why, workflow) = (name.Trim(), description.Trim(), why.Trim(), workflow.Trim());
+            if (workflow.Length > 0 && workflow != SpecialistAgent.PlanWorkflow)
+            {
+                return Refused($"A Specialist proposes only the `{SpecialistAgent.PlanWorkflow}` workflow, and '{Desk.Brief(workflow)}' is not it. Work of another workflow is started with `{SpecialistAgent.StartTask}`, within your grant.");
+            }
+
+            if (description.Length == 0)
+            {
+                return Refused("Say what the plan is to achieve.");
+            }
+
+            if (TaskNames.NameRefusal(name) is { } unnamed)
+            {
+                return Refused($"{unnamed} Give the task a name of a few plain words, at most {TaskNames.Longest} characters.");
+            }
+
+            long tokens = 0;
+            if (budget.Trim().Length > 0 && !long.TryParse(budget.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out tokens))
+            {
+                return Refused("A budget is a whole number of weighted tokens, or left out for the repository's own.");
+            }
+
+            Workflow? named = null;
+            if (room._config is { } config && DeskRoom.ReadNamed(room._repository.MainRootFolder, SpecialistAgent.PlanWorkflow) is { } read)
+            {
+                var (bound, refused) = DeskRoom.BindNamed(read, config);
+                if (refused is not null)
+                {
+                    return Refused(refused);
+                }
+
+                named = bound;
+            }
+
+            string id;
+            string? uncommitted;
+            try
+            {
+                (var minted, uncommitted) = DeskRoom.MintProposalAddress(room._catalogues, room._repository.MainRootFolder, room._config, ConversationHost.Read(room.Settings.Directory));
+                id = minted.ToString();
+            }
+            catch (Exception e) when (e is SalonSetupException or CatalogueException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return Refused($"The proposal could not be given an address: {e.Message}");
+            }
+
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = SpecialistAgent.WithLine(description, room.Name), Workflow = SpecialistAgent.PlanWorkflow, Named = named, Budget = tokens, Why = why });
+            return new($"Put to the user as proposal {id}. Nothing has started. You will be told at a later turn whether they approved it, changed it or turned it down, which gives you a turn.{(uncommitted is null ? "" : $" {uncommitted}")}", null);
+        }
+
+        /// <summary>A question or a fork, put to the person in the Specialist's own conversation as the Desk's forks are.</summary>
+        private ToolCallResult Put(string tool, IReadOnlyList<string> select)
+        {
+            static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
+            var asking = tool == Questions.Ask;
+            var sources = (select.Count == (asking ? 4 : 6) ? select[^1] : "")
+                .ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (sources.Count > MostSources || sources.Any(s => s.Length > Questions.Longest || s.Any(c => char.IsControl(c))))
+            {
+                return Refused($"Name at most {MostSources} sources, one to a line, each at most {Questions.Longest} characters.");
+            }
+
+            ForkPut put;
+            if (asking)
+            {
+                var (question, background, blocks) = (Clean(select[0]), Clean(select[1]), Clean(select[2]));
+                if (Questions.AskRefusal(question, background, blocks) is { } unfit)
+                {
+                    return Refused(unfit);
+                }
+
+                put = new ForkPut { Id = "", Fork = question, Options = [], Background = background, Blocks = blocks, Sources = sources };
+            }
+            else
+            {
+                var (fork, why, stake) = (Clean(select[0]), Clean(select[3]), Clean(select[4]));
+                var lifted = Clean(select[2]).ToLowerInvariant() is { Length: > 0 } letter ? letter : null;
+                var (taken, refusal) = Questions.Fork(fork, select[1], lifted, why, stake);
+                if (taken is null)
+                {
+                    return Refused(refusal!);
+                }
+
+                put = new ForkPut { Id = "", Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake, Sources = sources };
+            }
+
+            string id;
+            string? uncommitted;
+            try
+            {
+                (var minted, uncommitted) = DeskRoom.MintProposalAddress(room._catalogues, room._repository.MainRootFolder, room._config, ConversationHost.Read(room.Settings.Directory));
+                id = minted.ToString();
+            }
+            catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return Refused($"It could not be given an address: {e.Message}");
+            }
+
+            host.Record(room.Settings, put with { Id = id });
+            return new($"Put to the user as {(asking ? "question" : "fork")} {id}. You will be told of their answer at a later turn, which it gives you. Go on with what does not depend on it.{(uncommitted is null ? "" : $" {uncommitted}")}", null);
+        }
 
         /// <summary>
         /// The matter named, only while it still waits on this Specialist: told to it, as the task still stands,
@@ -293,6 +446,13 @@ public sealed class SpecialistRoom
             if (noted is not null)
             {
                 return Refused(noted);
+            }
+
+            if (about.Trim().Length == 0)
+            {
+                var gaps = ConversationHost.Read(room.Settings.Directory).Passed.Keys.Count(k => k.StartsWith(Escalations.GapKeys, StringComparison.Ordinal));
+                host.Record(room.Settings, new PassedUp { Key = Escalations.GapKey(gaps + 1), Line = line, Title = note!.Title, Suggestion = note.Suggestion });
+                return new("Recorded. It goes to the Desk as raised by you, and gives the Desk a turn.", null);
             }
 
             var (matter, key, why) = Mine(about);

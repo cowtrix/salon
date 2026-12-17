@@ -99,6 +99,17 @@
             <p class="stake"><b>Stake of @choose.From</b> @choose.Stake</p>
         }
 
+        @if (choose.Sources.Count > 0)
+        {
+            <p class="sources"><b>Sources</b></p>
+            <ul class="sources">
+                @foreach (var source in choose.Sources)
+                {
+                    <li>@source</li>
+                }
+            </ul>
+        }
+
         @if (Said is { Length: > 0 })
         {
             <p class="said-answer"><b>Answer</b> @Said</p>

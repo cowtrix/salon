@@ -207,6 +207,7 @@ public static class Scenes
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
         (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
+        (new("specialist-asks", "a Specialist with an open question and an open fork, both answered in the chat bar, and a column that only says they wait", false), SpecialistAsks),
         (new("specialist-states", "four Specialists of one repository that do not work: one inactive, one paused, one archived and one whose definition does not hold", false), SpecialistStates),
         (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), world =>
         {
@@ -440,6 +441,43 @@ public static class Scenes
             new("Matter", "Export file format"),
             new("Said", "The yearly archive may need a second file format. Should the Desk ask you?"),
         ]);
+    }
+
+    /// <summary>One Specialist that has put an open question and an open fork, each citing sources, in its conversation.</summary>
+    private static void SpecialistAsks(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        var node = world.AddSpecialist("demo", new SpecialistPicture("Exports", SpecialistPhase.Active)
+        {
+            Goal = "Exports finish, and one that breaks is taken up where it stopped.",
+            Progress = "Resuming works for invoices. Statements and the yearly archive are left.",
+            LastTurn = MockWorld.Start - TimeSpan.FromMinutes(12),
+            Spend = new(180_000, 500_000, 420_000, 2_000_000),
+        });
+        world.Say(node, "Exports", "Invoices resume. Two matters wait on you before I go on with the yearly archive.");
+        var question = world.Ask(
+            node,
+            "Exports",
+            "Which day of the month does the yearly archive close?",
+            "The archive is built from the monthly exports, and the last month is not known until it closes.",
+            "The archive's schedule.");
+        world.Sources(node, question, "docs/salon/design.md", "src/Exports/Archive.cs:40");
+        var fork = world.Offer(
+            node,
+            "Exports",
+            "How should a broken export be resumed?",
+            [
+                new("row", "From the last row written", "Fast, and trusts the row count", "A rewrite of the resume code"),
+                new("file", "From the last whole file", "Slower, and never trusts a half-written file", "A change to one setting"),
+            ],
+            "file",
+            "A half-written file has lost data before.",
+            "A wrong resume is a wrong invoice.",
+            proceedsMeanwhile: false);
+        world.Sources(node, fork, "docs/salon/manual/exports.md");
+        // A task under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
     /// <summary>One Specialist in each state that takes no turn, with the reason each is told.</summary>

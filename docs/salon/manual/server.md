@@ -260,7 +260,10 @@ definition keeps the history and the notes.
 
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
 `notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
-[`listeners`](#listeners), and `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks);
+[`listeners`](#listeners), `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks),
+`ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
+`pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap), and
+`propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan);
 it reads the main checkout with the provider's file tools.
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
@@ -268,10 +271,37 @@ A plan holds a Specialist's work where a line of it, starting at the left margin
 plans of `docs/salon/plans/` that are not in `done/`.
 
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
-of those plans, its listeners in effect, its notes and its standing instructions: to keep next steps, open questions and
-evidence in the plans, to report gaps to the Desk, and to stay available after its objective is
-complete. A lost session is begun again from these and the conversation's log, and needs nothing
-from the old one. An objective that waits for confirmation is not told.
+of those plans, its listeners in effect, its notes and its standing instructions: to survey a
+source's claims before dispatching work on them and not dispatch on titles alone, to size a task so
+that one gate can judge it, to keep next steps, open questions and
+evidence in the plans, to propose a plan for work that spans several tasks and not run a chain of
+its own, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
+from the old one. An objective that waits for confirmation is not told. These are guidance;
+salon enforces none of them.
+
+- **Each granted workflow** is told with its name, whether it is built in or a file of the
+  repository's own, its steps, and where a task of it writes within the grant: the paths that a
+  step's scope and the Specialist's territory both allow. A workflow that writes nowhere, or
+  nowhere within the territory, is said so. A workflow that cannot be read is named, with a
+  note that its steps and writes are not known. A workflow carries no summary of its purpose,
+  so its steps stand for what it is.
+- **At each turn** the session is told the branch and commit of the main checkout at the start
+  of the turn, and for each source the commit that last changed it. A source that is not in the
+  commit is said so, and one that exists but last changed before the 200 commits looked at is
+  said so differently. Where a source's commit differs from the one the last turn that answered
+  was told, the line says it changed since the last turn and gives the earlier commit, or says
+  it was older than the commits looked at; a turn that failed or was refused, or a session begun
+  again, still marks the change. The first turn of a session is
+  told this after the standing text, the others as a note of their own. What was told is kept in
+  `sources.json` in the Specialist's folder, with the head it was told at and the conversation's
+  answered line, so that only the commits since are walked, a source older than the window
+  included. Where the walk does not reach the head last told, because more than 200 commits came
+  between or because that head is not behind this one (another branch, a reset), the two heads are
+  compared whole for each source the walk did not reach. One that comparison shows changed, or that
+  was not in the commit at the last turn, is told as changed since the last turn, with its commit
+  not known and the earlier one where there is one, until a turn has answered. Where the last
+  head is gone from the repository, every such source is told so. A record that cannot be read is taken as none. Only committed
+  changes are read.
 
 ## A Specialist's turns
 
@@ -300,6 +330,54 @@ salon specialist show <repository> <name>          what waits, and why the last 
   against its task, resumes a task that no process drives, and tells the Specialist how they
   stand.
 - **Its own writes**, such as a note, wake nothing.
+
+## What a Specialist asks
+
+A Specialist puts a question with `ask`, or a fork with `choose`, never as prose. Its standing text
+tells it to read the code first and to ask only what the project should do. Each is recorded in its
+own conversation as a Desk's fork is, with an address from the repository's catalogue and the
+sources it cites, and waits on the person. It is shown in the chat bar, not in a panel of its own.
+
+- **A question** has no options and is answered in words. **A fork** has 2 to 6 options and is
+  answered with an option, with words, or with both.
+- **An answer** is recorded and told to the Specialist as a word of the person's, so it gives the
+  Specialist a turn. An answer given during a turn is not lost and starts no second turn: it is told
+  at the next one.
+- **Withdrawing** a question or fork with `withdraw` is allowed only until it is answered. A
+  withdrawn one no longer waits, takes no answer and is not told.
+
+## A Specialist raises a gap
+
+A gap is work or a decision that a Specialist's grant does not cover, which it found itself. It
+calls `pass_up` with `about` empty, a `line` of at most 600 characters, and a `title` where wanted,
+never as prose in its message. A call with an `about` is as before, for a task that stopped.
+
+- **It is kept** in the Specialist's conversation as passed up, under a key of its own (`gap:1`,
+  `gap:2`), and the server tells the Desk of it once, as raised by that Specialist, at its next look.
+  An empty line or one too long is refused.
+- **The Desk is given a turn** on it, as on a Specialist's task that it is told of. No tool of
+  its own settles a gap and it passes nothing up with `pass_up`. It may propose work, or a wider
+  definition, that would meet it, and it says what it makes of it; the user reads that in its conversation.
+- **While the Desk's turn runs**, a gap is told at once and waits: it starts no second turn, and
+  the Desk answers it at the next, as it does other news.
+
+## A Specialist proposes a plan
+
+Work that spans several tasks is carried by a plan. A Specialist puts a task of the `plan`
+workflow to the person with `propose_plan`: a name, a brief, a line of why, and optionally a
+budget. It is recorded in the Specialist's conversation as the Desk's proposals are, with a `PR`
+address, and shown in the chat bar, where the person approves, changes or turns it down.
+
+- **Nothing starts** until the person approves. The grant does not bound the proposal, since
+  the person decides it. The task is dispatched by the Specialist but is not its own task: the
+  grant's territory and cap do not apply to it.
+- **The brief carries `Specialist: <name>`.** Salon adds the line, and asks that the plan's
+  document carry it. It adds the line again at approval where the person's change took it
+  out. The plan, once committed, is then one that [holds the Specialist's work](#specialist-definitions)
+  and is told to it as its own; it is approved as any plan.
+- **Any other workflow is refused**, with the reason, and nothing is recorded.
+- **The outcome** (approved, changed or turned down, with the person's note) is told to the
+  Specialist as a word of the person's, so it gives the Specialist a turn.
 
 ## A Specialist's tasks
 

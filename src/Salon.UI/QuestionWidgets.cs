@@ -95,13 +95,31 @@ public static partial class QuestionWidgets
         };
     }
 
-    /// <summary>A fork the Desk put and its answer. Words given with an option are in the widget as a reply; words alone are its answer.</summary>
-    public static ChooseWidget Of(Fork fork)
+    /// <summary>
+    /// A fork the Desk or a Specialist put, <paramref name="from"/> being its name, and its answer. A fork with no options is a
+    /// question, answered in words. Words given with an option are in the widget as a reply; words alone are its answer.
+    /// </summary>
+    public static Widget Of(Fork fork, string from = "Desk")
     {
         var (put, answer) = (fork.Put, fork.Answer);
         var by = answer is null ? null : answer.By is ConversationState.Human or "" ? "you" : answer.By;
+        if (fork.IsQuestion)
+        {
+            return new AskWidget(
+                from,
+                put.At,
+                put.Fork,
+                put.Background,
+                put.Blocks,
+                fork.Withdrawn ? AskState.Withdrawn : answer is null ? AskState.Open : AskState.Answered,
+                answer is { Words.Length: > 0 } ? [new WorldMessage(by!, answer.Words, answer.At, Mine: true)] : [])
+            {
+                Sources = put.Sources,
+            };
+        }
+
         return new ChooseWidget(
-            "Desk",
+            from,
             put.At,
             put.Fork,
             [.. put.Options.Select(o => new ChoiceOption(o.Id, o.Label, o.LeadsTo, o.CostToUndo))],
@@ -109,11 +127,12 @@ public static partial class QuestionWidgets
             put.Why,
             put.Stake,
             ProceedsMeanwhile: false,
-            answer is null ? ChooseState.Open : answer.Option is null ? ChooseState.Answered : ChooseState.Chosen,
+            fork.Withdrawn ? ChooseState.Withdrawn : answer is null ? ChooseState.Open : answer.Option is null ? ChooseState.Answered : ChooseState.Chosen,
             answer?.Option,
             by)
         {
             Replies = answer is { Words.Length: > 0 } ? [new WorldMessage(by!, answer.Words, answer.At, Mine: true)] : [],
+            Sources = put.Sources,
         };
     }
 

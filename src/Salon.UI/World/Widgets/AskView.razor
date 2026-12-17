@@ -27,6 +27,17 @@
             <p class="blocks"><b>Blocks</b> @ask.Blocks</p>
         }
 
+        @if (ask.Sources.Count > 0)
+        {
+            <p class="sources"><b>Sources</b></p>
+            <ul class="sources">
+                @foreach (var source in ask.Sources)
+                {
+                    <li>@source</li>
+                }
+            </ul>
+        }
+
         <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
             @(Expanded ? "▾" : "▸") @(ask.Replies.Count == 0 ? "No replies yet" : ask.Replies.Count == 1 ? "1 reply" : $"{ask.Replies.Count} replies")
         </button>
