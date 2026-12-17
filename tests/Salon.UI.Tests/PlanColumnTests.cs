@@ -634,7 +634,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(["Accounts"], cut.FindAll(".quote-group").Select(h => h.TextContent));
         var rows = cut.FindAll(".gate-quote .quote-source");
         Assert.Equal(["f · Task facts beside the toolbar", "g · Plan results below the toolbar"], rows.Select(r => r.TextContent.Trim()));
-        Assert.Equal(["TST-PL-1f", "TST-PL-1g"], rows.Select(r => r.GetAttribute("title")));
+        Assert.Equal(["TST-PL-1f", "TST-PL-1g"], rows.Select(r => r.GetAttribute("data-tip")));
         Assert.All(rows, row => Assert.Equal("0", row.GetAttribute("tabindex")));
     }
 

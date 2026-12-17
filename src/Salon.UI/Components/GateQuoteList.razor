@@ -16,7 +16,7 @@
     <div class="gate-quote" role="group" aria-label="@row.Name" @key="index">
         @if (row.Step is not null)
         {
-            <div class="quote-source quote-step" tabindex="0" title="@row.Address">
+            <div class="quote-source quote-step" tabindex="0" @attributes="Tip.On(row.Address)">
                 @if (row.Letter is not null)
                 {
                     <span class="step-letter">@row.Letter</span><text> · @row.Title</text>
