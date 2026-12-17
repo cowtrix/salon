@@ -411,8 +411,8 @@ internal sealed class StepToolCalls
     [Description("For a plan's owner, a Specialist or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]
     public static Task<string> PassUp(
         IHttpContextAccessor accessor,
-        [Description("What waits, named as salon named it.")] string about,
-        [Description("One line saying why it could not be settled here.")] string line,
+        [Description("What waits, named as salon named it. A Specialist leaves it empty to raise a matter of its own, with no task behind it.")] string about,
+        [Description("One line saying why it could not be settled here, or, for a matter of a Specialist's own, what it is.")] string line,
         [Description("What to call it, at most 60 characters. Leave out where the line says it.")] string? title = null,
         [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the plan's budget. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act. Never write a command for the person to run.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>

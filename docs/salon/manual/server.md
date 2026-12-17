@@ -261,7 +261,8 @@ definition keeps the history and the notes.
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
 `notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
 [`listeners`](#listeners), `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks),
-`ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks), and
+`ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
+`pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap), and
 `propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan);
 it reads the main checkout with the provider's file tools.
 
@@ -317,6 +318,20 @@ sources it cites, and waits on the person. It is shown in the chat bar, not in a
   at the next one.
 - **Withdrawing** a question or fork with `withdraw` is allowed only until it is answered. A
   withdrawn one no longer waits, takes no answer and is not told.
+
+## A Specialist raises a gap
+
+A gap is work or a decision that a Specialist's grant does not cover, which it found itself. It
+calls `pass_up` with `about` empty, a `line` of at most 600 characters, and a `title` where wanted,
+never as prose in its message. A call with an `about` is as before, for a task that stopped.
+
+- **It is kept** in the Specialist's conversation as passed up, under a key of its own (`gap:1`,
+  `gap:2`), and the server tells the Desk of it once, as raised by that Specialist, at its next look.
+  An empty line or one too long is refused.
+- **The Desk is given a turn** on it, as on a Specialist's task that it is told of. It has no tool
+  that acts on a gap; it says what it makes of it, and the user reads that in its conversation.
+- **While the Desk's turn runs**, a gap is told at once and waits: it starts no second turn, and
+  the Desk answers it at the next, as it does other news.
 
 ## A Specialist proposes a plan
 

@@ -2997,6 +2997,11 @@ judged at one gate. Its standing text and its definition agree on where its reco
 definition that names a record does not also ask for a plan. A session is told what each of
 its granted workflows is and where it writes. A gap meant for the Desk reaches the Desk.
 
+**Built 2026-12-17** (SAL-PL-47d): a Specialist raises a gap with `pass_up` and `about` empty. It is
+kept in its conversation as passed up, told to the Desk once as raised by that Specialist, and gives
+the Desk a turn; one raised while the Desk's turn runs waits for the next. A call with an `about`
+still passes up a task that stopped. SAL-CN-3 and manual/server.md say it.
+
 ### Observed: a Specialist's questions came as a numbered list
 
 2026-12-17, Nova. After NOV-TK-11 landed, Migration put four disputes to the person: whether

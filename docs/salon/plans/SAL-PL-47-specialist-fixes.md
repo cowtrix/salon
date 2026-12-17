@@ -118,7 +118,7 @@ None.
   and no longer asks the person to have the Desk commission a plan. Test a proposal approved,
   declined and refused for another workflow, and that the plan's line reaches the Specialist.
   Update manual/server.md.
-- [ ] [[d]] {after c} **A Specialist raises a gap to the Desk.** In Salon.Core, Salon.Engine and
+- [x] [[d]] {after c; by SAL-TK-531} **A Specialist raises a gap to the Desk.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp let `pass_up` take a matter the Specialist raises itself, with no task, which
   reaches the Desk's conversation as passed by that Specialist and gives the Desk a turn.
   Update the standing text's "Gaps". Test a gap raised, its arrival at the Desk, and a gap

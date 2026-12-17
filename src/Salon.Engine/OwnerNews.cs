@@ -560,6 +560,7 @@ public sealed class OwnerNews(
         var due = new List<SpecialistDue>();
         TellDesk();
         PassSpecialistTasks(desk, due);
+        PassSpecialistGaps(desk);
         foreach (var plan in Approved())
         {
             try
@@ -710,6 +711,39 @@ public sealed class OwnerNews(
 
         due.Add(new SpecialistDue(name, conversation.Pending.Last().Seq, conversation.OpenTurn));
         return null;
+    }
+
+    /// <summary>
+    /// Tells the Desk, once each, of the matters a Specialist raised itself with `pass_up` and no task. It is given a
+    /// turn on them as on any news; one raised while its turn runs is told now and answered at its next.
+    /// </summary>
+    private void PassSpecialistGaps(ConversationSettings desk)
+    {
+        var folder = Path.Combine(dataFolder, SpecialistRoom.FolderName, repository);
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var directory in Directory.GetDirectories(folder).Order(StringComparer.Ordinal))
+            {
+                var name = Path.GetFileName(directory);
+                var conversation = ConversationHost.Read(directory);
+                foreach (var (key, line) in conversation.Passed.Where(p => p.Key.StartsWith(Escalations.GapKeys, StringComparison.Ordinal)).OrderBy(p => p.Key, StringComparer.Ordinal))
+                {
+                    var told = Escalations.GapDeskKey(name, key);
+                    if (!ConversationHost.Read(desk.Directory).Told.ContainsKey(told))
+                    {
+                        Tell(desk, told, Escalations.GapDeskText(name, line, conversation.PassedWith.GetValueOrDefault(key)?.Title ?? ""));
+                    }
+                }
+            }
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>

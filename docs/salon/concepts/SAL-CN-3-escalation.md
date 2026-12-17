@@ -37,6 +37,14 @@ nothing gives Specialists turns. Once a matter has passed up, or the person has 
 task, its act is refused. Nothing in salon gives a Specialist an automatic turn yet, so today
 every such matter goes on by itself.
 
+A Specialist may also raise a **gap** it found itself, with no task behind it: a question of
+whether a workflow is its own, or a need outside its grant. It calls `pass_up` with `about` empty
+and a `line`, and a `title` where wanted. That matter goes to the Desk alone, kept in the
+Specialist's conversation as passed by it and told to the Desk once, in the Desk's conversation, as
+raised by that Specialist, which gives the Desk a turn. A gap raised while the Desk's turn runs is
+told at once and answered at the Desk's next turn; it starts no second one. The Desk has no tool
+that acts on it, and says what it makes of it for the user, who reads its reply there.
+
 ## In a plan
 
 The owner has two tools for a task of its plan that waits escalated. `retry_task` has it

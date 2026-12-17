@@ -93,6 +93,20 @@ public static class Escalations
     /// <summary>What the key begins with that a Desk is told of a Specialist's task of no plan under.</summary>
     public const string SpecialistKeys = "specialist:";
 
+    /// <summary>What a Specialist's own matter, raised with no task, is kept under in its conversation: <c>gap:1</c>, <c>gap:2</c>.</summary>
+    public const string GapKeys = "gap:";
+
+    /// <summary>The key of a Specialist's <paramref name="number"/>th own matter in its conversation.</summary>
+    public static string GapKey(int number) => $"{GapKeys}{number}";
+
+    /// <summary>The key a Desk is told of a Specialist's own matter under; it gives the Desk a turn.</summary>
+    public static string GapDeskKey(string specialist, string key) => $"{SpecialistKeys}{specialist}:{key}";
+
+    /// <summary>What a Desk is told of a matter a Specialist raised itself, with no task behind it.</summary>
+    public static string GapDeskText(string specialist, string line, string title) =>
+        $"The Specialist {specialist} raised a matter of its own, with no task behind it{(title.Length == 0 ? "" : $", titled \"{title.Replace('"', '\'')}\"")}, saying: \"{line.Replace('"', '\'')}\" "
+        + "It is work or a decision that its grant does not cover. You have no tool that acts on it. Say what you make of it for the user, who reads your reply here.";
+
     /// <summary>What a Desk names a Specialist's task of no plan by.</summary>
     public static string SpecialistAbout(string task) => $"{Specialist}/{task}";
 

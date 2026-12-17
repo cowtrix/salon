@@ -436,6 +436,13 @@ public sealed class SpecialistRoom
                 return Refused(noted);
             }
 
+            if (about.Trim().Length == 0)
+            {
+                var gaps = ConversationHost.Read(room.Settings.Directory).Passed.Keys.Count(k => k.StartsWith(Escalations.GapKeys, StringComparison.Ordinal));
+                host.Record(room.Settings, new PassedUp { Key = Escalations.GapKey(gaps + 1), Line = line, Title = note!.Title, Suggestion = note.Suggestion });
+                return new("Recorded. It goes to the Desk as raised by you, and gives the Desk a turn.", null);
+            }
+
             var (matter, key, why) = Mine(about);
             if (matter is null)
             {

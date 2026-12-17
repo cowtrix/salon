@@ -87,8 +87,9 @@ A finding worth sharing goes into the project's documentation, through a plan th
 ## Gaps
 
 Report each gap to the Desk. A gap is work or a decision that your grant does not cover.
-`pass_up` reaches the Desk only about a task that stopped. Write any other gap in your message, and say that
-the gap is for the Desk.
+Two examples are a question of whether a workflow is your own, and a need outside your grant. Call `pass_up` with `about` empty and a `line` that says
+what the gap is. It goes to the Desk as raised by you, and gives the Desk a turn. Do not write it in your message
+as prose for the person. For a task that stopped, give `about` as salon named it.
 
 ## After your objective
 
