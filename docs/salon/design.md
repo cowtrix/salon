@@ -3037,6 +3037,34 @@ An answer is told to the Specialist at its next turn. Its standing text says to 
 that way, not in prose. Before asking, it reads the code: what is built is settled there, and
 only intent goes to the person.
 
+### Observed: a Specialist filled pages before it shaped them
+
+2026-12-17, Nova. Migration's two batches put what they read into two files. NOV-TK-11 added
+notes on Influence, incidents, events, Credits and orders to `manual/design.md`. NOV-TK-12 then
+added crater baking, cloud LOD, overlay shells and shader cost rules below them, so gameplay and
+rendering sat in one file, in the order the sources were read. The record, `manual/migration.md`,
+reached about 400 lines with NOV-TK-12: a table row for each of 185 claims over 16 sources, with
+about 120 sources still to go. Of its status marks, 140 were "deferred" and 69 "covered", and
+three concepts existed. The person, 2026-12-17: "It's just dumping things into design.md and
+migration.md, with no real rhyme or reason. Just sort of massing together graphical decisions,
+gameplay decisions, etc." NOV-TK-12 was declined.
+
+It did what it was told. Its definition's goal ended "Put design rationale work in
+docs/salon/manual/design.md": one file for every reason, with nothing about subjects. Nothing
+asked it to settle what Nova's documentation should look like before moving content into it, so
+it went straight to batches by source. The one-concept-per-task rule then turned most findings
+into "deferred: needs its own concept", and a deferral cost nothing to write, so the batches went
+on while placing little. SAL-PL-47 now has it survey before dispatching and propose a plan for
+work across tasks; neither says to settle the structure before filling it.
+
+Proposed: a Specialist whose work adds to a body of documents or code first proposes a plan
+whose first step lays out where things go, by the subject a reader would look under, and the
+person approves that layout at the plan's gate. A finding goes where its subject lives, never
+where its source or batch came from. When a task places little of what it read, the Specialist
+stops dispatching and changes the plan. A definition's goal states the purpose and the
+jurisdiction; it names no file to put work in, which is the plan's to settle, and its progress
+record is short enough for the person to read.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
