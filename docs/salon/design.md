@@ -620,6 +620,13 @@ and "Allow archiving, which removes from view unless explicitly searched for".
     scope. The definition is checked again before landing, against the configuration and
     workflows as committed then. A grant cannot include this workflow. Landing starts no
     Specialist.
+  - *A definition's name matches its file's name whatever the case* (2026-12-17). Nova's
+    first draft, NOV-TK-9, named `Migration` in `migration.json`, passed its review and was
+    refused at landing. The person, 2026-12-17: "we shouldn't be case sensitive around
+    filenames at all in order to preserve unix support". Two definitions whose names differ
+    only in case are still one identity, and refused. Salon finds a definition by its file,
+    never by building a path from the name. Neither the writer nor the reviewer could run the
+    check landing applies, so the mistake cost a round; they should be able to.
 - A press on the empty plane selects nothing and clears nothing. Zooming out until the
   selected thing would fit the view twice over steps the selection out to what holds it.
   The column carries the way down to the selection and a Close.
