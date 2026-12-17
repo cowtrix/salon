@@ -45,6 +45,18 @@ public sealed class SpecialistDraftingTests
     }
 
     [Fact]
+    public async Task A_draft_whose_name_differs_from_its_files_only_in_case_lands()
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        var driver = Drafter(repo, [Writes((Writer, Definition(name: "Writer")))]);
+
+        await Draft(driver);
+        await driver.DecideAsync("t", approve: true);
+
+        Assert.True(repo.BranchHas("main", Writer));
+    }
+
+    [Fact]
     public async Task A_draft_is_revised_after_a_failed_review_and_after_being_sent_back()
     {
         using var repo = new SimulatedTestRepo(Config);
