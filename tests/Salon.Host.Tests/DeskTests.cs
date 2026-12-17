@@ -87,8 +87,6 @@ internal sealed class GitDeskWorld : IDisposable
     {
         Home = Environment.GetEnvironmentVariable(TestHome.Variable)!;
         var script = Script(Passing) with { Sessions = _sessions, Replies = [.. replies] };
-        script.Steps["write"] = [Writes("docs/salon/specialists/writer.json", "{}")];
-        script.Steps["review"] = [new FakeAttempt()];
         Launch = new LaunchRepo(fake: script);
         List = new RepositoryList(Home, RealGit.Source);
         Listed = List.Add(Launch.Repo.Root);
@@ -244,24 +242,6 @@ public class DeskCliTests
         }
 
         turn.Dispose();
-    }
-
-    // The simulation will not do: what is held is that one process outlives the one that started it.
-    [Fact]
-    public void A_draft_the_Desk_starts_goes_on_to_its_gate_after_the_turn_has_ended()
-    {
-        using var world = new GitDeskWorld(new FakeReply
-        {
-            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Writer", "Draft the writer.", SpecialistDrafting.Workflow, "0", "nothing else is near"] }],
-        });
-        world.Say("draft a writer");
-
-        var (exit, output) = world.Salon("desk", "turn", world.Key);
-
-        Assert.True(exit == Program.Ok, output);
-        var taskId = Path.GetFileName(Assert.Single(Directory.GetDirectories(world.Launch.Repo.TasksDirectory)));
-        world.Launch.WaitUntilAtRest(taskId);
-        Assert.Contains(world.Launch.Repo.Events(taskId), e => e is GateOpened);
     }
 
     private static Process StartTurn(GitDeskWorld world)
@@ -630,6 +610,24 @@ public class DeskMachineCommandsTests
         Assert.Matches(@"^TST-TK-\d+$", Driver.ReadTaskInfo(world.Repo.Root, done, world.Repo.Source).Address);
         Assert.Contains($"approved proposal {id}", told.Text);
         Assert.Contains($"`{address}`", told.Text);
+    }
+
+    [Fact]
+    public async Task A_specialist_proposal_starts_nothing_until_the_person_approves_it()
+    {
+        var (world, id) = await WithOpenProposal(SpecialistDrafting.Workflow);
+        using var _ = world;
+
+        Assert.True(Assert.Single(world.State.Proposals).Open);
+        Assert.Equal([[TaskLauncher.Detached, "desk", "turn", world.Key]], world.StandIn.Launches.Select(l => l.Arguments));
+        Assert.False(Directory.Exists(world.Repo.TasksDirectory) && Directory.GetDirectories(world.Repo.TasksDirectory).Length > 0);
+
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        var asked = world.StandIn.Launches[^1];
+        Assert.Equal([TaskLauncher.Detached, "task"], asked.Arguments[..2]);
+        Assert.Equal(outcome.TaskId, Assert.Single(world.State.Proposals).Decided!.TaskId);
     }
 
     /// <summary>A task there already is under the id the stand-in says is driven, as it has one by the time `salon` says so.</summary>
