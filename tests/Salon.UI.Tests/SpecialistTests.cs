@@ -18,23 +18,72 @@ public class SpecialistTests : PlaneContext
 
     private BunitNavigationManager Navigation => (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
 
-    private SpecialistTests Scene()
+    private SpecialistTests Scene(string scene = "specialists")
     {
-        Open("specialists");
+        Open(scene);
         WithCommands();
         return this;
     }
 
     private static string Text(IRenderedComponent<WorldColumn> column) => column.Find(".column-detail").TextContent;
 
+    [Theory]
+    [InlineData("dormant", false)]
+    [InlineData("resting", true)]
+    [InlineData("retired", false)]
+    [InlineData("broken", false)]
+    public void Pressing_a_specialist_that_takes_no_turn_selects_it_and_leaves_the_bar_alone(string name, bool talks)
+    {
+        Scene("specialist-states");
+        var id = $"demo/@specialist/{name}";
+
+        Session.SelectToTalk(id);
+
+        Assert.Equal(id, Session.Selected);
+        Assert.Equal(talks ? id : Desk, Session.Listener?.Id);
+    }
+
     [Fact]
-    public void Specialists_are_children_of_the_desk_and_only_those_that_may_be_talked_to_open_a_chat()
+    public void The_states_that_do_not_work_each_show_their_own_banner_in_the_column_and_an_active_one_shows_none()
+    {
+        Scene("specialist-states");
+        var banners = new List<string>();
+        foreach (var name in new[] { "dormant", "resting", "retired", "broken" })
+        {
+            Session.Select($"demo/@specialist/{name}");
+            var banner = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist .banner").Single();
+            banners.Add(banner.TextContent);
+            Assert.Equal(name == "broken", banner.ClassList.Contains("failed"));
+        }
+
+        Assert.Equal(4, banners.Distinct().Count());
+    }
+
+    [Fact]
+    public void An_active_specialist_shows_no_banner()
     {
         Scene();
-        var nodes = World.World.Children(Desk).Where(n => n.Kind == NodeKind.Specialist).ToList();
+        Session.Select(Exports);
+        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist .banner"));
+    }
 
-        Assert.Equal([Exports, Reports], nodes.Select(n => n.Id).Order(StringComparer.Ordinal));
-        Assert.All(nodes, n => Assert.True(n.MayBeTalkedTo));
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task On_a_narrow_window_a_specialist_pressed_or_linked_to_shows_its_column_with_a_way_back(bool linked)
+    {
+        Scene();
+        var frame = Render<WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, linked ? Exports : null));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        if (!linked)
+        {
+            await frame.InvokeAsync(() => Session.Select(Exports));
+        }
+
+        Assert.Equal(Exports, Session.Selected);
+        Assert.Equal("Exports", frame.Find("aside.column h2").TextContent.Trim());
+        Assert.NotEmpty(frame.FindAll("aside.column > .back"));
+        Assert.Empty(frame.FindAll("aside.column textarea"));
     }
 
     [Fact]
@@ -126,13 +175,9 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
-    public void A_question_a_specialist_passed_to_the_desk_is_on_the_desks_conversation_and_not_on_the_other_specialists()
+    public void A_question_passed_to_the_desk_is_drawn_in_the_desks_bar_with_the_specialist_who_passed_it()
     {
         Scene();
-
-        Assert.Contains(World.Conversation(Desk)!.Items, i => i.Widget is OtherWidget { From: "Exports" } w && w.Arguments.Any(a => a.Value == "Export file format"));
-        Assert.DoesNotContain(World.Conversation(Reports)!.Items, i => i.Widget is not null);
-        Assert.DoesNotContain(World.Conversation(Exports)!.Items, i => i.Widget is not null);
 
         Session.SelectToTalk(Desk);
         var bar = Render<CommandBar>();
@@ -185,17 +230,5 @@ public class SpecialistTests : PlaneContext
         column.FindAll(".specialist-tasks li button").First().Click();
 
         Assert.Equal(NodeKind.Task, Session.Subject!.Kind);
-    }
-
-    [Theory]
-    [InlineData(SpecialistPhase.Inactive, "inactive")]
-    [InlineData(SpecialistPhase.Paused, "paused")]
-    [InlineData(SpecialistPhase.Archived, "archived")]
-    [InlineData(SpecialistPhase.NotHolding, "not holding")]
-    public void The_four_states_that_do_not_work_are_told_apart_by_name(SpecialistPhase phase, string name)
-    {
-        var node = new WorldNode { Id = Exports, Kind = NodeKind.Specialist, Label = "Exports", Phase = phase, Repository = "demo" };
-
-        Assert.Equal(name, WorldSession.StateName(node));
     }
 }

@@ -1135,6 +1135,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .glyph { fill: none; pointer-events: none; stroke: var(--status); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
 .persistent-ring { fill: none; pointer-events: none; stroke: var(--status); stroke-width: 2.5; }
 .mark.desk .persistent-ring { stroke-width: 4; }
+.mark.phase-inactive, .mark.phase-archived { opacity: .55; }
+.mark.phase-paused .persistent-ring, .mark.phase-notholding .persistent-ring { stroke-dasharray: 5 4; }
 .plane-key .persistent-ring { stroke: var(--muted); stroke-width: 1.6; }
 .speaker-mark { flex: none; height: 1.4rem; width: 1.4rem; }
 .speaker-mark .body, .speaker-mark .persistent-ring { fill: none; stroke: var(--muted); stroke-width: 1.6; }

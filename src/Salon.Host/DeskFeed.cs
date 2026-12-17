@@ -288,7 +288,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         if (state is null && SpecialistOf(id) is { } specialist)
         {
             agent = specialist.Picture.Name;
-            state = ReadSpecialistConversation(specialist.Repository, specialist.Picture.Name);
+            state = _specialistConversations.GetValueOrDefault(id, ConversationState.Initial);
         }
 
         if (state is null)
@@ -331,18 +331,45 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return null;
     }
 
-    private ConversationState ReadSpecialistConversation(string repository, string name)
+    private volatile IReadOnlyDictionary<string, ConversationState> _specialistConversations = new Dictionary<string, ConversationState>();
+
+    /// <summary>Reads the conversation of every Specialist shown, as <see cref="Refresh"/> reads a Desk's. Returns whether any had more in it.</summary>
+    private bool RefreshSpecialistConversations()
     {
-        try
+        var before = _specialistConversations;
+        var states = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var (repository, reading) in _pictures)
         {
-            var folder = SpecialistRoom.Folder(_dataFolder, repository, name);
-            return Directory.Exists(folder) ? ConversationHost.Read(folder) : ConversationState.Initial;
+            foreach (var picture in reading.Pictures)
+            {
+                var id = WorldView.SpecialistNodeId(repository, picture.Name);
+                var state = before.GetValueOrDefault(id, ConversationState.Initial);
+                try
+                {
+                    var folder = SpecialistRoom.Folder(_dataFolder, repository, picture.Name);
+                    if (Directory.Exists(folder))
+                    {
+                        state = ConversationHost.Read(folder);
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    _logger.LogWarning(e, "The conversation of {Specialist} of {Repository} could not be read.", picture.Name, repository);
+                }
+
+                states[id] = state;
+                changed |= !before.TryGetValue(id, out var was) || was.LastSeq != state.LastSeq || (was.OpenTurn is null) != (state.OpenTurn is null);
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+
+        changed |= before.Count != states.Count;
+        if (changed)
         {
-            _logger.LogWarning(e, "The conversation of {Specialist} of {Repository} could not be read.", name, repository);
-            return ConversationState.Initial;
+            _specialistConversations = states;
         }
+
+        return changed;
     }
 
     /// <summary>What the Specialists of a repository passed to its Desk, each told in the Desk's conversation as the Specialist who passed it.</summary>
@@ -426,6 +453,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var ownersChanged = RefreshOwners();
         var headsMoved = RefreshHistories();
         var specialistsMoved = RefreshSpecialists();
+        specialistsMoved |= RefreshSpecialistConversations();
         if (changed || notesChanged || ownersChanged || headsMoved || specialistsMoved)
         {
             Raise();

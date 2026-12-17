@@ -359,5 +359,11 @@ resumes and restarts.
   its first event differs from the one read first.
   A plan task's view is built from what that reading has, where the log has not moved since.
   The repository is asked once for each branch tip, branch and commit each plan needs.
+- **The Specialists.** Each repository's Specialists are read at most every 3 seconds, not by
+  stamp. A reading takes the activations' lock, loads the committed definitions, lists and reads
+  the unfinished plans at head, and counts the period's logs again for each active or paused
+  Specialist's spend. A reading that differs from the last is the only one the page is told of.
+  A quiet refresh between two readings asks git nothing. Each Specialist's conversation is read
+  at every refresh, as a Desk's is, and held for the page.
 - What a plan has used is still counted from each plan task's log, so a plan task's log is
   opened a second time by that count. Sharing it needs `Salon.Engine` changed.

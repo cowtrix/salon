@@ -203,6 +203,7 @@ public static class Scenes
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
         (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
+        (new("specialist-states", "four Specialists of one repository that do not work: one inactive, one paused, one archived and one whose definition does not hold", false), SpecialistStates),
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
     ];
 
@@ -423,6 +424,34 @@ public static class Scenes
             new("Matter", "Export file format"),
             new("Said", "The yearly archive may need a second file format. Should the Desk ask you?"),
         ]);
+    }
+
+    /// <summary>One Specialist in each state that takes no turn, with the reason each is told.</summary>
+    private static void SpecialistStates(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.AddSpecialist("demo", new SpecialistPicture("Dormant", SpecialistPhase.Inactive)
+        {
+            Why = "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
+            Goal = "Invoices are archived each month.",
+        });
+        world.AddSpecialist("demo", new SpecialistPicture("Resting", SpecialistPhase.Paused)
+        {
+            Why = "Paused. It takes no new turn and dispatches nothing. Running tasks go on.",
+            Goal = "Statements are checked against the ledger.",
+            Spend = new(40_000, 300_000, 420_000, 2_000_000),
+        });
+        world.AddSpecialist("demo", new SpecialistPicture("Retired", SpecialistPhase.Archived)
+        {
+            Why = "Archived on this machine. It takes no turn and dispatches nothing.",
+            Goal = "The old importer is removed.",
+        });
+        world.AddSpecialist("demo", new SpecialistPicture("Broken", SpecialistPhase.NotHolding)
+        {
+            Why = "Its committed definition does not hold. Its cap is above the repository's limit.",
+        });
     }
 
     private static void PlanResults(MockWorld world)
