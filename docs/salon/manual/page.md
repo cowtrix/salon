@@ -96,7 +96,13 @@
   yet merged, its section, on the plan and on the gate's step, shows each thing the gate's
   `Read:` lines name, under a heading saying what it is quoted from (SAL-CN-10). The words
   are drawn as Markdown. Each is a `LongText` preview: a short line stands where it is, and
-  anything longer shows its first line and opens the whole quotation, once, in a dialog. An
+  anything longer shows its first line and opens the whole quotation, once, in a dialog. The
+  preview is one native button: its text, the gap beside it and a trailing expand icon all
+  open the dialog on a click, and Enter or Space does the same from the keyboard. It has one
+  tab stop, a tip "Open the full text", and the name "<title>: <first line>. Opens the full
+  text". The text gives way with an ellipsis and the icon keeps its size, so a narrow column
+  does not widen. Closing, with Close or Escape, returns focus to the button. A button given
+  a label (`ClosedLabel`) is unchanged. An
   account (`account of <step>`) is matched to its step or part of the plan. A list of accounts
   alone is headed "Accounts" once, each row leading with the step's letter and title (`f · Task
   facts beside the toolbar`); the full step address is its tip and shows on focus. In a list
@@ -146,7 +152,7 @@
   of the attempt: the tests it ran, its time, files changed and tokens. Each finding the
   agent sent with `send_report` is a row with its kind and title; its detail opens.
   "Full account" opens the attempt's whole result. An attempt with no findings shows the
-  first line of its result, with "Open". A task shows the report of its last author's step
+  first line of its result, as a button that opens it. A task shows the report of its last author's step
   above its steps.
 - **A step's write scope and files are one tree** (`Components/FileTree.razor`), in the
   step's detail under "Files changed", or "Write scope" where the attempt chosen changed

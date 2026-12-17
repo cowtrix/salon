@@ -82,6 +82,43 @@ public class LongTextTests : BunitContext
     }
 
     [Fact]
+    public void A_long_preview_is_one_button_that_names_the_text_and_holds_its_first_line_and_an_icon()
+    {
+        var cut = Show("First line.\nMore.");
+
+        var button = Assert.Single(cut.FindAll("button"));
+        Assert.Equal("Result: First line.. Opens the full text", button.GetAttribute("aria-label"));
+        Assert.Equal("Open the full text", button.GetAttribute("title"));
+        Assert.Equal("dialog", button.GetAttribute("aria-haspopup"));
+        Assert.Equal("First line.", button.QuerySelector(".first-line")!.TextContent);
+        Assert.Equal("true", button.QuerySelector("svg")!.GetAttribute("aria-hidden"));
+        Assert.Empty(cut.FindAll("[tabindex], a, input"));
+        Assert.DoesNotContain("Open", button.TextContent);
+    }
+
+    [Fact]
+    public void Each_of_several_previews_opens_its_own_dialog()
+    {
+        var cut = Render<LongTextPair>();
+
+        cut.FindAll("button.long-preview")[1].Click();
+
+        var dialog = Assert.Single(cut.FindAll("[role=dialog]"));
+        Assert.Equal("Second", dialog.GetAttribute("aria-label"));
+        Assert.Contains("Body two", dialog.TextContent);
+    }
+
+    [Fact]
+    public void A_closed_label_is_one_button_of_that_name_and_shows_none_of_the_text()
+    {
+        var cut = Render<LongText>(p => p.Add(x => x.Text, "One\nTwo").Add(x => x.Title, "Notes").Add(x => x.ClosedLabel, "Notes for the owner"));
+
+        var button = Assert.Single(cut.FindAll("button"));
+        Assert.Equal("Notes for the owner", button.TextContent);
+        Assert.Empty(cut.FindAll(".first-line, svg"));
+    }
+
+    [Fact]
     public void Tab_past_either_end_is_turned_back_into_the_dialog()
     {
         var cut = Show("One\nTwo");
@@ -130,6 +167,20 @@ public class LongTextTests : BunitContext
 
         Assert.Empty(cut.FindAll("script, b"));
         Assert.Contains(Samples.Markup, cut.Find("[role=dialog]").TextContent);
+    }
+}
+
+public class LongTextPair : Microsoft.AspNetCore.Components.ComponentBase
+{
+    protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+    {
+        foreach (var (title, body) in new[] { ("First", "Body one"), ("Second", "Body two") })
+        {
+            builder.OpenComponent<LongText>(0);
+            builder.AddAttribute(1, nameof(LongText.Title), title);
+            builder.AddAttribute(2, nameof(LongText.Text), $"Line of {title}\n{body}");
+            builder.CloseComponent();
+        }
     }
 }
 

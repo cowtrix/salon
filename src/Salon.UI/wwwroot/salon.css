@@ -317,8 +317,13 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 
 /* A long text: its first line where it stands, and the whole in a dialog. The dialog sits wherever the line does, so it sets what it would otherwise take from there. */
 .long-text { align-items: baseline; display: flex; gap: 0.6rem; min-width: 0; }
-.long-text .first-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 .long-open { flex: none; font-size: 0.8rem; padding: 0.05rem 0.6rem; }
+/* The whole preview is the button: the text gives way with an ellipsis, the gap takes what is left, and the icon keeps its size. */
+.long-text .long-preview { align-items: baseline; background: none; border-color: transparent; display: flex; flex: 1 1 auto; font-size: inherit; gap: 0.6rem; min-width: 0; padding: 0.05rem 0.3rem; text-align: left; }
+.long-text .long-preview:hover { background: var(--soft); border-color: var(--line); }
+.long-preview .first-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
+.long-preview .icon { align-self: center; color: var(--muted); flex: none; height: 1em; margin-left: auto; width: 1em; }
+.long-preview:hover .icon { color: var(--text); }
 .modal.text-modal { color: var(--text); cursor: auto; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1rem; font-style: normal; font-weight: 400; text-align: left; white-space: normal; width: min(52rem, 94vw); }
 .text-modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; unicode-bidi: isolate; }
 .modal.text-modal .markdown p, .modal.text-modal .markdown ul, .modal.text-modal .markdown ol, .modal.text-modal .markdown pre { margin: 0.6rem 0 0; }
