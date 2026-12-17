@@ -146,6 +146,6 @@ None.
   example definition and the Migration trial's setup a jurisdiction, such as all of
   `docs/plan/**`, with the record's place named in `progress`, and the first job given as the
   message at activation.
-- [ ] [[j]] {after i; gate} **Specialists can be run from the page.** The person retries a
+- [x] [[j]] {after i; gate} **Specialists can be run from the page.** The person retries a
   failed turn from the page, reads the example, and sees a draft's check catch what landing
   would refuse.
