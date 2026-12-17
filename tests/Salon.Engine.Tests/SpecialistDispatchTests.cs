@@ -2,6 +2,7 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
@@ -34,8 +35,12 @@ public sealed class SpecialistDispatchTests : IDisposable
         _repo.Commit("define");
         var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
         var activations = new SpecialistActivations(_data.Path);
-        Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
+        _shown = activations.Look(repository, Name).Difference!;
+        Assert.Null(activations.Activate(repository, Name, _shown).Refusal);
     }
+
+    /// <summary>What the person was shown as they activated.</summary>
+    private readonly SpecialistDifference _shown;
 
     public void Dispose()
     {
@@ -156,6 +161,89 @@ public sealed class SpecialistDispatchTests : IDisposable
 
         Assert.True(landed.Merge!.Done);
         Assert.False(held.Merge!.Done);
+    }
+
+    private SpecialistControls Controls() => new(_data.Path, Key);
+
+    private IRepository Opened() => _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+
+    private string Kept() => File.ReadAllText(Path.Combine(_data.Path, "specialists.json"));
+
+    [Fact]
+    public async Task Pausing_leaves_a_running_task_to_go_on_and_archiving_is_refused_while_it_runs()
+    {
+        SpecialistMove? paused = null, archived = null;
+        var driver = Driving();
+        driver.Probe = (point, _, _) =>
+        {
+            if (point == DriverPoint.AfterStepStarted && paused is null)
+            {
+                paused = Controls().Pause(Opened(), Name);
+                archived = Controls().Archive(Opened(), Name);
+            }
+
+            return false;
+        };
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "running", Specialist = Name, Description = "Write the page." });
+
+        Assert.Null(paused!.Refusal);
+        Assert.Contains("has running work: task TST-TK-1", archived!.Refusal);
+        Assert.False(archived.Standing.Archived);
+        Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(_repo.Events("running")).Outcome);
+        Assert.True((await Start(Room(), "next")).Refused);
+    }
+
+    [Fact]
+    public void A_turn_that_began_after_the_person_was_asked_refuses_the_archive()
+    {
+        Assert.Null(Controls().Look(Opened(), Name).Archive);
+        var asked = Kept();
+
+        var folder = SpecialistRoom.Folder(_data.Path, Key, Name);
+        Directory.CreateDirectory(folder);
+        using var turn = TaskLock.Take(folder, "conversation");
+        var confirmed = Controls().Archive(Opened(), Name);
+
+        Assert.Contains("has running work: a turn", confirmed.Refusal);
+        Assert.Equal(asked, Kept());
+    }
+
+    [Fact]
+    public async Task An_archived_specialists_gate_is_still_the_persons_and_nothing_new_is_done_for_it()
+    {
+        var room = Room();
+        await Start(room);
+        var task = Assert.Single(Tasks());
+
+        Assert.Null(Controls().Archive(Opened(), Name).Refusal);
+
+        var refused = await Start(room, "next");
+        Assert.True(refused.Refused);
+        Assert.Contains("archived", refused.Text);
+        Assert.Equal([task], Tasks());
+        Assert.Contains("archived", Assert.Throws<SalonSetupException>(() => Room()).Message);
+        var sentBack = await Assert.ThrowsAsync<SalonSetupException>(() => Driving().SendBackAsync(task, "Again.", null));
+        Assert.Contains("approve or decline", sentBack.Message);
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Contains("archived", activations.Activate(Opened(), Name, _shown).Refusal);
+        Assert.True((await Driving().DecideAsync(task, approve: true)).Merge!.Done);
+    }
+
+    [Fact]
+    public async Task A_task_interrupted_before_the_archive_takes_no_further_agent_step()
+    {
+        var room = Room();
+        _cutAt = DriverPoint.AfterStepStarted;
+        await Start(room);
+        var task = Assert.Single(Tasks());
+
+        Assert.Null(Controls().Archive(Opened(), Name).Refusal);
+        var repeated = await Start(room);
+        await Driving().ResumeAsync(task);
+
+        Assert.True(repeated.Refused);
+        Assert.Contains("archived", Assert.Single(_repo.Events(task).OfType<Escalated>()).Reason);
+        Assert.Single(_repo.Events(task).OfType<StepStarted>());
     }
 
     [Fact]

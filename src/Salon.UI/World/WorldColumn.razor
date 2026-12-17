@@ -17,6 +17,7 @@
     var speaker = Session.SelectedLink is not null ? null : node switch
     {
         { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
+        { Kind: NodeKind.Specialist, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo) ?? owner,
@@ -309,6 +310,14 @@
                 @if (commands is not null && folder is { Missing: false })
                 {
                     <StartTask Commands="commands" Repositories="[folder]" />
+                }
+
+                break;
+            case NodeKind.Specialist:
+                @if (World.Specialist(node.Id) is { } specialist)
+                {
+                    <SpecialistPanel @key="@($"specialist {node.Id}")" Picture="specialist" Session="Session" />
+                    <SpecialistOperations @key="@($"specialist moves {node.Id}")" Repository="@(node.Repository ?? "")" Name="@specialist.Name" />
                 }
 
                 break;

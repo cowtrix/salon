@@ -329,7 +329,7 @@ public sealed class WorldSession
     public void SelectToTalk(string id)
     {
         Select(id);
-        if (Selected is not null && World.Find(Selected) is { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk })
+        if (Selected is not null && World.Find(Selected) is { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk or NodeKind.Specialist })
         {
             Talk();
         }
@@ -721,6 +721,7 @@ public sealed class WorldSession
     };
 
     public static string StateName(WorldNode node) => node.GivenUp ? "declined"
+        : node.Kind == NodeKind.Specialist ? SpecialistStateName(node)
         : Idle(node) ? "idle"
         : node.Stalled ? "stalled"
         : node is { Kind: NodeKind.PlanStep, WaitsOnHuman: true, PlanStepState: not PlanStepState.AtGate } ? "waiting on you"
@@ -730,6 +731,16 @@ public sealed class WorldSession
         : node is { Kind: NodeKind.Plan, Landed: true } ? "landed"
         : node.Kind == NodeKind.Plan ? PlanStateName(node.State)
         : StateName(node.State);
+
+    /// <summary>Where a Specialist stands, in a word: inactive, paused, archived and not holding are told apart from active.</summary>
+    private static string SpecialistStateName(WorldNode node) => node.Phase switch
+    {
+        SpecialistPhase.Inactive => "inactive",
+        SpecialistPhase.Paused => "paused",
+        SpecialistPhase.Archived => "archived",
+        SpecialistPhase.NotHolding => "not holding",
+        _ => node.State == NodeState.Running ? "taking a turn" : "active",
+    };
 
     private static string Lower(string said) => char.ToLowerInvariant(said[0]) + said[1..];
 

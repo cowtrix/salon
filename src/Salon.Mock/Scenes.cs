@@ -202,6 +202,14 @@ public static class Scenes
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
+        (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
+        (new("specialist-states", "four Specialists of one repository that do not work: one inactive, one paused, one archived and one whose definition does not hold", false), SpecialistStates),
+        (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), world =>
+        {
+            OperatedSpecialists.Build(world);
+            // A task under way, so that the scene moves as the others do.
+            world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        }),
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
     ];
 
@@ -375,6 +383,81 @@ public static class Scenes
         {
             world.Commit("demo", $"[DEM-PL-1 tick] step a, part {n} of the record of progress", "Robin Vale", "DEM-PL-1");
         }
+    }
+
+    /// <summary>Two Specialists in the Desk: Exports, busy and with a question for the Desk, and Reports, which has nothing to do.</summary>
+    private static void Specialists(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Watching the exports.");
+        var resumable = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        var retry = world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+        world.Play(retry);
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(5), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(50));
+
+        SpecialistTaskLink Link(MockTask task, int n) => new(WorldView.TaskNodeId("demo", task.TaskId), Named[Want(n)].Name);
+        var exports = new SpecialistPicture("Exports", SpecialistPhase.Active)
+        {
+            Goal = "Exports finish, and one that breaks is taken up where it stopped.",
+            Progress = "Resuming works for invoices. Statements and the yearly archive are left.",
+            Plans = ["DEM-PL-1-exports-resume"],
+            Notes =
+            [
+                new("facts", "The invoice export writes a row count every thousand rows.", MockWorld.Start - TimeSpan.FromDays(3)),
+                new("rules", "Ask the Desk before changing the export's file format.", MockWorld.Start - TimeSpan.FromDays(1)),
+            ],
+            Reasons = ["The task Resumable export is at its gate.", "The plan DEM-PL-1 has a step ready: src/Exports/**"],
+            LastTurn = MockWorld.Start - TimeSpan.FromMinutes(12),
+            Spend = new(180_000, 500_000, 420_000, 2_000_000),
+            Questions = [new("exports-format", "Export file format", "The yearly archive may need a second file format. Should the Desk ask you?")],
+            Tasks = [Link(resumable, 2), Link(retry, 10)],
+        };
+        var reports = new SpecialistPicture("Reports", SpecialistPhase.Active)
+        {
+            Goal = "Reports carry a totals row and are written where they are found.",
+            Progress = "Done: the totals row. Nothing is left to start.",
+            Notes = [new("facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(6))],
+            Spend = new(12_000, 300_000, 420_000, 2_000_000),
+        };
+        var exportsNode = world.AddSpecialist("demo", exports);
+        var reportsNode = world.AddSpecialist("demo", reports);
+        world.Say(exportsNode, "you", "How far is the yearly archive?", mine: true);
+        world.Say(exportsNode, "Exports", "Invoices resume. I am waiting for the Desk to answer about the file format.");
+        world.Say(reportsNode, "Reports", "Nothing is left for me. I will wake when a plan holds me.");
+        world.Raise(desk, "Exports", "passed to the Desk",
+        [
+            new("From", "Exports"),
+            new("Matter", "Export file format"),
+            new("Said", "The yearly archive may need a second file format. Should the Desk ask you?"),
+        ]);
+    }
+
+    /// <summary>One Specialist in each state that takes no turn, with the reason each is told.</summary>
+    private static void SpecialistStates(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.AddSpecialist("demo", new SpecialistPicture("Dormant", SpecialistPhase.Inactive)
+        {
+            Why = "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
+            Goal = "Invoices are archived each month.",
+        });
+        world.AddSpecialist("demo", new SpecialistPicture("Resting", SpecialistPhase.Paused)
+        {
+            Why = "Paused. It takes no new turn and dispatches nothing. Running tasks go on.",
+            Goal = "Statements are checked against the ledger.",
+            Spend = new(40_000, 300_000, 420_000, 2_000_000),
+        });
+        world.AddSpecialist("demo", new SpecialistPicture("Retired", SpecialistPhase.Archived)
+        {
+            Why = "Archived on this machine. It takes no turn and dispatches nothing.",
+            Goal = "The old importer is removed.",
+        });
+        world.AddSpecialist("demo", new SpecialistPicture("Broken", SpecialistPhase.NotHolding)
+        {
+            Why = "Its committed definition does not hold. Its cap is above the repository's limit.",
+        });
     }
 
     private static void PlanResults(MockWorld world)

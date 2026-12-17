@@ -1,0 +1,142 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.SourceControl;
+using Salon.UI;
+
+namespace Salon.Host;
+
+/// <summary>Makes a page's moves on Specialists with the engine's <see cref="SpecialistControls"/>.</summary>
+/// <param name="tasks">Starts the drafting task of a promotion; null where the server starts none.</param>
+public sealed class SpecialistCommands(
+    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, Func<ITaskCommands?>? tasks) : ISpecialistCommands
+{
+    public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) => Task.Run(() =>
+    {
+        try
+        {
+            var (_, opened) = Open(repository);
+            return ((ListenerView?)new SpecialistListeners(dataFolder, time).Inspect(opened, specialist), (string?)null);
+        }
+        catch (Exception e)
+        {
+            return (null, e.Message);
+        }
+    });
+
+    public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) => Moved(
+        repository, (opened) => new SpecialistActivations(dataFolder).Activate(opened, specialist, shown), moved => $"{moved} is activated on this machine.");
+
+    public Task<CommandOutcome> ConfirmAsync(string repository, string specialist, SpecialistDifference shown) => Moved(
+        repository, (opened) => new SpecialistActivations(dataFolder).Confirm(opened, specialist, shown), moved => $"{moved} now holds what was shown.");
+
+    public Task<CommandOutcome> DeclineAsync(string repository, string specialist, SpecialistDifference shown) => Moved(
+        repository, (opened) => new SpecialistActivations(dataFolder).Decline(opened, specialist, shown), moved => $"What was shown for {moved} is declined. What was withdrawn stays withdrawn.");
+
+    public Task<CommandOutcome> SetListenerAsync(string repository, string specialist, SpecialistListener listener) => MoveAsync(repository, (_, opened) =>
+        Listened(new SpecialistListeners(dataFolder, time).Set(opened, specialist, SpecialistListening.Person, listener), $"{listener.Name} is set on this machine."));
+
+    public Task<CommandOutcome> RemoveListenerAsync(string repository, string specialist, string listener) => MoveAsync(repository, (_, opened) =>
+        Listened(new SpecialistListeners(dataFolder, time).Remove(opened, specialist, SpecialistListening.Person, listener), $"{listener} is removed on this machine."));
+
+    public async Task<CommandOutcome> PromoteAsync(string repository, string specialist, IReadOnlyList<string> listeners)
+    {
+        var (description, refusal) = await Task.Run(() =>
+        {
+            try
+            {
+                var (_, opened) = Open(repository);
+                return new SpecialistListeners(dataFolder, time).Promotion(opened, specialist, listeners);
+            }
+            catch (Exception e)
+            {
+                return ((string?)null, (string?)e.Message);
+            }
+        });
+        if (description is null)
+        {
+            return new CommandOutcome(false, refusal!);
+        }
+
+        return tasks?.Invoke() is { } starting
+            ? await starting.StartAsync(repository, description, SpecialistDrafting.Workflow, 0)
+            : new CommandOutcome(false, "This server cannot start the definition workflow.");
+    }
+
+    public Task<(IReadOnlyList<string> Lines, string? Problem)> PreviewAsync(string repository, string specialist, string? since) => Task.Run(() =>
+    {
+        try
+        {
+            var (_, opened) = Open(repository);
+            var scan = new SpecialistEvents(dataFolder).Preview(opened, specialist, string.IsNullOrWhiteSpace(since) ? null : since.Trim());
+            IReadOnlyList<string> lines = [.. scan.Reasons.Select(Describe)];
+            return (lines, scan.Unable ?? scan.NeedsBaseline);
+        }
+        catch (Exception e)
+        {
+            return ((IReadOnlyList<string>)[], e.Message);
+        }
+    });
+
+    private static string Describe(SpecialistReason reason) => string.Join("; ", reason.Matches.Select(m =>
+        $"{m.Rule.Listener.Name}: {string.Join(", ", m.Paths.Prepend(m.Assignment ?? "").Where(h => h.Length > 0))}"
+        + (m.Task is { } task ? $" (task {task})" : "") + (m.Revision is { Length: > 0 } revision ? $" at {revision[..Math.Min(8, revision.Length)]}" : "")));
+
+    private static CommandOutcome Listened(ListenerMove move, string done) => move.Refusal is { } why ? new(false, why) : new(true, done);
+
+    private Task<CommandOutcome> Moved(string repository, Func<IRepository, SpecialistMove> move, Func<string, string> done) =>
+        MoveAsync(repository, (_, opened) => Said(move(opened), done));
+
+    public Task<(SpecialistControlState? State, string? Problem)> LookAsync(string repository, string specialist) => Task.Run(() =>
+    {
+        try
+        {
+            var (controls, opened) = Open(repository);
+            return ((SpecialistControlState?)controls.Look(opened, specialist), (string?)null);
+        }
+        catch (Exception e)
+        {
+            return (null, e.Message);
+        }
+    });
+
+    public Task<CommandOutcome> PauseAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
+        Said(controls.Pause(opened, specialist), moved => $"{moved} is paused. Running tasks go on."));
+
+    public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
+        Said(controls.Resume(opened, specialist), moved => $"{moved} is resumed."));
+
+    public Task<CommandOutcome> ArchiveAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
+        Said(controls.Archive(opened, specialist), moved => $"{moved} is archived."));
+
+    public Task<CommandOutcome> RescanAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
+    {
+        var (refusal, scan) = controls.Rescan(opened, specialist);
+        return (refusal ?? scan!.Unable) is { } why
+            ? new CommandOutcome(false, why)
+            : new CommandOutcome(true, $"{specialist} is rescanned.");
+    });
+
+    private static CommandOutcome Said(SpecialistMove move, Func<string, string> done) =>
+        move.Refusal is { } why ? new(false, why) : new(true, done(move.Standing.Name));
+
+    private (SpecialistControls Controls, IRepository Repository) Open(string repository)
+    {
+        var listed = repositories.Read().FirstOrDefault(r => r.Key == repository)
+            ?? throw new InvalidOperationException($"No repository '{repository}' is listed.");
+        return (new SpecialistControls(dataFolder, listed.Key), PlanLandings.Open(listed.Path, sourceControl));
+    }
+
+    /// <summary>Makes the move off the caller's thread. What goes wrong is answered, not thrown.</summary>
+    private Task<CommandOutcome> MoveAsync(string repository, Func<SpecialistControls, IRepository, CommandOutcome> move) => Task.Run(() =>
+    {
+        try
+        {
+            var (controls, opened) = Open(repository);
+            return move(controls, opened);
+        }
+        catch (Exception e)
+        {
+            return new CommandOutcome(false, e.Message);
+        }
+    });
+}

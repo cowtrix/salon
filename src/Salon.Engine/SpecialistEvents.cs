@@ -32,6 +32,11 @@ public sealed class SpecialistEvents(string dataFolder)
     public SpecialistScan Preview(IRepository repository, string name, string? since = null)
     {
         var held = Read(repository, name);
+        if (held.Standing.Archived)
+        {
+            return new([], null, Unable: Unable(held.Standing));
+        }
+
         var grant = held.Standing.Active ? held.Standing.Effective : held.Committed;
         if (grant is null)
         {
@@ -156,6 +161,7 @@ public sealed class SpecialistEvents(string dataFolder)
 
     private static string? Unable(SpecialistStanding standing) =>
         standing.Effective is not null ? null
+        : standing.Archived ? $"{standing.Name} is archived."
         : !standing.Active ? $"{standing.Name} is not active on this machine."
         : $"Nothing may run on {standing.Name}: its committed definition does not hold.";
 

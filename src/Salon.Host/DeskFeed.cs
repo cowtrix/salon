@@ -18,9 +18,18 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private readonly string _dataFolder;
     private readonly ILogger<DeskFeed> _logger;
     private volatile IReadOnlyDictionary<string, ConversationState> _desks = new Dictionary<string, ConversationState>();
-    private (WorldView Inner, IReadOnlyDictionary<string, ConversationState> Desks, WorldView World)? _mapped;
+    private (WorldView Inner, IReadOnlyDictionary<string, ConversationState> Desks, IReadOnlyDictionary<string, SpecialistReading> Pictures, WorldView World)? _mapped;
 
     private readonly Func<string, Task>? _wake;
+    private readonly SpecialistPictures? _specialists;
+
+    /// <summary>How long before a repository's Specialists are read again.</summary>
+    public static readonly TimeSpan SpecialistLook = TimeSpan.FromSeconds(3);
+
+    private volatile IReadOnlyDictionary<string, SpecialistReading> _pictures = new Dictionary<string, SpecialistReading>();
+
+    /// <summary>The Specialists of a repository as last read. A reading that fails leaves the one before standing.</summary>
+    private sealed record SpecialistReading(IReadOnlyList<SpecialistPicture> Pictures);
     private readonly TimeProvider _time;
     private readonly CommitHistoryReader _commits;
     private readonly HashSet<(string Repository, string TaskId, string Standing, int Attempts)> _woken = [];
@@ -29,8 +38,15 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// Has a repository's Desk take a turn, given its key. Called once for each escalation of a task the Desk
     /// dispatched, when the Desk is not taking a turn and has not been told of it. Without it nothing but the person gives a turn.
     /// </param>
-    public DeskFeed(FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, TimeProvider time, CommitHistoryReader commits, Func<string, Task>? wake = null)
+    /// <param name="specialists">
+    /// Reads each repository's Specialists. Without it none are shown. They are read again every <see cref="SpecialistLook"/>,
+    /// since a reading runs git.
+    /// </param>
+    public DeskFeed(
+        FolderTaskFeed tasks, string dataFolder, ILogger<DeskFeed> logger, TimeProvider time, CommitHistoryReader commits,
+        Func<string, Task>? wake = null, SpecialistPictures? specialists = null)
     {
+        _specialists = specialists;
         _time = time;
         _commits = commits;
         _wake = wake;
@@ -50,17 +66,95 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     {
         get
         {
-            var (inner, desks) = (_inner.World, _desks);
-            if (_mapped is { } mapped && ReferenceEquals(mapped.Inner, inner) && ReferenceEquals(mapped.Desks, desks))
+            var (inner, desks, pictures) = (_inner.World, _desks, _pictures);
+            if (_mapped is { } mapped && ReferenceEquals(mapped.Inner, inner) && ReferenceEquals(mapped.Desks, desks) && ReferenceEquals(mapped.Pictures, pictures))
             {
                 return mapped.World;
             }
 
-            var world = new WorldView(inner.Nodes.Select(node => Shown(node, desks)), inner.Links);
-            _mapped = (inner, desks, world);
+            var nodes = inner.Nodes.Select(node => Shown(node, desks)).ToList();
+            var specialists = pictures
+                .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
+                .SelectMany(p => p.Value.Pictures.Select(picture => WorldView.SpecialistNode(p.Key, picture)));
+            var world = new WorldView([.. nodes, .. specialists], inner.Links);
+            _mapped = (inner, desks, pictures, world);
             return world;
         }
     }
+
+    /// <summary>A Specialist's picture as last read, with the tasks it delegated, or null where the node is not one that is shown.</summary>
+    public SpecialistPicture? Specialist(string nodeId)
+    {
+        foreach (var (key, reading) in _pictures)
+        {
+            foreach (var picture in reading.Pictures)
+            {
+                if (WorldView.SpecialistNodeId(key, picture.Name) == nodeId)
+                {
+                    return picture with
+                    {
+                        Tasks = [.. _tasks.Tasks
+                            .Where(t => t.Repository == key && string.Equals(t.Specialist, picture.Name, StringComparison.OrdinalIgnoreCase))
+                            .Select(t => new SpecialistTaskLink(WorldView.TaskNodeId(t.Repository, t.TaskId), t.Name ?? (t.Description.Length > 0 ? t.Description : t.TaskId)))],
+                    };
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Reads each repository's Specialists again where they are due. Returns whether any differed.</summary>
+    private bool RefreshSpecialists()
+    {
+        if (_specialists is null)
+        {
+            return false;
+        }
+
+        var before = _pictures;
+        var readings = new Dictionary<string, SpecialistReading>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var repository in _tasks.Repositories.Where(r => !r.Missing))
+        {
+            var was = before.GetValueOrDefault(repository.Key);
+            var looked = _looked.GetValueOrDefault(repository.Key);
+            if (was is not null && !looked.Failed && _time.GetElapsedTime(looked.At) < SpecialistLook)
+            {
+                readings[repository.Key] = was;
+                continue;
+            }
+
+            try
+            {
+                var read = _specialists.Read(_dataFolder, repository.Key, repository.Path);
+                var same = was is not null && System.Text.Json.JsonSerializer.Serialize(was.Pictures) == System.Text.Json.JsonSerializer.Serialize(read);
+                readings[repository.Key] = same ? was! : new SpecialistReading(read);
+                _looked[repository.Key] = (_time.GetTimestamp(), false);
+                changed |= !same;
+            }
+            catch (Exception e)
+            {
+                if (!looked.Failed)
+                {
+                    _logger.LogWarning(e, "The Specialists of {Repository} could not be read.", repository.Key);
+                }
+
+                readings[repository.Key] = was ?? new SpecialistReading([]);
+                _looked[repository.Key] = (_time.GetTimestamp(), true);
+            }
+        }
+
+        changed |= before.Count != readings.Count;
+        if (changed)
+        {
+            _pictures = readings;
+        }
+
+        return changed;
+    }
+
+    private readonly Dictionary<string, (long At, bool Failed)> _looked = new(StringComparer.Ordinal);
 
     /// <summary>What a Desk is doing is told in its conversation, where the person is looking.</summary>
     public DeskDetail? Desk(string nodeId) => null;
@@ -191,6 +285,12 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             asked = [.. plan.Choices.Concat(plan.Landing?.Choices ?? []).Concat(plan.EndedChoices).Select(choice => Asking(choice, plan.Address))];
         }
 
+        if (state is null && SpecialistOf(id) is { } specialist)
+        {
+            agent = specialist.Picture.Name;
+            state = _specialistConversations.GetValueOrDefault(id, ConversationState.Initial);
+        }
+
         if (state is null)
         {
             return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) : null;
@@ -206,6 +306,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .Concat(agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } desk
                 ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow())
                 : [])
+            .Concat(agent == "Desk" ? PassedToDesk(id) : [])
             .ToList();
         return new Conversation(items)
         {
@@ -216,6 +317,73 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             TurnSince = state.OpenSince,
         };
     }
+
+    private (string Repository, SpecialistPicture Picture)? SpecialistOf(string nodeId)
+    {
+        foreach (var (key, reading) in _pictures)
+        {
+            if (reading.Pictures.FirstOrDefault(p => WorldView.SpecialistNodeId(key, p.Name) == nodeId) is { } picture)
+            {
+                return (key, picture);
+            }
+        }
+
+        return null;
+    }
+
+    private volatile IReadOnlyDictionary<string, ConversationState> _specialistConversations = new Dictionary<string, ConversationState>();
+
+    /// <summary>Reads the conversation of every Specialist shown, as <see cref="Refresh"/> reads a Desk's. Returns whether any had more in it.</summary>
+    private bool RefreshSpecialistConversations()
+    {
+        var before = _specialistConversations;
+        var states = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var (repository, reading) in _pictures)
+        {
+            foreach (var picture in reading.Pictures)
+            {
+                var id = WorldView.SpecialistNodeId(repository, picture.Name);
+                var state = before.GetValueOrDefault(id, ConversationState.Initial);
+                try
+                {
+                    var folder = SpecialistRoom.Folder(_dataFolder, repository, picture.Name);
+                    if (Directory.Exists(folder))
+                    {
+                        state = ConversationHost.Read(folder);
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    _logger.LogWarning(e, "The conversation of {Specialist} of {Repository} could not be read.", picture.Name, repository);
+                }
+
+                states[id] = state;
+                changed |= !before.TryGetValue(id, out var was) || was.LastSeq != state.LastSeq || (was.OpenTurn is null) != (state.OpenTurn is null);
+            }
+        }
+
+        changed |= before.Count != states.Count;
+        if (changed)
+        {
+            _specialistConversations = states;
+        }
+
+        return changed;
+    }
+
+    /// <summary>What the Specialists of a repository passed to its Desk, each told in the Desk's conversation as the Specialist who passed it.</summary>
+    private IEnumerable<ConversationItem> PassedToDesk(string deskId) =>
+        _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == deskId) is { } desk && _pictures.TryGetValue(desk.Key, out var reading)
+            ? reading.Pictures.SelectMany(picture => picture.Questions.Select(question => new ConversationItem(
+                $"passed/{picture.Name.ToLowerInvariant()}/{question.Key}",
+                Widget: new OtherWidget("passed to the Desk", picture.Name, picture.LastTurn ?? _time.GetUtcNow(),
+                [
+                    new("From", picture.Name),
+                    new("Matter", question.Title),
+                    new("Said", question.Line),
+                ]))))
+            : [];
 
     private TaskView? TaskOf(string nodeId) =>
         _tasks.Tasks.FirstOrDefault(t => WorldView.TaskNodeId(t.Repository, t.TaskId) == nodeId);
@@ -284,12 +452,14 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         var ownersChanged = RefreshOwners();
         var headsMoved = RefreshHistories();
-        if (changed || notesChanged || ownersChanged || headsMoved)
+        var specialistsMoved = RefreshSpecialists();
+        specialistsMoved |= RefreshSpecialistConversations();
+        if (changed || notesChanged || ownersChanged || headsMoved || specialistsMoved)
         {
             Raise();
         }
 
-        return changed || notesChanged || ownersChanged || headsMoved;
+        return changed || notesChanged || ownersChanged || headsMoved || specialistsMoved;
     }
 
     /// <summary>Reads the note of every plan shown, and the conversation of the owner of every plan that goes on.</summary>

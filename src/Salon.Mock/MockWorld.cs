@@ -9,7 +9,7 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed
+public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISpecialistCommands
 {
     private readonly List<UnchangedPass> _passes = [];
     private readonly List<(string Repository, UnreadTask Task)> _unread = [];
@@ -841,6 +841,32 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         _doing[id] = doing;
         _talkable.Add(id);
         return id;
+    }
+
+    private readonly Dictionary<string, SpecialistPicture> _specialists = new(StringComparer.Ordinal);
+
+    public SpecialistPicture? Specialist(string nodeId)
+    {
+        lock (_gate)
+        {
+            return _specialists.GetValueOrDefault(nodeId);
+        }
+    }
+
+    /// <summary>
+    /// A Specialist of the repository, inside its Desk. One that is active or paused may be talked to. Returns its node's id.
+    /// </summary>
+    internal string AddSpecialist(string repository, SpecialistPicture picture)
+    {
+        var node = WorldView.SpecialistNode(repository, picture);
+        _extras.Add(node);
+        _specialists[node.Id] = picture;
+        if (node.MayBeTalkedTo)
+        {
+            _talkable.Add(node.Id);
+        }
+
+        return node.Id;
     }
 
     /// <summary>A commit newer than those the repository already has.</summary>

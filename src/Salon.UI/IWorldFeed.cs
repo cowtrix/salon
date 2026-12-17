@@ -262,6 +262,12 @@ public interface IWorldFeed
     /// <summary>The note left for a plan's owner, by the plan's node id. Null where none was left.</summary>
     OwnerNoteView? OwnerNote(string nodeId) => null;
 
+    /// <summary>
+    /// What is shown of a Specialist node: how it stands, its goal, plans, notes, reasons, spending and questions.
+    /// Null for a node that is not a Specialist. Reading it writes nothing.
+    /// </summary>
+    SpecialistPicture? Specialist(string nodeId) => null;
+
     /// <summary>By the id of a node that may be talked to, or of a link between two that talk. Null when there is none.</summary>
     Conversation? Conversation(string id);
 

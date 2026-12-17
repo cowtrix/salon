@@ -715,6 +715,12 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, "Say what is to change: work is sent back with a note.");
             }
 
+            // Refused here, the gate stays open to be approved or declined.
+            if (task.State.Specialist is { } delegator && Limit.ArchivedRefusal(delegator) is { } retired)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"{retired} No more work is done for it: approve or decline the gate.");
+            }
+
             var before = task.Workflow.Steps.Take(task.Workflow.IndexOf(gate)).ToList();
             var back = to is null
                 ? before.LastOrDefault(s => s.Kind == StepKind.Author)
@@ -1458,6 +1464,10 @@ public sealed class Driver
                 WriteTakenIn();
                 switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
+                    // Asked with the task already held, so that an archive either counts it as running or is seen here.
+                    case RunStep step when step.Step.RunsOnProvider && State.Specialist is { } delegator && driver.Limit.ArchivedRefusal(delegator) is { } retired:
+                        Append(new Escalated { StepId = step.Step.Id, Reason = retired });
+                        break;
                     case RunStep step when step.Step.RunsOnProvider && HeldNow() is { } held:
                         Append(new BudgetExceeded { Used = held.Spent, Budget = held.May, Until = held.Until, Specialist = held.Specialist });
                         break;

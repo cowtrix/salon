@@ -1,0 +1,137 @@
+@namespace Salon.UI.World
+
+@* What a Specialist holds, read only: no move is made from here. Every text is written as text and so is escaped. *@
+<section class="specialist" aria-label="@($"{Picture.Name}, what it holds")">
+    @if (Picture.Why.Length > 0)
+    {
+        <div class="banner @(Picture.Phase == SpecialistPhase.NotHolding ? "failed" : "awaiting")" role="status">@Picture.Why</div>
+    }
+
+    @if (Picture.Problem is { } problem)
+    {
+        <div class="banner failed" role="alert">@problem</div>
+    }
+
+    <dl class="facts specialist-facts">
+        @if (Picture.Goal.Length > 0)
+        {
+            <div><dt>Goal</dt><dd class="specialist-goal">@Picture.Goal</dd></div>
+        }
+
+        @if (Picture.Progress.Length > 0)
+        {
+            <div><dt>Progress</dt><dd>@Picture.Progress</dd></div>
+        }
+
+        @if (Picture.LastTurn is { } last)
+        {
+            <div><dt>Last turn</dt><dd><time datetime="@last.ToString("o")">@Format.Day(last)</time></dd></div>
+        }
+
+        @if (Picture.Turning)
+        {
+            <div><dt>Now</dt><dd>Taking a turn</dd></div>
+        }
+    </dl>
+
+    @if (Picture.Spend is { } spend)
+    {
+        <h3>Spending</h3>
+        <dl class="facts specialist-spend">
+            <div><dt>Its cap</dt><dd>@spend.Spent.ToString("N0") of @spend.Cap.ToString("N0") tokens</dd></div>
+            @if (spend.RepositoryLimit is { } limit)
+            {
+                <div><dt>The repository</dt><dd>@((spend.RepositorySpent ?? 0).ToString("N0")) of @limit.ToString("N0") tokens</dd></div>
+            }
+        </dl>
+    }
+
+    <h3>Plans <span class="count">@Picture.Plans.Count</span></h3>
+    @if (Picture.Plans.Count == 0)
+    {
+        <p class="muted">No plan holds it.</p>
+    }
+    else
+    {
+        <ul class="waiting-list specialist-plans">
+            @foreach (var plan in Picture.Plans)
+            {
+                <li @key="plan">@plan</li>
+            }
+        </ul>
+    }
+
+    <h3>Tasks <span class="count">@Picture.Tasks.Count</span></h3>
+    @if (Picture.Tasks.Count == 0)
+    {
+        <p class="muted">None delegated.</p>
+    }
+    else
+    {
+        <ul class="waiting-list specialist-tasks">
+            @foreach (var task in Picture.Tasks)
+            {
+                <li @key="task.TaskId">
+                    <button type="button" class="as-link" @onclick="() => Session.Select(task.TaskId)">@task.Label</button>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Picture.Reasons.Count > 0)
+    {
+        <h3>Why it will take a turn <span class="count">@Picture.Reasons.Count</span></h3>
+        <ul class="specialist-reasons">
+            @foreach (var reason in Picture.Reasons)
+            {
+                <li>@reason</li>
+            }
+        </ul>
+    }
+
+    @if (Picture.Questions.Count > 0)
+    {
+        <h3>Questions <span class="count">@Picture.Questions.Count</span></h3>
+        <ul class="specialist-questions">
+            @foreach (var question in Picture.Questions)
+            {
+                <li @key="question.Key">
+                    <b>@(question.Title.Length > 0 ? question.Title : question.Key)</b>
+                    <StatusBadge Kind="waiting" Text="With the Desk" />
+                    <p>@question.Line</p>
+                </li>
+            }
+        </ul>
+    }
+
+    <h3>Notes <span class="count">@Picture.Notes.Count</span></h3>
+    @if (Picture.NotesProblem is { } notesProblem)
+    {
+        <div class="banner failed" role="alert">@notesProblem</div>
+    }
+    else if (Picture.Notes.Count == 0)
+    {
+        <p class="muted">No notes yet.</p>
+    }
+    else
+    {
+        <ul class="notes-list specialist-notes">
+            @foreach (var note in Picture.Notes)
+            {
+                <li>
+                    <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
+                    <span class="note-text">@note.Text</span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public SpecialistPicture Picture { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+}

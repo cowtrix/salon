@@ -1,0 +1,73 @@
+namespace Salon.Core;
+
+/// <summary>How a Specialist stands on this machine, as a person tells the states apart.</summary>
+public enum SpecialistPhase
+{
+    /// <summary>Committed, and not activated here.</summary>
+    Inactive,
+
+    Active,
+
+    /// <summary>Active, and takes no new turn or dispatch. Its running tasks go on.</summary>
+    Paused,
+
+    Archived,
+
+    /// <summary>Its committed definition does not hold, so nothing runs on it.</summary>
+    NotHolding,
+}
+
+/// <summary>One of a Specialist's local notes.</summary>
+public sealed record SpecialistNote(string Section, string Text, DateTimeOffset At);
+
+/// <summary>A task a Specialist delegated: its id in the repository, and what it is called.</summary>
+public sealed record SpecialistTaskLink(string TaskId, string Label);
+
+/// <summary>A matter a Specialist passed up. It goes to the Desk, which is where the first release has it go.</summary>
+public sealed record SpecialistQuestion(string Key, string Title, string Line);
+
+/// <param name="Spent">What the Specialist and its tasks spent in the period, in weighted tokens.</param>
+/// <param name="Cap">The Specialist's cap.</param>
+/// <param name="RepositorySpent">What the repository spent in the period; null where it sets no limit.</param>
+/// <param name="RepositoryLimit">The repository's limit with what was allowed beyond it; null where it sets none.</param>
+public sealed record SpecialistSpend(long Spent, long Cap, long? RepositorySpent, long? RepositoryLimit);
+
+/// <summary>
+/// What one machine knows of one Specialist to show: read only, and only of this machine. Nothing in it is
+/// another Specialist's.
+/// </summary>
+public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
+{
+    /// <summary>Why it is not active, or does not hold; empty for one that is active.</summary>
+    public string Why { get; init; } = "";
+
+    public string Goal { get; init; } = "";
+
+    /// <summary>How its progress is judged, as its definition says.</summary>
+    public string Progress { get; init; } = "";
+
+    /// <summary>The plans that hold its work: those with a <c>Specialist: &lt;name&gt;</c> line.</summary>
+    public IReadOnlyList<string> Plans { get; init; } = [];
+
+    public IReadOnlyList<SpecialistNote> Notes { get; init; } = [];
+
+    public string? NotesProblem { get; init; }
+
+    /// <summary>What waits for its next turn, one line for each reason.</summary>
+    public IReadOnlyList<string> Reasons { get; init; } = [];
+
+    /// <summary>When it was last given a turn; null where it has had none.</summary>
+    public DateTimeOffset? LastTurn { get; init; }
+
+    /// <summary>Why its last turn failed while what was said to it is unanswered.</summary>
+    public string? Problem { get; init; }
+
+    /// <summary>A turn is under way.</summary>
+    public bool Turning { get; init; }
+
+    public SpecialistSpend? Spend { get; init; }
+
+    public IReadOnlyList<SpecialistQuestion> Questions { get; init; } = [];
+
+    public IReadOnlyList<SpecialistTaskLink> Tasks { get; init; } = [];
+}

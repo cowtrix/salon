@@ -1,0 +1,234 @@
+using Bunit;
+using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.Mock;
+using Salon.UI.Layout;
+using Salon.UI.World;
+
+namespace Salon.UI.Tests;
+
+/// <summary>What a person meets of a repository's Specialists: pressing one, its column, and what it passes to the Desk.</summary>
+public class SpecialistTests : PlaneContext
+{
+    private const string Exports = "demo/@specialist/exports";
+    private const string Reports = "demo/@specialist/reports";
+    private const string Desk = "demo/@desk";
+
+    private BunitNavigationManager Navigation => (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+
+    private SpecialistTests Scene(string scene = "specialists")
+    {
+        Open(scene);
+        WithCommands();
+        return this;
+    }
+
+    private static string Text(IRenderedComponent<WorldColumn> column) => column.Find(".column-detail").TextContent;
+
+    [Theory]
+    [InlineData("dormant", false)]
+    [InlineData("resting", true)]
+    [InlineData("retired", false)]
+    [InlineData("broken", false)]
+    public void Pressing_a_specialist_that_takes_no_turn_selects_it_and_leaves_the_bar_alone(string name, bool talks)
+    {
+        Scene("specialist-states");
+        var id = $"demo/@specialist/{name}";
+
+        Session.SelectToTalk(id);
+
+        Assert.Equal(id, Session.Selected);
+        Assert.Equal(talks ? id : Desk, Session.Listener?.Id);
+    }
+
+    [Fact]
+    public void The_states_that_do_not_work_each_show_their_own_banner_in_the_column_and_an_active_one_shows_none()
+    {
+        Scene("specialist-states");
+        var banners = new List<string>();
+        foreach (var name in new[] { "dormant", "resting", "retired", "broken" })
+        {
+            Session.Select($"demo/@specialist/{name}");
+            var banner = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist .banner").Single();
+            banners.Add(banner.TextContent);
+            Assert.Equal(name == "broken", banner.ClassList.Contains("failed"));
+        }
+
+        Assert.Equal(4, banners.Distinct().Count());
+    }
+
+    [Fact]
+    public void An_active_specialist_shows_no_banner()
+    {
+        Scene();
+        Session.Select(Exports);
+        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist .banner"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task On_a_narrow_window_a_specialist_pressed_or_linked_to_shows_its_column_with_a_way_back(bool linked)
+    {
+        Scene();
+        var frame = Render<WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, linked ? Exports : null));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        if (!linked)
+        {
+            await frame.InvokeAsync(() => Session.Select(Exports));
+        }
+
+        Assert.Equal(Exports, Session.Selected);
+        Assert.Equal("Exports", frame.Find("aside.column h2").TextContent.Trim());
+        Assert.NotEmpty(frame.FindAll("aside.column > .back"));
+        Assert.Empty(frame.FindAll("aside.column textarea"));
+    }
+
+    [Fact]
+    public async Task A_specialist_is_drawn_as_a_persistent_agent_and_pressing_it_selects_it_and_points_the_bar_at_it()
+    {
+        Scene();
+        var plane = RenderPage();
+        plane.WaitForState(() => plane.FindAll(".mark").Count > 0);
+
+        var mark = plane.Find($"[id='mark:{Exports}']");
+        Assert.Single(mark.QuerySelectorAll(":scope > circle.persistent-ring"));
+        Assert.Empty(mark.QuerySelectorAll(".glyph, .icon"));
+
+        mark.Click();
+        await Task.Yield();
+
+        Assert.Equal(Exports, Session.Selected);
+        Assert.Equal(Exports, Session.Listener?.Id);
+        var bar = Render<CommandBar>();
+        Assert.Contains("To Exports", bar.Find(".bar-to").TextContent);
+        var column = plane.Find("aside.column");
+        Assert.Contains("Exports", column.QuerySelector("h2")!.TextContent);
+        Assert.Empty(column.QuerySelectorAll("textarea"));
+    }
+
+    [Fact]
+    public void An_address_naming_a_specialist_opens_the_plane_and_the_list_with_it_selected()
+    {
+        Scene();
+        Navigation.NavigateTo($"/plane?at={Uri.EscapeDataString(Exports)}");
+        var plane = RenderPage();
+        plane.WaitForState(() => plane.FindAll(".mark").Count > 0);
+
+        Assert.Equal(Exports, Session.Selected);
+        Assert.Equal("Exports", plane.Find("aside.column h2").TextContent.Trim());
+        Assert.Contains("Exports finish", plane.Find("aside.column .specialist").TextContent);
+
+        Session.Clear();
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(Reports)}");
+        var list = RenderList();
+
+        Assert.Equal(Reports, Session.Selected);
+        Assert.Contains("selected", list.Find($"[id='row:{Reports}']").ClassList);
+        Assert.Contains("Reports", list.Find("aside.column h2").TextContent);
+    }
+
+    [Fact]
+    public void The_column_shows_a_specialists_goal_spending_tasks_reasons_question_and_notes()
+    {
+        Scene();
+        Session.Select(Exports);
+
+        var text = Text(Render<WorldColumn>(p => p.Add(x => x.Session, Session)));
+
+        Assert.Contains("Exports finish", text);
+        Assert.Contains("180,000 of 500,000", text);
+        Assert.Contains("420,000 of 2,000,000", text);
+        Assert.Contains("DEM-PL-1-exports-resume", text);
+        Assert.Contains("is at its gate", text);
+        Assert.Contains("Export file format", text);
+        Assert.Contains("With the Desk", text);
+        Assert.Contains("Ask the Desk before changing", text);
+        Assert.Equal(2, Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist-tasks li").Count);
+    }
+
+    [Theory]
+    [InlineData(Exports, Reports)]
+    [InlineData(Reports, Exports)]
+    public void One_specialists_column_and_conversation_never_hold_what_belongs_to_another(string selected, string other)
+    {
+        Scene();
+        var mine = World.Specialist(selected)!;
+        var theirs = World.Specialist(other)!;
+        Session.SelectToTalk(selected);
+
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        var bar = Render<CommandBar>();
+        var shown = Text(column) + bar.Find(".bar-panel").TextContent;
+
+        Assert.Contains(mine.Goal, shown);
+        Assert.DoesNotContain(theirs.Goal, shown);
+        Assert.DoesNotContain(theirs.Progress, shown);
+        Assert.All(theirs.Notes, note => Assert.DoesNotContain(note.Text, shown));
+        Assert.All(theirs.Reasons, reason => Assert.DoesNotContain(reason, shown));
+        Assert.All(theirs.Tasks, task => Assert.DoesNotContain(task.Label, column.FindAll(".specialist-tasks li").Select(li => li.TextContent).Aggregate("", (a, b) => a + b)));
+        Assert.All(theirs.Questions, question => Assert.DoesNotContain(question.Title, shown));
+        Assert.DoesNotContain($"{theirs.Spend!.Spent:N0} of", shown);
+        Assert.DoesNotContain(World.Conversation(other)!.Items.Select(i => i.Message?.Text).First(t => t is not null)!, shown);
+    }
+
+    [Fact]
+    public void A_question_passed_to_the_desk_is_drawn_in_the_desks_bar_with_the_specialist_who_passed_it()
+    {
+        Scene();
+
+        Session.SelectToTalk(Desk);
+        var bar = Render<CommandBar>();
+
+        Assert.Contains("Export file format", bar.Find(".bar-panel").TextContent);
+        Assert.Contains("Exports", bar.Find(".bar-panel").TextContent);
+    }
+
+    [Fact]
+    public async Task Leaving_a_specialist_for_the_desk_selects_the_desk_and_on_a_narrow_window_back_returns_in_the_history()
+    {
+        Scene();
+        var frame = Render<WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, null));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        await frame.InvokeAsync(() => Session.Select(Exports));
+        Assert.NotEmpty(frame.FindAll("aside.column > .back"));
+        var crumb = frame.FindAll("aside.column .column-crumbs button").Single(b => b.TextContent == "Desk");
+
+        crumb.Click();
+
+        Assert.Equal(Desk, Session.Selected);
+        Assert.Contains("Desk", frame.Find("aside.column h2").TextContent);
+
+        await frame.InvokeAsync(() => Session.Select(Reports));
+        frame.Find("aside.column > .back").Click();
+
+        frame.WaitForAssertion(() => Assert.Single(Script.Of("back")));
+    }
+
+    [Fact]
+    public void Back_from_a_specialist_that_was_linked_straight_to_shows_the_skin_without_leaving_the_page()
+    {
+        Scene();
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(Exports)}");
+        var list = RenderList();
+
+        list.Find("aside.column > .back").Click();
+
+        Assert.Null(Session.Selected);
+        Assert.Empty(list.FindAll("aside.column > .back"));
+    }
+
+    [Fact]
+    public void A_task_a_specialist_delegated_is_opened_from_its_column()
+    {
+        Scene();
+        Session.Select(Exports);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        column.FindAll(".specialist-tasks li button").First().Click();
+
+        Assert.Equal(NodeKind.Task, Session.Subject!.Kind);
+    }
+}

@@ -20,7 +20,7 @@
     var toTop = Node.Kind == NodeKind.Plan ? 70 / (5.6 + (0.6 * Math.PI)) : 0;
 }
 
-<g id="@(Proxy is { } key ? ProxyId(key) : ElementId(Node.Id))" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Proxy is null ? "" : "proxy") @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "") @(Node.Checking ? "checking" : "") @(Node.Next is not null ? "next" : "")"
+<g id="@(Proxy is { } key ? ProxyId(key) : ElementId(Node.Id))" class="mark @Node.Kind.ToString().ToLowerInvariant() @sign @(Proxy is null ? "" : "proxy") @(Selected ? "selected" : "") @(Focused ? "focused" : "") @(Node.Stalled ? "stalled" : "") @(Node.Checking ? "checking" : "") @(Node.Next is not null ? "next" : "") @(Node.Phase is { } phase ? $"phase-{phase.ToString().ToLowerInvariant()}" : "")"
    style="transform: translate(@(PlaneIcons.N(Place.X))px, @(PlaneIcons.N(Place.Y))px)"
    role="button" aria-label="@SpokenText" aria-pressed="@(Selected ? "true" : "false")" @attributes="Tip.On(NodeTips.Of(Node, After, Joined, named: true))"
    @onclick="() => OnSelect.InvokeAsync(Node.Id)" @onclick:stopPropagation="true">
@@ -29,7 +29,7 @@
     {
         <rect class="body" x="@PlaneIcons.N(-r)" y="@PlaneIcons.N(-r)" width="@PlaneIcons.N(2 * r)" height="@PlaneIcons.N(2 * r)" rx="@PlaneIcons.N(r * 0.3)" />
     }
-    else if (Node.Kind == NodeKind.Desk)
+    else if (Node.Kind is NodeKind.Desk or NodeKind.Specialist)
     {
         <PersistentMark R="r" />
     }
@@ -65,7 +65,7 @@
     {
         <path class="glyph" d="@glyph" transform="@(lift)scale(@PlaneIcons.N(Step ? PlaneShape.GlyphScale(r) : r / 20))" />
     }
-    else if (Node.Kind == NodeKind.Desk)
+    else if (Node.Kind is NodeKind.Desk or NodeKind.Specialist)
     {
     }
     else if (Node is { Kind: NodeKind.PlanStep, Letter: { Length: > 0 } letter })

@@ -303,6 +303,17 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .modal .banner { margin: 0; }
 .modal-foot { align-items: center; display: flex; gap: 0.6rem; }
 .modal-foot .hint { flex: 1; font-size: 0.87rem; }
+.grant-comparison { border-collapse: collapse; table-layout: fixed; width: 100%; }
+.grant-comparison th, .grant-comparison td { overflow-wrap: anywhere; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
+.grant-comparison tr.waits td { font-weight: 600; }
+.specialist-moves, .specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
+.specialist-move { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin-bottom: 0.3rem; }
+.specialist-move .why { flex: 1 1 12rem; }
+.specialist-decide { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+.specialist-listeners li > :not(b) { margin-left: 0.5rem; }
+.grant-withdrawn { margin: 0.25rem 0; padding-left: 1.2rem; }
+.listener-form { display: grid; gap: 0.4rem; margin: 0.5rem 0; }
+.listener-form label, .listener-preview label { display: grid; gap: 0.15rem; }
 
 /* A long text: its first line where it stands, and the whole in a dialog. The dialog sits wherever the line does, so it sets what it would otherwise take from there. */
 .long-text { align-items: baseline; display: flex; gap: 0.6rem; min-width: 0; }
@@ -1135,6 +1146,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .glyph { fill: none; pointer-events: none; stroke: var(--status); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
 .persistent-ring { fill: none; pointer-events: none; stroke: var(--status); stroke-width: 2.5; }
 .mark.desk .persistent-ring { stroke-width: 4; }
+.mark.phase-inactive, .mark.phase-archived { opacity: .55; }
+.mark.phase-paused .persistent-ring, .mark.phase-notholding .persistent-ring { stroke-dasharray: 5 4; }
 .plane-key .persistent-ring { stroke: var(--muted); stroke-width: 1.6; }
 .speaker-mark { flex: none; height: 1.4rem; width: 1.4rem; }
 .speaker-mark .body, .speaker-mark .persistent-ring { fill: none; stroke: var(--muted); stroke-width: 1.6; }

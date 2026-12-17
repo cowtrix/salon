@@ -123,7 +123,8 @@ public static class HostApp
             services.AddSingleton(provider => new DeskFeed(
                 provider.GetRequiredService<FolderTaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<DeskFeed>>(),
                 provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<CommitHistoryReader>(),
-                provider.GetService<ServedCommands>() is { } served ? served.Commands.GiveDeskTurnAsync : null));
+                provider.GetService<ServedCommands>() is { } served ? served.Commands.GiveDeskTurnAsync : null,
+                provider.GetRequiredService<SpecialistPictures>()));
             services.AddSingleton<IWorldFeed>(provider => provider.GetRequiredService<DeskFeed>());
             services.AddHostedService(provider => provider.GetRequiredService<DeskFeed>());
             services.AddSingleton(provider =>
@@ -150,6 +151,9 @@ public static class HostApp
             services.AddSingleton<ISpendingCommands>(provider => new SpendingCommands(
                 provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<SpendingLimitFactory>(),
                 provider.GetRequiredService<UsageFeed>().RequestRefresh));
+            services.AddSingleton<ISpecialistCommands>(provider => new SpecialistCommands(
+                provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ISourceControl>(), Data(provider)!,
+                provider.GetRequiredService<TimeProvider>(), () => provider.GetService<ITaskCommands>()));
             AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
             services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
         }

@@ -37,8 +37,8 @@ A Specialist is defined by one committed file, `docs/salon/specialists/<name>.js
 every checkout shares. Salon can read and check definitions, keep their
 [activation](#activation-on-this-machine), match its [listeners](#listeners) and keep an active
 Specialist's [conversation](#a-specialists-conversation), from which it starts its
-[tasks](#a-specialists-tasks). The server gives it [turns](#a-specialists-turns). No page shows
-Specialists yet.
+[tasks](#a-specialists-tasks). The server gives it [turns](#a-specialists-turns). The page shows
+Specialists and lets a person operate them.
 
 | Key | What it holds |
 | --- | --- |
@@ -106,8 +106,8 @@ An example for Nova, where `concepts` is a scope over the concept documents alon
 ## Activation on this machine
 
 Every definition starts inactive. Finding or landing one activates nothing. Activating,
-confirming and declining are a person's acts; no agent has a tool for them, and no command or
-page offers them yet.
+confirming and declining are a person's acts; no agent has a tool for them, and the page offers
+them through the server's Specialist moves. So are [pause, resume, rescan and archive](#pause-resume-rescan-and-archive).
 
 Salon keeps in `specialists.json` of its data folder, by the root of the main checkout and the
 Specialist's name: whether it is active, the definition accepted here with what its territory
@@ -138,6 +138,31 @@ Activating and confirming are of the difference the person was shown. If the def
 territory changed since, salon refuses and gives the new difference. A change that is undone
 before salon reads it is not seen.
 
+## Pause, resume, rescan and archive
+
+These are a person's moves on an active Specialist, and no agent has a tool for them. Salon
+offers them to a page through `ISpecialistCommands`, with why each is unavailable now and what
+of the Specialist is running. The page calls them, with Activate, Confirm, Decline, the
+listeners' inspection, edits, promotion and preview, from a Specialist's column. Completing an objective leaves
+a Specialist available, and there is no lifetime setting.
+
+- **Pause** stops new turns and dispatch, including a repeated dispatch that would resume an
+  interrupted task. Tasks already running go on and keep their own controls. What its listeners
+  hear is kept for after **Resume**, and a matter that would wait on it passes up meanwhile.
+- **Rescan** looks at once for what its [listeners](#listeners) hear, also while it is paused.
+- **Archive** is refused while the Specialist has running work, and says what runs: a turn of
+  its own, or a task it delegated that [counts as running](../concepts/SAL-CN-5-running.md),
+  which a process drives and which waits on no person. A task at a gate and a pending step of a
+  plan do not hold it, and nothing is handed over to the Desk. The person confirms it with the
+  Specialist named; cancelling changes nothing. The check is made again as it is confirmed, so
+  work that began meanwhile refuses it, and work that begins after it is refused.
+
+An archived Specialist is given no turn, dispatches nothing and hears nothing. `say` and `retry`
+are refused. No agent step is taken for a task it delegated: one that would take one stops and
+says so. A gate it left stays the person's to approve or decline, and cannot be sent back.
+Deciding it wakes nothing. Its conversation, notes and task records are kept. There is no way
+back: activating or confirming an archived Specialist is refused.
+
 ## Listeners
 
 A listener says which events a Specialist is told of. What they hear is
@@ -166,7 +191,8 @@ The person, the repository's Desk and the Specialist itself, for its own only, c
 listeners and add, change or remove custom ones. An edit holds at once, is kept in
 `specialists.json` of the data folder, and is never committed. Editing needs an active
 Specialist with a grant in effect. The Desk and the Specialist use the `listeners` tool. The
-person's side is an engine operation, `SpecialistListeners`; no command or page offers it yet.
+person's side is an engine operation, `SpecialistListeners`, which the page offers from the
+Specialist's column. Promotion there starts the same `specialist` workflow task.
 
 - **Scope.** A watched path must lie within the Specialist's write territory, its sources or the
   paths of its default listeners. Any other is refused. To watch gives no leave to write.
@@ -189,7 +215,8 @@ nothing here.
 Salon collects what an active Specialist's listeners hear as reasons for a later turn, each with
 the rules that matched and their evidence: the assignment event, or the paths and the commit. It
 runs no model and spends nothing. The server's look for [turns](#a-specialists-turns) collects
-them, through the engine's `SpecialistEvents`. No command or page shows the waiting reasons.
+them, through the engine's `SpecialistEvents`. No command or page shows the waiting reasons;
+the page's preview shows what a rescan would find.
 
 - **The baseline.** Activating records the branch and commit checked out in the main checkout,
   and what its earlier tasks' logs already said. Nothing before that is an event. The activation
@@ -263,7 +290,7 @@ salon specialist show <repository> <name>          what waits, and why the last 
 - **One turn at a time**, and it takes everything that waits: the reasons its listeners heard,
   what the person said and the matters passed to it. What arrives during the turn, also an
   answer, waits for the next.
-- **No turn** is given while the Specialist is not active, is paused, has no grant in effect or
+- **No turn** is given while the Specialist is not active, is paused or archived, has no grant in effect or
   is at a [spending bound](#what-a-specialist-may-spend). What waits is kept.
 - **A failed or refused turn** keeps its reasons, and nothing gives another until
   `salon specialist retry`. Matters that would go to this Specialist pass up meanwhile.
@@ -287,7 +314,7 @@ tasks and how each stands.
   id is started again. Where it does, and no process drives the unfinished task, salon resumes it.
   A repeated dispatch does this, and so does the [turn](#a-specialists-turns) that follows a
   failed or cut-off one.
-- **A refusal** says why, makes no task and gives no address: an inactive or paused Specialist, a
+- **A refusal** says why, makes no task and gives no address: an inactive, paused or archived Specialist, a
   [spending bound](#what-a-specialist-may-spend), or a workflow, territory or right beyond the
   grant.
 - **Landing** is a person's. A workflow must end at a gate, which only a person decides, and a
@@ -315,8 +342,64 @@ resumes and restarts.
   is confirmed.
 - **With no grant in effect**, as when the definition is gone or its cap is above the
   repository's limit, a delegated task is held the same way.
-- **A paused Specialist** is given no new turn and dispatches nothing. Its running tasks go on
-  and keep their own controls. No command or page pauses one yet.
+- **A paused or archived Specialist** is given no new turn and dispatches nothing. See
+  [pause, resume, rescan and archive](#pause-resume-rescan-and-archive).
+
+## Migration trial
+
+The trial is the person's. It is run on Nova by the person, with an installed build that holds
+the landing of this plan's last step. No agent writes to Nova or activates a Specialist there,
+and approving the plan authorises neither. The same course was rehearsed offline, with
+simulated source control and a scripted provider, on a repository laid out like Nova
+(`NovaMigrationDispatchTests`, `NovaMigrationRehearsalTests`). That shows how salon behaves, not
+what a model does or what Nova holds.
+
+**Setup**
+
+1. In Nova, confirm the branch the main checkout has. Salon reads committed work on it alone.
+2. Have a scope, such as `concepts`, over the concept documents, the Salon index and the
+   migration plan alone, and check that the `docs` workflow runs in Nova. The
+   [example definition](#specialist-definitions) names both.
+3. Have the Desk draft `Migration`, then read its paths, listeners and cap before approving
+   the definition at Nova's own gate. Landing it starts nothing: the Specialist shows inactive.
+4. Preview what its listeners would hear from a commit you name. This runs no model.
+5. Activate on one machine, having seen the definition and cap. The activation is its first
+   reason, and the history before it is not heard.
+
+**The evidence to expect**
+
+- No turn, spend or task while it is inactive.
+- One turn for the activation, then one turn for all the commits to its sources between two
+  looks, naming each path and commit.
+- A task of the `docs` workflow, one for each key however often the Specialist repeats the call,
+  waiting at the last gate for you. A new concept has one `CN` address, recorded on the task;
+  a change to an existing concept has none and keeps its own.
+- A turn for the task's landing or decline, once. The landed files are not heard again as a change.
+- A declined task is not started again by the Specialist. It is given the outcome as a reason,
+  and what it does next is its judgement; the brief says to pass a matter up when unsure.
+- A cap reached stops turns and dispatch, and its reasons wait.
+
+**Recovery**
+
+- *A failed or refused turn* keeps its reasons. Read `salon specialist show <repository> <name>`
+  and, when the cause is mended, `salon specialist retry <repository> <name>`.
+- *A cut-off task* is carried on by the same dispatch repeated or by the next turn, which sets
+  each recorded dispatch against its task log first. `salon resume <task>` does the same by hand.
+  It makes no second task and takes no second address.
+- *A restart* of the server or the machine gives the same batch of reasons again until a turn
+  that was told of it has succeeded. Rescan looks again at the committed branch.
+- *A branch switch or a lost baseline* asks for a fresh baseline; nothing is heard until you take it.
+
+**How to stop**
+
+- **Pause** stops new turns and dispatch at once. Running tasks go on, and what it hears is
+  kept for **Resume**.
+- **Archive** is refused while a turn or a running task of its own runs; the page names what.
+  Confirm it with the Specialist named. It cannot be undone, and a gate it left stays yours.
+- **A grant is withdrawn** at once when its definition is committed with less: a narrower
+  scope, fewer workflows, a lower cap, or the file deleted. Declining a later expansion does
+  not bring a withdrawn permission back. Nothing runs on a Specialist with no grant in effect,
+  and a task of it is held before its next step and before landing.
 
 ## How the feed reads
 
@@ -335,5 +418,11 @@ resumes and restarts.
   its first event differs from the one read first.
   A plan task's view is built from what that reading has, where the log has not moved since.
   The repository is asked once for each branch tip, branch and commit each plan needs.
+- **The Specialists.** Each repository's Specialists are read at most every 3 seconds, not by
+  stamp. A reading takes the activations' lock, loads the committed definitions, lists and reads
+  the unfinished plans at head, and counts the period's logs again for each active or paused
+  Specialist's spend. A reading that differs from the last is the only one the page is told of.
+  A quiet refresh between two readings asks git nothing. Each Specialist's conversation is read
+  at every refresh, as a Desk's is, and held for the page.
 - What a plan has used is still counted from each plan task's log, so a plan task's log is
   opened a second time by that count. Sharing it needs `Salon.Engine` changed.

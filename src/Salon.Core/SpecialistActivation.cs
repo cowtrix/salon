@@ -13,11 +13,23 @@ public sealed record SpecialistActivation(string Name, bool Active, Specialist? 
     /// <summary>A paused Specialist takes no new turn and dispatches nothing. Its running tasks go on.</summary>
     public bool Paused { get; init; }
 
+    /// <summary>
+    /// An archived Specialist takes no turn, and no agent step is taken for it. <see cref="Accepted"/> stays, as what
+    /// its finished work is still judged against when a person lands it.
+    /// </summary>
+    public bool Archived { get; init; }
+
     /// <summary>The listener adjustments made on this machine, over the definition's defaults.</summary>
     public IReadOnlyList<ListenerEdit> Edits { get; init; } = [];
 
     /// <summary>What has been looked at and heard since activation; null where there is no baseline to look from.</summary>
     public SpecialistInbox? Inbox { get; init; }
+
+    /// <summary>
+    /// What the definition has withdrawn from <see cref="Accepted"/> while something else still waits: each line is
+    /// what was accepted and what holds now. Cleared where the person accepts or declines, and where nothing waits.
+    /// </summary>
+    public IReadOnlyList<GrantRow> Withdrawn { get; init; } = [];
 }
 
 /// <summary>What activating or confirming would accept: from what holds here to what is committed.</summary>
@@ -39,8 +51,45 @@ public sealed record SpecialistStanding(
     /// <inheritdoc cref="SpecialistActivation.Paused"/>
     public bool Paused { get; init; }
 
+    /// <inheritdoc cref="SpecialistActivation.Archived"/>
+    public bool Archived { get; init; }
+
+    /// <summary>What an archived Specialist may still have landed for it, and nothing else; null for any other.</summary>
+    public Specialist? Retired { get; init; }
+
     /// <summary>The difference an active Specialist still asks the person about.</summary>
     public SpecialistDifference? Pending => Active && !Declined ? Difference : null;
+
+    /// <inheritdoc cref="SpecialistActivation.Withdrawn"/>
+    public IReadOnlyList<GrantRow> Withdrawn { get; init; } = [];
+}
+
+/// <summary>What of a Specialist is under way: a turn of its own, and the tasks it delegated that are running (SAL-CN-5).</summary>
+public sealed record SpecialistWork(bool Turn, IReadOnlyList<string> Tasks)
+{
+    public bool Any => Turn || Tasks.Count > 0;
+
+    public string Describe() => string.Join(", ", Tasks.Select(t => $"task {t}").Prepend(Turn ? "a turn" : "").Where(w => w.Length > 0));
+}
+
+/// <summary>Why each of the person's moves on a Specialist cannot be made now; null where it can.</summary>
+/// <param name="Running">What is under way, which is what holds Archive.</param>
+public sealed record SpecialistControlState(
+    SpecialistStanding Standing, SpecialistWork Running, string? Pause, string? Resume, string? Rescan, string? Archive)
+{
+    public static SpecialistControlState Of(SpecialistStanding standing, SpecialistWork running)
+    {
+        var name = standing.Name;
+        var gone = standing.Archived ? $"{name} is archived."
+            : !standing.Active ? $"{name} is not active on this machine."
+            : null;
+        return new(
+            standing, running,
+            gone ?? (standing.Paused ? $"{name} is already paused." : null),
+            gone ?? (standing.Paused ? null : $"{name} is not paused."),
+            gone ?? (standing.Effective is null ? $"Nothing may run on {name}: its committed definition does not hold." : null),
+            gone ?? (running.Any ? $"{name} has running work: {running.Describe()}." : null));
+    }
 }
 
 /// <summary>
@@ -56,6 +105,9 @@ public static class SpecialistGrants
         return activation with
         {
             Accepted = accepted,
+            Withdrawn = accepted is null ? activation.Withdrawn
+                : committed is not null && Same(accepted, committed) ? []
+                : activation.Accepted is { } was ? WithdrawnBy(activation.Withdrawn, was, accepted) : activation.Withdrawn,
             // With nothing accepted nothing is heard, and the edits wait for a grant to be held to.
             Edits = accepted is null ? activation.Edits : SpecialistListening.Rechecked(activation.Edits, accepted),
         };
@@ -65,6 +117,11 @@ public static class SpecialistGrants
     public static SpecialistStanding Standing(string name, SpecialistActivation? activation, Specialist? committed, IReadOnlyList<string> problems)
     {
         var accepted = activation?.Accepted;
+        if (activation?.Archived == true)
+        {
+            return new(name, false, null, null, false, problems) { Archived = true, Retired = accepted };
+        }
+
         var difference = committed is null || (accepted is not null && Same(accepted, committed))
             ? null
             : new SpecialistDifference(accepted, committed);
@@ -73,8 +130,27 @@ public static class SpecialistGrants
             difference is not null && activation?.Declined == difference.Fingerprint, problems)
         {
             Paused = activation?.Paused == true,
+            Withdrawn = difference is null ? [] : activation?.Withdrawn ?? [],
         };
     }
+
+    /// <summary>The lines already withdrawn, with those <paramref name="reduced"/> withdrew from <paramref name="was"/> now.</summary>
+    private static IReadOnlyList<GrantRow> WithdrawnBy(IReadOnlyList<GrantRow> already, Specialist was, Specialist reduced)
+    {
+        var now = SpecialistComparison.Of(new SpecialistDifference(was, reduced))
+            .Where(r => !SameItems(r.Accepted, r.Committed))
+            .Select(r => r with { Waits = true })
+            .ToList();
+        return
+        [
+            .. already.Select(a => now.FirstOrDefault(r => r.Field == a.Field) is { } r ? a with { Committed = r.Committed } : a),
+            .. now.Where(r => already.All(a => a.Field != r.Field)),
+        ];
+    }
+
+    /// <summary>Two lines list the same items, in any order.</summary>
+    private static bool SameItems(string a, string b) =>
+        a.Split(", ").Order(StringComparer.Ordinal).SequenceEqual(b.Split(", ").Order(StringComparer.Ordinal));
 
     private static bool Same(Specialist a, Specialist b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
 
