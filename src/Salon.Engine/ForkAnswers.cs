@@ -5,14 +5,17 @@ namespace Salon.Engine;
 /// <summary>The person's answer to a fork or question that an agent put in its conversation.</summary>
 public static class ForkAnswers
 {
-    private static readonly object Gate = new();
+    private static bool IsOpen(ConversationState state, string id) => state.Forks.Any(f => f.Put.Id == id && f.Open);
 
-    /// <summary>Withdraws an open fork, unless the person has answered it first.</summary>
+    /// <summary>
+    /// Withdraws an open fork, unless the person has answered it first. The check and the write are one act under
+    /// the log's lock, so an answer in another process cannot come between them.
+    /// </summary>
     public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string id)
     {
-        lock (Gate)
+        id = id.Trim();
+        while (true)
         {
-            id = id.Trim();
             if (ConversationHost.Read(settings.Directory).Forks.FirstOrDefault(f => f.Put.Id == id) is not { } fork)
             {
                 return (false, $"There is no question or choice {Desk.Brief(id)}.");
@@ -28,8 +31,10 @@ public static class ForkAnswers
                 return (false, $"{fork.Put.Id} is answered, and an answered one is not withdrawn.");
             }
 
-            host.Record(settings, new ForkWithdrawn { Id = fork.Put.Id });
-            return (true, "");
+            if (host.RecordIf(settings, s => IsOpen(s, fork.Put.Id), new ForkWithdrawn { Id = fork.Put.Id }))
+            {
+                return (true, "");
+            }
         }
     }
 
@@ -39,7 +44,7 @@ public static class ForkAnswers
     /// </summary>
     public static (bool Done, string Message) Record(ConversationHost host, ConversationSettings settings, string id, string? option, string? text, string saidBy)
     {
-        lock (Gate)
+        while (true)
         {
             if (ConversationHost.Read(settings.Directory).Forks.FirstOrDefault(f => f.Put.Id == id) is not { } fork)
             {
@@ -64,13 +69,15 @@ public static class ForkAnswers
 
             if (string.IsNullOrEmpty(option) && words.Length == 0)
             {
-                return (false, "A fork is answered with an option, with words, or with both.");
+                return (false, fork.Put.Options.Count == 0 ? "A question is answered with words." : "A fork is answered with an option, with words, or with both.");
             }
 
+            // The answer and the line that tells it are written together, so that neither is left without the other.
             var answer = new ForkAnswered { Id = fork.Put.Id, Option = string.IsNullOrEmpty(option) ? null : option, Words = words, By = ConversationState.Human };
-            host.Record(settings, answer);
-            host.Say(settings, saidBy, Desk.ForkAnswerLine(fork.Put, answer));
-            return (true, "");
+            if (host.RecordIf(settings, s => IsOpen(s, fork.Put.Id), answer, (saidBy, Desk.ForkAnswerLine(fork.Put, answer))))
+            {
+                return (true, "");
+            }
         }
     }
 }

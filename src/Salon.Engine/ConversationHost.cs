@@ -58,6 +58,48 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     }
 
     /// <summary>
+    /// Writes <paramref name="e"/>, and then what <paramref name="say"/> says if it is given, as one act under the log's
+    /// lock, but only where <paramref name="holds"/> is true of the log as it is under that lock. False, with nothing
+    /// written, where it is not: another process settled the matter first.
+    /// </summary>
+    public bool RecordIf(ConversationSettings settings, Func<ConversationState, bool> holds, TaskEvent e, (string From, string Text)? say = null)
+    {
+        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnModelsReported or TurnCompressed or SessionLost)
+        {
+            throw new ArgumentException("What is said, and the events of a turn, are written by the conversation itself.", nameof(e));
+        }
+
+        if (say is { From: not (ConversationState.Human or ConversationState.Salon) })
+        {
+            throw new ArgumentException("Only the person and salon say things to a conversation's agent.", nameof(say));
+        }
+
+        Directory.CreateDirectory(settings.Directory);
+        var store = Store(settings.Directory);
+        using var held = HoldLog(settings.Directory);
+        var state = ConversationState.Fold(store.ReadAll());
+        if (!holds(state))
+        {
+            return false;
+        }
+
+        state = state.Apply(Stamp(store, state, e));
+        if (say is { } line)
+        {
+            Stamp(store, state, new Said { From = line.From, Text = line.Text });
+        }
+
+        return true;
+    }
+
+    private TaskEvent Stamp(EventStore store, ConversationState state, TaskEvent e)
+    {
+        var stamped = e with { Seq = state.LastSeq + 1, At = _time.GetUtcNow() };
+        store.Append(stamped);
+        return stamped;
+    }
+
+    /// <summary>
     /// The agent's call of <see cref="AgentReports.Tool"/> in the turn under way: kept in the log as the report of
     /// the message it belongs to, or refused with why. A report is given as an author gives it: findings and a verdict.
     /// </summary>

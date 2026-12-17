@@ -142,6 +142,25 @@ public sealed class SpecialistAskTests : IDisposable
         Assert.NotNull(State.Forks[0].Answer);
     }
 
+    [Fact]
+    public async Task An_answer_is_refused_and_not_told_where_the_fork_was_settled_after_it_was_checked()
+    {
+        var id = await Put(Questions.Ask, "Which order?", "", "The plan.");
+        var settings = Room().Settings;
+        Assert.True((await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id], CancellationToken.None)).Refused is false);
+
+        // What the answer's check saw as open is settled by the time of its write: the log under the lock decides.
+        var written = TestEngine.Conversations().RecordIf(
+            settings,
+            state => state.Forks.Any(f => f.Put.Id == id && f.Open),
+            new ForkAnswered { Id = id, Words = "Late.", By = ConversationState.Human },
+            (ConversationState.Human, "Late."));
+
+        Assert.False(written);
+        Assert.Null(State.Forks[0].Answer);
+        Assert.False(State.Asked);
+    }
+
     private sealed class AnsweringDuring(IStepTools inner, Action answer) : IStepTools
     {
         public IReadOnlyList<string> Names => inner.Names;

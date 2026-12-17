@@ -88,7 +88,7 @@ public sealed record ProposalDecided : TaskEvent
 
 /// <summary>
 /// The person answered a fork the Desk put: with an option's letter, with words, or with both. It closes the fork.
-/// The Desk is told of it with its next turn and is not woken by it.
+/// The Desk is told of it with its next turn and is not woken by it; a Specialist is told as the person's word, which gives it a turn.
 /// </summary>
 public sealed record ForkAnswered : TaskEvent
 {
