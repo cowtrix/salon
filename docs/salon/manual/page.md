@@ -111,6 +111,20 @@
   What needs saying goes in a tip of a few words or behind a disclosure, and a message
   the page answers with is one short sentence. Text written for an agent, such as a
   heading in its standing text, is not shown on the page.
+- **Usage** (`/usage`) is read from the top. "This period" shows each repository's current
+  limit period, the weighted tokens spent in it and its limit, or "None". The period names
+  the offset from UTC in force, and the heading names the time zone where it is not UTC.
+  Today, 7 days and All stand below it and filter only what follows: by model, by repository
+  and by day. "Passed on rerun" comes last and is marked "All time". It gives each test's
+  check, repository, "Reruns" (the recorded passes on rerun) and "Last seen". On a narrow
+  screen the rows of "This period", "By model" and "Passed on rerun" stack, each figure
+  beside its name. The limits and the zone need the usage feed (`IUsageFeed`).
+- **A test that passed on rerun is named the same way on Usage and Friction**
+  (`Components/TestName.razor`): the method in words, its parameters as written, and below
+  them the class with its namespace. "Full name" opens the exact name in a read-only field,
+  to be selected and copied. A name in another form is shown as it is. Friction heads these
+  "Passed on rerun"; its "Reruns" counts the friction items of each check and test. The
+  `friction` scene shows both pages.
 - A new skin is a component given the world and the session, a page of its own, and one
   entry in `Skins.cs`.
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
@@ -276,6 +290,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

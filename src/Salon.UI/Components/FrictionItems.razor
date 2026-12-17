@@ -8,7 +8,7 @@
         var tests = Friction.FailedTests(item, Config);
         <li class="friction-item">
             <div class="friction-head">
-                <span class="friction-kind">@Friction.Name(item.Kind)</span>
+                <span class="friction-kind">@(item.Kind == FrictionKind.PassedUnchanged ? "passed on rerun" : Friction.Name(item.Kind))</span>
                 @if (Repository is { } repository)
                 {
                     <a href="@Link(repository, item)">@shown.Task</a>
@@ -41,7 +41,7 @@
                 <ul class="friction-tests">
                     @foreach (var test in tests.Take(ReportText.FailedTestsShown))
                     {
-                        <li><code class="test-name">@test</code></li>
+                        <li><TestName Name="@test" /></li>
                     }
                     @if (tests.Count > ReportText.FailedTestsShown)
                     {
