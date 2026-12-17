@@ -88,7 +88,10 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
             picture = picture with
             {
                 Turning = state.OpenTurn is not null,
-                Problem = state.OpenTurn is null ? state.LastProblem : null,
+                Problem = state.OpenTurn is null && state.LastProblem is { } problem ? SpecialistTurnLine.Reason(problem) : null,
+                TurnFailed = state.OpenTurn is null && state.LastProblem is not null,
+                ProblemAt = state.LastProblem is not null ? state.ProblemAt : 0,
+                Held = SpecialistTurnLine.HeldUntil(state, time.GetUtcNow()) is { } held ? $"Held at the provider's usage limit {held}." : null,
                 LastTurn = state.Lines.Where(l => l.From == ConversationState.Agent).Select(l => (DateTimeOffset?)l.At).LastOrDefault(),
                 Questions = [.. state.Passed.Select(p => new SpecialistQuestion(p.Key, state.PassedWith.TryGetValue(p.Key, out var note) ? note.Title : "", p.Value))],
             };
@@ -116,6 +119,10 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
 
         return picture;
     }
+
+    /// <summary>The reasons its listeners heard that wait for a Specialist's turn, read as the page reads them, without taking any.</summary>
+    public static IReadOnlyList<string> Heard(IRepository repository, string dataFolder, string name) =>
+        Reasons(repository, new SpecialistActivations(dataFolder), name);
 
     private static IReadOnlyList<string> Reasons(IRepository repository, SpecialistActivations activations, string name)
     {

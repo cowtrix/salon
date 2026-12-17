@@ -59,8 +59,17 @@ public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
     /// <summary>When it was last given a turn; null where it has had none.</summary>
     public DateTimeOffset? LastTurn { get; init; }
 
-    /// <summary>Why its last turn failed while what was said to it is unanswered.</summary>
+    /// <summary>Why its last turn failed, in the one line of <see cref="SpecialistTurnLine.Reason"/>; or what else is wrong with reading it.</summary>
     public string? Problem { get; init; }
+
+    /// <summary>Its last turn failed or was refused, so that the person may have it given again.</summary>
+    public bool TurnFailed { get; init; }
+
+    /// <summary>Which failure it is: it differs after each failed turn, so that a failure that comes again for the same reason is seen to.</summary>
+    public long ProblemAt { get; init; }
+
+    /// <summary>Where its last turn was ended by the provider's usage limit and no turn is given yet, when it will be: the reason it is not to be retried. Null otherwise.</summary>
+    public string? Held { get; init; }
 
     /// <summary>A turn is under way.</summary>
     public bool Turning { get; init; }

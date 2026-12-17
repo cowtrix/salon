@@ -2941,6 +2941,10 @@ Proposed: a definition states a jurisdiction, such as all of `docs/plan/**`; the
 message at activation. The manual's example says the same, and names where the Specialist keeps
 its record. A brief to an agent leaves out what salon enforces.
 
+**Built 2026-12-17** (SAL-PL-47i): manual/server.md's example definition is a jurisdiction, `docs/plan/**`,
+with the record's place in `progress`; the first job is a message after activation, and the Migration
+trial's setup says so.
+
 ### Observed: a fixed build did not reach the task it was fixed for
 
 2026-12-17, Nova's NOV-TK-9, the draft of Migration's definition. Landing it was refused

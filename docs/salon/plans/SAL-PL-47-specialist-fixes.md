@@ -132,20 +132,20 @@ None.
 - [x] [[f]] {after e; gate} **Specialists ask in place.** The person reads a Specialist's
   question and fork in the bar, answers them, approves or declines a proposed plan, and sees a
   raised gap at the Desk.
-- [ ] [[g]] {after f; small} **A draft checks its definition.** In Salon.Core, Salon.Engine and
+- [x] [[g]] {after f; by SAL-TK-533; small} **A draft checks its definition.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp give the `specialist` workflow's author and reviewer a tool that runs the
   check landing applies to the draft in the working copy, and says what it refuses. Test a
   draft that passes and one refused, as landing would refuse it. Update manual/workflows.md.
-- [ ] [[h]] {after g} **A failed turn is retried from the page.** In Salon.Host, Salon.UI,
+- [x] [[h]] {after g; by SAL-TK-534} **A failed turn is retried from the page.** In Salon.Host, Salon.UI,
   Salon.Mock and Salon.Cli offer Retry on a Specialist whose last turn failed, through the
   server's Specialist moves, and show the failure's reason in a line. `salon specialist show`
   gives that line, and says how the Specialist stands when nothing failed. Keep the recorded
   problem whole for whoever reads the log. Add a scene of a failed turn. Update manual/page.md
   and manual/server.md.
-- [ ] [[i]] {after h; small} **The example is a jurisdiction.** In manual/server.md, make the
+- [x] [[i]] {after h; by SAL-TK-535; small} **The example is a jurisdiction.** In manual/server.md, make the
   example definition and the Migration trial's setup a jurisdiction, such as all of
   `docs/plan/**`, with the record's place named in `progress`, and the first job given as the
   message at activation.
-- [ ] [[j]] {after i; gate} **Specialists can be run from the page.** The person retries a
+- [x] [[j]] {after i; gate} **Specialists can be run from the page.** The person retries a
   failed turn from the page, reads the example, and sees a draft's check catch what landing
   would refuse.

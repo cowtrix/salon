@@ -45,7 +45,7 @@ Specialists and lets a person operate them.
 | `name` | The stable name, the same as the file's: letters, digits, hyphens and underscores. |
 | `parent` | `desk`. Nested Specialists are not supported. |
 | `goal` | What it is for. |
-| `sources` | Its source documents, as repository paths. |
+| `sources` | Its source documents, as repository paths: a file or a folder, not a pattern. |
 | `progress` | How progress is judged. |
 | `territory` | The name of a scope in `salon.json`, at any depth: where its tasks may write. |
 | `workflows` | The workflows its tasks may run: built-in names, or files of `docs/salon/workflows/` such as `ours.json`. |
@@ -84,24 +84,40 @@ cannot list the `specialist` workflow. Landing a definition starts nothing.
 A grant can only narrow what the Desk has. A cap sets nothing aside, so the caps of several
 Specialists may add up to more than the limit. Their territories may overlap.
 
-An example for Nova, where `concepts` is a scope over the concept documents alone:
+A definition states a jurisdiction: an area of the repository the Specialist answers for, and
+the record it keeps there. It is not one job. The first job is a message to the Specialist
+once it is [activated](#activation-on-this-machine), and later jobs are more messages.
+
+An example for Nova, where `concepts` is a scope over the concept documents, the Salon index
+(`docs/salon/README.md`) and the record `docs/salon/manual/migration.md`:
 
 ```json
 {
   "name": "Migration",
   "parent": "desk",
-  "goal": "Document the observed state that the old fog-of-war notes describe.",
-  "sources": ["docs/plan/fog-of-war-networking.md", "docs/plan/observation-driven-channels.md"],
-  "progress": "Each claim is covered, deferred with a reason, disputed or still to do.",
+  "goal": "Keep the concept documents true to what Nova has built, from its old plans in docs/plan.",
+  "sources": ["docs/plan"],
+  "progress": "The record, docs/salon/manual/migration.md, lists each plan under docs/plan with its claims: covered, deferred with a reason, disputed or still to do. A plan is done when none of its claims is still to do.",
   "territory": "concepts",
   "workflows": ["docs"],
   "listeners": [
-    { "name": "sources", "paths": ["docs/plan/fog-of-war-networking.md", "docs/plan/observation-driven-channels.md"], "origin": "others" },
+    { "name": "plans", "paths": ["docs/plan/**"], "origin": "others" },
     { "name": "outcomes", "assignment": ["activated", "message", "task-landed", "task-declined", "task-needs-help"] }
   ],
   "cap": 2000000
 }
 ```
+
+Nothing in it names a plan, so a new plan under `docs/plan/` is within it. Its first job is
+given after activation, as a message:
+
+> Start with the fog-of-war plans, `docs/plan/fog-of-war-networking.md` and
+> `docs/plan/observation-driven-channels.md`. Document the observed state their claims
+> describe as concepts, and record each claim in `docs/salon/manual/migration.md`.
+
+`progress` is judged by the record, not by the claim states of one job. The `docs` workflow may
+write the record only where the territory covers it, so a scope that left it out would make the
+Specialist unable to keep it.
 
 ## Activation on this machine
 
@@ -312,7 +328,7 @@ something waits for one, it starts `salon specialist turn`, a process of its own
 salon specialist turn <repository> <name>          one turn on everything that waits
 salon specialist say <repository> <name> <text>    says it to the Specialist, then gives the turn
 salon specialist retry <repository> <name>         gives the turn also after a failed or refused one
-salon specialist show <repository> <name>          what waits, and why the last turn failed
+salon specialist show <repository> <name>          what waits, and how it stands
 ```
 
 `<repository>` is the key that `salon repos` shows.
@@ -324,6 +340,29 @@ salon specialist show <repository> <name>          what waits, and why the last 
   is at a [spending bound](#what-a-specialist-may-spend). What waits is kept.
 - **A failed or refused turn** keeps its reasons, and nothing gives another until
   `salon specialist retry`. Matters that would go to this Specialist pass up meanwhile.
+- **Retry from the page.** A Specialist whose last turn failed shows Retry in its column. It
+  calls `ISpecialistCommands.RetryTurnAsync`, which the server answers through
+  `IPlanCommands.SpecialistRetryAsync`: the same detached `salon specialist retry`, with no
+  second path. Before it launches, the move is refused with the engine's own reason
+  (`SpendingLimit.NewWorkRefusal`) where the last turn did not fail, or the Specialist is
+  paused, archived or not active, or the Specialist's cap or the repository's limit is
+  reached, or the provider's usage limit still holds the Specialist (`ConversationState.HeldAtLimit`:
+  the reply names when it ends, or at the latest 15 minutes after a limit that named no
+  reset), since the detached command answers before the turn starts. The command itself
+  refuses a held Specialist too, with the same words. Once the limit has passed, a turn it ended is
+  retried like any failed turn. A retry that fails again for the same reason shows the failure and
+  Retry again, since the picture carries the log's number of the failure (`ProblemAt`), which
+  differs after each. The chat bar shows the same short reason as the column.
+- **The reason is one line.** `SpecialistTurnLine.Reason` is the one function that words it,
+  for the page and for `show`. It takes the first line that says something, leaves out a
+  usage text and stack frames, and keeps at most 160 characters. Where nothing is left, it says
+  that salon refused the command, or that no reason was given. The whole problem stays in the
+  log and the events.
+- **`show` says how it stands**, in a last line, `<name>: <standing>`: `running`, `last turn
+  failed: <reason>`, `held at the provider's usage limit until <time>` (while the limit holds; after it, the
+  turn is a failed one), `waiting` for its next turn (what was said and the reasons its listeners
+  heard are counted), or `idle`. A name that is not active here, or is archived, is said so and
+  not called idle.
 - **After a crash or a restart** the same batch of reasons is given again until a turn that was
   told of it has succeeded. It is not told twice in the conversation.
 - **Before trying again** after a failed or cut-off turn, salon sets each recorded dispatch
@@ -435,20 +474,25 @@ what a model does or what Nova holds.
 **Setup**
 
 1. In Nova, confirm the branch the main checkout has. Salon reads committed work on it alone.
-2. Have a scope, such as `concepts`, over the concept documents, the Salon index and the
-   migration plan alone, and check that the `docs` workflow runs in Nova. The
+2. Have a scope, such as `concepts`, over the concept documents, the Salon index and the record
+   `docs/salon/manual/migration.md`, and check that the `docs` workflow runs in Nova. The
    [example definition](#specialist-definitions) names both.
-3. Have the Desk draft `Migration`, then read its paths, listeners and cap before approving
+3. Have the Desk draft `Migration` over the jurisdiction, all of `docs/plan/**`, with the
+   record named in `progress`. Read its paths, listeners and cap before approving
    the definition at Nova's own gate. Landing it starts nothing: the Specialist shows inactive.
+   The definition holds no job.
 4. Preview what its listeners would hear from a commit you name. This runs no model.
 5. Activate on one machine, having seen the definition and cap. The activation is its first
    reason, and the history before it is not heard.
+6. Give the first job as a message to it, such as the fog-of-war plans and the record to
+   keep them in (the bar, or `salon specialist say`). It earns a turn, and the message
+   is the job, not the definition.
 
 **The evidence to expect**
 
 - No turn, spend or task while it is inactive.
-- One turn for the activation, then one turn for all the commits to its sources between two
-  looks, naming each path and commit.
+- One turn for the activation, one for the first job's message, then one turn for all the
+  commits to its sources between two looks, naming each path and commit.
 - A task of the `docs` workflow, one for each key however often the Specialist repeats the call,
   waiting at the last gate for you. A new concept has one `CN` address, recorded on the task;
   a change to an existing concept has none and keeps its own.

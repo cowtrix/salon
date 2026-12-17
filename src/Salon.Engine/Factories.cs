@@ -176,11 +176,12 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         string description,
         Func<long>? budget = null,
         StepFiles? files = null,
-        Func<string, (string Text, bool Refused)>? address = null) =>
+        Func<string, (string Text, bool Refused)>? address = null,
+        Func<string>? definition = null) =>
         new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl,
             afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
-            description: description, budget: budget, files: files, address: address);
+            description: description, budget: budget, files: files, address: address, definition: definition);
 }
 
 public sealed class DriverFactory

@@ -71,6 +71,16 @@
     is shown as the engine words it. Promotion lists what it would change, and Promote
     starts a task of the `specialist` workflow, which a person approves at its gate. Preview
     shows what a rescan would find and consumes nothing.
+  - *Retry.* Where the last turn failed, the column shows the reason in one line
+    (`SpecialistTurnLine.Reason`, the line `salon specialist show` gives too) and a Retry
+    button. It calls `ISpecialistCommands.RetryTurnAsync`, the move `salon specialist retry`
+    is, and the failure goes once it has been given. It comes back, with Retry, when the
+    picture is of a later failure (`SpecialistPicture.ProblemAt` differs), also one for the
+    same reason, and not at a redraw. Nothing is offered where the last turn did not fail.
+    Where the provider's usage limit ended the turn and still holds it, the reason is
+    followed by when the hold ends (`SpecialistPicture.Held`) and no Retry is drawn; once
+    the limit has passed, Retry is drawn as for any failed turn. A refused Retry shows the
+    reason, never "takes its turn again". The `specialist-failed` scene has one of each.
   - Conversation stays in the bar. The `specialist-operations` scene has five Specialists to
     walk it: one to activate whose definition changes meanwhile, one with a mixed grant, one
     busy, one quiet, and one that takes work as it is archived. It fits at 390 and 1280 pixels.

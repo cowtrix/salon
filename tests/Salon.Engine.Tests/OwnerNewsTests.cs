@@ -588,7 +588,7 @@ public sealed class OwnerNewsTests : IDisposable
     {
         Assert.Equal([Owner.Brief, Owner.RetryTask, Owner.UpdateTask, Owner.AddBudget, Owner.Mend, Owner.ProposeChange, Owner.ShowAtGate, Escalations.Tool, AgentReports.Tool], Owner.Tools);
         Assert.Equal(
-            ["AddBudgetAsync", "DeskTurnAsync", "FollowWaitAsync", "OwnerTurnAsync", "ResumeTaskAsync", "RetryTaskAsync", "SpecialistTurnAsync", "StartStepAsync", "UpdateTaskAsync"],
+            ["AddBudgetAsync", "DeskTurnAsync", "FollowWaitAsync", "OwnerTurnAsync", "ResumeTaskAsync", "RetryTaskAsync", "SpecialistRetryAsync", "SpecialistTurnAsync", "StartStepAsync", "UpdateTaskAsync"],
             typeof(IPlanCommands).GetMethods().Select(m => m.Name).Order(StringComparer.Ordinal));
 
         var (repo, news) = await OneEscalated();

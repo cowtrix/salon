@@ -215,6 +215,7 @@ public static class Scenes
             // A task under way, so that the scene moves as the others do.
             world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
         }),
+        (new("specialist-failed", "a Specialist whose last turn failed on a launch fault, with its reason in one line and Retry, and one whose turn did not fail and offers none", false), SpecialistFailed),
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
     ];
 
@@ -476,6 +477,30 @@ public static class Scenes
             "A wrong resume is a wrong invoice.",
             proceedsMeanwhile: false);
         world.Sources(node, fork, "docs/salon/manual/exports.md");
+        // A task under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>Migration, whose first turn failed on a fault of the server's launch, and Reports, which has no failure to retry.</summary>
+    private static void SpecialistFailed(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+        world.AddSpecialist("demo", new SpecialistPicture("Migration", SpecialistPhase.Active)
+        {
+            Goal = "The old importer's data is moved to the new tables.",
+            Progress = "Nothing is moved yet.",
+            Problem = SpecialistTurnLine.Reason("The Specialist's turn could not be given: salon refused the command.\nsalon validate <workflow>\nsalon task <workflow> --provider fake --script <script.json>\nsalon decide <task-id> approve|decline [--reason <text>]"),
+            TurnFailed = true,
+            Spend = new(0, 300_000, 420_000, 2_000_000),
+        });
+        world.AddSpecialist("demo", new SpecialistPicture("Reports", SpecialistPhase.Active)
+        {
+            Goal = "Reports carry a totals row.",
+            Progress = "Done: the totals row.",
+            LastTurn = MockWorld.Start - TimeSpan.FromMinutes(12),
+            Spend = new(12_000, 300_000, 420_000, 2_000_000),
+        });
         // A task under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }

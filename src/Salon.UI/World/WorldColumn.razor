@@ -317,7 +317,7 @@
             case NodeKind.Specialist:
                 @if (World.Specialist(node.Id) is { } specialist)
                 {
-                    <SpecialistPanel @key="@($"specialist {node.Id}")" Picture="specialist" Session="Session" />
+                    <SpecialistPanel @key="@($"specialist {node.Id}")" Picture="specialist" Repository="@(node.Repository ?? "")" Session="Session" />
                     <SpecialistOperations @key="@($"specialist moves {node.Id}")" Repository="@(node.Repository ?? "")" Name="@specialist.Name" />
                 }
 

@@ -43,6 +43,10 @@ public interface IPlanCommands
     /// <summary>Gives a Specialist of the listed repository of that key a turn on what waits for it, in a process of its own.</summary>
     Task<CommandOutcome> SpecialistTurnAsync(string repository, string name) =>
         Task.FromResult(new CommandOutcome(false, "No Specialist can be given a turn here."));
+
+    /// <summary>Gives a Specialist whose last turn failed or was refused the turn again, as <c>salon specialist retry</c> does.</summary>
+    Task<CommandOutcome> SpecialistRetryAsync(string repository, string name) =>
+        Task.FromResult(new CommandOutcome(false, "No Specialist can be given a turn here."));
 }
 
 /// <summary>

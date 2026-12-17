@@ -21,13 +21,21 @@ public static class SpecialistLoader
     /// </summary>
     public static string? Landing(IRepository repository, string from, string tip)
     {
-        var changed = repository.PathsChanged(from, tip);
+        return Refusal(repository, repository.PathsChanged(from, tip), path => repository.ReadFileAt(tip, path));
+    }
+
+    /// <summary>
+    /// The check landing makes, on a draft that is not in a commit yet: <paramref name="changed"/> are the paths the
+    /// draft changes since it began, and <paramref name="read"/> gives a file of the draft, or null where it has none.
+    /// </summary>
+    public static string? Refusal(IRepository repository, IReadOnlyList<string> changed, Func<string, string?> read)
+    {
         if (SpecialistDrafting.Reaches(changed) is { } beyond)
         {
             return beyond;
         }
 
-        if (SpecialistDrafting.Drafted(changed) is not [var path] || repository.ReadFileAt(tip, path) is not { } text)
+        if (SpecialistDrafting.Drafted(changed) is not [var path] || read(path) is not { } text)
         {
             return "A draft adds or changes exactly one definition file. This one does neither.";
         }

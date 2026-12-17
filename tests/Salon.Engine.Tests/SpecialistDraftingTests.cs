@@ -56,6 +56,58 @@ public sealed class SpecialistDraftingTests
         Assert.True(repo.BranchHas("main", Writer));
     }
 
+    private static readonly FakeToolCall Check = new() { Tool = SpecialistDrafting.CheckTool };
+
+    private static IEnumerable<string> Said(SimulatedTestRepo repo, string step) =>
+        repo.Events("t").OfType<ToolCallFinished>().Where(f => f.StepId == step).Select(f => f.Output);
+
+    [Theory]
+    [InlineData("writer")]
+    [InlineData("Writer")]
+    public async Task A_draft_that_landing_accepts_passes_the_check_for_its_writer_and_its_reviewer(string name)
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        var driver = Drafter(repo, [Writes((Writer, Definition(name))) with { ToolCalls = [Check] }], [new FakeAttempt { ToolCalls = [Check] }]);
+
+        await Draft(driver);
+        await driver.DecideAsync("t", approve: true);
+
+        Assert.Contains("passes", Assert.Single(Said(repo, "write")));
+        Assert.Contains("passes", Assert.Single(Said(repo, "review")));
+        Assert.True(repo.BranchHas("main", Writer));
+    }
+
+    [Fact]
+    public async Task A_draft_landing_refuses_is_refused_by_the_check_in_the_same_words()
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        var driver = Drafter(repo, [Writes((Writer, Definition("elsewhere"))) with { ToolCalls = [Check] }], [new FakeAttempt { ToolCalls = [Check] }]);
+
+        await Draft(driver);
+        var landing = await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync("t", approve: true));
+
+        var told = Assert.Single(Said(repo, "write"));
+        Assert.Contains(landing.Message, told);
+        Assert.Contains(landing.Message, Assert.Single(Said(repo, "review")));
+        Assert.DoesNotContain("passes", told);
+    }
+
+    [Fact]
+    public async Task Only_the_drafting_workflows_author_and_reviewer_are_offered_the_check()
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        var drafting = new FakeProvider(new FakeScript { Steps = { ["write"] = [Writes((Writer, Definition()))], ["review"] = [new FakeAttempt()] } });
+        await Draft(repo.Driver(drafting));
+        var direct = Templates.Load("direct").WithinTerritory(["src/**"]);
+        var other = new FakeProvider(new FakeScript { Steps = { [direct.Steps[0].Id] = [new FakeAttempt { ToolCalls = [Check] }] } });
+
+        await repo.DriverWithChecks(other).StartAsync(direct, new TaskOptions { TaskId = "u", Description = "Code." });
+
+        Assert.All(drafting.Requests, request => Assert.Contains(SpecialistDrafting.CheckTool, request.Tools!.Names));
+        Assert.DoesNotContain(SpecialistDrafting.CheckTool, other.Requests.Single().Tools!.Names);
+        Assert.Equal(SpecialistDrafting.CheckTool, Assert.Single(repo.Events("u").OfType<ToolCallRefused>()).Tool);
+    }
+
     [Fact]
     public async Task A_draft_is_revised_after_a_failed_review_and_after_being_sent_back()
     {
@@ -71,6 +123,27 @@ public sealed class SpecialistDraftingTests
         await driver.DecideAsync("t", approve: true);
 
         Assert.Contains("Three.", repo.Show("main", Writer));
+    }
+
+    [Fact]
+    public async Task A_draft_revised_to_another_file_passes_the_check_and_lands_only_that_file()
+    {
+        using var repo = new SimulatedTestRepo(Config);
+        var driver = Drafter(
+            repo,
+            [
+                Writes((Writer, Definition())),
+                Writes((Other, Definition("other"))) with { ToolCalls = [new FakeToolCall { Tool = DeleteFiles.Tool, Select = [Writer] }, Check] },
+            ],
+            [new FakeAttempt { Succeeded = false }, new FakeAttempt()]);
+
+        await Draft(driver);
+        await driver.DecideAsync("t", approve: true);
+
+        Assert.Contains(Said(repo, "write"), said => said.Contains("passes", StringComparison.Ordinal));
+        Assert.DoesNotContain(repo.Events("t").OfType<ToolCallFinished>(), f => f.Output.Contains("refuse", StringComparison.OrdinalIgnoreCase));
+        Assert.True(repo.BranchHas("main", Other));
+        Assert.False(repo.BranchHas("main", Writer));
     }
 
     [Fact]

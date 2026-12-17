@@ -190,8 +190,178 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
+    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), tasks: null, turns: () => _commands);
+
+    [Fact]
+    public async Task The_page_retries_a_failed_turn_through_the_same_command_as_salon_specialist_retry()
+    {
+        Answering(succeeds: false);
+        Assert.Equal(1, await Tick());
+        Assert.NotNull(Specialist.LastProblem);
+
+        Answering();
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Null(Specialist.LastProblem);
+        Assert.Empty(Specialist.Pending);
+    }
+
+    [Fact]
+    public async Task The_page_cannot_retry_a_turn_that_did_not_fail()
+    {
+        Assert.Equal(1, await Tick());
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("did not fail", outcome.Message);
+        Assert.Equal(1, Specialist.Turns);
+    }
+
+    [Fact]
+    public async Task The_page_cannot_retry_a_turn_of_a_paused_specialist_and_says_why()
+    {
+        Answering(succeeds: false);
+        Assert.Equal(1, await Tick());
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("paused", outcome.Message);
+        Assert.Equal(turns, Specialist.Turns);
+    }
+
+    [Fact]
+    public async Task The_page_cannot_retry_a_turn_while_the_repository_is_at_its_limit_and_names_the_limit()
+    {
+        Answering(succeeds: false);
+        Assert.Equal(1, await Tick());
+        _repo.WriteConfig(ConfigLoader.Load(_repo.Root) with { Limit = new LimitConfig { Tokens = 1 } });
+        new EventStore(Path.Combine(SpecialistRoom.Folder(_data.Path, _listed.Key, Name), ConversationHost.LogFile)).Append(
+            new TurnUsage { Turn = Specialist.Turns, InputTokens = 100, OutputTokens = 100, Seq = Specialist.LastSeq + 1, At = DateTimeOffset.UtcNow });
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("weighted tokens", outcome.Message);
+        Assert.Equal(turns, Specialist.Turns);
+        Assert.NotNull(Specialist.LastProblem);
+    }
+
+    /// <summary>Ends a turn as the provider's usage limit does, which a fake provider does not.</summary>
+    private void EndedAtLimit(DateTimeOffset? until)
+    {
+        var folder = SpecialistRoom.Folder(_data.Path, _listed.Key, Name);
+        var said = new ConversationHost(provider: null, TimeProvider.System).Say(new ConversationSettings(folder, _repo.Root, "model-a", ""), ConversationState.Human, "Carry on.");
+        var store = new EventStore(Path.Combine(folder, ConversationHost.LogFile));
+        var (turn, seq, now) = (Specialist.Turns + 1, Specialist.LastSeq, DateTimeOffset.UtcNow);
+        store.Append(new TurnStarted { Turn = turn, SessionId = "limited", UpTo = said, Seq = seq + 1, At = now });
+        store.Append(new TurnFinished { Turn = turn, Succeeded = false, Problem = "The provider's usage limit was reached.", AtLimit = true, Until = until, Seq = seq + 2, At = now });
+    }
+
+    [Fact]
+    public async Task The_page_cannot_retry_a_turn_while_the_provider_holds_it_at_its_limit_and_says_until_when()
+    {
+        Assert.Equal(1, await Tick());
+        EndedAtLimit(DateTimeOffset.UtcNow.AddHours(1));
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+        var command = await Salon("specialist", "retry", _listed.Key, Name);
+        var shown = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("usage limit until", outcome.Message);
+        Assert.NotEqual(Program.Ok, command.ExitCode);
+        Assert.Contains("usage limit until", command.Output);
+        Assert.Contains($"{Name}: held at the provider's usage limit until", shown.Output);
+        Assert.Equal(turns, Specialist.Turns);
+    }
+
+    [Fact]
+    public async Task The_page_retries_a_turn_the_providers_limit_ended_once_the_limit_has_passed()
+    {
+        Assert.Equal(1, await Tick());
+        EndedAtLimit(DateTimeOffset.UtcNow.AddHours(-1));
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.True(Specialist.Turns > turns);
+        Assert.Null(Specialist.LastProblem);
+    }
+
+    [Fact]
+    public async Task Show_gives_a_short_reason_for_a_problem_that_carries_usage_text_and_the_log_keeps_it_whole()
+    {
+        await Tick();
+        var problem = "salon refused the command.\nsalon validate <workflow>\nsalon task <workflow> --provider fake";
+        var folder = SpecialistRoom.Folder(_data.Path, _listed.Key, Name);
+        new ConversationHost(provider: null, TimeProvider.System).Refuse(new ConversationSettings(folder, _repo.Root, "model-a", ""), problem);
+
+        var shown = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: last turn failed: salon refused the command.", shown.Output);
+        Assert.DoesNotContain("salon validate", shown.Output);
+        Assert.Equal(problem, Specialist.LastProblem);
+        Assert.Contains("salon validate", File.ReadAllText(Path.Combine(folder, ConversationHost.LogFile)));
+    }
+
+    [Fact]
+    public async Task Show_says_a_held_specialist_waits_when_only_what_its_listeners_heard_waits()
+    {
+        Assert.Equal(1, await Tick());
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        CommitOutside("src/outside.txt");
+        var opened = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        new SpecialistEvents(_data.Path).Rescan(opened, Name);
+
+        var shown = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: waiting, 1 matter waits", shown.Output);
+    }
+
+    [Fact]
+    public async Task Show_says_a_name_that_is_not_active_is_not_idle()
+    {
+        var shown = await Salon("specialist", "show", _listed.Key, "no-such-one");
+
+        Assert.Contains("not active", shown.Output);
+        Assert.DoesNotContain("idle", shown.Output);
+    }
+
+    [Fact]
+    public async Task Show_says_why_the_last_turn_failed_in_one_line_and_otherwise_how_the_specialist_stands()
+    {
+        Answering(succeeds: false);
+        await Tick();
+        var failed = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: last turn failed: ", failed.Output);
+
+        Answering();
+        await Salon("specialist", "retry", _listed.Key, Name);
+        var idle = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: idle", idle.Output);
+        Assert.DoesNotContain("failed", idle.Output);
+    }
+
     private sealed class TurnCommands(SpecialistTurnTests test) : IPlanCommands
     {
+        public async Task<CommandOutcome> SpecialistRetryAsync(string repository, string name)
+        {
+            await test.Salon(TaskLauncher.Detached, "specialist", "retry", repository, name);
+            return new CommandOutcome(true, "");
+        }
+
         /// <summary>Done once, while the next turn is under way.</summary>
         public Action? During { get; set; }
 

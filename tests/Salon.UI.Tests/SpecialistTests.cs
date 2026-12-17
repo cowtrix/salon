@@ -239,6 +239,113 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
+    public void A_specialist_whose_last_turn_failed_shows_its_reason_in_one_line_with_retry_and_retrying_clears_it()
+    {
+        Scene("specialist-failed");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select("demo/@specialist/migration");
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        var failure = column.Find(".specialist-failure");
+        Assert.DoesNotContain("<workflow>", failure.TextContent);
+        Assert.Equal("Retry", failure.QuerySelector("button")!.TextContent);
+
+        failure.QuerySelector("button")!.Click();
+
+        column.WaitForAssertion(() =>
+        {
+            Assert.Contains("takes its turn again", column.Find(".specialist .banner.passed").TextContent);
+            Assert.Empty(column.FindAll(".specialist-failure"));
+        });
+    }
+
+    [Fact]
+    public void A_retry_that_fails_again_for_the_same_reason_shows_the_failure_and_retry_again_and_a_redraw_alone_does_not()
+    {
+        Scene("specialist-failed");
+        Services.AddSingleton<ISpecialistCommands>(new GivingRetries(World));
+        var failed = new SpecialistPicture("Migration", SpecialistPhase.Active) { Problem = "The provider refused.", TurnFailed = true, ProblemAt = 7 };
+        var panel = Render<SpecialistPanel>(p => p.Add(x => x.Picture, failed).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+
+        panel.Find(".specialist-retry").Click();
+
+        Assert.Contains("takes its turn again", panel.Find(".banner.passed").TextContent);
+        Assert.Empty(panel.FindAll(".specialist-failure"));
+
+        // The feed gives a new object at each look, whether or not anything in it differs.
+        panel.Render(p => p.Add(x => x.Picture, failed with { }));
+        panel.Render(p => p.Add(x => x.Picture, failed with { }));
+        panel.Render(p => p.Add(x => x.Picture, failed with { }));
+        Assert.Empty(panel.FindAll(".specialist-failure"));
+
+        panel.Render(p => p.Add(x => x.Picture, failed with { ProblemAt = 9 }));
+        Assert.Contains("The provider refused.", panel.Find(".specialist-failure").TextContent);
+        Assert.NotNull(panel.Find(".specialist-retry"));
+        Assert.Empty(panel.FindAll(".banner.passed"));
+    }
+
+    [Fact]
+    public void A_specialist_held_at_the_providers_limit_shows_when_the_hold_ends_and_offers_no_retry_until_it_has_passed()
+    {
+        Scene("specialist-failed");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        var held = new SpecialistPicture("Migration", SpecialistPhase.Active)
+        {
+            Problem = "The provider's usage limit was reached.", TurnFailed = true, Held = "Held at the provider's usage limit until 2026-12-17 13:00 UTC.",
+        };
+        var panel = Render<SpecialistPanel>(p => p.Add(x => x.Picture, held).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+
+        Assert.Contains("until 2026-12-17 13:00 UTC", panel.Find(".specialist-failure").TextContent);
+        Assert.Empty(panel.FindAll(".specialist-retry"));
+
+        panel.Render(p => p.Add(x => x.Picture, held with { Held = null }));
+
+        Assert.NotNull(panel.Find(".specialist-retry"));
+    }
+
+    /// <summary>Answers Done to a retry and leaves the picture as it was, as a turn held back or failing again the same way does.</summary>
+    private sealed class GivingRetries(ISpecialistCommands inner) : ISpecialistCommands
+    {
+        public Task<CommandOutcome> RetryTurnAsync(string repository, string specialist) => Task.FromResult(new CommandOutcome(true, $"{specialist} takes its turn again."));
+
+        public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) => inner.ListenersAsync(repository, specialist);
+
+        public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) => inner.ActivateAsync(repository, specialist, shown);
+
+        public Task<CommandOutcome> ConfirmAsync(string repository, string specialist, SpecialistDifference shown) => inner.ConfirmAsync(repository, specialist, shown);
+
+        public Task<CommandOutcome> DeclineAsync(string repository, string specialist, SpecialistDifference shown) => inner.DeclineAsync(repository, specialist, shown);
+
+        public Task<CommandOutcome> SetListenerAsync(string repository, string specialist, SpecialistListener listener) => inner.SetListenerAsync(repository, specialist, listener);
+
+        public Task<CommandOutcome> RemoveListenerAsync(string repository, string specialist, string listener) => inner.RemoveListenerAsync(repository, specialist, listener);
+
+        public Task<CommandOutcome> PromoteAsync(string repository, string specialist, IReadOnlyList<string> listeners) => inner.PromoteAsync(repository, specialist, listeners);
+
+        public Task<(IReadOnlyList<string> Lines, string? Problem)> PreviewAsync(string repository, string specialist, string? since) => inner.PreviewAsync(repository, specialist, since);
+
+        public Task<(SpecialistControlState? State, string? Problem)> LookAsync(string repository, string specialist) => inner.LookAsync(repository, specialist);
+
+        public Task<CommandOutcome> PauseAsync(string repository, string specialist) => inner.PauseAsync(repository, specialist);
+
+        public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => inner.ResumeAsync(repository, specialist);
+
+        public Task<CommandOutcome> ArchiveAsync(string repository, string specialist) => inner.ArchiveAsync(repository, specialist);
+
+        public Task<CommandOutcome> RescanAsync(string repository, string specialist) => inner.RescanAsync(repository, specialist);
+    }
+
+    [Fact]
+    public void A_specialist_whose_last_turn_did_not_fail_offers_no_retry()
+    {
+        Scene("specialist-failed");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select("demo/@specialist/reports");
+
+        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist-retry"));
+    }
+
+    [Fact]
     public void A_task_a_specialist_delegated_is_opened_from_its_column()
     {
         Scene();

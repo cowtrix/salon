@@ -157,6 +157,11 @@ public sealed class SpecialistRoom
             return refusal;
         }
 
+        if (SpecialistTurnLine.HeldUntil(before, _time.GetUtcNow()) is { } held)
+        {
+            return $"{Name} is held at the provider's usage limit {held}.";
+        }
+
         // A turn that did not end well may have dispatched tasks it never heard of: what is recorded is set
         // against the tasks before the Specialist is asked again.
         var dispatched = stopped || before.OpenTurn is not null ? await _dispatch.ReconcileAsync(cancellationToken) : "";

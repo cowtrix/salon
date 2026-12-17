@@ -277,6 +277,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     public Conversation? Conversation(string id)
     {
         var agent = "Desk";
+        var ofSpecialist = false;
         var state = Of(id);
         IReadOnlyList<ConversationItem> asked = [];
         if (state is null && PlanOf(id) is { Plan: { Unapproved: false } plan })
@@ -289,6 +290,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         if (state is null && SpecialistOf(id) is { } specialist)
         {
             agent = specialist.Picture.Name;
+            ofSpecialist = true;
             state = _specialistConversations.GetValueOrDefault(id, ConversationState.Initial);
         }
 
@@ -312,7 +314,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return new Conversation(items)
         {
             Answering = state.OpenTurn is not null,
-            Problem = state.OpenTurn is null ? state.LastProblem : null,
+            Problem = state.OpenTurn is null && state.LastProblem is { } problem ? (ofSpecialist ? SpecialistTurnLine.Reason(problem) : problem) : null,
             Unanswered = Stale(state, _time.GetUtcNow()),
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
             TurnSince = state.OpenSince,

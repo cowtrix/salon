@@ -48,8 +48,8 @@ weight changes before approval, ask the Desk for a fresh proposal.
 ## Files and tools
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
-`docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md` and
-`docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
+`docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md`,
+`docs/salon/manual/**` and `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
 none before its review. Such an author, and the reviewer of nothing but such authors, is
 offered no `build`, `test` or `report`. That is so of a task of no plan: in a task of an
 approved plan the author writes the plan's territory instead, and what it is offered is judged
@@ -70,6 +70,14 @@ review by another model and a gate that a person approves. The review may send t
 twice. The Desk starts it without asking first, within the repository's usual limits, and a
 person can also start it. It alone may write `docs/salon/specialists/*.json`, which is a
 protected path for every other task. Its task changes one of those files and nothing else.
+Its author and its reviewer, and no other step of any workflow, are offered `check_definition`.
+It runs the check landing applies on the draft in the step's working copy, committed or not,
+against the configuration, workflows and other definitions as the main checkout has them
+committed. It answers that the draft passes, or says what landing would refuse, in landing's
+own words. Landing and the tool run one check, so a definition it passes is not refused later
+for anything but what changed in the checkout since. A name that differs from its file's name
+only in case passes both. The prompt tells the author to call it before finishing, and the
+reviewer to call it and fail a draft it refuses.
 
 Claude Code and Codex task steps use the same file tools. Authors and reviewers can read across
 the working copy, including paths outside the author's write scope. This grants

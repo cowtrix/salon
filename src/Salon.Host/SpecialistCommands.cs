@@ -7,9 +7,65 @@ namespace Salon.Host;
 
 /// <summary>Makes a page's moves on Specialists with the engine's <see cref="SpecialistControls"/>.</summary>
 /// <param name="tasks">Starts the drafting task of a promotion; null where the server starts none.</param>
+/// <param name="turns">Gives a Specialist its turn again; null where the server gives none.</param>
 public sealed class SpecialistCommands(
-    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, Func<ITaskCommands?>? tasks) : ISpecialistCommands
+    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns) : ISpecialistCommands
 {
+    public async Task<CommandOutcome> RetryTurnAsync(string repository, string specialist)
+    {
+        if (repositories.Read().All(r => r.Key != repository))
+        {
+            return new CommandOutcome(false, $"No repository '{repository}' is listed.");
+        }
+
+        ConversationState state;
+        try
+        {
+            state = await Task.Run(() => ConversationHost.Read(SpecialistRoom.Folder(dataFolder, repository, specialist)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The conversation of {specialist} could not be read: {e.Message}");
+        }
+
+        if (state.OpenTurn is not null || state.LastProblem is null)
+        {
+            return new CommandOutcome(false, $"The last turn of {specialist} did not fail, so there is nothing to retry.");
+        }
+
+        if (SpecialistTurnLine.HeldUntil(state, time.GetUtcNow()) is { } until)
+        {
+            return new CommandOutcome(false, $"{specialist} is held at the provider's usage limit {until}.");
+        }
+
+        // The detached command answers before the turn starts, so a turn the engine would hold back is refused here, as the engine words it.
+        var held = await Task.Run(() =>
+        {
+            try
+            {
+                var (_, opened) = Open(repository);
+                var root = repositories.Read().First(r => r.Key == repository).Path;
+                return spending.Listed(dataFolder, repository, root).NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), specialist);
+            }
+            catch (Exception e)
+            {
+                return e.Message;
+            }
+        });
+        if (held is not null)
+        {
+            return new CommandOutcome(false, SpecialistTurnLine.Reason(held));
+        }
+
+        if (turns?.Invoke() is not { } giving)
+        {
+            return new CommandOutcome(false, "This server cannot give a Specialist a turn.");
+        }
+
+        var given = await giving.SpecialistRetryAsync(repository, specialist);
+        return given.Done ? new CommandOutcome(true, $"{specialist} takes its turn again.") : new CommandOutcome(false, SpecialistTurnLine.Reason(given.Message));
+    }
+
     public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) => Task.Run(() =>
     {
         try
