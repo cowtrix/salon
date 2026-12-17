@@ -159,16 +159,18 @@ public sealed class SpecialistDraftingTests
     }
 
     [Fact]
-    public async Task A_draft_the_Desk_proposes_waits_for_the_person_like_any_proposal()
+    public async Task A_draft_the_Desk_proposes_is_put_to_the_person_with_the_budget_it_asks_for()
     {
         using var desk = new DeskFixture();
         var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, [SpecialistDrafting.Workflow], "model-a", desk.Repo.Source);
 
-        var said = await room.Tools(desk.Host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow), CancellationToken.None);
+        var said = await room.Tools(desk.Host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow, budget: "5000"), CancellationToken.None);
 
+        Assert.False(said.Refused);
         Assert.Contains("Nothing has started", said.Text);
         var proposal = Assert.Single(ConversationHost.Read(room.Settings.Directory).Proposals);
         Assert.True(proposal.Open);
+        Assert.Equal((SpecialistDrafting.Workflow, 5000L), (proposal.Asked.Workflow, proposal.Asked.Budget));
         Assert.Empty(room.Tasks());
     }
 }
