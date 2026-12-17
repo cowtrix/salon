@@ -299,17 +299,18 @@ internal sealed class StepToolCalls
         Call(accessor, PlanStepTool.Tool, [action, step, Raw(parts) ?? ""], cancellationToken);
 
     [McpServerTool(Name = Questions.Ask)]
-    [Description("Asks the person something only they can say: what they intend, a requirement, a preference. Recorded on the task, where they answer it. Only the author of a planning task may call it.")]
+    [Description("Asks the person something only they can say: what they intend, a requirement, a preference. Recorded on the task, or in a Specialist's conversation, where they answer it. Only the author of a planning task and a Specialist may call it.")]
     public static Task<string> Ask(
         IHttpContextAccessor accessor,
         [Description("The question, in a sentence or two.")] string question,
         [Description("What the person needs to answer it: what you found and why it matters. May be empty.")] string background,
         [Description("Which part of the plan waits on the answer.")] string blocks,
+        [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Ask, [question, background, blocks], cancellationToken);
+        Call(accessor, Questions.Ask, string.IsNullOrWhiteSpace(sources) ? [question, background, blocks] : [question, background, blocks, sources], cancellationToken);
 
     [McpServerTool(Name = Questions.Choose)]
-    [Description("Puts a fork to the person: a closed list of options you have worked out, which they can settle in a word. Recorded on the task, or in the Desk's conversation. It starts nothing: a task to start is put with propose_task. Only the author of a planning task and the Desk may call it.")]
+    [Description("Puts a fork to the person: a closed list of options you have worked out, which they can settle in a word. Recorded on the task, or in the conversation of the Desk or a Specialist. It starts nothing: a task to start is put with propose_task. Only the author of a planning task, the Desk and a Specialist may call it.")]
     public static Task<string> Choose(
         IHttpContextAccessor accessor,
         [Description("What is to be decided.")] string fork,
@@ -317,8 +318,17 @@ internal sealed class StepToolCalls
         [Description("The letter of the option you elevate. Leave out to elevate none.")] string? elevated = null,
         [Description("Why that option is elevated. Leave out when none is.")] string? why = null,
         [Description("Any stake you have in the outcome. May be empty.")] string? stake = null,
+        [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Choose, [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""], cancellationToken);
+        Call(accessor, Questions.Choose, string.IsNullOrWhiteSpace(sources) ? [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""] : [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? "", sources], cancellationToken);
+
+    [McpServerTool(Name = SpecialistAgent.Withdraw)]
+    [Description("For a Specialist: takes back a question or choice you put to the person that is not yet answered. Refused from anything else.")]
+    public static Task<string> Withdraw(
+        IHttpContextAccessor accessor,
+        [Description("The question or choice, by the address salon gave it.")] string id,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.Withdraw, [id], cancellationToken);
 
     [McpServerTool(Name = Owner.Brief)]
     [Description("For a plan's owner: gives a step salon has said is ready its brief, which salon starts the step's task with. Refused from anything else, and for a step salon has not said is ready or a task has begun on.")]

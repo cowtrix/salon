@@ -98,7 +98,7 @@ None.
 
 ## Steps
 
-- [ ] [[a]] {large} **A Specialist asks and chooses.** In Salon.Core, Salon.Engine and
+- [x] [[a]] {by SAL-TK-526; large} **A Specialist asks and chooses.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp give a Specialist `ask` and `choose`, recorded in its conversation as the
   Desk's forks are, with the sources it cites. An answer is told to it at its next turn and
   gives it a turn. Its standing text says to put a question or a choice this way and never as

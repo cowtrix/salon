@@ -279,27 +279,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     /// <summary>Records an answer to a fork the Desk put, and tells the Desk with its next turn. It gives the Desk no turn.</summary>
     private CommandOutcome AnswerFork(ConversationSettings desk, Fork fork, string? option, string? text)
     {
-        if (!fork.Open)
-        {
-            return new CommandOutcome(false, $"Fork {fork.Put.Id} is already answered.");
-        }
-
-        var words = (text ?? "").Trim();
-        if (option is { Length: > 0 } && fork.Put.Options.All(o => o.Id != option))
-        {
-            return new CommandOutcome(false, $"Fork {fork.Put.Id} has no option {Desk.Brief(option)}.");
-        }
-
-        if (string.IsNullOrEmpty(option) && words.Length == 0)
-        {
-            return new CommandOutcome(false, "A fork is answered with an option, with words, or with both.");
-        }
-
-        var answer = new ForkAnswered { Id = fork.Put.Id, Option = string.IsNullOrEmpty(option) ? null : option, Words = words, By = ConversationState.Human };
-        var host = new ConversationHost(provider: null, time);
-        host.Record(desk, answer);
-        host.Say(desk, ConversationState.Salon, Desk.ForkAnswerLine(fork.Put, answer));
-        return new CommandOutcome(true, "");
+        var (done, message) = ForkAnswers.Record(new ConversationHost(provider: null, time), desk, fork.Put.Id, option, text, ConversationState.Salon);
+        return new CommandOutcome(done, message);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);

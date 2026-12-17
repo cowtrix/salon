@@ -33,6 +33,15 @@ Salon refuses a start that your state, a spending limit or your grant does not p
 
 A task of yours lands only when a person approves it. Follow your tasks with `{{ownTool}}`.
 
+## Asking the person
+
+Read the code first. What is built is settled there. Ask only what the project should do.
+
+Put a question for the person with `{{askTool}}`. Put a choice between ways to go with `{{chooseTool}}`.
+Never put either in your message as prose or as a numbered list. Name the sources you rely on in `sources`.
+The person answers in the chat, and salon gives you a turn with the answer. Go on with what does not depend on it.
+If you no longer need an answer, take it back with `{{withdrawTool}}`.
+
 ## Work that stops
 
 Salon may tell you that a task of yours stopped and waits on you. Ask what decision is needed. If an agreed

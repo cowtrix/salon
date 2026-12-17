@@ -246,6 +246,22 @@ public sealed class DeskRoom
         }
     }
 
+    /// <summary>The next proposal address of the repository's catalogue, above those of the conversation's proposals and forks. It spends no task number.</summary>
+    internal static (Address Address, string? Uncommitted) MintProposalAddress(CatalogueFactory catalogues, string main, SalonConfig? config, ConversationState state)
+    {
+        var prefix = Addresses.PrefixFor((config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
+        var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id))
+            .Select(id => Addresses.Parse(id))
+            .OfType<Address>()
+            .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
+            .Select(a => a.Number)
+            .DefaultIfEmpty(0)
+            .Max();
+        var catalogue = catalogues.For(main, prefix);
+        var address = catalogue.Mint(Addresses.Proposal, proposed);
+        return (address, catalogue.LeftUncommitted);
+    }
+
     /// <summary>The marks salon writes at the head of a line of the conversation, as <c>ConversationState.Message</c> writes them.</summary>
     private static readonly string[] LineMarks = ["[Salon]", "[The user]", "[You]", "[earlier lines removed]", "Salon:", "The user:", "You:"];
 
@@ -873,18 +889,7 @@ public sealed class DeskRoom
         private (Address Address, string? Uncommitted) MintProposalAddress()
         {
             var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
-            var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
-            var state = ConversationHost.Read(room.Settings.Directory);
-            var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id))
-                .Select(id => Addresses.Parse(id))
-                .OfType<Address>()
-                .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
-                .Select(a => a.Number)
-                .DefaultIfEmpty(0)
-                .Max();
-            var catalogue = room._catalogues.For(main, prefix);
-            var address = catalogue.Mint(Addresses.Proposal, proposed);
-            return (address, catalogue.LeftUncommitted);
+            return DeskRoom.MintProposalAddress(room._catalogues, main, room._config, ConversationHost.Read(room.Settings.Directory));
         }
 
         private ToolCallResult HandOver(string note)

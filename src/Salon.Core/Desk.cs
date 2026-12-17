@@ -39,8 +39,8 @@ public sealed record TaskProposed : TaskEvent
 }
 
 /// <summary>
-/// The Desk put a fork to the human: a closed list of options for what to do. It starts nothing and has no <c>Builds</c>;
-/// the Desk cannot withdraw it.
+/// The Desk or a Specialist put a fork to the human: a closed list of options for what to do. It starts nothing and has no <c>Builds</c>;
+/// the Desk cannot withdraw it. A fork with no options is a Specialist's open question, whose words are <see cref="Fork"/>.
 /// </summary>
 public sealed record ForkPut : TaskEvent
 {
@@ -55,6 +55,21 @@ public sealed record ForkPut : TaskEvent
 
     /// <summary>Any stake the Desk has in the outcome.</summary>
     public string Stake { get; init; } = "";
+
+    /// <summary>What the person needs to answer an open question.</summary>
+    public string Background { get; init; } = "";
+
+    /// <summary>What an open question holds up.</summary>
+    public string Blocks { get; init; } = "";
+
+    /// <summary>The sources a Specialist cites for the question or fork, as it names them.</summary>
+    public IReadOnlyList<string> Sources { get; init; } = [];
+}
+
+/// <summary>A Specialist took back a fork or question that was not yet answered. It no longer waits on the person.</summary>
+public sealed record ForkWithdrawn : TaskEvent
+{
+    public required string Id { get; init; }
 }
 
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
@@ -104,9 +119,12 @@ public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
 }
 
 /// <summary>A fork as a conversation's log holds it. <paramref name="Answer"/> is null until the person answers it.</summary>
-public sealed record Fork(ForkPut Put, ForkAnswered? Answer)
+public sealed record Fork(ForkPut Put, ForkAnswered? Answer, bool Withdrawn = false)
 {
-    public bool Open => Answer is null;
+    public bool Open => Answer is null && !Withdrawn;
+
+    /// <summary>A question in words, with no options to take.</summary>
+    public bool IsQuestion => Put.Options.Count == 0;
 }
 
 /// <summary>
@@ -134,6 +152,11 @@ public static class Desk
     /// <summary>What salon says to the Desk of an answer to one of its forks. An answer in words only is told as words.</summary>
     public static string ForkAnswerLine(ForkPut put, ForkAnswered answer)
     {
+        if (put.Options.Count == 0)
+        {
+            return $"The user answered your question {put.Id}, \"{OneLine(put.Fork)}\": {OneLine(answer.Words.Trim())}";
+        }
+
         var taken = answer.Option is { Length: > 0 } letter
             ? $"option {letter}{(put.Options.FirstOrDefault(o => o.Id == letter) is { } option ? $" ({OneLine(option.Label)})" : "")}"
             : "";

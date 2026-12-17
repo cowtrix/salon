@@ -260,7 +260,8 @@ definition keeps the history and the notes.
 
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
 `notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
-[`listeners`](#listeners), and `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks);
+[`listeners`](#listeners), `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks),
+and `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks);
 it reads the main checkout with the provider's file tools.
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
@@ -300,6 +301,21 @@ salon specialist show <repository> <name>          what waits, and why the last 
   against its task, resumes a task that no process drives, and tells the Specialist how they
   stand.
 - **Its own writes**, such as a note, wake nothing.
+
+## What a Specialist asks
+
+A Specialist puts a question with `ask`, or a fork with `choose`, never as prose. Its standing text
+tells it to read the code first and to ask only what the project should do. Each is recorded in its
+own conversation as a Desk's fork is, with an address from the repository's catalogue and the
+sources it cites, and waits on the person. It is shown in the chat bar, not in a panel of its own.
+
+- **A question** has no options and is answered in words. **A fork** has 2 to 6 options and is
+  answered with an option, with words, or with both.
+- **An answer** is recorded and told to the Specialist as a word of the person's, so it gives the
+  Specialist a turn. An answer given during a turn is not lost and starts no second turn: it is told
+  at the next one.
+- **Withdrawing** a question or fork with `withdraw` is allowed only until it is answered. A
+  withdrawn one no longer waits, takes no answer and is not told.
 
 ## A Specialist's tasks
 

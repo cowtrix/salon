@@ -54,12 +54,14 @@ public sealed class SpecialistRoom
     private readonly SalonConfig? _config;
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
+    private readonly CatalogueFactory _catalogues;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
-        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending)
+        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues)
     {
+        _catalogues = catalogues;
         _dataFolder = dataFolder;
         _repositoryKey = repository;
         _config = config;
@@ -190,6 +192,13 @@ public sealed class SpecialistRoom
         }
     }
 
+    /// <summary>
+    /// Records the person's answer to a question or choice the Specialist put, and tells it as the person's word, so that it
+    /// earns a turn. An answer given during a turn is told at the next, and starts no second turn.
+    /// </summary>
+    public (bool Done, string Message) Answer(ConversationHost host, string id, string? option, string? text) =>
+        ForkAnswers.Record(host, Settings, id, option, text, ConversationState.Human);
+
     /// <summary>The Specialist's tools for one turn.</summary>
     public IStepTools Tools(ConversationHost host) => new SpecialistTools(this, host);
 
@@ -237,19 +246,90 @@ public sealed class SpecialistRoom
                 return await RetryAsync(select[0], select[1], select[2], cancellationToken);
             }
 
+            if (tool == Questions.Ask && select.Count is 3 or 4)
+            {
+                return Put(Questions.Ask, select);
+            }
+
+            if (tool == Questions.Choose && select.Count is 5 or 6)
+            {
+                return Put(Questions.Choose, select);
+            }
+
+            if (tool == SpecialistAgent.Withdraw && select.Count == 1)
+            {
+                var (done, why) = ForkAnswers.Withdraw(host, room.Settings, select[0]);
+                return done ? new("Withdrawn. It no longer waits on the user.", null) : Refused(why);
+            }
+
             return tool switch
             {
                 SpecialistAgent.OwnTasks when select.Count == 0 => new(room._dispatch.Own(), null),
                 Desk.Note when select.Count is 2 or 3 =>
                     DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or Escalations.Tool or Owner.RetryTask =>
+                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or Escalations.Tool or Owner.RetryTask
+                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw =>
                     Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
             };
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+
+        private const int MostSources = 20;
+
+        /// <summary>A question or a fork, put to the person in the Specialist's own conversation as the Desk's forks are.</summary>
+        private ToolCallResult Put(string tool, IReadOnlyList<string> select)
+        {
+            static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
+            var asking = tool == Questions.Ask;
+            var sources = (select.Count == (asking ? 4 : 6) ? select[^1] : "")
+                .ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (sources.Count > MostSources || sources.Any(s => s.Length > Questions.Longest || s.Any(c => char.IsControl(c))))
+            {
+                return Refused($"Name at most {MostSources} sources, one to a line, each at most {Questions.Longest} characters.");
+            }
+
+            ForkPut put;
+            if (asking)
+            {
+                var (question, background, blocks) = (Clean(select[0]), Clean(select[1]), Clean(select[2]));
+                if (Questions.AskRefusal(question, background, blocks) is { } unfit)
+                {
+                    return Refused(unfit);
+                }
+
+                put = new ForkPut { Id = "", Fork = question, Options = [], Background = background, Blocks = blocks, Sources = sources };
+            }
+            else
+            {
+                var (fork, why, stake) = (Clean(select[0]), Clean(select[3]), Clean(select[4]));
+                var lifted = Clean(select[2]).ToLowerInvariant() is { Length: > 0 } letter ? letter : null;
+                var (taken, refusal) = Questions.Fork(fork, select[1], lifted, why, stake);
+                if (taken is null)
+                {
+                    return Refused(refusal!);
+                }
+
+                put = new ForkPut { Id = "", Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake, Sources = sources };
+            }
+
+            string id;
+            string? uncommitted;
+            try
+            {
+                (var minted, uncommitted) = DeskRoom.MintProposalAddress(room._catalogues, room._repository.MainRootFolder, room._config, ConversationHost.Read(room.Settings.Directory));
+                id = minted.ToString();
+            }
+            catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return Refused($"It could not be given an address: {e.Message}");
+            }
+
+            host.Record(room.Settings, put with { Id = id });
+            return new($"Put to the user as {(asking ? "question" : "fork")} {id}. You will be told of their answer at a later turn, which it gives you. Go on with what does not depend on it.{(uncommitted is null ? "" : $" {uncommitted}")}", null);
+        }
 
         /// <summary>
         /// The matter named, only while it still waits on this Specialist: told to it, as the task still stands,

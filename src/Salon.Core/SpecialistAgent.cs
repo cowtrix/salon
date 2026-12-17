@@ -12,7 +12,10 @@ public static class SpecialistAgent
     /// <summary>Lists its own tasks and where each stands.</summary>
     public const string OwnTasks = "own_tasks";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool];
+    /// <summary>Takes back a question or choice put to the person that is not yet answered.</summary>
+    public const string Withdraw = "withdraw";
+
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw];
 
     public static bool Holds(string plan, string name) =>
         plan.ReplaceLineEndings("\n").Split('\n').Any(line =>
@@ -44,6 +47,9 @@ public static class SpecialistAgent
             ["listenersTool"] = SpecialistListening.Tool,
             ["startTool"] = StartTask,
             ["ownTool"] = OwnTasks,
+            ["askTool"] = Questions.Ask,
+            ["chooseTool"] = Questions.Choose,
+            ["withdrawTool"] = Withdraw,
             ["plans"] = plans.Count == 0
                 ? "No committed plan has your line yet."
                 : $"The committed plans with your line are:\n\n{string.Join('\n', plans.Select(p => $"- `{p}`"))}",
