@@ -173,11 +173,11 @@ public static class Specialists
             problems.Add($"Duplicate identity: the file's name differs only in case from that of {other}.");
         }
 
-        if (name != file)
+        if (!string.Equals(name, file, StringComparison.OrdinalIgnoreCase))
         {
             var taken = paths.FirstOrDefault(p => p != path && string.Equals(Stem(p), name, StringComparison.OrdinalIgnoreCase));
             problems.Add(taken is null
-                ? $"The name '{name}' is not the file's: a Specialist named '{name}' is kept in {SpecialistDefinition.Folder}/{name}.json."
+                ? $"The name '{name}' is not the file's: a Specialist named '{name}' is kept in {SpecialistDefinition.Folder}/{name}.json, whatever the case."
                 : $"Duplicate identity: '{name}' is the name of the Specialist in {taken}.");
         }
 

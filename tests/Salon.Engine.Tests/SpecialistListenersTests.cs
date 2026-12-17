@@ -188,6 +188,20 @@ public sealed class SpecialistListenersTests : IDisposable
     }
 
     [Fact]
+    public void A_promotion_names_the_file_the_definition_is_kept_in_whatever_the_case_of_its_name()
+    {
+        _repo.Write(Path, Definition(800).Replace("\"writer\"", "\"Writer\""));
+        _repo.Commit("define");
+        Accept(_data.Path);
+        Assert.Null(On(_data.Path).Set(Repository, Name, SpecialistListening.Person, Watch("mine", "notes/concepts/a.md")).Refusal);
+
+        var (description, refusal) = On(_data.Path).Promotion(Repository, "WRITER", ["mine"]);
+
+        Assert.Null(refusal);
+        Assert.Contains($"`{Path}`", description);
+    }
+
+    [Fact]
     public async Task A_promoted_listener_is_heard_once_after_it_lands()
     {
         Define(800, Sources);

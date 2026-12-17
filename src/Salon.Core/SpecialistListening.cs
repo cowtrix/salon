@@ -245,10 +245,11 @@ public static class SpecialistListening
             .Where(c => c.Local is { } local ? c.Shared is null ? !committed.Any(d => SameHearing(d, local)) : !SameHearing(c.Shared, local) : c.Shared is not null)];
 
     /// <summary>What the drafting task that promotes these changes is asked to do.</summary>
-    public static string PromotionDescription(string name, IReadOnlyList<ListenerChange> changes)
+    /// <param name="path">The definition's file as it is committed: git's paths are case-sensitive, a name's case may differ.</param>
+    public static string PromotionDescription(string path, IReadOnlyList<ListenerChange> changes)
     {
         var text = new StringBuilder();
-        text.Append($"Promote local listener adjustments to the shared defaults. Change `listeners` in `{SpecialistDefinition.Folder}/{name}.json`, and nothing else.\n");
+        text.Append($"Promote local listener adjustments to the shared defaults. Change `listeners` in `{path}`, and nothing else.\n");
         foreach (var change in changes)
         {
             text.Append(change switch
