@@ -143,7 +143,7 @@ public static class SpecialistAgent
             lines.AddRange(sources.Select(s => s.Commit is null
                 ? s.Looked > 0
                     ? s.Changed
-                        ? $"- `{s.Path}`: it exists, and changed since your last turn, but more than the {s.Looked} commits looked at came between, so its commit is not known" +
+                        ? $"- `{s.Path}`: it exists, and changed since your last turn, but its commit is not among the {s.Looked} commits looked at" +
                             (string.IsNullOrEmpty(s.Before) ? "." : $"; it was `{Short(s.Before)}`.")
                         : $"- `{s.Path}`: it exists, and last changed before the {s.Looked} commits looked at."
                     : $"- `{s.Path}`: not in this commit."

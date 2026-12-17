@@ -76,8 +76,9 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
     /// For each source in the commit, the commit that last changed it, along first parents, and for one not found the
     /// commits looked at. Where the head last looked at is behind this one, only the commits since are walked and what
     /// the record then held stands for a source none of them touched, one held as <see cref="Older"/> included. Where
-    /// the walk ends before that head, the two are compared whole for such a source: one they show
-    /// changed is in <c>Touched</c>, with no commit; one the record held as changed so is in <c>Carried</c>.
+    /// the walk ends before that head, or that head is not behind this one, the two are compared whole for each source
+    /// still open: one they show changed, or that the record did not hold, is in <c>Touched</c>, with no commit; one
+    /// the record held as changed so is in <c>Carried</c>.
     /// </summary>
     private (Dictionary<string, string> Found, Dictionary<string, int> Looked, HashSet<string> Touched, HashSet<string> Carried) LastChanges(string head, Kept? kept)
     {
@@ -122,14 +123,26 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
             }
         }
 
-        if (known is not null && !reached && open.Count > 0)
+        if (kept?.Head is { } toldAt && !reached && open.Count > 0)
         {
-            var changed = repository.PathsChanged(known.Head!, head);
-            var kept2 = open.Where(s => known.Now.ContainsKey(s)).ToList();
-            Settle(known, kept2.Where(s => !changed.Any(p => Touches(s, p))).ToList(), open, found, looked, carried);
-            foreach (var source in kept2.Where(open.Contains))
+            // A head that is gone from the repository shows every source as changed. A head not behind this one
+            // (another branch, a reset) settles nothing from the record: the commit it holds may not be in this history.
+            var changed = repository.ResolveCommit(toldAt) is null ? null : repository.PathsChanged(toldAt, head);
+            foreach (var source in open.ToList())
             {
-                touched.Add(source);
+                var held = kept.Now.GetValueOrDefault(source);
+                if (held is null || changed is null || changed.Any(p => Touches(source, p)))
+                {
+                    touched.Add(source);
+                }
+                else if (known is not null)
+                {
+                    Settle(known, [source], open, found, looked, carried);
+                }
+                else if (held == Changed)
+                {
+                    carried.Add(source);
+                }
             }
         }
 

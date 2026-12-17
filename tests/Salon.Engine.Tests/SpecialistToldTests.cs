@@ -185,6 +185,49 @@ public sealed class SpecialistToldTests : IDisposable
     }
 
     [Fact]
+    public void A_source_that_was_not_in_the_commit_at_the_last_turn_is_marked_when_more_than_the_commits_looked_at_came_after_it_was_added()
+    {
+        var sources = new SpecialistSources(Repository, Path.Combine(_data.Path, "added"), ["notes/concepts/a.md"]);
+        var one = sources.Told(ConversationState.Initial);
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Commit("add a");
+        for (var i = 0; i < 205; i++)
+        {
+            _repo.Write($"other/{i}.txt", "x\n");
+            _repo.Commit($"other {i}");
+        }
+
+        var two = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+        var three = sources.Told(ConversationState.Initial with { AnsweredUpTo = 2 });
+
+        Assert.Contains("not in this commit", one);
+        Assert.Contains("changed since your last turn", SourceLine(two, "a.md"));
+        Assert.DoesNotContain("changed since", three);
+    }
+
+    [Fact]
+    public void A_source_is_marked_when_the_commit_last_told_is_gone_from_the_repository()
+    {
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Commit("source");
+        for (var i = 0; i < 205; i++)
+        {
+            _repo.Write($"other/{i}.txt", "x\n");
+            _repo.Commit($"other {i}");
+        }
+
+        var folder = Path.Combine(_data.Path, "gone");
+        var sources = new SpecialistSources(Repository, folder, ["notes/concepts/a.md"]);
+        sources.Told(ConversationState.Initial);
+        File.WriteAllText(Path.Combine(folder, SpecialistSources.RecordFile),
+            """{ "answered": 0, "head": "0123456789abcdef0123456789abcdef01234567", "before": {}, "now": { "notes/concepts/a.md": "" } }""");
+
+        var two = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+
+        Assert.Contains("changed since your last turn", SourceLine(two, "a.md"));
+    }
+
+    [Fact]
     public void A_refusal_between_two_turns_marks_nothing_that_the_turn_that_answered_was_told()
     {
         _repo.Write("notes/concepts/a.md", "one\n");

@@ -295,10 +295,12 @@ salon enforces none of them.
   told this after the standing text, the others as a note of their own. What was told is kept in
   `sources.json` in the Specialist's folder, with the head it was told at and the conversation's
   answered line, so that only the commits since are walked, a source older than the window
-  included. Where more than 200 commits came between, the two heads are compared whole for a
-  source the walk did not reach. One that comparison shows changed is told as changed since the
-  last turn, with its commit not known and the earlier one where there is one, until a turn has
-  answered. A record that cannot be read is taken as none. Only committed
+  included. Where the walk does not reach the head last told, because more than 200 commits came
+  between or because that head is not behind this one (another branch, a reset), the two heads are
+  compared whole for each source the walk did not reach. One that comparison shows changed, or that
+  was not in the commit at the last turn, is told as changed since the last turn, with its commit
+  not known and the earlier one where there is one, until a turn has answered. Where the last
+  head is gone from the repository, every such source is told so. A record that cannot be read is taken as none. Only committed
   changes are read.
 
 ## A Specialist's turns
