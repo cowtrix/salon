@@ -3,10 +3,16 @@
 @inject IWorldFeed Feed
 @inject WorldSession Session
 @inject NavigationManager Navigation
-@inject Microsoft.JSInterop.IJSRuntime Script
+@inject IJSRuntime Script
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.JSInterop
 
 @* What every skin shares: the notice, the switch between skins, the selection in the address and the column. *@
-<div class="world @(_wide ? "wide" : "")">
+@if (_narrow && Session.Selected is not null)
+{
+    <NavigationLock OnBeforeInternalNavigation="LeavingAsync" />
+}
+<div class="world @(_wide ? "wide" : "") @(Session.Selected is null ? "" : "detail")" data-at="@Session.Selected">
     @if (Feed.Notice is { } notice)
     {
         <p class="world-notice" role="note">@notice</p>
@@ -27,11 +33,18 @@
             </nav>
             @ChildContent
         </div>
-        <WorldColumn Session="Session" Wide="_wide" OnWiden="() => _wide = !_wide" />
+        <WorldColumn Session="Session" Wide="_wide" OnWiden="() => _wide = !_wide" OnBack="BackAsync" />
     </div>
 </div>
 
 @code {
+    /// <summary>Marks a history entry that has an entry of this page beneath it, so that Back may go to it.</summary>
+    private const string Entry = "salon-detail";
+
+    private IJSObjectReference? _detail;
+    private DotNetObjectReference<WorldFrame>? _self;
+    private bool _narrow;
+    private bool _following;
     private bool _disposed;
     private bool _wide;
     private string? _addressed;
@@ -53,16 +66,72 @@
     [Parameter]
     public string? Scope { get; set; }
 
-    protected override Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         // An address cannot be changed while the page is first being made.
-        WriteAddress();
-        return Skins.RememberAsync(Script, Skin);
+        Quietly(WriteAddress);
+        await Skins.RememberAsync(Script, Skin);
+        try
+        {
+            _detail = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/detail.js");
+            if (!_disposed)
+            {
+                _self = DotNetObjectReference.Create(this);
+                await _detail.InvokeVoidAsync("watch", _self);
+            }
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>Told by detail.js whether the window is narrow enough for the column to be the whole page.</summary>
+    [JSInvokable]
+    public void Narrowed(bool narrow)
+    {
+        _narrow = narrow;
+        StateHasChanged();
+    }
+
+    /// <summary>With a chat or a dialog open, Back leaves that before it leaves the selection.</summary>
+    private async Task LeavingAsync(LocationChangingContext context)
+    {
+        if (_detail is not null && !context.IsNavigationIntercepted && await _detail.InvokeAsync<bool>("closeOver"))
+        {
+            context.PreventNavigation();
+        }
+    }
+
+    private async Task BackAsync()
+    {
+        if (_detail is not null && Navigation.HistoryEntryState == Entry)
+        {
+            await _detail.InvokeVoidAsync("back");
+        }
+        else
+        {
+            // There is nothing of this page to go back to, as after following a link straight here.
+            Quietly(Session.Clear);
+        }
+    }
+
+    /// <summary>What this changes is written over the current history entry.</summary>
+    private void Quietly(Action change)
+    {
+        _following = true;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            _following = false;
+        }
     }
 
     protected override void OnInitialized()
@@ -97,13 +166,14 @@
         {
             // Where the selection comes out other than the address says, as for a step with one task, it is written.
             _addressed = At;
-            Session.Select(At);
+            Quietly(() => Session.Select(At));
         }
     }
 
     public void Dispose()
     {
         _disposed = true;
+        _self?.Dispose();
         Feed.Changed -= OnFeedChanged;
         Session.Changed -= OnSessionChanged;
     }
@@ -116,7 +186,7 @@
     {
         if (!_disposed)
         {
-            Session.Show(Feed.World);
+            Quietly(() => Session.Show(Feed.World));
         }
     });
 
@@ -131,13 +201,21 @@
         StateHasChanged();
     });
 
-    /// <summary>The selection is in the address, in place of the entry before it, so Back leaves the page.</summary>
+    /// <summary>
+    /// The selection is in the address. On a wide window it takes the place of the entry before it, so Back leaves
+    /// the page. On a narrow one a selection the person makes adds an entry, so Back returns from it.
+    /// </summary>
     private void WriteAddress()
     {
         if (Session.Selected != _addressed)
         {
             _addressed = Session.Selected;
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("at", _addressed), replace: true);
+            var added = _narrow && !_following;
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("at", _addressed), new NavigationOptions
+            {
+                ReplaceHistoryEntry = !added,
+                HistoryEntryState = added ? Entry : Navigation.HistoryEntryState,
+            });
         }
     }
 }

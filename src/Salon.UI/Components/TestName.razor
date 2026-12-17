@@ -1,0 +1,100 @@
+@* A test's name to be read, with the exact one behind a disclosure to be selected and copied. *@
+
+<div class="test-name">
+    @if (Read(Name) is { } read)
+    {
+        <div>
+            <span class="test-method">@read.Method</span>
+            @if (read.Parameters.Length > 0)
+            {
+                <code class="test-parameters">@read.Parameters</code>
+            }
+        </div>
+        <div class="test-class muted">
+            @foreach (var (part, at) in read.Class.Split('.').Select((part, at) => (part, at)))
+            {
+                @(at > 0 ? "." : "")<wbr />@part
+            }
+        </div>
+    }
+    else
+    {
+        <code class="test-unread">@Name</code>
+    }
+    <details class="test-exact">
+        <summary>Full name</summary>
+        <textarea readonly rows="2" spellcheck="false" aria-label="Full test name" value="@Name"></textarea>
+    </details>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    /// <summary>The parts of a name in the form <c>Namespace.Class.Method(parameters)</c>; null for any other.</summary>
+    private static (string Method, string Class, string Parameters)? Read(string name)
+    {
+        var open = name.IndexOf('(');
+        var parameters = open < 0 ? "" : name[open..];
+        var parts = (open < 0 ? name : name[..open]).Split('.');
+        if (parts.Length < 2 || !parts.All(Identifier) || (open >= 0 && !OneGroup(parameters)))
+        {
+            return null;
+        }
+
+        var method = Words(parts[^1]);
+        return method.Length == 0 ? null : (method, string.Join('.', parts[..^1]), parameters);
+    }
+
+    // A plus joins a nested class to the one around it.
+    private static bool Identifier(string part) =>
+        part.Length > 0 && !char.IsDigit(part[0]) && part.All(c => char.IsLetterOrDigit(c) || c is '_' or '+');
+
+    // Whether the text is one bracketed group. A bracket in quotes is a parameter's own.
+    private static bool OneGroup(string text)
+    {
+        var depth = 0;
+        var quote = '\0';
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (quote != '\0')
+            {
+                if (c == '\\')
+                {
+                    i++;
+                }
+                else if (c == quote)
+                {
+                    quote = '\0';
+                }
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c == '(')
+            {
+                depth++;
+            }
+            else if (c == ')' && --depth == 0)
+            {
+                return i == text.Length - 1;
+            }
+        }
+
+        return false;
+    }
+
+    // A name with underscores is already a sentence; one without is split where its capitals start a word.
+    private static string Words(string method)
+    {
+        if (method.Contains('_'))
+        {
+            return string.Join(' ', method.Split('_', StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        var words = System.Text.RegularExpressions.Regex.Split(method, "(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])");
+        return string.Join(' ', words.Select((word, at) =>
+            at > 0 && word.Skip(1).All(char.IsLower) ? word.ToLowerInvariant() : word));
+    }
+}

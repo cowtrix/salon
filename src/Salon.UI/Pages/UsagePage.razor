@@ -43,10 +43,14 @@ else
     <section class="panel usage-now" aria-labelledby="usage-now">
         <header class="panel-head">
             <h2 id="usage-now">This period</h2>
+            @if (!IsUtc(zone))
+            {
+                <span class="muted usage-zone">Time zone: @zone.Id</span>
+            }
         </header>
-        <table class="usage">
+        <table class="usage stacked">
             <thead>
-                <tr><th>Repository</th><th>Period</th><th class="num">Weighted</th><th class="num">Limit</th><th></th></tr>
+                <tr><th>Repository</th><th>Period</th><th class="num">Weighted tokens</th><th class="num">Limit</th><th></th></tr>
             </thead>
             <tbody>
                 @foreach (var repository in Feed.Repositories)
@@ -57,10 +61,10 @@ else
                     var spent = all.Where(e => e.Repository == repository.Key && period.Holds(e.Spent.At)).Sum(e => e.Weighted);
                     var known = more?.Knows(repository.Key) ?? true;
                     <tr @key="repository.Key">
-                        <td>@repository.Key</td>
-                        <td>@(known ? $"{Clock(period.From, zone)}–{Clock(period.To, zone)}" : "")</td>
-                        <td class="num">@(known ? Number(spent) : "")</td>
-                        <td class="num">@(!known ? "" : limit is null ? "None" : may > limit.Tokens ? $"{Format.Tokens(limit.Tokens)} + {Format.Tokens(may - limit.Tokens)}" : Format.Tokens(limit.Tokens))</td>
+                        <td class="usage-name">@repository.Key</td>
+                        <td data-label="Period">@(known ? Times(period, zone) : "")</td>
+                        <td class="num" data-label="Weighted tokens">@(known ? Number(spent) : "")</td>
+                        <td class="num" data-label="Limit">@(!known ? "" : limit is null ? "None" : may > limit.Tokens ? $"{Format.Tokens(limit.Tokens)} + {Format.Tokens(may - limit.Tokens)}" : Format.Tokens(limit.Tokens))</td>
                         <td>
                             @if (limit is not null)
                             {
@@ -79,8 +83,6 @@ else
         </table>
     </section>
 
-    @Passed(unchanged, passes, zone)
-
     <div class="tabs" role="tablist" aria-label="Range">
         @foreach (var (id, label) in Ranges)
         {
@@ -98,11 +100,11 @@ else
             <header class="panel-head">
                 <h2 id="usage-models">By model</h2>
             </header>
-            <table class="usage">
+            <table class="usage stacked">
                 <thead>
                     <tr>
                         <th>Provider</th><th>Model</th><th class="num">Weight</th><th class="num">In</th>
-                        <th class="num">Out</th><th class="num">Weighted</th>
+                        <th class="num">Out</th><th class="num">Weighted tokens</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -110,12 +112,12 @@ else
                     {
                         var total = Usage.Total(group);
                         <tr>
-                            <td>@Named(group.Key.Provider)</td>
-                            <td>@Named(group.Key.Model)</td>
-                            <td class="num">@string.Join(" / ", group.Select(e => e.Weight).Distinct().Order().Select(w => w.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))</td>
-                            <td class="num">@Format.Tokens(total.Input)</td>
-                            <td class="num">@Format.Tokens(total.Output)</td>
-                            <td class="num">@Number(total.Weighted)</td>
+                            <td data-label="Provider">@Named(group.Key.Provider)</td>
+                            <td class="usage-name" data-label="Model">@Named(group.Key.Model)</td>
+                            <td class="num" data-label="Weight">@string.Join(" / ", group.Select(e => e.Weight).Distinct().Order().Select(w => w.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))</td>
+                            <td class="num" data-label="In">@Format.Tokens(total.Input)</td>
+                            <td class="num" data-label="Out">@Format.Tokens(total.Output)</td>
+                            <td class="num" data-label="Weighted tokens">@Number(total.Weighted)</td>
                         </tr>
                     }
                 </tbody>
@@ -125,9 +127,9 @@ else
                     }
                     <tr>
                         <th colspan="3">Total</th>
-                        <td class="num">@Format.Tokens(sum.Input)</td>
-                        <td class="num">@Format.Tokens(sum.Output)</td>
-                        <td class="num">@Number(sum.Weighted)</td>
+                        <td class="num" data-label="In">@Format.Tokens(sum.Input)</td>
+                        <td class="num" data-label="Out">@Format.Tokens(sum.Output)</td>
+                        <td class="num" data-label="Weighted tokens">@Number(sum.Weighted)</td>
                     </tr>
                 </tfoot>
             </table>
@@ -139,7 +141,7 @@ else
             </header>
             <table class="usage">
                 <thead>
-                    <tr><th>Repository</th><th class="num">Tasks</th><th class="num">Desk</th><th class="num">Weighted</th></tr>
+                    <tr><th>Repository</th><th class="num">Tasks</th><th class="num">Desk</th><th class="num">Weighted tokens</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var group in shown.GroupBy(e => e.Repository).OrderByDescending(g => g.Sum(e => e.Weighted)))
@@ -161,7 +163,7 @@ else
             </header>
             <table class="usage">
                 <thead>
-                    <tr><th>Day</th><th class="num">Tokens</th><th class="num">Weighted</th></tr>
+                    <tr><th>Day</th><th class="num">Tokens</th><th class="num">Weighted tokens</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var group in shown.GroupBy(e => Local(e.Spent.At)).OrderByDescending(g => g.Key).Take(Days))
@@ -177,6 +179,8 @@ else
             </table>
         </section>
     }
+
+    @Passed(unchanged, passes, zone)
 }
 
 @code {
@@ -196,7 +200,8 @@ else
 
         <section class="panel usage-passed" aria-labelledby="usage-passed">
             <header class="panel-head">
-                <h2 id="usage-passed" @attributes='Tip.On("Failed a check, then passed unchanged")'>Passed on rerun</h2>
+                <h2 id="usage-passed" tabindex="0" @attributes='Tip.On("Failed a check, then passed unchanged")'>Passed on rerun</h2>
+                <span class="muted">All time</span>
             </header>
             @if (passes is null)
             {
@@ -205,19 +210,19 @@ else
             else
             {
                 var tests = UnchangedPasses.ByTest(passes);
-                <table class="usage">
+                <table class="usage stacked">
                     <thead>
-                        <tr><th>Test</th><th>Check</th><th>Repository</th><th class="num">Times</th><th>Last</th></tr>
+                        <tr><th>Test</th><th>Check</th><th>Repository</th><th class="num">Reruns</th><th>Last seen</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var test in tests.Take(Tests))
                         {
-                            <tr>
-                                <td class="test-name">@test.Test</td>
-                                <td>@test.Check</td>
-                                <td>@test.Repository</td>
-                                <td class="num">@test.Count</td>
-                                <td @attributes='Tip.On($"At {Format.Commit(test.Commit)}")'>@TimeZoneInfo.ConvertTime(test.Last, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td>
+                            <tr @key="(test.Repository, test.Check, test.Test)">
+                                <td><TestName Name="@test.Test" /></td>
+                                <td data-label="Check">@test.Check</td>
+                                <td data-label="Repository">@test.Repository</td>
+                                <td class="num" data-label="Reruns">@test.Count</td>
+                                <td data-label="Last seen" @attributes='Tip.On($"At {Format.Commit(test.Commit)}")'>@TimeZoneInfo.ConvertTime(test.Last, zone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td>
                             </tr>
                         }
                     </tbody>
@@ -270,6 +275,19 @@ else
 
     private static string Named(string name) => name.Length == 0 ? "Unnamed" : name;
 
-    private static string Clock(DateTimeOffset at, TimeZoneInfo zone) =>
-        TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    // Each end has its own offset where the clocks change inside the period.
+    private static string Times(Period period, TimeZoneInfo zone)
+    {
+        var (from, to) = (TimeZoneInfo.ConvertTime(period.From, zone), TimeZoneInfo.ConvertTime(period.To, zone));
+        string Clock(DateTimeOffset at) => at.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        string Offset(DateTimeOffset at) => IsUtc(zone)
+            ? "UTC"
+            : $"UTC{(at.Offset < TimeSpan.Zero ? "-" : "+")}{at.Offset.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture)}";
+
+        return from.Offset == to.Offset
+            ? $"{Clock(from)}–{Clock(to)} {Offset(from)}"
+            : $"{Clock(from)} {Offset(from)}–{Clock(to)} {Offset(to)}";
+    }
+
+    private static bool IsUtc(TimeZoneInfo zone) => zone.Id is "UTC" or "Etc/UTC";
 }

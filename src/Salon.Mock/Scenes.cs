@@ -197,11 +197,42 @@ public static class Scenes
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
         (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
         (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
+        (new("long-recipient", "long-names, with a missing repository and an agent with a long name that may be sent a message", false), LongRecipient),
         (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two that run, one finished and one declined", false), PlanGroups),
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
+        (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
     ];
+
+    /// <summary>The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending.</summary>
+    private static void Usage(MockWorld world)
+    {
+        foreach (var repository in new[] { "demo", "atlas", "ledger", "orchard", "payments-reconciliation-service-and-provider-adapters" })
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Idle.");
+        }
+
+        // Made here, since a build with no globalisation data may not find it by name.
+        world.UsageZone = TimeZoneInfo.CreateCustomTimeZone("Australia/Sydney", TimeSpan.FromHours(11), null, null);
+        world.Limit("demo", 2_000_000);
+        world.Limit("ledger", 200_000);
+        world.Limit("orchard", 500_000);
+
+        foreach (var (repository, n, ago) in new[] { ("demo", 0, 30), ("demo", 1, 3 * 24 * 60), ("demo", 2, 20 * 24 * 60), ("atlas", 3, 45) })
+        {
+            world.AddTask(repository, MockWorkflows.Reviewed, Want(n), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(ago))
+                .Decide(true, "you", "", MockWorld.Start - Minutes(ago) + Minutes(20));
+        }
+
+        world.DeskSpends("demo", "model-cheap", 40_000, 8_000, Minutes(60));
+        world.DeskSpends("ledger", "model-strong", 180_000, 20_000, Minutes(90));
+        world.Limit("payments-reconciliation-service-and-provider-adapters", 2_000_000_000);
+        world.DeskSpends("payments-reconciliation-service-and-provider-adapters", "model-strong", 1_234_567_890, 123_456_789, Minutes(40));
+        world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(900));
+        world.AddUnchangedPass("atlas", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
+    }
 
     private static void LongNames(MockWorld world)
     {
@@ -216,6 +247,29 @@ public static class Scenes
         world.ShowsMachine = true;
         world.AddTask(Hyphened, MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
         world.Play(world.AddTask(Unbroken, MockWorkflows.Light, Want(1), Scripts.Of(MockWorkflows.Light), 5, Minutes(2)), Minutes(10));
+    }
+
+    /// <summary>What a narrow window has least room for.</summary>
+    private static void LongRecipient(MockWorld world)
+    {
+        LongNames(world);
+        world.AddRepository("retired-experiments");
+        world.Lose("retired-experiments");
+        // The page names a step's agent by the step's id.
+        const string Author = "implement-reconciliation-adapters-and-provider-contract-tests";
+        var workflow = MockWorkflows.Reviewed with
+        {
+            Steps =
+            [
+                .. MockWorkflows.Reviewed.Steps.Select(s => s.Id == "implement" ? s with { Id = Author }
+                    : s.Id == "review" ? s with { Verifies = [Author], Inputs = [Author] }
+                    : s),
+            ],
+            Loops = [new Loop("check", Author, 2), new Loop("review", Author, 3)],
+        };
+        var task = world.AddTask("payments-reconciliation-service-and-provider-adapters", workflow, Want(2), Scripts.Of(workflow), 2, Minutes(2));
+        world.Play(task);
+        world.MayTalkTo(world.StepNode(task, Author));
     }
 
     /// <summary>A scene has a task; this one is kept apart so that the list of plans holds plans only.</summary>
@@ -1154,7 +1208,7 @@ public static class Scenes
                 task.Touch(implement, "src/Queue.cs");
                 task.Finish(implement, true, "Done.");
                 task.Start(check);
-                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "test", false, MockOutput.RerunFailed);
                 task.Check(check, "test", true);
                 task.Check(check, "build", true);
                 task.Finish(check, true, "pass");
@@ -1175,7 +1229,7 @@ public static class Scenes
                 task.Touch(implement, "src/Export.cs");
                 task.Finish(implement, true, "Done.");
                 task.Start(check);
-                task.Check(check, "test", false, MockOutput.TestFailed);
+                task.Check(check, "test", false, MockOutput.RerunFailed);
                 task.Check(check, "build", false, MockOutput.BuildFailed);
                 task.Check(check, "test", true);
                 task.Check(check, "build", true);
@@ -1187,6 +1241,12 @@ public static class Scenes
         world.AddTask("demo", workflow, Want(1), flaky, 100, Minutes(30), budget: 1_000);
         world.Play(world.AddTask("demo", workflow, Want(3), Scripts.Of(workflow), 2, Minutes(2)));
         world.AddUnread("demo", "20261124-0800-reviewed", "Line 14 of events.jsonl is not an event.");
+        foreach (var (test, n) in MockOutput.RerunTests.Select((test, n) => (test, n)))
+        {
+            world.AddUnchangedPass("demo", "test", test, Minutes(45 + (200 * n)));
+        }
+
+        world.AddUnchangedPass("demo", "test", MockOutput.RerunTests[0], Minutes(900));
     }
 
     /// <summary>One task approved and merged, and one approved whose merge is held because the checkout moved.</summary>

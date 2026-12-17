@@ -64,11 +64,11 @@ else
     {
         <section class="panel friction-passed" aria-labelledby="friction-passed">
             <header class="panel-head">
-                <h2 id="friction-passed">Passed unchanged</h2>
+                <h2 id="friction-passed" tabindex="0" @attributes='Tip.On("Failed a check, then passed unchanged")'>Passed on rerun</h2>
             </header>
             <table class="usage">
                 <thead>
-                    <tr><th>Check</th><th>Test</th><th class="num">Times</th></tr>
+                    <tr><th>Check</th><th>Test</th><th class="num">Reruns</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var check in passed)
@@ -80,9 +80,9 @@ else
                         </tr>
                         @foreach (var test in check.Tests.Take(TestsListed))
                         {
-                            <tr class="friction-test">
+                            <tr @key="(check.Name, test.Name)" class="friction-test">
                                 <td></td>
-                                <td><code class="test-name">@test.Name</code></td>
+                                <td><TestName Name="@test.Name" /></td>
                                 <td class="num">@test.Times</td>
                             </tr>
                         }

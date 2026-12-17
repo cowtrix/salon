@@ -390,6 +390,11 @@ export function resize(element, bounds) {
 }
 
 export function moveTo(element, box) {
+    // A plane covered by the detail on a narrow window stays where it was left, for the way back.
+    if (getComputedStyle(element).visibility === 'hidden') {
+        return;
+    }
+
     const state = planes.get(element);
     if (state) {
         state.fit(box, true);

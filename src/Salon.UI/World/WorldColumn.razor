@@ -31,6 +31,11 @@
 }
 
 <aside class="column" aria-label="What is selected">
+    @if (Session.Selected is not null)
+    {
+        @* Shown only on a narrow window, where the column covers the skin. *@
+        <button type="button" class="back" @onclick="OnBack"><Icon Name="chevron-left" />Back</button>
+    }
     <div class="column-detail">
     <button type="button" class="widen icon-button" @attributes='Tip.On(Wide ? "Narrow" : "Widen")' aria-label="@(Wide ? "Narrow" : "Widen")" aria-pressed="@(Wide ? "true" : "false")" @onclick="OnWiden"><Icon Name="@(Wide ? "chevrons-right" : "chevrons-left")" /></button>
     @if (Session.Selected is not null)
@@ -429,6 +434,9 @@
 
     [Parameter]
     public EventCallback OnWiden { get; set; }
+
+    [Parameter]
+    public EventCallback OnBack { get; set; }
 
     private const string AboutDesk = "The repository's agent. It proposes tasks and starts none without approval.";
 

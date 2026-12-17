@@ -79,6 +79,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
             BaseCommit = Commit(0),
             TaskBranch = $"salon/{taskId}",
             Description = description,
+            Provider = "fake",
             Models = Models,
             Budget = budget,
             WritesPlan = writesPlan,

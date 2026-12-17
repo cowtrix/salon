@@ -111,6 +111,20 @@
   What needs saying goes in a tip of a few words or behind a disclosure, and a message
   the page answers with is one short sentence. Text written for an agent, such as a
   heading in its standing text, is not shown on the page.
+- **Usage** (`/usage`) is read from the top. "This period" shows each repository's current
+  limit period, the weighted tokens spent in it and its limit, or "None". The period names
+  the offset from UTC in force, and the heading names the time zone where it is not UTC.
+  Today, 7 days and All stand below it and filter only what follows: by model, by repository
+  and by day. "Passed on rerun" comes last and is marked "All time". It gives each test's
+  check, repository, "Reruns" (the recorded passes on rerun) and "Last seen". On a narrow
+  screen the rows of "This period", "By model" and "Passed on rerun" stack, each figure
+  beside its name. The limits and the zone need the usage feed (`IUsageFeed`).
+- **A test that passed on rerun is named the same way on Usage and Friction**
+  (`Components/TestName.razor`): the method in words, its parameters as written, and below
+  them the class with its namespace. "Full name" opens the exact name in a read-only field,
+  to be selected and copied. A name in another form is shown as it is. Friction heads these
+  "Passed on rerun"; its "Reruns" counts the friction items of each check and test. The
+  `friction` scene shows both pages.
 - A new skin is a component given the world and the session, a page of its own, and one
   entry in `Skins.cs`.
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
@@ -128,6 +142,14 @@
   pixels, with the column not widened. Widen gives the column most of what is beside the left
   bar, and collapsing the left bar gives its width to the skin. Where there is no room on one
   line, a repository's name, a list row and a task's facts wrap and are not cut off.
+- **At 640 pixels and below the skin has the whole width, and a selection has the whole
+  page.** With nothing selected the column is not shown. Selecting something, or opening
+  `?at=`, shows its detail at full width with Back above it; the skin stays beneath, where
+  it was. Back returns to the selection before, or to the skin, with the same focus and
+  scroll, and also from the browser's Back. A link opened straight on a selection has no
+  history of its own, so Back clears the selection. With a chat or a dialog open, Back
+  closes that first. `detail.js` keeps the places; the Desk, chats, drafts and pending
+  actions are not touched. The `three-repositories` scene shows it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
   point in the middle stay. A reload keeps which of the two it was.
@@ -137,6 +159,14 @@
   mark, else over it, else is cut short, else is left out; it never lies on a mark, another
   name or a control. Far out, finished work has no names. A mark's tip, on hover or keyboard
   focus, gives the whole name (`PlaneLabels`; the `plan-among-finished` scene shows it).
+- **At 640 pixels and below, the sidebar is a drawer** (`drawer.js`), opened by the Menu button
+  in the header, which carries the number of tasks waiting on you. It holds the whole labelled
+  sidebar, also when the desktop one is collapsed, and the collapse preference is kept. Choosing
+  a route, pressing outside, Escape or Close shuts it, and the focus goes back to Menu; a
+  window made wider shuts it too. While it is open the focus stays in it. Only one of the
+  drawer, the bar's panel, the machine panel (a sheet at the foot of the window), the Add
+  repository dialog and the View switch is over the page at a time. The closed bar gives the
+  recipient a line of its own, and the open panel shows the names above the recipient in full.
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
@@ -273,9 +303,16 @@
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers
   nothing: each item stays with the agent that put it.
+- **At 640 pixels and below, the page never scrolls sideways.** With the machine shown, the
+  header puts it beside the name and the build, which gives way, and the bar is under both. An
+  outline row keeps its twist, kind and title on one line; its id and `Open` wrap under it
+  where they must. Usage's tables are lists of figures, each with its column's name. Just above
+  640 pixels a Usage panel scrolls its table sideways inside itself. An amount's field in a
+  toolbar takes what its row leaves, so its button and Cancel stay beside it. A diff, a transcript line
+  or a table in a message scrolls only inside its own box.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `questions`,
-  `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

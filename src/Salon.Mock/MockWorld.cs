@@ -9,10 +9,39 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed
+public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed
 {
     private readonly List<UnchangedPass> _passes = [];
     private readonly List<(string Repository, UnreadTask Task)> _unread = [];
+    private readonly Dictionary<string, long> _limits = [];
+    private readonly Dictionary<string, List<Spent>> _deskSpent = [];
+
+    DateTimeOffset IUsageFeed.Now => Now;
+
+    TimeZoneInfo IUsageFeed.Zone => UsageZone;
+
+    IReadOnlyList<Spent> IUsageFeed.Desk(string repository) => _deskSpent.GetValueOrDefault(repository) ?? [];
+
+    SalonConfig? IUsageFeed.Config(string repository) => _limits.TryGetValue(repository, out var tokens)
+        ? MockOutput.Config with { Limit = new LimitConfig { Tokens = tokens } }
+        : MockOutput.Config;
+
+    /// <summary>The zone the periods of spending are counted in.</summary>
+    internal TimeZoneInfo UsageZone { get; set; } = TimeZoneInfo.Utc;
+
+    /// <summary>A repository has no limit until one is set.</summary>
+    internal void Limit(string repository, long tokens) => _limits[repository] = tokens;
+
+    /// <summary>Tokens the repository's Desk used, that long before the scene begins.</summary>
+    internal void DeskSpends(string repository, string model, long input, long output, TimeSpan ago)
+    {
+        if (!_deskSpent.TryGetValue(repository, out var spent))
+        {
+            _deskSpent[repository] = spent = [];
+        }
+
+        spent.Add(new Spent(Start - ago, "fake", model, input, output, 0));
+    }
 
     TimeZoneInfo IFrictionFeed.Zone => TimeZoneInfo.Utc;
 
@@ -785,6 +814,13 @@ public sealed class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves
         var plan = _plans[^1];
         var escalation = new PlanEscalationView(key, about, text, with) { Open = true, Title = title, Suggestion = suggestion };
         _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, escalation] } };
+    }
+
+    /// <summary>The repository's folder is no longer there.</summary>
+    internal void Lose(string repository)
+    {
+        var at = _repositories.FindIndex(r => r.Key == repository);
+        _repositories[at] = _repositories[at] with { Missing = true };
     }
 
     /// <summary>The repository's Desk, which may be talked to.</summary>
