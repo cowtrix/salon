@@ -418,8 +418,11 @@ public static class PromptBuilder
             return;
         }
 
-        sb.Append("\n## Notes the task was retried with\n\n");
-        sb.Append("Such a note may withdraw or correct what the task asked. It amends the brief and the task's description, never a plan's step line: a step line as approved still stands.\n");
+        sb.Append("\n## Notes the task was retried or sent back with\n\n");
+        sb.Append("Such a note may withdraw or correct what the task asked. It amends the brief and the task's description, never a plan's step line: a step line as approved still stands. ");
+        sb.Append(step.Kind == StepKind.Verify
+            ? "Check that what each note asked was done.\n"
+            : "Do what each note asks, and keep what an earlier note asked unless a later one withdraws it.\n");
         if (shown is not null && held.Contains(shown))
         {
             sb.Append("The note above, on why this step runs again, is one of them.\n");
