@@ -1,0 +1,109 @@
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.Components;
+
+namespace Salon.UI.Tests;
+
+public class PlanChecksSectionTests : BunitContext
+{
+    private static readonly DateTimeOffset Began = new(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+
+    private readonly Clock _clock = new() { Now = Began.AddMinutes(3) };
+
+    public PlanChecksSectionTests() => Services.AddSingleton<IPageClock>(_clock);
+
+    private sealed class Clock : IPageClock
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public IDisposable Every(TimeSpan period, Action tick) => new Ticking();
+
+        private sealed class Ticking : IDisposable
+        {
+            public void Dispose()
+            {
+            }
+        }
+    }
+
+    private IRenderedComponent<PlanChecksSection> Draw(PlanChecksRun run) => Render<PlanChecksSection>(p => p.Add(x => x.Run, run));
+
+    private static PlanChecksRun Landing(params PlanCheckRow[] rows) =>
+        new("867d7771a2b3", BranchFailure.ForLanding, rows) { Gate = "b", At = Began };
+
+    [Fact]
+    public void A_landing_part_way_shows_each_check_as_it_stands_in_order_with_how_long_the_running_one_has_run()
+    {
+        var cut = Draw(Landing(
+            new PlanCheckRow("format", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("format", "59e2620f13aa", 3) },
+            new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000 },
+            new PlanCheckRow("process", PlanCheckState.Running),
+            new PlanCheckRow("slow", PlanCheckState.ToRun)));
+
+        Assert.Equal(["format", "build", "process", "slow"], cut.FindAll(".check b").Select(b => b.TextContent));
+        Assert.Contains("carried", cut.Find(".check.carried").TextContent);
+        Assert.Contains("3 paths changed since", cut.Find(".check.carried").TextContent);
+        Assert.Contains("1m 14s", cut.Find("details.check.passed").TextContent);
+        Assert.Contains("for 3 min", cut.Find(".check.running").TextContent);
+        Assert.Contains("to run", cut.Find(".check.to-run").TextContent);
+        Assert.Contains("Under way", cut.Markup);
+
+        // The time run is as of the render.
+        _clock.Now = Began.AddMinutes(65);
+        cut.Render();
+        Assert.Contains("for 1 h 5 min", cut.Find(".check.running").TextContent);
+    }
+
+    [Fact]
+    public void A_check_that_waits_its_turn_is_not_drawn_as_running()
+    {
+        var cut = Draw(Landing(new PlanCheckRow("process", PlanCheckState.Waiting)));
+
+        Assert.Contains("waiting its turn", cut.Find(".check.waiting").TextContent);
+        Assert.Empty(cut.FindAll(".check.running"));
+    }
+
+    [Fact]
+    public void A_failed_landing_opens_the_failed_check_with_its_report_output_and_both_runs_and_says_the_rest_were_not_run()
+    {
+        var cut = Draw(Landing(
+            new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000 },
+            new PlanCheckRow("test", PlanCheckState.Failed)
+            {
+                ExitCode = 1,
+                DurationMs = 431_000,
+                Output = "the whole log",
+                Report = new FailureReport("1 of 88 tests failed", "1 failed"),
+                Errors = "CS0103: no such name",
+                Rerun = new CheckRerun { Check = "test", First = "first said", Second = "second said" },
+            },
+            new PlanCheckRow("process", PlanCheckState.ToRun)) with { End = PlanRunEnd.Failed });
+
+        var failed = cut.Find("details.check.failed");
+        Assert.True(failed.HasAttribute("open"));
+        Assert.Contains("exit 1", failed.TextContent);
+        Assert.Contains("7m 11s", failed.TextContent);
+        Assert.Contains("1 of 88 tests failed", failed.TextContent);
+        Assert.Contains("CS0103: no such name", failed.TextContent);
+        Assert.Contains("the whole log", failed.TextContent);
+        var runs = cut.Find("details.check-runs");
+        Assert.Contains("first said", runs.TextContent);
+        Assert.Contains("second said", runs.TextContent);
+        Assert.False(cut.Find("details.check.passed").HasAttribute("open"));
+        Assert.Contains("not run", cut.Find(".check.to-run").TextContent);
+        Assert.Contains("Failed", cut.Find(".plan-checks-facts").TextContent);
+    }
+
+    [Theory]
+    [InlineData(BranchFailure.AfterTask, "r1", null, "r1")]
+    [InlineData(BranchFailure.AfterTakingIn, "", "fa03c1490d2e", "fa03c14")]
+    public void A_run_says_why_it_ran_and_a_landing_names_its_gate(BranchFailure why, string task, string? from, string said)
+    {
+        var cut = Draw(new PlanChecksRun("867d7771a2b3", why, []) { TaskId = task, From = from, At = Began });
+
+        Assert.Contains(said, cut.Find(".plan-checks-facts").TextContent);
+        Assert.DoesNotContain("Gate", cut.Find(".plan-checks-facts").TextContent);
+        Assert.Contains("Gate", Draw(Landing()).Find(".plan-checks-facts").TextContent);
+    }
+}

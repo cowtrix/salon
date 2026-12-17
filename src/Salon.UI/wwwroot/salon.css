@@ -660,6 +660,10 @@ button.link:hover { text-decoration: underline; }
 .check { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 0.4rem; padding: 0.45rem 0.7rem; }
 .check .output { border-top: 1px solid var(--line); margin-top: 0.45rem; max-height: 24rem; overflow: auto; padding-top: 0.45rem; }
 .check .slower { display: block; font-variant-numeric: tabular-nums; }
+/* A plan's run of checks: a check that has not ended is a line like one that has, and one left is quieter. */
+.plan-checks-run p.check { margin: 0 0 0.4rem; }
+.plan-checks-run .check.to-run { color: var(--muted); }
+.plan-checks-run .check .output { overflow-wrap: anywhere; white-space: pre-wrap; }
 
 /* A command's report: a line, its failures each opening to a message, the log behind a disclosure. */
 .check .verdict, .report-line .verdict { color: var(--status); font-weight: 700; }

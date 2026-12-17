@@ -121,6 +121,15 @@
   failed check, blocked work and a required decision are written out. A header gives the plan's or step's
   address once; a click or keyboard focus selects it whole, to be copied. The `quiet-plans`
   and `waiting-check` scenes show the status.
+- **The plan's latest run of checks is drawn as a Checks section** (`PlanChecksSection`, from
+  `PlanChecksRun`), on the plan and on the gate's step, under `PlanDoingLine`. It says why the
+  run is (a landing, a task's merge, a taking in), the gate, the commit and how the run
+  stands. Each check follows in order, drawn from the parts of a task's checks (`CheckLine`,
+  `CheckDetails`, `CheckRuns`): one that ended with its exit code and time, a failed one open
+  with its report, errors, output and both runs; the one that runs with how long it has run,
+  renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
+  marked as carried with where it passed. The `landing-checks` scene shows a landing part
+  way through its checks, and `landing-failed` one that failed a check.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
   its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
   one stopped at its time did not; an author: Done, Partly done or Needs you as the author

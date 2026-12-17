@@ -155,29 +155,22 @@
                 <h3>Checks</h3>
                 @if (attempt.QueuedCheck is { } queuedCheck)
                 {
-                    <p class="check queued waiting" role="status">
-                        <span class="dot" aria-hidden="true"></span><b>@queuedCheck.Name</b>:
-                        <span class="verdict"><span aria-hidden="true">⏳</span> <span class="word">@WaitText(queuedCheck.Place, queuedCheck.Total, queuedCheck.Since)</span></span>
-                    </p>
+                    <CheckLine Name="@queuedCheck.Name" Css="queued waiting" Sign="⏳" Word="@WaitText(queuedCheck.Place, queuedCheck.Total, queuedCheck.Since)" />
                 }
                 @foreach (var check in attempt.Checks)
                 {
                     var report = attempt.CheckReports.FirstOrDefault(c => c.Result == check)?.Report;
                     if (check.Rerun is { } rerun)
                     {
-                        <details class="check-runs">
-                            <summary @attributes="Tip.On(FailedCheckText.Twice(check))"><b>@check.Name</b> @(check.PassedUnchanged ? "failed, then passed unchanged" : rerun.FaultAgain is not null ? "faulted twice" : "run twice") at <code>@Format.Commit(check.Commit)</code></summary>
-                            <h4>First run</h4>
-                            <pre class="output">@(rerun.First.Length == 0 ? "No output" : rerun.First)</pre>
-                            <h4 @attributes='Tip.On($"Ran {rerun.Again()}")'>Second run</h4>
-                            <pre class="output">@(rerun.Second.Length == 0 ? "No output" : rerun.Second)</pre>
-                        </details>
+                        <CheckRuns Rerun="rerun" About="@FailedCheckText.Twice(check)">
+                            <Summary><b>@check.Name</b> @(check.PassedUnchanged ? "failed, then passed unchanged" : rerun.FaultAgain is not null ? "faulted twice" : "run twice") at <code>@Format.Commit(check.Commit)</code></Summary>
+                        </CheckRuns>
                     }
 
                     if (report is not null)
                     {
-                        <details class="check @ReportWords.Css(report.End)" open="@(report.End != ReportEnd.Passed)">
-                            <summary>
+                        <CheckDetails Css="@ReportWords.Css(report.End)" Open="@(report.End != ReportEnd.Passed)">
+                            <Summary>
                                 <span class="dot" aria-hidden="true"></span><b>@check.Name</b>:
                                 <span class="verdict"><span aria-hidden="true">@ReportWords.Sign(report.End)</span> @if (ReportWords.VerdictWord(report).Length > 0) {<span class="word">@ReportWords.VerdictWord(report)</span>}</span>
                                 <span class="line">@ReportWords.Line(report)</span>
@@ -186,22 +179,22 @@
                                 {
                                     <span class="slower">@SlowText(slow)</span>
                                 }
-                            </summary>
-                            <ReportView Report="report" Log="@check.Output" />
-                        </details>
+                            </Summary>
+                            <ChildContent><ReportView Report="report" Log="@check.Output" /></ChildContent>
+                        </CheckDetails>
                         continue;
                     }
 
-                    <details class="check @(check.ExitCode == 0 ? "passed" : "failed")" open="@(check.ExitCode != 0)">
-                        <summary>
+                    <CheckDetails Css="@(check.ExitCode == 0 ? "passed" : "failed")" Open="@(check.ExitCode != 0)">
+                        <Summary>
                             <span class="dot" aria-hidden="true"></span><b>@check.Name</b> exit @check.ExitCode <span class="muted">at @Format.Time(check.At)</span>
                             @if (check.Slower is { } slower)
                             {
                                 <span class="slower">@SlowText(slower)</span>
                             }
-                        </summary>
-                        <pre class="output">@(check.Output.Length == 0 ? "No output" : check.Output)</pre>
-                    </details>
+                        </Summary>
+                        <ChildContent><pre class="output">@(check.Output.Length == 0 ? "No output" : check.Output)</pre></ChildContent>
+                    </CheckDetails>
                 }
             }
 

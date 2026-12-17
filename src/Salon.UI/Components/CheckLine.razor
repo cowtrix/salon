@@ -1,0 +1,24 @@
+@* A check that has not ended: its name, a sign and a word for where it stands. *@
+<p class="check @Css" role="status">
+    <span class="dot" aria-hidden="true"></span><b>@Name</b>:
+    <span class="verdict"><span aria-hidden="true">@Sign</span> <span class="word">@Word</span></span>
+    @ChildContent
+</p>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    /// <summary>The classes that say where it stands, beside <c>check</c>.</summary>
+    [Parameter, EditorRequired]
+    public string Css { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Sign { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Word { get; set; } = "";
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
