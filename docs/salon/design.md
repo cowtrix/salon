@@ -2969,6 +2969,34 @@ of a file renamed or deleted is checked against the changed paths salon records.
 gate says it replaces any earlier note it contradicts, and the reviewer is shown which is
 latest.
 
+### Observed: Migration's first turn
+
+2026-12-17, Nova. Once activated, Migration read its definition, one of Nova's workflows, the
+Salon README, NOV-CN-1 and the catalogue, and within 40 seconds started NOV-TK-11: one `docs`
+task over eight top-level plans, `cast-and-chains.md` among them. It opened none of the eight
+first, so no claim was surveyed before the work was dispatched. It plans to go on in batches of
+about eight through some 120 files, one batch at a time because all write the one record,
+`docs/salon/manual/migration.md`. A batch that size is costly, and hard to judge at its gate.
+
+It named two gaps itself, in its message to the person, under "Gaps for the Desk":
+
+- **No plan carries its line.** Its standing text (`Texts/specialist.md`, "Shared plans") says
+  its next steps, questions and evidence are kept in plans with `Specialist: Migration`, and
+  that it cannot write one. It asked the person to have the Desk commission one. Its
+  definition already keeps the record in the manual, so the text and the definition point two
+  ways.
+- **It could not tell whether `docs` was the right workflow.** It saw `nova-core.json` and
+  `nova-plan-docs.json` in `docs/salon/workflows/`, and nothing told it that `docs` is built
+  in. It learnt that the name resolved only because the task started.
+
+Both were said to the person, not passed to the Desk: a Specialist has no tool that passes a
+matter up, only `note`, `listeners`, `start_task` and `own_tasks`. The person must relay it.
+
+Proposed: a Specialist's first turn surveys before it dispatches, and a batch is sized to be
+judged at one gate. Its standing text and its definition agree on where its record lives; a
+definition that names a record does not also ask for a plan. A session is told what each of
+its granted workflows is and where it writes. A gap meant for the Desk reaches the Desk.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
