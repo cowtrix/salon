@@ -88,7 +88,7 @@ public class LongTextTests : BunitContext
 
         var button = Assert.Single(cut.FindAll("button"));
         Assert.Equal("Result: First line.. Opens the full text", button.GetAttribute("aria-label"));
-        Assert.Equal("Open the full text", button.GetAttribute("title"));
+        Assert.Equal("Open the full text", button.GetAttribute("data-tip"));
         Assert.Equal("dialog", button.GetAttribute("aria-haspopup"));
         Assert.Equal("First line.", button.QuerySelector(".first-line")!.TextContent);
         Assert.Equal("true", button.QuerySelector("svg")!.GetAttribute("aria-hidden"));

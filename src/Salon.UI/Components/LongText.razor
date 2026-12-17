@@ -15,7 +15,7 @@ else if (_short)
 else
 {
     <div class="long-text">
-        <button type="button" class="long-open long-preview" aria-haspopup="dialog" aria-label="@($"{Title}: {_first}. Opens the full text")" title="Open the full text" @ref="_opener" @onclick="OpenAsync">
+        <button type="button" class="long-open long-preview" aria-haspopup="dialog" aria-label="@($"{Title}: {_first}. Opens the full text")" @attributes='Tip.On("Open the full text")' @ref="_opener" @onclick="OpenAsync">
             <span class="first-line">@_first</span>
             <Icon Name="expand" />
         </button>
