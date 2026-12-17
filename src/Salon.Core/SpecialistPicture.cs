@@ -69,5 +69,11 @@ public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
 
     public IReadOnlyList<SpecialistQuestion> Questions { get; init; } = [];
 
+    /// <summary>
+    /// How many of its own questions and forks wait on the person. They are asked and answered in the chat bar's
+    /// conversation with it, so the picture only counts them.
+    /// </summary>
+    public int Waiting { get; init; }
+
     public IReadOnlyList<SpecialistTaskLink> Tasks { get; init; } = [];
 }

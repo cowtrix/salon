@@ -131,7 +131,7 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
-    public void The_column_shows_a_specialists_goal_spending_tasks_reasons_question_and_notes()
+    public void The_column_shows_a_specialists_goal_spending_tasks_reasons_and_notes_and_not_the_question_it_passed_up()
     {
         Scene();
         Session.Select(Exports);
@@ -143,10 +143,28 @@ public class SpecialistTests : PlaneContext
         Assert.Contains("420,000 of 2,000,000", text);
         Assert.Contains("DEM-PL-1-exports-resume", text);
         Assert.Contains("is at its gate", text);
-        Assert.Contains("Export file format", text);
-        Assert.Contains("With the Desk", text);
+        Assert.DoesNotContain("Export file format", text);
         Assert.Contains("Ask the Desk before changing", text);
         Assert.Equal(2, Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist-tasks li").Count);
+    }
+
+    [Fact]
+    public void A_specialists_open_question_and_fork_are_in_the_bar_and_the_column_only_says_they_wait()
+    {
+        Scene("specialist-asks");
+        Session.SelectToTalk(Exports);
+
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        var bar = Render<CommandBar>();
+        var asked = bar.Find(".bar-panel").TextContent;
+
+        Assert.Contains("Which day of the month does the yearly archive close?", asked);
+        Assert.Contains("How should a broken export be resumed?", asked);
+        Assert.Contains("docs/salon/design.md", asked);
+        Assert.Contains("2 questions wait on you in the chat", Text(column));
+        Assert.DoesNotContain("yearly archive close", Text(column));
+        Assert.DoesNotContain("broken export", Text(column));
+        Assert.Empty(column.FindAll(".column-detail textarea, .column-detail .waits, .column-detail .ask, .column-detail .choose"));
     }
 
     [Theory]

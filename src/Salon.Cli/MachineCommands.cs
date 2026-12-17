@@ -191,6 +191,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     /// <summary>Approves a Desk's proposal, which starts the task as previewed or as the text given, or turns it down.</summary>
     public async Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text)
     {
+        if (SpecialistOf(nodeId) is var (specialistRepository, specialist))
+        {
+            return await AnswerSpecialistAsync(specialistRepository, specialist, itemId, option, text);
+        }
+
         if (DeskOf(nodeId, out var launcher) is not { } desk || launcher is null)
         {
             return new CommandOutcome(false, "That cannot be answered here.");
@@ -274,6 +279,50 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         {
             turn.Release();
         }
+    }
+
+    /// <summary>The repository and name of the Specialist whose node the id is. Null for any other id.</summary>
+    private static (string Repository, string Name)? SpecialistOf(string nodeId)
+    {
+        var marker = nodeId.IndexOf("/@specialist/", StringComparison.Ordinal);
+        return marker > 0 && WorldView.SpecialistNodeId(nodeId[..marker], nodeId[(marker + "/@specialist/".Length)..]) == nodeId
+            ? (nodeId[..marker], nodeId[(marker + "/@specialist/".Length)..])
+            : null;
+    }
+
+    /// <summary>
+    /// Records the answer to a question or fork a Specialist put, and tells it as the person's word, which gives it a turn.
+    /// What was answered is kept whatever becomes of the turn.
+    /// </summary>
+    private async Task<CommandOutcome> AnswerSpecialistAsync(string repository, string name, string itemId, string? option, string? text)
+    {
+        if (dataFolder is null || Launcher(repository, out _) is not { } launcher)
+        {
+            return new CommandOutcome(false, "That cannot be answered here.");
+        }
+
+        var settings = new ConversationSettings(SpecialistRoom.Folder(dataFolder, repository, name), launcher.Root, "", "");
+        var turn = Answering.GetOrAdd(settings.Directory, _ => new SemaphoreSlim(1, 1));
+        await turn.WaitAsync();
+        try
+        {
+            var (done, message) = ForkAnswers.Record(new ConversationHost(provider: null, time), settings, itemId, option, text, ConversationState.Human);
+            if (!done)
+            {
+                return new CommandOutcome(false, message);
+            }
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The conversation of {name} could not be read or written to: {e.Message}");
+        }
+        finally
+        {
+            turn.Release();
+        }
+
+        var given = await launcher.SpecialistTurnAsync(repository, name);
+        return given.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Answered. {name} has not taken its turn: {given.Message}");
     }
 
     /// <summary>Records an answer to a fork the Desk put, and tells the Desk with its next turn. It gives the Desk no turn.</summary>

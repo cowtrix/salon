@@ -191,7 +191,8 @@
         {
             // A plan's and a step's toolbar are drawn with their moves, and hold the act themselves.
             var planned = Parts.Moves is not null && node.Kind is NodeKind.Plan or NodeKind.PlanStep;
-            var open = commands is null ? new List<ConversationItem>() : World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
+            // A Specialist's questions are put in the bar only: the column says that they wait (see SpecialistPanel), and holds none.
+            var open = commands is null || speaker.Kind == NodeKind.Specialist ? new List<ConversationItem>() : World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
             var drawn = message is not null && !tooled && !planned;
             if (drawn || open.Count > 0)
             {

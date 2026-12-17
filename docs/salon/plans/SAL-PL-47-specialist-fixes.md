@@ -105,7 +105,7 @@ None.
   prose, and to read the code first: what is built is settled there, and only what the project
   should do goes to the person. Test a question and a fork asked, answered and told, an answer
   given during a turn, and a fork withdrawn. Update manual/server.md.
-- [ ] [[b]] {after a, SAL-PL-46b; large} **The bar carries a Specialist's questions.** In Salon.Host,
+- [x] [[b]] {after a, SAL-PL-46b; by SAL-TK-529; large} **The bar carries a Specialist's questions.** In Salon.Host,
   Salon.UI and Salon.Mock show a Specialist's open questions and forks in the chat bar's
   conversation with it, answered in place as the Desk's forks are. The column says one waits
   and points to the bar, and holds no question. Add a scene of a Specialist with a question and

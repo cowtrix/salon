@@ -1,6 +1,6 @@
 @namespace Salon.UI.World
 
-@* What a Specialist holds, read only: no move is made from here. Every text is written as text and so is escaped. *@
+@* What a Specialist holds, read only: no move is made from here. Every text is written as text and so is escaped. Its questions and forks are asked and answered in the chat bar, so only a count of them stands here. *@
 <section class="specialist" aria-label="@($"{Picture.Name}, what it holds")">
     @if (Picture.Why.Length > 0)
     {
@@ -89,19 +89,9 @@
         </ul>
     }
 
-    @if (Picture.Questions.Count > 0)
+    @if (Picture.Waiting > 0)
     {
-        <h3>Questions <span class="count">@Picture.Questions.Count</span></h3>
-        <ul class="specialist-questions">
-            @foreach (var question in Picture.Questions)
-            {
-                <li @key="question.Key">
-                    <b>@(question.Title.Length > 0 ? question.Title : question.Key)</b>
-                    <StatusBadge Kind="waiting" Text="With the Desk" />
-                    <p>@question.Line</p>
-                </li>
-            }
-        </ul>
+        <div class="banner awaiting specialist-waiting" role="status">@(Picture.Waiting == 1 ? "1 question waits" : $"{Picture.Waiting} questions wait") on you in the chat.</div>
     }
 
     <h3>Notes <span class="count">@Picture.Notes.Count</span></h3>

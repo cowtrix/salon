@@ -33,13 +33,21 @@
   Pressing one selects it and, where it may be talked to (active or paused), opens its
   conversation in the bar. The column (`SpecialistPanel`) shows its state, goal, progress,
   last turn, spending against its cap and the repository's limit, the plans that hold it
-  (`Specialist: <name>`), the tasks it delegated (each a link), why it will take a turn,
-  its questions and its local notes. A question it passed up is listed as "With the
-  Desk" and is also an item in the Desk's conversation, named for the Specialist. What
-  belongs to one Specialist is never shown under another. Inactive, paused, archived and
+  (`Specialist: <name>`), the tasks it delegated (each a link), why it will take a turn
+  and its local notes. A question it passed up is an item in the Desk's conversation,
+  named for the Specialist. What belongs to one Specialist is never shown under another. Inactive, paused, archived and
   not holding are told apart by the banner and the state name. The `specialists` scene
   has two: Exports, with tasks, notes, spending and a question for the Desk, and Reports,
   which is idle.
+- **A Specialist's questions and forks are asked and answered in the bar.** What it put with
+  `ask` and `choose` is in its conversation (`DeskFeed.Conversation`), drawn by `AskView` and
+  `ChooseView` as the Desk's forks are, from the Specialist's name, with the sources it
+  cited under "Sources". An answer goes through `ITaskCommands.AnswerAsync`; for a
+  Specialist's node `MachineCommands` records it with `ForkAnswers.Record` as the person's, then
+  asks for the Specialist's turn. There is no second path. The column holds no question
+  text and no answer control: `SpecialistPanel` says only "N questions wait on you in the
+  chat" (`SpecialistPicture.Waiting`), and `WorldColumn` draws none of the open items for
+  a Specialist. The `specialist-asks` scene has one open question and one open fork.
 - **A Specialist is operated from its column** (`SpecialistOperations`), through
   `ISpecialistCommands`, which the host implements and the mock world stands in for; no agent
   has a tool for any of it. It shows nothing where the server gives no such commands.

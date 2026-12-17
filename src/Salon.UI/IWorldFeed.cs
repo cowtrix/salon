@@ -66,6 +66,9 @@ public sealed record AskWidget(
         _ => PendingState.Ended,
     };
 
+    /// <summary>What the agent cites for the question, as it names them; plain text.</summary>
+    public IReadOnlyList<string> Sources { get; init; } = [];
+
     public override string Label => "Question";
 
     public override string Summary => Question;
@@ -108,6 +111,9 @@ public sealed record ChooseWidget(
 
     /// <summary>The letters of <see cref="Ticks"/> in the answer; null where there is none.</summary>
     public IReadOnlyList<string>? Picked { get; init; }
+
+    /// <summary>What the agent cites for the fork, as it names them; plain text.</summary>
+    public IReadOnlyList<string> Sources { get; init; } = [];
 
     public override string Label => "Choice";
 
