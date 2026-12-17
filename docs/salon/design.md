@@ -609,9 +609,11 @@ and "Allow archiving, which removes from view unless explicitly searched for".
     conversation, the answer is told to the Desk at its next turn as a proposal's decision is,
     and the Desk cannot withdraw it. A fork asks and starts no work: `propose_task` is for a
     task to start.
-  - *The Desk drafts Specialist definitions without asking* (2026-12-16, `SAL-PL-44b`). A
-    `propose_task` naming the `specialist` workflow is recorded as a proposal and started at
-    once, within the repository's usual limits. The record shows that the Desk asked for it.
+  - *A Specialist definition is drafted by a proposal like any other* (2026-12-17). It was
+    started at once, without asking (2026-12-16, `SAL-PL-44b`). At Nova's first draft that read
+    as the Desk approving its own proposal. The person, 2026-12-17: "I think we should remove
+    this exception for a standard behaviour of proposals." A `propose_task` naming the
+    `specialist` workflow waits for the person's approval as any proposal does.
     The workflow is an author, an independent review and a gate only a person approves. Its
     task changes one `docs/salon/specialists/*.json` file and nothing else, which salon checks
     on the changed paths. Every other task is refused those files, whatever its territory or
@@ -2911,6 +2913,26 @@ Proposed: a change to the territory names the step it is for, and that step wait
 decided. Where the step has already started, the change offers what will use it, such as a new
 step, so one decision settles it. Where a pending change no longer applies, it says so where it
 is decided. The owner says a change waits once, not again with each message.
+
+### Observed: a Specialist was defined by its first job
+
+2026-12-17, preparing SAL-PL-44x. The brief drafted for Nova's Desk made Migration's goal,
+sources and listeners the two fog-of-war notes and NOV-CN-1. That is one assignment, not a
+purpose. The person, 2026-12-17: "This is a narrow specialist definition, which seems counter
+to our goal. Its goal is about a specific task, not a general jurisdiction or purpose." The
+narrowness came from the plan: SAL-PL-44x asks for "the narrow documentation scope" and the
+example definition in manual/server.md names the same two notes. Neither says where Migration
+keeps its record, which the `concepts` scope gave no home until the person chose the manual.
+
+The brief also told the Desk to activate nothing, to check the scope resolved and to report a
+cap over the limit. Salon already holds each of these: no agent can activate, and a definition
+that fails a check is refused with the reason. The person, 2026-12-17: "we shouldn't need to
+tell it to 'activate nothing' - that is a backstop request that should be guarded against in
+salon."
+
+Proposed: a definition states a jurisdiction, such as all of `docs/plan/**`; the first job is a
+message at activation. The manual's example says the same, and names where the Specialist keeps
+its record. A brief to an agent leaves out what salon enforces.
 
 ### Salon changing salon
 
