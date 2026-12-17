@@ -28,6 +28,53 @@ public class TaskFactsOpenTests : BunitContext
 {
     private static bool IsOpen(IRenderedComponent<TaskFacts> cut) => cut.Find("details.task-facts").HasAttribute("open");
 
+    private static int Count(string text, string part) => text.Split(part).Length - 1;
+
+    private IRenderedComponent<TaskFacts> RenderFacts(TaskView task) =>
+        Render<TaskFacts>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath));
+
+    [Fact]
+    public void A_long_branch_is_clipped_in_the_closed_summary_and_shown_once_and_whole_when_open()
+    {
+        var branch = "salon/" + new string('b', 120) + "-end";
+        var task = Samples.AtGate("t-1") with { TaskBranch = branch };
+        var cut = RenderFacts(task);
+        Assert.Equal(branch, cut.Find("summary code").TextContent);
+
+        cut.Find("summary").Click();
+
+        Assert.Equal(1, Count(cut.Markup, branch));
+        Assert.Equal(branch, cut.Find("code.branch").TextContent);
+        Assert.Empty(cut.FindAll("summary code"));
+        Assert.Equal("Collapse task facts", cut.Find("summary").GetAttribute("aria-label"));
+        Assert.Equal(1, Count(cut.Markup, task.WorkflowId));
+        Assert.Equal(1, Count(cut.Markup, "Started"));
+    }
+
+    [Fact]
+    public void A_task_with_no_branch_shows_no_value_once_for_it_when_open()
+    {
+        var cut = RenderFacts(Samples.AtGate("t-1") with { TaskBranch = null });
+        cut.Find("summary").Click();
+
+        Assert.Equal(Format.NoValue, cut.Find("code.branch").TextContent);
+        Assert.Single(cut.FindAll("code.branch"));
+    }
+
+    [Fact]
+    public void Facts_updated_by_the_feed_while_open_stay_open_with_each_value_once()
+    {
+        var task = Samples.AtGate("t-1");
+        var cut = RenderFacts(task);
+        cut.Find("summary").Click();
+
+        cut.Render(p => p.Add(x => x.Task, task with { EventCount = task.EventCount + 1 }));
+
+        Assert.True(IsOpen(cut));
+        Assert.Equal(1, Count(cut.Markup, task.TaskBranch!));
+        Assert.Equal(1, Count(cut.Markup, "Started"));
+    }
+
     [Fact]
     public void Opened_facts_stay_open_when_the_feed_brings_the_task_again_and_are_closed_for_another_task()
     {

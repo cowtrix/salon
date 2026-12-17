@@ -296,8 +296,11 @@
   It follows the head as the server reads it.
 - **The column leads with the person.** From the top: title and state, the toolbar, a task's
   facts in one line, what waits on the person, then figures and findings, then what is folded
-  away. The line has the workflow, branch and start time, and opens in place into the facts
-  grouped as repository, timing and usage. A task, its steps and its attempts show it once,
+  away. The line has the workflow, branch and start time, a long branch cut short with an
+  ellipsis, and opens in place into the facts grouped as repository, timing and usage. Open,
+  the line is only "Task facts" with the collapse control (named "Collapse task facts"), and
+  each value is shown once, the branch whole, wrapping, and selected whole by one click for
+  copying. A task, its steps and its attempts show it once,
   and it stays open while one of them is selected. A plan step with only one task has no view
   of its own: its state and a `Brief` button stand in the task's breadcrumbs, and what it
   asks of the person below the toolbar. What waits is a

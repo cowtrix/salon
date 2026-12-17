@@ -6,13 +6,20 @@
 }
 
 <details class="task-facts" open="@open">
-    <summary @onclick="() => _openFor = open ? null : key" @onclick:preventDefault="true">
-        <span>@task.WorkflowId</span>
-        @if (task.TaskBranch is { } branch)
+    <summary @onclick="() => _openFor = open ? null : key" @onclick:preventDefault="true" aria-label="@(open ? "Collapse task facts" : null)">
+        @if (open)
         {
-            <code>@branch</code>
+            <span>Task facts</span>
         }
-        <span class="started">Started @Format.Day(task.StartedAt)</span>
+        else
+        {
+            <span>@task.WorkflowId</span>
+            @if (task.TaskBranch is { } branch)
+            {
+                <code>@branch</code>
+            }
+            <span class="started">Started @Format.Day(task.StartedAt)</span>
+        }
     </summary>
 
     <h4>Repository</h4>
@@ -25,7 +32,7 @@
         <div><dt>Id</dt><dd><code>@task.TaskId</code></dd></div>
         <div><dt>Folder</dt><dd><code>@Folder</code></dd></div>
         <div><dt>Workflow</dt><dd>@task.WorkflowId</dd></div>
-        <div><dt>Branch</dt><dd><code>@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
+        <div><dt>Branch</dt><dd><code class="branch">@(task.TaskBranch ?? Format.NoValue)</code></dd></div>
         @if (!task.Finished && task.DrivenBy is not null && task.Worktree is { } worktree)
         {
             <div><dt>Worktree</dt><dd><code>@worktree</code></dd></div>
