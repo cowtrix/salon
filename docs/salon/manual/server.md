@@ -289,11 +289,14 @@ salon enforces none of them.
   of the turn, and for each source the commit that last changed it. A source that is not in the
   commit is said so, and one that exists but last changed before the 200 commits looked at is
   said so differently. Where a source's commit differs from the one the last turn that answered
-  was told, the line says it changed since the last turn and gives the earlier commit; a turn
-  that failed, or a session begun again, still marks the change. The first turn of a session is
+  was told, the line says it changed since the last turn and gives the earlier commit, or says
+  it was older than the commits looked at; a turn that failed or was refused, or a session begun
+  again, still marks the change. The first turn of a session is
   told this after the standing text, the others as a note of their own. What was told is kept in
-  `sources.json` in the Specialist's folder, with the head it was told at, so that only the
-  commits since are walked. A record that cannot be read is taken as none. Only committed
+  `sources.json` in the Specialist's folder, with the head it was told at and the conversation's
+  answered line, so that only the commits since are walked, a source older than the window
+  included. Where more than 200 commits came between, the two heads are compared whole for a
+  source the walk did not reach. A record that cannot be read is taken as none. Only committed
   changes are read.
 
 ## A Specialist's turns

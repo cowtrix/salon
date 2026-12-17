@@ -78,7 +78,7 @@ public static class SpecialistAgent
     public sealed record WorkflowTold(string Name, bool BuiltIn, string? Shape, IReadOnlyList<string>? Scopes);
 
     /// <summary>A source and the commit that last changed it; null where it is not in the commit or no recent commit changed it.</summary>
-    /// <param name="Before">What the last turn that answered was told of it; null where there was none.</param>
+    /// <param name="Before">What the last turn that answered was told of it: a commit, empty where it was told as older than the commits looked at, null where there was none.</param>
     /// <param name="Looked">Where there is no commit and the source exists, how many commits were looked at; 0 where it is not in the commit.</param>
     public sealed record SourceTold(string Path, string? Commit, string? Before, int Looked = 0);
 
@@ -145,7 +145,9 @@ public static class SpecialistAgent
                     : $"- `{s.Path}`: not in this commit."
                 : s.Before is null || s.Before == s.Commit
                     ? $"- `{s.Path}`: `{Short(s.Commit)}`"
-                    : $"- `{s.Path}`: `{Short(s.Commit)}`, changed since your last turn, when it was `{Short(s.Before)}`"));
+                    : s.Before.Length == 0
+                        ? $"- `{s.Path}`: `{Short(s.Commit)}`, changed since your last turn, when it last changed before the commits then looked at"
+                        : $"- `{s.Path}`: `{Short(s.Commit)}`, changed since your last turn, when it was `{Short(s.Before)}`"));
         }
 
         return string.Join('\n', lines);

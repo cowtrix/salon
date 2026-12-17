@@ -132,6 +132,48 @@ public sealed class SpecialistToldTests : IDisposable
         Assert.Contains(marked, SourceLine(retry.Turns[^1].Message, "a.md"));
     }
 
+    [Fact]
+    public void A_source_older_than_the_commits_looked_at_is_marked_when_it_changes_between_turns()
+    {
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Commit("source");
+        for (var i = 0; i < 205; i++)
+        {
+            _repo.Write($"other/{i}.txt", "x\n");
+            _repo.Commit($"other {i}");
+        }
+
+        var sources = new SpecialistSources(Repository, Path.Combine(_data.Path, "old"), ["notes/concepts/a.md"]);
+        var one = sources.Told(ConversationState.Initial);
+        _repo.Write("other/more.txt", "x\n");
+        _repo.Commit("other");
+        var unchanged = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+        _repo.Write("notes/concepts/a.md", "two\n");
+        _repo.Commit("change a");
+        var two = sources.Told(ConversationState.Initial with { AnsweredUpTo = 2 });
+
+        Assert.Contains("last changed before", one);
+        Assert.Contains("last changed before", unchanged);
+        Assert.DoesNotContain("changed since", unchanged);
+        Assert.Contains($"`{Short(_repo.Head())}`, changed since your last turn", SourceLine(two, "a.md"));
+    }
+
+    [Fact]
+    public void A_refusal_between_two_turns_marks_nothing_that_the_turn_that_answered_was_told()
+    {
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Commit("source");
+        var sources = new SpecialistSources(Repository, Path.Combine(_data.Path, "refused"), ["notes/concepts/a.md"]);
+        sources.Told(ConversationState.Initial);
+        _repo.Write("notes/concepts/a.md", "two\n");
+        _repo.Commit("change a");
+        var second = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+        var third = sources.Told(ConversationState.Initial with { AnsweredUpTo = 2, LastProblem = "at the limit" });
+
+        Assert.Contains("changed since your last turn", second);
+        Assert.DoesNotContain("changed since", third);
+    }
+
     private static string SourceLine(string message, string file) =>
         message.Split('\n').Select(l => l.Trim()).Single(l => l.StartsWith($"- `notes/concepts/{file}`", StringComparison.Ordinal));
 }
