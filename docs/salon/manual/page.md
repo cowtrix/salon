@@ -95,8 +95,22 @@
 - **A gate shows what to read.** While a landing waits at a gate, or is approved and not
   yet merged, its section, on the plan and on the gate's step, shows each thing the gate's
   `Read:` lines name, under a heading saying what it is quoted from (SAL-CN-10). The words
-  are drawn as Markdown where they stand. A long quotation is folded under its first line.
-  One not found says "Not found", and one cut says how many characters were left out.
+  are drawn as Markdown. Each is a `LongText` preview: a short line stands where it is, and
+  anything longer shows its first line and opens the whole quotation, once, in a dialog. The
+  preview is one native button: its text, the gap beside it and a trailing expand icon all
+  open the dialog on a click, and Enter or Space does the same from the keyboard. It has one
+  tab stop, a tip "Open the full text", and the name "<title>: <first line>. Opens the full
+  text". The text gives way with an ellipsis and the icon keeps its size, so a narrow column
+  does not widen. Closing, with Close or Escape, returns focus to the button. A button given
+  a label (`ClosedLabel`) is unchanged. An
+  account (`account of <step>`) is matched to its step or part of the plan. A list of accounts
+  alone is headed "Accounts" once, each row leading with the step's letter and title (`f · Task
+  facts beside the toolbar`); the full step address is its tip and shows on focus. In a list
+  that holds file passages or added lines too, there is no such heading, the gate's order is
+  kept, and each is headed by its source. A step of another plan, or one the plan does not
+  have, is headed by its full address. The dialog is titled with the step's address and
+  title, or the source. One not found says "Not found", and one cut says how many characters
+  were left out, beside the preview.
   What the plan's owner found is listed there, each finding marked "Owner". A choice the owner
   added stands with the gate's choices and names the steps it holds (SAL-CN-12). The gate is
   not shown until the owner's turn about it has ended.
@@ -138,7 +152,7 @@
   of the attempt: the tests it ran, its time, files changed and tokens. Each finding the
   agent sent with `send_report` is a row with its kind and title; its detail opens.
   "Full account" opens the attempt's whole result. An attempt with no findings shows the
-  first line of its result, with "Open". A task shows the report of its last author's step
+  first line of its result, as a button that opens it. A task shows the report of its last author's step
   above its steps.
 - **A step's write scope and files are one tree** (`Components/FileTree.razor`), in the
   step's detail under "Files changed", or "Write scope" where the attempt chosen changed
@@ -271,7 +285,10 @@
   state; those that ask something of the person, or hold something that waits, come first. The
   group is left out when there is none. Notes and commits are each folded under their heading,
   which counts the entries loaded; an opened one stays open while the page is up, for that
-  Desk only. A note file that cannot be read says so without opening anything.
+  Desk only. Each note shows its id and time and its text as Markdown (HTML stays text): a short
+  single line in place, a longer one as a preview of its first line that opens whole in a dialog
+  titled "Desk note", its id, section and time, and closing it returns to that note's preview.
+  A note file that cannot be read says so without opening anything.
   The history is the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
@@ -279,8 +296,11 @@
   It follows the head as the server reads it.
 - **The column leads with the person.** From the top: title and state, the toolbar, a task's
   facts in one line, what waits on the person, then figures and findings, then what is folded
-  away. The line has the workflow, branch and start time, and opens in place into the facts
-  grouped as repository, timing and usage. A task, its steps and its attempts show it once,
+  away. The line has the workflow, branch and start time, a long branch cut short with an
+  ellipsis, and opens in place into the facts grouped as repository, timing and usage. Open,
+  the line is only "Task facts" with the collapse control (named "Collapse task facts"), and
+  each value is shown once, the branch whole, wrapping, and selected whole by one click for
+  copying. A task, its steps and its attempts show it once,
   and it stays open while one of them is selected. A plan step with only one task has no view
   of its own: its state and a `Brief` button stand in the task's breadcrumbs, and what it
   asks of the person below the toolbar. What waits is a
@@ -312,7 +332,11 @@
   compressions. It reads as what the agent said, each entry whole with its time, in time order
   among the calls. Each call is one line that opens on its own: a call of the agent's own tools
   names the tool and its target (the first text of its input) and opens to its input (no output
-  is recorded, and no state), a call of salon's tools opens to the tests it selected, its report
+  is recorded, and no state). Open, the line keeps the time and the tool and drops the target, so
+  the input is shown once, whole and as received; the line is a button named "Collapse <tool>
+  call" or "Expand <tool> call" with the time, and says whether it is expanded. The target is
+  only hidden while open, so that opening a call changes no more than an attribute and the
+  transcript keeps its place. A call of salon's tools opens to the tests it selected, its report
   or output and the paths it left changed. A salon call that failed, was refused, timed out or
   left files changed shows so on its line, which wraps in a narrow column. The
   transcript scrolls in a view of its own, opens at the newest entry and follows it until you
@@ -363,6 +387,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

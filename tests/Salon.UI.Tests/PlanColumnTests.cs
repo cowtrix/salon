@@ -589,7 +589,7 @@ public class PlanColumnTests : PlaneContext
             Quotes =
             [
                 new("`docs/a.md`, \"Why\"", $"Read **this** first.\n\n{Samples.Markup}", true),
-                new("account of TST-PL-1c", "", false),
+                new("account of TST-PL-1z", "", false),
             ],
         }));
         if (atStep)
@@ -598,24 +598,101 @@ public class PlanColumnTests : PlaneContext
         }
 
         var quotes = cut.FindAll(".plan-landing .gate-quote");
-        Assert.Equal(["docs/a.md, \"Why\"", "account of TST-PL-1c"], quotes.Select(q => q.QuerySelector("[role=heading]")!.TextContent.Trim()));
-        Assert.Equal("this", quotes[0].QuerySelector("strong")!.TextContent);
-        Assert.Contains(Samples.Markup, quotes[0].TextContent);
-        Assert.Empty(quotes[0].QuerySelectorAll("script, b, details, button"));
+        Assert.Equal(["docs/a.md, \"Why\"", "TST-PL-1z"], quotes.Select(q => q.QuerySelector(".quote-source")!.TextContent.Trim()));
         Assert.Contains("Not found", quotes[1].TextContent);
+        Assert.Empty(quotes[1].QuerySelectorAll("button"));
+
+        quotes[0].QuerySelector("button")!.Click();
+        var dialog = cut.Find("[role=dialog]");
+        Assert.Equal("this", dialog.QuerySelector("strong")!.TextContent);
+        Assert.Contains(Samples.Markup, dialog.TextContent);
+        Assert.Empty(dialog.QuerySelectorAll("script, b"));
+    }
+
+    private const string Opening = "Shared opening of the account.";
+
+    private static readonly string FirstAccount = $"{Opening}\n\n# First heading\n\nOnly the first says this.";
+
+    private static readonly string SecondAccount =
+        $"{Opening}\n\n## Second heading\n\nA word of *emphasis* here.\n\n- one\n- two\n\n```\nvar code = 1;\n```\n\n| A | B |\n|---|---|\n| wide cell | another wide cell |\n\nSee [the docs](https://example.com/docs).\n\nFinal paragraph.";
+
+    private static PlanView Accounted(params GateQuote[] quotes) => Running() with
+    {
+        Steps =
+        [
+            new PlanStepView { Letter = "f", Text = "**Task facts beside the toolbar.** Body.", State = PlanStepState.Done },
+            new PlanStepView { Letter = "g", Text = "**Plan results below the toolbar.** Body.", State = PlanStepState.Done },
+        ],
+        Landing = Waiting with { Quotes = quotes },
+    };
+
+    [Fact]
+    public void A_list_of_accounts_is_headed_once_and_each_row_leads_with_its_step_and_has_its_address_for_a_tip()
+    {
+        var cut = Column(true, Accounted(new("account of TST-PL-1f", FirstAccount, true), new("account of TST-PL-1g", SecondAccount, true)));
+
+        Assert.Equal(["Accounts"], cut.FindAll(".quote-group").Select(h => h.TextContent));
+        var rows = cut.FindAll(".gate-quote .quote-source");
+        Assert.Equal(["f · Task facts beside the toolbar", "g · Plan results below the toolbar"], rows.Select(r => r.TextContent.Trim()));
+        Assert.Equal(["TST-PL-1f", "TST-PL-1g"], rows.Select(r => r.GetAttribute("data-tip")));
+        Assert.All(rows, row => Assert.Equal("0", row.GetAttribute("tabindex")));
     }
 
     [Fact]
-    public void A_long_quotation_is_folded_and_a_cut_one_says_so_outside_the_fold()
+    public void Two_accounts_with_one_opening_each_open_their_own_whole_text_once()
     {
-        var text = string.Join("\n\n", Enumerable.Range(1, 30).Select(n => $"Paragraph {n}."));
-        var cut = Column(true, Running() with { Landing = Waiting with { Quotes = [new("account of TST-PL-1c", text, true, 1_234)] } });
+        var cut = Column(true, Accounted(new("account of TST-PL-1f", FirstAccount, true, 7), new("account of TST-PL-1g", SecondAccount, true)));
 
-        var folded = cut.Find(".plan-landing details");
-        Assert.False(folded.HasAttribute("open"));
-        Assert.Contains("Paragraph 30.", folded.TextContent);
-        Assert.DoesNotContain("1,234", folded.TextContent);
-        Assert.Contains("1,234 more characters", cut.Find(".gate-quote").TextContent);
+        Assert.Equal([Opening, Opening], cut.FindAll(".first-line").Select(l => l.TextContent));
+        Assert.Contains("Cut: 7 more characters", cut.Find(".plan-landing").TextContent);
+
+        cut.FindAll(".long-open")[1].Click();
+
+        var dialog = cut.Find("[role=dialog]");
+        Assert.Equal("TST-PL-1g Plan results below the toolbar", dialog.GetAttribute("aria-label"));
+        Assert.Equal("TST-PL-1g Plan results below the toolbar", dialog.QuerySelector("h2")!.TextContent);
+        var body = dialog.QuerySelector(".text-modal-body")!;
+        Assert.Equal("Second heading", body.QuerySelector("h4")!.TextContent);
+        Assert.Equal("emphasis", body.QuerySelector("em")!.TextContent);
+        Assert.Equal(["one", "two"], body.QuerySelectorAll("li").Select(li => li.TextContent));
+        Assert.Contains("var code = 1;", body.QuerySelector("pre code")!.TextContent);
+        Assert.Equal("Final paragraph.", body.QuerySelectorAll("p").Last().TextContent);
+        Assert.Single(body.QuerySelectorAll("p"), p => p.TextContent == Opening);
+        Assert.NotNull(body.QuerySelector("table"));
+        Assert.Equal("https://example.com/docs", body.QuerySelector("a")!.GetAttribute("href"));
+        Assert.DoesNotContain("Only the first", dialog.TextContent);
+
+        dialog.QuerySelector(".long-close")!.Click();
+        Assert.Empty(cut.FindAll("[role=dialog]"));
+
+        cut.FindAll(".long-open")[0].Click();
+
+        dialog = cut.Find("[role=dialog]");
+        Assert.Equal("TST-PL-1f Task facts beside the toolbar", dialog.GetAttribute("aria-label"));
+        Assert.Equal("First heading", dialog.QuerySelector("h4")!.TextContent);
+        Assert.Contains("Only the first says this.", dialog.TextContent);
+        Assert.DoesNotContain("Final paragraph.", dialog.TextContent);
+    }
+
+    [Fact]
+    public void A_mixed_list_keeps_its_order_has_no_group_heading_and_names_an_unresolved_step_by_its_address()
+    {
+        var cut = Column(true, Accounted(
+            new("account of TST-PL-1g", "One.\n\nTwo.", true),
+            new("`docs/a.md`, \"Why\"", "Words.\n\nMore.", true),
+            new("account of TST-PL-1z", "Lost.\n\nStep.", true),
+            new("account of TST-PL-2f", "Other.\n\nPlan.", true),
+            new("added lines holding `words`", "`a.cs`:\n\n```\nwords\n```", true)));
+
+        Assert.Empty(cut.FindAll(".quote-group"));
+        Assert.Equal(["g · Plan results below the toolbar", "docs/a.md, \"Why\"", "TST-PL-1z", "TST-PL-2f", "added lines holding words"],
+            cut.FindAll(".gate-quote .quote-source").Select(r => r.TextContent.Trim()));
+
+        cut.FindAll(".long-open")[2].Click();
+
+        Assert.Equal("TST-PL-1z", cut.Find("[role=dialog]").GetAttribute("aria-label"));
+        cut.Find("[role=dialog]").QuerySelector(".long-close")!.Click();
+        Assert.Empty(cut.FindAll("[role=dialog]"));
     }
 
     [Fact]

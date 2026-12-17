@@ -1,6 +1,7 @@
 @namespace Salon.UI.World
 
-@* The Desk's notes, read only. Every text is written as text and so is escaped; nothing here is markup. *@
+@* The Desk's notes, read only. LongText draws each entry as Markdown, a long one as a preview that opens whole; HTML in
+   it stays literal text, and nothing here is raw markup. *@
 <section class="desk-notes" aria-label="The Desk's notes">
     @if (Notes.Problem is { } problem)
     {
@@ -24,7 +25,7 @@
                         <li @key="note.Id">
                             <code class="note-id">@note.Id</code>
                             <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
-                            <span class="note-text">@note.Text</span>
+                            <LongText Text="@note.Text" Title="@($"Desk note {note.Id} · {note.Section} · {Format.Day(note.At)}")" />
                         </li>
                     }
                 </ul>

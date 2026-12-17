@@ -317,8 +317,13 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 
 /* A long text: its first line where it stands, and the whole in a dialog. The dialog sits wherever the line does, so it sets what it would otherwise take from there. */
 .long-text { align-items: baseline; display: flex; gap: 0.6rem; min-width: 0; }
-.long-text .first-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 .long-open { flex: none; font-size: 0.8rem; padding: 0.05rem 0.6rem; }
+/* The whole preview is the button: the text gives way with an ellipsis, the gap takes what is left, and the icon keeps its size. */
+.long-text .long-preview { align-items: baseline; background: none; border-color: transparent; display: flex; flex: 1 1 auto; font-size: inherit; gap: 0.6rem; min-width: 0; padding: 0.05rem 0.3rem; text-align: left; }
+.long-text .long-preview:hover { background: var(--soft); border-color: var(--line); }
+.long-preview .first-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
+.long-preview .icon { align-self: center; color: var(--muted); flex: none; height: 1em; margin-left: auto; width: 1em; }
+.long-preview:hover .icon { color: var(--text); }
 .modal.text-modal { color: var(--text); cursor: auto; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1rem; font-style: normal; font-weight: 400; text-align: left; white-space: normal; width: min(52rem, 94vw); }
 .text-modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; unicode-bidi: isolate; }
 .modal.text-modal .markdown p, .modal.text-modal .markdown ul, .modal.text-modal .markdown ol, .modal.text-modal .markdown pre { margin: 0.6rem 0 0; }
@@ -533,6 +538,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.7rem; vertical-ali
 .task-facts summary code { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
 /* A column too narrow for that line wraps it, so that the start is never cut off. */
 @container (max-width: 20rem) { .task-facts summary { flex-wrap: wrap; row-gap: 0.1rem; } }
+.task-facts .facts code.branch { overflow-wrap: anywhere; user-select: all; }
 .task-facts h4 { font-size: 0.85rem; margin: 0.8rem 0 0; }
 .task-facts .facts { margin: 0.3rem 0 0; }
 
@@ -892,7 +898,10 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .fold-head { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
 .column .fold-head::before { content: "▸"; display: inline-block; width: 1rem; }
 .column .fold-head[aria-expanded="true"]::before { content: "▾"; }
-.column .desk-notes .note-text { overflow-wrap: anywhere; unicode-bidi: isolate; }
+/* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
+.column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
+.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .desk-notes .notes-list > li > :is(code, time) { flex: none; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }
 .column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }
@@ -942,7 +951,10 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .plan-moves .quote-source { font-size: 0.85rem; font-weight: 700; unicode-bidi: isolate; }
 .column .plan-moves .gate-quote > p { margin: 0.3rem 0 0; }
 .column .plan-moves .quoted { border-left: 3px solid var(--line); margin-top: 0.3rem; padding-left: 0.7rem; }
-.column .plan-moves .quoted summary { color: var(--muted); cursor: pointer; }
+.column .plan-moves .quoted { min-width: 0; }
+.column .plan-moves .quote-group { font-size: 0.85rem; font-weight: 700; margin: 0.8rem 0 0.5rem; }
+
+.column .plan-moves .quote-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .column .plan-moves .widget.choose { margin: 0 0 1rem; overflow-wrap: anywhere; }
 /* A long history scrolls in itself, so what follows it in the column stays near. The line runs behind the marks, one to a commit. */
 .column .commit-history ol { list-style: none; margin: 0 0 1rem; max-height: 24rem; overflow-y: auto; padding: 0; }
