@@ -3057,13 +3057,14 @@ into "deferred: needs its own concept", and a deferral cost nothing to write, so
 on while placing little. SAL-PL-47 now has it survey before dispatching and propose a plan for
 work across tasks; neither says to settle the structure before filling it.
 
-Proposed: a Specialist whose work adds to a body of documents or code first proposes a plan
-whose first step lays out where things go, by the subject a reader would look under, and the
-person approves that layout at the plan's gate. A finding goes where its subject lives, never
-where its source or batch came from. When a task places little of what it read, the Specialist
-stops dispatching and changes the plan. A definition's goal states the purpose and the
-jurisdiction; it names no file to put work in, which is the plan's to settle, and its progress
-record is short enough for the person to read.
+Proposed: salon's standing text stays general, since Specialists are defined for many kinds of
+work. The person, 2026-12-18: "we should be wary of making our specialist too narrow to the
+specific use case of this migration specialist. They should be flexible in how they can be
+defined". Work across tasks starts with a plan that settles its shape, which the person approves
+at a gate, and a Specialist whose tasks stop moving its objective changes the plan instead of
+dispatching more. What is particular to one Specialist, such as organising documents by subject
+or a record with one entry per source, belongs in its definition. The Desk's drafting leaves
+the shape of the work to the Specialist's plans unless the person has settled it.
 
 ### Salon changing salon
 
