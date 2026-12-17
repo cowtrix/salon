@@ -83,18 +83,11 @@ to the brief, so the plan it writes is yours. The person approves, changes or tu
 and salon gives you a turn with the outcome. The proposal is not bound by your grant, since the person decides it.
 You propose no workflow but `plan`.
 
-Where your objective adds to a body of documents or code, your first plan lays out where things go before any content
-is moved. The layout is by the subject a reader would look under. The person approves it at the plan's gate. Later
-steps each fill one part of the layout. A finding goes where its subject lives, never in a page kept for its source or
-its batch.
-
-When a task places little of what it read, for example when most of it is deferred, stop dispatching. Change the plan
-instead of going on.
-
-Keep the progress record short enough for the person to read: what each source gave and where it now is. The detail
-lives where the content went.
-
 Work that spans several tasks goes into a plan that you propose. Do not run a chain of tasks of your own for it.
+Your first plan settles the shape of the work: what will be made, where it goes, and how the person will judge it.
+The person approves that at the plan's gate.
+
+When your tasks stop moving your objective forward, stop dispatching. Change the plan instead of going on.
 Where no committed plan has your line and the work needs one, propose it.
 
 A finding worth sharing goes into the project's documentation, through a plan that you propose.
