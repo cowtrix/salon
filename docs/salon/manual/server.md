@@ -327,18 +327,22 @@ salon specialist show <repository> <name>          what waits, and how it stands
 - **Retry from the page.** A Specialist whose last turn failed shows Retry in its column. It
   calls `ISpecialistCommands.RetryTurnAsync`, which the server answers through
   `IPlanCommands.SpecialistRetryAsync`: the same detached `salon specialist retry`, with no
-  second path. It is refused, and says so, where the last turn did not fail or the Specialist
-  is paused, since the detached command answers before the turn starts. A retry that is
-  held at a spending bound, or fails again for the same reason, leaves the picture as it was:
-  the column shows the failure and Retry again after two readings of it. The chat bar shows
-  the same short reason as the column.
+  second path. Before it launches, the move is refused with the engine's own reason
+  (`SpendingLimit.NewWorkRefusal`) where the last turn did not fail, or the Specialist is
+  paused, archived or not active, or the Specialist's cap or the repository's limit is
+  reached, since the detached command answers before the turn starts. A retry that fails
+  again for the same reason leaves the picture as it was: the column shows the failure and
+  Retry again after two further readings of it. The chat bar shows the same short reason as
+  the column.
 - **The reason is one line.** `SpecialistTurnLine.Reason` is the one function that words it,
   for the page and for `show`. It takes the first line that says something, leaves out a
   usage text and stack frames, and keeps at most 160 characters. Where nothing is left, it says
   that salon refused the command, or that no reason was given. The whole problem stays in the
   log and the events.
 - **`show` says how it stands**, in a last line, `<name>: <standing>`: `running`, `last turn
-  failed: <reason>`, `waiting` for its next turn, or `idle`.
+  failed: <reason>`, `waiting` for its next turn (what was said and the reasons its listeners
+  heard are counted), or `idle`. A name that is not active here, or is archived, is said so and
+  not called idle.
 - **After a crash or a restart** the same batch of reasons is given again until a turn that was
   told of it has succeeded. It is not told twice in the conversation.
 - **Before trying again** after a failed or cut-off turn, salon sets each recorded dispatch

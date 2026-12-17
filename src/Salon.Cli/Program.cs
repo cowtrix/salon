@@ -1170,7 +1170,16 @@ public sealed class Program
             Out.WriteLine($"waiting, from {line.From}: {line.Text}");
         }
 
-        Out.WriteLine($"{name}: {SpecialistTurnLine.Standing(state)}");
+        var opened = PlanLandings.Open(listed.Path, _sourceControl);
+        var standing = new SpecialistActivations(_data).Look(opened, name);
+        if (!standing.Active && state.OpenTurn is null && state.LastProblem is null)
+        {
+            Out.WriteLine($"{standing.Name}: {(standing.Archived ? "archived" : "not active")} on this machine, so it takes no turn");
+            return Ok;
+        }
+
+        var heard = standing.Active ? SpecialistPictures.Heard(opened, _data, name).Count : 0;
+        Out.WriteLine($"{name}: {SpecialistTurnLine.Standing(state, heard)}");
         return Ok;
     }
 

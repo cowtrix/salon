@@ -190,7 +190,7 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
-    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, tasks: null, turns: () => _commands);
+    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), tasks: null, turns: () => _commands);
 
     [Fact]
     public async Task The_page_retries_a_failed_turn_through_the_same_command_as_salon_specialist_retry()
@@ -236,6 +236,24 @@ public sealed class SpecialistTurnTests : IDisposable
     }
 
     [Fact]
+    public async Task The_page_cannot_retry_a_turn_while_the_repository_is_at_its_limit_and_names_the_limit()
+    {
+        Answering(succeeds: false);
+        Assert.Equal(1, await Tick());
+        _repo.WriteConfig(ConfigLoader.Load(_repo.Root) with { Limit = new LimitConfig { Tokens = 1 } });
+        new EventStore(Path.Combine(SpecialistRoom.Folder(_data.Path, _listed.Key, Name), ConversationHost.LogFile)).Append(
+            new TurnUsage { Turn = Specialist.Turns, InputTokens = 100, OutputTokens = 100, Seq = Specialist.LastSeq + 1, At = DateTimeOffset.UtcNow });
+        var turns = Specialist.Turns;
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("weighted tokens", outcome.Message);
+        Assert.Equal(turns, Specialist.Turns);
+        Assert.NotNull(Specialist.LastProblem);
+    }
+
+    [Fact]
     public async Task Show_gives_a_short_reason_for_a_problem_that_carries_usage_text_and_the_log_keeps_it_whole()
     {
         await Tick();
@@ -249,6 +267,30 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.DoesNotContain("salon validate", shown.Output);
         Assert.Equal(problem, Specialist.LastProblem);
         Assert.Contains("salon validate", File.ReadAllText(Path.Combine(folder, ConversationHost.LogFile)));
+    }
+
+    [Fact]
+    public async Task Show_says_a_held_specialist_waits_when_only_what_its_listeners_heard_waits()
+    {
+        Assert.Equal(1, await Tick());
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        CommitOutside("src/outside.txt");
+        var opened = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        new SpecialistEvents(_data.Path).Rescan(opened, Name);
+
+        var shown = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: waiting, 1 matter waits", shown.Output);
+    }
+
+    [Fact]
+    public async Task Show_says_a_name_that_is_not_active_is_not_idle()
+    {
+        var shown = await Salon("specialist", "show", _listed.Key, "no-such-one");
+
+        Assert.Contains("not active", shown.Output);
+        Assert.DoesNotContain("idle", shown.Output);
     }
 
     [Fact]

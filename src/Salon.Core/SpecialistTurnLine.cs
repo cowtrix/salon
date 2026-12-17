@@ -38,10 +38,11 @@ public static partial class SpecialistTurnLine
     }
 
     /// <summary>How a Specialist's conversation stands: why its last turn failed, or that a turn is under way, or what waits, or that it is idle.</summary>
-    public static string Standing(ConversationState state) =>
+    /// <param name="heard">How many reasons its listeners heard wait for a turn, besides what was said in the conversation.</param>
+    public static string Standing(ConversationState state, int heard = 0) =>
         state.OpenTurn is not null ? "running, a turn is under way"
         : state.LastProblem is { } problem ? $"last turn failed: {Reason(problem)}"
-        : state.Pending.Count() is var waiting and > 0 ? $"waiting, {(waiting == 1 ? "1 matter waits" : $"{waiting} matters wait")} for its next turn"
+        : state.Pending.Count() + heard is var waiting and > 0 ? $"waiting, {(waiting == 1 ? "1 matter waits" : $"{waiting} matters wait")} for its next turn"
         : "idle, nothing waits for a turn";
 
     [GeneratedRegex(@"^at\s+\S+\(.*\)")]

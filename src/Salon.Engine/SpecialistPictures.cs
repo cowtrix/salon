@@ -118,6 +118,10 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
         return picture;
     }
 
+    /// <summary>The reasons its listeners heard that wait for a Specialist's turn, read as the page reads them, without taking any.</summary>
+    public static IReadOnlyList<string> Heard(IRepository repository, string dataFolder, string name) =>
+        Reasons(repository, new SpecialistActivations(dataFolder), name);
+
     private static IReadOnlyList<string> Reasons(IRepository repository, SpecialistActivations activations, string name)
     {
         var held = activations.Holding(repository, name, (_, record, _) => ((SpecialistActivation?)null, record?.Inbox?.Reasons ?? []));
