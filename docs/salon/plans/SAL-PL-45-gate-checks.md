@@ -83,7 +83,7 @@ None.
   has them. Where the log lacks a check's exit code or time, record it in Salon.Engine when
   the check ends; older logs read without it. Test a landing's run part way, one that failed,
   one with a carried check, a rerun, and a log written before this step.
-- [ ] [[c]] {after b, SAL-PL-43d} **The gate draws its checks.** In Components/ and
+- [x] [[c]] {after b, SAL-PL-43d; by SAL-TK-517} **The gate draws its checks.** In Components/ and
   wwwroot/salon.css, draw the view of SAL-PL-45b as a Checks section on a plan and on its gate,
   made from the parts of StepDetail's Checks section. Show the check that runs with how long it
   has run, the ones left, and a failed one opened. Keep `PlanDoingLine` as the one line above.

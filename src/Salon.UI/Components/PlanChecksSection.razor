@@ -1,0 +1,122 @@
+@implements IDisposable
+@inject OptionalParts Parts
+
+@* The plan's latest run of checks: why it runs, then each check in order with where it stands. *@
+<section class="plan-checks-run" aria-label="Checks">
+    <h3>Checks</h3>
+    <dl class="facts plan-checks-facts">
+        <div><dt>Why</dt><dd>@Why</dd></div>
+        @if (Run.Why == BranchFailure.ForLanding && Run.Gate is { } gate)
+        {
+            <div><dt>Gate</dt><dd><b class="step-letter">@gate</b></dd></div>
+        }
+        <div><dt>Commit</dt><dd><code>@PlanChecksText.Short(Run.Commit)</code></dd></div>
+        <div><dt>State</dt><dd>@(Run.End switch { PlanRunEnd.Passed => "Passed", PlanRunEnd.Failed => "Failed", PlanRunEnd.Stopped => "Stopped", _ => "Under way" })</dd></div>
+    </dl>
+
+    @foreach (var row in Run.Checks)
+    {
+        @switch (row.State)
+        {
+            case PlanCheckState.Passed:
+                @if (row.Rerun is { } passed)
+                {
+                    <CheckRuns Rerun="passed" About="@Twice(row)">
+                        <Summary><b>@row.Name</b> failed, then passed unchanged at <code>@PlanChecksText.Short(Run.Commit)</code></Summary>
+                    </CheckRuns>
+                }
+                <CheckDetails Css="passed">
+                    <Summary>@Ended(row, ReportEnd.Passed)</Summary>
+                </CheckDetails>
+                break;
+            case PlanCheckState.Failed:
+                @if (row.Rerun is { } failed)
+                {
+                    <CheckRuns Rerun="failed" About="@Twice(row)">
+                        <Summary><b>@row.Name</b> @(failed.FaultAgain is not null ? "faulted twice" : "run twice") at <code>@PlanChecksText.Short(Run.Commit)</code></Summary>
+                    </CheckRuns>
+                }
+                <CheckDetails Css="failed" Open="true">
+                    <Summary>@Ended(row, ReportEnd.Failed)</Summary>
+                    <ChildContent>
+                        @if (row.Report is { } report)
+                        {
+                            <pre class="output report-text">@report.Full</pre>
+                        }
+                        @if (row.Errors is { Length: > 0 } errors)
+                        {
+                            <pre class="output">@errors</pre>
+                        }
+                        @if (row.Output.Length > 0)
+                        {
+                            <pre class="output">@row.Output</pre>
+                        }
+                        else if (row.Report is null && row.Errors is not { Length: > 0 })
+                        {
+                            <pre class="output">No output</pre>
+                        }
+                    </ChildContent>
+                </CheckDetails>
+                break;
+            case PlanCheckState.Carried:
+                <CheckLine Name="@row.Name" Css="passed carried" Sign="↷" Word="carried">
+                    @if (row.CarriedBy is { } carried)
+                    {
+                        <span class="muted">passed at <code>@PlanChecksText.Short(carried.From)</code>, @carried.Changed @(carried.Changed == 1 ? "path" : "paths") changed since</span>
+                    }
+                </CheckLine>
+                break;
+            case PlanCheckState.Running:
+                <CheckLine Name="@row.Name" Css="running" Sign="▸" Word="running">
+                    @if (Clock is { } clock && Run.At != default)
+                    {
+                        <span class="muted">for @PlanDoing.Ran(clock.Now - Run.At)</span>
+                    }
+                </CheckLine>
+                break;
+            case PlanCheckState.Waiting:
+                <CheckLine Name="@row.Name" Css="queued waiting" Sign="⏳" Word="waiting its turn" />
+                break;
+            default:
+                <CheckLine Name="@row.Name" Css="to-run" Sign="·" Word="@(Run.UnderWay ? "to run" : "not run")" />
+                break;
+        }
+    }
+</section>
+
+@code {
+    private IDisposable? _tick;
+
+    [Parameter, EditorRequired]
+    public PlanChecksRun Run { get; set; } = default!;
+
+    private IPageClock? Clock => Parts.Clock;
+
+    private string Why => (Run.Why, Run.Rechecked) switch
+    {
+        (BranchFailure.ForLanding, false) => "Landing",
+        (BranchFailure.ForLanding, true) => "Landing, run again",
+        (BranchFailure.AfterTask, false) => Run.TaskId.Length > 0 ? $"Merge of {Run.TaskId}" : "Merge of a task",
+        (BranchFailure.AfterTask, true) => "Merge of a task, run again",
+        (_, false) => Run.From is { } from ? $"Taking in {PlanChecksText.Short(from)}" : "Taking in",
+        _ => "Taking in, run again",
+    };
+
+    private RenderFragment Ended(PlanCheckRow row, ReportEnd end) => @<text>
+        <span class="dot" aria-hidden="true"></span><b>@row.Name</b>:
+        <span class="verdict"><span aria-hidden="true">@ReportWords.Sign(end)</span> <span class="word">@(end == ReportEnd.Passed ? "passed" : "failed")</span></span>
+        <span class="muted">@(row.ExitCode is { } exit ? $"exit {exit}" : "")@(row.ExitCode is not null && row.DurationMs is not null ? " · " : "")@(row.DurationMs is { } ms ? Format.Duration(TimeSpan.FromMilliseconds(ms)) : "")</span>
+    </text>;
+
+    private static string Twice(PlanCheckRow row) => row.Rerun is not { } rerun ? ""
+        : row.PassedUnchanged ? $"It failed, then passed unchanged: run again {(rerun.Tests.Count == 0 ? "was" : "were")} {rerun.Again()}."
+        : rerun.FaultAgain is not null ? "It was a fault both times it was run."
+        : rerun.Tests.Count == 0 ? "It was run twice; the first run was a fault."
+        : $"It was run twice: {rerun.Again()} did not pass when run again.";
+
+    // The time a check has run is as of the last render, and rendered again as the plan's line is.
+    protected override void OnInitialized() =>
+        _tick = Clock?.Every(TimeSpan.FromSeconds(15), () => _ = InvokeAsync(StateHasChanged));
+
+    public void Dispose() => _tick?.Dispose();
+}

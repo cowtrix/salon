@@ -1,0 +1,21 @@
+@* A check that ended, folded: its summary, and beneath it what it said. *@
+<details class="check @Css" open="@Open">
+    <summary>@Summary</summary>
+    @ChildContent
+</details>
+
+@code {
+    /// <summary>The classes that say how it ended, beside <c>check</c>.</summary>
+    [Parameter, EditorRequired]
+    public string Css { get; set; } = "";
+
+    /// <summary>Opened where it did not pass.</summary>
+    [Parameter]
+    public bool Open { get; set; }
+
+    [Parameter, EditorRequired]
+    public RenderFragment Summary { get; set; } = default!;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
