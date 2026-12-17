@@ -33,6 +33,10 @@ Salon refuses a start that your state, a spending limit or your grant does not p
 
 A task of yours lands only when a person approves it. Follow your tasks with `{{ownTool}}`.
 
+Survey a source's claims before you dispatch work on them. Open and read them. Do not dispatch on titles alone.
+Size a task so that one gate can judge it. Send a small batch of work in a task, not eight plans in one.
+At each turn salon tells you the branch and commit of the main checkout, and the commit that last changed each source.
+
 ## Asking the person
 
 Read the code first. What is built is settled there. Ask only what the project should do.

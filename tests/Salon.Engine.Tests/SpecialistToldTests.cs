@@ -1,0 +1,111 @@
+using Salon.Core;
+using Salon.Engine;
+using Salon.Providers.Fake;
+using Salon.SourceControl;
+
+namespace Salon.Engine.Tests;
+
+/// <summary>What a Specialist's session is told of its granted workflows and of where its sources stand.</summary>
+public sealed class SpecialistToldTests : IDisposable
+{
+    private const string Key = "atlas";
+
+    private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with
+    {
+        Scopes = new Dictionary<string, ScopeConfig>
+        {
+            ["concepts"] = new() { Paths = ["notes/concepts/**"] },
+            ["manual"] = new() { Paths = ["docs/salon/manual/**"] },
+        },
+    });
+
+    private readonly TempFolder _data = new();
+    private readonly TempFolder _sessions = new();
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        _data.Dispose();
+        _sessions.Dispose();
+    }
+
+    private IRepository Repository => _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+
+    private void Define(string name, string territory, string workflows, string sources = "")
+    {
+        _repo.Write($"docs/salon/specialists/{name}.json", $$"""
+            { "name": "{{name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "{{territory}}",
+              "workflows": [{{workflows}}], "sources": [{{sources}}], "cap": 800 }
+            """);
+        _repo.Commit("define");
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(Repository, name, activations.Look(Repository, name).Difference!).Refusal);
+    }
+
+    private SpecialistRoom Room(string name) => TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, name, "model-a", _repo.Source);
+
+    private async Task<string> Turn(SpecialistRoom room, FakeProvider provider, string said)
+    {
+        var host = TestEngine.Conversations(provider);
+        host.Say(room.Settings, ConversationState.Human, said);
+        Assert.True(await host.RunTurnAsync(room.Settings));
+        return provider.Turns[^1].Message;
+    }
+
+    private static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
+
+    [Fact]
+    public async Task A_built_in_and_a_file_workflow_are_told_with_their_kind_and_where_they_write_within_the_grant()
+    {
+        var direct = Templates.Load("direct");
+        var mine = direct with
+        {
+            Id = "mine.json",
+            Steps = [.. direct.Steps.Select(s => s.Kind == StepKind.Author ? s with { WriteScope = ["docs/salon/manual/api/**", "src/**"] } : s)],
+        };
+        _repo.Write("docs/salon/workflows/mine.json", SalonJson.Serialize(mine));
+        _repo.Commit("workflow");
+        Define("writer", "manual", "\"docs\", \"mine.json\"");
+        Define("elsewhere", "concepts", "\"docs\"");
+
+        var writer = await Turn(Room("writer"), new FakeProvider(new FakeScript { Sessions = _sessions.Path }), "hello");
+        var elsewhere = await Turn(Room("elsewhere"), new FakeProvider(new FakeScript { Sessions = _sessions.Path }), "hello");
+
+        var builtIn = writer.Split('\n').Single(l => l.Contains("`docs`,", StringComparison.Ordinal));
+        Assert.Contains("built in", builtIn);
+        Assert.Contains("writes within your territory at `docs/salon/manual/**`", builtIn);
+        var file = writer.Split('\n').Single(l => l.Contains("`mine.json`,", StringComparison.Ordinal));
+        Assert.Contains("a file of the repository's own", file);
+        Assert.Contains("at `docs/salon/manual/api/**`.", file);
+        Assert.DoesNotContain("src/**", file);
+        Assert.Contains("writes nowhere within your territory", elsewhere.Split('\n').Single(l => l.Contains("`docs`,", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_turn_is_told_the_branch_and_commit_and_the_last_change_of_each_source_and_what_changed_since_the_turn_before()
+    {
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Write("notes/concepts/b.md", "one\n");
+        _repo.Commit("sources");
+        var first = _repo.Head();
+        Define("writer", "concepts", "\"docs\"", "\"notes/concepts/a.md\", \"notes/concepts/b.md\"");
+        var room = Room("writer");
+        var provider = new FakeProvider(new FakeScript { Sessions = _sessions.Path });
+
+        var one = await Turn(room, provider, "hello");
+        _repo.Write("notes/concepts/a.md", "two\n");
+        _repo.Commit("change a");
+        var second = _repo.Head();
+        var two = await Turn(room, provider, "again");
+
+        Assert.Contains($"at commit `{Short(_repo.Head())}`", two);
+        Assert.Contains("on the branch `", two);
+        Assert.Equal(Short(first), SourceLine(one, "a.md").Split('`')[3]);
+        Assert.DoesNotContain("changed since", one);
+        Assert.Contains($"`{Short(second)}`, changed since your last turn, when it was `{Short(first)}`", SourceLine(two, "a.md"));
+        Assert.EndsWith($"`{Short(first)}`", SourceLine(two, "b.md"));
+    }
+
+    private static string SourceLine(string message, string file) =>
+        message.Split('\n').Select(l => l.Trim()).Single(l => l.StartsWith($"- `notes/concepts/{file}`", StringComparison.Ordinal));
+}

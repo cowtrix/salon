@@ -271,10 +271,27 @@ A plan holds a Specialist's work where a line of it, starting at the left margin
 plans of `docs/salon/plans/` that are not in `done/`.
 
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
-of those plans, its listeners in effect, its notes and its standing instructions: to keep next steps, open questions and
+of those plans, its listeners in effect, its notes and its standing instructions: to survey a
+source's claims before dispatching work on them and not dispatch on titles alone, to size a task so
+that one gate can judge it, to keep next steps, open questions and
 evidence in the plans, to propose a plan for work that spans several tasks and not run a chain of
 its own, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
-from the old one. An objective that waits for confirmation is not told.
+from the old one. An objective that waits for confirmation is not told. These are guidance;
+salon enforces none of them.
+
+- **Each granted workflow** is told with its name, whether it is built in or a file of the
+  repository's own, its steps, and where a task of it writes within the grant: the paths that a
+  step's scope and the Specialist's territory both allow. A workflow that writes nowhere, or
+  nowhere within the territory, is said so. A workflow that cannot be read is named, with a
+  note that its steps and writes are not known. A workflow carries no summary of its purpose,
+  so its steps stand for what it is.
+- **At each turn** the session is told the branch and commit of the main checkout at the start
+  of the turn, and for each source the commit that last changed it. A source that is not in the
+  commit, or that no commit in the last 200 changed, is said so. Where a source's commit differs
+  from the one the turn before was told, the line says it changed since the last turn and gives
+  the earlier commit. The first turn of a session is told this after the standing text, the others
+  as a note of their own. What the turn before was told is kept in `sources.json` in the
+  Specialist's folder. Only committed changes are read.
 
 ## A Specialist's turns
 

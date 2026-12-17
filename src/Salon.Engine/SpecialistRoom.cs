@@ -89,9 +89,21 @@ public sealed class SpecialistRoom
         _repository = opened;
         _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name));
         var listening = _listeners.Inspect(opened, Name).Rules;
+        var sources = new SpecialistSources(opened, folder, grant.Definition.Sources);
         Settings = new ConversationSettings(
-            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder)), config?.CompressAt);
+            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
+            config?.CompressAt, Aside: sources.Told, Opening: sources.Told);
     }
+
+    /// <summary>The granted workflows as the repository has them. A workflow that cannot be read is told by its name alone, as not known.</summary>
+    private static IReadOnlyList<SpecialistAgent.WorkflowTold> WorkflowsTold(string checkout, IReadOnlyList<string> names) =>
+    [
+        .. names.Select(name => DeskRoom.ReadNamed(checkout, name) is { } workflow
+            ? new SpecialistAgent.WorkflowTold(
+                name, Templates.Names.Contains(name), Desk.Shape(workflow),
+                [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope).Distinct(StringComparer.Ordinal)])
+            : new SpecialistAgent.WorkflowTold(name, Templates.Names.Contains(name), null, null)),
+    ];
 
     /// <summary>The name as the definition writes it.</summary>
     public string Name { get; }

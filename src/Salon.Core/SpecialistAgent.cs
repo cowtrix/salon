@@ -38,7 +38,8 @@ public static class SpecialistAgent
     /// <param name="plans">The paths of the plans that hold its work.</param>
     /// <param name="notes">Its notes already rendered, or empty for none.</param>
     /// <param name="listeners">The listeners in effect on this machine.</param>
-    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<ListenerRule> listeners, IReadOnlyList<string> plans, string notes)
+    /// <param name="told">What each granted workflow is, in the order of the grant; null where it is not known, and the workflows are then named only.</param>
+    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<ListenerRule> listeners, IReadOnlyList<string> plans, string notes, IReadOnlyList<WorkflowTold>? told = null)
     {
         var definition = grant.Definition;
         return Texts.Fill("specialist", new Dictionary<string, string>
@@ -50,7 +51,9 @@ public static class SpecialistAgent
             ["progress"] = definition.Progress,
             ["sources"] = Listed(definition.Sources),
             ["territory"] = $"{definition.Territory}: {Listed(grant.Writes)}",
-            ["workflows"] = Listed(definition.Workflows),
+            ["workflows"] = told is null || told.Count == 0
+                ? Listed(definition.Workflows)
+                : "\n" + string.Join('\n', told.Select(w => WorkflowLine(w, grant.Writes))),
             ["rights"] = definition.Rights.Count == 0 ? "none" : string.Join(", ", definition.Rights.Select(Right)),
             ["cap"] = definition.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["listeners"] = string.Join('\n', listeners.Select(SpecialistListening.Line)),
@@ -67,6 +70,85 @@ public static class SpecialistAgent
             ["notes"] = notes.Length == 0 ? "You have no notes yet." : notes,
         });
     }
+
+    /// <summary>What the session is told of one granted workflow, read from where the repository has it.</summary>
+    /// <param name="BuiltIn">One of salon's own workflows, where otherwise a file of the repository's.</param>
+    /// <param name="Shape">Its steps and loops in a line, as <see cref="Desk.Shape"/> gives them; null where it could not be read.</param>
+    /// <param name="Scopes">The write scopes of its authoring steps, as the workflow has them; null where it could not be read.</param>
+    public sealed record WorkflowTold(string Name, bool BuiltIn, string? Shape, IReadOnlyList<string>? Scopes);
+
+    /// <summary>A source and the commit that last changed it; null where it is not in the commit or no recent commit changed it.</summary>
+    /// <param name="Before">What the previous turn was told of it; null where there was none.</param>
+    public sealed record SourceTold(string Path, string? Commit, string? Before);
+
+    /// <summary>One granted workflow as the standing text has it: its kind, its steps, and where it writes within the grant.</summary>
+    public static string WorkflowLine(WorkflowTold workflow, IReadOnlyList<string> grant)
+    {
+        var kind = workflow.BuiltIn ? "built in" : "a file of the repository's own";
+        return workflow is { Shape: { } shape, Scopes: { } scopes }
+            ? $"  - `{workflow.Name}`, {kind}. Steps: {shape}. {WritesText(scopes, grant)}"
+            : $"  - `{workflow.Name}`, {kind}. It could not be read, so its steps and where it writes are not known.";
+    }
+
+    /// <summary>
+    /// Where a task of the workflow writes under a Specialist's grant: a path must be within a step's scope and the
+    /// grant both. Said plainly where it writes nowhere.
+    /// </summary>
+    public static string WritesText(IReadOnlyList<string> scopes, IReadOnlyList<string> grant)
+    {
+        if (scopes.Count == 0)
+        {
+            return "It writes nowhere: no step of it may write a file.";
+        }
+
+        var within = new List<string>();
+        foreach (var scope in scopes)
+        {
+            foreach (var allowed in grant)
+            {
+                var said = Globs.Within(scope, allowed) ? $"`{scope}`"
+                    : Globs.Within(allowed, scope) ? $"`{allowed}`"
+                    : Globs.Overlaps(scope, allowed) ? $"`{scope}` where also within `{allowed}`"
+                    : null;
+                if (said is not null && !within.Contains(said))
+                {
+                    within.Add(said);
+                }
+            }
+        }
+
+        return within.Count == 0
+            ? "It writes nowhere within your territory: its steps write only outside it."
+            : $"It writes within your territory at {string.Join(", ", within)}.";
+    }
+
+    /// <summary>
+    /// What a turn is told of where the repository stands: the branch and commit of the main checkout, and the commit
+    /// that last changed each source, marked where it differs from what the previous turn was told.
+    /// </summary>
+    /// <param name="branch">The branch checked out, or null where a commit is.</param>
+    public static string RevisionsText(string? branch, string commit, IReadOnlyList<SourceTold> sources)
+    {
+        var lines = new List<string>
+        {
+            branch is null
+                ? $"At the start of this turn the main checkout is at commit `{Short(commit)}`, on no branch."
+                : $"At the start of this turn the main checkout is on the branch `{branch}`, at commit `{Short(commit)}`.",
+        };
+        if (sources.Count > 0)
+        {
+            lines.Add("The commit that last changed each of your sources:");
+            lines.AddRange(sources.Select(s => s.Commit is null
+                ? $"- `{s.Path}`: not in this commit, or not changed in the commits looked at."
+                : s.Before is null || s.Before == s.Commit
+                    ? $"- `{s.Path}`: `{Short(s.Commit)}`"
+                    : $"- `{s.Path}`: `{Short(s.Commit)}`, changed since your last turn, when it was `{Short(s.Before)}`"));
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    private static string Short(string commit) => commit.Length <= 12 ? commit : commit[..12];
 
     private static string Listed(IReadOnlyList<string> values) =>
         values.Count == 0 ? "none" : string.Join(", ", values.Select(v => $"`{v}`"));

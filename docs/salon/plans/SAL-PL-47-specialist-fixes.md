@@ -123,7 +123,7 @@ None.
   reaches the Desk's conversation as passed by that Specialist and gives the Desk a turn.
   Update the standing text's "Gaps". Test a gap raised, its arrival at the Desk, and a gap
   raised while the Desk's turn runs. Update SAL-CN-3 and manual/server.md.
-- [ ] [[e]] {after d} **Workflows and sources are told.** In Salon.Core and
+- [x] [[e]] {after d; by SAL-TK-532} **Workflows and sources are told.** In Salon.Core and
   Salon.Engine tell a Specialist's session what each granted workflow is, built in or a file,
   and where it writes within the grant; and, at each turn, the commit of the checked-out branch
   and each source's last change. Its standing text says to survey a source's claims before
