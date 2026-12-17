@@ -202,13 +202,13 @@ public static class Scenes
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
-        (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit and one that has spent nothing", false), Usage),
+        (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
     ];
 
     /// <summary>The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending.</summary>
     private static void Usage(MockWorld world)
     {
-        foreach (var repository in new[] { "demo", "atlas", "ledger", "orchard" })
+        foreach (var repository in new[] { "demo", "atlas", "ledger", "orchard", "payments-reconciliation-service-and-provider-adapters" })
         {
             world.AddRepository(repository);
             world.AddDesk(repository, "Idle.");
@@ -228,6 +228,8 @@ public static class Scenes
 
         world.DeskSpends("demo", "model-cheap", 40_000, 8_000, Minutes(60));
         world.DeskSpends("ledger", "model-strong", 180_000, 20_000, Minutes(90));
+        world.Limit("payments-reconciliation-service-and-provider-adapters", 2_000_000_000);
+        world.DeskSpends("payments-reconciliation-service-and-provider-adapters", "model-strong", 1_234_567_890, 123_456_789, Minutes(40));
         world.AddUnchangedPass("demo", "test", "Demo.Tests.QueueTests.A_waiting_claim_is_granted_in_turn", Minutes(900));
         world.AddUnchangedPass("atlas", "test", "Demo.Tests.PageTests.The_page_is_drawn_again_when_the_feed_changes", Minutes(300));
     }

@@ -814,6 +814,8 @@ button.link:hover { text-decoration: underline; }
     .build { overflow: hidden; text-overflow: ellipsis; }
     .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }
+    /* An amount's field takes what its row leaves, so its button and Cancel stay beside it. */
+    .toolbar input[type="number"] { flex: 1 1 6rem; min-width: 0; width: auto; }
     .transcript .kind { display: none; }
     /* A salon call's state is read whole, so its line wraps rather than cut it. */
     .transcript .salon-tool .call-line { flex-wrap: wrap; }

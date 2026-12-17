@@ -822,8 +822,9 @@ header has two columns: the name and build take what is left, and the machine si
 rather than over them. An outline row keeps its twist, its kind and its title on one line, and
 only the id and the Open link may wrap beneath. Usage's tables are stacked as before. Just
 above 640 pixels a Usage panel scrolls its table sideways inside itself, since the table's
-columns can be wider than the panel there. No action was found unreachable at 320, 390, 640 or
-641 pixels in the scenes looked at; rotation was not walked in a browser (see the task's account).
+columns can be wider than the panel there. A field for an amount in a toolbar takes what its
+row leaves, so its button and Cancel stay beside it. Friction's table is not stacked: its test
+names stay readable in the width that is left.
 
 Changed 2026-12-17, SAL-PL-43b: **at 640 pixels and below, the column is full-width detail
 with a Back.** The skin has the whole width until something is selected, and the Desk the
