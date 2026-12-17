@@ -261,7 +261,8 @@ definition keeps the history and the notes.
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
 `notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
 [`listeners`](#listeners), `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks),
-and `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks);
+`ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks), and
+`propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan);
 it reads the main checkout with the provider's file tools.
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
@@ -270,8 +271,8 @@ plans of `docs/salon/plans/` that are not in `done/`.
 
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
 of those plans, its listeners in effect, its notes and its standing instructions: to keep next steps, open questions and
-evidence in the plans, to report gaps to the Desk, and to stay available after its objective is
-complete. A lost session is begun again from these and the conversation's log, and needs nothing
+evidence in the plans, to propose a plan for work that spans several tasks and not run a chain of
+its own, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told.
 
 ## A Specialist's turns
@@ -316,6 +317,24 @@ sources it cites, and waits on the person. It is shown in the chat bar, not in a
   at the next one.
 - **Withdrawing** a question or fork with `withdraw` is allowed only until it is answered. A
   withdrawn one no longer waits, takes no answer and is not told.
+
+## A Specialist proposes a plan
+
+Work that spans several tasks is carried by a plan. A Specialist puts a task of the `plan`
+workflow to the person with `propose_plan`: a name, a brief, a line of why, and optionally a
+budget. It is recorded in the Specialist's conversation as the Desk's proposals are, with a `PR`
+address, and shown in the chat bar, where the person approves, changes or turns it down.
+
+- **Nothing starts** until the person approves. The grant does not bound the proposal, since
+  the person decides it. The task is dispatched by the Specialist but is not its own task: the
+  grant's territory and cap do not apply to it.
+- **The brief carries `Specialist: <name>`.** Salon adds the line, and asks that the plan's
+  document carry it. It adds the line again at approval where the person's change took it
+  out. The plan, once committed, is then one that [holds the Specialist's work](#specialist-definitions)
+  and is told to it as its own; it is approved as any plan.
+- **Any other workflow is refused**, with the reason, and nothing is recorded.
+- **The outcome** (approved, changed or turned down, with the person's note) is told to the
+  Specialist as a word of the person's, so it gives the Specialist a turn.
 
 ## A Specialist's tasks
 

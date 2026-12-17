@@ -73,13 +73,16 @@ documents are in `docs/salon/plans/`. A plan contains your work where the plan h
 {{plans}}
 
 As work proceeds, keep the next steps, open questions and supporting evidence in those plans.
-You cannot write a plan yourself:
+You cannot write a plan yourself. Propose a planning task with `{{proposeTool}}`. Its `description` is the brief
+of the plan: what the plan is to achieve, where, and how to tell it is done. Salon adds the line `Specialist: {{name}}`
+to the brief, so the plan it writes is yours. The person approves, changes or turns down the proposal in the chat,
+and salon gives you a turn with the outcome. The proposal is not bound by your grant, since the person decides it.
+You propose no workflow but `plan`.
 
-- Say in your message what the plan is to say.
-- Ask the person to have the Desk commission the change.
-- Where no committed plan has your line, ask for such a plan.
+Work that spans several tasks goes into a plan that you propose. Do not run a chain of tasks of your own for it.
+Where no committed plan has your line and the work needs one, propose it.
 
-A finding worth sharing goes into the project's documentation, by a commissioned change that you ask the Desk for.
+A finding worth sharing goes into the project's documentation, through a plan that you propose.
 
 ## Gaps
 

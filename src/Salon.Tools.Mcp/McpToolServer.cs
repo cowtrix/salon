@@ -330,6 +330,18 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, SpecialistAgent.Withdraw, [id], cancellationToken);
 
+    [McpServerTool(Name = SpecialistAgent.ProposePlan)]
+    [Description("For a Specialist: puts a task of the plan workflow to the person, who approves, changes or turns it down in the chat. It starts nothing. Salon adds your `Specialist:` line to the brief, so the plan is yours. No other workflow is proposed. Refused from anything else.")]
+    public static Task<string> ProposePlan(
+        IHttpContextAccessor accessor,
+        [Description("A working name for the task, a few plain words.")] string name,
+        [Description("The brief: what the plan is to achieve, where in the code, and how to tell it is done. The planner knows nothing of your conversation.")] string description,
+        [Description("One line saying why the work needs a plan.")] string why,
+        [Description("The workflow. Only plan is proposed; leave out.")] string? workflow = null,
+        [Description("Weighted tokens for the task, a whole number. Leave out for the repository's own.")] long? budget = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.ProposePlan, [name, description, why, workflow ?? "", budget?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
+
     [McpServerTool(Name = Owner.Brief)]
     [Description("For a plan's owner: gives a step salon has said is ready its brief, which salon starts the step's task with. Refused from anything else, and for a step salon has not said is ready or a task has begun on.")]
     public static Task<string> Brief(

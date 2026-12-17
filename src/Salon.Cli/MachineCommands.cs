@@ -306,10 +306,42 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         await turn.WaitAsync();
         try
         {
-            var (done, message) = ForkAnswers.Record(new ConversationHost(provider: null, time), settings, itemId, option, text, ConversationState.Human);
+            var host = new ConversationHost(provider: null, time);
+            bool done;
+            string message;
+            if (ConversationHost.Read(settings.Directory).Proposals.Any(p => p.Asked.Id == itemId))
+            {
+                if (option is not (Widgets.Approve or Widgets.Decline))
+                {
+                    return new CommandOutcome(false, "A proposal is approved or turned down.");
+                }
+
+                (done, message) = await ProposalAnswers.DecideAsync(host, settings, name, itemId, option == Widgets.Approve, text, async (description, asked) =>
+                {
+                    // A right the user has not seen is not granted: the file may have changed since the proposal.
+                    var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named);
+                    if (refusal is not null)
+                    {
+                        return new ProposalStarted(false, refusal, null, null);
+                    }
+
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now);
+                    return new ProposalStarted(started.Done, started.Message, started.TaskId, started.TaskId is null ? null : Reference(launcher.Root, started.TaskId));
+                });
+            }
+            else
+            {
+                (done, message) = ForkAnswers.Record(host, settings, itemId, option, text, ConversationState.Human);
+            }
+
             if (!done)
             {
                 return new CommandOutcome(false, message);
+            }
+
+            if (message.Length > 0)
+            {
+                return new CommandOutcome(true, message);
             }
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

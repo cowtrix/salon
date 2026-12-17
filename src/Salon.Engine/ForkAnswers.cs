@@ -2,6 +2,58 @@ using Salon.Core;
 
 namespace Salon.Engine;
 
+/// <summary>What starting an approved proposal's task came to.</summary>
+/// <param name="Reference">How the task is referred to: its address, or its id.</param>
+public sealed record ProposalStarted(bool Done, string Message, string? TaskId, string? Reference);
+
+/// <summary>The person's decision on a task a Specialist proposed.</summary>
+public static class ProposalAnswers
+{
+    /// <summary>
+    /// Approves the proposal, as it was or with the brief the person gives, which starts its task through <paramref name="start"/>; or turns it
+    /// down. The Specialist is told as the person's word, which gives it a turn. The caller lets one decision of a conversation run at a time,
+    /// so that two approvals of one proposal cannot both start it.
+    /// </summary>
+    /// <param name="start">Starts the task, given its brief and the proposal.</param>
+    public static async Task<(bool Done, string Message)> DecideAsync(
+        ConversationHost host, ConversationSettings settings, string specialist, string id, bool approve, string? text, Func<string, TaskProposed, Task<ProposalStarted>> start)
+    {
+        if (ConversationHost.Read(settings.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == id && p.Open) is not { Asked: var asked })
+        {
+            return (false, "That is not a proposal that waits on you.");
+        }
+
+        var note = (text ?? "").Trim();
+        if (!approve)
+        {
+            host.Record(settings, new ProposalDecided { Id = asked.Id, Approved = false, Note = note });
+            host.Say(settings, ConversationState.Human, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
+            return (true, "");
+        }
+
+        var changed = note.Length > 0 && note != asked.Description;
+        var description = SpecialistAgent.WithLine(changed ? note : asked.Description, specialist);
+        var started = await start(description, asked);
+        if (!started.Done)
+        {
+            return (false, started.Message);
+        }
+
+        // The task is under way whatever becomes of the record of it, and the user must not be told it was refused.
+        try
+        {
+            host.Record(settings, new ProposalDecided { Id = asked.Id, Approved = true, TaskId = started.TaskId, Description = changed ? description : null });
+            host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{started.Reference ?? started.TaskId}`.");
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return (true, $"Task {started.TaskId} was started, but the conversation could not be written to, so the proposal may still show as waiting. Do not approve it again. {e.Message}");
+        }
+
+        return (true, "");
+    }
+}
+
 /// <summary>The person's answer to a fork or question that an agent put in its conversation.</summary>
 public static class ForkAnswers
 {

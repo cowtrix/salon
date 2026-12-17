@@ -15,7 +15,17 @@ public static class SpecialistAgent
     /// <summary>Takes back a question or choice put to the person that is not yet answered.</summary>
     public const string Withdraw = "withdraw";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw];
+    /// <summary>Puts a task of the planning workflow to the person, to approve, change or turn down. It is the only workflow a Specialist proposes.</summary>
+    public const string ProposePlan = "propose_plan";
+
+    /// <summary>The workflow a Specialist may propose.</summary>
+    public const string PlanWorkflow = "plan";
+
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan];
+
+    /// <summary>The brief with the line that makes the plan it writes the Specialist's, added where the brief has none.</summary>
+    public static string WithLine(string brief, string name) =>
+        Holds(brief, name) ? brief : $"{brief.TrimEnd()}\n\nWrite this line in the plan's document, on a line of its own:\n\n{PlanLine} {name}";
 
     public static bool Holds(string plan, string name) =>
         plan.ReplaceLineEndings("\n").Split('\n').Any(line =>
@@ -50,6 +60,7 @@ public static class SpecialistAgent
             ["askTool"] = Questions.Ask,
             ["chooseTool"] = Questions.Choose,
             ["withdrawTool"] = Withdraw,
+            ["proposeTool"] = ProposePlan,
             ["plans"] = plans.Count == 0
                 ? "No committed plan has your line yet."
                 : $"The committed plans with your line are:\n\n{string.Join('\n', plans.Select(p => $"- `{p}`"))}",

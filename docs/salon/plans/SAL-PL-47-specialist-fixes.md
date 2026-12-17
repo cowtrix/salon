@@ -110,7 +110,7 @@ None.
   conversation with it, answered in place as the Desk's forks are. The column says one waits
   and points to the bar, and holds no question. Add a scene of a Specialist with a question and
   a fork. Update manual/page.md.
-- [ ] [[c]] {after b} **A Specialist proposes a plan.** In Salon.Core, Salon.Engine and
+- [x] [[c]] {after b; by SAL-TK-530} **A Specialist proposes a plan.** In Salon.Core, Salon.Engine and
   Salon.Tools.Mcp let a Specialist propose a task of the `plan` workflow, recorded and shown in
   the bar as the Desk's proposals are, which the person approves, changes or declines. The
   plan's brief carries `Specialist: <name>`. Refuse any other workflow. Its standing text says
