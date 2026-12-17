@@ -2941,6 +2941,34 @@ Proposed: a definition states a jurisdiction, such as all of `docs/plan/**`; the
 message at activation. The manual's example says the same, and names where the Specialist keeps
 its record. A brief to an agent leaves out what salon enforces.
 
+### Observed: a fixed build did not reach the task it was fixed for
+
+2026-12-17, Nova's NOV-TK-9, the draft of Migration's definition. Landing it was refused
+because its name and file name differed in case. SAL-TK-519 made that check ignore case, and
+with SAL-TK-516 and SAL-TK-520 it was merged and installed by 16:04. The person then sent
+NOV-TK-9 back at 16:07, expecting the fix to apply. Every step after it still ran on
+`e1aa08a4`, the build that started the task, as `decide` hands over to it (manual/installing.md).
+Nothing on the page or in `decide` said so. Two more things went wrong on the way:
+
+- **A rename only of case did not happen.** Attempt 6 deleted `migration.json` and wrote
+  `Migration.json` on Windows. Git kept the lowercase path, and the writer reported the rename
+  done without looking. Its reviewer caught it.
+- **An old note was taken over a newer one.** The old build showed a reviewer no gate notes.
+  Attempt 5's reviewer found the person's earlier note, "capitalize first letter of
+  migration.json", in the summary, and failed the work for following the later one, which
+  asked for a lowercase name. The loop limit then escalated the task.
+
+The person, 2026-12-17: "Bit of a mess - it seems that TK-250 did not actually make the error
+go away on reinstall (perhaps the underlying NOV-TK-9 was locked to an old process?) and then
+because it could see the old contradicting advice when we tried to fix it the other way, it
+got very confused."
+
+Proposed: a task on an older build than the one installed says so where it is decided. Where
+the fix it waits on is in the newer build, it offers to start again on it. A writer's account
+of a file renamed or deleted is checked against the changed paths salon records. A note at a
+gate says it replaces any earlier note it contradicts, and the reviewer is shown which is
+latest.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
