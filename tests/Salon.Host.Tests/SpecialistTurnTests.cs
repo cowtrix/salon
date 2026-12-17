@@ -190,8 +190,60 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
+    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, null, () => _commands);
+
+    [Fact]
+    public async Task The_page_retries_a_failed_turn_through_the_same_command_as_salon_specialist_retry()
+    {
+        Answering(succeeds: false);
+        Assert.Equal(1, await Tick());
+        Assert.NotNull(Specialist.LastProblem);
+
+        Answering();
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Null(Specialist.LastProblem);
+        Assert.Empty(Specialist.Pending);
+    }
+
+    [Fact]
+    public async Task The_page_cannot_retry_a_turn_that_did_not_fail()
+    {
+        Assert.Equal(1, await Tick());
+
+        var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);
+
+        Assert.False(outcome.Done);
+        Assert.Contains("did not fail", outcome.Message);
+        Assert.Equal(1, Specialist.Turns);
+    }
+
+    [Fact]
+    public async Task Show_says_why_the_last_turn_failed_in_one_line_and_otherwise_how_the_specialist_stands()
+    {
+        Answering(succeeds: false);
+        await Tick();
+        var failed = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: last turn failed: ", failed.Output);
+
+        Answering();
+        await Salon("specialist", "retry", _listed.Key, Name);
+        var idle = await Salon("specialist", "show", _listed.Key, Name);
+
+        Assert.Contains($"{Name}: idle", idle.Output);
+        Assert.DoesNotContain("failed", idle.Output);
+    }
+
     private sealed class TurnCommands(SpecialistTurnTests test) : IPlanCommands
     {
+        public async Task<CommandOutcome> SpecialistRetryAsync(string repository, string name)
+        {
+            await test.Salon(TaskLauncher.Detached, "specialist", "retry", repository, name);
+            return new CommandOutcome(true, "");
+        }
+
         /// <summary>Done once, while the next turn is under way.</summary>
         public Action? During { get; set; }
 

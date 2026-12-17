@@ -312,7 +312,7 @@ something waits for one, it starts `salon specialist turn`, a process of its own
 salon specialist turn <repository> <name>          one turn on everything that waits
 salon specialist say <repository> <name> <text>    says it to the Specialist, then gives the turn
 salon specialist retry <repository> <name>         gives the turn also after a failed or refused one
-salon specialist show <repository> <name>          what waits, and why the last turn failed
+salon specialist show <repository> <name>          what waits, and how it stands
 ```
 
 `<repository>` is the key that `salon repos` shows.
@@ -324,6 +324,17 @@ salon specialist show <repository> <name>          what waits, and why the last 
   is at a [spending bound](#what-a-specialist-may-spend). What waits is kept.
 - **A failed or refused turn** keeps its reasons, and nothing gives another until
   `salon specialist retry`. Matters that would go to this Specialist pass up meanwhile.
+- **Retry from the page.** A Specialist whose last turn failed shows Retry in its column. It
+  calls `ISpecialistCommands.RetryTurnAsync`, which the server answers through
+  `IPlanCommands.SpecialistRetryAsync`: the same detached `salon specialist retry`, with no
+  second path. It is refused, and says so, where the last turn did not fail.
+- **The reason is one line.** `SpecialistTurnLine.Reason` is the one function that words it,
+  for the page and for `show`. It takes the first line that says something, leaves out a
+  usage text and stack frames, and keeps at most 160 characters. Where nothing is left, it says
+  that salon refused the command, or that no reason was given. The whole problem stays in the
+  log and the events.
+- **`show` says how it stands**, in a last line, `<name>: <standing>`: `running`, `last turn
+  failed: <reason>`, `waiting` for its next turn, or `idle`.
 - **After a crash or a restart** the same batch of reasons is given again until a turn that was
   told of it has succeeded. It is not told twice in the conversation.
 - **Before trying again** after a failed or cut-off turn, salon sets each recorded dispatch

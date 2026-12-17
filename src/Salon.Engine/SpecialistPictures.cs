@@ -88,7 +88,8 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
             picture = picture with
             {
                 Turning = state.OpenTurn is not null,
-                Problem = state.OpenTurn is null ? state.LastProblem : null,
+                Problem = state.OpenTurn is null && state.LastProblem is { } problem ? SpecialistTurnLine.Reason(problem) : null,
+                TurnFailed = state.OpenTurn is null && state.LastProblem is not null,
                 LastTurn = state.Lines.Where(l => l.From == ConversationState.Agent).Select(l => (DateTimeOffset?)l.At).LastOrDefault(),
                 Questions = [.. state.Passed.Select(p => new SpecialistQuestion(p.Key, state.PassedWith.TryGetValue(p.Key, out var note) ? note.Title : "", p.Value))],
             };

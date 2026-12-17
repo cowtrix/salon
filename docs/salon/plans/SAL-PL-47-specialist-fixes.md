@@ -136,7 +136,7 @@ None.
   Salon.Tools.Mcp give the `specialist` workflow's author and reviewer a tool that runs the
   check landing applies to the draft in the working copy, and says what it refuses. Test a
   draft that passes and one refused, as landing would refuse it. Update manual/workflows.md.
-- [ ] [[h]] {after g} **A failed turn is retried from the page.** In Salon.Host, Salon.UI,
+- [x] [[h]] {after g; by SAL-TK-534} **A failed turn is retried from the page.** In Salon.Host, Salon.UI,
   Salon.Mock and Salon.Cli offer Retry on a Specialist whose last turn failed, through the
   server's Specialist moves, and show the failure's reason in a line. `salon specialist show`
   gives that line, and says how the Specialist stands when nothing failed. Keep the recorded

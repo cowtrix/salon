@@ -100,6 +100,23 @@ public sealed partial class MockWorld
         return new(standing.Name, SpecialistListening.Rules(standing.Effective, edits), edits, SpecialistListening.Promotion(held.Committed.Definition.Listeners, edits), unable);
     }
 
+    public Task<CommandOutcome> RetryTurnAsync(string repository, string specialist) => Do(() =>
+    {
+        var node = WorldView.SpecialistNodeId(repository, specialist);
+        if (!_specialists.TryGetValue(node, out var picture))
+        {
+            return new CommandOutcome(false, $"No Specialist '{specialist}' is listed.");
+        }
+
+        if (!picture.TurnFailed)
+        {
+            return new CommandOutcome(false, $"The last turn of {specialist} did not fail, so there is nothing to retry.");
+        }
+
+        _specialists[node] = picture with { Problem = null, TurnFailed = false, Turning = true };
+        return new CommandOutcome(true, $"{specialist} takes its turn again.");
+    });
+
     public Task<CommandOutcome> PauseAsync(string repository, string specialist) =>
         Move(repository, specialist, state => state.Pause, held => held.Paused = true, "is paused. Running tasks go on.");
 

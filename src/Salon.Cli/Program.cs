@@ -1156,7 +1156,7 @@ public sealed class Program
         return state.ProblemAt > from && state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
     }
 
-    /// <summary>Prints what waits for a Specialist's turn and why the last one failed, consuming nothing.</summary>
+    /// <summary>Prints what waits for a Specialist's turn and how it stands: why the last turn failed in one line, or that it is running, waiting or idle. Consumes nothing.</summary>
     private int ShowSpecialist(string repository, string name)
     {
         if (Repositories.Read().FirstOrDefault(r => r.Key == repository) is not { } listed)
@@ -1170,11 +1170,7 @@ public sealed class Program
             Out.WriteLine($"waiting, from {line.From}: {line.Text}");
         }
 
-        if (state.LastProblem is { } problem)
-        {
-            Out.WriteLine($"last turn: {problem}");
-        }
-
+        Out.WriteLine($"{name}: {SpecialistTurnLine.Standing(state)}");
         return Ok;
     }
 

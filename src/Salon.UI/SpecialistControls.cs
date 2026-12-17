@@ -34,6 +34,9 @@ public interface ISpecialistCommands
     /// <summary>What a rescan would find, one line for each reason, without running a model; or why nothing can be said.</summary>
     Task<(IReadOnlyList<string> Lines, string? Problem)> PreviewAsync(string repository, string specialist, string? since);
 
+    /// <summary>Gives the turn again after one that failed or was refused, as <c>salon specialist retry</c> does. Refused where the last turn did not fail.</summary>
+    Task<CommandOutcome> RetryTurnAsync(string repository, string specialist);
+
     Task<CommandOutcome> PauseAsync(string repository, string specialist);
 
     Task<CommandOutcome> ResumeAsync(string repository, string specialist);

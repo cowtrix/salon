@@ -239,6 +239,37 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
+    public void A_specialist_whose_last_turn_failed_shows_its_reason_in_one_line_with_retry_and_retrying_clears_it()
+    {
+        Scene("specialist-failed");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select("demo/@specialist/migration");
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        var failure = column.Find(".specialist-failure");
+        Assert.DoesNotContain("<workflow>", failure.TextContent);
+        Assert.Equal("Retry", failure.QuerySelector("button")!.TextContent);
+
+        failure.QuerySelector("button")!.Click();
+
+        column.WaitForAssertion(() =>
+        {
+            Assert.Contains("takes its turn again", column.Find(".specialist .banner.passed").TextContent);
+            Assert.Empty(column.FindAll(".specialist-failure"));
+        });
+    }
+
+    [Fact]
+    public void A_specialist_whose_last_turn_did_not_fail_offers_no_retry()
+    {
+        Scene("specialist-failed");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select("demo/@specialist/reports");
+
+        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist-retry"));
+    }
+
+    [Fact]
     public void A_task_a_specialist_delegated_is_opened_from_its_column()
     {
         Scene();

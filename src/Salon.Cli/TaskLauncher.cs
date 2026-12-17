@@ -88,6 +88,10 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     public async Task<CommandOutcome> SpecialistTurnAsync(string repository, string name) =>
         (await LaunchAsync([Detached, "specialist", "turn", repository, name])).Outcome;
 
+    /// <summary>Has a Specialist take its turn again after one that failed or was refused, in a process of its own.</summary>
+    public async Task<CommandOutcome> SpecialistRetryAsync(string repository, string name) =>
+        (await LaunchAsync([Detached, "specialist", "retry", repository, name])).Outcome;
+
     /// <summary>Brings an escalated task up to date with its plan's branch, or with the branch the repository is on. Done when the command ends well.</summary>
     public async Task<CommandOutcome> UpdateAsync(string taskId) =>
         Validator.IsValidTaskId(taskId)
