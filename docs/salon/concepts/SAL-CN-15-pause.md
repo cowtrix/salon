@@ -1,6 +1,6 @@
 # SAL-CN-15 Pause
 
-Kind `CN`: a project term with an agreed meaning.
+Kind `CN`: a project term with an agreed meaning. Not built yet: SAL-PL-52 builds it.
 
 ## Definition
 
