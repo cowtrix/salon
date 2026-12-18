@@ -22,7 +22,7 @@ public sealed class SpecialistAnswerTests : IDisposable
         _repo.ConfigureUserName("test");
         var list = new FixedRepositories(new ListedRepository(Key, _repo.Root));
         // The name of no program means that no turn starts: the launcher refuses and the answer is still kept.
-        _commands = new MachineCommands(list, null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), "no-such-salon", [], archive: null, dataFolder: _home, TimeProvider.System);
+        _commands = new MachineCommands(list, null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, dataFolder: _home, TimeProvider.System);
         _settings = new ConversationSettings(SpecialistRoom.Folder(_home, Key, Name), _repo.Root, "m", "s");
         var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Record(_settings, new ForkPut { Id = "SAL-PR-1", Fork = "Which database?", Options = [] });

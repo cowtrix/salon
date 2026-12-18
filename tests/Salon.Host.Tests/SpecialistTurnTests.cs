@@ -354,6 +354,94 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.DoesNotContain("failed", idle.Output);
     }
 
+    /// <summary>The page's commands, with a salon that cannot be started: an answer that names it shows a turn was asked for.</summary>
+    private MachineCommands Page => new(new FixedRepositories(_listed), null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source),
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, _data.Path, TimeProvider.System);
+
+    private string Node => WorldView.SpecialistNodeId(_listed.Key, Name);
+
+    private string Folder => SpecialistRoom.Folder(_data.Path, _listed.Key, Name);
+
+    [Fact]
+    public async Task A_message_from_the_page_is_kept_and_a_turn_is_asked_for_which_answers_it()
+    {
+        var outcome = await Page.SendAsync(Node, "  Carry on.  ");
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Contains("no-such-salon", outcome.Message);
+        var said = Assert.Single(Specialist.Pending);
+        Assert.Equal((ConversationState.Human, "Carry on."), (said.From, said.Text));
+
+        var (exit, output) = await Salon(TaskLauncher.Detached, "specialist", "turn", _listed.Key, Name);
+
+        Assert.True(exit == Program.Ok, output);
+        Assert.Empty(Specialist.Pending);
+    }
+
+    [Theory]
+    [InlineData("paused", "is paused")]
+    [InlineData("busy", "A turn is under way")]
+    [InlineData("failed", "waits to be retried")]
+    [InlineData("spent", "weighted tokens")]
+    [InlineData("provider", "usage limit until")]
+    public async Task A_message_no_turn_can_be_taken_on_is_kept_and_the_answer_says_why(string state, string why)
+    {
+        TaskLock? held = null;
+        switch (state)
+        {
+            case "paused":
+                var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+                File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+                break;
+            case "busy":
+                Directory.CreateDirectory(Folder);
+                held = TaskLock.Take(Folder, "conversation");
+                break;
+            case "failed":
+                Answering(succeeds: false);
+                Assert.Equal(1, await Tick());
+                break;
+            case "spent":
+                _repo.WriteConfig(ConfigLoader.Load(_repo.Root) with { Limit = new LimitConfig { Tokens = 1 } });
+                Directory.CreateDirectory(Folder);
+                new EventStore(Path.Combine(Folder, ConversationHost.LogFile)).Append(
+                    new TurnUsage { Turn = 1, InputTokens = 100, OutputTokens = 100, Seq = 1, At = DateTimeOffset.UtcNow });
+                break;
+            case "provider":
+                Assert.Equal(1, await Tick());
+                EndedAtLimit(DateTimeOffset.UtcNow.AddHours(1));
+                break;
+        }
+
+        using (held)
+        {
+            var outcome = await Page.SendAsync(Node, "Keep this.");
+
+            Assert.True(outcome.Done, outcome.Message);
+            Assert.StartsWith($"Said. {Name} has not taken its turn: ", outcome.Message);
+            Assert.Contains(why, outcome.Message);
+            Assert.DoesNotContain("no-such-salon", outcome.Message);
+            Assert.Contains(Specialist.Pending, l => l.Text == "Keep this.");
+        }
+    }
+
+    [Fact]
+    public async Task An_empty_message_and_one_to_a_specialist_that_is_not_active_or_is_archived_are_refused_and_not_kept()
+    {
+        var empty = await Page.SendAsync(Node, "  ");
+        var inactive = await Page.SendAsync(WorldView.SpecialistNodeId(_listed.Key, "no-such-one"), "hello");
+        var opened = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        Assert.Null(new SpecialistControls(_data.Path, _listed.Key).Archive(opened, Name).Refusal);
+        var archived = await Page.SendAsync(Node, "hello");
+
+        Assert.Equal((false, "Say something first."), (empty.Done, empty.Message));
+        Assert.False(inactive.Done);
+        Assert.Contains("not active", inactive.Message);
+        Assert.False(archived.Done);
+        Assert.Contains("archived", archived.Message);
+        Assert.Empty(Specialist.Lines);
+    }
+
     private sealed class TurnCommands(SpecialistTurnTests test) : IPlanCommands
     {
         public async Task<CommandOutcome> SpecialistRetryAsync(string repository, string name)

@@ -72,8 +72,7 @@ public sealed class SpecialistRoom
         var standing = new SpecialistActivations(dataFolder).Look(opened, name);
         if (standing.Effective is not { } grant)
         {
-            var why = standing.Archived ? "It is archived." : !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
-            throw new SalonSetupException(SetupError.NothingToActOn, $"Nothing may run on the Specialist {standing.Name} on this machine. {why}");
+            throw new SalonSetupException(SetupError.NothingToActOn, NothingRuns(standing));
         }
 
         Name = grant.Definition.Name;
@@ -93,6 +92,46 @@ public sealed class SpecialistRoom
         Settings = new ConversationSettings(
             folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
             config?.CompressAt, Aside: sources.Told, Opening: sources.Told);
+    }
+
+    /// <summary>Why a Specialist with no grant in effect can be run or said nothing.</summary>
+    public static string NothingRuns(SpecialistStanding standing)
+    {
+        var why = standing.Archived ? "It is archived." : !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
+        return $"Nothing may run on the Specialist {standing.Name} on this machine. {why}";
+    }
+
+    /// <summary>
+    /// Why a turn asked for now would not be taken, or null: a turn is under way, or <see cref="TakeTurnAsync"/> would hold
+    /// it back. For one that starts the turn in a process of its own, which answers before it knows. Writes nothing.
+    /// </summary>
+    public static string? Withheld(
+        string dataFolder, string repositoryKey, IRepository repository, string name, Func<string?> refusal, DateTimeOffset now)
+    {
+        var folder = Folder(dataFolder, repositoryKey, name);
+        var paused = new SpecialistActivations(dataFolder).Look(repository, name).Paused;
+        return HeldBack(name, paused, ConversationHost.Read(folder), retry: false, refusal, now)
+            ?? (TaskLock.Driver(folder) is null ? null : "A turn is under way, and the next one answers it.");
+    }
+
+    private static string? HeldBack(string name, bool paused, ConversationState conversation, bool retry, Func<string?> refusal, DateTimeOffset now)
+    {
+        if (paused)
+        {
+            return $"{name} is paused. What waits for it is kept.";
+        }
+
+        if (!retry && SpecialistTurns.Stopped(conversation))
+        {
+            return $"The last turn of {name} failed or was refused. It waits to be retried.";
+        }
+
+        if (refusal() is { } refused)
+        {
+            return refused;
+        }
+
+        return SpecialistTurnLine.HeldUntil(conversation, now) is { } held ? $"{name} is held at the provider's usage limit {held}." : null;
     }
 
     /// <summary>The granted workflows as the repository has them. A workflow that cannot be read is told by its name alone, as not known.</summary>
@@ -139,28 +178,19 @@ public sealed class SpecialistRoom
     {
         var events = new SpecialistEvents(_dataFolder);
         var scan = events.Rescan(_repository, Name);
-        if (new SpecialistActivations(_dataFolder).Look(_repository, Name).Paused)
-        {
-            return $"{Name} is paused. What waits for it is kept.";
-        }
-
+        var paused = new SpecialistActivations(_dataFolder).Look(_repository, Name).Paused;
         var before = ConversationHost.Read(Settings.Directory);
-        Settle(events, before, scan.Reasons);
+        if (!paused)
+        {
+            Settle(events, before, scan.Reasons);
+        }
+
+        if (HeldBack(Name, paused, before, retry, Refusal, _time.GetUtcNow()) is { } held)
+        {
+            return held;
+        }
+
         var stopped = SpecialistTurns.Stopped(before);
-        if (stopped && !retry)
-        {
-            return $"The last turn of {Name} failed or was refused. It waits to be retried.";
-        }
-
-        if (Refusal() is { } refusal)
-        {
-            return refusal;
-        }
-
-        if (SpecialistTurnLine.HeldUntil(before, _time.GetUtcNow()) is { } held)
-        {
-            return $"{Name} is held at the provider's usage limit {held}.";
-        }
 
         // A turn that did not end well may have dispatched tasks it never heard of: what is recorded is set
         // against the tasks before the Specialist is asked again.

@@ -70,7 +70,7 @@ public sealed class PlanChoiceChatTests : IDisposable
     private FreshCommands Chat()
     {
         var feed = _repo.Source.FeedOf(_list, dataFolder: _home);
-        var machine = new MachineCommands(_list, null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), "no-such-salon", [], archive: null, dataFolder: _home, TimeProvider.System);
+        var machine = new MachineCommands(_list, null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, dataFolder: _home, TimeProvider.System);
         var moves = new PlanMoves(_list, machine, _repo.Source, TestEngine.Of<PlanBranchesFactory>(_repo.Source), TestEngine.Of<SpendingLimitFactory>(_repo.Source),
             TestEngine.Of<PlanApprovals>(_repo.Source), TestEngine.Of<PlanMarksDone>(_repo.Source), TestEngine.Of<PlanLandings>(_repo.Source),
             TestEngine.Of<PlanChanges>(_repo.Source), TestEngine.Of<PlanBudgets>(_repo.Source), TestEngine.Of<PlanDeclines>(_repo.Source),
