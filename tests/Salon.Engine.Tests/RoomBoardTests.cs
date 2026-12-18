@@ -170,6 +170,40 @@ public sealed class RoomBoardTests : IDisposable
     }
 
     [Fact]
+    public async Task The_Desk_and_a_plans_owner_are_told_a_post_in_their_first_turn_and_a_later_one()
+    {
+        const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _repo.Commit("a plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(_repo.Root, _repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+        var desk = TestEngine.DeskRoom(_data.Path, Key, _repo.Root, ["docs"], "model-a", _repo.Source);
+        var owner = TestEngine.OwnerRoom(_data.Path, Key, _repo.Root, plan, "model-a", sourceControl: _repo.Source);
+        var provider = new FakeProvider(new FakeScript { Sessions = _sessions.Path });
+        var host = TestEngine.Conversations(provider);
+        async Task<string> Said(ConversationSettings settings, Func<Task<bool>> turn)
+        {
+            host.Say(settings, ConversationState.Human, "hello");
+            Assert.True(await turn());
+            return provider.Turns[^1].Message;
+        }
+
+        Warn("first warning");
+        var deskFirst = await Said(desk.Settings, () => host.RunTurnAsync(desk.Settings));
+        var ownerFirst = await Said(owner.Settings, () => owner.RunTurnAsync(host));
+        Warn("second warning");
+        var deskLater = await Said(desk.Settings, () => host.RunTurnAsync(desk.Settings));
+        var ownerLater = await Said(owner.Settings, () => owner.RunTurnAsync(host));
+
+        Assert.Contains("first warning", deskFirst);
+        Assert.Contains("first warning", ownerFirst);
+        Assert.Contains("second warning", deskLater);
+        Assert.Contains("second warning", ownerLater);
+        Assert.DoesNotContain("first warning", deskLater);
+        Assert.DoesNotContain("first warning", ownerLater);
+    }
+
+    [Fact]
     public async Task A_post_wakes_no_agent_it_tags()
     {
         var writer = Writer();
