@@ -3108,6 +3108,16 @@ Proposed: a brief that cites a question gives its words, not only its address, a
 document cites no question that is not answered, since the answer, not the question, is what
 the reader needs.
 
+The person, 2026-12-18: "the Specialist does not show any pending action state (i.e. like the
+Desk does for actions needed) in the plane, and there's no real indication that the specialist
+is waiting on my input." A Specialist's node is running or waiting and nothing else
+(`WorldView.SpecialistNode`): its open questions and proposals do not mark it. The Desk's node
+waits on the person while a proposal is open (`DeskFeed.Shown`), but not while only a question
+is. So NOV-PR-5, NOV-PR-6 and NOV-PR-7 waited with nothing on the plane to say so.
+
+Proposed: a Desk or Specialist with an open question or proposal waits on the person, and shows
+it as a plan's owner does.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
