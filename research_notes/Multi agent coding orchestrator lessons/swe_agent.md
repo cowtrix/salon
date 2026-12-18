@@ -434,10 +434,10 @@ written into each limit message.
    paths outside scope, and files left behind, while the session can still act. First check what
    Claude Code allows headless. `plans/done/agent_tools_plan.md`, Stretch.
 8. **Longer term: a "best of N with a chooser" step kind** for hard or once-escalated tasks, with
-   the chooser on a different model and tests left out of what it sees. `design.md` section 1,
+   the chooser on a different model and tests left out of what it sees. Section 1 of the old `design.md`, since cut,
    "Workflow as data".
 9. **Do not build an edit-time lint gate.** Its own authors made it opt-in and advisory once the
-   editor became exact-string replace. Note this in `design.md` section 5, "Tools salon gives
+   editor became exact-string replace. Note this in `salon unbuilt/tools-and-rights.md`, "Tools salon gives
    agents", so it is not proposed again without new evidence.
 
 ## Where these went
@@ -447,4 +447,4 @@ On 2026-11-29 these were written into salon's planning documents, each as a prop
 - A malformed verdict as a fault, asked again: `plans/checks_that_fail_unfairly_plan.md`, K.
 - Errors the change introduced, against the base: the same plan, B.
 - Keeping the text the agent was given, and limit messages that name the next move: `plans/desk_and_dogfooding_plan.md`, Open points, "Small things found in other projects' code".
-- No edit-time lint gate: `design.md` section 5, "Tools salon gives agents".
+- No edit-time lint gate: `salon unbuilt/tools-and-rights.md`.

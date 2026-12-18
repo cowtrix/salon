@@ -26,6 +26,12 @@ The runs also take `--repeats <number>` (3 where left out), `--resume <run>`, `-
 - `reviews` compares reviews with the person's decisions: of the tasks on this machine, how often
   a change that a review passed was approved, sent back or declined at a gate.
 
+A turn or an authoring step is scored by the first call of one of salon's tools that does more
+than read, or by the end with none; an author case may also ask whether files were changed. Not
+scored are the tools that only tell the agent something (`list_tasks`, `task_status`,
+`task_changes`, `list_friction`, `repository_state`, `build`, `test`, `report`, `look`, `fetch`,
+`read_log`, `own_tasks` and those that read files), and `send_report` and `edit_file`.
+
 All are the person's to run. Each refuses to run inside a task's step, which `SALON_STEP` marks.
 
 ## Cost and results

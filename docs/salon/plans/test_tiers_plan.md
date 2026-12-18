@@ -89,8 +89,8 @@ The bullets without the label were not changed by B or C.
 - **Before B2: only two traits exist.** `Speed=slow` on the three classes that publish a build, and
   `Cost=ten seconds` on one test. Nothing sets how many threads a test assembly uses.
 - **The design** says "Git through the `git` executable, not a library, so worktree
-  behaviour matches what the agents themselves see" (section 9), and "An adapter interface
-  with one implementation is a guess" (section 5). The first still holds for the git
+  behaviour matches what the agents themselves see" (now `manual/architecture.md`), and "An adapter interface
+  with one implementation is a guess" (section 5, since cut). The first still holds for the git
   implementation. The second is answered: this contract has two implementations from its
   first day, and one suite of tests that both must pass.
 
@@ -330,7 +330,7 @@ merge is the Desk's. See `done/desk_notes_plan.md`.)
   the whole of `src` for a command runner, provider, source control, queue, data folder or
   spending limit made outside the registrations, for `TimeProvider.System`,
   `DateTimeOffset.Now` or `DateTimeOffset.UtcNow` read outside them, and for a class that takes
-  `IServiceProvider`. `AGENTS.md` and `design.md` section 5 say so. Section 9 was not looked at.
+  `IServiceProvider`. `AGENTS.md` and `manual/architecture.md` say so. Section 9 was not looked at.
   As read on 2026-11-30, when the scan was only partly there: What exists: `DriverSourceControlSourceTests`
   (`DriverSourceControlSeamTests.cs`), which forbids `new Git(`, `Git.FindRoot`, `AddWorktree`
   and a few more in `Driver.cs` and `StepTools.cs`; `DriverSourceControlSeamTests` itself, which

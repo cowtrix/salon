@@ -16,9 +16,9 @@ The person, 2026-12-16: “We especially want to avoid "agent writing", a distin
 
 ## The author's choices
 
-Use the existing 640 pixel breakpoint. Keep navigation, inspector and command bar in the current session. A default Desk selection should not cover the opening plane. An explicit detail link should open the requested detail. Record the narrow layout rule in the manual and design.md.
+Use the existing 640 pixel breakpoint. Keep navigation, inspector and command bar in the current session. A default Desk selection should not cover the opening plane. An explicit detail link should open the requested detail. Record the narrow layout rule in the manual and `styles/layout.md`.
 
-The first step waits for SAL-PL-42c because both plans touch the page stylesheet or manual. Each step updates the page manual where behaviour changes. Record design decisions in section 3 of design.md.
+The first step waits for SAL-PL-42c because both plans touch the page stylesheet or manual. Each step updates the page manual where behaviour changes. Record what the page does in `manual/page.md` and where things appear in `styles/layout.md`.
 
 ## Verification
 

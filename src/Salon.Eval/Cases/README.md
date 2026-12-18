@@ -78,7 +78,7 @@ A Desk's lines all give `text`. Give `answers` for what a Desk would read before
 - `"none": true`: there is none.
 
 An author case may add `"changes": true` or `false`: files were changed, or none was. A tool that
-only reads is never scored, so it may not be named; `design.md` lists them.
+only reads is never scored, so it may not be named; `docs/salon/manual/evals.md` lists them.
 
 ## Examples
 

@@ -7,7 +7,7 @@ the work touches, not all of it.
 |---|---|---|
 | `concepts/` | salon's terms, one a file, `SAL-CN-<n>-<term>.md`: what each means and how salon treats it. Listed below | Yes |
 | `manual/` | what is not a term: commands, workflows, the server, the page, installing. Listed below | Yes |
-| `design.md` | why: decisions, proposals, open points. Before designing anything | Yes |
+| `design.md` | a short map of what salon is for and intends. Before designing anything | Yes |
 | `styles/` | how the page looks (`visual.md`), how salon's words read (`language.md`), how a view is audited (`audit.md`) | Yes |
 | `plans/` | active plans: `SAL-PL-<n>-<name>.md` with an address, `<feature>_plan.md` without | Yes |
 | `plans/done/` | plans whose required steps are all verified | Yes |
@@ -49,7 +49,13 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | `manual/architecture.md` | the projects, processes and providers, where a step may write, the task's records, friction |
 | `manual/evals.md` | `salon eval`: cases, calibration, results, the baseline |
 
-The concepts and the manual say what is built, and change with the code; `design.md` says why.
+The concepts and the manual say what is built, and change with the code; `design.md` maps what
+salon intends.
+
+## Frictions
+
+A friction goes in the Friction section of the summary of the work it arose in; for work done by
+hand, in `tasks/<yyyymmdd-hhmm>-<slug>/summary.md`. Its fix is tracked by a plan step or a task.
 
 ## Plans
 

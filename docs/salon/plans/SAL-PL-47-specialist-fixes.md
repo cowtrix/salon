@@ -13,7 +13,7 @@ Territory: src/Salon.Core/**, src/Salon.Engine/**, src/Salon.Host/**, src/Salon.
 
 ## Why
 
-Nova's Migration Specialist, the first to run, 2026-12-17. design.md records each of these:
+Nova's Migration Specialist, the first to run, 2026-12-17. `tasks/20261217-1200-design-frictions/summary.md` records each of these:
 
 - "Observed: a Specialist's questions came as a numbered list". Four disputes came at the end
   of a long message. A Specialist has neither `ask` nor `choose`. Three of the four were
@@ -24,7 +24,7 @@ Nova's Migration Specialist, the first to run, 2026-12-17. design.md records eac
   It could not pin its record to a revision.
 - "Observed: a Specialist was defined by its first job". The manual's example definition is
   one job, not a jurisdiction.
-- "A definition's name matches its file's name whatever the case" (design.md, decided). The
+- "A definition's name matches its file's name whatever the case" (decided; manual/server.md, "Specialist definitions"). The
   writer and reviewer of NOV-TK-9 could not run the check that refused it at landing.
 - Its first turn failed on a fault of the server's launch, since mended by SAL-TK-522. The
   page offers no way to give the turn again, and `salon specialist show` printed salon's whole
@@ -37,7 +37,7 @@ Nova's Migration Specialist, the first to run, 2026-12-17. design.md records eac
   stopped (`Texts/specialist.md`, "Gaps").
 - **`ask` and `choose`** (`Questions`, `McpToolServer`) are for a planning task's author and,
   `choose` only, the Desk. A Desk's fork is recorded in its conversation and answered in the
-  chat bar; the answer is told at its next turn (design.md, "The Desk has `choose`").
+  chat bar; the answer is told at its next turn (manual/server.md, "The Desk").
 - **`propose_task`** is the Desk's alone. Since SAL-TK-516 every proposal waits for the
   person's approval in the bar.
 - **Shared plans.** A plan holds a Specialist's work where a line reads `Specialist: <name>`

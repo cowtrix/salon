@@ -84,7 +84,7 @@ change into `change_log`, and a poller fans it out to the UI over SSE.
 rule with a stated reason, and adds a second rule: **"Never treat failed probes as death."** A
 session is terminated only when the runtime *and* the process are both clearly dead *and* recent
 activity doesn't contradict it. Salon's `ProcessIdentity` (pid plus start time) is the same
-idea. It is worth writing both rules down as invariants in design.md, so that a later change
+idea. It is worth writing both rules down as invariants (`salon unbuilt/project-state.md`), so that a later change
 does not wear them away.
 
 ## Activity, and "no signal"
@@ -162,7 +162,7 @@ exists. It lists AppContainer, a job object and ACLs on Windows.
 could get the same kind of tools for *reading*: `diff`, `read` at the step's base or head,
 `search`. It would then need no working checkout at all, and its read scope would be enforced
 by what the tools return, not by which folder it was started in. That also closes the
-no-sandbox gap noted in design.md section 5 for read-only roles, because a reviewer with only
+no-sandbox gap noted in `salon unbuilt/security-gaps.md` for read-only roles, because a reviewer with only
 those tools has nothing that can read outside them.
 
 ## Worktrees: never force-delete dirty work
@@ -210,14 +210,12 @@ Each was written into salon's planning documents on 2026-11-29, as a proposal op
 2. Keep a failed step's diff before discarding its worktree. Same plan, I and open point 16.
 3. A first-activity window on agent steps. Same plan, J and open point 17.
 4. Wait out a provider usage-limit reset instead of failing. `plans/done/budget_plan.md`, Open.
-5. Give the author only the located findings; try withholding the summary. `design.md`
-   section 5, "What the author is given of a review".
+5. Give the author only the located findings; try withholding the summary. `salon unbuilt/review-feedback.md`.
 6. Batch the Desk's news. Salon already gives no turn for a finished task. What is left is
    gathering escalations that arrive close together, and not interrupting the user mid-message.
    `plans/desk_and_dogfooding_plan.md`, Open points.
-7. Longer term: structured read tools for verifiers, replacing a checkout. `design.md`
-   section 5, "Enforcement belongs to salon", and open decision 5.
-8. Write "never store derived status" and "a failed probe is not death" into design.md as
-   invariants. `design.md` section 11, "Two rules of state".
+7. Longer term: structured read tools for verifiers, replacing a checkout. `salon unbuilt/security-gaps.md`.
+8. Write "never store derived status" and "a failed probe is not death" down as
+   invariants. `salon unbuilt/project-state.md`, "Two rules of state, proposed to be written down".
 
-The conductor-prompt evidence is in `design.md` section 1.
+The conductor-prompt evidence was in section 1 of the old `design.md`, since cut.

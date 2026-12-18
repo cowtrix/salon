@@ -28,7 +28,7 @@ through a tool. There is no workflow, no separate verifier and no gate. "Done" i
 calling `finish`, or optionally an LLM judge or critic saying so. Since V0 the project has
 been split up and largely rewritten. The SDK holds about 2,300 files.
 
-The contrast with salon is the one in design.md section 1. OpenHands makes the agent loop
+The contrast with salon is the one in section 1 of the old `design.md`, since cut. OpenHands makes the agent loop
 safe and long-lived. Salon makes the workflow around the loop deterministic and leaves the
 loop to Claude Code.
 
@@ -71,7 +71,7 @@ loop to Claude Code.
 - **V0** pickled the whole `State` to base64 (`controller/state/state.py` L122-170), leaving
   out the history, which "will be restored from the event stream".
 
-**Lesson:** this is evidence for salon's first rule of state (design.md section 11). A
+**Lesson:** this is evidence for salon's first rule of state (`salon unbuilt/project-state.md`). A
 project with many contributors stores the status beside the log, and then needs crash code
 for the two ways the snapshot and the log come apart. Salon folds the log
 (`TaskState.Fold`, `Salon.Core/TaskState.cs` L88) and has neither problem. OpenHands'
@@ -107,7 +107,7 @@ right answer. Nothing to change.
 - The view enforces API properties before any cut. A tool call is never separated from its
   result, and a parallel batch is never split (`view/properties/*.py`, `view.py` L38-52).
 
-**Salon** treats compression as a named event (design.md section 5, "Session compression"),
+**Salon** treats compression as a named event (`manual/architecture.md`, "A compressed session"),
 and this part is built. Claude Code's `compact_boundary` is read into `AgentSessionCompressed`
 (`Salon.Providers.ClaudeCode/ClaudeStream.cs` L52-55) and logged as `SessionCompressed` with
 trigger and size (`Salon.Core/Events.cs` L356-365). The threshold is passed as `--autocompact`
@@ -126,13 +126,13 @@ trigger and size (`Salon.Core/Events.cs` L356-365). The threshold is passed as `
   prompt (role, description, scope, inputs) as the first user message on stdin
   (`ClaudeCodeProvider.cs` L189-200), and no system prompt is set. Whether Claude Code's
   compaction keeps that message verbatim was not checked. If it does not, the step's
-  description can be lost to a summary, which is exactly what design.md says compression
+  description can be lost to a summary, which is exactly what the old `design.md` said compression
   risks. The part that must survive could be passed with `--append-system-prompt`. That is
   a one-line test to run first.
 - **The re-read could come back with a tool result.** The next `build`, `test` or `report`
   result after a `SessionCompressed` event in the same attempt could end with one line
   telling the agent to re-read the plan and the description. It is the only channel salon
-  has into a running step. Small, and it carries out a sentence design.md already contains.
+  has into a running step. Small, and it carries out a sentence the old `design.md` contained.
 - **The fixed summary sections** suit salon's Desk, the one long-lived session, if salon ever
   asks for compression itself.
 
@@ -249,7 +249,7 @@ L929-930).
 - **Evidence for "Tools salon gives agents".** Once an agent has a shell, deciding what a
   command will do takes about 2,400 lines of shell parsing for three rules. The alternative is
   to trust the agent's own label. Salon gives no shell and interprets `build` and `test`
-  itself. That avoids the whole problem, and its cost (design.md: weaker at fixing a broken
+  itself. That avoids the whole problem, and its cost (`salon unbuilt/tools-and-rights.md`: weaker at fixing a broken
   build) is smaller than this.
 - **The self-rated risk is the self-judging problem** in another form. If salon's shell right
   is built, it should not ask the agent how risky its command is.
@@ -276,7 +276,7 @@ L929-930).
 
 **Lesson:** salon's shape is V1's. The agent runs whole in a worktree, and only salon's tools
 cross a boundary. OpenHands has no local answer either to the no-sandbox gap salon records
-(design.md section 5, "A real limit"). Its answer is to run the whole agent in a container.
+(`salon unbuilt/security-gaps.md`). Its answer is to run the whole agent in a container.
 The lease's pid-plus-start-time is salon's `ProcessIdentity` again, arrived at separately.
 That makes three projects now (with Orchestrator.inc).
 
@@ -310,7 +310,7 @@ That makes three projects now (with Orchestrator.inc).
 - A non-FINISHED child comes back as an error with its partial output, never as an empty
   success (`manager.py` L412-463). This part is good.
 
-**Lesson:** this is evidence for design.md section 10, rule 9: "a grant never widens", budget
+**Lesson:** this is evidence for `salon unbuilt/boards-and-spawn.md`, "Spawn rights", rule 9: "a grant never widens", budget
 from the parent's. OpenHands had shared budgets and then moved to fresh copies of the cap. It
 did not record a reason. The result is that a parent's limit no longer bounds the tree under
 it. Salon's spawn is not built (only a `Spawned` value in `WorldView.cs` L32 and mock scenes),
@@ -334,7 +334,7 @@ Claude Code's native sub-agents are off in salon: the `Task` tool is not in `--t
   that tool's observation as "The following rule applies because a file you touched matches
   ...", once per conversation (`agent_context.py` L570-613, `local_conversation.py` L715-739).
 
-**Lesson for the Catalogue** (design.md section 16, "How entries reach agents"): delivery by
+**Lesson for the Catalogue** (`salon unbuilt/catalogue.md`): delivery by
 path is a third way, beside expanding a cited address and `resolve`. An entry can name the
 paths it is about, and an agent that reaches them is told once. Salon cannot attach text to
 Claude's own Read and Edit results. It could add the text to its own tool results, or put
@@ -354,8 +354,8 @@ second needs no new channel and is cheap. Low value until the Catalogue has many
   only checks that the patch is not empty.
 
 **Lesson:** evidence for salon's invariants 2 and 4. A judge on the author's model, reading
-the author's transcript, is the self-judging setup that the research behind design.md section
-1 warns against. Salon's driver runs the check itself, and its verifier runs on another model.
+the author's transcript, is the self-judging setup that the research behind section 1
+of the old `design.md`, since cut, warns against. Salon's driver runs the check itself, and its verifier runs on another model.
 
 ## How a headless run reports its result
 
@@ -418,12 +418,12 @@ None of these has been written into salon's plans. Each is offered to the human.
 
 1. **Test whether a step's brief survives compaction.** Run one step past `--autocompact` and
    look at what the session still holds. If the brief is lost, pass the part that must survive
-   with `--append-system-prompt`. Cheap, and it decides whether section 5's worry is real.
-   `design.md` section 5, "Session compression".
+   with `--append-system-prompt`. Cheap, and it decides whether the worry is real.
+   `manual/architecture.md`, "A compressed session".
 2. **Re-read after compression, through the next tool result.** After a `SessionCompressed`
    event in an attempt, the next `build`, `test` or `report` result ends with one line asking
-   the agent to re-read the plan and the description. This carries out a sentence design.md
-   already contains. Same section.
+   the agent to re-read the plan and the description. This carries out a sentence of
+   salon's design. Same section.
 3. **"Same call, same report" inside a step.** Nudge on the third identical `test` or `build`
    call with an identical report and no file changed in between. End the attempt on the
    fourth. A companion to `plans/checks_that_fail_unfairly_plan.md` H.
@@ -434,19 +434,18 @@ None of these has been written into salon's plans. Each is offered to the human.
    `plans/done/budget_plan.md`, "Known limits", second item.
 6. **When `spawn` is built:** carve the child's budget out of the parent's remainder at start,
    count child usage as it arrives, give every child its own worktree, and fail closed on any
-   approval with no one to ask. `design.md` section 10.
+   approval with no one to ask. `salon unbuilt/boards-and-spawn.md`, "Spawn rights".
 7. **Later, for the Catalogue:** let an entry name the paths it is about, and put those whose
-   paths fall in a step's write scope into its prompt. `design.md` section 16.
+   paths fall in a step's write scope into its prompt. `salon unbuilt/catalogue.md`.
 8. **If a shell right is built:** record a shell call with no result until a person approves
-   it, and never ask the agent to rate its own risk. `design.md` section 5, "Tools salon
-   gives agents".
+   it, and never ask the agent to rate its own risk. `salon unbuilt/tools-and-rights.md`.
 
 ## Where these went
 
 On 2026-11-29 these were written into salon's planning documents, each as a proposal open to the human:
 
-- Telling a task's step to re-read its brief after a compression: `design.md` section 5, "Session compression".
-- Charging a child's spending to its parent as it is reported, and a child's own worktree: `design.md` section 10, "What others got wrong".
+- Telling a task's step to re-read its brief after a compression: `salon unbuilt/provider-features.md`.
+- Charging a child's spending to its parent as it is reported, and a child's own worktree: `salon unbuilt/boards-and-spawn.md`, "Proposals from what others got wrong".
 - Usage reported only when a step ends: `plans/done/budget_plan.md`, Open, "A limit inside a step".
 - Stuck detection within a step: `plans/checks_that_fail_unfairly_plan.md`, L and open point 19.
 - A rejected task exiting 0: `plans/desk_and_dogfooding_plan.md`, Open points, "Small things found in other projects' code".

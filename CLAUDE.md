@@ -17,7 +17,7 @@ touches before starting it.
 docs/salon/README.md     the map of salon's documents
 docs/salon/concepts/     salon's terms, SAL-CN-<n>-<term>.md: task, plan, gate, escalation and the rest
 docs/salon/manual/       what is not a term: commands, workflows, the server, the page, installing
-docs/salon/design.md     the design: decisions, proposals, open points. Read before designing anything.
+docs/salon/design.md     a short map of what salon is for and intends. Read before designing anything.
 docs/salon/styles/       how the page and salon's words should look and read
 docs/salon/plans/        active plans, <feature>_plan.md; plans/done/ the finished
 docs/salon/tasks/        one folder per task; only summary.md and outcome.md are committed
@@ -41,7 +41,7 @@ follows here is for working on salon by hand.
 Salon's terms are concepts, one a file in `docs/salon/concepts/`, cited by address
 (`SAL-CN-10` for a gate). What is not a term is in `docs/salon/manual/`: `commands.md`,
 `workflows.md`, `server.md`, `page.md`, `installing.md`. `docs/salon/README.md` lists both.
-`design.md` says why. A change to what salon does changes its concept or the manual in the
+`design.md` maps what salon intends. A change to what salon does changes its concept or the manual in the
 same commit.
 
 ## Build and test
@@ -66,7 +66,7 @@ A running `salon serve` from the source tree holds the build output open: stop i
 
 ## Process
 
-Salon is built with the process it implements (design.md section 14). For the tasks it runs,
+Salon is built with the process it implements. For the tasks it runs,
 salon does that process itself: it plans, runs the checks and reviews its workflows name,
 commits and merges, and keeps a plan's progress. A task is merged when the person approves it.
 A plan's task is merged into the plan's branch once it passes, and the person decides at the
@@ -83,7 +83,8 @@ Work done outside salon follows the process by hand:
 - **Run the checks.** Build and test results come from running the commands. Never report a
   result that was not observed.
 - **Write a task summary** for each unit of work at `docs/salon/tasks/<yyyymmdd-hhmm>-<slug>/summary.md`,
-  including a Friction section on where the process helped or got in the way.
+  including a Friction section on where the process helped or got in the way. Frictions are
+  recorded there and nowhere else, not in `design.md`; a fix is tracked by a plan step or a task.
 - **The person commits and merges.** An agent does not commit unless asked.
 - **Commit messages** follow "Commits" in `AGENTS.md`: `[<address> <kind>] what changed`,
   short and plain, with no agent credit or co-author lines.

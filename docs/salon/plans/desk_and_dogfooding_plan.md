@@ -31,7 +31,7 @@ The human, 2026-11-26:
 
 ## Where dogfooding stands
 
-Section 14 of `design.md` gives a ladder. Salon is at the top of stage 1 and part way into
+`design.md` once gave a ladder of stages (its section 14, since cut and not kept). Salon is at the top of stage 1 and part way into
 stage 2: the engine, the Claude Code adapter and the page exist, and nearly all of salon's
 own work is still done by hand at stage 0.
 
@@ -85,8 +85,8 @@ Design:
   harness's stored session is a cache of that, not the record. If the harness has lost the
   session, or it was made by another machine, the next turn begins a new session and is
   given the tail of salon's log as what was said so far, and the log says that happened.
-- Compression is asked for at a boundary salon chooses (section 5 of the design already
-  says long-lived sessions will need this) and is an event in the log.
+- Compression is asked for at a boundary salon chooses (as long-lived sessions
+  will need: `manual/architecture.md`, "A compressed session") and is an event in the log.
 - A conversation runs one turn at a time. A message that arrives during a turn waits.
 - **A turn that did not finish may have been heard.** The harness may hold a message that
   salon's log says is unanswered. The next turn says the message again, telling the agent
@@ -123,9 +123,9 @@ Steps:
 ## B. The Desk as an agent
 
 What is there: every repository has a Desk on the page, and it cannot be talked to. The
-made-up world has Desks that talk, with threads and choices (`done/chat_plan.md`). Section 16
-of the design proposes the Desk as a repository's long-running agent and leaves open how
-that relates to the registrar it also calls a Desk.
+made-up world has Desks that talk, with threads and choices (`done/chat_plan.md`). The Desk as a
+repository's long-running agent was proposed beside a registrar also called a Desk (now the
+Catalogue, `research_notes/salon unbuilt/catalogue.md`).
 
 Design, as a proposal:
 
@@ -159,11 +159,11 @@ Design, as a proposal:
     task is touching or will take long; **after** a named task, because it builds on that
     task's work; or **in the main tree**, because it is short and nothing else is near
     those files. It names the tasks it weighed and the files they share.
-  - This is the "where a task runs" call of `design.md` section 4, made by the Desk and
+  - This is the "where a task runs" call of `research_notes/salon unbuilt/triage.md`, made by the Desk and
     shown to the human before anything starts.
   - What the engine can do today is one of the three: every task runs in a worktree of its
     own on a branch of its own, and merging that branch back is done by the human. Running
-    in the main tree is not designed (section 4 leaves it open), and neither is salon
+    in the main tree is not designed (`triage.md` leaves it open), and neither is salon
     merging work back or holding a task until another is merged. Until they are, the
     preview says which it would choose and the task runs in a worktree all the same.
 - **When it gets a turn:** when the user says something to it, and when something comes
@@ -201,7 +201,7 @@ Design, as a proposal:
 - **Where its conversation is kept:** in the machine's data folder, beside the list of
   repositories and the archive, by the repository's folder. It is this person's
   conversation on this machine, not part of the repository.
-- **The Catalogue of section 16** (the registrar and its clerk) keeps its design, and when it is built it is a tool the
+- **The Catalogue** (`research_notes/salon unbuilt/catalogue.md`; the registrar and its clerk) keeps its design, and when it is built it is a tool the
   Desk and other agents call.
 
 Steps:
@@ -273,7 +273,7 @@ and B already give, and adds little of its own:
   short summary goes into the routine's conversation, by the same rule as for a Desk and
   its tasks. Human notes on a run (a send-back, a retry) go in too.
 - **Its context is compacted between runs, never during one.** The end of a run is the
-  boundary section 5 of the design asks for: the session is compressed there, on salon's
+  boundary "Sessions that last" asks for: the session is compressed there, on salon's
   say, and the compression is an event in the routine's log. Salon's own log stays whole,
   so a session that is lost or compressed too far can be begun again from it.
 - **What defines it is in the repository; what it remembers is on the machine.** The
@@ -662,10 +662,10 @@ consider allowing such a move?"
 The author's reading: a size is a poor boundary, since it is reached in the middle of
 work; the Desk knows when a piece of work has closed (a task merged, a plan step done),
 and salon does not. This is also the "boundary salon chooses" of section A and of
-section 5 of the design, chosen by the agent salon runs. Two forms, the author's:
+`manual/architecture.md`, "A compressed session", chosen by the agent salon runs. Two forms, the author's:
 
 1. **The harness compresses, on the Desk's say.** A tool marks the turn; when the turn
-   ends, salon asks the provider to compress. The contract of design section 5 has such a
+   ends, salon asks the provider to compress. The adapter contract (`manual/architecture.md`, "Providers") was designed with such a
    request and no adapter builds it. In Claude Code it would be its compress command sent
    as a turn; salon starts Claude Code with such commands off, and whether the command
    works in a turn without a person was not tried. The summary is the harness's, and salon
@@ -871,7 +871,7 @@ Open to being overruled:
    every task as a large piece of work for now, since the smallest real one so far cost
    some 86,000 tokens; a size under which a task may start unasked is a setting to add
    when there is a task small enough to want it. The rule is general and is written into
-   `design.md` section 16: it will hold for swarms and spawned work too.
+   `design.md` (the Desk, now `manual/server.md`, "The Desk"): it will hold for swarms and spawned work too.
 2. **Should the Desk be woken by its tasks?** Waking it when a task reaches a gate,
    escalates or finishes lets it report and propose the next thing unasked, and costs a
    model call each time. The author's proposal: not at first; a digest at its next turn.
@@ -898,8 +898,9 @@ Open to being overruled:
    The author's proposal: yes.
 
    Answered 2026-11-26, the human: "Yes, the Desk is the agent; rename the registrar."
-   And of its name: "We might consider "Library" for this". `design.md` section 16 now
-   calls that function the Library throughout.
+   And of its name: "We might consider "Library" for this". `design.md` then
+   called that function the Library throughout; what is left of it is in
+   `research_notes/salon unbuilt/catalogue.md`.
 
    Then, the human: "Perhaps "Archive" is a less ambigious name for this." The author
    pointed out that "archive" already means a task archived out of view and the engine's
@@ -916,7 +917,7 @@ Open to being overruled:
     (`salon/20261126-1946-reviewed`) to be merged by hand: "consider in future that merging
     back should be part of the workflow." So it is to be planned, not left to the human
     after the fact. That branch merged cleanly a day and twelve commits later, as 40591a7.
-  - Still to settle in that plan: the design's invariant 6 says "Humans merge". A merge
+  - Still to settle in that plan: invariant 6 of the old design, since cut, said "Humans merge". A merge
     step that runs only after the human approves at the last gate keeps the decision
     theirs and takes the mechanics off them; anything looser changes the invariant.
 - **Budgets that bind.** 2026-11-27, the human, of task SAL-TK-1's first step on Sonnet:
@@ -935,7 +936,7 @@ Open to being overruled:
   To settle: a default that is not "none"; a limit on a single step, enforced while it runs
   (the provider's stream gives usage per turn); what cached input counts for; and the page
   saying "no limit" where there is none.
-- **Running in the main tree**, as section 4 of the design leaves it.
+- **Running in the main tree**, as `research_notes/salon unbuilt/triage.md` leaves it.
 - **News that is urgent, and news that is settled.** Raised 2026-11-29 from
   `research_notes/Multi agent coding orchestrator lessons/orchestrator_inc_agent_orchestrator.md`.
   Orchestrator.inc sends its conductor "stuck" and "needs input" at once. It holds "done"

@@ -38,11 +38,11 @@ Territory: src/Salon.Core/**, src/Salon.Engine/**, src/Salon.Cli/PlanCheck.cs, s
 The person, 2026-12-16: "there isn't a lot of visibility into what the gate is doing (e.g.
 running checks)". Of the one line: "it is neither structured nor detailed enough. We should
 see a similar level of detail as a task section that runs checks." And: "The gate also doesn't
-show as "in progress" on the plan view". design.md, "Observed: a gate's work is out of sight".
+show as "in progress" on the plan view". `tasks/20261216-1200-design-frictions/summary.md`, "A gate's work is out of sight".
 
 Of SAL-PL-40e's landing, held 40 minutes by an uncommitted change in the person's folder, the
-person, 2026-12-16: "We should note this wasn't clear to the user". design.md, "Observed: an
-approved landing stood still, and said nothing why".
+person, 2026-12-16: "We should note this wasn't clear to the user". `tasks/20261216-1200-design-frictions/summary.md`, on an approved
+landing that stood still.
 
 ## The author's choices
 

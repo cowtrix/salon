@@ -622,7 +622,7 @@ What salon and its documents tell an agent about tests, in full:
 - CLAUDE.md: "Steps are checkboxes that map to verifiable code state." and "A step is ticked only
   after a fresh-context, read-only agent ... has checked it against the code and given evidence."
   A test is the cheapest evidence to point at.
-- `docs/salon/design.md` speaks of tests as checks the driver runs and never of what is worth
+- The old `docs/salon/design.md` spoke of tests as checks the driver runs and never of what is worth
   testing.
 
 The files named for a round of work show the same from the other side: each round's list of
