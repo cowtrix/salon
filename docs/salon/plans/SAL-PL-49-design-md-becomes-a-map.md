@@ -130,6 +130,6 @@ part of a plan, the Specialist's notes, the Desk's notes and the hand-over note.
   - Read: `docs/salon/design-map.md`, "Intentions and goals"
   - Read: `docs/salon/design-map.md`, "Where to read on"
 - [x] [[n]] {after m, s; by SAL-TK-561} **The map replaces design.md.** The step writes the approved text of `docs/salon/design-map.md` over `docs/salon/design.md` and deletes `design-map.md`. Before cutting, the step moves to its home anything that was added to `design.md` after `SAL-PL-49b`, `SAL-PL-49c`, `SAL-PL-49d`, `SAL-PL-49f` and `SAL-PL-49r` read the file. `CLAUDE.md`, `AGENTS.md` and `docs/salon/README.md` describe `design.md` as a map of intention, and say that frictions go to summaries. Every citation of a removed section or heading of `design.md` is repointed, in concepts, manual pages, active plans and `src/Salon.Eval/Cases/README.md`. A search for "design.md" shows no pointer at removed text.
-- [ ] [[p]] {after n; gate} **design.md is cut to a map.**
+- [x] [[p]] {after n; gate} **design.md is cut to a map.**
   - Read: account of SAL-PL-49n
 - [ ] [[q]] {after p; human} **Check Nova against the new texts.** Install the build, and in Nova start a planning task and a documentation task. Check that the planner reads Nova's own documents, and that no Nova document lost a workflow that must write the document.
