@@ -40,7 +40,7 @@ public sealed class SpecialistEventsTests : IDisposable
     private SimulatedSourceControl Simulation => (SimulatedSourceControl)_repo.Source;
 
     /// <summary>A new one each time, as after a restart.</summary>
-    private SpecialistEvents Events => new(_data.Path);
+    private SpecialistEvents Events => new(_data.Path, TestEngine.Of<LandedWork>(_repo.Source, null));
 
     private string Change(string message, params (string Path, string Content)[] files)
     {
@@ -119,20 +119,34 @@ public sealed class SpecialistEventsTests : IDisposable
         Assert.Empty(Events.Rescan(Repository, Name).Reasons);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Its_own_tasks_end_is_told_once_and_what_it_landed_is_not_heard_as_a_change(bool approve)
+    /// <summary>A driver of a task that writes one file, its Specialist's spending bounded.</summary>
+    private Driver Writing(string file)
     {
-        Settled();
-        var script = Script(Passing with { Files = new Dictionary<string, string> { ["src/watched/made.txt"] = "made\n", ["src/ok.txt"] = "pass\n" } });
+        var script = Script(Passing with { Files = new Dictionary<string, string> { [file] = "made\n", ["src/ok.txt"] = "pass\n" } });
         var driver = _repo.Driver(new FakeProvider(script));
         driver.Commands = new SimulatedChecks();
         driver.Limit = new SpendingLimit(
             _repo.Root, _repo.Source, TimeProvider.System, null, Path.Combine(_data.Path, SpendingLimit.AllowedFileName), plansFolder: null,
             new SpecialistFolders(_data.Path, "writer-tests"));
+        return driver;
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Its_own_tasks_end_is_told_once_and_what_it_landed_is_not_heard_as_a_change(bool approve, bool squashed)
+    {
+        if (squashed)
+        {
+            _repo.WriteConfig(ConfigLoader.Load(_repo.Root) with { LandAs = SalonConfig.Squash });
+            _repo.Commit("land as one commit");
+        }
+
+        Settled();
+        var driver = Writing("src/watched/made.txt");
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name });
-        // Someone else commits while the task waits, so that its landing is a merge.
+        // Someone else commits while the task waits, so that its landing is a merge or a squash onto their work.
         Change("meanwhile", ("src/watched/other.txt", "other\n"));
         await driver.DecideAsync("t", approve);
 
@@ -142,6 +156,29 @@ public sealed class SpecialistEventsTests : IDisposable
         Assert.Equal(["task-started", approve ? "task-landed" : "task-declined"], Told(scan.Reasons));
         Assert.Equal(approve, Repository.FileExistsAt(_repo.Head(), "src/watched/made.txt"));
         Assert.Equal(scan.Reasons.Count, Events.Rescan(Repository, Name).Reasons.Count);
+    }
+
+    [Fact]
+    public async Task A_squashed_plan_landing_is_heard_for_anothers_work_in_it_and_not_for_its_own()
+    {
+        const string branch = "tst/pl-1";
+        Settled();
+        Repository.CreateBranch(branch, _repo.Head());
+        Simulation.CheckOutBranch(_repo.Root, branch);
+        foreach (var (id, specialist, file) in new[] { ("own", Name, "src/watched/made.txt"), ("others", null, "src/watched/other.txt") })
+        {
+            var driver = Writing(file);
+            await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = id, Specialist = specialist });
+            await driver.DecideAsync(id, approve: true);
+        }
+
+        Simulation.CheckOutBranch(_repo.Root, "main");
+        var landing = SquashedLanding.Of(_repo, new Address("TST", "PL", 1), "b");
+
+        var scan = Events.Rescan(Repository, Name);
+
+        Assert.Equal(["src/watched/other.txt"], Paths(scan.Reasons));
+        Assert.Equal([landing.Squash], scan.Reasons.SelectMany(r => r.Matches).Where(m => m.Paths.Count > 0).Select(m => m.Revision));
     }
 
     [Fact]

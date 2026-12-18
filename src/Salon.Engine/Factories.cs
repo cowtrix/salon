@@ -112,10 +112,10 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 
 public sealed class OwnerNewsFactory(
     ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
-    PlanChanges changes, PlanBudgets budgets)
+    PlanChanges changes, PlanBudgets budgets, LandedWork landedWork)
 {
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets);
+        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets, landedWork);
 }
 
 public sealed class PlanSchedulerFactory(
@@ -140,12 +140,12 @@ public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFa
         new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, gates, config);
 }
 
-public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues)
+public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, LandedWork landedWork)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
     public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
-        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues);
+        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues, landedWork);
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)
