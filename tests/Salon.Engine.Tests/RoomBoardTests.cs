@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
@@ -121,27 +123,96 @@ public sealed class RoomBoardTests : IDisposable
     }
 
     [Fact]
-    public async Task A_post_read_in_a_turn_that_succeeds_is_not_given_again()
+    public async Task Reading_the_board_marks_nothing_given()
     {
         var room = Writer();
-        foreach (var i in Enumerable.Range(1, 12))
-        {
-            Warn($"plain words {i:00}.");
-        }
+        await Turn(room, "hello");
+        Warn("the warning");
 
-        var read = "";
-        var reading = new Talk.Scripted(_ =>
-        {
-            read = room.Tools(TestEngine.Conversations()).CallAsync(BoardTools.Read, [""], default).GetAwaiter().GetResult().Text;
-            return Talk.Events(new AgentFinished("", Succeeded: true));
-        });
-        var host = TestEngine.Conversations(reading);
-        host.Say(room.Settings, ConversationState.Human, "hello");
-        await host.RunTurnAsync(room.Settings);
+        var read = await Read(room.Tools(TestEngine.Conversations()));
         var next = await Turn(room, "again");
 
-        Assert.Contains("plain words 01.", read);
-        Assert.DoesNotContain("plain words", next);
+        Assert.Contains("> the warning", read);
+        Assert.Contains("> the warning", next);
+    }
+
+    private static async Task<string> Read(IStepTools tools, long? before = null, bool expired = false) =>
+        (await tools.CallAsync(BoardTools.Read, [expired ? "yes" : "", $"{before}"], default)).Text;
+
+    /// <summary>Reads from the newest page to the last, as an agent does that asks what each answer tells it to.</summary>
+    private static async Task<List<string>> Pages(IStepTools tools, bool expired = false)
+    {
+        var pages = new List<string> { await Read(tools, expired: expired) };
+        while (Regex.Match(pages[^1], @"`before` (\d+)") is { Success: true } next)
+        {
+            Assert.Equal(expired, pages[^1].Contains("`expired` true", StringComparison.Ordinal));
+            pages.Add(await Read(tools, long.Parse(next.Groups[1].Value, CultureInfo.InvariantCulture), expired));
+        }
+
+        return pages;
+    }
+
+    private static int[] Numbers(string page) =>
+        [.. Regex.Matches(page, @"words (\d+)\.").Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))];
+
+    [Fact]
+    public async Task A_page_holds_the_ten_newest_posts_and_counts_the_rest()
+    {
+        var tools = Writer().Tools(TestEngine.Conversations());
+        foreach (var i in Enumerable.Range(1, 23))
+        {
+            Warn($"words {i:00}.");
+        }
+
+        var pages = await Pages(tools);
+
+        Assert.Equal(Enumerable.Range(14, 10).Reverse(), Numbers(pages[0]));
+        Assert.Contains("13 older posts are not shown", pages[0]);
+        Assert.Equal(Enumerable.Range(1, 23).Reverse(), pages.SelectMany(Numbers));
+        Assert.Equal(3, pages.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Long_posts_come_in_answers_of_at_most_4000_characters_that_reach_every_one(bool expired)
+    {
+        var tools = Writer().Tools(TestEngine.Conversations());
+
+        // The longest a post can be told: the most lines its text may hold, with full lines of tags and paths.
+        var lines = string.Join("\n", Enumerable.Repeat("x", 240));
+        var tags = Enumerable.Range(1, 40).Select(i => BoardAgent.Specialist($"specialist-{i:00}")).ToList();
+        Board.Post(new BoardDraft(BoardAgent.Person, $"words 01.\n{lines}") { Tags = tags, Paths = [new string('p', 600)] });
+        foreach (var i in Enumerable.Range(2, 23))
+        {
+            var post = Warn($"words {i:00}." + new string('x', 480));
+            if (i % 2 == 0)
+            {
+                Board.Withdraw(post.Id, BoardAgent.Person);
+            }
+        }
+
+        var pages = await Pages(tools, expired);
+
+        Assert.All(pages, p => Assert.InRange(p.Length, 1, BoardTelling.MostCharacters));
+        Assert.Equal(Enumerable.Range(1, 24).Where(i => expired || i == 1 || i % 2 == 1).Reverse(), pages.SelectMany(Numbers));
+        Assert.Equal(expired, pages.Any(p => p.Contains("Withdrawn, and so expired.", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_post_that_arrives_between_pages_moves_no_post_past_the_next_page()
+    {
+        var tools = Writer().Tools(TestEngine.Conversations());
+        foreach (var i in Enumerable.Range(1, 15))
+        {
+            Warn($"words {i:00}.");
+        }
+
+        await Read(tools);
+        Warn("words 16.");
+        var second = await Read(tools, before: 6);
+
+        Assert.Equal([5, 4, 3, 2, 1], Numbers(second));
     }
 
     [Fact]

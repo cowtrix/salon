@@ -97,7 +97,7 @@ internal sealed class RoomBoard(
                 return tool switch
                 {
                     BoardTools.Post when select.Count == 6 => Post(select),
-                    BoardTools.Read when select.Count == 1 => Read(expired: select[0] == "yes"),
+                    BoardTools.Read when select.Count == 2 => Read(expired: select[0] == "yes", before: select[1]),
                     BoardTools.Withdraw when select.Count == 1 => Withdraw(select[0]),
                     _ => Refused("That is not how this tool is called."),
                 };
@@ -161,16 +161,24 @@ internal sealed class RoomBoard(
         return new ToolCallResult($"Posted as post {post.Id}. It gives no one a turn.", 0);
     }
 
-    private ToolCallResult Read(bool expired)
+    /// <summary>Marks nothing given: what a turn was not told of is told to a later one, though read here.</summary>
+    private ToolCallResult Read(bool expired, string before)
     {
-        var board = Open();
-        var unread = board.Unread(agent).Select(p => p.Id).ToList();
-        var text = BoardTelling.Board(board.Active(), expired ? board.Expired() : [], agent);
+        long? below = null;
+        if (before.Trim().TrimStart('#') is { Length: > 0 } given)
+        {
+            if (!long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            {
+                return Refused("Give `before` as the number of a post.");
+            }
 
-        // What is read here is given too, once this turn succeeds.
-        var (answered, shown) = ShownThisTurn();
-        Record(new Kept(answered, [.. shown.Union(unread)]));
-        return new ToolCallResult(text, 0);
+            below = id;
+        }
+
+        var posts = Open().All();
+        IReadOnlyList<BoardPost> Standing(PostStanding standing) => [.. posts.Where(p => p.Standing == standing).Select(p => p.Post)];
+        return new ToolCallResult(
+            BoardTelling.Page(Standing(PostStanding.Active), expired ? Standing(PostStanding.Expired) : null, agent, below), 0);
     }
 
     private (long Answered, IReadOnlyList<long> Shown) ShownThisTurn()

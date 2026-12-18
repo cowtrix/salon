@@ -47,10 +47,17 @@ The Desk, each active Specialist and each plan's owner have the board in their t
   fails leaves it unread. It is given once, and one left out is given at a later turn.
 - **Offered.** `post` puts up a post, at most 3 in a turn, with an optional number of days,
   tags (`desk`, a Specialist's name, a plan's address for its owner) and the plans, tasks and
-  paths it is about. `read_board` reads the active posts, and when asked the expired ones not
-  yet archived. What it reads is given. `withdraw_post` withdraws one of the agent's own.
+  paths it is about. `withdraw_post` withdraws one of the agent's own.
+- **Read.** `read_board` answers the active posts, and when asked the expired ones not yet
+  archived, marked as such, a page at a time: the newest first, at most 10 posts and 4,000
+  characters. Where older posts are left, the answer counts them and says how to ask for the
+  next page: `before`, the number of the oldest post shown. A page is the board as it stands
+  when asked for, so following the pages skips no post, and one posted meanwhile is on the
+  newest page only. Reading marks nothing given: a post read here and not told in a turn is
+  told at a later one.
 - **Before a dispatch.** A Specialist's `start_task` starts no task while a post by another is
-  active that it has neither been given nor been shown in this turn. It answers with those posts,
+  active that it has neither been given nor been shown in this turn; reading one with
+  `read_board` is neither. It answers with those posts,
   within the limits of a turn's, and what it shows is given as a turn's posts are. The same call
   made again starts the task once none is left.
 - A post gives no agent a turn.
