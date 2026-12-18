@@ -82,7 +82,7 @@
                           d="@path" style="@style" role="button" aria-label="@Session.SpokenName(link)"
                           @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
                     <path @key="@((link.Id, "chevrons"))" class="chevrons @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
-                          data-of="@link.Id" d="@PlaneChevrons.Along(path, Covered(world, layout, shown, link, path))" aria-hidden="true" />
+                          data-of="@link.Id" d="@Arrows(world, layout, shown, link, path)" aria-hidden="true" />
                 }
 
                 @* Where links run along together, a press takes them in turn. *@
@@ -510,6 +510,15 @@
     }
 
     /// <summary>
+    /// The arrowheads of a link. One that runs along with others has its end head alone: the heads of them all
+    /// along what they share would fill it, and hide which way goes where.
+    /// </summary>
+    private static string Arrows(WorldView world, PlaneLayout layout, HashSet<string> shown, WorldLink link, string path) =>
+        layout.Shared.Any(s => s.Links.Contains(link.Id))
+            ? PlaneChevrons.Head(path)
+            : PlaneChevrons.Along(path, Covered(world, layout, shown, link, path));
+
+    /// <summary>
     /// The length at the start of a link's path that the mark it leaves draws over: what is about its circle, and on
     /// a way down from it the name under it.
     /// </summary>
@@ -622,8 +631,9 @@
                 yield return (step.Id, "out", PlaneLayout.Straight(holder, at with { R = at.R + 3 }));
             }
 
-            if (layout.FlowOut(step.Id) is { Mark: var beyond })
+            if (layout.FlowOut(step.Id) is not null)
             {
+                var beyond = layout.FlowOut(step.Id)!.Mark;
                 yield return (step.Id, "back", PlaneLayout.Straight(at, beyond with { R = beyond.R + 3 }));
             }
         }
@@ -717,6 +727,22 @@
             taken.Add((null, PlaneLayout.OwnerBox(owner)));
         }
 
+        // No words lie on a link that runs across. A line down may pass behind the name of the step it leaves only.
+        foreach (var link in world.Links)
+        {
+            if (layout.WayOf(link.Id) is not { } way)
+            {
+                continue;
+            }
+
+            var points = PlaneChevrons.Flatten(way.Path);
+            foreach (var (a, b) in points.Zip(points.Skip(1)))
+            {
+                var own = a.X == b.X ? PlaneMark.ElementId(link.From) : null;
+                taken.Add((own, new Box(Math.Min(a.X, b.X) - 1, Math.Min(a.Y, b.Y) - 1, Math.Abs(b.X - a.X) + 2, Math.Abs(b.Y - a.Y) + 2)));
+            }
+        }
+
         foreach (var region in layout.Regions)
         {
             // The repository's name, over the top of its circle.
@@ -743,7 +769,9 @@
             if (text is { Length: > 0 })
             {
                 var below = held ? mark.R + PlaneShape.HeldWidth(mark.R) + 14 : mark.R + 8;
-                wanted.Add(new Wanted(key, mark, text, PlaneLabels.Rank(node, Session.Selected == node.Id), PlaneLabels.SizeOf(node.Kind, _zoom), below));
+                // A gate draws no letter in its mark, so the letter is the least its words come to.
+                var least = node.Kind == NodeKind.PlanStep && node.Marks.Contains("gate") && layout.Find(node.Id) is not null ? node.Letter : null;
+                wanted.Add(new Wanted(key, mark, text, PlaneLabels.Rank(node, Session.Selected == node.Id), PlaneLabels.SizeOf(node.Kind, _zoom), below) { Least = least });
             }
         }
     }

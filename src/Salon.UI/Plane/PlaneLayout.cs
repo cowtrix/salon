@@ -81,6 +81,7 @@ public sealed class PlaneLayout
 
     /// <summary>The least distance between the centres of two proxies, for the names under them.</summary>
     private const double ProxyPitch = 170;
+
     private const double ProxyTurn = 0.3;
     private const double LabelRoom = 40;
 
@@ -134,7 +135,10 @@ public sealed class PlaneLayout
     /// <summary>The proxy of what holds the scene, where its flow comes from.</summary>
     public Proxy? FlowIn { get; private set; }
 
-    /// <summary>The proxy of what holds a plan that the flow from one of its gates runs to.</summary>
+    /// <summary>
+    /// The proxy of what holds a plan that the flow from one of its gates runs to; null for a gate that has no
+    /// straight way out clear of the steps and the links.
+    /// </summary>
     public Proxy? FlowOut(string gate) => _flowOut.GetValueOrDefault(gate);
 
     /// <summary>
@@ -574,8 +578,8 @@ public sealed class PlaneLayout
 
     /// <summary>
     /// The proxies of a scene. What holds it stands where the scene has flow: at the left of a task, above a plan.
-    /// For a plan's gates it stands again beneath, and for a gate whose line down would run through a mark, beside
-    /// the gate. Steps waited on and waiting stand as <see cref="PlaceBeforeAndAfter"/> and
+    /// For a plan's gates it stands again beneath, or beside a gate that leads on or has no clear way down; a gate
+    /// with neither way clear has no line out. Steps waited on and waiting stand as <see cref="PlaceBeforeAndAfter"/> and
     /// <see cref="PlaceWaitedOn"/> place them. The outside end of each other link stands straight out from its end in
     /// the scene, turned aside, and then further out, until it is clear of the others and of the scene's name over
     /// the bound.
@@ -593,34 +597,32 @@ public sealed class PlaneLayout
             var (x, y) = within.Kind == NodeKind.Plan ? (box.CentreX, box.CentreY - away) : (box.CentreX - away, box.CentreY);
             FlowIn = new Proxy(holder, holder, new Mark(holder, x, y, PartRadius));
             _proxies.Add(FlowIn);
-            foreach (var gate in inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate")))
+            var gates = inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate"))
+                .Select(n => Find(n.Id)).OfType<Mark>().ToList();
+            var leading = gates.Where(g => world.Links.Any(l => IsWait(l.Kind) && l.From == g.Id && Find(l.To) is not null)).ToList();
+            foreach (var at in gates)
             {
-                if (Find(gate.Id) is not { } at)
+                var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
+                var right = new Mark("", box.CentreX + away, at.Y, PartRadius);
+                var left = right with { X = box.CentreX - away };
+                // A line straight down from a gate that leads on would cross the tree beneath it.
+                var under = !leading.Contains(at) && Open(at, beneath);
+                var place = under ? beneath
+                    : Open(at, right) ? right with { Id = $"{holder}@out:{at.Id}" }
+                    : Open(at, left) ? left with { Id = $"{holder}@out:{at.Id}" }
+                    : null;
+                if (place is null)
                 {
                     continue;
                 }
 
-                var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
-                // A line straight down from a gate that leads on would lie on its links.
-                var along = Math.Abs(at.X - beneath.X) < at.R && world.Links.Any(l => IsWait(l.Kind) && l.From == gate.Id && Find(l.To) is not null);
-                var key = !along && Clear(at, beneath) ? beneath.Id : $"{holder}@out:{gate.Id}";
-                if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
+                if (_proxies.FirstOrDefault(p => p.Key == place.Id) is not { } proxy)
                 {
-                    var right = new Mark(key, box.CentreX + away, at.Y, PartRadius);
-                    var left = right with { X = box.CentreX - away };
-                    var place = key == beneath.Id ? beneath : !Clear(at, right) && Clear(at, left) ? left : right;
-
-                    // Two gates of one row with a mark on each side: the second's stands under the first's.
-                    while (_proxies.Any(p => Math.Abs(p.Mark.X - place.X) < ProxyPitch && Math.Abs(p.Mark.Y - place.Y) < ProxyPitch))
-                    {
-                        place = place with { Y = place.Y + ProxyPitch };
-                    }
-
-                    proxy = new Proxy(key, holder, place);
+                    proxy = new Proxy(place.Id, holder, place);
                     _proxies.Add(proxy);
                 }
 
-                _flowOut[gate.Id] = proxy;
+                _flowOut[at.Id] = proxy;
             }
         }
 
@@ -777,6 +779,24 @@ public sealed class PlaneLayout
             {
                 yield return new Mark(id, Math.Round(x, 2), Math.Round(above, 2), PartRadius);
             }
+        }
+    }
+
+    /// <summary>Whether a straight line between two marks runs through no other mark and across no link between steps.</summary>
+    private bool Open(Mark from, Mark to)
+    {
+        return Clear(from, to) && _ways.Values.All(way =>
+        {
+            var points = PlaneChevrons.Flatten(way.Path);
+            return points.Zip(points.Skip(1)).All(leg => !Cross(leg.First, leg.Second));
+        });
+
+        bool Cross((double X, double Y) a, (double X, double Y) b)
+        {
+            static double Side((double X, double Y) p, (double X, double Y) q, (double X, double Y) r) =>
+                Math.Sign(((q.X - p.X) * (r.Y - p.Y)) - ((q.Y - p.Y) * (r.X - p.X)));
+            var (c, d) = ((from.X, from.Y), (to.X, to.Y));
+            return Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0;
         }
     }
 
