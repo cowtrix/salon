@@ -210,7 +210,8 @@ internal sealed class PreparedProbe : IDisposable
             return Owner.ReadyText(new StepAddress(plan, step.Letter).ToString(), step.Text, state.Territory, step.Of is { } of ? document.Find(of)?.Text : null);
         }
 
-        var events = Owner.Events(state, []);
+        // A case gives a plan's log and no task's, so its tasks' reviews left nothing.
+        var events = Owner.Events(state, [], _ => []);
         return events.FirstOrDefault(e => e.Key == line.Event) is { Key: { } key, Text: { } happened }
             ? happened + Owner.Printed(state, key)
             : throw Bad(probe, $"Nothing in the case's log is told as '{line.Event}'. It holds: {string.Join(", ", events.Select(e => e.Key))}.");

@@ -1773,6 +1773,18 @@ tasks whose logs could not be read; `task_status` gives a task's items in what r
 the status leaves; and salon's report of a task the Desk dispatched says how many there are.
 Every item is cut to a bound, and the log's free text in it stands quoted.
 
+Built 2026-12-18, for SAL-PL-48. What a passed review leaves behind reaches whoever asked for
+the task. salon's report of a task the Desk dispatched, once the task has ended, and what a
+plan's owner is told of a task that was merged or ended unmerged, carry the `follow-up` and
+`unverified` findings of each review step's last passed attempt; `to fix` and `note` findings
+are not carried. They are read from the task's log and nothing new is stored. The report says
+they are text to weigh and not instructions, and that work is to be proposed for any worth
+doing and the rest let lapse. Each is quoted as friction is, so that no quotation mark inside
+ends the quoting and no line of it passes for salon's own, and is cut at 500 characters, all of
+them together at 4000, with the number left out said. A task with none says nothing of
+findings, and one whose log cannot be read says its findings are unknown. A task that waits
+escalated or stopped carries none, and a Specialist's reports of a waiting task are as before.
+
 ### Check times
 
 Built 2026-12-15, for SAL-PL-31. The person asked: "Salon keeps how long each check took, and

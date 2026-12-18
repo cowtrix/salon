@@ -327,7 +327,7 @@ public class PlanLandingTests
         Assert.StartsWith("\n## Decided\n\n- **TST-PL-1e: Which colour?** Option b (test, ", decided);
         Assert.Contains("): \"Blue\". Leads to: cool. In words: \"a pale one\"", decided);
         Assert.Equal(["TST-PL-1c"], Next(scheduler));
-        Assert.Contains("TST-PL-1e, Which colour?: option b, \"Blue\", in words \"a pale one\"", Owner.Events(Log(repo).State(), []).Single(e => e.Key == "landed:b").Text);
+        Assert.Contains("TST-PL-1e, Which colour?: option b, \"Blue\", in words \"a pale one\"", Owner.Events(Log(repo).State(), [], _ => []).Single(e => e.Key == "landed:b").Text);
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public class PlanLandingTests
 
         PlanLandings.Revise(Source(repo), One, "Paint it.", TimeProvider.System);
 
-        Assert.Contains("TST-PL-1e, Which colour?: \"Neither, green.\"", Owner.Events(Log(repo).State(), []).Single(e => e.Key.StartsWith("branch:revise:", StringComparison.Ordinal)).Text);
+        Assert.Contains("TST-PL-1e, Which colour?: \"Neither, green.\"", Owner.Events(Log(repo).State(), [], _ => []).Single(e => e.Key.StartsWith("branch:revise:", StringComparison.Ordinal)).Text);
     }
 
     [Fact]

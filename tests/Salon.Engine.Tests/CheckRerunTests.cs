@@ -193,7 +193,7 @@ public class CheckRerunTests
             Assert.NotNull(state.FailureOf(of)?.Rerun);
             Assert.Contains("slower", state.FailureOf(of)!.Rerun!.Second);
             Assert.Empty(state.PassedUnchanged);
-            Assert.Contains(Owner.Events(state, []), e => e.Text.Contains("failed both times", StringComparison.Ordinal));
+            Assert.Contains(Owner.Events(state, [], _ => []), e => e.Text.Contains("failed both times", StringComparison.Ordinal));
         }
         else
         {
@@ -201,7 +201,7 @@ public class CheckRerunTests
             var passed = Assert.Single(state.PassedUnchanged);
             Assert.Equal("build", passed.Rerun.Check);
             Assert.Contains("slow", passed.Rerun.First);
-            Assert.Single(Owner.Events(state, []), e => e.Text.Contains("passed unchanged", StringComparison.Ordinal));
+            Assert.Single(Owner.Events(state, [], _ => []), e => e.Text.Contains("passed unchanged", StringComparison.Ordinal));
         }
     }
 

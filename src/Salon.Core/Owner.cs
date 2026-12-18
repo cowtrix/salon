@@ -102,6 +102,9 @@ public static class Owner
 
     public static string ReadyKey(string step) => $"ready:{step}";
 
+    /// <summary>The key the owner is told under how a task of its plan ended: merged, or not.</summary>
+    public static string EndKey(PlanTask task) => task.Merged is not null ? $"merged:{task.TaskId}" : $"ended:{task.TaskId}";
+
     /// <summary>The tool that adds what the work found to a gate held for the owner.</summary>
     public const string ShowAtGate = "show_at_gate";
 
@@ -149,9 +152,13 @@ public static class Owner
     /// budget used up.
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
+    /// <param name="findings">
+    /// What the reviews of a merged or ended task left, as <see cref="Desk.ReviewFindings"/> gives it; null where its
+    /// log could not be read. Asked of each such task, so a caller may give none for one told of under its <see cref="EndKey"/>.
+    /// </param>
     /// <param name="spent">How the plan stands against its budget; null where that was not counted.</param>
-    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
-        [.. All(state, waiting, spent).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About)))];
+    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent = null) =>
+        [.. All(state, waiting, findings, spent).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About)))];
 
     /// <summary>What a check that failed on the plan's branch said, for the owner told of it under this key; empty for anything else.</summary>
     public static string Printed(PlanState state, string key)
@@ -184,7 +191,8 @@ public static class Owner
     /// plan's budget used up.
     /// </summary>
     public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
-        [.. All(state, waiting, spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text)
+        // No escalation is of a task that has ended, so none carries findings.
+        [.. All(state, waiting, _ => [], spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text)
         {
             Specialist = waiting.FirstOrDefault(task => TaskKey(task) == e.Key)?.Specialist,
         })];
@@ -196,7 +204,7 @@ public static class Owner
         ? ""
         : $" It was run twice on that commit and failed both times: the second run ran {rerun.Again()}{(rerun.Fault is { } fault ? $", the first having been a fault ({fault})" : "")}.";
 
-    private static List<(string Key, string Text, string? About)> All(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent)
+    private static List<(string Key, string Text, string? About)> All(PlanState state, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent)
     {
         var events = new List<(string, string, string?)>();
         string Step(string letter) => $"{state.Plan}{letter}";
@@ -214,12 +222,14 @@ public static class Owner
                 : $"for {(task.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", task.Steps.Select(Step))}";
             if (task.Merged is not null)
             {
-                events.Add(($"merged:{task.TaskId}", $"{name}, {steps}, passed its review and was merged into the plan's branch."
-                    + (task.Parts.Count == 0 ? "" : $" It built part of what it was given, and split it into parts, which the plan's branch now has:\n\n{string.Join('\n', task.Parts)}\n\nA part left unticked is started as a step is."), null));
+                events.Add((EndKey(task), $"{name}, {steps}, passed its review and was merged into the plan's branch."
+                    + (task.Parts.Count == 0 ? "" : $" It built part of what it was given, and split it into parts, which the plan's branch now has:\n\n{string.Join('\n', task.Parts)}\n\nA part left unticked is started as a step is.")
+                    + Desk.ReviewFindingsText(findings(task)), null));
             }
             else if (task.Dropped)
             {
-                events.Add(($"ended:{task.TaskId}", $"{name}, {steps}, ended and was not merged. Salon does not start a step again by itself.", null));
+                events.Add((EndKey(task), $"{name}, {steps}, ended and was not merged. Salon does not start a step again by itself."
+                    + Desk.ReviewFindingsText(findings(task)), null));
             }
         }
 

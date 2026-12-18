@@ -94,7 +94,7 @@ public class PlanChoiceWaitTests
         Assert.Contains("Do not guess", started[0].Description);
         Assert.DoesNotContain("Which size?", started[0].Description);
         Assert.DoesNotContain("Blue", started[1].Description);
-        Assert.Contains(Owner.Events(State(repo), []), told => told.Text.Contains("TST-PL-1e, Which colour?: option b", StringComparison.Ordinal));
+        Assert.Contains(Owner.Events(State(repo), [], _ => []), told => told.Text.Contains("TST-PL-1e, Which colour?: option b", StringComparison.Ordinal));
     }
 
     [Fact]

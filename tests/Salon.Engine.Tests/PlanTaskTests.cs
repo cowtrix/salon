@@ -360,7 +360,7 @@ public class PlanTaskTests
 
         var state = Plan(repo);
         Assert.Equal(["  - [x] [[b.1]] {by TST-TK-1} The half built.", "  - [ ] [[b.2]] The half left."], Assert.Single(state.Tasks).Parts);
-        var told = Owner.Events(state, []).Single(e => e.Key == "merged:t").Text;
+        var told = Owner.Events(state, [], _ => []).Single(e => e.Key == "merged:t").Text;
         Assert.Contains("split it into parts, which the plan's branch now has:\n\n  - [x] [[b.1]] {by TST-TK-1} The half built.\n  - [ ] [[b.2]] The half left.", told);
         Assert.Equal(["b.2"], PlanSchedule.Ready(state with { Owed = null }, plan, _ => true).Select(s => s.Letter));
 
