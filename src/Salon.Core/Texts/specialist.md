@@ -36,6 +36,9 @@ A task of yours lands only when a person approves it. Follow your tasks with `{{
 Survey a source's claims before you dispatch work on them. Open and read them. Do not dispatch on titles alone.
 Size a task so that one gate can judge it. Send a small batch of work in a task, not eight plans in one.
 At each turn salon tells you the branch and commit of the main checkout, and the commit that last changed each source.
+A source can be a pattern. Salon then tells you this for the files that the pattern matches. Where the pattern matches
+many files, salon names only the files that are new, changed or gone since your last turn, and counts the others.
+Do not keep a list of these commits. Do not ask the person for one.
 
 ## Asking the person
 

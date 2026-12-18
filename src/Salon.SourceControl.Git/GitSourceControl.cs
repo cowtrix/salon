@@ -401,6 +401,23 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             .Order(StringComparer.Ordinal)];
     }
 
+    public IReadOnlyList<string> ListFilesUnder(string commit, string folder)
+    {
+        if (TryResolve(commit) is not { } id)
+        {
+            return [];
+        }
+
+        var clean = folder.Trim('/');
+        var prefix = clean.Length == 0 ? "" : clean + "/";
+        string[] within = prefix.Length == 0 ? [] : [prefix];
+        return [.. Must(_main, null, ["--literal-pathspecs", "ls-tree", "-r", "-z", id, "--", .. within])
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split('\t', 2)[1])
+            .Where(path => path.StartsWith(prefix, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
+    }
+
     public string UserName()
     {
         var result = git.Run(["config", "user.name"], _main);

@@ -284,6 +284,18 @@ public static class PromptBuilder
             }
         }
 
+        if (state.StartCommit is { } began)
+        {
+            static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
+            sb.Append($"\n## Commits\n\nThis task began at commit `{Short(began)}`.");
+            if (state.CurrentBaseCommit is { } at && at != began)
+            {
+                sb.Append($" This attempt began at commit `{Short(at)}`.");
+            }
+
+            sb.Append('\n');
+        }
+
         if (config is not null)
         {
             sb.Append("\n## Time\n\n");

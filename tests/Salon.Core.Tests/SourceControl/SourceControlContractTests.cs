@@ -703,6 +703,11 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Empty(repo.R.ListFilesAt(repo.Base, "a.txt"));
         Assert.Empty(repo.R.ListFilesAt(repo.Base, "missing"));
         Assert.Empty(repo.R.ListFilesAt("no-such-commit", "dir"));
+
+        Assert.Equal(["dir/b.txt", "dir/deep/d.txt", "dir/z.txt"], repo.R.ListFilesUnder(repo.Base, "dir"));
+        Assert.Equal(["a.txt", "dir/b.txt", "dir/deep/d.txt", "dir/z.txt", "dirt/e.txt"], repo.R.ListFilesUnder(repo.Base, ""));
+        Assert.Empty(repo.R.ListFilesUnder(repo.Base, "a.txt"));
+        Assert.Empty(repo.R.ListFilesUnder("no-such-commit", "dir"));
     }
 
     // ---- Export
