@@ -121,6 +121,9 @@ public sealed record AttemptView
     /// <summary>The same checks, in the same order, each with its report. Empty reports when no configuration was given to Build.</summary>
     public IReadOnlyList<CheckView> CheckReports { get; init; } = [];
 
+    /// <summary>The names of the checks not run, since nothing they read changed.</summary>
+    public IReadOnlyList<string> SkippedChecks { get; init; } = [];
+
     /// <summary>The check now waiting for resources, when one is. Null once it has its result or the attempt has ended.</summary>
     public QueuedCheck? QueuedCheck { get; init; }
     public IReadOnlyList<string> ScopeViolations { get; init; } = [];
@@ -513,6 +516,9 @@ public sealed record TaskView
                     }
 
                     break;
+                case CheckSkipped x when Find(x.StepId)?.Latest is { } attempt:
+                    attempt.SkippedChecks.Add(x.Name);
+                    break;
                 case StepFinished x when Find(x.StepId) is { Latest: { } attempt } step:
                     attempt.FinishedAt = x.At;
                     attempt.Succeeded = x.Asking ? null : x.Succeeded;
@@ -748,6 +754,7 @@ public sealed record TaskView
         public readonly List<string> Files = [];
         public readonly List<CheckResult> Checks = [];
         public readonly List<CheckView> CheckReports = [];
+        public readonly List<string> SkippedChecks = [];
         public readonly List<string> ScopeViolations = [];
         public readonly List<string> PutBack = [];
         public readonly List<SessionCompressed> Compressions = [];
@@ -795,6 +802,7 @@ public sealed record TaskView
             Files = Files,
             Checks = Checks,
             CheckReports = CheckReports,
+            SkippedChecks = SkippedChecks,
             QueuedCheck = QueuedCheck,
             ScopeViolations = ScopeViolations,
             PutBack = PutBack,

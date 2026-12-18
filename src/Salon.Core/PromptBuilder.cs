@@ -225,9 +225,14 @@ public static class PromptBuilder
                 sb.Append("A step built only in part and neither split nor left unticked is a finding.\n");
             }
 
-            if (state.Checks.Count > 0)
+            if (state.Checks.Count > 0 || state.SkippedChecks.Count > 0)
             {
                 sb.Append("\n## Check results\n\n");
+                foreach (var check in state.SkippedChecks)
+                {
+                    sb.Append($"- `{check}` was skipped, not run: {CheckSkipped.Why}\n");
+                }
+
                 foreach (var check in state.Checks.Values.OrderBy(c => c.Seq))
                 {
                     sb.Append($"- `{check.Name}` exited with {check.ExitCode}\n");

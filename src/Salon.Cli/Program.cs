@@ -1185,6 +1185,11 @@ public sealed class Program
         var outcome = result.Outcome == TaskOutcome.Rejected ? "Declined" : result.Outcome.ToString();
         Out.WriteLine(result.Declined ? $"task {result.TaskId}: Declined (it was {outcome})" : $"task {result.TaskId}: {outcome}");
         Out.WriteLine($"branch {result.TaskBranch}");
+        foreach (var check in result.SkippedChecks)
+        {
+            Out.WriteLine($"check {check} skipped: {CheckSkipped.Why}");
+        }
+
         if (result.CatalogueUncommitted is { } uncommitted)
         {
             Out.WriteLine(uncommitted);

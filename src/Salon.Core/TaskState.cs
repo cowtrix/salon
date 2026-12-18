@@ -210,6 +210,9 @@ public sealed record TaskState
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
 
+    /// <summary>The checks that were skipped when last their turn came. None of them is in <see cref="Checks"/>.</summary>
+    public ImmutableSortedSet<string> SkippedChecks { get; init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
+
     /// <summary>
     /// The step whose failure caused the latest loop back or the human's retry, which may be the step that runs
     /// again itself; or the gate the human sent the work back from.
@@ -381,7 +384,8 @@ public sealed record TaskState
                 LoopCounts = LoopCounts.SetItem(x.From, x.Count),
                 SentBackBy = x.From,
             },
-            CheckResult x => this with { Checks = Checks.SetItem(x.Name, x) },
+            CheckResult x => this with { Checks = Checks.SetItem(x.Name, x), SkippedChecks = SkippedChecks.Remove(x.Name) },
+            CheckSkipped x => this with { Checks = Checks.Remove(x.Name), SkippedChecks = SkippedChecks.Add(x.Name) },
             FilesPutBack x => this with { PutBack = PutBack.Add(x) },
             Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },

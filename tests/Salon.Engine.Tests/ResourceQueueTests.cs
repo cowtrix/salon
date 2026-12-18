@@ -144,7 +144,7 @@ internal sealed class QueueProbes : IDisposable
     }
 }
 
-/// <summary>What a waiter is told of its turn, on a clock the test moves. No process is started and nothing is waited for.</summary>
+/// <summary>What a waiter is told of its turn, on a clock the test moves, and what it does while the lock is busy. No process is started.</summary>
 public sealed class QueueEstimateTests : IDisposable
 {
     private sealed class Clock : TimeProvider
@@ -200,6 +200,50 @@ public sealed class QueueEstimateTests : IDisposable
 
         Assert.Equal((2, (TimeSpan?)null), (told.Place, told.Until));
     }
+
+    [Fact]
+    public async Task A_waiter_that_finds_the_lock_busy_keeps_its_place_and_is_granted_when_the_claim_frees()
+    {
+        var queue = Impatient;
+        var holder = await queue.ClaimAsync(Request(600));
+        var waiting = queue.ClaimAsync(Request(600));
+
+        using (QueueFiles.Hold(_data, "busy"))
+        {
+            await Task.Delay(600);
+            Assert.False(waiting.IsCompleted);
+        }
+
+        Assert.Single(queue.Read().Waiters);
+        holder.Dispose();
+        using var granted = await waiting.WaitAsync(Soon);
+    }
+
+    [Fact]
+    public async Task A_claim_asked_for_and_one_let_go_while_the_lock_is_busy_both_go_through_once_it_is_free()
+    {
+        var queue = Impatient;
+        var holder = await queue.ClaimAsync(Request(600));
+        Task<ResourceClaim> asking;
+        Task lettingGo;
+
+        using (QueueFiles.Hold(_data, "busy"))
+        {
+            asking = Task.Run(() => queue.ClaimAsync(Request(600)));
+            lettingGo = Task.Run(holder.Dispose);
+            await Task.Delay(600);
+            Assert.False(asking.IsCompleted);
+            Assert.False(lettingGo.IsCompleted);
+        }
+
+        await lettingGo.WaitAsync(Soon);
+        using var granted = await asking.WaitAsync(Soon);
+        Assert.Equal([granted.Id], queue.Read().Claims.Select(c => c.Id));
+    }
+
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(30);
+
+    private ResourceQueue Impatient => new(_data, ResourceBudget.Of(1000, 4), _clock, poll: TimeSpan.FromMilliseconds(10), lockWait: TimeSpan.FromMilliseconds(30));
 
     /// <summary>What a claim that has to wait is first told, after which it leaves the line.</summary>
     private static async Task<QueuePlace> Told(ResourceQueue queue, int memoryMb)

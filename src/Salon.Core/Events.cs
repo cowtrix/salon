@@ -32,6 +32,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
 [JsonDerivedType(typeof(FilesPutBack), "filesPutBack")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
+[JsonDerivedType(typeof(CheckSkipped), "checkSkipped")]
 [JsonDerivedType(typeof(ToolCallStarted), "toolCallStarted")]
 [JsonDerivedType(typeof(ToolCallFinished), "toolCallFinished")]
 [JsonDerivedType(typeof(ToolCallRefused), "toolCallRefused")]
@@ -516,6 +517,19 @@ public sealed record CheckResult : TaskEvent
     public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
 }
 
+/// <summary>
+/// A check of a task's step that was not run, since it ignores every path the task changed from its base. It is no
+/// <see cref="CheckResult"/>, so that nothing takes it for a pass.
+/// </summary>
+public sealed record CheckSkipped : TaskEvent
+{
+    public const string Why = "nothing it reads changed";
+
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Name { get; init; }
+}
+
 /// <summary>A check's run that took longer than usual.</summary>
 /// <param name="UsualMs">The median of the earlier runs it was compared with.</param>
 /// <param name="Projects">The test projects that were slower by the same measure.</param>
@@ -537,7 +551,7 @@ public sealed record StepFinished : TaskEvent
     /// <summary>The step's agent said the work cannot be done as asked: running it again would not help.</summary>
     public bool Blocked { get; init; }
 
-    /// <summary>A check of the step was a fault both times it was run: the work is not sent back for it.</summary>
+    /// <summary>A check of the step was a fault both times it was run, or could not be run: the work is not sent back for it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Faulted { get; init; }
 

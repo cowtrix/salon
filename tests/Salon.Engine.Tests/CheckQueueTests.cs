@@ -57,6 +57,7 @@ public class CheckQueueTests
         public CommandRuns? Runs { get; init; }
         public bool Throws;
         public bool Hold;
+        public string? Broken;
         public readonly List<ResourceRequest> Requests = [];
         public readonly List<FakeClaim> Claims = [];
         public readonly SemaphoreSlim Released = new(0);
@@ -70,6 +71,11 @@ public class CheckQueueTests
             lock (Requests)
             {
                 Requests.Add(request);
+            }
+
+            if (Broken is not null)
+            {
+                throw new ResourceQueueException(Broken);
             }
 
             if (Hold)
@@ -144,6 +150,19 @@ public class CheckQueueTests
         {
             Directory.Delete(data, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task A_queue_that_cannot_be_read_ends_the_check_step_with_the_reason_in_the_tasks_log()
+    {
+        using var repo = new SimulatedTestRepo(WithBuild("echo ok", Small));
+
+        var (result, events) = await Run(repo, new FakeQueue { Broken = "The queue is broken." });
+
+        var finished = events.OfType<StepFinished>().Single(f => f.StepId == "check");
+        Assert.False(finished.Succeeded);
+        Assert.Contains("The queue is broken.", finished.Result);
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
     }
 
     [Fact]

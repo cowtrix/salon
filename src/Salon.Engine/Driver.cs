@@ -106,6 +106,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
 
     /// <summary>Set where a reply was kept and not yet recorded, another process holding the task: who holds it.</summary>
     public string? KeptFor { get; init; }
+
+    /// <summary>The checks not run, since nothing they read changed.</summary>
+    public IReadOnlyList<string> SkippedChecks { get; init; } = [];
 }
 
 internal enum DriverPoint
@@ -1780,6 +1783,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            SkippedChecks = [.. State.SkippedChecks],
             CatalogueUncommitted = State.CatalogueUncommitted,
             Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
         };
@@ -2763,17 +2767,37 @@ public sealed class Driver
             var succeeded = true;
             var faulted = false;
             var baseFailed = false;
+            var changed = ChangedFromBase(head);
+            List<string> skipped = [];
             foreach (var name in step.Checks)
             {
+                // Before its turn is taken, so that a check not run waits for nothing.
+                if (changed is not null && config.CheckIgnores.TryGetValue(name, out var ignores) && ignores.Count > 0
+                    && changed.All(path => Globs.MatchesAny(ignores, path)))
+                {
+                    Append(new CheckSkipped { StepId = step.Id, Attempt = attempt, Name = name });
+                    skipped.Add(name);
+                    continue;
+                }
+
                 CheckOutcome outcome;
                 var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
-                using (var turn = new CheckTurn(driver.DataFolder))
+                try
                 {
+                    using var turn = new CheckTurn(driver.DataFolder);
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
                         selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected),
                         () => ChangedUpTo(head));
+                }
+                catch (ResourceQueueException e)
+                {
+                    // Not the work's fault, and unrecorded it would end the driver with the step still running.
+                    succeeded = false;
+                    faulted = true;
+                    result = $"check {name} could not be run: {e.Message}";
+                    break;
                 }
 
                 // What a run of named tests used is not what the check uses.
@@ -2815,6 +2839,12 @@ public sealed class Driver
                 }
             }
 
+            if (succeeded && skipped.Count > 0)
+            {
+                var said = $"{string.Join(", ", skipped)} skipped: {CheckSkipped.Why}";
+                result = skipped.Count == step.Checks.Count ? said : $"{result}; {said}";
+            }
+
             Append(new StepFinished
             {
                 StepId = step.Id,
@@ -2824,6 +2854,19 @@ public sealed class Driver
                 Faulted = faulted,
                 BaseFailed = baseFailed,
             });
+        }
+
+        // The files the task's branch changed from its base; null where that cannot be told, so that every check runs.
+        private IReadOnlyList<string>? ChangedFromBase(string head)
+        {
+            try
+            {
+                return PlanBranches.BearingOnChecks(Repo.PathsChanged(State.BaseCommit!, head));
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         /// <summary>
