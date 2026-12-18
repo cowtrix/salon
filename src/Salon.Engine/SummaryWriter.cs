@@ -74,10 +74,14 @@ public static class SummaryWriter
             s => $"- {s.StepId} attempt {s.Attempt}: role `{s.RoleMark}`, templates `{s.TextsMark}`");
         Section(sb, "Rights granted", events.OfType<RightsGranted>(),
             r => $"- {r.StepId} attempt {r.Attempt}: {string.Join(", ", r.Rights.Select(Right))}");
-        Section(sb, "Checks", events.OfType<CheckResult>(),
-            c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}"
+        Section(sb, "Checks", events.Where(e => e is CheckResult or CheckSkipped), e => e switch
+        {
+            CheckResult c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}"
                 + (ReportText.Of(config, c.Name, c.Output) is { } report ? $": {ReportText.Line(report)}" : "")
-                + (c.Rerun is null ? "" : $". {FailedCheckText.Twice(c)}"));
+                + (c.Rerun is null ? "" : $". {FailedCheckText.Twice(c)}"),
+            CheckSkipped c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` skipped: {CheckSkipped.Why}",
+            _ => "",
+        });
         Section(sb, "Tool calls", ToolCalls(events), line => line);
         Section(sb, "Session compressions", events.OfType<SessionCompressed>().GroupBy(c => (c.StepId, c.Attempt)),
             g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");

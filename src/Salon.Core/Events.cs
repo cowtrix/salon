@@ -32,6 +32,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
 [JsonDerivedType(typeof(FilesPutBack), "filesPutBack")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
+[JsonDerivedType(typeof(CheckSkipped), "checkSkipped")]
 [JsonDerivedType(typeof(ToolCallStarted), "toolCallStarted")]
 [JsonDerivedType(typeof(ToolCallFinished), "toolCallFinished")]
 [JsonDerivedType(typeof(ToolCallRefused), "toolCallRefused")]
@@ -513,6 +514,19 @@ public sealed record CheckResult : TaskEvent
 
     [JsonIgnore]
     public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
+}
+
+/// <summary>
+/// A check of a task's step that was not run, since it ignores every path the task changed from its base. It is no
+/// <see cref="CheckResult"/>, so that nothing takes it for a pass.
+/// </summary>
+public sealed record CheckSkipped : TaskEvent
+{
+    public const string Why = "nothing it reads changed";
+
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Name { get; init; }
 }
 
 /// <summary>A check's run that took longer than usual.</summary>

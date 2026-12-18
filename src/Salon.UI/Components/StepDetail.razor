@@ -150,9 +150,13 @@
                 <AttemptFiles Repository="@Repository" TaskId="@TaskId" Step="Step" Attempt="attempt" ShowCount="!reported" />
             }
 
-            @if (attempt.Checks.Count > 0 || attempt.QueuedCheck is not null)
+            @if (attempt.Checks.Count > 0 || attempt.SkippedChecks.Count > 0 || attempt.QueuedCheck is not null)
             {
                 <h3>Checks</h3>
+                @foreach (var name in attempt.SkippedChecks)
+                {
+                    <CheckLine Name="@name" Css="skipped" Sign="↷" Word="@($"skipped: {CheckSkipped.Why}")" />
+                }
                 @if (attempt.QueuedCheck is { } queuedCheck)
                 {
                     <CheckLine Name="@queuedCheck.Name" Css="queued waiting" Sign="⏳" Word="@WaitText(queuedCheck.Place, queuedCheck.Total, queuedCheck.Since)" />

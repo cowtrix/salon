@@ -101,6 +101,9 @@ public static partial class CitedLogs
                     var output = s.Rerun is null ? s.Output : $"{s.Rerun.First}\n--- the run that settled it ---\n{s.Output}";
                     Say(s, s.StepId, $"attempt {s.Attempt}: check {s.Name} exited with code {s.ExitCode}{again}", output);
                     break;
+                case CheckSkipped s:
+                    Say(s, s.StepId, $"attempt {s.Attempt}: check {s.Name} skipped: {CheckSkipped.Why}");
+                    break;
                 case Escalated s:
                     Say(s, s.StepId, "escalated", s.Reason);
                     break;

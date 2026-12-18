@@ -898,6 +898,11 @@ public static class Desk
             sb.Append($"  Check `{check.Result.Name}` failed: {(check.Report is { } report ? ReportText.Line(report) : $"exit code {check.Result.ExitCode}")}\n");
         }
 
+        foreach (var check in attempt.SkippedChecks)
+        {
+            sb.Append($"  Check `{check}` skipped: {CheckSkipped.Why}\n");
+        }
+
         foreach (var check in attempt.Checks.OrderBy(c => c.Seq))
         {
             if (check.Slower is { } slower)
