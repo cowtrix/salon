@@ -3118,6 +3118,21 @@ is. So NOV-PR-5, NOV-PR-6 and NOV-PR-7 waited with nothing on the plane to say s
 Proposed: a Desk or Specialist with an open question or proposal waits on the person, and shows
 it as a plan's owner does.
 
+### Observed: one answer settled two questions, and one stayed open
+
+2026-12-18, Nova. NOV-TK-12 was declined and NOV-PR-7 turned down, neither with a reason.
+Migration asked why each time, NOV-PR-5 and NOV-PR-8, and held its work until it knew. That is
+what it should do. The person answered NOV-PR-5 for both: "This task dumped everything into
+migration.md and design.md, whereas the behaviour we are looking for is organizing the design
+documentation into a categorized, many-file knowledge repository. The same was true for PR-7."
+Migration took the answer for both, saved it as a rule and said so, but left NOV-PR-8 open. It
+did not list it among what was still open either. Its text already says "If you no longer need
+an answer, take it back", and it has the tool. The person, 2026-12-18: "the specialist could
+have then removed the PR-7 answer as it was effectively closed."
+
+Proposed: when an answer arrives, the agent checks its other open questions, withdraws those
+the answer settles, and says which, citing the answer. This holds for the Desk and owners too.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
