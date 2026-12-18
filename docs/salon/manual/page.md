@@ -44,7 +44,9 @@
   `ChooseView` as the Desk's forks are, from the Specialist's name, with the sources it
   cited under "Sources". An answer goes through `ITaskCommands.AnswerAsync`; for a
   Specialist's node `MachineCommands` records it with `ForkAnswers.Record` as the person's, then
-  asks for the Specialist's turn. There is no second path. The column holds no question
+  asks for the Specialist's turn. There is no second path. A plain message written in the bar goes
+  through `ITaskCommands.SendAsync` and is [said to the Specialist](server.md#a-specialists-turns)
+  in the same way. The column holds no question
   text and no answer control: `SpecialistPanel` says only "N questions wait on you in the
   chat" (`SpecialistPicture.Waiting`), and `WorldColumn` draws none of the open items for
   a Specialist. The `specialist-asks` scene has one open question and one open fork.

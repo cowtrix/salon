@@ -442,7 +442,7 @@ public sealed class Program
                 .AddSingleton(archive)
                 .AddSingleton<IFolders>(new MachineFolders(repositories, folder => _marked(folder)))
                 .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
-                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _salon.FileName, _salon.Leading, archive, _data, _clock));
+                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _clock));
             return await HostApp.RunAsync(server, port, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)

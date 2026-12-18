@@ -10,9 +10,9 @@ namespace Salon.Cli;
 /// Carries out a page's commands for whichever listed repository it names. A task is started and decided by a
 /// <see cref="TaskLauncher"/> for that repository. Without a <paramref name="list"/> the repositories cannot be
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
-/// <paramref name="dataFolder"/>, where Desks and plans' owners keep their conversations, neither can be talked to.
+/// <paramref name="dataFolder"/>, where Desks, plans' owners and Specialists keep their conversations, none can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, SpendingLimitFactory spending, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
@@ -116,9 +116,14 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.DeskTurnAsync(repository)
             : Task.FromResult(new CommandOutcome(false, why));
 
-    /// <summary>Says something to a repository's Desk, or to a plan's owner, and has it take a turn. Nothing else can be talked to yet.</summary>
+    /// <summary>Says something to a repository's Desk, a plan's owner or a Specialist, and has it take a turn. Nothing else can be talked to.</summary>
     public async Task<CommandOutcome> SendAsync(string nodeId, string text)
     {
+        if (SpecialistOf(nodeId) is var (specialistRepository, specialist))
+        {
+            return await SayToSpecialistAsync(specialistRepository, specialist, text);
+        }
+
         if (PlanOf(nodeId) is var (repository, plan))
         {
             return await SayToOwnerAsync(repository, plan, text);
@@ -191,6 +196,58 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         // What was said is kept whatever becomes of the turn: an owner that is busy answers it with its next one.
         var turn = await launcher.OwnerTurnAsync(plan);
         return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The owner has not taken its turn: {turn.Message}");
+    }
+
+    /// <summary>Records the message as <c>salon specialist say</c> does, then has the Specialist take a turn on it.</summary>
+    private async Task<CommandOutcome> SayToSpecialistAsync(string repository, string name, string text)
+    {
+        if (dataFolder is null || Launcher(repository, out _) is not { } launcher)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new CommandOutcome(false, "Say something first.");
+        }
+
+        try
+        {
+            var standing = new SpecialistActivations(dataFolder).Look(PlanLandings.Open(launcher.Root, sourceControl), name);
+            if (standing.Effective is null)
+            {
+                return new CommandOutcome(false, SpecialistRoom.NothingRuns(standing));
+            }
+
+            var settings = new ConversationSettings(SpecialistRoom.Folder(dataFolder, repository, name), launcher.Root, "", "");
+            new ConversationHost(provider: null, time).Say(settings, ConversationState.Human, text.Trim());
+        }
+        catch (Exception e)
+        {
+            return new CommandOutcome(false, $"The conversation of {name} could not be written to: {e.Message}");
+        }
+
+        var turn = await GiveSpecialistTurnAsync(launcher, dataFolder, repository, name);
+        return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. {name} has not taken its turn: {turn.Message}");
+    }
+
+    private async Task<CommandOutcome> GiveSpecialistTurnAsync(TaskLauncher launcher, string data, string repository, string name)
+    {
+        // The detached command answers before it knows whether a turn is given, so what would keep one from it is asked here.
+        string? withheld;
+        try
+        {
+            var opened = PlanLandings.Open(launcher.Root, sourceControl);
+            var limit = spending.Listed(data, repository, launcher.Root);
+            withheld = SpecialistRoom.Withheld(
+                data, repository, opened, name, () => limit.NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), name), time.GetUtcNow());
+        }
+        catch (Exception e)
+        {
+            withheld = e.Message;
+        }
+
+        return withheld is null ? await launcher.SpecialistTurnAsync(repository, name) : new CommandOutcome(false, withheld);
     }
 
     /// <summary>Approves a Desk's proposal, which starts the task as previewed or as the text given, or turns it down.</summary>
@@ -358,7 +415,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             turn.Release();
         }
 
-        var given = await launcher.SpecialistTurnAsync(repository, name);
+        var given = await GiveSpecialistTurnAsync(launcher, dataFolder, repository, name);
         return given.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Answered. {name} has not taken its turn: {given.Message}");
     }
 

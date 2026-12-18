@@ -337,6 +337,14 @@ salon specialist show <repository> <name>          what waits, and how it stands
 
 `<repository>` is the key that `salon repos` shows.
 
+- **A message from the page.** The command bar and the column's Message button write to an
+  active or paused Specialist. The server records the message as the person's, as `say` does,
+  and starts `salon specialist turn`, without waiting for the turn. An empty message is refused,
+  and so is a Specialist with no grant in effect (not active, archived or a definition that does
+  not hold), with the reason. Otherwise the message is kept, and where no turn can be taken the
+  answer says why (`SpecialistRoom.Withheld`: paused, a failed turn waiting to be retried, the
+  cap or the repository's limit, the provider's usage limit, or a turn under way). An answer to
+  a question or fork gives its turn the same way.
 - **One turn at a time**, and it takes everything that waits: the reasons its listeners heard,
   what the person said and the matters passed to it. What arrives during the turn, also an
   answer, waits for the next.
