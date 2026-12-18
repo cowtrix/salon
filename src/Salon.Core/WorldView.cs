@@ -126,6 +126,9 @@ public sealed record WorldNode
 
     public const string WaitingForResources = "waiting for resources";
 
+    /// <summary>On a plan that waits on nothing the person must do: what it waits on.</summary>
+    public PlanWait? Wait { get; init; }
+
     /// <summary>A plan whose last gate has landed and that is not finished.</summary>
     public bool Landed { get; init; }
 
@@ -331,6 +334,7 @@ public sealed class WorldView
                 WaitsOnHuman = WaitRule.Plan(plan),
                 Live = !ended,
                 Checking = plan.Doing?.Kind == PlanDoingKind.Checking,
+                Wait = plan.Doing?.Wait,
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,

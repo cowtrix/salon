@@ -72,6 +72,33 @@ public class PlanActivityReadingTests : IDisposable
     }
 
     [Fact]
+    public void An_owner_whose_turn_failed_at_the_limit_is_said_to_wait_for_it_until_a_turn_succeeds()
+    {
+        var settings = new ConversationSettings(OwnerRoom.Folder(_data.Path, "key", One), _repo.Root, "", "");
+        var line = TestEngine.Conversations().Say(settings, ConversationState.Salon, "Step a is ready.");
+        TestEngine.Conversations().Record(settings, new OwnerTold { Key = Owner.ReadyKey("TST-PL-1a"), Line = line });
+        // Only a turn writes its own events, so they are put in the log as one would leave it.
+        var log = new EventStore(Path.Combine(OwnerRoom.Folder(_data.Path, "key", One), ConversationHost.LogFile));
+        void Turn(params TaskEvent[] events)
+        {
+            foreach (var e in events)
+            {
+                log.Append(e with { Seq = log.ReadAll().Count + 1, At = DateTimeOffset.UnixEpoch });
+            }
+        }
+
+        Turn(new TurnStarted { Turn = 1, SessionId = "s", UpTo = line },
+            new TurnFinished { Turn = 1, Succeeded = false, AtLimit = true, Until = TimeProvider.System.GetUtcNow() + TimeSpan.FromHours(1) });
+
+        Assert.Equal("The owner waits for the usage limit", Said());
+
+        // A turn that leaves the step unbriefed.
+        Turn(new TurnStarted { Turn = 2, SessionId = "s" }, new TurnFinished { Turn = 2, Succeeded = true });
+
+        Assert.Equal("Waiting for the owner's brief", Said());
+    }
+
+    [Fact]
     public void A_ready_step_waits_for_a_free_place_while_as_many_tasks_run_as_may()
     {
         var folder = Path.Combine(_repo.TasksDirectory, "other");
