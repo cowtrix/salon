@@ -80,7 +80,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
                 .SelectMany(p => p.Value.Pictures.Select(picture => WorldView.SpecialistNode(p.Key, picture)))
                 .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said) > 0 ? WaitRule.Asking(node) : node);
-            var world = new WorldView([.. nodes, .. specialists], inner.Links);
+            var boards = inner.Nodes.Where(n => n.Kind == NodeKind.Repository && n.State != NodeState.Failed).Select(n => BoardNode(n.Id));
+            var world = new WorldView([.. nodes, .. boards, .. specialists], inner.Links);
             _mapped = (from, world);
             return world;
         }
@@ -89,7 +90,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private volatile IReadOnlyDictionary<string, Models> _models = new Dictionary<string, Models>();
 
     /// <summary>The models of a repository's lasting agents, as its salon.json gave them when last read.</summary>
-    private sealed record Models(string Stamp, AgentModel? Desk, AgentModel? Owner, AgentModel? Specialist);
+    private sealed record Models(string Stamp, AgentModel? Desk, AgentModel? Owner, AgentModel? Specialist, BoardConfig Board);
 
     public AgentModel? Model(string nodeId)
     {
@@ -121,7 +122,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             {
                 var config = ConfigLoader.TryWeights(repository.Path);
                 AgentModel? Of(string role) => config is null ? null : ModelSelection.ConversationModel(config, role);
-                read = new Models(stamp, Of("desk"), Of("owner"), Of("specialist"));
+                read = new Models(stamp, Of("desk"), Of("owner"), Of("specialist"), config?.Board ?? new BoardConfig());
             }
 
             models[repository.Key] = read;
@@ -211,7 +212,110 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>What a Desk is doing is told in its conversation, where the person is looking.</summary>
     public DeskDetail? Desk(string nodeId) => null;
 
-    public BoardDetail? Board(string nodeId) => null;
+    /// <summary>The name of each repository's one board, as its node id holds it.</summary>
+    private const string BoardName = "project";
+
+    private volatile IReadOnlyDictionary<string, BoardDetail> _boards = new Dictionary<string, BoardDetail>();
+
+    /// <summary>A repository's board as the last <see cref="Refresh"/>, or the last post made here, read it.</summary>
+    public BoardDetail? Board(string nodeId) =>
+        BoardOf(nodeId) is { } repository ? _boards.GetValueOrDefault(repository.Key) ?? new BoardDetail([]) : null;
+
+    private RepositoryView? BoardOf(string nodeId) =>
+        _tasks.Repositories.FirstOrDefault(r => !r.Missing && WorldView.BoardNodeId(r.Key, BoardName) == nodeId);
+
+    // A board never waits on the person, so nothing its posts hold is carried to its node.
+    private static WorldNode BoardNode(string repository) => new()
+    {
+        Id = WorldView.BoardNodeId(repository, BoardName),
+        Kind = NodeKind.Board,
+        Label = "Board",
+        State = NodeState.Waiting,
+        Parent = repository,
+        Repository = repository,
+        MayBeTalkedTo = true,
+    };
+
+    private ProjectBoard Store(RepositoryView repository) =>
+        new(_dataFolder, repository.Key, _models.GetValueOrDefault(repository.Key)?.Board ?? new BoardConfig(), _time);
+
+    /// <summary>Posts to a repository's board as the person, with the default expiry and no tags.</summary>
+    internal CommandOutcome Post(string nodeId, string text) =>
+        OnBoard(nodeId, board => board.Post(new BoardDraft(BoardAgent.Person, text)));
+
+    /// <summary>Withdraws a post of a repository's board as the person.</summary>
+    internal CommandOutcome Withdraw(string nodeId, long post) =>
+        OnBoard(nodeId, board => board.Withdraw(post, BoardAgent.Person));
+
+    private CommandOutcome OnBoard(string nodeId, Action<ProjectBoard> act)
+    {
+        if (BoardOf(nodeId) is not { } repository)
+        {
+            return new CommandOutcome(false, "There is no such board.");
+        }
+
+        try
+        {
+            act(Store(repository));
+        }
+        catch (BoardException e)
+        {
+            return new CommandOutcome(false, e.Message);
+        }
+
+        RefreshBoards();
+        Raise();
+        return new CommandOutcome(true, "");
+    }
+
+    private readonly Lock _readingBoards = new();
+
+    /// <summary>Reads each repository's board again. Returns whether any differed. A board that cannot be read keeps what was read before.</summary>
+    private bool RefreshBoards()
+    {
+        lock (_readingBoards)
+        {
+            var before = _boards;
+            var boards = new Dictionary<string, BoardDetail>(StringComparer.Ordinal);
+            var changed = false;
+            foreach (var repository in _tasks.Repositories.Where(r => !r.Missing))
+            {
+                var was = before.GetValueOrDefault(repository.Key);
+                BoardDetail read;
+                try
+                {
+                    var store = Store(repository);
+                    read = new BoardDetail(
+                    [
+                        .. store.Active().Select(p => Entry(p, BoardStanding.Active))
+                            .Concat(store.Expired().Select(p => Entry(p, BoardStanding.Expired)))
+                            .Concat(store.Archived().Select(p => Entry(p, BoardStanding.Archived)))
+                            .OrderBy(p => p.Id),
+                    ]);
+                }
+                catch (BoardException e)
+                {
+                    read = new BoardDetail(was?.Posts ?? [], e.Message);
+                }
+
+                var same = was is not null && Signature(was) == Signature(read);
+                boards[repository.Key] = same ? was! : read;
+                changed |= !same;
+            }
+
+            changed |= before.Count != boards.Count;
+            _boards = boards;
+            return changed;
+        }
+    }
+
+    private static BoardEntry Entry(BoardPost post, BoardStanding standing) => new(
+        post.Id, post.Author.ToString(), post.Text, post.At, post.Expires,
+        [.. post.Tags.Select(t => t.ToString())], [.. post.Plans, .. post.Tasks, .. post.Paths],
+        standing, post.Withdrawn?.By.ToString());
+
+    private static string Signature(BoardDetail board) =>
+        string.Join('\u0001', [board.Problem ?? "", .. board.Posts.Select(p => $"{p.Id}|{p.Standing}|{p.WithdrawnBy}|{p.At:o}|{p.Text}")]);
 
     /// <summary>
     /// A Desk's notes as the last <see cref="Refresh"/> read them (every <see cref="Interval"/> while the server runs).
@@ -509,12 +613,13 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var specialistsMoved = RefreshSpecialists();
         specialistsMoved |= RefreshSpecialistConversations();
         var modelsMoved = RefreshModels();
-        if (changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved)
+        var boardsMoved = RefreshBoards();
+        if (changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved || boardsMoved)
         {
             Raise();
         }
 
-        return changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved;
+        return changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved || boardsMoved;
     }
 
     /// <summary>Reads the note of every plan shown, and the conversation of the owner of every plan that goes on.</summary>

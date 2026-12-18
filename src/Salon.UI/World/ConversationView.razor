@@ -7,15 +7,13 @@
 @inject SentMoves Sent
 
 @{
-    var conversation = Board ? null : World.Conversation(Id);
-    var sending = Node is null || Board ? null : Sent.On(SentMoves.MessageTo(Node.Id));
-    var unlisted = Node is null || Board ? null : Sent.Unlisted(Node.Id, conversation);
+    var conversation = World.Conversation(Id);
+    var sending = Node is null ? null : Sent.On(SentMoves.MessageTo(Node.Id));
+    var unlisted = Node is null ? null : Sent.Unlisted(Node.Id, conversation);
     var waits = sending is { Waiting: true };
     // A command that was done may still have something to say, such as that no turn could be taken.
     var told = sending?.Answer?.Message is { Length: > 0 } words ? words : null;
-    IReadOnlyList<ConversationItem>? said = Board
-        ? World.Board(Id)?.Messages.Select((m, n) => new ConversationItem($"m{n + 1}", m)).ToList()
-        : conversation?.Items;
+    var said = conversation?.Items;
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
     var name = Node is null ? null : WorldSession.SpeakerName(Node);
     var waiting = said?.Where(i => i.Widget is { Open: true }).ToList() ?? [];
@@ -30,7 +28,7 @@
 
 @if (said is not null || mayWrite)
 {
-    <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Board ? "Messages on the board" : Node is null ? "Conversation" : $"Conversation with {name}")">
+    <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Node is null ? "Conversation" : $"Conversation with {name}")">
         @if (Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist })
         {
             <header class="speaker">
@@ -157,12 +155,9 @@
     private SentMove? _restored;
     private bool _disposed;
 
-    /// <summary>The id of the node or link whose conversation this is, or of the board.</summary>
+    /// <summary>The id of the node or link whose conversation this is.</summary>
     [Parameter, EditorRequired]
     public string Id { get; set; } = "";
-
-    [Parameter]
-    public bool Board { get; set; }
 
     /// <summary>The node a message would go to. A box to write in is drawn only when it may be talked to and there are commands.</summary>
     [Parameter]

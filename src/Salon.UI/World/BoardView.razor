@@ -1,0 +1,126 @@
+@namespace Salon.UI.World
+@implements IDisposable
+@inject IWorldFeed World
+
+@* The posts of a board, newest first, as their authors wrote them. Nothing here waits on the person. *@
+@{
+    var board = World.Board(Id);
+    var posts = board?.Posts.Reverse().ToList() ?? [];
+    var listed = posts.Where(p => p.Standing != BoardStanding.Archived).OrderBy(p => p.Standing).ToList();
+    var archived = posts.Where(p => p.Standing == BoardStanding.Archived).ToList();
+}
+
+<section class="conversation docked board" aria-label="Posts on the board">
+    <div class="said-scroll">
+        @if (board?.Problem is { } problem)
+        {
+            <p class="banner failed" role="alert">@problem</p>
+        }
+
+        @if (_refused is not null)
+        {
+            <p class="banner failed" role="alert">@_refused</p>
+        }
+
+        @if (listed.Count > 0)
+        {
+            <ol class="said">
+                @foreach (var post in listed)
+                {
+                    <li @key="post.Id" class="@(Mine(post) ? "mine" : "")">@Drawn(post)</li>
+                }
+            </ol>
+        }
+        else if (board?.Problem is null)
+        {
+            <p class="muted none">No posts.</p>
+        }
+
+        @if (archived.Count > 0)
+        {
+            <details class="board-archived">
+                <summary>Archived (@archived.Count)</summary>
+                <ol class="said">
+                    @foreach (var post in archived)
+                    {
+                        <li @key="post.Id" class="@(Mine(post) ? "mine" : "")">@Drawn(post)</li>
+                    }
+                </ol>
+            </details>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly string Person = BoardAgent.Person.ToString();
+    private string? _refused;
+    private long? _withdrawing;
+
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    /// <summary>Without it no post can be withdrawn.</summary>
+    [Parameter]
+    public ITaskCommands? Commands { get; set; }
+
+    private static bool Mine(BoardEntry post) => post.Author == Person;
+
+    private static string Name(string agent) => agent == Person ? "you" : agent;
+
+    private RenderFragment Drawn(BoardEntry post) => @<text>
+        <span class="who">@(Mine(post) ? "You" : post.Author)</span> <time class="muted">@Format.Time(post.At)</time>
+        @if (post.WithdrawnBy is { } by)
+        {
+            <span class="tag">Withdrawn by @Name(by)</span>
+        }
+        else if (post.Standing != BoardStanding.Active)
+        {
+            <span class="tag">Expired</span>
+        }
+
+        @if (Mine(post))
+        {
+            <p>@post.Text</p>
+        }
+        else
+        {
+            <MarkdownText Text="@post.Text" />
+        }
+
+        <div class="board-facts muted">
+            <span>@(post.Standing == BoardStanding.Active ? "Until" : "Expiry") @Format.Time(post.Expires)</span>
+            @if (post.Tags.Count > 0)
+            {
+                <span>For @string.Join(", ", post.Tags.Select(Name))</span>
+            }
+
+            @if (post.About.Count > 0)
+            {
+                <span>About @string.Join(", ", post.About)</span>
+            }
+
+            @if (Commands is not null && post.WithdrawnBy is null)
+            {
+                <button type="button" class="as-link" disabled="@(_withdrawing == post.Id)" @onclick="() => WithdrawAsync(post.Id)">Withdraw</button>
+            }
+        </div>
+    </text>;
+
+    private async Task WithdrawAsync(long post)
+    {
+        if (Commands is not { } commands || _withdrawing is not null)
+        {
+            return;
+        }
+
+        (_withdrawing, _refused) = (post, null);
+        var outcome = await commands.WithdrawPostAsync(Id, post);
+        (_withdrawing, _refused) = (null, outcome.Done ? null : outcome.Message);
+    }
+
+    protected override void OnInitialized() => World.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => World.Changed -= OnChanged;
+}
