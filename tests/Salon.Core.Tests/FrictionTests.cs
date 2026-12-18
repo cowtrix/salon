@@ -120,8 +120,32 @@ public class FrictionTests
 
         var item = Assert.Single(Of(FrictionKind.WentRound, Rounds(5, moves.Dequeue)));
 
-        Assert.Equal(("implement", 4, 5), (item.StepId, item.Attempt!.Value, item.Count!.Value));
+        Assert.Equal(((string?)null, (int?)null, 5), (item.StepId, item.Attempt, item.Count!.Value));
         Assert.Equal(90, item.TokensByModel!["m"]);
+    }
+
+    [Fact]
+    public void Steps_that_go_round_together_are_one_item_with_the_tokens_of_all()
+    {
+        TaskEvent[] events =
+        [
+            .. Enumerable.Range(1, 4).SelectMany(n => (TaskEvent[])
+            [
+                .. n > 1 ? [Loop] : Array.Empty<TaskEvent>(),
+                Started("implement", n), Used(n, 10 * n), Finished("implement", n, commit: $"c{n}", files: $"f{n}"),
+                Started("check", n), Finished("check", n),
+                Started("review", n), Used(n, 100 * n) with { StepId = "review" }, Finished("review", n),
+            ]),
+            Loop, Started("implement", 5), Used(5, 50),
+        ];
+
+        var item = Assert.Single(Of(FrictionKind.WentRound, events));
+
+        Assert.Equal(5, item.Count);
+        Assert.Matches("`implement` 5.*`check` 4.*`review` 4", item.What);
+        Assert.Equal(40 + 50 + 400, item.TokensByModel!["m"]);
+        // The log opens with the task's start, a minute before the first of these.
+        Assert.Equal(Began.AddMinutes(1 + Array.FindIndex(events, e => e is StepStarted { StepId: "implement", Attempt: 4 })), item.At);
     }
 
     [Fact]
@@ -138,25 +162,22 @@ public class FrictionTests
     }
 
     [Fact]
-    public void A_later_attempt_that_changes_no_new_file_has_nothing_new()
+    public void A_later_attempt_that_succeeds_with_no_commit_has_nothing_new()
     {
         var item = Assert.Single(Of(FrictionKind.NothingNew,
-            Started("implement"), Finished("implement", commit: "a", files: ["x", "y"]),
-            Started("implement", 2), Used(2, 7), Finished("implement", 2, commit: "b", files: "x"),
-            Started("implement", 3), Finished("implement", 3, commit: "c", files: "z")));
+            Started("implement"), Finished("implement", commit: "a", files: "x"),
+            Started("implement", 2), Used(2, 7), Finished("implement", 2),
+            Started("implement", 3), Finished("implement", 3, commit: "b", files: "x")));
 
         Assert.Equal((2, 7L), (item.Attempt!.Value, item.TokensByModel!["m"]));
     }
 
     [Fact]
-    public void Nothing_is_guessed_of_files_an_old_log_does_not_name()
+    public void A_first_attempt_a_failed_one_or_a_check_with_no_commit_is_not_listed_as_nothing_new()
     {
-        Assert.Empty(Of(FrictionKind.NothingNew,
-            Finished("implement", commit: "a") with { Files = null },
-            Finished("implement", 2, commit: "b", files: "x")));
-        Assert.Empty(Of(FrictionKind.NothingNew,
-            Finished("implement", commit: "a", files: "x"),
-            Finished("implement", 2, commit: "b") with { Files = null }));
+        Assert.Empty(Of(FrictionKind.NothingNew, Finished("implement")));
+        Assert.Empty(Of(FrictionKind.NothingNew, Finished("implement", commit: "a", files: "x"), Finished("implement", 2, succeeded: false)));
+        Assert.Empty(Of(FrictionKind.NothingNew, Finished("check"), Finished("check", 2)));
     }
 
     [Fact]

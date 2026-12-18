@@ -221,7 +221,7 @@ public class PlanRecheckTests
         {
             using var repo = await Failed(of);
 
-            var told = Assert.Single(Owner.Events(Log(repo).State(), []), e => e.Key.StartsWith("branch:", StringComparison.Ordinal));
+            var told = Assert.Single(Owner.Events(Log(repo).State(), [], _ => []), e => e.Key.StartsWith("branch:", StringComparison.Ordinal));
 
             Assert.Contains("from the plan's page", told.Text);
             Assert.DoesNotContain("salon plan", told.Text);

@@ -332,6 +332,20 @@ public class PlanTaskTests
     }
 
     [Fact]
+    public async Task A_second_tick_of_its_own_step_is_answered_as_done_and_writes_nothing()
+    {
+        using var repo = Approved();
+
+        var result = await Start(repo, "t", Building(PlanStep("tick", "b"), PlanStep("tick", "b")), "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Empty(repo.Events("t").OfType<ToolCallRefused>());
+        var again = repo.Events("t").OfType<ToolCallFinished>().Last();
+        Assert.Equal((0, "Step b was ticked already, by TST-TK-1."), (again.ExitCode, again.Output));
+        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]] {by TST-TK-1}"), repo.Show("tst/pl-1", Document) + "\n");
+    }
+
+    [Fact]
     public async Task A_step_the_task_split_is_left_as_its_parts_say_when_its_work_is_merged()
     {
         using var repo = Approved();
@@ -346,7 +360,7 @@ public class PlanTaskTests
 
         var state = Plan(repo);
         Assert.Equal(["  - [x] [[b.1]] {by TST-TK-1} The half built.", "  - [ ] [[b.2]] The half left."], Assert.Single(state.Tasks).Parts);
-        var told = Owner.Events(state, []).Single(e => e.Key == "merged:t").Text;
+        var told = Owner.Events(state, [], _ => []).Single(e => e.Key == "merged:t").Text;
         Assert.Contains("split it into parts, which the plan's branch now has:\n\n  - [x] [[b.1]] {by TST-TK-1} The half built.\n  - [ ] [[b.2]] The half left.", told);
         Assert.Equal(["b.2"], PlanSchedule.Ready(state with { Owed = null }, plan, _ => true).Select(s => s.Letter));
 

@@ -45,11 +45,27 @@ public class LookToolTests
     }
 
     [Theory]
+    [InlineData("100", "100", 320, 240)]
+    [InlineData("-1", "0", 320, 240)]
+    [InlineData("9999", "9999", 3840, 2160)]
+    public void A_size_outside_its_range_is_taken_as_the_nearest_bound_and_said(string width, string height, int wide, int high)
+    {
+        var request = ToolCommands.Looking(Config(), ["v", "", width, height, "/a"]).Request!;
+
+        Assert.Equal((wide, high), (request.Width, request.Height));
+        Assert.Contains($"{wide} was used", request.Resized);
+        Assert.Contains($"{high} was used", request.Resized);
+    }
+
+    [Fact]
+    public void A_size_at_a_bound_is_taken_as_given_and_nothing_is_said_of_it() =>
+        Assert.Null(ToolCommands.Looking(Config(), ["v", "", "320", "2160", "/a"]).Request!.Resized);
+
+    [Theory]
     [InlineData(new[] { "", "", "", "", "/a" }, "Give a view")]
     [InlineData(new[] { "a b", "", "", "", "/a" }, "is not a view")]
-    [InlineData(new[] { "v", "", "100", "", "/a" }, "width")]
-    [InlineData(new[] { "v", "", "", "9999", "/a" }, "height")]
     [InlineData(new[] { "v", "", "x", "", "/a" }, "width")]
+    [InlineData(new[] { "v", "", "", "600.5", "/a" }, "height")]
     [InlineData(new[] { "v", "", "", "" }, "Give 1 to 6 paths; 0")]
     [InlineData(new[] { "v", "", "", "", "/1", "/2", "/3", "/4", "/5", "/6", "/7" }, "Give 1 to 6 paths; 7")]
     [InlineData(new[] { "v", "", "", "", "plane" }, "is not a path")]

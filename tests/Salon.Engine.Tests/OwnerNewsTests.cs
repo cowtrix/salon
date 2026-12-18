@@ -245,7 +245,7 @@ public sealed class OwnerNewsTests : IDisposable
             Stranded = [new StrandedStep("d", "TST-PL-2")],
         };
 
-        var events = Owner.Events(state, []);
+        var events = Owner.Events(state, [], _ => []);
 
         Assert.Equal(
             ["branch:task:1111111111111111", "branch:took-in:2222", "branch:landing:3333", "conflict:5555", "landed:c", "stranded:d:TST-PL-2"],

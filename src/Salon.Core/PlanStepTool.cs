@@ -40,7 +40,10 @@ public static class PlanStepTool
 
         if (step.Ticked)
         {
-            return new(null, $"{Name(step)} is ticked already.");
+            // A later attempt ticks again what an earlier one ticked: the document already says so.
+            return step.By == task
+                ? new(text, $"{Name(step)} was ticked already, by {task}.")
+                : new(null, $"{Name(step)} is ticked already.");
         }
 
         var written = Plans.TickBy(plan, text, [step.Letter], task);
