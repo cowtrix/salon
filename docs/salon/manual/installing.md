@@ -23,7 +23,11 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
   a merge may have broken a test that starts git, salon or a server.
 - **Salon's own tasks use the installed build.** A task on this repository is started with
   `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
-- A task stays on the build that started it. `decide` and `resume` hand over to that build.
+- A task is continued by the build in use. `resume`, `decide`, `retry`, `update`, `decline`,
+  `budget` and `answer` run on it, whichever build started the task. `task.json` keeps the
+  build that started the task, and each attempt's `stepStarted` records the build that ran it.
+  Where the build in use cannot read a task's files, it refuses, names the file and the build
+  that wrote it, and writes nothing.
 
 Salon starts Claude Code without `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so that an
 agent is charged to the sign-in Claude Code has and not to an API account; a headless run

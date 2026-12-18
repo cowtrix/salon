@@ -62,8 +62,7 @@ is asked: the server does it at its next look, once, as `salon retry` and `salon
 do, and tells the owner where a retry could not be made and how a bringing up to date
 went. `salon update` merges the plan's branch, or for a task of no plan the branch the
 repository is on, into the task's work; one that would conflict is not made, and the
-task says why. Like `retry` and `resume` it is handed to the build that started the
-task, and a task started by a build from before the command cannot be brought up to date.
+task says why. Like `retry` and `resume` it runs on the build in use.
 
 `add_budget` is the owner's tool for a task of its plan that stopped at a budget of its
 own: it adds tokens to that budget, no more than the plan has left, and the server then
