@@ -29,3 +29,15 @@ check refuses a plan with more steps than letters. What the cap means for plans 
 already pass z, and whether revisions re-letter steps, is for the task to settle.
 
 Tracked by: SAL-TK-564 (`20261218-2136-reviewed`), the 26-step limit and lettering; SAL-TK-565 (`20261218-2136-reviewed-2`), the plan view at large sizes.
+
+**A code task cannot change the concept its code changes.** SAL-TK-564's brief asked it to
+change SAL-CN-7, SAL-CN-8 and SAL-CN-11 with the code, as the repository's `CLAUDE.md` asks
+("A change to what salon does changes its concept or the manual in the same commit"). The
+`reviewed` workflow writes only `src/**` and `tests/**`, so the step was refused and the task
+escalated after spending about 1.2M input tokens. SAL-TK-562 met the same gap quietly: it
+landed without changing `manual/installing.md` or SAL-CN-3, which still stated the old rule
+until they were changed by hand (`480fc86e`). No built-in workflow writes code and the
+concepts and manual together, so the rule can be kept only by a second task or by hand, and
+the step learns of the gap only when a write is refused.
+
+Tracked by: not yet.
