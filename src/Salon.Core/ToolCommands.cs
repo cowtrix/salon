@@ -120,7 +120,10 @@ public static class ToolCommands
     /// <summary>Stands among the names of a call to <c>test</c> that leaves the project's <c>within</c> out. No name has a ':'.</summary>
     public const string EveryTier = "everyTier:true";
     public const int LongestName = 200;
-    public const int MostNames = 20;
+    public const int MostNames = 60;
+
+    /// <summary>A Windows command line holds 8191 characters, and the shell's own words are part of it.</summary>
+    public const int LongestCommandLine = 8000;
 
     /// <summary>Nothing here means anything to cmd or sh once the selection is quoted.</summary>
     private const string TemplatePunctuation = " ._~=|&!(),-";
@@ -332,7 +335,10 @@ public static class ToolCommands
         }
 
         var quoted = windowsShell ? $"\"{selection}\"" : $"'{selection}'";
-        return new ToolPlan(settings.Selected.Replace(SelectionPlaceholder, quoted, StringComparison.Ordinal), null);
+        var line = settings.Selected.Replace(SelectionPlaceholder, quoted, StringComparison.Ordinal);
+        return line.Length > LongestCommandLine
+            ? Refuse($"The selection makes a command line of {line.Length} characters, and at most {LongestCommandLine} can be run. Select fewer names, or whole classes.")
+            : new ToolPlan(line, null);
     }
 
     /// <summary>The names a call to <c>test</c> selects, and whether it leaves <c>within</c> out.</summary>

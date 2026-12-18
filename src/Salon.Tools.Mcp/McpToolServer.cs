@@ -169,7 +169,7 @@ internal sealed class StepToolCalls
     [Description("Runs the project's tests in your working directory and returns the exit code and a report of what failed when one can be made from the output, otherwise the whole output. A project may filter a selection; the answer says so where it did. Ask `report` for more about a failed test.")]
     public static Task<string> Test(
         IHttpContextAccessor accessor,
-        [Description("Names of test classes or methods to run, made of letters, digits, '.' and '_'. Leave out to run the project's whole test command.")] string[]? select = null,
+        [Description("Names of test classes or methods to run, at most 60, made of letters, digits, '.' and '_'. Leave out to run the project's whole test command.")] string[]? select = null,
         [Description("True to run a selection without the project's filter, so that a selected test of any tier runs. Only with select.")] bool everyTier = false,
         CancellationToken cancellationToken = default) =>
         Call(accessor, "test", everyTier ? [.. select ?? [], ToolCommands.EveryTier] : select ?? [], cancellationToken);
