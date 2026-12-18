@@ -1747,7 +1747,7 @@ characters.
 | `broke off` | A call of a salon tool that was stopped at a call's time, or that salon could not carry out; for the latter, why is quoted. |
 | `repeated` | The same harness call, name and input, 3 or more times in one attempt with no file changed between them; or the same salon tool and selection refused or broken off 3 or more times in one attempt. |
 | `went round` | A step that reached 4 attempts, counting its first and each later one that was the first it started after a loop, a gate's send-back or a retry. An attempt run for answers, for a conflict alone or again after its time is not counted. The tokens are those of the 4th counted attempt and all after it. |
-| `nothing new` | A second or later attempt of an authoring step that changed no file its earlier attempts had not, with its tokens. A failed attempt that committed nothing is not one, and nothing is said of a step once the log does not name the files of one of its commits. |
+| `nothing new` | A second or later attempt of an authoring step that succeeded and committed nothing, with its tokens. A failed attempt is not one, nor is one that committed, whichever files it changed. |
 | `passed unchanged` | A check that failed and later passed with no new commit of the task's work, bringing up to date or conflict begun between. The failed tests are named where the check's report reader can name them. |
 | `waited` | The task's waits to start and for the machine's resources, as one item, where they come to 5 minutes or more in all. Also each escalation and budget stop, with how long it stood until it was retried, set to wait for another task, given more budget or given up, or that it has not been acted on. |
 | `stopped` | An escalation, a budget stop, a step or a check stopped at its time, and a write outside the write scope, whether it failed the attempt or was put back. |
@@ -2746,8 +2746,8 @@ engine's driver is the first thing built.
 ### Friction
 
 Salon writes `## Friction` in every task summary. It counts what the task's log shows got in
-its way: calls refused, broken off or repeated; steps that went round, and attempts that changed
-nothing new; checks that failed and then passed on unchanged work; long waits, and how long each
+its way: calls refused, broken off or repeated; steps that went round, and later attempts that
+changed nothing; checks that failed and then passed on unchanged work; long waits, and how long each
 escalation or budget stop stood; stops; and the findings of reviews that passed. Section 8 says
 what each takes to be counted. Apart from these it quotes what agents reported themselves. Where
 the log has nothing of the kind, the section says "None the log has." These are reviewed when a plan closes and turned into changes to this document or new
@@ -3132,6 +3132,26 @@ have then removed the PR-7 answer as it was effectively closed."
 
 Proposed: when an answer arrives, the agent checks its other open questions, withdraws those
 the answer settles, and says which, citing the answer. This holds for the Desk and owners too.
+
+### Observed: a Specialist ran on the cheapest model by default
+
+2026-12-18, Nova. All ten of Migration's turns ran on `claude-haiku-5-5`. No one chose that.
+Nova's `roleModels` sets `desk` and `owner` to Sonnet and says nothing of `specialist`, as
+manual/workflows.md and its example `model-roles.json` ask. `ModelSelection.ConversationModel`
+then falls back to a model named `strong`, and Nova has none, so it takes the first model
+listed, which is Haiku. Salon's own repository names a model `strong` and so gets Sonnet.
+
+Migration's misses were mostly of judgement: it dispatched before surveying, started a batch
+the moment the last landed, proposed a plan in the same turn it asked why its work was
+refused, left a settled question open, and held for a brief that had already landed in its
+definition. The person, 2026-12-18: "Orchestration is a complex task and requires deep
+understanding of the whole picture - Desks and Specialists should be probably on the higher end
+models, not the cheapest."
+
+Proposed: the agents that orchestrate, the Desk, plan owners and Specialists, run on a strong
+model. The example catalogue and the manual set all three. Where a repository leaves one unset,
+salon does not fall back to whichever model is listed first; it takes the default provider's
+heaviest model and the page says which, or it refuses the turn with the setting to add.
 
 ### Salon changing salon
 

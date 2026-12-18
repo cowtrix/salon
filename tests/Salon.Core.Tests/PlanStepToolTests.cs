@@ -58,6 +58,20 @@ public class PlanStepToolTests
         Assert.Equal("Part c.2 is ticked, by SAL-TK-7, and with it step c, every part of which is ticked.", write.Said);
     }
 
+    [Fact]
+    public void A_task_that_ticks_its_own_tick_again_succeeds_and_changes_nothing_but_may_not_split_it()
+    {
+        var ticked = Tick("b", "b").Text!;
+
+        var again = PlanStepTool.Ticking(One, ticked, "b", ["b"], Task);
+        var split = PlanStepTool.Splitting(One, ticked, "b", """[{ "text": "One.", "built": true }, { "text": "Two." }]""", ["b"], Task);
+
+        Assert.Equal((ticked, "Step b was ticked already, by SAL-TK-7."), (again.Text, again.Said));
+        Assert.Null(split.Text);
+        Assert.StartsWith("Step b is ticked already.", split.Said);
+    }
+
+    // c.1 is ticked by another task, a by hand.
     [Theory]
     [InlineData("c", new[] { "c" }, "Step c is split into parts. Tick the parts the task built")]
     [InlineData("c.1", new[] { "c" }, "Part c.1 is ticked already.")]
