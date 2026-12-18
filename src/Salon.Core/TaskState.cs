@@ -210,6 +210,9 @@ public sealed record TaskState
     /// <summary>Per step and attempt, the reports of friction it has left. A refused call is none.</summary>
     public ImmutableDictionary<(string StepId, int Attempt), int> FrictionReports { get; init; } = ImmutableDictionary<(string StepId, int Attempt), int>.Empty;
 
+    /// <summary>Per step and attempt, the posts it has put on the project board. A refused call is none.</summary>
+    public ImmutableDictionary<(string StepId, int Attempt), int> BoardPosts { get; init; } = ImmutableDictionary<(string StepId, int Attempt), int>.Empty;
+
     /// <summary>Per check name, its latest result.</summary>
     public ImmutableDictionary<string, CheckResult> Checks { get; init; } = ImmutableDictionary<string, CheckResult>.Empty;
 
@@ -360,6 +363,7 @@ public sealed record TaskState
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
+            ToolCallStarted { Tool: BoardTools.Post } x => this with { BoardPosts = BoardPosts.SetItem((x.StepId, x.Attempt), BoardPosts.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             FrictionReported x => this with { FrictionReports = FrictionReports.SetItem((x.StepId, x.Attempt), FrictionReports.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             UsageReported x => Counting(x),
             DriverDied => this with { DiedSinceStep = true },

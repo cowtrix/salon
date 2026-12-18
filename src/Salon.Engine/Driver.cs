@@ -2982,6 +2982,9 @@ public sealed class Driver
                     worktree.PrivateEntry, cancellationToken),
                 address: kind => RequestAddress(step, action.Attempt, kind),
                 definition: SpecialistDrafting.Is(workflow) ? () => CheckDefinition(worktree, head) : null);
+            var board = step.Kind == StepKind.Author ? new StepBoard(driver.DataFolder, config, Repo, driver._sourceControl, driver._time) : null;
+            tools.Board = board;
+            tools.Posted = State.BoardPosts.GetValueOrDefault((step.Id, action.Attempt));
             var capabilities = provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -3006,7 +3009,8 @@ public sealed class Driver
                     Attempt = action.Attempt,
                     Role = step.Role,
                     // Every step runs in a working copy made for it.
-                    Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since),
+                    Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since,
+                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id))),
                     Model = model,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Folder,
@@ -3231,12 +3235,12 @@ public sealed class Driver
         }
 
         /// <summary>A step's prompt. A delegated task's says what bounds its writing besides the step's scope.</summary>
-        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since)
+        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board)
         {
             var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null;
             // The plan's territory is one of those bounds, and not the step's scope as it is for other tasks.
             var state = authority is null ? State : State with { Territory = null };
-            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since);
+            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board);
             return authority is null ? prompt : $"{prompt}\n\n{authority.Told()}";
         }
 

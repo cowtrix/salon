@@ -33,6 +33,50 @@ internal sealed record LeftBehind(long Call, string Tool, IReadOnlyDictionary<st
 /// <summary>A carried-out call to build or test, kept for the attempt so that <c>report</c> can be asked about it. Numbered from 1.</summary>
 internal sealed record RecordedCall(int Number, string Tool, string Output, CommandReport? Report);
 
+/// <summary>The repository's board as one attempt of an authoring step reaches it.</summary>
+/// <param name="dataFolder">Null where the machine keeps nothing for salon, so that there is no board.</param>
+internal sealed class StepBoard(
+    string? dataFolder, SalonConfig config, IRepository repository, SourceControl.ISourceControl sourceControl, TimeProvider time)
+{
+    public IRepository Repository => repository;
+
+    public TimeProvider Time => time;
+
+    public ProjectBoard Open()
+    {
+        const string Nowhere = "Salon has nowhere on this machine to keep a board: the repository is not on its list of repositories.";
+        if (dataFolder is null)
+        {
+            throw new BoardException(Nowhere);
+        }
+
+        try
+        {
+            var root = Path.GetFullPath(repository.MainRootFolder);
+            var listed = new RepositoryList(dataFolder, sourceControl).Read()
+                .FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase));
+            return listed is null ? throw new BoardException(Nowhere) : new ProjectBoard(dataFolder, listed.Key, config.Board, time);
+        }
+        catch (RepositoryListException e)
+        {
+            throw new BoardException(e.Message);
+        }
+    }
+
+    /// <summary>The active posts by others, or none where the board cannot be read: that stops no step.</summary>
+    public IReadOnlyList<BoardPost> Unread(BoardAgent reader)
+    {
+        try
+        {
+            return Open().Unread(reader);
+        }
+        catch (Exception e) when (e is BoardException or IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+}
+
 /// <summary>Carries out the tool calls of one attempt of a step, one at a time, in that attempt's worktree.</summary>
 internal sealed class StepTools : IStepTools, IAsyncDisposable
 {
@@ -157,6 +201,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     }
 
     public IReadOnlyList<string> Names { get; }
+
+    /// <summary>The repository's board. Set before the first call of an attempt; a step with none is refused its tools.</summary>
+    public StepBoard? Board { private get; set; }
+
+    /// <summary>The posts this attempt made before it was resumed, which count toward the most it may make.</summary>
+    public int Posted { private get; set; }
 
     /// <summary>Why the agent said the step cannot be done, once it has.</summary>
     public string? Cannot { get; private set; }
@@ -319,6 +369,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == Rights.ReadLogTool)
             {
                 return ReadLog(select);
+            }
+
+            if (BoardTools.All.Contains(tool))
+            {
+                return OnBoard(tool, select);
             }
 
             if (tool == PlanNotes.Tool)
@@ -1088,6 +1143,33 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         return new ToolCallResult(
             refused is null ? "Kept as this step's report. Calling again replaces it." : $"Kept as this step's report, without the suggested act: {refused} Call again to replace it.",
             0);
+    }
+
+    private ToolCallResult OnBoard(string tool, IReadOnlyList<string> given)
+    {
+        // By the step's kind too, and not by what it is offered alone: a reviewer shares no board with its author.
+        if (_step.Kind != StepKind.Author || !Names.Contains(tool) || Board is not { } board)
+        {
+            return Refuse(tool, given, "This step has no project board.");
+        }
+
+        var calls = new BoardCalls(BoardAgent.TaskStep(_taskId, _step.Id), board.Time, board.Open, () => board.Repository);
+        var spent = Posted >= BoardTools.MostPostsInAnAttempt ? $"You may post at most {BoardTools.MostPostsInAnAttempt} times in an attempt." : null;
+        var (text, refused) = calls.Call(tool, given, spent);
+        if (refused)
+        {
+            return Refuse(tool, given, text);
+        }
+
+        // A post's words are on the board, and are not copied to the log.
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = tool == BoardTools.Post ? [] : Shown(given) });
+        _append(Finished(started, 0, tool == BoardTools.Read ? $"Gave {text.Length} characters." : text, ToolCallFinished.Completed));
+        if (tool == BoardTools.Post)
+        {
+            Posted++;
+        }
+
+        return new ToolCallResult(text, 0);
     }
 
     private ToolCallResult FrictionSaid(IReadOnlyList<string> given)

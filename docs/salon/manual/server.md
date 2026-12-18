@@ -75,6 +75,11 @@ The Desk, a Specialist and a plan's owner are
 in their turns. `board.json`, in the folder of such a conversation, records what the last turn
 was shown, until a turn answers.
 
+Each attempt of an
+[authoring step is given the posts and offered the tools](../concepts/SAL-CN-14-board.md#authoring-steps)
+too. No mark is kept for a step. The task's log records its calls, without the words of a post,
+and counts the posts of each attempt from them. A reviewing step has neither.
+
 `salon.json` may set two times in days under `board`: `maxActiveDays`, the longest a post is
 active (14), and `archiveDays`, when a post is archived, counted from posting (90). Each is at
 least 1, and `archiveDays` is not less than `maxActiveDays`.

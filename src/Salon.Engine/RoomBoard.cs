@@ -7,6 +7,120 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>
+/// The board's tools as one agent calls them, whatever kind of agent it is. How often it may post is the caller's to
+/// count.
+/// </summary>
+/// <param name="open">The repository's board. Throws where the agent can reach none.</param>
+internal sealed class BoardCalls(BoardAgent agent, TimeProvider time, Func<ProjectBoard> open, Func<IRepository> repository)
+{
+    /// <summary>What the call answers: the answer, or why it is refused.</summary>
+    /// <param name="spent">Why the agent may post no more, or null while it may.</param>
+    public (string Text, bool Refused) Call(string tool, IReadOnlyList<string> select, string? spent)
+    {
+        try
+        {
+            return tool switch
+            {
+                BoardTools.Post when select.Count == 6 => spent is null ? Post(select) : No(spent),
+                BoardTools.Read when select.Count == 2 => Read(expired: select[0] == "yes", before: select[1]),
+                BoardTools.Withdraw when select.Count == 1 => Withdraw(select[0]),
+                _ => No("That is not how this tool is called."),
+            };
+        }
+        catch (Exception e) when (e is BoardException or SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException)
+        {
+            return No(e.Message);
+        }
+    }
+
+    private (string, bool) Post(IReadOnlyList<string> select)
+    {
+        DateTimeOffset? expires = null;
+        if (select[1].Trim() is { Length: > 0 } days)
+        {
+            if (!int.TryParse(days, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var count) || Math.Abs((long)count) > 100_000)
+            {
+                return No("Give `days` as a whole number of days.");
+            }
+
+            expires = time.GetUtcNow().AddDays(count);
+        }
+
+        var tags = new List<BoardAgent>();
+        var named = Lines(select[2]);
+        if (named.Count > 0)
+        {
+            var specialists = Specialists();
+            foreach (var tag in named)
+            {
+                if (BoardTools.Tagged(tag, specialists) is not { } tagged)
+                {
+                    return No($"'{(tag.Length <= 60 ? tag : tag[..60])}' is no one a post can tag. Tag `desk`, a Specialist by name, or a plan's owner by the plan's address.");
+                }
+
+                tags.Add(tagged);
+            }
+        }
+
+        var post = open().Post(new BoardDraft(agent, select[0])
+        {
+            Expires = expires,
+            Tags = [.. tags.Distinct()],
+            Plans = Lines(select[3]),
+            Tasks = Lines(select[4]),
+            Paths = Lines(select[5]),
+        });
+        return ($"Posted as post {post.Id}. It gives no one a turn.", false);
+    }
+
+    /// <summary>Marks nothing given: what a turn was not told of is told to a later one, though read here.</summary>
+    private (string, bool) Read(bool expired, string before)
+    {
+        long? below = null;
+        if (before.Trim().TrimStart('#') is { Length: > 0 } given)
+        {
+            if (!long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            {
+                return No("Give `before` as the number of a post.");
+            }
+
+            below = id;
+        }
+
+        var posts = open().All();
+        IReadOnlyList<BoardPost> Standing(PostStanding standing) => [.. posts.Where(p => p.Standing == standing).Select(p => p.Post)];
+        return (BoardTelling.Page(Standing(PostStanding.Active), expired ? Standing(PostStanding.Expired) : null, agent, below), false);
+    }
+
+    private (string, bool) Withdraw(string given)
+    {
+        if (!long.TryParse(given.Trim().TrimStart('#'), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            return No("Give the number of the post.");
+        }
+
+        open().Withdraw(id, agent);
+        return ($"Withdrew post {id}.", false);
+    }
+
+    private IReadOnlyList<string> Specialists()
+    {
+        var opened = repository();
+        return
+        [
+            .. opened.ListFilesAt(opened.Head(), SpecialistDefinition.Folder)
+                .Where(path => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                .Select(path => Path.GetFileNameWithoutExtension(path)),
+        ];
+    }
+
+    private static IReadOnlyList<string> Lines(string given) =>
+        given.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static (string, bool) No(string why) => (why, true);
+}
+
+/// <summary>
 /// The project board as one lasting agent has it: what a turn is told of it, and its tools. Posting writes the
 /// board and nothing else, so it gives no one a turn.
 /// </summary>
@@ -20,6 +134,7 @@ internal sealed class RoomBoard(
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private readonly object _gate = new();
+    private readonly BoardCalls _calls = new(agent, time, () => new ProjectBoard(dataFolder, repositoryKey, config(), time), repository);
     private int _turn;
     private int _posted;
 
@@ -94,91 +209,30 @@ internal sealed class RoomBoard(
         {
             lock (_gate)
             {
-                return tool switch
+                if (tool == BoardTools.Post && (ConversationHost.Read(conversation).OpenTurn ?? 0) is var turn && turn != _turn)
                 {
-                    BoardTools.Post when select.Count == 6 => Post(select),
-                    BoardTools.Read when select.Count == 2 => Read(expired: select[0] == "yes", before: select[1]),
-                    BoardTools.Withdraw when select.Count == 1 => Withdraw(select[0]),
-                    _ => Refused("That is not how this tool is called."),
-                };
+                    (_turn, _posted) = (turn, 0);
+                }
+
+                var spent = _posted >= BoardTools.MostPostsInATurn ? $"You may post at most {BoardTools.MostPostsInATurn} times in a turn." : null;
+                var (text, refused) = _calls.Call(tool, select, spent);
+                if (refused)
+                {
+                    return Refused(text);
+                }
+
+                if (tool == BoardTools.Post)
+                {
+                    _posted++;
+                }
+
+                return new ToolCallResult(text, 0);
             }
         }
-        catch (Exception e) when (e is BoardException or SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return Refused(e.Message);
         }
-    }
-
-    private ToolCallResult Post(IReadOnlyList<string> select)
-    {
-        var turn = ConversationHost.Read(conversation).OpenTurn ?? 0;
-        if (turn != _turn)
-        {
-            (_turn, _posted) = (turn, 0);
-        }
-
-        if (_posted >= BoardTools.MostPostsInATurn)
-        {
-            return Refused($"You may post at most {BoardTools.MostPostsInATurn} times in a turn.");
-        }
-
-        DateTimeOffset? expires = null;
-        if (select[1].Trim() is { Length: > 0 } days)
-        {
-            if (!int.TryParse(days, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var count) || Math.Abs((long)count) > 100_000)
-            {
-                return Refused("Give `days` as a whole number of days.");
-            }
-
-            expires = time.GetUtcNow().AddDays(count);
-        }
-
-        var tags = new List<BoardAgent>();
-        var named = Lines(select[2]);
-        if (named.Count > 0)
-        {
-            var specialists = Specialists();
-            foreach (var tag in named)
-            {
-                if (BoardTools.Tagged(tag, specialists) is not { } tagged)
-                {
-                    return Refused($"'{(tag.Length <= 60 ? tag : tag[..60])}' is no one a post can tag. Tag `desk`, a Specialist by name, or a plan's owner by the plan's address.");
-                }
-
-                tags.Add(tagged);
-            }
-        }
-
-        var post = Open().Post(new BoardDraft(agent, select[0])
-        {
-            Expires = expires,
-            Tags = [.. tags.Distinct()],
-            Plans = Lines(select[3]),
-            Tasks = Lines(select[4]),
-            Paths = Lines(select[5]),
-        });
-        _posted++;
-        return new ToolCallResult($"Posted as post {post.Id}. It gives no one a turn.", 0);
-    }
-
-    /// <summary>Marks nothing given: what a turn was not told of is told to a later one, though read here.</summary>
-    private ToolCallResult Read(bool expired, string before)
-    {
-        long? below = null;
-        if (before.Trim().TrimStart('#') is { Length: > 0 } given)
-        {
-            if (!long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
-            {
-                return Refused("Give `before` as the number of a post.");
-            }
-
-            below = id;
-        }
-
-        var posts = Open().All();
-        IReadOnlyList<BoardPost> Standing(PostStanding standing) => [.. posts.Where(p => p.Standing == standing).Select(p => p.Post)];
-        return new ToolCallResult(
-            BoardTelling.Page(Standing(PostStanding.Active), expired ? Standing(PostStanding.Expired) : null, agent, below), 0);
     }
 
     private (long Answered, IReadOnlyList<long> Shown) ShownThisTurn()
@@ -187,32 +241,7 @@ internal sealed class RoomBoard(
         return (answered, Recorded() is { } kept && kept.Answered == answered ? kept.Shown : []);
     }
 
-    private ToolCallResult Withdraw(string given)
-    {
-        if (!long.TryParse(given.Trim().TrimStart('#'), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
-        {
-            return Refused("Give the number of the post.");
-        }
-
-        Open().Withdraw(id, agent);
-        return new ToolCallResult($"Withdrew post {id}.", 0);
-    }
-
     private ProjectBoard Open() => new(dataFolder, repositoryKey, config(), time);
-
-    private IReadOnlyList<string> Specialists()
-    {
-        var opened = repository();
-        return
-        [
-            .. opened.ListFilesAt(opened.Head(), SpecialistDefinition.Folder)
-                .Where(path => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                .Select(path => Path.GetFileNameWithoutExtension(path)),
-        ];
-    }
-
-    private static IReadOnlyList<string> Lines(string given) =>
-        given.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
 
