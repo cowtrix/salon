@@ -28,12 +28,15 @@ Territory: src/**, tests/**, CLAUDE.md, AGENTS.md, docs/salon/README.md, docs/sa
   for a message's report, and in the description of `send_report` in
   `src/Salon.Tools.Mcp/McpToolServer.cs`. `AgentReports` accepts the kind, the page draws
   `FindingKind.Note`, and `docs/salon/manual/workflows.md` lists the kind.
+- `AgentReports.Result` names each finding of a logged report by the same list of kinds that
+  `AgentReports.Read` accepts. Where a reviewer sent findings, `Driver` makes the step's result
+  from the findings, and the reviewer's last message is not part of the result.
 - `docs/salon/tasks/**` is a protected path (`Policy.BuiltInProtectedPaths`). No salon task can
   write a task summary there.
 
 ## Catch-alls found
 
-- The `note` report kind, in the places above.
+- The `note` report kind, in the places above. `SAL-PL-49s` removes the kind.
 - `Texts/desk.md`: "the design is in `docs/salon/design.md`", one file for the design.
 - `Texts/plan.md` and `Texts/review-plan.md`: `docs/salon/design.md` as the document that
   describes behaviour and holds the page's rules.
@@ -77,9 +80,17 @@ part of a plan, the Specialist's notes, the Desk's notes and the hand-over note.
   `research_notes/salon unbuilt/` holds the triage tiers and model profiles of section 4, the
   unbuilt provider features of section 5 and skills as a step feature of section 13, and no plan
   owes them.
+- **Choice 259 of SAL-TK-548: the `note` report kind.** Option a (cowtrix, 2026-12-18):
+  "Remove it". Leads to: "Reports take only `to fix`, `unverified` and `follow-up`; anything else
+  goes in the agent's last message. New `note` findings are refused; old logs still read and
+  draw."
 
 ## The author's choices
 
+- A reviewer's last message is not part of the step's result where the reviewer sent findings.
+  The reviewer's prompt therefore tells the reviewer that what is none of the three kinds goes in
+  the last message, and that the author is not given the last message. No new place for a
+  reviewer's remarks is added.
 - The rules the page keeps move to a new file, `docs/salon/styles/layout.md`. The styles folder
   already holds what judges the page. `AGENTS.md` names the file, so salon's planners and
   reviewers hear of the file and other repositories do not.
@@ -112,12 +123,13 @@ part of a plan, the Specialist's notes, the Desk's notes and the hand-over note.
 - [ ] [[g]] {after r; small} **Generic texts name no design.md.** In `src/Salon.Core/Texts/desk.md`, `plan.md` and `review-plan.md`, no line names `docs/salon/design.md`. The texts send the agent to the documents that the repository's context files, map or README name, for documents to keep in step and for rules about places on the page. The rule that conversations take place in the command bar is salon's own page rule: the two plan texts drop the rule, and `docs/salon/styles/layout.md` holds the rule. `src/Salon.Engine/Templates/docs.json` no longer lists `docs/salon/design.md`. The step updates `docs/salon/manual/workflows.md` and the expected list in `tests/Salon.Engine.Tests/DeskRoomWritesTests.cs`. The text rules of `TextRulesTests` pass.
 - [ ] [[h]] {after e} **Unbuilt observed fixes get a plan.** The step reads the summaries that hold the moved incidents under `docs/salon/tasks/`, and checks each proposal against the code. The step writes `docs/salon/plans/observed_fixes_plan.md`, with one step for each proposal that is not built, and each step cites the summary by path. The step's account names each built proposal with the code that builds the proposal. `salon plan check` accepts the new plan.
 - [ ] [[j]] {small} **A Specialist's findings have homes.** In `src/Salon.Core/Texts/specialist.md`, a finding about what a term means goes to the term's concept, and a finding about behaviour goes to the document that the repository's context files, map or README name for the behaviour. The text no longer offers the project's documentation at large as the home of a finding. The text rules of `TextRulesTests` pass.
+- [ ] [[s]] {after g, SAL-PL-48} **Reports lose the `note` kind.** `AgentReports.Read` in `src/Salon.Core/AgentReports.cs` refuses a finding of kind `note`, and the refusal names `to fix`, `unverified` and `follow-up`. A `note` finding that a task's log or a conversation's log already holds is still read, is still named `note` by `AgentReports.Result`, and is still drawn by the page. `src/Salon.Core/Texts/author-report.md`, `src/Salon.Core/Texts/report-message.md`, the reviewer's list in `src/Salon.Core/PromptBuilder.cs` and the `send_report` description in `src/Salon.Tools.Mcp/McpToolServer.cs` offer the three kinds only. An author is told that anything else goes in the last message, and an agent that reports with a message is told that anything else goes in the message. A reviewer is told what "The author's choices" says of a reviewer. The made-up reports of `src/Salon.Mock/Scenes.cs` hold no `note` finding. The step updates each page under `docs/salon/manual/` that lists the kinds, `workflows.md` among them. Tests in `tests/Salon.Core.Tests/` catch a new `note` finding being accepted, and a logged `note` finding breaking a review's result. The text rules of `TextRulesTests` pass.
 - [ ] [[k]] {after f, r; small} **Draft the new design map.** The step writes `docs/salon/design-map.md`, at most 100 lines, under the headings "What salon is for", "Intentions and goals" and "Where to read on". The last heading points at the concepts, the manual, the styles and the plans. The draft holds no incident, process history or list of decisions.
 - [ ] [[m]] {after g, h, j, k; gate} **The new design map.**
   - Read: `docs/salon/design-map.md`, "What salon is for"
   - Read: `docs/salon/design-map.md`, "Intentions and goals"
   - Read: `docs/salon/design-map.md`, "Where to read on"
-- [ ] [[n]] {after m, SAL-PL-48} **The map replaces design.md.** The step writes the approved text of `docs/salon/design-map.md` over `docs/salon/design.md` and deletes `design-map.md`. Before cutting, the step moves to its home anything that was added to `design.md` after `SAL-PL-49b`, `SAL-PL-49c`, `SAL-PL-49d`, `SAL-PL-49f` and `SAL-PL-49r` read the file. `CLAUDE.md`, `AGENTS.md` and `docs/salon/README.md` describe `design.md` as a map of intention, and say that frictions go to summaries. Every citation of a removed section or heading of `design.md` is repointed, in concepts, manual pages, active plans and `src/Salon.Eval/Cases/README.md`. A search for "design.md" shows no pointer at removed text.
+- [ ] [[n]] {after m, s} **The map replaces design.md.** The step writes the approved text of `docs/salon/design-map.md` over `docs/salon/design.md` and deletes `design-map.md`. Before cutting, the step moves to its home anything that was added to `design.md` after `SAL-PL-49b`, `SAL-PL-49c`, `SAL-PL-49d`, `SAL-PL-49f` and `SAL-PL-49r` read the file. `CLAUDE.md`, `AGENTS.md` and `docs/salon/README.md` describe `design.md` as a map of intention, and say that frictions go to summaries. Every citation of a removed section or heading of `design.md` is repointed, in concepts, manual pages, active plans and `src/Salon.Eval/Cases/README.md`. A search for "design.md" shows no pointer at removed text.
 - [ ] [[p]] {after n; gate} **design.md is cut to a map.**
   - Read: account of SAL-PL-49n
 - [ ] [[q]] {after p; human} **Check Nova against the new texts.** Install the build, and in Nova start a planning task and a documentation task. Check that the planner reads Nova's own documents, and that no Nova document lost a workflow that must write the document.
