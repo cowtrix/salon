@@ -89,6 +89,26 @@ internal static class LongTexts
         One thing for the reviewer: the old progress bar wrote <b>raw HTML</b> into the log, as in <script>alert('progress')</script>. It is gone, and the log holds plain text now.
         """.ReplaceLineEndings("\n");
 
+    /// <summary>A change to Markdown with a paragraph or a step to a line, and a string with nowhere to break.</summary>
+    public static readonly string Change = """
+        diff --git a/docs/export.md b/docs/export.md
+        --- a/docs/export.md
+        +++ b/docs/export.md
+        @@ -1,7 +1,8 @@
+         # Exports
+
+        -A large export writes its rows in batches of a thousand, and records how far it got after each batch, so that a broken run can be taken up where it stopped. The record is kept beside the export and is cleared away when the export ends well. A person who exports a year of orders therefore loses at most a minute when the connection drops, and never has to ask support for the file instead.
+        +A large export writes its rows in batches of five hundred, and records how far it got after each batch, so that a broken run can be taken up where it stopped. The record is kept beside the export and is cleared away a week after the export ends well. A person who exports a year of orders therefore loses at most a minute when the connection drops, and never has to ask support for the file instead.
+
+        -1. **Exports record progress.** After a batch is flushed, the writer records the number of the batch and the bytes written so far; the record is written after the flush, never before, so that it never claims more than the file holds.
+        +1. **Exports record progress.** After a batch is flushed, the writer records the number of the batch, its checksum and the bytes written so far; the record is written after the flush, never before, so that it never claims more than the file holds.
+         2. **A broken export is resumed.** The export reads its record, cuts the file to the bytes recorded and goes on from the next batch, and it starts over where the file is shorter than the record says.
+        -See the record at https://exports.example.com/records/2025/orders/batch-000041/checksum/9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0
+        +See the record at https://exports.example.com/records/2026/orders/batch-000041/checksum/9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0
+        +
+        +ExportRecordsAreKeptForOneWeekAfterTheExportEndsWellAndThenClearedAwayByTheNightlyIndexWhichAlsoLogsWhatItHasClearedSoThatNothingIsLostWithoutATrace
+        """.ReplaceLineEndings("\n");
+
     public static readonly string Escalation = """
         ## The check `test` fails on the plan's branch
 
