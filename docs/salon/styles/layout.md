@@ -108,7 +108,8 @@ A task, one of its steps and one of its attempts are one view, in the column and
 page.
 
 - Above the tabs stand only the head, the toolbar, the facts and what needs the person.
-  Nothing follows the open panel.
+  A task's overrun of its estimate is part of the head, and is never folded. Nothing follows
+  the open panel.
 - The tabs are Step, Workflow, Brief, Budget, Change and Records. Each thing is in one tab.
 - Step opens for a new selection. An update of the feed keeps the tab.
 - **Step** is the chosen attempt. The transcript is its main reading and is shown without
@@ -120,7 +121,8 @@ page.
 - **Workflow** is the graph of the task, with each step's state and model.
 - **Brief** shows only recorded texts, each with its source, and says that the whole prompt
   is not recorded.
-- **Budget** is the spend against the task's limit, by step and by model.
+- **Budget** is the spend against the task's limit, by step and by model, and shows the
+  step's estimate beside it.
 - **Change** holds the attempt's write scope and files, as one tree, apart from the task's
   diff.
 - **Records** holds the task's report, friction, summary and outcome.
