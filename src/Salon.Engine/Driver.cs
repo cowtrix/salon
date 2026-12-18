@@ -109,6 +109,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
 
     /// <summary>The checks not run, since nothing they read changed.</summary>
     public IReadOnlyList<string> SkippedChecks { get; init; } = [];
+
+    /// <summary>The task waits after stopping at twice its step's estimate.</summary>
+    public bool StepStop { get; init; }
 }
 
 internal enum DriverPoint
@@ -929,11 +932,13 @@ public sealed class Driver
 
             // What the task has used now, under the weights now, whatever the log's stop recorded.
             var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+            var bound = task.State.BoundingBudget;
             // A sum past the largest number wraps below what is used, and is refused with the rest.
-            if (tokens <= 0 || task.State.Budget + tokens <= used)
+            if (tokens <= 0 || bound + tokens <= used)
             {
+                var of = task.State.StepStop ? $"and stopped at twice its step's estimate, now {bound}" : $"of a budget of {bound}";
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {used} weighted tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)} weighted tokens.");
+                    $"Task '{taskId}' has used {used} weighted tokens {of}. Raise it by more than {Math.Max(0, used - bound)} weighted tokens.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
@@ -1553,7 +1558,7 @@ public sealed class Driver
                         Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason });
                         break;
                     case StopForBudget stop:
-                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget });
+                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = marks });
@@ -1814,6 +1819,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            StepStop = State.StepStop,
             SkippedChecks = [.. State.SkippedChecks],
             CatalogueUncommitted = State.CatalogueUncommitted,
             Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
@@ -2981,7 +2987,7 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
-                budget: () => State.Budget,
+                budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
                 address: kind => RequestAddress(step, action.Attempt, kind),

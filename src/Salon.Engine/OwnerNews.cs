@@ -259,6 +259,11 @@ public sealed class OwnerNews(
                     {
                         Settled(plan, ask, false, "the task it was to come after ended and was not merged.");
                     }
+                    else if (ask.Kind == Core.Owner.AddBudget && StepStopped(ask.Task))
+                    {
+                        // Asked at another stop, which the user has moved the task on from since.
+                        Settled(plan, ask, false, "it has since stopped at twice its step's estimate, which only the user may add to.");
+                    }
                     else if (after is null or { Merged: not null })
                     {
                         asks.Add((plan, ask));
@@ -272,6 +277,8 @@ public sealed class OwnerNews(
 
         return asks;
     }
+
+    private bool StepStopped(string taskId) => TaskState.Fold(Archive.Events(taskId).ReadFrom(0).Events).StepStop;
 
     /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>
     private static string? Told(PlanState state, Address plan)

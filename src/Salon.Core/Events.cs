@@ -711,6 +711,13 @@ public sealed record BudgetExceeded : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Specialist { get; init; }
+
+    /// <summary>
+    /// Set when the task reached the bound of its step, twice what it was expected to cost and what has been added
+    /// to that. <see cref="Budget"/> is then that bound.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Step { get; init; }
 }
 
 /// <summary>

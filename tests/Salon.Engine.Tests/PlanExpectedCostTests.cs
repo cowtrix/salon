@@ -43,6 +43,55 @@ public class PlanExpectedCostTests
     private static Task<long?> Recorded(SimulatedTestRepo repo, params string[] steps) =>
         Recorded(repo, new TaskOptions { TaskId = "new", Steps = steps });
 
+    /// <summary>Step a's task, expected to cost 100, whose author uses 300 tokens and whose reviewer reports none.</summary>
+    private static async Task<(Driver Driver, TaskResult Stopped)> PastTwice(SimulatedTestRepo repo, long? budget = null)
+    {
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing with { InputTokens = 300 })));
+        var options = new TaskOptions { TaskId = "new", Steps = ["TST-PL-1a"], Budget = budget };
+        return (driver, await driver.StartAsync(Templates.Load("reviewed"), options));
+    }
+
+    private static TaskView View(SimulatedTestRepo repo) => TaskView.Build("new", Templates.Load("reviewed"), repo.Events("new"));
+
+    [Fact]
+    public async Task A_task_stops_at_twice_its_expected_cost_and_goes_on_once_the_addition_clears_what_it_has_used()
+    {
+        using var repo = Approved();
+
+        var (driver, stopped) = await PastTwice(repo);
+
+        Assert.Equal(TaskOutcome.BudgetExceeded, stopped.Outcome);
+        var view = View(repo);
+        Assert.Equal((200L, 300L, 200L, true), (view.Budget, view.BudgetStop!.Used, view.BudgetStop.Budget, view.BudgetStop.Step));
+
+        await Assert.ThrowsAsync<SalonSetupException>(() => driver.RaiseBudgetAsync("new", 100));
+        var on = await driver.RaiseBudgetAsync("new", 101);
+
+        Assert.NotEqual(TaskOutcome.BudgetExceeded, on.Outcome);
+        // The addition gave the task no budget of salon.json's, and is in the bound it went to.
+        Assert.Equal(0, TaskState.Fold(repo.Events("new")).Budget);
+        Assert.Equal(301, View(repo).Budget);
+    }
+
+    [Fact]
+    public async Task Where_both_bounds_are_reached_the_stop_is_the_steps_and_each_is_added_to_apart()
+    {
+        using var repo = Approved();
+        var (driver, _) = await PastTwice(repo, budget: 250);
+        Assert.True(View(repo).BudgetStop!.Step);
+
+        var again = await driver.RaiseBudgetAsync("new", 200);
+
+        Assert.Equal(TaskOutcome.BudgetExceeded, again.Outcome);
+        var view = View(repo);
+        Assert.Equal((250L, false), (view.Budget, view.BudgetStop!.Step));
+
+        await driver.RaiseBudgetAsync("new", 100);
+
+        var state = TaskState.Fold(repo.Events("new"));
+        Assert.Equal((350L, 400L), (state.Budget, state.StepBound));
+    }
+
     [Theory]
     [InlineData("TST-PL-1c.1", 300L)]
     [InlineData("TST-PL-1c.1 TST-PL-1c.2", 300L)]

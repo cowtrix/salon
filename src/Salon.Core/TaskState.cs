@@ -159,6 +159,22 @@ public sealed record TaskState
     public bool RunningStepAsks => Phase == StepPhase.InProgress && !Finished && Outcome == TaskOutcome.Running && Unanswered.Any(q => q.StepId == CurrentStep);
     public long Budget { get; init; }
 
+    /// <summary>
+    /// The step's bound: twice <see cref="ExpectedCost"/> and what has been added to it, apart from
+    /// <see cref="Budget"/>. Null where the task has no expected cost.
+    /// </summary>
+    public long? StepBound { get; init; }
+
+    /// <summary>Set while the task waits because it reached <see cref="StepBound"/>.</summary>
+    public bool StepStop { get; init; }
+
+    /// <summary>The bound that stopped the task, or else the lowest one set; 0 where none is.</summary>
+    public long BoundingBudget =>
+        StepStop && StepBound is { } stopped ? stopped
+        : Outcome == TaskOutcome.BudgetExceeded && LimitUntil is null && !PlanStop ? Budget
+        : StepBound is { } bound && (Budget <= 0 || bound < Budget) ? bound
+        : Budget;
+
     /// <summary>Set while the task waits because its repository reached its limit for a period: when that period ends.</summary>
     public DateTimeOffset? LimitUntil { get; init; }
 
@@ -327,6 +343,8 @@ public sealed record TaskState
                 CatalogueUncommitted = x.CatalogueUncommitted,
                 Budget = x.Budget,
                 ExpectedCost = x.ExpectedCost,
+                // A figure of nothing bounds nothing, as a budget of 0 does not.
+                StepBound = x.ExpectedCost is > 0 and var expected ? 2 * expected : null,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,
             },
@@ -392,7 +410,7 @@ public sealed record TaskState
             CheckSkipped x => this with { Checks = Checks.Remove(x.Name), SkippedChecks = SkippedChecks.Add(x.Name) },
             FilesPutBack x => this with { PutBack = PutBack.Add(x) },
             Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
-            BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null },
+            BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
             ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
             ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
             GateOpened x => this with
@@ -453,7 +471,8 @@ public sealed record TaskState
                 ConflictMarked = ConflictMarked.Union(x.Marked),
             },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
-            BudgetRaised x => this with { Budget = Budget + x.Tokens, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
+            // An addition goes to the bound the task stopped at, and to no other.
+            BudgetRaised x => this with { Budget = StepStop ? Budget : Budget + x.Tokens, StepBound = StepStop ? StepBound + x.Tokens : StepBound, StepStop = false, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
             // A summary written before the task was declined does not say so, and is committed where nothing merges it.
             Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null },

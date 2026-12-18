@@ -72,9 +72,12 @@ public static class Owner
     /// <summary>The key the owner is told under of a task that waits, as it then stands.</summary>
     public static string TaskKey(TaskView task) => $"task:{task.TaskId}:{Desk.StandingOf(task)}:{Desk.Attempts(task)}";
 
-    /// <summary>Whether a task that waits is an escalation of its plan: it escalated, or stopped at a budget of its own.</summary>
+    /// <summary>
+    /// Whether a task that waits is an escalation of its plan: it escalated, or stopped at a budget of its own. A stop
+    /// at twice its step's estimate is none: it waits on the user from the start.
+    /// </summary>
     public static bool Escalated(TaskView task) =>
-        task is { Finished: false, Outcome: TaskOutcome.Escalated } or { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } };
+        task is { Finished: false, Outcome: TaskOutcome.Escalated } or { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null, Step: false } };
 
     /// <summary>Whether a key the owner was told under is of that task waiting as an escalation, and not stopped at its plan's budget or the repository's limit.</summary>
     public static bool EscalatedKey(string key, string taskId) =>
