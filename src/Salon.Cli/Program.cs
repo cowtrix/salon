@@ -259,7 +259,6 @@ public sealed class Program
                 ["validate", var workflow] => Validate(workflow),
                 ["task", var workflow, .. var rest] => await TaskAsync(workflow, rest),
                 ["decide", var taskId, "revise", "--reason", var note] when PlanHere().SendBack(taskId, note) is { } sentBack => sentBack,
-                ["decide" or "resume" or "retry" or "budget" or "decline" or "update" or "answer", var taskId, ..] when Elsewhere(taskId, _detachedAs ?? args) is { } exitCode => exitCode,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "decline"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
                 ["decide", var taskId, "approve" or "decline", "--reason", var reason] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason)),
@@ -420,7 +419,7 @@ public sealed class Program
     /// <summary>The machine's one server: every listed repository, from whichever folder it is started in.</summary>
     private async Task<int> ServeAsync(int port)
     {
-        if (Version == HandOver.Dev && SalonHome.IsMachineFolder(_data))
+        if (Version == SalonHome.Dev && SalonHome.IsMachineFolder(_data))
         {
             return Fail(SetupFailed,
                 $"A build of the source tree does not serve the machine's own data folder: it would take the installed server's place. " +
@@ -497,7 +496,7 @@ public sealed class Program
     /// <summary>A made-up world on the page, for building the page. No repository is read and nothing is started.</summary>
     private async Task<int> ServeMockAsync(string scene, int port)
     {
-        if (Version != HandOver.Dev)
+        if (Version != SalonHome.Dev)
         {
             return Fail(SetupFailed, "An installed salon serves no made-up world. Serve one from the source tree: dotnet run --project src/Salon.Cli -- serve --mock <scene>");
         }
@@ -581,33 +580,6 @@ public sealed class Program
         _terminal.TurnTo(shared, shared);
     }
 
-    /// <summary>The exit code of the task's own build when the command belongs there; null when it is to be done here.</summary>
-    private int? Elsewhere(string taskId, string[] args)
-    {
-        if (!IsHandable(args) || !Validator.IsValidTaskId(taskId))
-        {
-            return null;
-        }
-
-        var info = Driver.ReadTaskInfo(_working, taskId, _sourceControl);
-        var version = info.Version;
-        var builds = new InstalledBuilds(_data);
-        return HandOver.Choose(Version, version, builds.IsInstalled) switch
-        {
-            HandOverKind.Hand => Handed(builds.Executable(version!), version!, info.KnowsDecline ? args : HandOver.InEarlierWords(args)),
-            HandOverKind.Refuse when !SalonHome.IsVersionName(version!) => Fail(SetupFailed, $"Task '{taskId}' names a version of salon in its task.json that is not a version name, and cannot be continued by an installed build."),
-            HandOverKind.Refuse => Fail(SetupFailed, $"Task '{taskId}' was started by salon {version}, which is not installed in {builds.Versions}. This is salon {Version}. Install that version to continue the task: salon install {version}"),
-            _ => null,
-        };
-    }
-
-    private int Handed(string executable, string version, string[] args)
-    {
-        // Ctrl+C reaches the other build as well, which decides what to do with it.
-        _process.IgnoreInterrupt();
-        return _salon.HandTo(version, executable, args, Error);
-    }
-
     /// <summary>A path as the person gave it, which is read from the folder the command is given in.</summary>
     private string Full(string path) => Path.GetFullPath(path, _working);
 
@@ -630,20 +602,6 @@ public sealed class Program
         }
 
         return full;
-    }
-
-    /// <summary>Whether the command is one a build may hand to the build that started the task.</summary>
-    internal static bool IsHandable(string[] args)
-    {
-        var asked = args is [TaskLauncher.Detached, ..] ? args[1..] : args;
-        return asked
-            is ["resume", _] or ["decide", _, "approve" or "decline"] or ["decide", _, "approve" or "decline", "--reason", _]
-            or ["decide", _, "revise", "--reason", _] or ["decide", _, "revise", "--reason", _, "--to", _]
-            or ["retry", _] or ["retry", _, "--note", _] or ["retry", _, "--after", _] or ["retry", _, "--after", _, "--note", _]
-            or ["retry", _, "--note", _, "--after", _] or ["retry", _, "--waited", _] or ["update", _] or ["decline", _] or ["decline", _, "--reason", _]
-            || (asked is ["budget", _, var tokens] && long.TryParse(tokens, out _))
-            || (asked is ["answer", _, var question, var first, ..] && long.TryParse(question, out _)
-                && (asked is [_, _, _, "--withdraw"] or [_, _, _, "--option", _] or [_, _, _, "--option", _, _] || (asked.Length == 4 && !first.StartsWith("--", StringComparison.Ordinal))));
     }
 
     private async Task<Driver> NewDriver(IAgentProvider provider, IReadOnlyList<IAgentProvider> others)
@@ -677,7 +635,7 @@ public sealed class Program
     /// </summary>
     internal static string BuildLabel(string version, string? revision)
     {
-        if (version != HandOver.Dev || string.IsNullOrEmpty(revision))
+        if (version != SalonHome.Dev || string.IsNullOrEmpty(revision))
         {
             return version;
         }
@@ -687,7 +645,7 @@ public sealed class Program
 
     /// <summary>The build as a task's log records it: empty for a build of the source tree whose commit is not known.</summary>
     internal static string KnownBuild(string version, string? revision) =>
-        version == HandOver.Dev && string.IsNullOrEmpty(revision) ? "" : BuildLabel(version, revision);
+        version == SalonHome.Dev && string.IsNullOrEmpty(revision) ? "" : BuildLabel(version, revision);
 
     private static string? Metadata(string key) => typeof(Program).Assembly
         .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), inherit: false)
@@ -1195,7 +1153,7 @@ public sealed class Program
         }
     }
 
-    /// <summary>Ends a task as <c>salon decline</c> does, by the build that started it.</summary>
+    /// <summary>Ends a task as <c>salon decline</c> does.</summary>
     private async Task<bool> EndTaskAsync(string taskId, string reason) =>
         await CommandAsync(["decline", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
 

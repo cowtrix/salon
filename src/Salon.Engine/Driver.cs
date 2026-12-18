@@ -66,9 +66,6 @@ public sealed record TaskInfo
     /// <summary>The build of salon that started the task; null in tasks from before this was recorded.</summary>
     public string? Version { get; init; }
 
-    /// <summary>The build that started the task knows <c>decline</c>; false in tasks from before builds did.</summary>
-    public bool KnowsDecline { get; init; }
-
     /// <summary>The task's address; null in tasks from before addresses were given.</summary>
     public string? Address { get; init; }
 
@@ -260,7 +257,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
         }
 
-        return TaskInfoJson.Read(File.ReadAllText(path));
+        return TaskReading.Read(Path.GetDirectoryName(path)!, taskId, "task.json", TaskInfoJson.Read);
     }
 
     public async Task<TaskResult> StartAsync(Workflow workflow, TaskOptions options, CancellationToken cancellationToken = default)
@@ -408,7 +405,6 @@ public sealed class Driver
             OtherProviders = [.. _others.Keys],
             ProviderOptions = options.ProviderOptions,
             Version = options.Version,
-            KnowsDecline = true,
             Address = address.ToString(),
             WritesPlan = writes?.ToString(),
         };
@@ -613,6 +609,7 @@ public sealed class Driver
     {
         cancellationToken.ThrowIfCancellationRequested();
         var directory = Folder(taskId);
+        TaskReading.Require(directory, taskId);
         var log = new EventStore(Path.Combine(directory, "events.jsonl"));
         var kept = new KeptReplies(directory);
         text = text.ReplaceLineEndings("\n").Trim();
@@ -915,6 +912,12 @@ public sealed class Driver
     /// </summary>
     public Task<TaskResult> GiveUpAsync(string taskId, string? reason = null, CancellationToken cancellationToken = default)
     {
+        // Before anything is stopped: a task this build cannot read is left as it is.
+        if (Validator.IsValidTaskId(taskId))
+        {
+            TaskReading.Require(Path.Combine(TasksDirectory(_repo.RootFolder), taskId), taskId);
+        }
+
         StopDriver(taskId);
         return ActAsync(taskId, atGate: false, cancellationToken, task =>
         {
@@ -1119,6 +1122,7 @@ public sealed class Driver
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
         }
 
+        TaskReading.Require(directory, taskId);
         var workflow = SalonJson.ParseWorkflow(File.ReadAllText(workflowPath));
         var state = TaskState.Fold(new EventStore(Path.Combine(directory, "events.jsonl")).ReadAll());
         if (state.TaskBranch is null)

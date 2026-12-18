@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json.Nodes;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
@@ -322,8 +321,6 @@ public class InstallTests(InstalledSalon salon)
         }
     }
 
-    private const string Other = "0123456789ab";
-
     /// <summary>A task at its gate, started by a build of the source tree, with the version in task.json replaced.</summary>
     private static TestRepo TaskAtGate(string? version)
     {
@@ -341,7 +338,7 @@ public class InstallTests(InstalledSalon salon)
     }
 
     private (int ExitCode, string Output) InstalledIn(TestRepo repo, params string[] arguments) =>
-        Commands.Run(Path.Combine(salon.VersionFolder, Commands.ExecutableName), repo.Root, [("SALON_HOME", salon.Home), ("STUB_EXIT", "7")], arguments);
+        Commands.Run(Path.Combine(salon.VersionFolder, Commands.ExecutableName), repo.Root, [("SALON_HOME", salon.Home)], arguments);
 
     [Fact]
     public void A_task_records_the_build_that_started_it()
@@ -356,112 +353,13 @@ public class InstallTests(InstalledSalon salon)
         Assert.Equal(salon.Version, Driver.ReadTaskInfo(repo.Root, "r", RealGit.Source).Version);
     }
 
-    [Theory]
-    [InlineData("resume", "r")]
-    [InlineData("decline", "r", "--reason", "not \"worth\" it")]
-    public void A_command_for_a_task_of_another_installed_build_is_handed_to_that_build(params string[] command)
-    {
-        using var repo = TaskAtGate(Other);
-        var stub = Commands.InstallStub(salon.Home, Other);
-        try
-        {
-            var before = repo.Events("r").Count;
-            var drives = command[0] != "decline";
-
-            // An older build knows --detached, which the server gives it, and not --wait.
-            var waited = InstalledIn(repo, drives ? [.. command, "--wait"] : command);
-            var returning = InstalledIn(repo, command);
-
-            Assert.Equal((7, 7), (waited.ExitCode, returning.ExitCode));
-            Assert.Equal(command.Select(a => $"[{a}]"), Lines(waited.Output));
-            Assert.Equal((drives ? ["--detached", .. command] : command).Select(a => $"[{a}]"), Lines(returning.Output));
-            Assert.Equal(before, repo.Events("r").Count);
-        }
-        finally
-        {
-            Directory.Delete(stub, recursive: true);
-        }
-    }
-
-    private static IEnumerable<string> Lines(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'));
-
-    // A process, since the handing over is done by an installed build, whose version is built into it.
-    [Fact]
-    public void A_task_from_before_decline_is_declined_in_the_words_its_build_knows()
-    {
-        using var repo = TaskAtGate(Other);
-        var record = Path.Combine(repo.TasksDirectory, "r", "task.json");
-        var info = JsonNode.Parse(File.ReadAllText(record))!.AsObject();
-        Assert.True(info.Remove("knowsDecline"), "the record of what the build knows is not in task.json");
-        File.WriteAllText(record, info.ToJsonString());
-        var stub = Commands.InstallStub(salon.Home, Other);
-        try
-        {
-            var declined = InstalledIn(repo, "decline", "r", "--reason", "no");
-            // As the page asks for it.
-            var atGate = InstalledIn(repo, "--detached", "decide", "r", "decline", "--reason", "no");
-
-            Assert.Equal(["[abandon]", "[r]", "[--reason]", "[no]"], Lines(declined.Output));
-            Assert.Equal(["[--detached]", "[decide]", "[r]", "[reject]", "[--reason]", "[no]"], Lines(atGate.Output));
-        }
-        finally
-        {
-            Directory.Delete(stub, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void A_command_for_a_task_of_a_build_that_is_not_installed_is_refused()
-    {
-        using var repo = TaskAtGate("ffffffffffff");
-        var before = repo.Events("r").Count;
-
-        var (exitCode, output) = InstalledIn(repo, "decide", "r", "approve");
-
-        Assert.Equal(4, exitCode);
-        Assert.Contains("Task 'r' was started by salon ffffffffffff, which is not installed", output);
-        // The person types it to get that version.
-        Assert.Contains("salon install ffffffffffff", output);
-        Assert.Equal(before, repo.Events("r").Count);
-    }
-
-    [Fact]
-    public void A_task_whose_version_is_not_a_version_name_is_refused_without_repeating_it()
-    {
-        using var repo = TaskAtGate("../../elsewhere");
-        var before = repo.Events("r").Count;
-
-        var (exitCode, output) = InstalledIn(repo, "decide", "r", "approve");
-
-        Assert.Equal(4, exitCode);
-        Assert.Contains("is not a version name", output);
-        Assert.DoesNotContain("elsewhere", output);
-        Assert.Equal(before, repo.Events("r").Count);
-    }
-
-    [Fact]
-    public void A_command_that_is_not_one_is_not_handed_over()
-    {
-        using var repo = TaskAtGate(Other);
-        var stub = Commands.InstallStub(salon.Home, Other);
-        try
-        {
-            var (exitCode, output) = InstalledIn(repo, "decide", "r", "maybe");
-
-            Assert.Equal(1, exitCode);
-            // A command the person is to type, which shows the usage was printed.
-            Assert.Contains("salon decide <task-id> approve|decline", output);
-        }
-        finally
-        {
-            Directory.Delete(stub, recursive: true);
-        }
-    }
-
+    // A process, since the version a task's own is held against is built into the program, and only an installed
+    // build has one that differs.
     [Theory]
     [InlineData(null)]
     [InlineData("dev")]
-    public void A_task_that_names_no_installed_build_is_driven_by_the_build_that_is_asked(string? version)
+    [InlineData("ffffffffffff")]
+    public void A_task_started_by_another_build_is_continued_by_the_build_that_is_asked(string? version)
     {
         using var repo = TaskAtGate(version);
 
@@ -469,24 +367,6 @@ public class InstallTests(InstalledSalon salon)
 
         Assert.True(exitCode == 0, output);
         Assert.Contains(repo.Events("r"), e => e is GateDecided { Approved: true });
-    }
-
-    [Fact]
-    public void A_build_of_the_source_tree_never_hands_a_task_over()
-    {
-        using var repo = TaskAtGate(Other);
-        var stub = Commands.InstallStub(salon.Home, Other);
-        try
-        {
-            var (exitCode, output) = Commands.Run("dotnet", repo.Root, [("SALON_HOME", salon.Home)], HeldTask.Cli, "decide", "r", "approve", "--wait");
-
-            Assert.True(exitCode == 0, output);
-            Assert.Contains(repo.Events("r"), e => e is GateDecided { Approved: true });
-        }
-        finally
-        {
-            Directory.Delete(stub, recursive: true);
-        }
     }
 
     [Fact]
@@ -609,75 +489,5 @@ public sealed class LauncherTests : IDisposable
 
         Assert.Equal(4, exitCode);
         Assert.Contains("No version of salon is in use", output);
-    }
-}
-
-public class HandOverTests
-{
-    [Theory]
-    [InlineData("resume", "r")]
-    [InlineData("decide", "r", "approve")]
-    [InlineData("decide", "r", "decline", "--reason", "not \"this\" one")]
-    [InlineData("decide", "r", "revise", "--reason", "make \"it\" smaller")]
-    [InlineData("decide", "r", "revise", "--reason", "smaller", "--to", "implement")]
-    [InlineData("retry", "r")]
-    [InlineData("retry", "r", "--note", "use the other way")]
-    [InlineData("budget", "r", "5000")]
-    [InlineData("decline", "r")]
-    [InlineData("decline", "r", "--reason", "not worth it")]
-    public void A_command_for_a_task_is_one_that_may_be_handed_to_the_build_that_started_it(params string[] command)
-    {
-        Assert.True(Salon.Cli.Program.IsHandable(command));
-        Assert.True(Salon.Cli.Program.IsHandable(["--detached", .. command]));
-    }
-
-    [Theory]
-    [InlineData("decide", "r", "maybe")]
-    [InlineData("decide", "r", "approve", "extra")]
-    [InlineData("resume", "r", "extra")]
-    [InlineData("decide", "r", "revise")]
-    [InlineData("decide", "r", "revise", "--reason")]
-    [InlineData("decide", "r", "revise", "--to", "implement")]
-    [InlineData("retry", "r", "--note")]
-    [InlineData("retry", "r", "extra")]
-    [InlineData("budget", "r")]
-    [InlineData("budget", "r", "5000", "extra")]
-    [InlineData("decline", "r", "extra")]
-    [InlineData("decline", "r", "--reason")]
-    [InlineData("abandon", "r")]
-    [InlineData("decide", "r", "reject")]
-    public void Anything_else_is_not_handed_to_the_build_that_started_the_task(params string[] command)
-    {
-        Assert.False(Salon.Cli.Program.IsHandable(command));
-    }
-
-    [Theory]
-    [InlineData("decline r", "abandon r")]
-    [InlineData("decline r --reason no", "abandon r --reason no")]
-    [InlineData("--detached decline r --reason no", "--detached abandon r --reason no")]
-    [InlineData("decide r decline", "decide r reject")]
-    [InlineData("--detached decide r decline --reason no", "--detached decide r reject --reason no")]
-    [InlineData("decide r approve", "decide r approve")]
-    [InlineData("decide r revise --reason decline", "decide r revise --reason decline")]
-    [InlineData("resume decline", "resume decline")]
-    public void A_build_from_before_decline_is_asked_in_its_own_words(string asked, string handed)
-    {
-        Assert.Equal(handed.Split(' '), HandOver.InEarlierWords(asked.Split(' ')));
-    }
-
-    private const string Own = "aaaaaaaaaaaa";
-    private const string Other = "bbbbbbbbbbbb";
-
-    [Theory]
-    [InlineData(Own, null, true, HandOverKind.Stay)]
-    [InlineData(Own, "dev", true, HandOverKind.Stay)]
-    [InlineData(Own, Own, false, HandOverKind.Stay)]
-    [InlineData(Own, Other, true, HandOverKind.Hand)]
-    [InlineData(Own, Other, false, HandOverKind.Refuse)]
-    [InlineData(Own, "..\\..\\elsewhere", true, HandOverKind.Refuse)]
-    [InlineData("dev", Other, false, HandOverKind.Stay)]
-    public void Who_drives_a_task_follows_from_the_two_versions_and_what_is_installed(string own, string? task, bool installed, object expected)
-    {
-        Assert.Equal((HandOverKind)expected, HandOver.Choose(own, task, _ => installed));
     }
 }
