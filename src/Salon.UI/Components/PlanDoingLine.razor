@@ -20,9 +20,14 @@
         <button type="button" class="about" aria-label="Why" @attributes="Tip.On(hint)"><Icon Name="info" /></button>
     }
 
-    @if (Doing is { } told && (told.Check is not null || told.Gate is not null || told.Next.Count > 0))
+    @if (Doing is { } told && (told.TookIn is not null || told.Check is not null || told.Gate is not null || told.Next.Count > 0))
     {
         <dl class="facts plan-doing-facts">
+            @if (told.TookIn is { } took)
+            {
+                <div><dt>Last taken in</dt><dd>@Format.Time(took)</dd></div>
+            }
+
             @if (told.Check is { } check)
             {
                 <div><dt>Check</dt><dd><code>@check</code></dd></div>

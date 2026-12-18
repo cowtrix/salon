@@ -5,7 +5,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>Reads what holds a plan that its log does not say, and gives its view with <see cref="PlanActivity"/> told.</summary>
-public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches)
+public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, OutsideMet outside, TimeProvider time)
 {
     /// <param name="state">Without the checks of a run that is gone, as <see cref="RunningChecks.Standing"/> gives it.</param>
     /// <param name="dataFolder">Where the owners' conversations are, under <paramref name="key"/>; with neither, no brief is known to be waited for.</param>
@@ -28,7 +28,8 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
         {
             var root = repository.MainRootFolder;
             var others = new RunningTasks(root, sourceControl).Others("");
-            var most = ConfigLoader.Load(root).RunningOrDefault;
+            var config = ConfigLoader.Load(root);
+            var most = config.RunningOrDefault;
             if (others.Running + others.Waiting.Count >= most)
             {
                 held = held with { Full = most };
@@ -46,7 +47,10 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
                 };
             }
 
-            if (repository.CheckedOutBranch() == state.Branch && !branches.For(PlanLandings.Open(root, sourceControl), resources: null, dataFolder: null).HoldsAllOf(tip, from))
+            // A step that starts on the branch as it is waits on no taking in.
+            var unmet = false;
+            if (repository.CheckedOutBranch() == state.Branch && !branches.For(PlanLandings.Open(root, sourceControl), resources: null, dataFolder: null).HoldsAllOf(tip, from)
+                && !PlanSchedule.StartsAsItIs(state with { Owed = null }, onBranch, ready, after => outside.Holds(repository, tip, after, ref unmet), config.TakeInInterval, time.GetUtcNow()))
             {
                 held = held with { CheckedOut = true };
             }

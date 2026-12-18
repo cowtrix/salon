@@ -124,6 +124,18 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public int CheckTimeoutOrDefault => CheckTimeoutMinutes ?? DefaultCheckTimeoutMinutes;
 
+    /// <summary>
+    /// The least time between two takings in of the repository's branch by a plan's branch before a step; 0 takes it
+    /// in before every step. Null when not given, which is <see cref="DefaultTakeInIntervalMinutes"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? TakeInIntervalMinutes { get; init; }
+
+    public const int DefaultTakeInIntervalMinutes = 30;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public TimeSpan TakeInInterval => TimeSpan.FromMinutes(TakeInIntervalMinutes ?? DefaultTakeInIntervalMinutes);
+
     /// <summary>The provider of a task that is started without one being named, as from the page.</summary>
     public string Provider { get; init; } = "claude-code";
 

@@ -35,6 +35,9 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     /// <summary>When that check began to run, or to wait its turn.</summary>
     public DateTimeOffset? Since { get; init; }
 
+    /// <summary>When the repository's branch was last taken in, where a step under way started without taking it in.</summary>
+    public DateTimeOffset? TookIn { get; init; }
+
     /// <summary>The steps that start next; empty where none does, or where <see cref="Gate"/> is next.</summary>
     public IReadOnlyList<PlanNextStep> Next { get; init; } = [];
 
@@ -55,7 +58,8 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     };
 
     /// <param name="ran">How long the check has been at it, as the reader is told a length of time.</param>
-    public string Said(Func<DateTimeOffset, string> ran)
+    /// <param name="at">A time of day, as the reader is told one.</param>
+    public string Said(Func<DateTimeOffset, string> ran, Func<DateTimeOffset, string> at)
     {
         var check = Check is null || !AwaitsTurn ? Check : $"{Check} waiting its turn";
         var next = Gate is not null ? $"gate {Gate}"
@@ -65,6 +69,7 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
         return string.Join(" · ", new[]
         {
             What,
+            TookIn is { } took ? $"last taken in {at(took)}" : null,
             check is null ? null : Since is { } since ? $"{check}, {ran(since)}" : check,
             next is null ? null : $"next: {next}",
         }.OfType<string>());
@@ -160,11 +165,17 @@ public static class PlanActivity
         static PlanDoing Stops(string what) => new(PlanDoingKind.Stopped, what);
 
         // A task under way is what the plan is doing. A mend is for no step, so no step shows it.
-        if (state.Tasks.LastOrDefault(task => task is { Dropped: false, Discarded: false, Merged: null }) is not null)
+        var under = state.Tasks.Where(task => task is { Dropped: false, Discarded: false, Merged: null }).ToList();
+        if (under.Count > 0)
         {
-            return state.Tasks.Any(task => task is { Dropped: false, Discarded: false, Merged: null, Steps.Count: > 0 })
-                ? null
-                : Waits("Mending the branch");
+            if (under.All(task => task.Steps.Count == 0))
+            {
+                return Waits("Mending the branch");
+            }
+
+            return under.LastOrDefault(task => task.TookInAt is not null)?.TookInAt is { } took
+                ? Waits($"{into} not taken in") with { TookIn = took }
+                : null;
         }
 
         if (state.Rejected is { } rejected)

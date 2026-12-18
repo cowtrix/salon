@@ -256,6 +256,13 @@ public sealed record TaskDispatched : PlanEvent
     /// <summary>For a mend: the paths its branch began with the two sides in, between marks.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Marked { get; init; }
+
+    /// <summary>
+    /// For steps started on a plan's branch that lacked what the repository's branch held: when it last took that
+    /// in. Null where it lacked nothing.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? TookInAt { get; init; }
 }
 
 /// <summary>A task's work was merged into the plan's branch and its steps ticked in the plan's document there.</summary>
@@ -871,6 +878,9 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
     /// <summary>The paths a mend's branch began with marks in.</summary>
     public IReadOnlyList<string> Marked { get; init; } = [];
 
+    /// <summary><see cref="TaskDispatched.TookInAt"/>.</summary>
+    public DateTimeOffset? TookInAt { get; init; }
+
     /// <summary>Its work was in a landing the person rejected: its steps are no one's again.</summary>
     public bool Discarded { get; init; }
 
@@ -1189,7 +1199,7 @@ public sealed record PlanState
                 ApprovedBy = x.By,
                 ApprovedAt = x.At,
             },
-            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [], Started = x.Seq }] },
+            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [], Started = x.Seq, TookInAt = x.TookInAt }] },
             // A mend of checks that failed after a taking in is checked as a taking in is: a task's own checks may be fewer.
             TaskMerged x => this with
             {
@@ -1335,6 +1345,9 @@ public sealed record PlanState
 
     private BranchTookIn? LastTakingIn { get; init; }
 
+    /// <summary>When the plan's branch last took the repository's branch in; null where it never has.</summary>
+    public DateTimeOffset? TookInAt => LastTakingIn?.At;
+
     private ChecksBegun? Unended(string commit) => Checking?.Commit == commit ? null : Checking;
 
     private ChecksBegun? BegunOf(string commit) => Checking?.Commit == commit ? Checking : null;
@@ -1393,6 +1406,25 @@ public static class PlanSchedule
         }
 
         return [.. onBranch.Steps.Where(step => Startable(state, onBranch, step, met))];
+    }
+
+    /// <summary>
+    /// Whether the <paramref name="ready"/> steps start on the plan's branch as it is, though the repository's branch
+    /// has moved: it was taken in less than <paramref name="interval"/> ago, neither a conflict nor a failed check
+    /// waits on the next taking in, and no step comes after what only the repository's branch holds.
+    /// <paramref name="onTip"/> says whether the plan's branch holds what a step comes after.
+    /// </summary>
+    public static bool StartsAsItIs(PlanState state, PlanDocument onBranch, IReadOnlyList<PlanStep> ready, Func<After, bool> onTip, TimeSpan interval, DateTimeOffset now)
+    {
+        // A time ahead of the clock by the interval or more is no recent one: a clock set back holds nothing off.
+        if (ready.Count == 0 || state.Conflict is not null || state.TookInEscalation is not null
+            || state.TookInAt is not { } at || (now - at).Duration() >= interval)
+        {
+            return false;
+        }
+
+        var held = Ready(state, onBranch, onTip).Select(step => step.Letter).ToHashSet();
+        return ready.All(step => held.Contains(step.Letter));
     }
 
     /// <summary>

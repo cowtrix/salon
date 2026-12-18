@@ -23,7 +23,8 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// Says which steps of a repository's approved plans are to be started now. It keeps nothing but what it can read
 /// again: the plans' logs and branches say what is done, so another server finds the same steps waiting.
 /// Before it gives a step of a plan, it has the plan's branch take in the repository's branch if that has moved,
-/// and the step waits until the checks of that are recorded. A plan at a gate starts nothing: once its tasks
+/// and the step waits until the checks of that are recorded, unless <see cref="PlanSchedule.StartsAsItIs"/>.
+/// A plan at a gate starts nothing: once its tasks
 /// have ended its branch takes the repository's in, and the landing's checks are run on what that leaves.
 /// A plan whose landing was sent back waits for a mend's merge, and one whose landing was rejected starts nothing.
 /// A landing the person approved is merged here where the approval could not merge it at once.
@@ -304,6 +305,7 @@ public sealed class PlanScheduler(
         }
 
         var ready = PlanSchedule.Ready(asked, document, Met);
+        var asItIs = false;
         if (ready.Count > 0 && behind)
         {
             // Nothing is taken in for a step that would not start now.
@@ -312,9 +314,15 @@ public sealed class PlanScheduler(
                 return ([], false, null);
             }
 
-            return TakeIn();
+            var interval = ConfigLoader.Load(_repository.MainRootFolder).TakeInInterval;
+            asItIs = PlanSchedule.StartsAsItIs(state, document, ready, after => Holds(tip, after), interval, now);
+            if (!asItIs)
+            {
+                return TakeIn();
+            }
         }
 
+        // What starts as it is takes the repository's branch in once the interval has passed, with nothing moving.
         return ([.. ready.Select(step =>
         {
             var address = new StepAddress(plan, step.Letter).ToString();
@@ -325,7 +333,7 @@ public sealed class PlanScheduler(
             }
 
             return new StepToStart(plan, address, Workflow, $"{step.Text}\n\nThis is step {address} of the plan in {state.Document}.{choices}") { Text = step.Text };
-        })], true, null);
+        })], !asItIs, null);
     }
 
     /// <summary>

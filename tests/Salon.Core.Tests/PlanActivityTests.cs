@@ -51,6 +51,14 @@ public class PlanActivityTests
         (view.Doing!.Kind, view.Doing.What, view.Doing.Gate is { } gate ? $"gate {gate}" : string.Join(", ", view.Doing.Next.Select(step => step.Letter)));
 
     [Fact]
+    public void A_step_started_without_taking_main_in_says_when_it_was_last_taken_in()
+    {
+        var running = Approved.Apply(new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["a"], TookInAt = DateTimeOffset.UnixEpoch });
+
+        Assert.Equal("main not taken in · last taken in 14:02", Told(running).Doing!.Said(_ => "", _ => "14:02"));
+    }
+
+    [Fact]
     public void A_plan_checking_after_main_moved_says_so_and_marks_every_step_that_starts_next()
     {
         var checking = new ChecksBegun { Commit = "59e26200aaaa", Checks = ["build", "test"], Passed = ["build"], Why = BranchFailure.AfterTakingIn };
@@ -73,7 +81,7 @@ public class PlanActivityTests
 
         Assert.Equal((PlanDoingKind.Waiting, "Checking the landing at d", "gate d"), Said(waits));
         Assert.Equal(("process", true), (waits.Doing!.Check, waits.Doing.AwaitsTurn));
-        Assert.Equal("Checking the landing at d · process waiting its turn, now · next: gate d", waits.Doing.Said(_ => "now"));
+        Assert.Equal("Checking the landing at d · process waiting its turn, now · next: gate d", waits.Doing.Said(_ => "now", _ => ""));
         Assert.Equal("Checking after a merged", after.Doing!.What);
     }
 
@@ -131,7 +139,7 @@ public class PlanActivityTests
         });
 
         // The command line prints the landing's gate once.
-        Assert.Equal("Checks due for the landing at d", Told(Approved, spent, Built).Doing!.Said(_ => "now"));
+        Assert.Equal("Checks due for the landing at d", Told(Approved, spent, Built).Doing!.Said(_ => "now", _ => ""));
     }
 
     [Fact]
