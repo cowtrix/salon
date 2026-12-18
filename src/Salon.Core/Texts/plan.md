@@ -23,7 +23,9 @@ A plan is a document that salon reads and runs, with one task for each step. The
 
 A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a merge.** text`. The line has the step's letter in double square brackets, then the step's marks in braces, then the step's text. The text begins with the step's title. Begin each step with a title of a few words in bold, at most 40 characters. End the title with a full stop, as in `**Retry after a merge.**`. Name in the title the part that the step changes, and what changes there. Where there is a usual technical term, use the term. A title that could head a different step is too vague. The title of a gate names what lands at the gate. The title of a `human` step names what the person is to do. The rest of the step says what is built and how the work is shown to be correct.
 
-- Letter the steps `a`, `b` and so on. Do not use `i`, `l` or `o` as a letter.
+- Letter the steps and choices `a`, `b`, `c` and on, in the order written. Do not use `i`, `l` or `o` as a letter.
+- Where you revise the plan, letter the steps and choices again in their order, and change each `after`, `at` and address to match. Keep the letters where a step is ticked or another plan waits on a step. Also keep the letters where the plan already had more than 23 steps and choices.
+- A plan has at most 23 steps and choices together. Parts do not count. Work that needs more is more than one plan: propose several plans, each with its own address. Name each plan and what the plan covers. Write this task's plan for the first of them. Each other plan is written by a task of its own.
 - In the braces, write `after` and what the step waits on. The step may wait on:
   - a letter of this plan
   - a step of another plan, such as `SAL-PL-2c`

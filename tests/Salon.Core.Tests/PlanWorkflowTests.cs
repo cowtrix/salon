@@ -75,6 +75,49 @@ public class PlanWorkflowTests
         Assert.Contains("TST-PL-1-gone.md is not at the task's base commit", output, StringComparison.Ordinal);
     }
 
+    /// <summary>A plan of this many steps, lettered as salon gives letters, the last a gate.</summary>
+    private static string Long(int steps) => "# A plan\n\nTerritory: src/**\n\n## Steps\n\n"
+        + string.Concat(Enumerable.Range(1, steps).Select(i => $"- [ ] [[{StepLetters.At(i)}]] {(i == steps ? "{gate} " : "")}Do a thing.\n"));
+
+    [Fact]
+    public void A_new_plan_or_a_change_that_adds_steps_past_the_limit_is_refused()
+    {
+        Assert.True(Plans.Report([Plans.Read(One, Long(23))], One).Passed);
+
+        var (passed, output) = Plans.Report([Plans.Read(One, Long(24))], One);
+        Assert.False(passed);
+        Assert.Contains("TST-PL-1: The plan has 24 steps and choices, and the most is 23.", output, StringComparison.Ordinal);
+        Assert.Contains("propose several plans, each with its own address", output, StringComparison.Ordinal);
+
+        var full = Plans.Read(One, Long(23));
+        Assert.Single(Plans.Oversize(full, Plans.Read(One, Long(23) + $"- [ ] [[{Plans.FreeLetter(full)}]] {{at z; choice}} Which?\n")));
+        Assert.Single(Plans.Oversize(null, Plans.Read(One, "- [ ] [[i]] {gate} It lands.\n")));
+    }
+
+    [Fact]
+    public void A_plan_already_past_the_limit_is_read_ticked_and_rewritten()
+    {
+        var text = Long(30);
+        var plan = Plans.Read(One, text);
+
+        Assert.Empty(Plans.Check(plan));
+        Assert.Empty(Plans.Oversize(plan, plan));
+        Assert.True(Plans.Read(One, Plans.Tick(One, text, ["ag"])).Find("ag")!.Ticked);
+        Assert.True(Plans.Report([plan], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-a-plan.md", text)).Passed);
+    }
+
+    [Fact]
+    public void A_plan_that_is_not_approved_is_lettered_in_order_unless_a_letter_cannot_move()
+    {
+        var shuffled = Plans.Read(One, "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[b]] Do a thing.\n- [ ] [[a]] {after b; gate} It lands.\n");
+        var (passed, output) = Plans.Report([shuffled], One);
+        Assert.False(passed);
+        Assert.Contains("TST-PL-1: Step b is written where step a belongs.", output, StringComparison.Ordinal);
+
+        var waiting = Plans.Read(Two, "- [ ] [[a]] {after TST-PL-1b; gate} It lands.\n");
+        Assert.True(Plans.Report([shuffled, waiting], One).Passed);
+    }
+
     [Fact]
     public void The_check_of_a_planning_task_that_leaves_an_answered_question_under_Open_is_refused()
     {

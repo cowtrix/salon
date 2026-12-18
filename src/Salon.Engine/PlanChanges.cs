@@ -85,6 +85,7 @@ public sealed class PlanChanges(TimeProvider time)
         IReadOnlyList<PlanDocument> plans = [.. current.Documents.Where(other => other.Address != plan), checkedPlan];
         List<string> refusals =
         [
+            .. Plans.Oversize(stood, checkedPlan),
             // Against the document as it stood, not the approved steps, which hold nothing of what could not be read.
             .. Plans.Brought(stood, checkedPlan).Select(p => p.Message),
             .. Plans.DoesAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),

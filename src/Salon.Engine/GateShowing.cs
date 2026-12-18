@@ -155,6 +155,7 @@ public sealed class GateShowing(TimeProvider time, GateQuoting quoting)
         IReadOnlyList<PlanDocument> plans = [.. current.Documents.Where(other => other.Address != plan), after];
         return
         [
+            .. Plans.Oversize(was, after),
             .. Plans.Brought(was, after).Select(p => p.Message),
             .. Plans.DoesAdded(was, after, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
             .. PlanRuns.Refusals(plan, plans, state.Budget, state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root))),
