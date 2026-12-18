@@ -430,11 +430,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>How a task that has just started is referred to: its address, or its id where it has none or it cannot be read.</summary>
-    /// <summary>Tells the board of the plans an approved proposal's task reshapes, whether the Desk's proposal or a Specialist's.</summary>
+    /// <summary>Tells the board of the plans an approved proposal's task reshapes, where the Desk proposed it.</summary>
     private void PostApproved(string root, TaskProposed asked, string taskId) =>
         new BoardPosts(dataFolder, sourceControl, time).Approved(root, asked, taskId, Reference(root, taskId));
 
+    /// <summary>How a task that has just started is referred to: its address, or its id where it has none or it cannot be read.</summary>
     private string Reference(string root, string taskId)
     {
         try
