@@ -140,7 +140,7 @@ internal sealed class StepToolCalls
     private static string Digits(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     [McpServerTool(Name = ToolCommands.ReadFile)]
-    [Description("Read a listed path or review diff. For a passage give line (from 1) and lines (default 40), or after (unique exact text, excluded) or offset (from 0) with count (default 2000, max 16000 UTF-16 units). For sequential reading use part from 1, with whole=true for 60000 instead of 16000 characters per part. For a look picture give only path.")]
+    [Description("Read a listed path or review diff. Choose one mode. Give line from 1 with lines (default 40). Or give after (unique exact text, excluded, up to 500 characters) or the returned offset with count (default 2000). Passages stop at 16000 UTF-16 units. For sequential reads give part from 1. Keep whole=true across parts for 60000 units instead of 16000. For a look picture give only path.")]
     public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int? part = null,
         bool whole = false, int? line = null, int? lines = null, string? after = null, int? offset = null,
         int? count = null, CancellationToken cancellationToken = default)
@@ -178,7 +178,7 @@ internal sealed class StepToolCalls
     }
 
     [McpServerTool(Name = ToolCommands.SearchFiles)]
-    [Description("Find lines containing any literal in query or queries. Limit counts matching lines. Give before and after for context (0 to 20), prefix for paths and include for a file name such as *.cs. Case counts unless ignoreCase is true for text.")]
+    [Description("Find lines matching query or any literal in queries (16 terms total, 1 to 500 characters each). Use ignoreCase for text only. Narrow paths by prefix or file names by include (e.g. *.cs). Limit matching lines with limit. Give before and after for nearby lines (0 to 20 each). A colon after the line number marks a hit. A dash marks context.")]
     public static Task<string> SearchFiles(IHttpContextAccessor accessor, string? query = null, string? prefix = null,
         string[]? queries = null, int before = 0, int after = 0, int? limit = null, bool ignoreCase = false,
         string? include = null, CancellationToken cancellationToken = default)

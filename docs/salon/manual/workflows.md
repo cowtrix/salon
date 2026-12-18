@@ -142,7 +142,11 @@ for anything but what changed in the checkout since. A name that differs from it
 only in case passes both. The prompt tells the author to call it before finishing, and the
 reviewer to call it and fail a draft it refuses.
 
-Claude Code and Codex task steps use the same file tools. Authors and reviewers can read across
+Claude Code and Codex task steps use the same file tools.
+The prompt gives examples of a narrow search, a passage by line and a read
+after a heading. For a fact the step can stop at the search result. Where the task needs
+a whole document, the step is told to follow every part.
+Authors and reviewers can read across
 the working copy, including paths outside the author's write scope. This grants
 no right to write. Salon takes a copy of the text before the step starts. It includes the
 diffs named in the prompt. It skips links, the
