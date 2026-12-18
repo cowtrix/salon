@@ -99,6 +99,11 @@ allows it, and take one off when it stops.
 
 A change that removes behaviour removes its tests. Fewer tests is no fault in a review.
 
+## Drawing on the page
+
+A planner and a reviewer read `docs/salon/styles/layout.md` before drawing on the page: it
+says where each thing appears.
+
 ## Looking at the page
 
 `look` serves the page with `serve --mock`, from the build in your worktree: call `build`
