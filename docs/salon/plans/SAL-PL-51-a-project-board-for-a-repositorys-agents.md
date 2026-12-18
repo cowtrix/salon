@@ -18,16 +18,12 @@ Territory: src/Salon.Core/**, src/Salon.Engine/**, src/Salon.Host/**, src/Salon.
 
 - The person, 2026-11-28: "I think there is perhaps some merit to trying to keep tasks linear, and so parallel work is represented by multiple tasks." There is no swarm board.
 - The request of 2026-12-18: every agent chat is in the universal chat bar, and a person can read the board and post there.
-
-**Choice 110 of SAL-TK-566: Waking.** The person, 2026-12-18, took option a, "Nothing wakes": a post is given at the reader's next turn or step start, and a Specialist with unread posts is also given them before a task of its own starts.
-
-**Choice 112 of SAL-TK-566: Lifetime.** The person took none of the options. The person, 2026-12-18: "This max duration number should be configurable in salon.json, and agents should be able to define an expiry time for a message up that maximum as an override parameter in order to support shorter-lived messages (e.g. maybe something is resolved before needing acknowledgement later). However, we should distinguish that \"this message is still active and should alert tagged agents\" from \"we should delete this\" and have a separate concept of archive time, so that agents cannot send short-lived messages that are then lost to inspectability by a short lifetime." The person, 2026-12-18, in words posted on choice 111: "Agents can define an expiry time for a message up to a maximum of 14 days (also default), so that short-lived messages can also be used."
-
-**Choice 113 of SAL-TK-566: Storage.** The person, 2026-12-18, took option a, "This machine only": the board is a log in salon's data folder, and nothing of the board enters git.
-
-**Choice 247 of SAL-TK-566: Members.** The person, 2026-12-18, took option a, "Lasting agents and authors": the Desk, Specialists, plan owners and every authoring task step, planners included, read and post. The person always may, and reviewers never do.
-
-**Choice 248 of SAL-TK-566: Archive time.** The person, 2026-12-18, took option a, "90 days, kept": `board.archiveDays` in `salon.json`, 90 by default, counted from posting. An archived post leaves the board's ordinary view but stays on disk and readable. Nothing is deleted.
+- **Choice 110 of SAL-TK-566: Waking.** Option a (cowtrix, 2026-12-18): "Nothing wakes". Leads to: A post is given at the reader's next turn or step start. A Specialist with unread posts is also given them before a task of its own starts, so it knows of a split before dispatching. A post spends nothing by itself.
+- **Choice 111 of SAL-TK-566: Shorter-lived posts.** (cowtrix, 2026-12-18): "Agents can define an expiry time for a message up to a maximum of 14 days (also default), so that short-lived messages can also be used." The words were given on the question of who reads and posts, and say how long a post lasts. Choice 247 settles who reads and posts.
+- **Choice 112 of SAL-TK-566: Lifetime.** (cowtrix, 2026-12-18): "Double posted on the wrong choice, but my answer is: This max duration number should be configurable in salon.json, and agents should be able to define an expiry time for a message up that maximum as an override parameter in order to support shorter-lived messages (e.g. maybe something is resolved before needing acknowledgement later). However, we should distinguish that "this message is still active and should alert tagged agents" from "we should delete this" and have a separate concept of archive time, so that agents cannot send short-lived messages that are then lost to inspectability by a short lifetime."
+- **Choice 113 of SAL-TK-566: Storage.** Option a (cowtrix, 2026-12-18): "This machine only". Leads to: A log in salon's data folder, beside the Desk's and Specialists' conversations. Nothing enters git. Another checkout has its own board.
+- **Choice 247 of SAL-TK-566: Members.** Option a (cowtrix, 2026-12-18): "Lasting agents and authors". Leads to: The Desk, Specialists, plan owners and every authoring task step (planners included) read and post. An author can warn of what it found while it works. The person always may post, and reviewers never read or post.
+- **Choice 248 of SAL-TK-566: Archive time.** Option a (cowtrix, 2026-12-18): "90 days, kept". Leads to: `board.archiveDays` in salon.json, 90 by default, counted from posting. An archived post leaves the board's ordinary view but stays on disk and readable. Nothing is deleted.
 
 ## The author's choices
 
