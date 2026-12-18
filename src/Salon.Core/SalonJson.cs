@@ -185,6 +185,16 @@ public static class SalonJson
             throw new JsonException($"checkTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
+        if (config.Board is not { MaxActiveDays: >= 1 and <= BoardConfig.LongestDays, ArchiveDays: >= 1 and <= BoardConfig.LongestDays })
+        {
+            throw new JsonException($"board must have maxActiveDays and archiveDays from 1 to {BoardConfig.LongestDays}.");
+        }
+
+        if (config.Board.ArchiveDays < config.Board.MaxActiveDays)
+        {
+            throw new JsonException($"board.archiveDays is {config.Board.ArchiveDays} and may not be less than board.maxActiveDays, which is {config.Board.MaxActiveDays}.");
+        }
+
         if (string.IsNullOrWhiteSpace(config.Provider) || config.ProviderOptions is null
             || config.ProviderOptions.Any(o => o.Value is null || !o.Key.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || o.Key.Length == 0 || o.Key.StartsWith('-')))
         {

@@ -62,6 +62,17 @@ what is happening and what to do next.
   cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
   once the first is approved.
 
+## The board's store
+
+Each repository's [board](../concepts/SAL-CN-14-board.md) is kept in `boards/` in salon's data
+folder, in a folder for each repository. One log, `board.jsonl`, holds its posts and
+withdrawals, and `marks.json` beside it holds what each lasting reader has been given. Nothing
+of it is in git. Salon only appends to the log, and deletes nothing.
+
+`salon.json` may set two times in days under `board`: `maxActiveDays`, the longest a post is
+active (14), and `archiveDays`, when a post is archived, counted from posting (90). Each is at
+least 1, and `archiveDays` is not less than `maxActiveDays`.
+
 ## Specialist definitions
 
 A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
