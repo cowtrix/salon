@@ -5,6 +5,41 @@ namespace Salon.Engine.Tests;
 
 public sealed class ReviewFilesTests
 {
+    [Fact]
+    public void A_reader_can_follow_an_anchor_or_a_line_in_the_snapshot()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", "aaa\r\n# A\n🍐tail\rend");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        repo.Write("a.md", "changed");
+        ToolCallResult Read(params string[] args) => files.Read("read_file", ["a.md", .. args], default);
+
+        Assert.Equal("# A\n🍐tail\r", Read("line", "2", "2").Text.Split('\n', 2)[1]);
+        var first = Read("after", "# A\n", "1").Text;
+        Assert.Contains("offset 11", first);
+        Assert.EndsWith("🍐", first);
+        Assert.EndsWith("\ntail", Read("offset", "11", "4").Text);
+        Assert.True(Read("offset", "10", "1").Refused);
+        Assert.True(Read("after", "aa", "5").Refused);
+        Assert.True(Read("after", "missing", "5").Refused);
+        Assert.True(Read("line", "5", "1").Refused);
+        Assert.True(Read("line", "0", "1").Refused);
+    }
+
+    [Fact]
+    public void A_reader_can_continue_from_a_clipped_line_or_a_large_part()
+    {
+        using var repo = new SimulatedTestRepo();
+        var text = new string('x', 59999) + "🍐end";
+        repo.Write("a.md", text);
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        string Body(params string[] args) => files.Read("read_file", ["a.md", .. args], default).Text.Split('\n', 2)[1];
+
+        Assert.Equal(text, Body("whole", "1") + Body("whole", "2"));
+        Assert.Equal(text[..16000], Body("line", "1", "1"));
+        Assert.Equal(text[16000..16005], Body("offset", "16000", "5"));
+    }
+
     private sealed class Reader : IAgentProvider
     {
         public string Name => "reader";

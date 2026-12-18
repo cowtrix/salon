@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Salon.Core;
 using Salon.Providers;
@@ -128,48 +127,9 @@ public sealed partial class StepFiles
 
     public ToolCallResult Read(string tool, IReadOnlyList<string> given, CancellationToken token)
     {
-        if (tool == ToolCommands.ReadFile && given is [string path, string number]
-            && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var part) && part > 0)
+        if (tool == ToolCommands.ReadFile && given.Count > 0)
         {
-            if (part == 1 && _pictures.Contains(path))
-            {
-                try
-                {
-                    if (Plain(Path.GetDirectoryName(path)!) && Plain(path))
-                    {
-                        return new("Picture", 0) { Picture = File.ReadAllBytes(path) };
-                    }
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    return new("The picture could not be read.", null, Refused: true);
-                }
-            }
-
-            // As given first: a diff is listed by its full path, which the other spelling would not match.
-            if (!_texts.TryGetValue(path, out var text) && !_texts.TryGetValue(Listed(path), out text))
-            {
-                return new("Give a path listed by list_files.", null, Refused: true);
-            }
-
-            var count = Math.Max(1, (text.Length + Part - 1) / Part);
-            if (part > count)
-            {
-                return new($"This file has {count} part(s).", null, Refused: true);
-            }
-
-            var start = (part - 1) * Part;
-            var end = Math.Min(text.Length, start + Part);
-            if (start > 0 && char.IsLowSurrogate(text[start]))
-            {
-                start--;
-            }
-
-            if (end < text.Length && char.IsLowSurrogate(text[end]))
-            {
-                end--;
-            }
-            return new($"Part {part} of {count}\n{text[start..end]}", 0);
+            return ReadFile(given);
         }
 
         if (tool == ToolCommands.ListFiles && given is [string prefix])

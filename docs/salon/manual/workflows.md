@@ -155,6 +155,17 @@ text of `query`. Both take an optional path `prefix` to narrow a long answer.
 `read_file` takes a listed path or the full path of a diff. A project file is listed with
 forward slashes, and is read too where given with backslashes or a leading `./`. It gives one
 part at a time, numbered from 1, and the first line of each says how many there are.
+Parts hold 16,000 characters. For a whole document give `whole=true` on each
+call to take 60,000 at a time. For a passage choose one of these instead.
+
+- Give `line` from 1 and optionally `lines` (40 by default).
+- Give `after` as up to 500 characters of exact text that occurs once.
+  Reading starts just past it. Or give a zero-based `offset`.
+  Both take `count` from 1 to 16,000 (2,000 by default).
+
+Passages stop at 16,000 characters and give the next offset where more
+remains. Offsets and sizes count UTF-16 units. A pair stays together even
+when a single unit was requested.
 
 Codex runs read-only in a separate temporary directory with its shell disabled.
 Claude Code runs task steps without its built-in tools. The Desk and owner

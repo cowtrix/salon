@@ -137,12 +137,39 @@ internal sealed class StepToolCalls
     public static Task<string> ListFiles(IHttpContextAccessor accessor, string? prefix = null, CancellationToken cancellationToken = default) =>
         Call(accessor, ToolCommands.ListFiles, [prefix ?? ""], cancellationToken);
 
+    private static string Digits(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     [McpServerTool(Name = ToolCommands.ReadFile)]
-    [Description("Read a listed path, a review diff or a picture returned by look. Parts start at 1: read part 1 first, whose first line gives the number of parts.")]
-    public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default)
+    [Description("Read a listed path or review diff. For a passage give line (from 1) and lines (default 40), or after (unique exact text, excluded) or offset (from 0) with count (default 2000, max 16000 UTF-16 units). For sequential reading use part from 1, with whole=true for 60000 instead of 16000 characters per part. For a look picture give only path.")]
+    public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int? part = null,
+        bool whole = false, int? line = null, int? lines = null, string? after = null, int? offset = null,
+        int? count = null, CancellationToken cancellationToken = default)
     {
         var tools = (IStepTools)accessor.HttpContext!.Items[McpToolServer.ToolsItem]!;
-        var result = await tools.CallAsync(ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+        string[] args;
+        if (line is null && lines is null && after is null && offset is null && count is null)
+        {
+            args = whole ? [path, "whole", Digits(part ?? 1)] : [path, Digits(part ?? 1)];
+        }
+        else if (part is not null || whole)
+        {
+            args = [path];
+        }
+        else if (line.HasValue && after is null && offset is null && count is null)
+        {
+            args = [path, "line", Digits(line.Value), Digits(lines ?? 40)];
+        }
+        else if (line is null && lines is null && (after is null || offset is null))
+        {
+            args = after is null ? [path, "offset", Digits(offset ?? 0), Digits(count ?? 2000)]
+                : [path, "after", after, Digits(count ?? 2000)];
+        }
+        else
+        {
+            args = [path];
+        }
+
+        var result = await tools.CallAsync(ToolCommands.ReadFile, args, cancellationToken);
         return new CallToolResult
         {
             Content = result.Picture is { } bytes ? [ImageContentBlock.FromBytes(bytes, "image/png")] : [new TextContentBlock { Text = result.Text }],
