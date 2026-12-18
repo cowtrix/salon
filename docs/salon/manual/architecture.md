@@ -20,6 +20,7 @@ Salon is written in .NET. Each project is under `src/`.
 | `Salon.UI` | the page, in Blazor, and the feeds it reads |
 | `Salon.Mock` | the made-up world of `serve --mock` ([page.md](page.md)) |
 | `Salon.Cli` | the `salon` command |
+| `Salon.Launcher` | the `salon` on the path, which starts the installed version in use ([installing.md](installing.md)) |
 
 ## Processes
 
@@ -85,6 +86,10 @@ limit resets, the server resumes the task then. Where the time had already passe
 was recorded, the server waits at least 5 minutes. Where the provider named no time, the task
 waits for `salon resume`.
 
+Where the limit ends a turn of the Desk, a plan's owner or a Specialist, what the turn was told of
+waits. No turn is given until the reset the provider named. Where it named none,
+none is given for 15 minutes, or until the person says something.
+
 ## Where a step may write
 
 A step's scope is enforced by salon, whatever the provider does. A provider's own controls are a
@@ -104,10 +109,19 @@ which rights a step can be granted.
 
 ## Sharing the machine
 
-Claims, the queue and admission are in SAL-CN-6. A check marked `alone` or `landing` also never
-runs beside another run of itself. Such runs take turns, in the order asked, one at a time for
-each repository and check name, across all tasks on the machine. The turns are kept in
-`check-turns.json` in salon's data folder. A turn is held while its driver or its command lives.
+Claims, the queue and admission are in SAL-CN-6. The queue is a file in salon's data folder,
+with no service, so a task started while no server runs still waits its turn. It is strictly
+first in, first out. With nothing held, the first in line starts whatever memory is free. A claim
+decides when a command may start and sets no limit on what it then takes, so a command in
+`salon.json` caps its own parallel work, as `-m` does for `dotnet`. An agent's model turns claim
+nothing.
+
+A check marked `alone` or `landing` also never runs beside another run of itself. Such runs
+take turns, in the order asked, one at a time for each repository and check name, across all
+tasks on the machine. The turns are kept in `check-turns.json` in salon's data folder. A turn
+is held while its driver or its command lives, and a rerun of the check keeps it. A run that
+waits for its turn holds no claim, has no place in the queue, and its wait does not count
+against the check's time limit.
 
 A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
 
@@ -119,7 +133,8 @@ part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkou
 
 - Only the driver writes a task's log and records. A step cannot change them.
 - Of a task's folder only `summary.md` and `outcome.md` are committed.
-- Salon deletes nothing there by itself.
+- Once a task has started, salon does not delete its folder or its records. A start that fails
+  removes the folder it had made.
 - Salon's data folder holds what belongs to the machine and not to a repository
   ([server.md](server.md)).
 
@@ -158,9 +173,9 @@ Friction is what got in a task's way. Salon works it out from the log:
 | went round | a step's 4th attempt reached by loops, send-backs and retries |
 | nothing new | a later attempt that changed no file its earlier attempts had not |
 | passed unchanged | a check that failed and then passed on the same files |
-| waited | 5 minutes or more in all, waiting to start and for resources |
-| stopped | an escalation, a budget stop or another stop |
-| review finding | what a failed review found |
+| waited | 5 minutes or more in all, waiting to start and for resources; and how long each escalation or budget stop stood |
+| stopped | an escalation, a budget stop, a step or check stopped at its time, or a write outside the step's scope |
+| review finding | what a review that passed said beyond its verdict |
 | said | what an agent reported with `report_friction` |
 
 A step may report friction twice an attempt, at most 600 characters each. A summary keeps what
