@@ -2,6 +2,9 @@ namespace Salon.Core;
 
 public sealed record ModelChoice(string Name, string Provider, string Id, double Weight);
 
+/// <summary>The model a lasting agent runs on. <paramref name="ByDefault"/> says the repository set none for its role.</summary>
+public sealed record AgentModel(string Id, bool ByDefault);
+
 public static class ModelSelection
 {
     public static ModelChoice? Find(SalonConfig config, string name)
@@ -24,10 +27,21 @@ public static class ModelSelection
             : null;
     }
 
-    public static string? ConversationModel(SalonConfig config, string role) =>
-        config.RoleModels.TryGetValue(role, out var chosen) ? Find(config, chosen)?.Id
-            : config.SelectedModels.GetValueOrDefault(role) ?? config.SelectedModels.GetValueOrDefault("strong")
-                ?? config.SelectedModels.Values.FirstOrDefault();
+    /// <summary>
+    /// The model a Desk, a plan's owner or a Specialist runs on, by its role. Where the role is not set it is the
+    /// default provider's heaviest, the first listed of those that weigh the same.
+    /// </summary>
+    public static AgentModel? ConversationModel(SalonConfig config, string role)
+    {
+        if (config.RoleModels.TryGetValue(role, out var chosen))
+        {
+            return Find(config, chosen) is { } named ? new(named.Id, ByDefault: false) : null;
+        }
+
+        return config.SelectedModels.Values.OrderByDescending(config.WeightOf).FirstOrDefault() is { } heaviest
+            ? new(heaviest, ByDefault: true)
+            : null;
+    }
 
     /// <summary>Resolve again at launch so a proposal cannot supply its own concrete ids or prices.</summary>
     public static Workflow Bind(Workflow workflow, SalonConfig config, out string? refusal, bool preview = false)

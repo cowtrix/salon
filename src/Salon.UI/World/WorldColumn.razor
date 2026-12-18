@@ -221,6 +221,23 @@
 
         @Escalated(node)
 
+        @* A plan has an owner only where it may be talked to. *@
+        @if ((node.Kind is NodeKind.Desk or NodeKind.Specialist || node is { Kind: NodeKind.Plan, MayBeTalkedTo: true }) && World.Model(node.Id) is { } model)
+        {
+            <dl class="facts model-fact">
+                <div>
+                    <dt>@(node.Kind == NodeKind.Plan ? "Owner model" : "Model")</dt>
+                    <dd>
+                        @($"{model.Id} ")
+                        @if (model.ByDefault)
+                        {
+                            <span class="muted" @attributes='Tip.On("No model is set for this role")'>(heaviest by default)</span>
+                        }
+                    </dd>
+                </div>
+            </dl>
+        }
+
         @switch (node.Kind)
         {
             case NodeKind.Repository:

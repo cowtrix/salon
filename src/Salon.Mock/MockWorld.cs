@@ -224,6 +224,18 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         _ => null,
     });
 
+    public AgentModel? Model(string nodeId)
+    {
+        var role = World.Find(nodeId)?.Kind switch
+        {
+            NodeKind.Desk => "desk",
+            NodeKind.Plan => "owner",
+            NodeKind.Specialist => "specialist",
+            _ => null,
+        };
+        return role is null ? null : ModelSelection.ConversationModel(MockOutput.Config, role);
+    }
+
     public DeskDetail? Desk(string nodeId)
     {
         lock (_gate)

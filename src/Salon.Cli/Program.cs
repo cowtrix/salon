@@ -940,7 +940,7 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "owner") is not { } model)
+        if (ModelSelection.ConversationModel(config, "owner") is not { Id: var model })
         {
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
@@ -1003,7 +1003,7 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "desk") is not { } model)
+        if (ModelSelection.ConversationModel(config, "desk") is not { Id: var model })
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
@@ -1098,7 +1098,7 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "specialist") is not { } model)
+        if (ModelSelection.ConversationModel(config, "specialist") is not { Id: var model })
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Specialists to use.");
         }

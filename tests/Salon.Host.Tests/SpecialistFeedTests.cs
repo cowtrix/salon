@@ -84,6 +84,29 @@ public sealed class SpecialistFeedTests : IDisposable
         Assert.Null(_feed.Specialist(IdOf("nobody")));
     }
 
+    [Fact]
+    public void The_desk_and_a_specialist_are_shown_the_model_salon_json_gives_them_as_it_is_now()
+    {
+        void Configure(string roleModels) => _repo.Write(SalonConfig.RelativePath, $$"""
+            {
+              "models": { "small": { "id": "m-small", "weight": 0.1 }, "big": { "id": "m-big", "weight": 3 } },
+              "roleModels": {{roleModels}}
+            }
+            """);
+
+        Configure("""{ "specialist": "small" }""");
+        Look();
+
+        Assert.Equal(new AgentModel("m-big", ByDefault: true), _feed.Model(WorldView.DeskNodeId(Key)));
+        Assert.Equal(new AgentModel("m-small", ByDefault: false), _feed.Model(IdOf(Migration)));
+
+        Configure("""{ "desk": "small", "specialist": "big" }""");
+        Look();
+
+        Assert.Equal(new AgentModel("m-small", ByDefault: false), _feed.Model(WorldView.DeskNodeId(Key)));
+        Assert.Equal(new AgentModel("m-big", ByDefault: false), _feed.Model(IdOf(Migration)));
+    }
+
     private void Put(string name, params ForkPut[] puts)
     {
         var host = new ConversationHost(provider: null, TimeProvider.System);
