@@ -155,6 +155,20 @@ public sealed class LookToolTests
     }
 
     [Fact]
+    public async Task The_answer_of_a_look_says_which_size_was_used_for_one_outside_its_range()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, looker, _) = Make(repo, Config, Author);
+        await using var _ = tools;
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "5000", "", "/"], CancellationToken.None);
+
+        Assert.False(result.Refused);
+        Assert.Equal(3840, Assert.Single(looker.Jobs).Request.Width);
+        Assert.Contains("3840 was used", result.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_steps_reach_the_looker_and_each_paths_pictures_are_named_in_order_with_the_step_that_could_not_be_done()
     {
         using var repo = new SimulatedTestRepo();

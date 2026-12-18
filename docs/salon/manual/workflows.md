@@ -152,8 +152,9 @@ first. A list or search says when a limit or read error left files out.
 
 `list_files` gives paths and `search_files` finds lines containing the exact
 text of `query`. Both take an optional path `prefix` to narrow a long answer.
-`read_file` takes a listed path, with forward slashes for project files, or
-the full path of a diff. It gives one part at a time, numbered from 1.
+`read_file` takes a listed path or the full path of a diff. A project file is listed with
+forward slashes, and is read too where given with backslashes or a leading `./`. It gives one
+part at a time, numbered from 1, and the first line of each says how many there are.
 
 Codex runs read-only in a separate temporary directory with its shell disabled.
 Claude Code runs task steps without its built-in tools. The Desk and owner
@@ -180,6 +181,9 @@ now. The texts are `src/Salon.Core/Texts/plan.md` and `review-plan.md`.
 `look`: it gives paths, each beginning with `/`, and salon runs the command in the step's
 worktree on a free port, has headless Edge or Chrome take a picture of each path, and stops
 both. Give `read_file` the full path returned by `look` to see a picture.
+A call may give the window's width, 320 to 3840 pixels, and its height, 240 to 2160. A whole
+number outside its range is taken as the nearest bound, and the answer says which size was
+used.
 Only the review diffs and pictures from this attempt are available from scratch.
 `{home}` is an empty folder made for the call, `settle` the seconds a page is given before
 its picture, `browser` the browser's executable where salon is not to look for one, and

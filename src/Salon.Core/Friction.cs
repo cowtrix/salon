@@ -25,7 +25,7 @@ public sealed record FrictionItem
     public required FrictionKind Kind { get; init; }
     public required string TaskId { get; init; }
 
-    /// <summary>Null where the item is of the task as a whole: a budget stop, or the waits summed.</summary>
+    /// <summary>Null where the item is of the task as a whole: a budget stop, the waits summed, or the steps that went round.</summary>
     public string? StepId { get; init; }
 
     /// <summary>Null with no step, and where the step had started no attempt.</summary>
@@ -45,7 +45,7 @@ public sealed record FrictionItem
     /// <summary>The tool, salon's or the harness's, of a call refused, broken off or repeated.</summary>
     public string? Tool { get; init; }
 
-    /// <summary>How many times: calls refused or repeated, or the attempts a step reached by being run again.</summary>
+    /// <summary>How many times: calls refused or repeated, or the most attempts that a step which went round reached by being run again.</summary>
     public int? Count { get; init; }
 
     /// <summary>The check that passed unchanged, or that was stopped at its time.</summary>
@@ -300,59 +300,32 @@ public static class Friction
             }
         }
 
-        foreach (var (id, step) in steps)
+        // One loop makes several steps go round together, so they are one item of the task.
+        var rounds = steps
+            .Where(step => step.Value.Counted.Count >= RoundsAttempt)
+            .Select(step => (Id: step.Key, step.Value.Counted.Count, Reached: step.Value.Counted[RoundsAttempt - 1]))
+            .OrderBy(round => round.Reached.Seq)
+            .ToList();
+        if (rounds.Count == 0)
         {
-            if (step.Counted.Count < RoundsAttempt)
-            {
-                continue;
-            }
-
-            var reached = step.Counted[RoundsAttempt - 1];
-            yield return reading.Item(FrictionKind.WentRound, reached, id, reached.Attempt,
-                $"reached {step.Counted.Count} attempts by loops, send-backs and retries, the {RoundsAttempt}th being attempt {reached.Attempt}",
-                item => item with { Count = step.Counted.Count, TokensByModel = reading.Tokens(id, attempt => attempt >= reached.Attempt) });
+            yield break;
         }
+
+        var tokens = rounds
+            .SelectMany(round => reading.Tokens(round.Id, attempt => attempt >= round.Reached.Attempt))
+            .GroupBy(used => used.Key, used => used.Value)
+            .ToDictionary(model => model.Key, model => model.Sum(), StringComparer.Ordinal);
+        yield return reading.Item(FrictionKind.WentRound, rounds[0].Reached, null, null,
+            $"attempts reached by loops, send-backs and retries: {string.Join(", ", rounds.Select(round => $"`{round.Id}` {round.Count}"))}",
+            item => item with { Count = rounds.Max(round => round.Count), TokensByModel = tokens });
     }
 
-    private static IEnumerable<Found> NothingNew(Reading reading)
-    {
-        var seen = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        // Steps with a commit whose files the log does not name, of which nothing can be said from there on.
-        var unknown = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var finished in reading.Log.OfType<StepFinished>())
-        {
-            if (reading.Workflow.FindStep(finished.StepId) is not { Kind: StepKind.Author })
-            {
-                continue;
-            }
-
-            if (!seen.TryGetValue(finished.StepId, out var files))
-            {
-                seen[finished.StepId] = files = new(StringComparer.Ordinal);
-            }
-
+    private static IEnumerable<Found> NothingNew(Reading reading) =>
+        reading.Log.OfType<StepFinished>()
             // A failed attempt that committed nothing was kept from changing anything, and says nothing of what it would.
-            var counts = finished.Commit is not null || finished.Succeeded;
-            if (counts && finished.Attempt > 1 && finished.Files is { } own && !unknown.Contains(finished.StepId) && own.All(files.Contains))
-            {
-                yield return reading.Item(FrictionKind.NothingNew, finished, finished.StepId, finished.Attempt,
-                    own.Count == 0 ? "changed no file" : "changed no file that its earlier attempts had not",
-                    item => item with { TokensByModel = reading.Tokens(finished.StepId, attempt => attempt == finished.Attempt) });
-            }
-
-            if (finished.Commit is not null)
-            {
-                if (finished.Files is null)
-                {
-                    unknown.Add(finished.StepId);
-                }
-                else
-                {
-                    files.UnionWith(finished.Files);
-                }
-            }
-        }
-    }
+            .Where(f => f is { Succeeded: true, Commit: null, Attempt: > 1 } && reading.Workflow.FindStep(f.StepId) is { Kind: StepKind.Author })
+            .Select(f => reading.Item(FrictionKind.NothingNew, f, f.StepId, f.Attempt, "changed no file",
+                item => item with { TokensByModel = reading.Tokens(f.StepId, attempt => attempt == f.Attempt) }));
 
     private static IEnumerable<Found> PassedUnchanged(Reading reading)
     {

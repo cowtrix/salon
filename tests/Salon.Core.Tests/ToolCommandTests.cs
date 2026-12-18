@@ -108,8 +108,17 @@ public class ToolCommandTests
 
         Assert.NotNull(Plan(config, "test", new string('a', 200)).CommandLine);
         Assert.Contains("is not a test name", Plan(config, "test", new string('a', 201)).Refusal);
-        Assert.NotNull(Plan(config, "test", [.. Enumerable.Repeat("a", 20)]).CommandLine);
-        Assert.Contains("At most 20 names", Plan(config, "test", [.. Enumerable.Repeat("a", 21)]).Refusal);
+        Assert.NotNull(Plan(config, "test", [.. Enumerable.Repeat("a", 60)]).CommandLine);
+        Assert.Contains("At most 60 names", Plan(config, "test", [.. Enumerable.Repeat("a", 61)]).Refusal);
+    }
+
+    [Fact]
+    public void A_selection_within_the_limit_of_names_whose_command_line_is_too_long_to_run_is_refused()
+    {
+        var plan = Plan(Config(), "test", [.. Enumerable.Repeat(new string('a', 200), 60)]);
+
+        Assert.Null(plan.CommandLine);
+        Assert.Contains("Select fewer names, or whole classes", plan.Refusal);
     }
 
     [Fact]

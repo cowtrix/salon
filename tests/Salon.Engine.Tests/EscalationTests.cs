@@ -347,7 +347,7 @@ public sealed class EscalationTests : IDisposable
         Assert.Equal(["conflict:5555"], Owner.Escalations(conflicted, []).Select(e => e.Key));
         Assert.Empty(Owner.Escalations(mending, []));
         Assert.Equal([("conflict:5555:unmended:1", "conflict")], Owner.Escalations(ended, []).Select(e => (e.Key, e.About)));
-        Assert.Equal(["conflict:5555", "conflict:5555:unmended:1", "ended:m"], Owner.Events(ended, []).Select(e => e.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["conflict:5555", "conflict:5555:unmended:1", "ended:m"], Owner.Events(ended, [], _ => []).Select(e => e.Key).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -502,7 +502,7 @@ public sealed class EscalationTests : IDisposable
         Assert.Equal(
             [("conflict:5555", "conflict")],
             Owner.Escalations(state with { Tasks = [], TaskEscalation = null, Stranded = [] }, []).Select(e => (e.Key, e.About)));
-        var events = Owner.Events(state, [], new PlanSpent(900, 200, 1000));
+        var events = Owner.Events(state, [], _ => [], new PlanSpent(900, 200, 1000));
         Assert.Equal(6, events.Count);
         Assert.All(events, e => Assert.Equal(escalations.Any(x => x.Key == e.Key), e.Text.Contains("`pass_up`", StringComparison.Ordinal)));
     }

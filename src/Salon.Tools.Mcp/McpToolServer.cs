@@ -138,7 +138,7 @@ internal sealed class StepToolCalls
         Call(accessor, ToolCommands.ListFiles, [prefix ?? ""], cancellationToken);
 
     [McpServerTool(Name = ToolCommands.ReadFile)]
-    [Description("Read a listed path, a review diff or a picture returned by look. Parts start at 1.")]
+    [Description("Read a listed path, a review diff or a picture returned by look. Parts start at 1: read part 1 first, whose first line gives the number of parts.")]
     public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default)
     {
         var tools = (IStepTools)accessor.HttpContext!.Items[McpToolServer.ToolsItem]!;
@@ -169,7 +169,7 @@ internal sealed class StepToolCalls
     [Description("Runs the project's tests in your working directory and returns the exit code and a report of what failed when one can be made from the output, otherwise the whole output. A project may filter a selection; the answer says so where it did. Ask `report` for more about a failed test.")]
     public static Task<string> Test(
         IHttpContextAccessor accessor,
-        [Description("Names of test classes or methods to run, made of letters, digits, '.' and '_'. Leave out to run the project's whole test command.")] string[]? select = null,
+        [Description("Names of test classes or methods to run, at most 60, made of letters, digits, '.' and '_'. Leave out to run the project's whole test command.")] string[]? select = null,
         [Description("True to run a selection without the project's filter, so that a selected test of any tier runs. Only with select.")] bool everyTier = false,
         CancellationToken cancellationToken = default) =>
         Call(accessor, "test", everyTier ? [.. select ?? [], ToolCommands.EveryTier] : select ?? [], cancellationToken);
@@ -189,11 +189,11 @@ internal sealed class StepToolCalls
     public static Task<string> Look(
         IHttpContextAccessor accessor,
         [Description("The paths to look at, 1 to 6, each beginning with '/' and with its query where it has one.")] string[] paths,
-        [Description("The name of what the project is to serve, where it serves more than one thing. Leave out where it does not.")] string? view = null,
+        [Description("The name of what the project is to serve, where it serves more than one thing. Required where the step's instructions say so; leave out where the project does not.")] string? view = null,
         [Description("True for the page as it is shown to someone who asks for dark pages.")] bool dark = false,
-        [Description("The width of the browser's window in pixels. 1440 where left out.")] int? width = null,
-        [Description("The height of the browser's window in pixels. 900 where left out.")] int? height = null,
-        [Description("What to do on each path before and between pictures, in order. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position.")] JsonElement? steps = null,
+        [Description("The width of the browser's window in pixels, 320 to 3840. 1440 where left out.")] int? width = null,
+        [Description("The height of the browser's window in pixels, 240 to 2160. 900 where left out.")] int? height = null,
+        [Description("What to do on each path before and between pictures, in order: a list of objects, each with `do` and what that needs. `click` and `hover` need a target; `type` needs `text`, and types into a target or, with none, what has the focus; `press` needs `key`, such as Enter; `wheel` and `drag` need a target and `by` as [x, y]; `wait` needs `ms`, 1 to 10000; `picture` needs nothing and takes a picture. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position. Example: [{\"do\":\"click\",\"name\":\"Notes\",\"role\":\"button\"},{\"do\":\"picture\"}]")] JsonElement? steps = null,
         CancellationToken cancellationToken = default)
     {
         string[] after = Raw(steps) is { } given ? [ToolCommands.StepsPrefix + given] : [];

@@ -446,7 +446,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                         stop.Token))
                     : Looked(await _looker.LookAsync(
                         new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach),
-                        stop.Token));
+                        stop.Token), look.Resized);
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, result);
@@ -513,9 +513,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     }
 
     /// <summary>What a look came to, as a command's result: code 0 where every page has its picture and every step was done.</summary>
-    private ToolProcessResult Looked(LookResult looked)
+    private ToolProcessResult Looked(LookResult looked, string? resized)
     {
         var text = new System.Text.StringBuilder();
+        if (resized is not null)
+        {
+            text.Append($"{resized}\n");
+        }
+
         if (looked.Failure is { } failure)
         {
             text.Append($"No page was looked at: {failure}\n");
@@ -1210,7 +1215,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(PlanStepTool.Tool, given, write.Said);
         }
 
-        if (document.Refusals(path, write.Text) is { Count: > 0 } refused)
+        // A call that leaves the document as it is writes nothing, so what else the document holds is no matter to it.
+        var changes = write.Text != text;
+        if (changes && document.Refusals(path, write.Text) is { Count: > 0 } refused)
         {
             return Refuse(PlanStepTool.Tool, given, $"{path} holds changes since the task began that it may not keep: {string.Join(" ", refused)} Undo them, then call again.");
         }
@@ -1218,9 +1225,13 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = PlanStepTool.Tool, Select = Shown(given) });
         try
         {
-            File.WriteAllText(file, write.Text);
+            if (changes)
+            {
+                File.WriteAllText(file, write.Text);
+            }
+
             _append(Finished(started, 0, write.Said, ToolCallFinished.Completed));
-            return new ToolCallResult($"{write.Said} Written in {path}.", 0);
+            return new ToolCallResult(changes ? $"{write.Said} Written in {path}." : write.Said, 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
