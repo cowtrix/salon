@@ -95,8 +95,14 @@ public sealed class LandedWork
             .Select(commit => new Squash(commit, head, null))];
     }
 
-    private static IReadOnlyList<Squash> OfPlan(PlanLog log) =>
-        [.. log.Read().OfType<LandingMerged>()
-            .Where(landed => landed.Stretch is not null)
-            .Select(landed => new Squash(landed.Commit, landed.Stretch!, landed.Join))];
+    private static IReadOnlyList<Squash> OfPlan(PlanLog log)
+    {
+        // LandingSquashed is all there is of a squash cut off before LandingMerged.
+        var events = log.Read();
+        return [.. events.OfType<LandingSquashed>().Select(made => new Squash(made.Commit, made.Stretch, made.Join))
+            .Concat(events.OfType<LandingMerged>()
+                .Where(landed => landed.Stretch is not null)
+                .Select(landed => new Squash(landed.Commit, landed.Stretch!, landed.Join)))
+            .Distinct()];
+    }
 }

@@ -7,6 +7,13 @@ Kind `CN`: a project term with an agreed meaning.
 A **plan's branch**, `sal/pl-1`, is where an approved plan's tasks are merged. It takes in the
 repository's branch as that moves, and a landing (SAL-CN-10) carries it back.
 
+Where landings are squashed, the repository's branch has none of the plan branch's commits
+behind it, so the landing ends with a **join** on the plan's branch: a commit with the files of
+the squash, whose parents are the stretch landed and then the squash. The plan's branch thus
+keeps its whole history and holds the repository's branch, and a task started from it before
+the gate merges without conflicting with the plan's own work. The stretch is tagged
+`salon/landed/sal/pl-1`, a later gate's `-2`, `-3` and so on.
+
 ## Taking in
 
 Before the server starts a step, the plan's branch takes in the repository's branch if that
