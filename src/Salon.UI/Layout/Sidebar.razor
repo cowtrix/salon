@@ -14,7 +14,7 @@
     var world = Parts.World?.World;
     int Waiting(string repository) => world is null
         ? tasks.Count(t => t.Repository == repository && Format.Waiting(t))
-        : world.Nodes.Count(n => n.Repository == repository && n.WaitsOnHuman && n.Kind is NodeKind.Task or NodeKind.Desk or NodeKind.Plan or NodeKind.PlanStep);
+        : world.Nodes.Count(n => n.Repository == repository && WaitRule.Counted(n));
     var everywhere = repositories.Sum(r => Waiting(r.Key));
 }
 

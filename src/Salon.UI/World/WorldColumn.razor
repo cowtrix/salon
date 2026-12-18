@@ -229,11 +229,11 @@
             case NodeKind.Desk:
                 // A plan's tasks are beneath its steps, so the Desk counts the whole repository and not only what is directly in it.
                 var held = Session.World.Nodes.Where(n => n.Repository == node.Repository
-                    && (n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep || (n.Kind == NodeKind.Board && n.Parent == node.Repository))).ToList();
+                    && (n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Specialist || (n.Kind == NodeKind.Board && n.Parent == node.Repository))).ToList();
                 var waiting = held.Where(n => n.Kind != NodeKind.Board && n.WaitsOnHuman).ToList();
                 // A plan listed as waiting is not listed again. Of the rest, those that hold something for the person come first.
                 var plans = held.Where(n => n is { Kind: NodeKind.Plan, Live: true } && !waiting.Contains(n))
-                    .OrderByDescending(n => n.AsksYou || n.WaitsInside || n.WaitingFor is not null)
+                    .OrderByDescending(n => n.WaitsInside || n.WaitingFor is not null)
                     .ToList();
                 @if (node.Problem is { } wrong)
                 {
@@ -285,10 +285,6 @@
                                 @if (plan.WaitingFor is { } left)
                                 {
                                     <StatusBadge Kind="waiting" Text="@($"⏳ {left}")" />
-                                }
-                                @if (plan.AsksYou)
-                                {
-                                    <StatusBadge Kind="awaiting" Text="waiting on you" />
                                 }
                                 @InsideBadge(plan.WaitsInside)
                             </li>

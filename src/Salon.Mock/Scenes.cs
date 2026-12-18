@@ -188,6 +188,8 @@ public static class Scenes
         (new("escalation-chat", "a Desk that has passed up two escalations to the person, one with a suggested amount to add", true), EscalationInChat),
         (new("escalations", "a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
+        (new("plan-task-at-gate", "a plan that runs, with the task of its step at its gate", false), PlanTaskAtGate),
+        (new("plan-task-asks", "a plan that runs, with the task of its step waiting on a question", false), PlanTaskAsks),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
         (new("landing-checks", "a plan whose landing is part way through its checks: one carried, two passed, one running and one left", false), LandingChecks),
@@ -1972,6 +1974,51 @@ public static class Scenes
                 true),
             new GateQuote("account of DEM-PL-1f", "An account of a step of another plan.\n\nIt is named by its address.", true),
             new GateQuote("account of DEM-PL-2z", "", false));
+    }
+
+    /// <summary>A running plan whose step a has a task that waits at its gate.</summary>
+    private static void PlanTaskAtGate(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(20));
+        export.OfPlan = "DEM-PL-1";
+        PlanOfOneTask(world, export);
+    }
+
+    /// <summary>A running plan whose step a has a task that waits on what its planner asked.</summary>
+    private static void PlanTaskAsks(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var write = MockWorkflows.Planning.FindStep("write")!;
+        List<Beat> script =
+        [
+            task => task.Begin("DEM-PL-1"),
+            task => task.Start(write),
+            task =>
+            {
+                task.Offer(
+                    write,
+                    "Where should an export record how far it got?",
+                    [
+                        new("a", "Beside the export", "A progress file is written next to each export", "A move"),
+                        new("b", "In the database", "Progress is a row that is updated as the export runs", "A migration"),
+                    ],
+                    "a",
+                    meanwhile: false);
+                task.Finish(write, true, "One choice is yours.", asking: true);
+            },
+        ];
+        var planner = world.AddTask("demo", MockWorkflows.Planning, "Plan how a broken export is resumed", script, 100, Minutes(20));
+        planner.OfPlan = "DEM-PL-1";
+        PlanOfOneTask(world, planner);
+    }
+
+    private static void PlanOfOneTask(MockWorld world, MockTask task)
+    {
+        world.AddDesk("demo", "Idle.");
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, task),
+            Step("b", "**The landing.** The resuming lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
     }
 
     /// <summary>A running plan whose step b is split, with the task of its second part escalated, and c under way.</summary>

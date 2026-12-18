@@ -90,8 +90,8 @@ public sealed record WorldNode
     public bool WaitsOnHuman { get; init; }
 
     /// <summary>
-    /// On a plan or a step of one: a task of it, or one that covers it, has stopped and waits on the person.
-    /// It is not counted beside the task's own <see cref="WaitsOnHuman"/>.
+    /// On a plan or a step of one: a task or step it holds waits on the person, by <see cref="WaitRule"/>.
+    /// It is not counted beside that thing's own <see cref="WaitsOnHuman"/>.
     /// </summary>
     public bool WaitsInside { get; init; }
 
@@ -128,9 +128,6 @@ public sealed record WorldNode
 
     /// <summary>A plan whose last gate has landed and that is not finished.</summary>
     public bool Landed { get; init; }
-
-    /// <summary>On a plan: a proposed change, or an escalation of it shown on it or on anything in it, waits on the person.</summary>
-    public bool AsksYou { get; init; }
 
     /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
     public const string WaitingToStart = "waiting to start";
@@ -285,13 +282,17 @@ public sealed class WorldView
         }
 
         var ofListed = tasks.Where(t => listed.Contains(t.Repository)).ToList();
-        var stopped = ofListed.Where(Stopped).ToList();
-        var stoppedIds = stopped.Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
-        // The plans' nodes that a stopped task names, which is all that marks a plan for one that covers no step.
-        var stoppedPlans = stopped
-            .Where(t => t.Plan is not null)
-            .Select(t => $"{t.Repository}/@plan/{t.Plan}")
+        // For the parts of split steps, which are no nodes: the tasks that will be marked as waiting.
+        var waitingIds = ofListed.Where(WaitRule.Task).Select(t => TaskNodeId(t.Repository, t.TaskId))
+            .Concat((plans ?? []).SelectMany(p => p.Plan.Escalations
+                .Where(e => e.WaitsOnYou && e.TaskId is not null)
+                .Select(e => TaskNodeId(p.Repository, e.TaskId!))))
+            .Except(ofListed.Where(t => t.GivenUp).Select(t => TaskNodeId(t.Repository, t.TaskId)))
             .ToHashSet(StringComparer.Ordinal);
+        // A plan a task names holds it though it covers no step, and each step that covers it holds it.
+        var covers = ofListed.Where(t => t.Plan is not null)
+            .Select(t => (Held: TaskNodeId(t.Repository, t.TaskId), Holder: $"{t.Repository}/@plan/{t.Plan}"))
+            .ToList();
         var stalledIds = ofListed.Where(t => t.Stalled && !Unread(t)).Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
         var drivenIds = ofListed.Where(t => !t.Stalled && t is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false })
             .Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
@@ -312,7 +313,7 @@ public sealed class WorldView
             }
 
             var ended = plan.Finished || plan.Declined;
-            bool Holds(PlanStepView step) => step.TaskIds.Any(taskId => stoppedIds.Contains(TaskNodeId(repository, taskId)));
+            bool Holds(PlanStepView step) => step.TaskIds.Any(taskId => waitingIds.Contains(TaskNodeId(repository, taskId)));
             // One task still driven keeps the step under way, whatever another of its tasks does.
             bool Stalls(PlanStepView step) => step.State == PlanStepState.Running
                 && step.TaskIds.Any(taskId => stalledIds.Contains(TaskNodeId(repository, taskId)))
@@ -327,13 +328,11 @@ public sealed class WorldView
                 State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 // A gate's choices mark the gate's own node; one asked away from a gate has none but the plan's.
-                WaitsOnHuman = plan.Unapproved || plan.AskedOfYou.Count > 0,
-                WaitsInside = stoppedPlans.Contains(planId) || plan.Steps.Any(Holds),
+                WaitsOnHuman = WaitRule.Plan(plan),
                 Live = !ended,
                 Checking = plan.Doing?.Kind == PlanDoingKind.Checking,
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
-                AsksYou = plan.Change is not null || plan.AskedOfYou.Count > 0 || plan.Escalations.Any(e => e.WaitsOnYou),
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,
@@ -356,10 +355,9 @@ public sealed class WorldView
                     // Nodes compare their lists by reference, so the plan's own is kept where no part is marked.
                     Parts = step.Parts.Any(part => Holds(part) || Stalls(part))
                         ? [.. step.Parts.Select(part => part with { WaitsInside = Holds(part), Stalled = Stalls(part) })] : step.Parts,
-                    WaitsInside = Holds(step),
                     Stalled = Stalls(step) && !YourTurn(step),
                     State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
-                    WaitsOnHuman = step.State == PlanStepState.AtGate || YourTurn(step),
+                    WaitsOnHuman = WaitRule.Step(plan, step),
                     Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
                     Parent = planId,
                     Repository = repository,
@@ -368,6 +366,7 @@ public sealed class WorldView
                 foreach (var taskId in step.TaskIds)
                 {
                     beneath.TryAdd(TaskNodeId(repository, taskId), stepId);
+                    covers.Add((TaskNodeId(repository, taskId), stepId));
                 }
 
                 foreach (var before in step.After.Select(StepOf).Distinct().Where(letter => letter != step.Letter && plan.Steps.Any(s => s.Letter == letter)))
@@ -406,7 +405,7 @@ public sealed class WorldView
         }
 
         Place(escalations, nodes);
-        return new WorldView(nodes, links);
+        return new WorldView(WaitRule.Inside(nodes, covers), links);
     }
 
     /// <summary>
@@ -502,19 +501,13 @@ public sealed class WorldView
         }
     }
 
-    // A task that escalated or stopped for budget or at the provider's limit is shown as waiting on the human, who may
-    // always move it, though the server resumes one whose limit has a known reset. One that was ended there does not wait.
-    // A stalled task does not wait either, unless the server leaves it: see TaskView.LeftStalled.
-    private static bool Stopped(TaskView task) =>
-        task.LeftStalled || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
-
     // A log that could not be read at all leaves a view with no events, which is not a task under way.
     private static bool Unread(TaskView task) => task.Problem is not null && task.EventCount == 0;
 
     private static void Add(TaskView task, List<WorldNode> nodes, List<WorldLink> links, string? parent = null)
     {
         var id = TaskNodeId(task.Repository, task.TaskId);
-        var waits = task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || Stopped(task);
+        var waits = WaitRule.Task(task);
 
         var unread = Unread(task);
         var stalled = !unread && task.Stalled;

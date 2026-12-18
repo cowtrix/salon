@@ -113,7 +113,7 @@
                 {
                     var conversation = Feed.Conversation(owned);
                     <PlaneOwner @key="@((owned, "owner"))" Plan="@owned" Name="@WorldSession.SpeakerName(plan)" Place="owner" Selected="@(Session.Selected == owned)"
-                                Running="@(conversation?.Answering == true)" Asks="@(plan.AsksYou || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.SelectToTalk" />
+                                Running="@(conversation?.Answering == true)" Asks="@(plan.WaitsOnHuman || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.SelectToTalk" />
                 }
             }
         </g>
@@ -758,8 +758,7 @@
     };
 
     private static int Waiting(WorldView world, WorldNode centre) =>
-        world.Nodes.Count(n => n.WaitsOnHuman && n.Kind is NodeKind.Task or NodeKind.Desk or NodeKind.Plan or NodeKind.PlanStep
-            && n.Repository == (centre.Kind == NodeKind.Repository ? centre.Id : centre.Repository));
+        world.Nodes.Count(n => WaitRule.Counted(n) && n.Repository == (centre.Kind == NodeKind.Repository ? centre.Id : centre.Repository));
 
     private void OpenList(string repository) => Navigation.NavigateTo($"r/{repository}");
 

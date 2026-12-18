@@ -439,7 +439,7 @@ public sealed class WorldSession
     public bool StalledInside(WorldNode node) => World.Children(node.Id).Any(n => n.Stalled || StalledInside(n));
 
     private bool NeedsAttention(WorldNode node) =>
-        node.WaitsOnHuman || node.WaitsInside || node.AsksYou || node.Stalled || World.Children(node.Id).Any(NeedsAttention);
+        node.WaitsOnHuman || node.WaitsInside || node.Stalled || World.Children(node.Id).Any(NeedsAttention);
 
     /// <summary>As <see cref="Children"/>, in the order the list shows them: sibling plans by their group.</summary>
     public IReadOnlyList<WorldNode> Listed(string? id) => [.. Children(id).OrderBy(n => GroupOf(n))];

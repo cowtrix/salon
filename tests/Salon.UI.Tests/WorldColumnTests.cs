@@ -124,13 +124,20 @@ public class DeskPlansTests : PlaneContext
     private string Label(int plan) => World.World.Find($"demo/@plan/DEM-PL-{plan}")!.Label;
 
     [Fact]
-    public void Each_live_plan_is_listed_once_and_one_that_asks_something_comes_first()
+    public async Task Each_live_plan_is_listed_once_and_of_those_not_waiting_one_that_holds_something_comes_first()
     {
         var cut = Desk();
 
-        // Plan 2 is not approved, so it is among what waits; plan 3 has a change proposed; plan 4 has finished.
+        // Plan 2 is not approved and plan 3 has a change proposed, so both are among what waits; plan 4 has finished.
         Assert.Contains(Label(2), Titles(cut, "waiting-list"));
-        Assert.Equal([Label(3), Label(1)], Titles(cut, "desk-plans"));
+        Assert.Contains(Label(3), Titles(cut, "waiting-list"));
+        Assert.Equal([Label(1)], Titles(cut, "desk-plans"));
+
+        await cut.InvokeAsync(() => Session.Show(new WorldView(
+            Session.World.Nodes.Select(n => n.Id == "demo/@plan/DEM-PL-3" ? n with { WaitsOnHuman = false, WaitsInside = true } : n),
+            Session.World.Links)));
+
+        cut.WaitForAssertion(() => Assert.Equal([Label(3), Label(1)], Titles(cut, "desk-plans")));
     }
 
     [Fact]
@@ -138,7 +145,7 @@ public class DeskPlansTests : PlaneContext
     {
         var cut = Desk();
 
-        cut.FindAll("aside.column ul.desk-plans > li > button")[1].Click();
+        cut.Find("aside.column ul.desk-plans > li > button").Click();
 
         Assert.Equal("demo/@plan/DEM-PL-1", Session.Selected);
     }
@@ -148,7 +155,7 @@ public class DeskPlansTests : PlaneContext
     {
         var cut = Desk();
         Task Finish(params int[] plans) => cut.InvokeAsync(() => Session.Show(new WorldView(
-            Session.World.Nodes.Select(n => plans.Any(p => n.Id == $"demo/@plan/DEM-PL-{p}") ? n with { Live = false, State = NodeState.Passed, AsksYou = false } : n),
+            Session.World.Nodes.Select(n => plans.Any(p => n.Id == $"demo/@plan/DEM-PL-{p}") ? n with { Live = false, State = NodeState.Passed, WaitsOnHuman = false } : n),
             Session.World.Links)));
 
         await Finish(3);

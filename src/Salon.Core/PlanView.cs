@@ -50,7 +50,7 @@ public sealed record PlanStepView
     public IReadOnlyList<string> TaskIds { get; init; } = [];
 
     /// <summary>
-    /// For a part, as <see cref="WorldView"/> gives it: a task that covers it has stopped and waits on the person.
+    /// For a part, as <see cref="WorldView"/> gives it: a task that covers it waits on the person.
     /// <see cref="PlanView.Of"/> reads no task, so leaves it false.
     /// </summary>
     public bool WaitsInside { get; init; }

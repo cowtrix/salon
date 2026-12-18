@@ -166,6 +166,26 @@ public sealed class PlanOwnerFeedTests : IDisposable
         return new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_plan_whose_owner_has_something_open_waits_on_the_person_and_no_other_node_does(bool proposal)
+    {
+        Assert.DoesNotContain(Feed().World.Nodes, WaitRule.Counted);
+        var settings = new ConversationSettings(Folder, _repo.Root, "m", "s");
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        if (proposal)
+        {
+            host.Record(settings, new TaskProposed { Id = "P1", Name = "n", Description = "d", Workflow = "direct" });
+        }
+        else
+        {
+            host.Record(settings, new ForkPut { Id = "TST-PR-1", Fork = "Which database?", Options = [] });
+        }
+
+        Assert.Equal([Node], Feed().World.Nodes.Where(WaitRule.Counted).Select(n => n.Id));
+    }
+
     [Fact]
     public void An_owners_conversation_carries_its_last_turns_context_and_when_the_turn_under_way_began()
     {

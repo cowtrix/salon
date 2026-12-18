@@ -94,7 +94,7 @@ public class PlaneOwnerTests
 
         var world = WorldView.Of([new WorldRepository("demo", false)], [], [new RepositoryPlan("demo", plan)]);
 
-        Assert.Equal(asks, world.Find(Plan(1))!.AsksYou);
+        Assert.Equal(asks, world.Find(Plan(1))!.WaitsOnHuman);
     }
 }
 
@@ -107,10 +107,10 @@ public class PlaneOwnerMarkTests : PlaneContext
     {
         public Conversation? Owner { get; set; }
 
-        public bool AsksYou { get; set; }
+        public bool Waits { get; set; }
 
-        public WorldView World => AsksYou
-            ? new WorldView([.. inner.World.Nodes.Select(n => n.Id == Plan ? n with { AsksYou = true } : n)], inner.World.Links)
+        public WorldView World => Waits
+            ? new WorldView([.. inner.World.Nodes.Select(n => n.Id == Plan ? n with { WaitsOnHuman = true } : n)], inner.World.Links)
             : inner.World;
 
         public string? Notice => null;
@@ -172,7 +172,7 @@ public class PlaneOwnerMarkTests : PlaneContext
         Assert.Single(cut.FindAll(".mark.owner .sign-awaiting"));
 
         _feed.Owner = null;
-        _feed.AsksYou = true;
+        _feed.Waits = true;
         _feed.Raise();
 
         cut.WaitForAssertion(() => Assert.Equal("Owner of DEM-PL-1, waiting on you", Spoken(cut)));

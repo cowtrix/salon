@@ -128,6 +128,30 @@ public sealed class SpecialistFeedTests : IDisposable
         Assert.DoesNotContain(_feed.Conversation(IdOf(Docs))!.Items, i => i.Widget is not null);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_desk_or_a_specialist_with_something_open_waits_on_the_person_and_no_other_does(bool desk, bool proposal)
+    {
+        var settings = desk ? new ConversationSettings(DeskRoom.Folder(_data.Path, Key), _repo.Root, "m", "s") : Settings(Migration);
+        var id = desk ? WorldView.DeskNodeId(Key) : IdOf(Migration);
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        if (proposal)
+        {
+            host.Record(settings, new TaskProposed { Id = "P1", Name = "n", Description = "d", Workflow = "direct" });
+        }
+        else
+        {
+            host.Record(settings, new ForkPut { Id = "SAL-PR-1", Fork = "Which database?", Options = [] });
+        }
+
+        Look();
+
+        Assert.Equal([id], _feed.World.Nodes.Where(WaitRule.Counted).Select(n => n.Id));
+    }
+
     [Fact]
     public void An_answered_or_withdrawn_question_no_longer_waits_in_the_bar_or_the_column()
     {
