@@ -32,7 +32,7 @@ Salon is written in .NET. Each project is under `src/`.
   goes on when the server or a shell closes. [commands.md](commands.md#what-a-command-waits-for)
   says what a command waits for.
 - The server reads the task folders for what it shows ([server.md](server.md)).
-- A task stays on the build of salon that started it ([installing.md](installing.md)).
+- The build in use continues a task, whichever build started it ([installing.md](installing.md)).
 
 Two rules hold for state:
 
