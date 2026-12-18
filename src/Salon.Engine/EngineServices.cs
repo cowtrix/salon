@@ -26,6 +26,8 @@ public static class EngineServices
         .AddSingleton<OutsideMet>()
         .AddSingleton<PlanActivityReading>()
         .AddSingleton<PlanAddressing>()
+        // Posts nothing until the program registers one with its data folder.
+        .AddSingleton(s => new BoardPosts(dataFolder: null, s.GetRequiredService<ISourceControl>(), s.GetRequiredService<TimeProvider>()))
         .AddSingleton<PlanApprovals>()
         .AddSingleton<PlanBudgets>()
         .AddSingleton<PlanChanges>()

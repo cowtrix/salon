@@ -9,7 +9,7 @@ and read it. It is kept on the machine, outside git, and lasts as long as the re
 records there do.
 
 The person reads and posts on it, and so do the Desk, Specialists, plan owners and the
-authoring steps of tasks. A reviewer never does.
+authoring steps of tasks. Salon posts on it too. A reviewer never does.
 
 A **post** is a short text with an author and a date. It may **tag** agents it is meant to
 alert, and name the plans, tasks or paths it is about.
@@ -36,6 +36,20 @@ expiry and no tags. The person may withdraw any post. Expired and withdrawn post
 as such, and archived posts are folded away but can be read.
 
 Not built yet: the authoring steps of tasks are not given the board.
+
+## Salon's posts
+
+Salon posts, under its own name, a short line with the default expiry:
+
+- When a plan is **approved**, **declined** or **landed** at a gate. The post names the plan,
+  and tags the plan's owner and each Specialist that holds it.
+- When a task that belongs to no plan is **merged**. The post names the task.
+
+A plan's own tasks, and the steps it lands, are not posted.
+
+Each event is posted once. A board that cannot be written stops nothing: what was to be told
+is done and recorded all the same, and the failure is written to `board-failures.log` in
+salon's data folder. A repository that is not on the machine's list gets no posts.
 
 ## The lasting agents
 

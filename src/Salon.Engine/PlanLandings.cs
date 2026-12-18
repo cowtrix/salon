@@ -15,7 +15,7 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
-    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries)
+    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, BoardPosts posts)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -360,7 +360,7 @@ public sealed class PlanLandings(
     {
         var landed = new Landed(null, null, true);
         (string Gate, string Reason, string From, string Tick)? refused = null;
-        log.Append(time, state =>
+        var recorded = log.Append(time, state =>
         {
             if (state is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into, Document: { } document, Approving: { Gate: var gate } approving })
             {
@@ -479,6 +479,11 @@ public sealed class PlanLandings(
         if (refused is { } refusal)
         {
             Refuse(repository, log, refusal);
+        }
+
+        if (recorded is LandingMerged merged)
+        {
+            posts.Plan(repository, log.Plan, merged.Commit, $"landed at gate {merged.Gate}");
         }
 
         return landed;

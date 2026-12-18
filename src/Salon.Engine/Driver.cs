@@ -172,6 +172,8 @@ public sealed class Driver
         Looker = looker;
     }
 
+    private BoardPosts Posts => new(DataFolder, _sourceControl, _time);
+
     /// <summary>What the repository may spend. Without a data folder it counts tasks alone; with one, its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
 
@@ -1815,7 +1817,7 @@ public sealed class Driver
                 }
                 else if (Repo.IsAncestor(tip, Repo.Head()))
                 {
-                    Append(new Merged { Into = into, Commit = Repo.Head() });
+                    RecordMergedOfNoPlan(into);
                 }
                 else if (Repo.UnderWay() is { } already)
                 {
@@ -1839,13 +1841,20 @@ public sealed class Driver
                 }
                 else
                 {
-                    Append(new Merged { Into = into, Commit = Repo.Head() });
+                    RecordMergedOfNoPlan(into);
                 }
             }
             catch (Exception e) when (e is GitException or SourceControlException)
             {
                 Append(new MergeHeld { Into = into, Reason = e.Message });
             }
+        }
+
+        /// <summary>A plan's own task is merged by <see cref="MergeIntoPlan"/>, and the board is not told of it.</summary>
+        private void RecordMergedOfNoPlan(string into)
+        {
+            Append(new Merged { Into = into, Commit = Repo.Head() });
+            driver.Posts.TaskMerged(Repo, taskId, State.Address, State.Name ?? State.Description);
         }
 
         /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>
