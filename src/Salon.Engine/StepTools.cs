@@ -446,7 +446,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                         stop.Token))
                     : Looked(await _looker.LookAsync(
                         new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach),
-                        stop.Token));
+                        stop.Token), look.Resized);
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, result);
@@ -513,9 +513,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     }
 
     /// <summary>What a look came to, as a command's result: code 0 where every page has its picture and every step was done.</summary>
-    private ToolProcessResult Looked(LookResult looked)
+    private ToolProcessResult Looked(LookResult looked, string? resized)
     {
         var text = new System.Text.StringBuilder();
+        if (resized is not null)
+        {
+            text.Append($"{resized}\n");
+        }
+
         if (looked.Failure is { } failure)
         {
             text.Append($"No page was looked at: {failure}\n");

@@ -73,6 +73,9 @@ public sealed record LookRequest(
 {
     /// <summary>What is done on each path once it has loaded and settled, in order. Empty takes one picture of it.</summary>
     public IReadOnlyList<LookStep> Steps { get; init; } = [];
+
+    /// <summary>What the answer says of a size that was given outside its range. Null where each was taken as given.</summary>
+    public string? Resized { get; init; }
 }
 
 /// <summary>What a call to <c>look</c> comes to: a request, or the reason it is refused.</summary>
@@ -167,12 +170,12 @@ public static class ToolCommands
             return No("This project's page takes no view. Leave it out.");
         }
 
-        if (Size(given.ElementAtOrDefault(2), DefaultWidth, 320, 3840) is not { } width)
+        if (Size("width", given.ElementAtOrDefault(2), DefaultWidth, 320, 3840) is not var (width, narrowed))
         {
             return No("The width is a whole number from 320 to 3840.");
         }
 
-        if (Size(given.ElementAtOrDefault(3), DefaultHeight, 240, 2160) is not { } height)
+        if (Size("height", given.ElementAtOrDefault(3), DefaultHeight, 240, 2160) is not var (height, shortened))
         {
             return No("The height is a whole number from 240 to 2160.");
         }
@@ -204,8 +207,13 @@ public static class ToolCommands
             return No($"A call gives at most {MostPictures} pictures; these steps on {paths.Count} path{(paths.Count == 1 ? "" : "s")} would give {pictures}.");
         }
 
+        var resized = string.Join('\n', new[] { narrowed, shortened }.OfType<string>());
         return new LookPlan(
-            new LookRequest(look.Serve.Replace(ViewPlaceholder, view, StringComparison.Ordinal), look.Env, paths, width, height, dark, look.Settle ?? LookTool.DefaultSettle, look.Browser) { Steps = steps },
+            new LookRequest(look.Serve.Replace(ViewPlaceholder, view, StringComparison.Ordinal), look.Env, paths, width, height, dark, look.Settle ?? LookTool.DefaultSettle, look.Browser)
+            {
+                Steps = steps,
+                Resized = resized.Length > 0 ? resized : null,
+            },
             null);
     }
 
@@ -216,10 +224,22 @@ public static class ToolCommands
     private static string? StepsGiven(IReadOnlyList<string> given) =>
         given.Count > 4 && given[^1] is { } last && last.StartsWith(StepsPrefix, StringComparison.Ordinal) ? last[StepsPrefix.Length..] : null;
 
-    private static int? Size(string? text, int otherwise, int least, int most) =>
-        string.IsNullOrWhiteSpace(text) ? otherwise
-        : int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var size) && size >= least && size <= most ? size
-        : null;
+    /// <summary>A size of the window, a number outside its range taken as the nearest bound. Null where what is given is no whole number.</summary>
+    private static (int Size, string? Said)? Size(string name, string? text, int otherwise, int least, int most)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return (otherwise, null);
+        }
+
+        if (!long.TryParse(text.Trim(), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var given))
+        {
+            return null;
+        }
+
+        var size = (int)Math.Clamp(given, least, most);
+        return (size, size == given ? null : $"The {name} {given} is outside {least} to {most}: {size} was used.");
+    }
 
     private static bool IsViewName(string view) =>
         view is { Length: > 0 and <= 60 } && view.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');

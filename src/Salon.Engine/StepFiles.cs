@@ -146,7 +146,8 @@ public sealed partial class StepFiles
                 }
             }
 
-            if (!_texts.TryGetValue(path, out var text))
+            // As given first: a diff is listed by its full path, which the other spelling would not match.
+            if (!_texts.TryGetValue(path, out var text) && !_texts.TryGetValue(Listed(path), out text))
             {
                 return new("Give a path listed by list_files.", null, Refused: true);
             }
@@ -182,6 +183,13 @@ public sealed partial class StepFiles
         }
 
         return new("Give a path and part from 1, a prefix, or a query of 1 to 500 characters and a prefix.", null, Refused: true);
+    }
+
+    /// <summary>A project file's path as it is listed, given with backslashes or a leading <c>./</c>.</summary>
+    private static string Listed(string path)
+    {
+        var slashed = path.Replace('\\', '/');
+        return slashed.StartsWith("./", StringComparison.Ordinal) ? slashed[2..] : slashed;
     }
 
     private ToolCallResult Matches(string prefix, string? query, CancellationToken token)

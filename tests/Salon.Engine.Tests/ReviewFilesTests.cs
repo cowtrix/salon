@@ -95,6 +95,22 @@ public sealed class ReviewFilesTests
         Assert.True(files.Read("read_file", ["long.txt", "3"], default).Refused);
     }
 
+    [Theory]
+    [InlineData("src\\source.txt")]
+    [InlineData("./src/source.txt")]
+    [InlineData(".\\src\\source.txt")]
+    public void A_listed_file_is_read_by_another_spelling_of_its_path_and_an_unlisted_one_by_none(string path)
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("src/source.txt", "words");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        // Written after the copy was taken, so on disk but not listed.
+        repo.Write("src/later.txt", "words");
+
+        Assert.Contains("words", files.Read("read_file", [path, "1"], default).Text);
+        Assert.True(files.Read("read_file", [path.Replace("source", "later"), "1"], default).Refused);
+    }
+
     [Fact]
     public void A_link_to_another_directory_cannot_bring_its_files_into_a_review()
     {
