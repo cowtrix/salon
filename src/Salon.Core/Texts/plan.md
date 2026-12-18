@@ -123,15 +123,14 @@ Do not ask about the budget. Salon calculates the budget from the steps. Where a
 
 A plan may change as much of the behaviour as the request needs. The plan may also change what the design says now. Say plainly what changes, and why the plan changes the behaviour.
 
-Where a plan changes behaviour that a document describes, such as `docs/salon/design.md`, name the document in the plan's `Territory:` line. In each step that changes the behaviour, say that the step updates the document. The document then changes with the behaviour and is reviewed with the behaviour. Do not update such a document in this task. The steps update the documents.
+The repository's context files, map or README name the documents that describe behaviour. Where a plan changes behaviour that a document describes, name the document in the plan's `Territory:` line. In each step that changes the behaviour, say that the step updates the document. The document then changes with the behaviour and is reviewed with the behaviour. Do not update such a document in this task. The steps update the documents.
 
 ## Steps that draw on the page
 
-A step that draws behaviour on the page names the place where the behaviour appears. A place is the command bar, the right-hand column, a node of the plane or a view. Before you write the step, read `docs/salon/design.md` for a rule about that place.
+A step that draws behaviour on the page names the place where the behaviour appears. A place is the command bar, the right-hand column, a node of the plane or a view. The repository's context files, map or README name the documents that give rules about places. Before you write the step, read those documents for a rule about the place.
 
-- Where design.md has a rule about the place, the step says which rule, and keeps the rule.
-- Where the step would break the rule, the plan changes the rule's line of design.md in the same step. The step says so. Name `docs/salon/design.md` in the plan's `Territory:` line.
-- A conversation is never drawn in the right-hand column. Conversations with agents take place in the command bar, whatever opens them. See the bar's section of design.md.
+- Where a document has a rule about the place, the step says which rule, and keeps the rule.
+- Where the step would break the rule, the plan changes the rule's line of the document in the same step. The step says so. Name the document in the plan's `Territory:` line.
 
 Salon runs `salon plan check` on what you write. Where salon refuses a plan, the plan returns to you with what salon refused. A reviewer then checks the following:
 

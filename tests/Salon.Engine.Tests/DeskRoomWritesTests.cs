@@ -54,7 +54,7 @@ public class DeskRoomWritesTests : IDisposable
     {
         var standing = Standing("docs");
 
-        Assert.Contains("`docs` (writes `docs/salon/concepts/**`, `docs/salon/manual/**`, `docs/salon/plans/**`, `docs/salon/design.md`, `docs/salon/README.md`)", standing);
+        Assert.Contains("`docs` (writes `docs/salon/concepts/**`, `docs/salon/manual/**`, `docs/salon/plans/**`, `docs/salon/README.md`)", standing);
         Assert.DoesNotContain("`src/**`", standing);
     }
 
