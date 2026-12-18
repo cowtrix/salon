@@ -81,7 +81,25 @@ public static class SpecialistAgent
     /// <param name="Before">What the last turn that answered was told of it: a commit, empty where it was told as older than the commits looked at, null where there was none.</param>
     /// <param name="Looked">Where there is no commit and the source exists, how many commits were looked at; 0 where it is not in the commit.</param>
     /// <param name="Changed">Where there is no commit: the two heads, compared whole, showed it changed since the last turn that answered.</param>
-    public sealed record SourceTold(string Path, string? Commit, string? Before, int Looked = 0, bool Changed = false);
+    public sealed record SourceTold(string Path, string? Commit, string? Before, int Looked = 0, bool Changed = false)
+    {
+        /// <summary>For a pattern, each file it matches, and each it matched at the last turn that answered and no longer does; null for a path.</summary>
+        public IReadOnlyList<SourceTold>? Files { get; init; }
+
+        /// <summary>A pattern's file that it did not match at the last turn that answered.</summary>
+        public bool Added { get; init; }
+
+        /// <summary>A pattern's file that is no longer there.</summary>
+        public bool Gone { get; init; }
+
+        /// <summary>How many commits back <see cref="Commit"/> is; the greatest where it is not among those looked at.</summary>
+        public int Age { get; init; } = int.MaxValue;
+
+        public bool SinceLastTurn => Added || Gone || (Commit is null ? Changed : Before is not null && Before != Commit);
+    }
+
+    /// <summary>The most files of a pattern that are all named. Beyond it, only those that changed since the last turn are.</summary>
+    public const int MostNamed = 20;
 
     /// <summary>One granted workflow as the standing text has it: its kind, its steps, and where it writes within the grant.</summary>
     public static string WorkflowLine(WorkflowTold workflow, IReadOnlyList<string> grant)
@@ -140,21 +158,74 @@ public static class SpecialistAgent
         if (sources.Count > 0)
         {
             lines.Add("The commit that last changed each of your sources:");
-            lines.AddRange(sources.Select(s => s.Commit is null
-                ? s.Looked > 0
-                    ? s.Changed
-                        ? $"- `{s.Path}`: it exists, and changed since your last turn, but its commit is not among the {s.Looked} commits looked at" +
-                            (string.IsNullOrEmpty(s.Before) ? "." : $"; it was `{Short(s.Before)}`.")
-                        : $"- `{s.Path}`: it exists, and last changed before the {s.Looked} commits looked at."
-                    : $"- `{s.Path}`: not in this commit."
-                : s.Before is null || s.Before == s.Commit
-                    ? $"- `{s.Path}`: `{Short(s.Commit)}`"
-                    : s.Before.Length == 0
-                        ? $"- `{s.Path}`: `{Short(s.Commit)}`, changed since your last turn, when it last changed before the commits then looked at"
-                        : $"- `{s.Path}`: `{Short(s.Commit)}`, changed since your last turn, when it was `{Short(s.Before)}`"));
+            foreach (var source in sources)
+            {
+                if (source.Files is { } files)
+                {
+                    PatternLines(lines, source.Path, files);
+                }
+                else
+                {
+                    lines.Add(SourceLine(source));
+                }
+            }
         }
 
         return string.Join('\n', lines);
+    }
+
+    private static void PatternLines(List<string> lines, string pattern, IReadOnlyList<SourceTold> files)
+    {
+        var count = files.Count(f => !f.Gone);
+        lines.Add(count switch
+        {
+            0 => $"- `{pattern}`: matches no file in this commit.",
+            1 => $"- `{pattern}`: matches 1 file.",
+            _ => $"- `{pattern}`: matches {count} files.",
+        });
+
+        var named = count <= MostNamed ? files : [.. files.Where(f => f.SinceLastTurn)];
+        lines.AddRange(named.Select(f => "  " + SourceLine(f)));
+
+        var rest = count <= MostNamed ? [] : files.Where(f => !f.SinceLastTurn).ToList();
+        if (rest.Count > 0)
+        {
+            var who = rest.Count == count ? (count == 1 ? "1 file" : $"{count} files") : rest.Count == 1 ? "1 other file" : $"{rest.Count} other files";
+            var newest = rest.Where(f => f.Commit is not null && f.Age < int.MaxValue).MinBy(f => f.Age);
+            lines.Add(newest is null
+                ? $"  - {who}, none changed within the commits looked at."
+                : $"  - {who}, the newest commit among them `{Short(newest.Commit!)}`.");
+        }
+    }
+
+    private static string SourceLine(SourceTold s)
+    {
+        if (s.Gone)
+        {
+            return $"- `{s.Path}`: gone since your last turn" + (string.IsNullOrEmpty(s.Before) ? "." : $", when it was `{Short(s.Before)}`.");
+        }
+
+        if (s.Commit is null)
+        {
+            return s.Looked == 0
+                ? $"- `{s.Path}`: not in this commit."
+                : s.Changed
+                    ? $"- `{s.Path}`: it exists, and changed since your last turn, but its commit is not among the {s.Looked} commits looked at" +
+                        (string.IsNullOrEmpty(s.Before) ? "." : $"; it was `{Short(s.Before)}`.")
+                    : $"- `{s.Path}`: it exists, and last changed before the {s.Looked} commits looked at.";
+        }
+
+        var line = $"- `{s.Path}`: `{Short(s.Commit)}`";
+        if (s.Added)
+        {
+            return line + ", added since your last turn";
+        }
+
+        return s.Before is null || s.Before == s.Commit
+            ? line
+            : s.Before.Length == 0
+                ? line + ", changed since your last turn, when it last changed before the commits then looked at"
+                : line + $", changed since your last turn, when it was `{Short(s.Before)}`";
     }
 
     private static string Short(string commit) => commit.Length <= 12 ? commit : commit[..12];

@@ -339,7 +339,8 @@ internal sealed class PreparedProbe : IDisposable
             Add(new StepFinished { StepId = earlier.Id, Attempt = 1, Succeeded = checks.All(c => c.ExitCode == 0), Result = said ?? "checks passed" });
         }
 
-        Add(new StepStarted { StepId = step.Id, Attempt = 1, BaseCommit = head });
+        // The change under review is committed by then, so a real one begins at a later commit than its task.
+        Add(new StepStarted { StepId = step.Id, Attempt = 1, BaseCommit = new string('1', 40) });
     }
 
     private void Offer(ProbeCase probe, IReadOnlyList<string> names, ProbeSettings settings, StepFiles? files = null, Func<string, bool>? writable = null)
