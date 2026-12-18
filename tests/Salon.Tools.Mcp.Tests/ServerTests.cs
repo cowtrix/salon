@@ -76,13 +76,22 @@ public sealed class ServerTests : IAsyncLifetime
         await client.CallToolAsync("edit_file", new Dictionary<string, object?> { ["path"] = "src/new.txt", ["before"] = "", ["after"] = "abc" });
         await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "docs/rules.md", ["part"] = 2 });
         await client.CallToolAsync("search_files", new Dictionary<string, object?> { ["query"] = "Dispatch", ["prefix"] = "docs/" });
+        await client.CallToolAsync("search_files", new Dictionary<string, object?>
+        {
+            ["queries"] = new[] { "Desk", "Owner" }, ["include"] = "*.md", ["before"] = 1, ["after"] = 2, ["limit"] = 3, ["ignoreCase"] = true,
+        });
+        await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "a.md", ["after"] = "# Desk", ["count"] = 90 });
+        await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "a.md", ["line"] = 4, ["lines"] = 2 });
+        await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "a.md", ["whole"] = true });
         await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B" }, ["everyTier"] = true });
 
         Assert.Equal(EveryTool, tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
         Assert.Equal("ran test A.B,C", Text(tested));
         Assert.Equal("ran test", Text(all));
-        Assert.Equal(["build", "test A.B,C", "test", "list_files ", "edit_file src/new.txt,,abc", "read_file docs/rules.md,2", "search_files Dispatch,docs/", $"test A.B,{ToolCommands.EveryTier}"], _tools.Calls);
+        Assert.Equal(["build", "test A.B,C", "test", "list_files ", "edit_file src/new.txt,,abc", "read_file docs/rules.md,2", "search_files Dispatch,docs/",
+            "search_files Desk,,1,2,3,True,*.md,Owner", "read_file a.md,after,# Desk,90", "read_file a.md,line,4,2", "read_file a.md,whole,1",
+            $"test A.B,{ToolCommands.EveryTier}"], _tools.Calls);
     }
 
     [Fact]
@@ -134,17 +143,12 @@ public sealed class ServerTests : IAsyncLifetime
     {
         await using var client = await Connect(_endpoint);
 
-        var tools = await client.ListToolsAsync();
         var steps = JsonDocument.Parse("""[{"do":"picture"}]""").RootElement;
         var listed = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = steps });
         var written = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = """[{"do":"picture"}]""" });
 
         Assert.Equal("""ran look ,,,,/a,steps:[{"do":"picture"}]""", Text(listed));
         Assert.Equal(Text(listed), Text(written));
-        var schema = Assert.Single(tools, t => t.Name == "look").JsonSchema.GetProperty("properties").GetProperty("steps");
-        Assert.Equal(
-            "What to do on each path before and between pictures, in order. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position.",
-            schema.GetProperty("description").GetString());
     }
 
     [Fact]

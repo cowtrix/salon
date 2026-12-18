@@ -5,6 +5,70 @@ namespace Salon.Engine.Tests;
 
 public sealed class ReviewFilesTests
 {
+    [Fact]
+    public void A_reader_can_follow_an_anchor_or_a_line_in_the_snapshot()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", "aaa\r\n# A\n🍐tail\rend");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        repo.Write("a.md", "changed");
+        ToolCallResult Read(params string[] args) => files.Read("read_file", ["a.md", .. args], default);
+
+        Assert.Equal("# A\n🍐tail\r", Read("line", "2", "2").Text.Split('\n', 2)[1]);
+        var first = Read("after", "# A\n", "1").Text;
+        Assert.Contains("offset 11", first);
+        Assert.EndsWith("🍐", first);
+        Assert.EndsWith("\ntail", Read("offset", "11", "4").Text);
+        Assert.True(Read("offset", "10", "1").Refused);
+        Assert.True(Read("after", "aa", "5").Refused);
+        Assert.Contains("lines 1 and 3", Read("after", "\r", "5").Text);
+        Assert.True(Read("after", "missing", "5").Refused);
+        Assert.True(Read("line", "5", "1").Refused);
+        Assert.True(Read("line", "0", "1").Refused);
+    }
+
+    [Fact]
+    public void A_reader_can_continue_from_a_clipped_line_or_a_large_part()
+    {
+        using var repo = new SimulatedTestRepo();
+        var text = new string('x', 59999) + "🍐end";
+        repo.Write("a.md", text);
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        string Body(params string[] args) => files.Read("read_file", ["a.md", .. args], default).Text.Split('\n', 2)[1];
+
+        Assert.Equal(text, Body("whole", "1") + Body("whole", "2"));
+        Assert.Equal(text[..16000], Body("line", "1", "1"));
+        Assert.Equal(text[16000..16005], Body("offset", "16000", "5"));
+    }
+
+    [Fact]
+    public void Search_shares_context_across_terms_and_limits_hits_across_files()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", "pear");
+        repo.Write("docs/a.cs", "pear");
+        repo.Write("docs/b.md", "title\r\nPear\nnotes\rPLUM\ntail\nmore");
+        repo.Write("docs/c.md", "pear");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        var found = files.Read("search_files", ["pear", "docs/", "1", "1", "2", "true", "*.md", "plum"], default);
+        Assert.Equal(["docs/b.md:1- title", "docs/b.md:2: Pear", "docs/b.md:3- notes",
+            "docs/b.md:4: PLUM", "docs/b.md:5- tail", "More may match. Narrow the prefix or query."],
+            found.Text.Trim().ReplaceLineEndings("\n").Split('\n'));
+        Assert.True(files.Read("search_files", ["pear", "", "21", "0", "1", "false", ""], default).Refused);
+    }
+
+    [Fact]
+    public void Search_bounds_a_long_answer_without_cutting_a_character()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", string.Concat(Enumerable.Repeat("\U0001F350" + new string('x', 99) + "hit\n", 300)));
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        var found = files.Read("search_files", ["hit", ""], default).Text;
+        Assert.Contains("\U0001F350", found);
+        Assert.True(found.Length <= 16000);
+        Assert.Equal(found, System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(found)));
+    }
+
     private sealed class Reader : IAgentProvider
     {
         public string Name => "reader";
