@@ -262,7 +262,8 @@ The build that started the task, which `task.json` holds, is not part of the acc
   repository's configuration, workflow files and Specialist, and the provider, as they are now
   (`TodaysFact`, `WritingToday`, `ToolsToday`). It does not say what held then. A step's tools are
   given as eligible or undecided, never as what a start was offered. A step not yet started is
-  judged as a start made now.
+  judged on the log as it stands, with the attempt number left missing. A tool that hangs on the
+  number, as `name_task` can, is then undecided.
 - **Unknown.** Evidence that no record holds (`UnknownFact`): the source of the workflow, the
   protected paths, a Specialist's authority, the tools offered, where they were served, what the
   provider could do, and any field an older record lacks. A workflow the Desk assembled had no

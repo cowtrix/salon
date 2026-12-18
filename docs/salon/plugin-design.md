@@ -241,9 +241,10 @@ gone.
 A comparison can also use what is already recorded: the saved step, the task's description, its
 plan's steps and territory, and the models pinned at task start. Which model was requested is
 recorded for each start, and which ran only where the provider reported it. Which attempt it is and
-whether the task already has a name exist only once it runs. A preview has to show the result for
-each value, as `ToolsToday` does for a step not yet started. Calls and refusals are recorded by
-tool name at the call, and neither gives the offer.
+whether the task already has a name exist only once it runs, so a comparison would need to show the
+result for each value. `ToolsToday` does not show that. For a step not yet started it tries attempts
+1 and 2, and where they differ it leaves naming undecided. It reads the name from the log as it
+stands. Calls and refusals are recorded by tool name at the call, and neither gives the offer.
 
 ### A worked comparison
 
@@ -254,9 +255,14 @@ provider that captures each request. This is its first attempt of `write` under 
 Known inputs:
 
 - An assembled workflow. `write` is the library's `implement`, in the territory `code`
-  (`src/**`), with `web-read` of `docs.example.com`. A check, a review of `write` and a gate
-  follow.
+  (`src/**`), with `web-read` of `docs.example.com`. A check and a review of `write` follow. The
+  assembled document ends with a gate, which `Driver.StartAsync` drops for a task of a plan, so
+  the saved workflow ends at the review.
 - A task for plan step `TST-PL-1a`, described as `Carry on from TST-TK-99.`
+- The plan `TST-PL-1`, approved with the territory `src/**`, which `TaskStarted` records. The
+  driver and `ToolsToday` put it in place of the step's own write scope
+  (`Workflow.WithinTerritory`). The two are equal here, but a comparison needs the plan's: the
+  write scope decides `delete`, the checks, `plan_step` and address requests.
 - Settings that offer that host for web reading, with a limit of 5 fetches.
 - Attempt 1 of a task with no name, and a provider that calls tools and needs no file tools.
 
@@ -264,7 +270,7 @@ Eligibility computed today:
 
 | Condition | Holds | Inputs | Tools |
 |---|---|---|---|
-| The saved step's kind and write scope | | records | `delete`, `cannot_do`, `describe_change`, `send_report`, `report_friction` |
+| The step's kind, and its write scope from the saved step and the task's start | | records | `delete`, `cannot_do`, `describe_change`, `send_report`, `report_friction` |
 | Naming | yes | records | `name_task` |
 | Checks, and project commands | yes | records, and the repository's settings | `build`, `test`, `report` |
 | Plan steps | yes | records | `plan_step` |
