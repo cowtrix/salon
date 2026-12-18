@@ -9,8 +9,7 @@ the human can collaborate without several good names for one concept.
 
 The reason is uniformity. A thing may well have a good name, and may have several; what
 collaboration needs is one name for it that cannot be mistaken. Uniformity matters more than
-the quality of any single name. (design.md section 15, as the human restated it on
-2026-11-25.)
+the quality of any single name.
 
 ## The shortcode
 
@@ -22,27 +21,31 @@ The written form of an address is its **shortcode**:
 
 - `PREFIX`: three capital letters or digits. It belongs to the repository: the one its
   `salon.json` gives, else the first three letters and digits of its name, filled out with `X`.
-- `KIND`: two capital letters, the kind of thing. The kinds are fixed by salon (the table in
-  design.md section 15). No project setting adds kinds.
+- `KIND`: two capital letters, the kind of thing. Salon fixes the kinds, and no project
+  setting adds one. It gives addresses of these: `TK` a task, `PL` a plan, `CN` a concept,
+  `PR` a Desk's proposal.
 - `number`: a sequential number within the prefix and kind, written with no leading zeroes:
   `SAL-TK-7`, not `SAL-TK-0007`. It is at least 1. An address written with leading zeroes is
   still read as the same address.
 
 ## Parts beneath a thing
 
-A part of a thing is addressed beneath it, after a slash:
+The page addresses a part of a task beneath it, after a slash:
 
 ```
 SAL-TK-7/implement        a step of the task
 SAL-TK-7/implement/2      the second run of that step
+SAL-TK-7/merge            the task's merge
 ```
 
-A step of a plan is the one exception, decided 2026-11-30: it is written after the plan's
-address with no slash, `SAL-PL-1a`, because it is put where a slash is awkward (`after`, a
-command, a commit message) and must not be mistaken for a stage of a task's workflow. It
-is written with a small letter and read in either case. The letters `i`, `l` and `o` are
-never given, and after `z` comes `aa`. A choice in a plan (SAL-CN-7) is addressed as a plan's
-step is, `SAL-PL-1m`.
+These name what the page shows. `after` and commands do not read them.
+
+A step of a plan is the one exception. It is written after the plan's address with no slash,
+`SAL-PL-1a`, because it is put where a slash is awkward (`after`, a command, a commit
+message) and must not be mistaken for a stage of a task's workflow. A part of a step follows
+a full stop, `SAL-PL-1a.2`. The letter is written small and read in either case. Salon never
+gives the letters `i`, `l` and `o`, and after `z` comes `aa`. A choice in a plan (SAL-CN-7)
+is addressed as a plan's step is, `SAL-PL-1m`.
 
 Files and symbols keep their paths and names, which are already single.
 
@@ -50,18 +53,30 @@ Files and symbols keep their paths and names, which are already single.
 
 - Addresses are issued by the Catalogue's allocator (`src/Salon.Engine/Catalogue.cs`), which
   gives the next number of any kind and knows nothing of what a kind is. An agent never makes
-  one up.
-- An address is never reused. Within one clone of a repository the allocator gives no number
-  twice; two clones that both allocate can collide, which design.md section 16 records as not
-  yet dealt with.
+  one up. `salon commit` refuses to name, with `--for`, a task or plan the catalogue has not
+  given, or a step its plan does not have.
+- The next number of each kind is in `docs/salon/catalogue.json` of the main checkout. The
+  allocator also keeps what it has given in a mark in git's shared folder, and gives a number
+  above both, so a file put back to an earlier state repeats nothing.
+- Salon commits `catalogue.json`, that one file, where the main checkout has a branch checked
+  out that is not a task's or a plan's and has no merge or like operation under way. Elsewhere
+  it leaves the file written. A commit that fails is reported: to the task's log, in the
+  Desk's answer, or by `salon plan address`.
+- A plan's branch that is behind the repository's branch by `catalogue.json` alone holds all
+  of it. Nothing is taken in for it, no check of the plan runs again for it, and an approved
+  landing still lands.
+- A repository that has given addresses keeps its prefix. Salon refuses to give one where
+  the catalogue holds another prefix.
+- An address is never reused or renumbered. Within one clone of a repository the allocator
+  gives no number twice. Two clones that both allocate can collide, and salon does not yet
+  deal with this.
 - A task is named by its address or by its dated id. Its `TK` address is given when it starts,
   and is its only one; it keeps its dated id as the name of its folder and branch.
 - A Desk's proposal has a `PR` address, given when the Desk proposes it. The task that comes
   of it is given its own `TK` address when it starts. A proposal cannot be named in `after`:
   chaining is not built, and the Desk proposes a dependent task once the first is approved.
 - A task from before the Catalogue has no address, and its id serves.
-- A repository has no address. A link has none and is named by its ends.
-- A Desk's address has the kind `DK` (`plans/done/canvas_plan.md`).
+- A repository and its Desk have no address. A link has none and is named by its ends.
 
 ## Terminology
 

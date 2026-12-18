@@ -1,0 +1,238 @@
+# Where things appear on the page
+
+Read this before you plan, review or build anything drawn on the page. It says where each
+thing goes. `visual.md` says how it looks and `language.md` how it is worded.
+
+The places are the command bar, the right-hand column, the plane, the list (also called the
+outline) and the toolbar. A task also has a page at full width, and spending has the Usage
+page.
+
+## The page
+
+- The column follows the selection and is the same under every skin.
+- A skin draws the world. Only a skin knows where anything is drawn.
+- The header holds the bar and, in a button, the machine. The button says how much of the
+  machine's budget is held, how many wait and any problem. It opens a panel of the commands
+  that hold the machine, each with what it holds now of its claim, and of those waiting.
+- Everything that waits on the person shows as a sign on a mark, a count on a repository
+  and a group in the list. There is no separate inbox.
+- A view writes a plan's address once.
+- A plan is called by its short title where it has one. Its full heading is in its details.
+- A task's name and icon stand wherever it is named.
+- An archived task is in no list, count or skin.
+
+## Where each thing is read and answered
+
+- **A conversation with an agent takes place in the command bar, whatever opens it. It is
+  never drawn in the right-hand column.**
+- What an agent asks the person and waits on is in the bar, in that agent's conversation:
+  - a plan's questions and choices, at a gate and away from one, in its owner's;
+  - a planning task's questions and choices, in that of the task's agent;
+  - a Desk's proposals and forks, in the Desk's;
+  - a Specialist's questions and forks, in the Specialist's;
+  - an escalation that waits on the person, with its suggested act, in that of whoever
+    passed it up. A question a Specialist passes up is in the Desk's, under the
+    Specialist's name.
+- What the person reads or starts stays on the page: a diff, a log, a transcript, a report,
+  a check's output, a gate's `Read:` quotations, the toolbar's acts and the column's detail
+  of an escalation.
+- A task's page at full width also draws the conversation with the task's agent, in its Step
+  tab, with no box to write in.
+
+## The command bar
+
+- The header's bar is the one place a message is written.
+- A line that begins with `/` is a command. Any other line goes to the listener. Plain text
+  is never a search.
+- The bar names the listener before anything is sent, and only one that may be talked to.
+- Focus in the bar drops a panel below it, with the conversation and the commands that apply
+  as buttons. The panel is not modal and can be pinned.
+- In the panel the box is at the top.
+- Open items stand first, above the messages, newest first. The rest follow, newest first.
+  An item answered or ended goes back to its place in time order.
+- Every pending item has one shape: a header with who put it and its kind, the body, the
+  buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
+  line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
+  answer in words is a reply in the item's thread.
+- The closed bar always shows the count of the listener's open items, also while a command
+  is typed. Where other agents have open items, it shows their total and the first agent's
+  name. Pressing that points the bar there.
+- Pointing the bar elsewhere hides nothing and answers nothing. Each item stays in the
+  conversation of the agent that put it.
+- The empty box reads "Message…", with `/` shown apart as a key.
+- Pressing the mark of a plan's owner, a Desk or a Specialist selects it, so the column
+  shows its detail. Where it may be talked to, the press also points the bar at it and opens
+  the panel. A "Message" button does the same.
+
+## The right-hand column
+
+- It shows the detail of what is selected, and a way to the bar.
+- It leads with the person. From the top: title and state, the toolbar, a task's facts in
+  one line, what waits on the person, then figures and findings, then what is folded away.
+- The breadcrumbs above the title hold only what is above the selection. A Close control
+  clears the selection. A Widen control gives the column more room.
+- A task's facts are one line below the toolbar: workflow, branch and start time. The line
+  opens in place into the rest. Decisions and errors are never folded into it.
+- A plan step with one task has no view of its own. Its state and its brief are in the
+  task's breadcrumbs, and what it asks of the person is below the toolbar.
+- What waits on the person is never folded behind the figures. For each open item of the
+  selection a `.waits` button points the bar at its speaker. A Specialist's column has none:
+  it says only how many questions wait in the chat.
+- A question or a choice is not drawn or answered in the column.
+- A report's suggested act is drawn under the report, with its reason and a way to the bar,
+  not a button that acts. It shows only while the toolbar offers that act. An escalation's
+  suggested act is a button of its item in the bar, and asks before it acts. The column
+  draws no suggested toolbar.
+- A Desk's column shows what needs attention before what has happened: its counts, what
+  waits on the person, the active plans, then its notes and its commits.
+  - A plan listed as waiting is not listed again among the active ones.
+  - Notes and commits are folded, each under a heading with its count. A failure to read
+    the notes is never folded away.
+  - The repository's last commits are newest first, as a vertical history.
+- A Specialist's column shows its state, goal, plans, progress, notes, delegated tasks,
+  reasons, spend and how many questions wait. The person's moves on the Specialist are
+  there too.
+- A plan's move is answered in parts, below the toolbar, on the plan and on the step it was
+  made from: a verdict, facts, warnings and folded details. Warnings and what to do next are
+  never folded.
+- A plan's state and next step are separate fields: state, check, elapsed time and next
+  steps. A routine cause is in a hint. A failure, blocked work or a required decision is
+  never only in a hint.
+- A plan's checks and a gate's checks are drawn as a task's checks are.
+- An escalation shows in the column its title, who has it and what was said in passing it
+  up, with its full text behind a button.
+
+## A task's body
+
+A task, one of its steps and one of its attempts are one view, in the column and on the task
+page.
+
+- Above the tabs stand only the head, the toolbar, the facts and what needs the person.
+  Nothing follows the open panel.
+- The tabs are Step, Workflow, Brief, Budget, Change and Records. Each thing is in one tab.
+- Step opens for a new selection. An update of the feed keeps the tab.
+- **Step** is the chosen attempt. The transcript is its main reading and is shown without
+  opening anything. A report stands before the transcript only where it asks something of
+  the person, and after it otherwise.
+- In the transcript the agent's text is the main reading, and each call is one collapsed
+  line. The transcript scrolls in a view of its own, follows the newest entry and can be
+  searched.
+- **Workflow** is the graph of the task, with each step's state and model.
+- **Brief** shows only recorded texts, each with its source, and says that the whole prompt
+  is not recorded.
+- **Budget** is the spend against the task's limit, by step and by model.
+- **Change** holds the attempt's write scope and files, as one tree, apart from the task's
+  diff.
+- **Records** holds the task's report, friction, summary and outcome.
+
+A report of a step's attempt is drawn in this order:
+
+1. The verdict, with an icon and a colour.
+2. Salon's figures for the work.
+3. A row for each finding, with its detail closed.
+4. The whole result, one click away. With no findings, its first line stands here and opens the
+   rest.
+
+## The toolbar
+
+- Every act on a task and on its gate, merge, agents and attempts is in one toolbar, under
+  the title. It is the same in the column and on the task page. A plan and its step have the
+  same toolbar.
+- A Desk and a repository have one that offers Message.
+- The main act is first. The act that ends the thing is last and apart. Revert is behind a
+  menu.
+- Opening a task at full width is an icon in the column's toolbar.
+- A note's field appears after its act is pressed. Approve carries none. Decline asks again.
+- What each state offers is in `src/Salon.UI/Acts.cs`, apart from the drawing.
+- A plan change is decided beside the change: Approve, then Decline.
+- A plan's choice is not answered from the toolbar. Approve is off while a choice of the
+  gate has no answer.
+
+## The plane
+
+- Repositories are regions, drawn as circles, with the Desk at each centre and the work
+  round it.
+- State is told by colour, icon and a progress ring.
+- The Desk's mark is labelled. An agent that lasts (a Desk, a plan's owner, a Specialist) is
+  a circle with a second ring, also in the key and in the header of its conversation.
+- A Specialist is a child of its repository's Desk, on the plane and in the list.
+- At the top no line runs from a repository's centre to what belongs to it. A line there
+  links one thing to another.
+- One scene is drawn at a time: the top, or the inside of the selected plan, step or task.
+  Nothing is drawn over anything else.
+- A scene draws the links between its parts. A step's scene, and that of a step's task,
+  draws its links to the steps before and after it.
+- The skin adds lines from what holds a scene to what is in it: in a task's scene into the
+  first part of its flow and back from the last, in a plan's into each step that comes after
+  none and out from each gate.
+- Every task ends in a Merge node after its gate.
+- There are no kept slots and no limit on live tasks. Tasks step out over as many rings as
+  it takes, and a region is as large as what is in it.
+- The layout is worked out, never simulated, and keeps no history.
+- Zoom changes only the names. Which marks, links and detail are drawn follows the state and
+  the selection.
+- A name is never smaller than 12 pixels on the screen. Where there is not room for all,
+  names go in this order: the selected thing, what waits on the person, what runs or is
+  checked, the Desk, other unfinished work, finished work.
+- A name goes under its mark, else over it, else is cut short, else is left out. It never
+  lies on a mark, another name or a control. Far out, finished work has no names. A mark's
+  tip gives the whole name.
+- The plane has a key to its marks and signs.
+- Links between the same two marks each take their own path.
+- A link shows its direction by small still arrowheads along its path: one past what the
+  first mark draws, one at the end, others spaced widely between.
+- At the top a complete link is not drawn. In a scene it is dimmed and keeps its arrowheads.
+- In a plan's scene a link from another plan's step is a curve that bends away from the
+  marks it would pass, and is straight where none is near.
+- A change of size fits the view again while the page chose the view. After the person has
+  panned or zoomed, the zoom and the middle point are kept.
+
+## The list
+
+- The list is the same world as the plane, as nested lists.
+- The Desk comes first under its repository. Among tasks, those that wait on the person come
+  first, then stalled, running and finished ones.
+- A Desk's plans follow its tasks, grouped: those that need attention, then active work,
+  then history. History is folded, with its count.
+- A label that a whole group shares is said in its heading only.
+- Entering the list opens the way to the selection and scrolls its row into view, once. What
+  the reader folds after that stays folded. No change of the feed scrolls the list.
+
+## Usage
+
+- The current limit period comes first, then the range selector, then the figures it
+  filters (by model, by repository, by day), then "Passed on rerun", marked "All time".
+- A test that passed on rerun is drawn the same on Usage and Friction: the method in words,
+  then the class with its namespace, with the exact name behind "Full name". The count is
+  headed "Reruns".
+
+## Width
+
+On a desktop:
+
+- At 1280 pixels, with the column not widened, the skin has at least half the window.
+- The left bar and the column follow the window's width, between a smallest and a largest
+  size. Names that do not fit wrap and are not cut off.
+- Widening the column and folding the left bar away trade room.
+- Just above 640 pixels, a Usage panel scrolls its table sideways inside itself.
+
+At 640 pixels and below:
+
+- The page never scrolls sideways.
+- The sidebar is a drawer, opened by a Menu button in the header. The button carries the
+  number waiting on the person. The drawer is always labelled.
+- One thing lies over the page at a time: the drawer, the bar's panel, the machine panel,
+  the Add repository dialog or the View switch.
+- With the machine shown, the header has two columns: the name and build, and the machine.
+  The bar takes a line of its own.
+- The closed bar gives the recipient a line of its own. No name in the open panel is cut.
+- The skin has the whole width until something is selected. The Desk's detail is not drawn
+  over it unasked.
+- A selection makes the column the whole page, with Back above it. The skin is hidden
+  beneath, not removed, so it keeps its size, scroll and view. So a plan's inside is not
+  seen on the plane, and its steps are reached from the column.
+- An outline row keeps its twist, kind and title on one line. Only its id and `Open` may
+  wrap below.
+- Usage's tables stack their rows. Friction's table does not.
+- An amount's field in a toolbar takes what its row leaves, so its button and Cancel stay
+  beside it.

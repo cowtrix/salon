@@ -33,6 +33,11 @@ workflow's checks on that branch; a failure is recorded in the plan's log as an 
 about the branch. Nothing is checked out, and the repository's branch does not move. Work that
 conflicts with the plan's branch escalates the task before it ends.
 
+A task keeps the territory as it was when it started. A plan's task whose territory reaches
+past `docs/` and whose workflow has no check between an author and its review is refused
+when it starts (SAL013, [workflows](../manual/workflows.md#workflows)). A `human` step is marked
+with `salon plan done` (SAL-CN-7).
+
 A task of a plan that a Specialist delegated is the exception: the plan's territory does not
 replace its steps' scopes and only narrows them, with the Specialist's grant (SAL-CN-2).
 

@@ -1,5 +1,68 @@
 # Built-in workflows and look
 
+## Workflows
+
+A workflow is data: steps and loops. A step is one of four kinds. An **author** writes, a
+**verify** step judges what an author did, a **check** step runs the repository's commands,
+and a **human gate** waits for a decision (SAL-CN-10). A loop sends a failed step's work
+back to an earlier step, at most its limit of times in a task; then the task escalates
+(SAL-CN-3). The driver, not an agent, runs checks and makes commits. A gate's `goesTo` is
+`user`, or `desk`, which also gives the Desk a turn when the task arrives; the Desk decides
+nothing there.
+
+The built-in workflows end at the user's gate.
+
+- `direct`: implement, check (build and test), review, approve. No loops.
+- `reviewed`: as `direct`, and a failed check or review sends the work back to the author,
+  twice each at most.
+- `light`: a contained implement on a cheaper model, check, a `confirm` step on a stronger
+  one that judges the change, approve. No loops, and no promotion to another workflow.
+- `docs`, `plan` and `specialist` are described under Files and tools.
+
+A model is chosen by the configuration or by the proposal the person approves, below. No step
+picks its own model.
+
+A workflow is refused where it breaks a rule:
+
+| Rule | What it refuses |
+|---|---|
+| SAL001 | an author that may write, with no later review of its work |
+| SAL002 | a reviewer on the same concrete model as its author |
+| SAL003 | a write scope that overlaps a protected path, save the `specialist` workflow's definitions |
+| SAL004 | a reviewer that may write |
+| SAL005 | no check between an author and its review, unless the author writes only under `docs/` |
+| SAL006 | a loop with a limit below one |
+| SAL007 | a last step that is not a gate, save in a plan's task |
+| SAL008 | a malformed step, reference or loop |
+| SAL009 | a last gate that is not the user's |
+| SAL010 | rights held by a step that runs no model |
+| SAL011 | a user's gate in a plan's task |
+| SAL012 | a plan's task with no review |
+| SAL013 | a territory that reaches past `docs/` with no check between author and review |
+
+A Desk may **assemble** a workflow for one task from the library's steps: `implement`,
+`implement-contained`, `write`, `check`, `review`, `review-docs`, `confirm` and `approve`.
+It has at most 12 steps, and a loop limit of at most 5. Each author names one or more
+territories, which are names of `scopes` entries, and writes exactly their paths. Other
+steps name none. It has a check step only where the repository has checks, and that step
+runs exactly the repository's ordinary checks. An assembled workflow is held to these rules
+when it is proposed and again when the task starts, before a branch is made. The other
+workflows are held to the rules above.
+
+Where the repository has the `plan` workflow, the Desk proposes it first for work that
+touches many files or more than one concept, or that is undecided. It does not where the
+person says no plan is wanted.
+
+### A planner's questions
+
+The author of a `plan` task may put a question (`ask`) or choices (`choose`, 2 to 6
+options) to the person. A question's texts are at most 2,000 characters each. There is no
+limit on the number of rounds. A step that has asked something that blocks it neither
+passes nor fails. Once every such question is answered it runs again, told each question and
+what the person said. The person may reply while the task runs, and the reply is kept.
+Ending the task closes its questions. The planner asks what is the person's to decide, and
+writes under "Decided" only what the person said.
+
 ## Which model runs a step
 
 The [example model catalogue and role defaults](model-roles.json) covers
@@ -48,8 +111,8 @@ weight changes before approval, ask the Desk for a fresh proposal.
 ## Files and tools
 
 The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `tests/**`.
-`docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/design.md`,
-`docs/salon/manual/**` and `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
+`docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/manual/**` and
+`docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
 none before its review. Such an author, and the reviewer of nothing but such authors, is
 offered no `build`, `test` or `report`. That is so of a task of no plan: in a task of an
 approved plan the author writes the plan's territory instead, and what it is offered is judged
@@ -67,8 +130,8 @@ grants no write access. [SAL-CN-1](../concepts/SAL-CN-1-address.md) has the rule
 
 `specialist` drafts one [Specialist definition](server.md#specialist-definitions): an author, a
 review by another model and a gate that a person approves. The review may send the draft back
-twice. The Desk starts it without asking first, within the repository's usual limits, and a
-person can also start it. It alone may write `docs/salon/specialists/*.json`, which is a
+twice. The Desk proposes it, and it starts when the person approves the proposal. A person
+can also start it. It alone may write `docs/salon/specialists/*.json`, which is a
 protected path for every other task. Its task changes one of those files and nothing else.
 Its author and its reviewer, and no other step of any workflow, are offered `check_definition`.
 It runs the check landing applies on the draft in the step's working copy, committed or not,
@@ -105,8 +168,7 @@ writing. It refuses to overwrite a file changed since the last copy it gave
 the agent. Reads reflect edits and deletions through these tools. They do
 not pick up files generated by builds.
 
-`plan` writes a new plan: `docs/salon/plans/**` and `docs/salon/concepts/**`, not
-`design.md`. Its task is given a plan's address, its planner may `ask` and `choose`, its
+`plan` writes a new plan: `docs/salon/plans/**` and `docs/salon/concepts/**`. Its task is given a plan's address, its planner may `ask` and `choose`, its
 check is `plans`, salon's own (what `salon plan check` says of the plan the task writes,
 refused too without a document or a territory; a repository may not define a check of that
 name), and its reviewer holds the plan to the code only where it says what the code does
@@ -143,8 +205,9 @@ Name a task or a plan in a task's description, as `SAL-TK-4`, `SAL-PL-2` or a ta
 its authors and reviewers are given `read_log`, which reads the log of that task or plan run
 and of no other. It gives step starts and ends with their results, tool calls with their
 times, waits, check results with their output and escalation reasons, and no conversation
-text. An agent can read a secret which a check printed. `docs/salon/design.md`, section 5,
-has the bounds.
+text. Of a plan run it gives the tasks started and ended, the checks of the branch and what
+stopped the plan. A call may ask for one step, and answers with at most 20,000 characters, a
+part at a time, marked as data. An agent can read a secret which a check printed.
 
 ## Failures of the base
 
@@ -249,8 +312,9 @@ A `build` call is read by the reader of the check `build`, and a `test` call by 
 the check `test`. That holds for a `test` call with `select`, and where `tools` gives the call
 a command of its own. A call has no report where `checks` has no check of its name.
 
-`tools.test.within` filters every selection of tests; `design.md`, "Tools salon gives
-agents", says how.
+`tools.test.within` filters every selection of tests: the selection is put where the filter
+says `{selection}`, so only tests that also match the filter run, and the answer says so. A call
+with `everyTier` leaves the filter out. A selection is at most 20 names.
 
 ### Where there is no report
 
@@ -323,6 +387,11 @@ a verdict, `done`, `partly done` or `needs you`, and findings of the same kinds.
 verdict is refused, and a later call replaces an earlier one. The author's last message stays the
 step's result, with the full account. No loop reads the verdict, and an author is not failed for
 sending no report.
+
+A report may suggest one act to the person: Approve, Send back, Retry, Retry with a note, Add
+budget, Merge, Resume, Archive or Message, with a reason of at most 120 characters. Decline and
+Revert are never suggested. Only Add budget takes an amount, above zero and no more than the
+budget.
 
 An author run again, on its second attempt or later, is given its own result under "Your
 account last time", and is told that its last message takes the place of that one. The result

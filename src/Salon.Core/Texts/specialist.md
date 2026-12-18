@@ -93,7 +93,10 @@ The person approves that at the plan's gate.
 
 When your tasks stop moving your objective forward, stop dispatching. Change the plan instead of going on.
 
-A finding worth sharing goes into the project's documentation, through a plan that you propose.
+A finding worth sharing goes through a plan that you propose:
+
+- A finding about what a term means goes to the term's concept.
+- A finding about behaviour goes to the document that the repository's context files, map or README name for the behaviour.
 
 ## Gaps
 

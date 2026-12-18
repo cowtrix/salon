@@ -21,6 +21,12 @@ attempt's changes. The task escalates at once, whatever loop the step is in.
 `decline` on a running task ends
 the process driving it and everything that process started.
 
+Every note a task is retried with is kept, and may amend what the task asks. A retry after an escalation gives every loop its
+limit once more. An escalation
+from a task's finish that is retried with no note tries only the finish again. Where the
+task has been brought up to date since, the steps after the last author run instead, so
+that they see what was taken in.
+
 ## Work a Specialist commissioned
 
 A Specialist's task in a plan goes to the plan's owner, then the Specialist, the Desk and the

@@ -73,6 +73,27 @@ salon answer <task-id> <question> --withdraw                  withdraws an open 
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
 
+`salon friction` lists what got in the way of this repository's tasks, newest first, as their
+logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in
+[evals.md](evals.md).
+
+## What a command waits for
+
+`task`, `resume`, `retry`, `decide`, `budget` and `answer` return once a process of their own has
+the task in hand. The task goes on when the shell is closed. They print the task's id, and what
+drives the task writes to `driver.out` in the task's folder. `--wait`, given first or last, keeps
+the command in the shell until the task stops. A command that drives no task returns when its work
+is done.
+
+| Exit code | Means |
+|---|---|
+| 0 | done; without `--wait`, the task is in hand |
+| 1 | the command or the workflow is not valid |
+| 2 | the task is escalated |
+| 3 | its budget stopped it |
+| 4 | refused, or salon could not be set up to do it |
+| 5 | the provider's usage limit stopped it |
+
 ## Plans
 
 ```
@@ -81,6 +102,7 @@ salon plan address <file>                                     gives a plan in do
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished plan is refused
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
+salon plan done <step> [--note <text>]                        marks a human step or part done (SAL-CN-7)
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan answer <choice address> <letter or words>          answers a choice that is asked; the answer may be changed until its gate is approved, or, away from a gate, until a task begins on a step that waits on it
 salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans
