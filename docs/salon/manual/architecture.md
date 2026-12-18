@@ -26,6 +26,8 @@ Salon is written in .NET. Each project is under `src/`.
 
 - A task is driven by a process of its own. A lock in the task's folder lets one process drive
   a task at a time.
+- A task's steps run one at a time. Work that goes side by side is several tasks, each with
+  its own working copy, branch and gate, ordered by what each waits on.
 - The server supervises. It starts each command on a task as a process of its own, so the task
   goes on when the server or a shell closes. [commands.md](commands.md#what-a-command-waits-for)
   says what a command waits for.
@@ -55,6 +57,12 @@ Specialist.
 - `salon.json` maps role levels to models. The `verifier` level must name a model that differs
   from the author's ([workflows.md](workflows.md)).
 - Source control is behind a seam of its own. An adapter for a provider does not reach it.
+- An agent cannot start agents of its own. Claude Code runs a step with none of its built-in
+  tools, and Codex with its sub-agents and shell off. No step can be granted the right to
+  start one.
+- An agent gets no skills or plugins of the project's or the person's. Claude Code runs with
+  its slash commands off and only salon's tool server. Codex runs with plugins off and the
+  user's configuration and rules ignored.
 
 ## What a step is given
 
@@ -132,6 +140,8 @@ part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkou
 `task.json`, `workflow.json`, the log `events.jsonl`, `driver.out`, and the records below.
 
 - Only the driver writes a task's log and records. A step cannot change them.
+- `workflow.json` is the workflow as validated when the task started, with the rights of its
+  steps. The task keeps it, and no agent has a tool that changes it.
 - Of a task's folder only `summary.md` and `outcome.md` are committed.
 - Once a task has started, salon does not delete its folder or its records. A start that fails
   removes the folder it had made.

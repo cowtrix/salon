@@ -15,6 +15,11 @@
   address and the right-hand column, the same under every skin. A **skin** draws the world
   and reports what the person did: `Salon.UI/Plane/` and `World/Outline.razor`. Nothing
   outside `Plane/` may know where anything is drawn; a test scans for it.
+- **The page is Blazor Interactive Server.** `Salon.Host`'s `App.razor` sets the render mode
+  once, for the whole page, and no page or component sets its own. The server draws a page
+  first and then keeps it live over a connection. A component takes a server service
+  directly, such as `ITaskFeed`. What only the browser can do is done by the scripts in
+  `Salon.UI/wwwroot`.
 - **The plane draws one scene at a time.** `WorldSession.Scope` is the nearest plan, plan
   step or task that holds something, at or above the selection. `PlaneLayout.Of(world,
   scope)` lays out that thing's inside within its bound, and the top where there is no
