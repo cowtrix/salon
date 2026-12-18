@@ -95,7 +95,7 @@ establishes the full offer. Changing today's settings cannot change either event
   request, and a gate. Exercise missing and unreadable files separately.
   Use existing read diagnostics where applicable. Do not
   resume, repair, lock for driving or append to the task.
-- [ ] [[b]] {after a} **Trace the workflow and role.** Explain the saved step's
+- [x] [[b]] {after a; by SAL-TK-590} **Trace the workflow and role.** Explain the saved step's
   place, inputs, kind, role and model as above. Follow a built-in workflow, a
   repository workflow and a Desk assembly through the real selection paths. Test
   the origins each retains. Pass a built-in name and then an explicit path to

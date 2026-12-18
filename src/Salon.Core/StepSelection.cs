@@ -30,7 +30,8 @@ public sealed record StepSelection(Step Step, StepRecord Record)
             }
 
             TaskEvent[] moves = [.. task.Events.Where(e => e is GateOpened opened && opened.StepId == stepId
-                || e is GateDecided decided && decided.StepId == stepId)];
+                || e is GateDecided decided && decided.StepId == stepId
+                || e is GateSentBack back && back.StepId == stepId)];
             return new(step, moves.Length == 0 ? new NotRun() : new GateRecord(moves));
         }
 
@@ -107,10 +108,10 @@ public sealed record StepSelection(Step Step, StepRecord Record)
 
 public abstract record StepRecord;
 
-/// <summary>The log holds no start of the step, or for a gate neither an opening nor a decision.</summary>
+/// <summary>The log holds no start of the step, or for a gate no opening, decision or sending back.</summary>
 public sealed record NotRun : StepRecord;
 
-/// <param name="Moves">Each <see cref="GateOpened"/> and <see cref="GateDecided"/> of the gate, in the log's order.</param>
+/// <param name="Moves">Each <see cref="GateOpened"/>, <see cref="GateDecided"/> and <see cref="GateSentBack"/> of the gate, in the log's order.</param>
 public sealed record GateRecord(IReadOnlyList<TaskEvent> Moves) : StepRecord;
 
 /// <param name="Starts">Every start under the number, in the log's order: an interrupted attempt starts again under its own.</param>
