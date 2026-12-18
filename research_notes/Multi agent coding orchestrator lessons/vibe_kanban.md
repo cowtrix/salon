@@ -277,7 +277,7 @@ succeeds and is **discarded** if the turn fails or is killed
 - **A gate should hold no process.** Vibe Kanban's approval keeps `claude` alive for up to 10
   hours and loses it on restart. A salon gate is a place the task waits, decided later by
   `salon decide`. Worth stating in `manual/server.md` as a property, so that the planned `ask` and
-  `choose` widgets (section 3) are built to end the step and resume, rather than to block a
+  `choose` widgets (`manual/page.md`) are built to end the step and resume, rather than to block a
   live agent.
 - **Never drop what the human wrote.** Throwing away a queued message because the turn failed
   is the wrong default. When salon's bar takes messages for a running task, a message that
@@ -308,14 +308,15 @@ working directory**: it asks `/api/containers/attempt-context?container_ref=<cwd
 
 - **An agent that can edit the scripts the app runs** is what salon's invariant rules out:
   agents never write `salon.json`, `workflows/` or `roles/`. Vibe Kanban shows how easily that
-  door opens once "agents can manage the board" is a feature. Section 10's spawn rights (a grant
-  out of a budget) are the right shape. When salon's Desk gains tools that change a
+  door opens once "agents can manage the board" is a feature. The spawn rights proposed in
+  `salon unbuilt/boards-and-spawn.md` (a grant out of a budget) are the right shape. When salon's Desk gains tools that change a
   repository's settings, they should go through a human gate, not straight in.
 - **Scope by credential, not by directory.** Finding "who am I" from the cwd works only while
   the cwd is trustworthy. Not checked how salon's MCP endpoint (`Salon.Tools.Mcp`) binds a call
   to its task, beyond noting that the config is passed per step with `--strict-mcp-config`.
 - **Parallel sessions in one worktree** is a known way to make agents overwrite each other.
-  Salon's swarm design (section 9) gives each agent its own worktree. Keep that.
+  Salon's swarm proposal (`salon unbuilt/boards-and-spawn.md`, "Swarms", not built) gives each
+  agent its own worktree. Keep that.
 
 ## Setup, cleanup and archive scripts per repository
 

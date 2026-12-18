@@ -281,7 +281,7 @@ time. So a step can overshoot by a whole step, where SWE-agent overshoots by one
   (`default.py` L120-121, L159-190).
 
 **Salon:** the event log is the record, and a report is "derived from the output each time and
-never recorded" (design section 5). `ToolCallFinished` stores the command's cut output
+never recorded" (now `manual/workflows.md`, "Check reports"). `ToolCallFinished` stores the command's cut output
 (`StepTools.cs` L252). The text the agent was actually *given* (`Describe(...)`, L261: report, head
 line, files left behind) is not stored. The `report` tool's text is stored (L403). So what an agent
 saw from a `build` or `test` call can be rebuilt only with the same version of the reader and of
@@ -393,8 +393,8 @@ ability. It rests on control:
 - the worktree is checked before and after each call;
 - each call is an event;
 - one set of tools works for every provider;
-- with no OS sandbox, a shell is the user's full rights (design section 5, "Enforcement belongs
-  to salon").
+- with no OS sandbox, a shell is the user's full rights (`manual/architecture.md`, "Where a step
+  may write").
 
 mini can drop tools because a container is its enforcement. Salon has no container, so the tools
 are its enforcement. Nothing in either project weakens that case. On how output should be shaped,
@@ -437,8 +437,8 @@ written into each limit message.
    the chooser on a different model and tests left out of what it sees. Section 1 of the old `design.md`, since cut,
    "Workflow as data".
 9. **Do not build an edit-time lint gate.** Its own authors made it opt-in and advisory once the
-   editor became exact-string replace. Note this in `salon unbuilt/tools-and-rights.md`, "Tools salon gives
-   agents", so it is not proposed again without new evidence.
+   editor became exact-string replace. Note this in `salon unbuilt/tools-and-rights.md`, so it is not proposed
+   again without new evidence.
 
 ## Where these went
 

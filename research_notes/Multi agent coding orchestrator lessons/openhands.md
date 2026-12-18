@@ -246,7 +246,7 @@ L929-930).
 
 **Lessons:**
 
-- **Evidence for "Tools salon gives agents".** Once an agent has a shell, deciding what a
+- **Evidence for giving agents no shell** (`salon unbuilt/tools-and-rights.md`, "Shell right"). Once an agent has a shell, deciding what a
   command will do takes about 2,400 lines of shell parsing for three rules. The alternative is
   to trust the agent's own label. Salon gives no shell and interprets `build` and `test`
   itself. That avoids the whole problem, and its cost (`salon unbuilt/tools-and-rights.md`: weaker at fixing a broken
@@ -423,7 +423,7 @@ None of these has been written into salon's plans. Each is offered to the human.
 2. **Re-read after compression, through the next tool result.** After a `SessionCompressed`
    event in an attempt, the next `build`, `test` or `report` result ends with one line asking
    the agent to re-read the plan and the description. This carries out a sentence of
-   salon's design. Same section.
+   the old `design.md`, since cut. Same section.
 3. **"Same call, same report" inside a step.** Nudge on the third identical `test` or `build`
    call with an identical report and no file changed in between. End the attempt on the
    fourth. A companion to `plans/checks_that_fail_unfairly_plan.md` H.

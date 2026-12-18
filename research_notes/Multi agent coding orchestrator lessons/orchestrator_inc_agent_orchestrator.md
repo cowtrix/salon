@@ -157,7 +157,8 @@ or launch flags". So a reviewer gets:
 The ADR also refuses to call any adapter "contained" until a fail-closed OS isolation profile
 exists. It lists AppContainer, a job object and ACLs on Windows.
 
-**Lesson:** this is salon's "Enforcement belongs to salon" taken one step further. Salon serves
+**Lesson:** this is salon's own enforcement of scope (`manual/architecture.md`, "Where a step may
+write") taken one step further. Salon serves
 `build`, `test` and `report` over MCP so that agents do not compose command lines. A reviewer
 could get the same kind of tools for *reading*: `diff`, `read` at the step's base or head,
 `search`. It would then need no working checkout at all, and its read scope would be enforced
