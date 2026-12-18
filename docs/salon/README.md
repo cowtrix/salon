@@ -43,9 +43,11 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 |---|---|
 | `manual/commands.md` | `salon decide`, `retry`, `decline` and the rest; `salon plan` and its commands |
 | `manual/workflows.md` | the built-in workflows, `docs` and `plan`, and `look` |
-| `manual/server.md` | `salon serve`, `salon repos`, the data folder, the Desk's notes, rights |
+| `manual/server.md` | `salon serve`, `salon repos`, the data folder, the Desk and its notes, rights |
 | `manual/page.md` | the page's paths, its three layers, the plane, the bar, archiving, `serve --mock` and its scenes |
 | `manual/installing.md` | `salon install`, versions, the launcher, API keys |
+| `manual/architecture.md` | the projects, processes and providers, where a step may write, the task's records, friction |
+| `manual/evals.md` | `salon eval`: cases, calibration, results, the baseline |
 
 The concepts and the manual say what is built, and change with the code; `design.md` says why.
 

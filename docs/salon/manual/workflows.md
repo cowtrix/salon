@@ -202,8 +202,9 @@ Name a task or a plan in a task's description, as `SAL-TK-4`, `SAL-PL-2` or a ta
 its authors and reviewers are given `read_log`, which reads the log of that task or plan run
 and of no other. It gives step starts and ends with their results, tool calls with their
 times, waits, check results with their output and escalation reasons, and no conversation
-text. An agent can read a secret which a check printed. `docs/salon/design.md`, section 5,
-has the bounds.
+text. Of a plan run it gives the tasks started and ended, the checks of the branch and what
+stopped the plan. A call may ask for one step, and answers with at most 20,000 characters, a
+part at a time, marked as data. An agent can read a secret which a check printed.
 
 ## Failures of the base
 
@@ -308,8 +309,9 @@ A `build` call is read by the reader of the check `build`, and a `test` call by 
 the check `test`. That holds for a `test` call with `select`, and where `tools` gives the call
 a command of its own. A call has no report where `checks` has no check of its name.
 
-`tools.test.within` filters every selection of tests; `design.md`, "Tools salon gives
-agents", says how.
+`tools.test.within` filters every selection of tests: the selection is put where the filter
+says `{selection}`, so only tests that also match the filter run, and the answer says so. A call
+with `everyTier` leaves the filter out. A selection is at most 20 names.
 
 ### Where there is no report
 
@@ -382,6 +384,11 @@ a verdict, `done`, `partly done` or `needs you`, and findings of the same kinds.
 verdict is refused, and a later call replaces an earlier one. The author's last message stays the
 step's result, with the full account. No loop reads the verdict, and an author is not failed for
 sending no report.
+
+A report may suggest one act to the person: Approve, Send back, Retry, Retry with a note, Add
+budget, Merge, Resume, Archive or Message, with a reason of at most 120 characters. Decline and
+Revert are never suggested. Only Add budget takes an amount, above zero and no more than the
+budget.
 
 An author run again, on its second attempt or later, is given its own result under "Your
 account last time", and is told that its last message takes the place of that one. The result

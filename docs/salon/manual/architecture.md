@@ -1,0 +1,176 @@
+# Architecture
+
+How salon is built: its projects, its processes, what it asks of a provider and what it keeps.
+
+## Projects
+
+Salon is written in .NET. Each project is under `src/`.
+
+| Project | Holds |
+|---|---|
+| `Salon.Core` | workflows, events, task state and the rules on them. It does no input or output |
+| `Salon.Engine` | the driver that runs a task, and what reads and writes a task's folder |
+| `Salon.Providers.Abstractions` | what salon asks of a provider |
+| `Salon.Providers.ClaudeCode`, `Salon.Providers.Codex`, `Salon.Providers.Fake` | one adapter each; the fake one follows a script |
+| `Salon.SourceControl.Abstractions` | what salon asks of source control |
+| `Salon.SourceControl.Git`, `Salon.SourceControl.Simulated` | git, and a repository held in memory |
+| `Salon.Tools.Mcp` | serves salon's tools to an agent |
+| `Salon.Eval` | the cases of `salon eval` ([evals.md](evals.md)) |
+| `Salon.Host` | the server behind `salon serve` |
+| `Salon.UI` | the page, in Blazor, and the feeds it reads |
+| `Salon.Mock` | the made-up world of `serve --mock` ([page.md](page.md)) |
+| `Salon.Cli` | the `salon` command |
+
+## Processes
+
+- A task is driven by a process of its own. A lock in the task's folder lets one process drive
+  a task at a time.
+- The server supervises. It starts each command on a task as a process of its own, so the task
+  goes on when the server or a shell closes. [commands.md](commands.md#what-a-command-waits-for)
+  says what a command waits for.
+- The server reads the task folders for what it shows ([server.md](server.md)).
+- A task stays on the build of salon that started it ([installing.md](installing.md)).
+
+Two rules hold for state:
+
+- A task's status is worked out from its event log. It is not stored beside the log.
+- A process counts as gone only where that is certain. Salon records a process's id together with
+  the time it started, so another process with the same id is not taken for it.
+
+## Providers
+
+Salon reaches a model only through an adapter. An adapter runs one step, and says what it can
+do with capability flags: restrict tools, give structured output, resume a session, sandbox,
+compress sessions, take salon's tool server, call salon's tools and need salon's file tools.
+An adapter that holds a conversation also runs one turn, for the Desk, a plan's owner and a
+Specialist.
+
+- The adapter reports what the agent did as events: text, tool calls, files changed, usage, the
+  models that ran, a session compressed or lost, and how it ended.
+- How it ended says whether the run succeeded, ran out of time, met the provider's usage limit
+  or gave no answer. What a harness writes on its error stream is never taken as the answer.
+- Where a provider cannot do what a step needs, salon refuses. It does not fall back to another
+  provider or model.
+- `salon.json` maps role levels to models. The `verifier` level must name a model that differs
+  from the author's ([workflows.md](workflows.md)).
+- Source control is behind a seam of its own. An adapter for a provider does not reach it.
+
+## What a step is given
+
+Every attempt starts a session of its own, with no memory of another. Salon builds its prompt,
+and every provider is given the same text:
+
+1. salon's standing text on the step's place
+2. the step's role
+3. the files that `contextFiles` in `salon.json` names
+4. the task's description, quoted
+5. a new plan's or concept's address, and any note on why the step runs again
+6. where the step may write; for a reviewer, the change, the check results and earlier reviews
+7. what else the step needs: what sent the work back, its own last account, answers, commits
+
+Salon's standing texts are the files under `src/Salon.Core/Texts/`.
+
+## A compressed session
+
+A provider may compress a long session. Salon records each time, and the task's summary counts
+them by step and attempt. `compressAt` in `salon.json`, or on a step, sets the size at which a
+provider is asked to compress. A Desk whose session was compressed is given its standing text
+again.
+
+## The provider's usage limit
+
+A step that meets the usage limit is not judged and does not count against a loop. The task
+stops at `ProviderLimit`, and what the attempt wrote goes. Where the provider named when the
+limit resets, the server resumes the task then. Where the time had already passed when the stop
+was recorded, the server waits at least 5 minutes. Where the provider named no time, the task
+waits for `salon resume`.
+
+## Where a step may write
+
+A step's scope is enforced by salon, whatever the provider does. A provider's own controls are a
+second layer. Salon has no sandbox of the operating system, so a command that an agent's tool
+runs is not held to the scope while it runs.
+
+When an attempt ends, salon looks at what changed in its working copy:
+
+- A file outside the scope is put back as it was, the rest of the work is kept, and the log
+  records the files put back. The next attempt and the reviewer are told.
+- The whole attempt fails where a change reaches a protected path or changes a plan's document
+  as is not allowed, where a step may write nothing, or where a file cannot be put back.
+- The whole attempt also fails where a tool call left a changed file behind.
+
+[workflows.md](workflows.md) says which tools a step has, and [server.md](server.md#rights)
+which rights a step can be granted.
+
+## Sharing the machine
+
+Claims, the queue and admission are in SAL-CN-6. A check marked `alone` or `landing` also never
+runs beside another run of itself. Such runs take turns, in the order asked, one at a time for
+each repository and check name, across all tasks on the machine. The turns are kept in
+`check-turns.json` in salon's data folder. A turn is held while its driver or its command lives.
+
+A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
+
+## Project state
+
+What salon knows about a project is under `docs/salon/`; `docs/salon/README.md` says what each
+part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkout. It holds
+`task.json`, `workflow.json`, the log `events.jsonl`, `driver.out`, and the records below.
+
+- Only the driver writes a task's log and records. A step cannot change them.
+- Of a task's folder only `summary.md` and `outcome.md` are committed.
+- Salon deletes nothing there by itself.
+- Salon's data folder holds what belongs to the machine and not to a repository
+  ([server.md](server.md)).
+
+### The task's summary and outcome
+
+Salon writes both from the log. No agent writes them, and the same log gives the same text.
+
+`summary.md` records the process and not the outcome. It begins with front matter: the task, its
+address, workflow, plan steps, how it stopped, its times, branch, base, tokens and budget. Then
+come the task's description and a table of attempts: model, result, tokens and commit. Then, where
+there is something to say: the texts that judged (the role and templates of each review), rights
+granted, checks, tool calls, session compressions, scope violations, files put back, loops,
+escalations, budget stops, updates, waits, gate decisions, what the person did, friction and the
+files changed.
+
+`outcome.md` records the decision: accepted or declined, by whom, when, at which gate, where the
+task ran, the commit and the reason. A task of a plan, which no person decided, has the outcome
+of its review.
+
+- The summary is written when the task reaches its last gate, or ends before it. At the last
+  gate, and for an approved task, it is committed on the task's branch. The outcome is committed
+  there too when the task is approved.
+- A declined task's branch is never merged. Its summary is committed in the main checkout, where
+  salon may commit (SAL-CN-2).
+- A task that ends rejected keeps both files in its folder, not committed.
+
+### Friction
+
+Friction is what got in a task's way. Salon works it out from the log:
+
+| Kind | Listed for |
+|---|---|
+| refused | a tool call salon refused |
+| broke off | a tool call that failed or was stopped at its time |
+| repeated | the same call 3 times with no file changed between, or 3 refusals or break-offs for one selection |
+| went round | a step's 4th attempt reached by loops, send-backs and retries |
+| nothing new | a later attempt that changed no file its earlier attempts had not |
+| passed unchanged | a check that failed and then passed on the same files |
+| waited | 5 minutes or more in all, waiting to start and for resources |
+| stopped | an escalation, a budget stop or another stop |
+| review finding | what a failed review found |
+| said | what an agent reported with `report_friction` |
+
+A step may report friction twice an attempt, at most 600 characters each. A summary keeps what
+agents said apart from what salon counted, quoted whole. `salon friction` lists the friction of
+all tasks ([commands.md](commands.md)). The Desk reads it with `list_friction`.
+
+### Check times
+
+Salon keeps how long each passed whole run of a check took, in `check-times.json` in its data
+folder. A run is slower than usual where it took more than 1.5 times, and at least 30 seconds
+more than, the median of up to 10 earlier runs, of which there must be at least 5. A run is
+counted only where other work took at most a quarter of the processors while it ran. Salon reads
+that on Windows. A slow run is recorded with the check's result.

@@ -73,6 +73,27 @@ salon answer <task-id> <question> --withdraw                  withdraws an open 
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
 
+`salon friction` lists what got in the way of this repository's tasks, newest first, as their
+logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in
+[evals.md](evals.md).
+
+## What a command waits for
+
+`task`, `resume`, `retry`, `decide`, `budget` and `answer` return once a process of their own has
+the task in hand. The task goes on when the shell is closed. They print the task's id, and what
+drives the task writes to `driver.out` in the task's folder. `--wait`, given first or last, keeps
+the command in the shell until the task stops. A command that drives no task returns when its work
+is done.
+
+| Exit code | Means |
+|---|---|
+| 0 | done; without `--wait`, the task is in hand |
+| 1 | the command or the workflow is not valid |
+| 2 | the task is escalated |
+| 3 | its budget stopped it |
+| 4 | refused, or salon could not be set up to do it |
+| 5 | the provider's usage limit stopped it |
+
 ## Plans
 
 ```

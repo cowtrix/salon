@@ -15,6 +15,9 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
+- The server listens on this machine alone and refuses a request from another host or origin.
+  It takes one user for granted: a program on the machine that sends no origin is not refused,
+  and can do what the page can.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
 - The Desk keeps notes with its `note` tool (add, replace, remove), bounded, carried at the end 
@@ -34,6 +37,22 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   beside the task started (`TaskId`). The task is given its `TK` address only then. A proposal
   cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
   once the first is approved.
+
+## The Desk
+
+Each repository has one Desk, an agent that lasts. The person talks to it about the repository:
+what is happening and what to do next.
+
+- It reads the repository and writes no file. Work starts only as a task that it proposes and
+  the person approves. Its conversation is apart from the conversations of a task's agents.
+- It reads tasks, their changes and their [friction](architecture.md#friction). It may put a
+  fork to the person with `choose`.
+- It is told what became of its proposals and of the tasks, and gets a turn when one needs it.
+  SAL-CN-3 says what goes up to it. It decides no gate.
+- A session grows with each turn. The Desk may end it with a note for the next one.
+- Its notes are in sections `rules`, `incidents` and `facts`: at most 500 characters an entry
+  and 6,000 in all. A change past a limit is refused. `notes.json` is in the Desk's folder in
+  salon's data folder, and `notes.log.jsonl` beside it records each change.
 
 ## Specialist definitions
 
