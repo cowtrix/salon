@@ -142,7 +142,11 @@ for anything but what changed in the checkout since. A name that differs from it
 only in case passes both. The prompt tells the author to call it before finishing, and the
 reviewer to call it and fail a draft it refuses.
 
-Claude Code and Codex task steps use the same file tools. Authors and reviewers can read across
+Claude Code and Codex task steps use the same file tools.
+The prompt gives examples of a narrow search, a passage by line and a read
+after a heading. For a fact the step can stop at the search result. Where the task needs
+a whole document, the step is told to follow every part.
+Authors and reviewers can read across
 the working copy, including paths outside the author's write scope. This grants
 no right to write. Salon takes a copy of the text before the step starts. It includes the
 diffs named in the prompt. It skips links, the
@@ -152,9 +156,30 @@ first. A list or search says when a limit or read error left files out.
 
 `list_files` gives paths and `search_files` finds lines containing the exact
 text of `query`. Both take an optional path `prefix` to narrow a long answer.
+Search accepts up to 16 alternatives across `query` and the list `queries`,
+each 1 to 500 characters. Set `ignoreCase=true` for text only. Use `include`
+to match file names with * and ? (up to 200 characters). Paths and names
+always count case. Set `limit` to cap matching lines and `before` and `after`
+to show up to 20 lines either side. Overlapping passages share lines.
+A colon after the line number marks a hit, a dash marks context. Long lines
+show up to 100 characters either side of the first hit or the first 200
+characters of context. Use the line number to read the passage in full.
+
+
 `read_file` takes a listed path or the full path of a diff. A project file is listed with
 forward slashes, and is read too where given with backslashes or a leading `./`. It gives one
 part at a time, numbered from 1, and the first line of each says how many there are.
+Parts hold 16,000 characters. For a whole document give `whole=true` on each
+call to take 60,000 at a time. For a passage choose one of these instead.
+
+- Give `line` from 1 and optionally `lines` (40 by default).
+- Give `after` as up to 500 characters of exact text that occurs once.
+  Reading starts just past it. Or give a zero-based `offset`.
+  Both take `count` from 1 to 16,000 (2,000 by default).
+
+Passages stop at 16,000 characters and give the next offset where more
+remains. Offsets and sizes count UTF-16 units. A pair stays together even
+when a single unit was requested.
 
 Codex runs read-only in a separate temporary directory with its shell disabled.
 Claude Code runs task steps without its built-in tools. The Desk and owner

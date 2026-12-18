@@ -137,12 +137,39 @@ internal sealed class StepToolCalls
     public static Task<string> ListFiles(IHttpContextAccessor accessor, string? prefix = null, CancellationToken cancellationToken = default) =>
         Call(accessor, ToolCommands.ListFiles, [prefix ?? ""], cancellationToken);
 
+    private static string Digits(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     [McpServerTool(Name = ToolCommands.ReadFile)]
-    [Description("Read a listed path, a review diff or a picture returned by look. Parts start at 1: read part 1 first, whose first line gives the number of parts.")]
-    public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int part = 1, CancellationToken cancellationToken = default)
+    [Description("Read a listed path or review diff. Choose one mode. Give line from 1 with lines (default 40). Or give after (unique exact text, excluded, up to 500 characters) or the returned offset with count (default 2000). Passages stop at 16000 UTF-16 units. For sequential reads give part from 1. Keep whole=true across parts for 60000 units instead of 16000. For a look picture give only path.")]
+    public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int? part = null,
+        bool whole = false, int? line = null, int? lines = null, string? after = null, int? offset = null,
+        int? count = null, CancellationToken cancellationToken = default)
     {
         var tools = (IStepTools)accessor.HttpContext!.Items[McpToolServer.ToolsItem]!;
-        var result = await tools.CallAsync(ToolCommands.ReadFile, [path, part.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
+        string[] args;
+        if (line is null && lines is null && after is null && offset is null && count is null)
+        {
+            args = whole ? [path, "whole", Digits(part ?? 1)] : [path, Digits(part ?? 1)];
+        }
+        else if (part is not null || whole)
+        {
+            args = [path];
+        }
+        else if (line.HasValue && after is null && offset is null && count is null)
+        {
+            args = [path, "line", Digits(line.Value), Digits(lines ?? 40)];
+        }
+        else if (line is null && lines is null && (after is null || offset is null))
+        {
+            args = after is null ? [path, "offset", Digits(offset ?? 0), Digits(count ?? 2000)]
+                : [path, "after", after, Digits(count ?? 2000)];
+        }
+        else
+        {
+            args = [path];
+        }
+
+        var result = await tools.CallAsync(ToolCommands.ReadFile, args, cancellationToken);
         return new CallToolResult
         {
             Content = result.Picture is { } bytes ? [ImageContentBlock.FromBytes(bytes, "image/png")] : [new TextContentBlock { Text = result.Text }],
@@ -151,9 +178,26 @@ internal sealed class StepToolCalls
     }
 
     [McpServerTool(Name = ToolCommands.SearchFiles)]
-    [Description("Find a literal, case-sensitive query in lines of text files. Optionally restrict paths to a prefix.")]
-    public static Task<string> SearchFiles(IHttpContextAccessor accessor, string query, string? prefix = null, CancellationToken cancellationToken = default) =>
-        Call(accessor, ToolCommands.SearchFiles, [query, prefix ?? ""], cancellationToken);
+    [Description("Find lines matching query or any literal in queries (16 terms total, 1 to 500 characters each). Use ignoreCase for text only. Narrow paths by prefix or file names by include (e.g. *.cs). Limit matching lines with limit. Give before and after for nearby lines (0 to 20 each). A colon after the line number marks a hit. A dash marks context.")]
+    public static Task<string> SearchFiles(IHttpContextAccessor accessor, string? query = null, string? prefix = null,
+        string[]? queries = null, int before = 0, int after = 0, int? limit = null, bool ignoreCase = false,
+        string? include = null, CancellationToken cancellationToken = default)
+    {
+        if (queries is null && before == 0 && after == 0 && limit is null && !ignoreCase && include is null)
+        {
+            return Call(accessor, ToolCommands.SearchFiles, [query ?? "", prefix ?? ""], cancellationToken);
+        }
+
+        var terms = new List<string>();
+        if (query is not null)
+        {
+            terms.Add(query);
+        }
+        terms.AddRange(queries ?? []);
+        return Call(accessor, ToolCommands.SearchFiles,
+            [terms.FirstOrDefault() ?? "", prefix ?? "", Digits(before), Digits(after), Digits(limit ?? int.MaxValue),
+                ignoreCase.ToString(), include ?? "", .. terms.Skip(1)], cancellationToken);
+    }
 
     [McpServerTool(Name = ToolCommands.EditFile)]
     [Description("Replace one exact occurrence of before with after in a writable project file. Use an empty before to create a new file. Give a relative path with forward slashes.")]
