@@ -86,7 +86,7 @@ establishes the full offer. Changing today's settings cannot change either event
 
 ## Steps
 
-- [ ] [[a]] **Read one step and its attempt.** Use the existing task readers in
+- [x] [[a]] {by SAL-TK-589} **Read one step and its attempt.** Use the existing task readers in
   Engine. Give Core the saved workflow and records as values. Select the requested
   step and attempt as above. Keep a step that has yet to run distinct from an
   interrupted attempt and from an older log missing optional fields. Test a loop

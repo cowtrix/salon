@@ -85,6 +85,60 @@ public sealed class TaskArchive
         }
     }
 
+    /// <summary>
+    /// The saved records of a task named by its id or its address, read without writing anything or loading the
+    /// repository's configuration. Throws <see cref="SalonSetupException"/> where there is no such task, or where its
+    /// workflow or log is missing or a file of it cannot be read.
+    /// </summary>
+    public SavedTask Saved(string task)
+    {
+        var id = Addresses.Parse(task) is { } address ? TaskIdOf(address) : task;
+        if (id is null || !Validator.IsValidTaskId(id) || !Directory.Exists(Folder(id)))
+        {
+            throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{task}' was not found.");
+        }
+
+        var directory = Folder(id);
+        var workflow = Saved(id, "workflow.json", () => TaskReading.Read(directory, id, "workflow.json", SalonJson.ParseWorkflow));
+        var info = File.Exists(Path.Combine(directory, "task.json"))
+            ? Saved(id, "task.json", () => TaskReading.Read(directory, id, "task.json", TaskInfoJson.Read))
+            : null;
+        var log = Saved(id, "events.jsonl", () => Events(id).ReadFrom(0));
+        if (log.Problem is { } problem)
+        {
+            throw TaskReading.Refusal(directory, id, "events.jsonl", problem);
+        }
+
+        // A log that is not there reads as an empty one.
+        if (!File.Exists(Events(id).Path))
+        {
+            throw Unreadable(id, "it has no events.jsonl");
+        }
+
+        return log.Events.OfType<TaskStarted>().Any()
+            ? new SavedTask(id, workflow, info, log.Events)
+            : throw Unreadable(id, "its events.jsonl records no start of the task");
+    }
+
+    private static T Saved<T>(string taskId, string file, Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw Unreadable(taskId, $"it has no {file}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw Unreadable(taskId, $"its {file} cannot be read: {e.Message.TrimEnd('.')}");
+        }
+    }
+
+    private static SalonSetupException Unreadable(string taskId, string why) =>
+        new(SetupError.TaskUnreadable, $"Task '{taskId}' cannot be read: {why}.");
+
     public Workflow Workflow(string taskId) => SalonJson.ParseWorkflow(ReadShared(Path.Combine(Folder(taskId), "workflow.json")));
 
     public EventStore Events(string taskId) => new(Path.Combine(Folder(taskId), "events.jsonl"));
