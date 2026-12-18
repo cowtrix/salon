@@ -125,6 +125,14 @@ page.
   diff.
 - **Records** holds the task's report, friction, summary and outcome.
 
+A report of a step's attempt is drawn in this order:
+
+1. The verdict, with an icon and a colour.
+2. Salon's figures for the work.
+3. A row for each finding, with its detail closed.
+4. The whole result, one click away. With no findings, its first line stands here and opens the
+   rest.
+
 ## The toolbar
 
 - Every act on a task and on its gate, merge, agents and attempts is in one toolbar, under
@@ -206,6 +214,7 @@ On a desktop:
 - The left bar and the column follow the window's width, between a smallest and a largest
   size. Names that do not fit wrap and are not cut off.
 - Widening the column and folding the left bar away trade room.
+- Just above 640 pixels, a Usage panel scrolls its table sideways inside itself.
 
 At 640 pixels and below:
 
