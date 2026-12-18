@@ -1009,19 +1009,6 @@ public sealed class Driver
         }
     }
 
-    /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
-    /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
-    /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
-    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null)
-    {
-        var scope = step.WithinTerritory(territory).WriteScope;
-        return changedPaths
-            .Where(path => document is not null && document.Holds(path)
-                ? scope.Count == 0 || document.Refusals(path).Count > 0
-                : !Globs.MatchesAny(scope, path) || Policy.IsProtected(protectedPaths, path))
-            .ToList();
-    }
-
     /// <summary>
     /// Whether salon may put the paths a step may not keep back and keep the rest of its work. Not where one is
     /// protected, nor for a step that may write nothing, whose verdict would be on files it had changed, nor for the
@@ -1359,21 +1346,12 @@ public sealed class Driver
                 ? DelegatedWork.Refusal(driver.Limit, Repo, specialist, taskId, State, workflow, _protectedPaths, Plan?.State().Document)
                 : null;
 
-        /// <summary><see cref="OutsideScope"/> for this task: a delegated one is held to every bound on it together.</summary>
-        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document)
-        {
-            if (State.Specialist is not { } specialist)
-            {
-                return OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
-            }
-
-            var changed = changedPaths.ToList();
-            var (authority, _) = driver.Delegation(specialist, State.Territory, _protectedPaths);
-            var beyondStep = OutsideScope(step, _protectedPaths, changed, territory: null, document);
-            return changed
-                .Where(path => beyondStep.Contains(path) || (document?.Holds(path) != true && authority?.Within(path) != true))
-                .ToList();
-        }
+        /// <summary><see cref="WriteDecision.Outside"/> for this task, under its grant as it stands now.</summary>
+        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document) =>
+            WriteDecision.Outside(
+                step, _protectedPaths, changedPaths, State.Territory, State.Specialist is not null,
+                State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null,
+                document);
 
         public string Directory { get; } = Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId);
 

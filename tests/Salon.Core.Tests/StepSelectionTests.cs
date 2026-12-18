@@ -88,7 +88,7 @@ public class StepSelectionTests
         Assert.Null(old.RoleMark);
         Assert.Null(old.TextsMark);
         Assert.Null(old.BuildVersion);
-        Assert.Null(old.Granted);
+        Assert.Empty(old.Granted!);
         Assert.Null(old.Model);
         Assert.Null(old.Provider);
     }

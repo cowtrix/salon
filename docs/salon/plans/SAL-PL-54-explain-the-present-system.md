@@ -104,7 +104,7 @@ establishes the full offer. Changing today's settings cannot change either event
   Change the source after start and check that the explanation still identifies
   the instructions used. Where the record loses the origin, report the gap.
   Distinguish a model reported by a provider from one requested at step start.
-- [ ] [[c]] {after b} **Account for writes and grants.** Show how the saved scope,
+- [x] [[c]] {after b; by SAL-TK-592} **Account for writes and grants.** Show how the saved scope,
   named territories, plan territory, protected paths and Specialist delegation
   bear on writing. Reuse the driver's decisions where the inputs survive. Show
   baseline rights separately from extra grants and their restrictions. Relate

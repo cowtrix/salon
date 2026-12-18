@@ -142,7 +142,10 @@ public sealed record StartRecord
     public required string? TextsMark { get; init; }
     public required string? BuildVersion { get; init; }
 
-    /// <summary>The rights recorded as granted. None are recorded for a step that holds none, or by a log from before rights.</summary>
+    /// <summary>
+    /// The rights the start was granted beyond the baseline: empty where the step holds none; null where it holds some
+    /// and the log records no grant.
+    /// </summary>
     public required IReadOnlyList<StepRight>? Granted { get; init; }
 
     /// <summary>Null for a start that did not finish.</summary>
@@ -172,7 +175,8 @@ public sealed record StartRecord
             RoleMark = Said(started.RoleMark),
             TextsMark = Said(started.TextsMark),
             BuildVersion = Said(started.BuildVersion),
-            Granted = events.OfType<RightsGranted>().LastOrDefault()?.Rights,
+            // The driver records a grant only for a step that holds a right, so silence means none only for one that holds none.
+            Granted = events.OfType<RightsGranted>().LastOrDefault()?.Rights ?? (Rights.HeldBy(step).Count == 0 ? [] : null),
             Finished = finished,
             Delivery = reached ? Delivery.Shown : Delivery.Unknown,
             Calls =

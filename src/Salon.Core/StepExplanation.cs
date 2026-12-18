@@ -40,6 +40,18 @@ public enum Fact
 
     /// <summary>The mark of the role that what the id names today gives this step.</summary>
     ResolvedRole,
+
+    /// <summary>The paths that could not be changed when the step ran. No record keeps them.</summary>
+    ProtectedPaths,
+
+    /// <summary>What the task's Specialist was allowed when the step ran. No record keeps it.</summary>
+    SpecialistAuthority,
+
+    /// <summary>What the task's plan let its tasks write.</summary>
+    PlanTerritory,
+
+    /// <summary>The rights a start was granted beyond the baseline.</summary>
+    Grant,
 }
 
 /// <summary>Where a record keeps a fact: a file of the task and, in the log, the event.</summary>
@@ -90,6 +102,8 @@ public sealed record StepExplanation
 
     public required StepPurpose Purpose { get; init; }
     public required StepRecord Record { get; init; }
+    public required RecordedWriting Writing { get; init; }
+    public required WritingToday WritingToday { get; init; }
     public required IReadOnlyList<RecordedFact> Recorded { get; init; }
     public required IReadOnlyList<TodaysFact> Today { get; init; }
     public required IReadOnlyList<UnknownFact> Unknown { get; init; }
@@ -98,7 +112,8 @@ public sealed record StepExplanation
     public required string? Role { get; init; }
 
     /// <param name="today">What the saved workflow's id names now.</param>
-    public static StepExplanation Of(SavedTask task, StepSelection selection, IReadOnlyList<WorkflowToday> today, bool withRole)
+    /// <param name="bounds">What bears on writing now.</param>
+    public static StepExplanation Of(SavedTask task, StepSelection selection, IReadOnlyList<WorkflowToday> today, TodaysBounds bounds, bool withRole)
     {
         var (step, record) = selection;
         var workflow = task.Workflow;
@@ -197,9 +212,12 @@ public sealed record StepExplanation
             }
         }
 
+        var writing = Writes(task, step, record, unknown);
         var gate = step.Kind == StepKind.HumanGate;
         return new StepExplanation
         {
+            Writing = writing,
+            WritingToday = new(workflow, step, writing.PlanTerritory, writing.Specialist, bounds),
             Purpose = new(
                 task.TaskId,
                 workflow.Id,
@@ -217,6 +235,60 @@ public sealed record StepExplanation
             Unknown = unknown,
             Role = withRole && step.Role.Length > 0 ? step.Role : null,
         };
+    }
+
+    private static RecordedWriting Writes(SavedTask task, Step step, StepRecord record, List<UnknownFact> unknown)
+    {
+        var saved = new FactSource(WorkflowFile);
+        var started = task.Events.OfType<TaskStarted>().FirstOrDefault();
+        var held = Rights.HeldBy(step);
+        if (step.RunsOnProvider)
+        {
+            unknown.Add(new(Fact.ProtectedPaths, "No record keeps the paths that were protected when the step ran."));
+        }
+
+        if (step.RunsOnProvider && started?.Specialist is { } specialist)
+        {
+            unknown.Add(new(Fact.SpecialistAuthority, $"No record keeps what the Specialist {specialist} was allowed when the step ran."));
+        }
+
+        if (started is { Plan: not null, Territory: null })
+        {
+            unknown.Add(new(Fact.PlanTerritory, "The task's start names its plan and records no territory."));
+        }
+
+        var grants = new List<RecordedGrant>();
+        if (record is AttemptRecord attempt)
+        {
+            foreach (var start in attempt.Starts)
+            {
+                if (start.Granted is not { } granted)
+                {
+                    unknown.Add(new(Fact.Grant, "The step holds rights, and the log records no grant for this start.", start.Seq));
+                    continue;
+                }
+
+                var logged = start.Events.OfType<RightsGranted>().LastOrDefault();
+                grants.Add(new(
+                    start.Seq,
+                    granted,
+                    Rights.SameGrants(Holding(held), Holding(granted)),
+                    logged is null ? saved : new(LogFile, nameof(RightsGranted), logged.Seq, attempt.Attempt)));
+            }
+        }
+
+        return new(
+            step.WriteScope,
+            step.Territories,
+            held,
+            saved,
+            started?.Plan,
+            started?.Territory,
+            started?.Specialist,
+            started is null ? null : new(LogFile, nameof(TaskStarted), started.Seq),
+            grants);
+
+        Workflow Holding(IReadOnlyList<StepRight> rights) => new() { Id = "", Steps = [step with { Rights = rights }] };
     }
 
     private static void OfStart(Step step, int attempt, StartRecord start, List<RecordedFact> recorded, List<UnknownFact> unknown)
