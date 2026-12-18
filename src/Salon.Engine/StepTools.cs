@@ -1210,7 +1210,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(PlanStepTool.Tool, given, write.Said);
         }
 
-        if (document.Refusals(path, write.Text) is { Count: > 0 } refused)
+        // A call that leaves the document as it is writes nothing, so what else the document holds is no matter to it.
+        var changes = write.Text != text;
+        if (changes && document.Refusals(path, write.Text) is { Count: > 0 } refused)
         {
             return Refuse(PlanStepTool.Tool, given, $"{path} holds changes since the task began that it may not keep: {string.Join(" ", refused)} Undo them, then call again.");
         }
@@ -1218,9 +1220,13 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = PlanStepTool.Tool, Select = Shown(given) });
         try
         {
-            File.WriteAllText(file, write.Text);
+            if (changes)
+            {
+                File.WriteAllText(file, write.Text);
+            }
+
             _append(Finished(started, 0, write.Said, ToolCallFinished.Completed));
-            return new ToolCallResult($"{write.Said} Written in {path}.", 0);
+            return new ToolCallResult(changes ? $"{write.Said} Written in {path}." : write.Said, 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

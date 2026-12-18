@@ -332,6 +332,20 @@ public class PlanTaskTests
     }
 
     [Fact]
+    public async Task A_second_tick_of_its_own_step_is_answered_as_done_and_writes_nothing()
+    {
+        using var repo = Approved();
+
+        var result = await Start(repo, "t", Building(PlanStep("tick", "b"), PlanStep("tick", "b")), "TST-PL-1b");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Empty(repo.Events("t").OfType<ToolCallRefused>());
+        var again = repo.Events("t").OfType<ToolCallFinished>().Last();
+        Assert.Equal((0, "Step b was ticked already, by TST-TK-1."), (again.ExitCode, again.Output));
+        Assert.Equal(Text.Replace("- [ ] [[b]]", "- [x] [[b]] {by TST-TK-1}"), repo.Show("tst/pl-1", Document) + "\n");
+    }
+
+    [Fact]
     public async Task A_step_the_task_split_is_left_as_its_parts_say_when_its_work_is_merged()
     {
         using var repo = Approved();
