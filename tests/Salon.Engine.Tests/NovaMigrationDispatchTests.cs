@@ -171,7 +171,7 @@ public sealed class NovaMigrationDispatchTests : IDisposable
             (_, _) => { starts++; return Task.FromResult((false, "")); },
             (_, _, _) => { starts++; return Task.FromResult((false, "")); });
         var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
-        var dispatch = new SpecialistDispatch(SpecialistRoom.Folder(_data.Path, Key, Name), Name, repository, launching, TimeProvider.System, () => null);
+        var dispatch = new SpecialistDispatch(SpecialistRoom.Folder(_data.Path, Key, Name), Name, repository, launching, TimeProvider.System, () => null, () => null);
 
         var reconciled = await dispatch.ReconcileAsync(CancellationToken.None);
 

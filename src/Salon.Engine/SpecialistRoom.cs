@@ -87,7 +87,7 @@ public sealed class SpecialistRoom
         var checkout = opened.MainRootFolder;
         _listeners = new SpecialistListeners(dataFolder, time);
         _repository = opened;
-        _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name));
+        _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name), () => _board!.Untold());
         var listening = _listeners.Inspect(opened, Name).Rules;
         var sources = new SpecialistSources(opened, folder, grant.Definition.Sources);
         _board = new RoomBoard(
