@@ -26,6 +26,11 @@ is not begun; the task then shows "Not merged" with the reason
 and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
 and `salon merge` is told.
 
+A task's agent gives it a name of at most 40 characters and one emoji with `name_task`. The
+page shows both. The task is still found by what was asked.
+
+A tag is never moved. Where its name is taken by another commit, a number follows it.
+
 A **driver** is the process that carries a task on. One that took up a task, to drive it or to
 make a move on it, and did not finish, because it was killed or ended by an error, is recorded by
 the next driver of the task, before it goes on, as a `driverDied` event in the task's log. A move

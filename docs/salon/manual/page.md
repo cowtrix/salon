@@ -211,6 +211,12 @@
   `friction` scene shows both pages.
 - A new skin is a component given the world and the session, a page of its own, and one
   entry in `Skins.cs`.
+- **The bar's commands** are `/find <words>` (by name or address, archived tasks too),
+  `/archive` (the selected task), `/unarchive <words>`, `/view <name>` (another skin),
+  `/close` (selects nothing) and `/help`. Any other text is a message. A running task cannot
+  be archived. A Desk's list of tasks leaves archived ones out and says how many, and
+  `task_status` opens one by its id and says it is archived. A step that failed shows failed,
+  whatever its author's verdict, unless the verdict is "needs you".
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
   nearest thing to the selection that may be talked to) or, beginning with `/`, a command.
   What a line means is `Bar.cs`; a new command is an entry there and a case in

@@ -1,5 +1,68 @@
 # Built-in workflows and look
 
+## Workflows
+
+A workflow is data: steps and loops. A step is one of four kinds. An **author** writes, a
+**verify** step judges what an author did, a **check** step runs the repository's commands,
+and a **human gate** waits for a decision (SAL-CN-10). A loop sends a failed step's work
+back to an earlier step, at most its limit of times in a task; then the task escalates
+(SAL-CN-3). The driver, not an agent, runs checks and makes commits. A gate's `goesTo` is
+`user`, or `desk`, which also gives the Desk a turn when the task arrives; the Desk decides
+nothing there.
+
+The built-in workflows end at the user's gate.
+
+- `direct`: implement, check (build and test), review, approve. No loops.
+- `reviewed`: as `direct`, and a failed check or review sends the work back to the author,
+  twice each at most.
+- `light`: a contained implement on a cheaper model, check, a `confirm` step on a stronger
+  one that judges the change, approve. No loops, and no promotion to another workflow.
+- `docs`, `plan` and `specialist` are described under Files and tools.
+
+A model is chosen by the configuration or by the proposal the person approves, below. No step
+picks its own model.
+
+A workflow is refused where it breaks a rule:
+
+| Rule | What it refuses |
+|---|---|
+| SAL001 | an author that may write, with no later review of its work |
+| SAL002 | a reviewer on the same concrete model as its author |
+| SAL003 | a write scope that overlaps a protected path, save the `specialist` workflow's definitions |
+| SAL004 | a reviewer that may write |
+| SAL005 | no check between an author and its review, unless the author writes only under `docs/` |
+| SAL006 | a loop with a limit below one |
+| SAL007 | a last step that is not a gate, save in a plan's task |
+| SAL008 | a malformed step, reference or loop |
+| SAL009 | a last gate that is not the user's |
+| SAL010 | rights held by a step that runs no model |
+| SAL011 | a user's gate in a plan's task |
+| SAL012 | a plan's task with no review |
+| SAL013 | a territory that reaches past `docs/` with no check between author and review |
+
+A Desk may **assemble** a workflow for one task from the library's steps: `implement`,
+`implement-contained`, `write`, `check`, `review`, `review-docs`, `confirm` and `approve`.
+It has at most 12 steps, and a loop limit of at most 5. Each author names one or more
+territories, which are names of `scopes` entries, and writes exactly their paths. Other
+steps name none. It has a check step only where the repository has checks, and that step
+runs exactly the repository's ordinary checks. An assembled workflow is held to these rules
+when it is proposed and again when the task starts, before a branch is made. The other
+workflows are held to the rules above.
+
+Where the repository has the `plan` workflow, the Desk proposes it first for work that
+touches many files or more than one concept, or that is undecided. It does not where the
+person says no plan is wanted.
+
+### A planner's questions
+
+The author of a `plan` task may put a question (`ask`) or choices (`choose`, 2 to 6
+options) to the person. A question's texts are at most 2,000 characters each. There is no
+limit on the number of rounds. A step that has asked something that blocks it neither
+passes nor fails. Once every such question is answered it runs again, told each question and
+what the person said. The person may reply while the task runs, and the reply is kept.
+Ending the task closes its questions. The planner asks what is the person's to decide, and
+writes under "Decided" only what the person said.
+
 ## Which model runs a step
 
 The [example model catalogue and role defaults](model-roles.json) covers
@@ -67,8 +130,8 @@ grants no write access. [SAL-CN-1](../concepts/SAL-CN-1-address.md) has the rule
 
 `specialist` drafts one [Specialist definition](server.md#specialist-definitions): an author, a
 review by another model and a gate that a person approves. The review may send the draft back
-twice. The Desk starts it without asking first, within the repository's usual limits, and a
-person can also start it. It alone may write `docs/salon/specialists/*.json`, which is a
+twice. The Desk proposes it, and it starts when the person approves the proposal. A person
+can also start it. It alone may write `docs/salon/specialists/*.json`, which is a
 protected path for every other task. Its task changes one of those files and nothing else.
 Its author and its reviewer, and no other step of any workflow, are offered `check_definition`.
 It runs the check landing applies on the draft in the step's working copy, committed or not,

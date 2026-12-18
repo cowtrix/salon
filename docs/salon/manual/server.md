@@ -76,7 +76,7 @@ While the committed `salon.json` is not valid, every definition is refused. A sc
 protected path makes it so.
 
 Only a task of the [`specialist` workflow](workflows.md) changes a definition, one file a
-task. The Desk can start such a task itself, and a person approves its result at the last
+task. The Desk proposes such a task, which starts when the person approves it. A person also approves its result at the last
 gate. Salon checks the draft again before landing, against the committed configuration and
 workflows as they are then, and refuses one that no longer fits, saying why. A definition
 cannot list the `specialist` workflow. Landing a definition starts nothing.
