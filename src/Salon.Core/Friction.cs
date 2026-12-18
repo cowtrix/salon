@@ -314,45 +314,12 @@ public static class Friction
         }
     }
 
-    private static IEnumerable<Found> NothingNew(Reading reading)
-    {
-        var seen = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        // Steps with a commit whose files the log does not name, of which nothing can be said from there on.
-        var unknown = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var finished in reading.Log.OfType<StepFinished>())
-        {
-            if (reading.Workflow.FindStep(finished.StepId) is not { Kind: StepKind.Author })
-            {
-                continue;
-            }
-
-            if (!seen.TryGetValue(finished.StepId, out var files))
-            {
-                seen[finished.StepId] = files = new(StringComparer.Ordinal);
-            }
-
+    private static IEnumerable<Found> NothingNew(Reading reading) =>
+        reading.Log.OfType<StepFinished>()
             // A failed attempt that committed nothing was kept from changing anything, and says nothing of what it would.
-            var counts = finished.Commit is not null || finished.Succeeded;
-            if (counts && finished.Attempt > 1 && finished.Files is { } own && !unknown.Contains(finished.StepId) && own.All(files.Contains))
-            {
-                yield return reading.Item(FrictionKind.NothingNew, finished, finished.StepId, finished.Attempt,
-                    own.Count == 0 ? "changed no file" : "changed no file that its earlier attempts had not",
-                    item => item with { TokensByModel = reading.Tokens(finished.StepId, attempt => attempt == finished.Attempt) });
-            }
-
-            if (finished.Commit is not null)
-            {
-                if (finished.Files is null)
-                {
-                    unknown.Add(finished.StepId);
-                }
-                else
-                {
-                    files.UnionWith(finished.Files);
-                }
-            }
-        }
-    }
+            .Where(f => f is { Succeeded: true, Commit: null, Attempt: > 1 } && reading.Workflow.FindStep(f.StepId) is { Kind: StepKind.Author })
+            .Select(f => reading.Item(FrictionKind.NothingNew, f, f.StepId, f.Attempt, "changed no file",
+                item => item with { TokensByModel = reading.Tokens(f.StepId, attempt => attempt == f.Attempt) }));
 
     private static IEnumerable<Found> PassedUnchanged(Reading reading)
     {
