@@ -138,7 +138,7 @@ public class PlaneScenePageTests : PlaneContext
             var after = world.Links.Where(l => l.Kind is LinkKind.ComesBefore or LinkKind.Holds && world.Find(l.From)!.Parent == within.Id).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
             var steps = world.Children(within.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
             Assert.Equal(steps.Where(s => !after.Contains(s.Id)).Select(s => s.Id), ins.Select(l => l.GetAttribute("data-of")));
-            Assert.Equal(steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id), backs.Select(l => l.GetAttribute("data-of")));
+            Assert.Equal(steps.Where(s => s.Marks.Contains("gate") && layout.FlowOut(s.Id) is not null).Select(s => s.Id), backs.Select(l => l.GetAttribute("data-of")));
             Assert.All(ins, line =>
             {
                 AssertAt(Ends(line).From, holder.Mark, what);
@@ -258,6 +258,46 @@ public class PlaneScenePageTests : PlaneContext
         Assert.All(Marks(cut), pair => Assert.Contains(At(cut.Instance.Layout.Find(pair.Key)!), pair.Value.GetAttribute("style")));
         AssertLines(cut, within.Id);
         return bound;
+    }
+
+    [Fact]
+    public async Task In_a_plan_of_26_steps_fitted_to_the_view_no_name_lies_on_a_link_across_and_links_that_run_together_have_their_end_heads_alone()
+    {
+        var cut = await Drawn("large-plans");
+        Enter(cut, World.World.Nodes.Single(n => n.Address == "DEM-PL-2").Id);
+        var layout = cut.Instance.Layout;
+        var view = layout.Bounds;
+        await cut.InvokeAsync(() => cut.Instance.ViewSettled(view.X, view.Y, view.Width, view.Height, 0.17));
+
+        var across = World.World.Links.Select(l => layout.WayOf(l.Id)).OfType<Way>()
+            .Select(w => PlaneChevrons.Flatten(w.Path))
+            .SelectMany(p => p.Zip(p.Skip(1)))
+            .Where(leg => leg.First.Y == leg.Second.Y)
+            .Select(leg => new Box(Math.Min(leg.First.X, leg.Second.X), leg.First.Y, Math.Abs(leg.Second.X - leg.First.X), 0.01))
+            .ToList();
+        var named = 0;
+        foreach (var (id, mark) in Marks(cut))
+        {
+            // Far out, the stylesheet hides words that have no size of their own.
+            if (mark.QuerySelector(":scope > text.label.sized") is not { } label)
+            {
+                continue;
+            }
+
+            var size = Number(label.GetAttribute("style")!.Split(' ')[1].TrimEnd('p', 'x'));
+            var words = PlaneLabels.BoxOf(layout.Find(id)!, label.TextContent, size, Number(label.GetAttribute("y")));
+            Assert.All(across, run => Assert.False(PlaneLabels.Overlap(words, run), $"'{label.TextContent}' lies on a link at {run.Y}"));
+            named++;
+        }
+
+        // Keeping off the links must not leave the plan with few names.
+        var unfinished = Marks(cut).Keys.Count(id => PlaneLabels.Rank(World.World.Find(id)!, false) != LabelRank.Finished);
+        Assert.True(named > unfinished / 2, $"only {named} of {unfinished} unfinished steps are named");
+
+        var shared = layout.Shared.SelectMany(s => s.Links).ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(shared);
+        Assert.All(cut.FindAll("path.chevrons").Where(c => shared.Contains(c.GetAttribute("data-of")!)), c =>
+            Assert.Equal(1, c.GetAttribute("d")!.Count(letter => letter == 'M')));
     }
 
     [Fact]

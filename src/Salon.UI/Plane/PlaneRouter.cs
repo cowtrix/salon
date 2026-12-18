@@ -23,8 +23,11 @@ internal static class PlaneRouter
     /// <summary>The least distance between two lines of different bundles that run down the same gap.</summary>
     public const double Apart = 18;
 
-    /// <summary>How far below a row's centres the first line across may be, under the steps' names.</summary>
-    private const double NameDepth = 145;
+    /// <summary>
+    /// How far below a row's centres the first line across may be: under the steps' names, which are large in the
+    /// plane's units where the zoom is far out, as it is when a plan of some ten rows is fitted to the view.
+    /// </summary>
+    private const double NameDepth = 195;
 
     /// <summary>How far above a row's centres the last line across may be, over the heads of the arrows.</summary>
     private const double HeadRoom = 110;

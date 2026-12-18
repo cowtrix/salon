@@ -111,7 +111,6 @@ internal static class InScene
         Assert.All(gates, gate =>
         {
             var beyond = layout.FlowOut(gate.Id);
-            Assert.Equal(layout.FlowIn is not null, beyond is not null);
             if (beyond is not null)
             {
                 Assert.Contains(beyond, proxies);

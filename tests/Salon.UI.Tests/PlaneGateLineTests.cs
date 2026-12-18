@@ -10,34 +10,46 @@ public class PlaneGateLineTests
 
     [Theory]
     [MemberData(nameof(SceneNames))]
-    public void No_line_out_of_a_gate_runs_through_a_mark(string name)
+    public void No_line_out_of_a_gate_runs_through_a_mark_or_across_a_link(string name)
     {
         var world = Scenes.Load(name)!.World;
         foreach (var plan in world.Nodes.Where(n => n.Kind == NodeKind.Plan && world.Children(n.Id).Any()))
         {
             var layout = PlaneLayout.Of(world, plan.Id);
+            var links = world.Links.Select(l => layout.WayOf(l.Id)).OfType<Way>().SelectMany(w => Legs(w.Path)).ToList();
             foreach (var gate in world.Children(plan.Id).Where(n => layout.FlowOut(n.Id) is not null))
             {
-                var line = PlaneChevrons.Flatten(layout.FlowOutPath(gate.Id));
-                var marks = layout.Marks.Concat(layout.Proxies.Select(p => p.Mark))
-                    .Where(m => m.Id != gate.Id && m.Id != layout.FlowOut(gate.Id)!.Key);
-                Assert.All(marks, m => Assert.All(line.Zip(line.Skip(1)), leg => Assert.False(
-                    PlaneLayout.Through(new Mark("from", leg.First.X, leg.First.Y, 0), new Mark("to", leg.Second.X, leg.Second.Y, 0), m),
-                    $"{name}: the line out of {gate.Id} runs through {m.Id}")));
+                var (from, beyond) = (layout.Find(gate.Id)!, layout.FlowOut(gate.Id)!.Mark);
+                var line = Legs(PlaneLayout.Straight(from, beyond)).Single();
+                var marks = layout.Marks.Concat(layout.Proxies.Select(p => p.Mark)).Where(m => m.Id != gate.Id && m.Id != beyond.Id);
+                Assert.All(marks, m => Assert.False(PlaneLayout.Through(from, beyond, m), $"{name}: the line out of {gate.Id} runs through {m.Id}"));
+                Assert.All(links, link => Assert.False(Cross(line, link), $"{name}: the line out of {gate.Id} crosses a link"));
             }
+        }
+
+        static IEnumerable<((double X, double Y) A, (double X, double Y) B)> Legs(string path)
+        {
+            var points = PlaneChevrons.Flatten(path);
+            return points.Zip(points.Skip(1));
+        }
+
+        static bool Cross(((double X, double Y) A, (double X, double Y) B) one, ((double X, double Y) A, (double X, double Y) B) other)
+        {
+            static double Side((double X, double Y) p, (double X, double Y) q, (double X, double Y) r) =>
+                Math.Sign(((q.X - p.X) * (r.Y - p.Y)) - ((q.Y - p.Y) * (r.X - p.X)));
+            return Side(one.A, one.B, other.A) * Side(one.A, one.B, other.B) < 0 && Side(other.A, other.B, one.A) * Side(other.A, other.B, one.B) < 0;
         }
     }
 
     [Fact]
-    public void Gates_with_others_of_their_row_at_each_side_share_one_way_out()
+    public void Only_the_gates_of_a_row_with_a_clear_side_have_a_line_out()
     {
         // One step, four gates after it in one row, and a step after all four.
         var world = MadePlan.World(6, s => s == 0 ? [] : s < 5 ? [0] : [1, 2, 3, 4], gate: s => s is > 0 and < 5);
 
         var layout = InScene.AssertSound(world, MadePlan.Plan);
 
-        // The outer two go straight out, one to each side, and the inner two share a way.
-        Assert.Equal(3, Enumerable.Range(1, 4).Select(s => layout.FlowOut(MadePlan.Step(s))!.Key).Distinct().Count());
+        Assert.Equal(2, Enumerable.Range(1, 4).Count(s => layout.FlowOut(MadePlan.Step(s)) is not null));
     }
 
     [Fact]
