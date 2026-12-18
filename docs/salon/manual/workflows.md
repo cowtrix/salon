@@ -152,6 +152,16 @@ first. A list or search says when a limit or read error left files out.
 
 `list_files` gives paths and `search_files` finds lines containing the exact
 text of `query`. Both take an optional path `prefix` to narrow a long answer.
+Search accepts up to 16 alternatives across `query` and the list `queries`,
+each 1 to 500 characters. Set `ignoreCase=true` for text only. Use `include`
+to match file names with * and ? (up to 200 characters). Paths and names
+always count case. Set `limit` to cap matching lines and `before` and `after`
+to show up to 20 lines either side. Overlapping passages share lines.
+A colon after the line number marks a hit, a dash marks context. Long lines
+show up to 100 characters either side of the first hit or the first 200
+characters of context. Use the line number to read the passage in full.
+
+
 `read_file` takes a listed path or the full path of a diff. A project file is listed with
 forward slashes, and is read too where given with backslashes or a leading `./`. It gives one
 part at a time, numbered from 1, and the first line of each says how many there are.

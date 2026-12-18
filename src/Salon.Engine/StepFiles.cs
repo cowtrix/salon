@@ -137,9 +137,9 @@ public sealed partial class StepFiles
             return Matches(prefix, null, token);
         }
 
-        if (tool == ToolCommands.SearchFiles && given is [{ Length: > 0 and <= 500 } query, string under])
+        if (tool == ToolCommands.SearchFiles)
         {
-            return Matches(under, query, token);
+            return Search(given, token);
         }
 
         return new("Give a path and part from 1, a prefix, or a query of 1 to 500 characters and a prefix.", null, Refused: true);
@@ -150,54 +150,5 @@ public sealed partial class StepFiles
     {
         var slashed = path.Replace('\\', '/');
         return slashed.StartsWith("./", StringComparison.Ordinal) ? slashed[2..] : slashed;
-    }
-
-    private ToolCallResult Matches(string prefix, string? query, CancellationToken token)
-    {
-        var answer = new StringBuilder();
-        if (_partial)
-        {
-            answer.AppendLine("Some files were too large or could not be read.");
-        }
-
-        foreach (var (path, text) in _texts)
-        {
-            token.ThrowIfCancellationRequested();
-            if (!path.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (query is null)
-            {
-                answer.AppendLine(path);
-            }
-            else
-            {
-                var number = 0;
-                foreach (var line in text.AsSpan().EnumerateLines())
-                {
-                    number++;
-                    var at = line.IndexOf(query, StringComparison.Ordinal);
-                    if (at >= 0)
-                    {
-                        answer.Append(path).Append(':').Append(number).Append(": ")
-                            .Append(line[Math.Max(0, at - 100)..Math.Min(line.Length, at + query.Length + 100)]).AppendLine();
-                        if (answer.Length >= Part)
-                        {
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (answer.Length >= Part)
-            {
-                answer.AppendLine("More may match. Narrow the prefix or query.");
-                break;
-            }
-        }
-
-        return new(answer.Length == 0 ? "No matches." : answer.ToString(), 0);
     }
 }

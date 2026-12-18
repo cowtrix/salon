@@ -178,9 +178,26 @@ internal sealed class StepToolCalls
     }
 
     [McpServerTool(Name = ToolCommands.SearchFiles)]
-    [Description("Find a literal, case-sensitive query in lines of text files. Optionally restrict paths to a prefix.")]
-    public static Task<string> SearchFiles(IHttpContextAccessor accessor, string query, string? prefix = null, CancellationToken cancellationToken = default) =>
-        Call(accessor, ToolCommands.SearchFiles, [query, prefix ?? ""], cancellationToken);
+    [Description("Find lines containing any literal in query or queries. Limit counts matching lines. Give before and after for context (0 to 20), prefix for paths and include for a file name such as *.cs. Case counts unless ignoreCase is true for text.")]
+    public static Task<string> SearchFiles(IHttpContextAccessor accessor, string? query = null, string? prefix = null,
+        string[]? queries = null, int before = 0, int after = 0, int? limit = null, bool ignoreCase = false,
+        string? include = null, CancellationToken cancellationToken = default)
+    {
+        if (queries is null && before == 0 && after == 0 && limit is null && !ignoreCase && include is null)
+        {
+            return Call(accessor, ToolCommands.SearchFiles, [query ?? "", prefix ?? ""], cancellationToken);
+        }
+
+        var terms = new List<string>();
+        if (query is not null)
+        {
+            terms.Add(query);
+        }
+        terms.AddRange(queries ?? []);
+        return Call(accessor, ToolCommands.SearchFiles,
+            [terms.FirstOrDefault() ?? "", prefix ?? "", Digits(before), Digits(after), Digits(limit ?? int.MaxValue),
+                ignoreCase.ToString(), include ?? "", .. terms.Skip(1)], cancellationToken);
+    }
 
     [McpServerTool(Name = ToolCommands.EditFile)]
     [Description("Replace one exact occurrence of before with after in a writable project file. Use an empty before to create a new file. Give a relative path with forward slashes.")]

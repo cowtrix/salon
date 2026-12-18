@@ -77,9 +77,21 @@ public sealed partial class StepFiles
         {
             return CannotRead("No match for after in this file.");
         }
-        if (text.IndexOf(anchor, first + 1, StringComparison.Ordinal) >= 0)
+        var second = text.IndexOf(anchor, first + 1, StringComparison.Ordinal);
+        if (second >= 0)
         {
-            return CannotRead("More than one match. Give a longer anchor or use search_files and read by line.");
+            var line = 1;
+            var firstLine = 1;
+            for (var start = NextLine(text, 0); start <= second; start = NextLine(text, start))
+            {
+                line++;
+                if (start <= first)
+                {
+                    firstLine = line;
+                }
+            }
+            var where = firstLine == line ? $"on line {line}" : $"on lines {firstLine} and {line}";
+            return CannotRead($"More than one match. The first two start {where}. Give a longer anchor or read by line.");
         }
         return Window(text, first + anchor.Length, count);
     }
