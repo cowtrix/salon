@@ -86,7 +86,10 @@ Specialists may add up to more than the limit. Their territories may overlap.
 
 A definition states a jurisdiction: an area of the repository the Specialist answers for, and
 the record it keeps there. It is not one job. The first job is a message to the Specialist
-once it is [activated](#activation-on-this-machine), and later jobs are more messages.
+once it is [activated](#activation-on-this-machine), and later jobs are more messages. The
+`goal` states the purpose and the jurisdiction. It leaves the shape of the work to the
+Specialist's plans, unless the person has settled it. The `progress` says briefly what a person
+checks.
 
 An example for Nova, where `concepts` is a scope over the concept documents, the Salon index
 (`docs/salon/README.md`) and the record `docs/salon/manual/migration.md`:
@@ -97,7 +100,7 @@ An example for Nova, where `concepts` is a scope over the concept documents, the
   "parent": "desk",
   "goal": "Keep the concept documents true to what Nova has built, from its old plans in docs/plan.",
   "sources": ["docs/plan"],
-  "progress": "The record, docs/salon/manual/migration.md, lists each plan under docs/plan with its claims: covered, deferred with a reason, disputed or still to do. A plan is done when none of its claims is still to do.",
+  "progress": "The record, docs/salon/manual/migration.md, says in a line or two for each plan under docs/plan what it gave and where that now is. A plan is done when nothing in it is still to place.",
   "territory": "concepts",
   "workflows": ["docs"],
   "listeners": [
@@ -113,9 +116,9 @@ given after activation, as a message:
 
 > Start with the fog-of-war plans, `docs/plan/fog-of-war-networking.md` and
 > `docs/plan/observation-driven-channels.md`. Document the observed state their claims
-> describe as concepts, and record each claim in `docs/salon/manual/migration.md`.
+> describe as concepts. Propose a plan that first settles where their content goes.
 
-`progress` is judged by the record, not by the claim states of one job. The `docs` workflow may
+`progress` is judged by the record, not by what one job placed. The `docs` workflow may
 write the record only where the territory covers it, so a scope that left it out would make the
 Specialist unable to keep it.
 
@@ -291,7 +294,8 @@ of those plans, its listeners in effect, its notes and its standing instructions
 source's claims before dispatching work on them and not dispatch on titles alone, to size a task so
 that one gate can judge it, to keep next steps, open questions and
 evidence in the plans, to propose a plan for work that spans several tasks and not run a chain of
-its own, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
+its own, to have that plan settle the shape of the work, to stop dispatching and change the plan
+when its tasks stop moving its objective forward, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told. These are guidance;
 salon enforces none of them.
 
@@ -402,7 +406,10 @@ never as prose in its message. A call with an `about` is as before, for a task t
 
 ## A Specialist proposes a plan
 
-Work that spans several tasks is carried by a plan. A Specialist puts a task of the `plan`
+Work that spans several tasks is carried by a plan. The plan settles the shape of the work: what
+will be made, where it goes, and how the person will judge it. The person approves that at the
+plan's gate. When its tasks stop moving its objective forward, the Specialist stops dispatching
+and changes the plan. A Specialist puts a task of the `plan`
 workflow to the person with `propose_plan`: a name, a brief, a line of why, and optionally a
 budget. It is recorded in the Specialist's conversation as the Desk's proposals are, with a `PR`
 address, and shown in the chat bar, where the person approves, changes or turns it down.

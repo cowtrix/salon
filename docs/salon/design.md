@@ -627,6 +627,16 @@ and "Allow archiving, which removes from view unless explicitly searched for".
     only in case are still one identity, and refused. Salon finds a definition by its file,
     never by building a path from the name. Neither the writer nor the reviewer could run the
     check landing applies, so the mistake cost a round; they should be able to.
+  - *A Specialist's plan settles the shape of its work* (2026-12-18, SAL-TK-536). Work that
+    spans several tasks starts with a plan that says what will be made, where it goes and how
+    the person will judge it, and the person approves that at the plan's gate. When its tasks
+    stop moving its objective forward, the Specialist stops dispatching and changes the plan.
+    A definition's goal leaves the shape of the work to the Specialist's plans unless the
+    person has settled it. Seen in Nova's Migration, which massed notes into one
+    `manual/design.md`; the person, 2026-12-17: "It's just dumping things into design.md and
+    migration.md, with no real rhyme or reason." The standing text stays general; the person,
+    2026-12-18: "They should be flexible in how they can be defined". What is particular to
+    one Specialist goes in its definition.
 - A press on the empty plane selects nothing and clears nothing. Zooming out until the
   selected thing would fit the view twice over steps the selection out to what holds it.
   The column carries the way down to the selection and a Close.
