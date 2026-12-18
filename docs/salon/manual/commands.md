@@ -73,6 +73,11 @@ salon answer <task-id> <question> --withdraw                  withdraws an open 
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
 
+With `"landAs": "squash"` in `salon.json`, `salon merge` lands a task of no plan as one commit
+(SAL-CN-2). Where an earlier squash reached the branch but was not recorded as merged, it records
+it and makes no other. Where the branch was squashed by hand and holds the task's work, it records
+the task as merged and makes no commit.
+
 `salon friction` lists what got in the way of this repository's tasks, newest first, as their
 logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in
 [evals.md](evals.md).

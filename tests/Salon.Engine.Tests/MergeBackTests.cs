@@ -1,6 +1,7 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
@@ -156,6 +157,144 @@ public class MergeBackTests
         Assert.Equal(head, Head(repo));
         Assert.Equal(events, repo.Events(task.TaskId).Count);
         Assert.Single(repo.Events(task.TaskId).OfType<Merged>());
+    }
+
+    private static void Squashing(SimulatedTestRepo repo)
+    {
+        repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { LandAs = SalonConfig.Squash });
+        repo.Commit("land as one commit");
+    }
+
+    private static async Task<(Driver Driver, TaskResult Task)> SquashingAtGate(SimulatedTestRepo repo)
+    {
+        Squashing(repo);
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        return (driver, await driver.StartAsync(Direct, new TaskOptions { Description = "Add the ok file" }));
+    }
+
+    private static CommitInfo Describe(SimulatedTestRepo repo, string commit) =>
+        repo.Source.Open(repo.Root, new Signature("test", "test@localhost")).Describe(commit);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_squashed_task_is_one_commit_on_the_branch_with_the_tasks_title_also_where_the_branch_could_fast_forward(bool branchMovedOn)
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await SquashingAtGate(repo);
+        if (branchMovedOn)
+        {
+            CommitFile(repo, "README.md", "readme, on main\n", "main readme");
+        }
+
+        var before = Head(repo);
+
+        var result = await driver.DecideAsync(task.TaskId, approve: true);
+
+        Assert.True(result.Merge!.Done);
+        var commit = Describe(repo, Head(repo));
+        Assert.Equal([before], commit.Parents);
+        Assert.EndsWith("] Add the ok file", commit.Subject);
+        Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
+        if (branchMovedOn)
+        {
+            Assert.Equal("readme, on main", repo.Show("main", "README.md"));
+        }
+
+        var merged = repo.Events(task.TaskId).OfType<Merged>().Single();
+        Assert.True(merged.Squashed);
+        Assert.Equal(Head(repo), merged.Commit);
+    }
+
+    [Fact]
+    public async Task A_conflict_holds_a_squash_as_it_holds_a_merge_and_leaves_the_branch()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await SquashingAtGate(repo);
+        CommitFile(repo, "src/ok.txt", "something else\n", "the other ok.txt");
+        var head = Head(repo);
+
+        var result = await driver.DecideAsync(task.TaskId, approve: true);
+
+        Assert.False(result.Merge!.Done);
+        Assert.Equal("Conflicts with main in src/ok.txt.", Assert.Single(repo.Events(task.TaskId).OfType<MergeHeld>()).Reason);
+        Assert.Equal(head, Head(repo));
+    }
+
+    [Fact]
+    public async Task A_task_squashed_by_hand_is_recorded_as_merged_with_no_commit()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await SquashingAtGate(repo);
+        repo.DetachHead();
+        await driver.DecideAsync(task.TaskId, approve: true);
+        repo.CheckOutBranch("main");
+        var git = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
+        var byHand = git.CommitAs(repo.Rev(task.TaskBranch), [Head(repo)], new CommitMessage(CommitKind.Change, "Squashed by hand"));
+        Assert.Null(git.FastForward(byHand));
+
+        var result = await driver.MergeAsync(task.TaskId);
+
+        Assert.True(result.Merge!.Done);
+        Assert.Equal(byHand, Head(repo));
+        Assert.Equal(byHand, repo.Events(task.TaskId).OfType<Merged>().Single().Commit);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_squash_cut_off_before_it_was_recorded_as_merged_is_recorded_at_its_commit_when_merged_again(bool branchMovedOn)
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await SquashingAtGate(repo);
+        await driver.DecideAsync(task.TaskId, approve: true);
+        var squash = Head(repo);
+        var log = Path.Combine(repo.TasksDirectory, task.TaskId, "events.jsonl");
+        File.WriteAllLines(log, File.ReadAllLines(log).Where(line => !line.Contains("\"type\":\"merged\"", StringComparison.Ordinal)));
+        if (branchMovedOn)
+        {
+            CommitFile(repo, "src/ok.txt", "changed since\n", "change it since");
+        }
+
+        var head = Head(repo);
+
+        var result = await driver.MergeAsync(task.TaskId);
+
+        Assert.True(result.Merge!.Done);
+        Assert.Equal(head, Head(repo));
+        Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
+        Assert.Equal(squash, repo.Events(task.TaskId).OfType<Merged>().Single().Commit);
+    }
+
+    [Fact]
+    public async Task A_squash_that_never_reached_the_branch_is_made_anew()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await SquashingAtGate(repo);
+        repo.Write("src/ok.txt", "my work in progress\n");
+        await driver.DecideAsync(task.TaskId, approve: true);
+        Assert.Single(repo.Events(task.TaskId).OfType<MergeHeld>());
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        CommitFile(repo, "README.md", "readme, on main\n", "main readme");
+        var head = Head(repo);
+
+        var result = await driver.MergeAsync(task.TaskId);
+
+        Assert.True(result.Merge!.Done);
+        Assert.Equal([head], Describe(repo, Head(repo)).Parents);
+        Assert.Equal("pass", repo.Show("main", "src/ok.txt"));
+    }
+
+    [Fact]
+    public async Task Without_landAs_a_branch_that_has_not_moved_is_fast_forwarded_to_the_tasks_own_commits()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await AtGate(repo);
+
+        await driver.DecideAsync(task.TaskId, approve: true);
+
+        Assert.Equal(repo.Rev(task.TaskBranch), Head(repo));
+        Assert.False(repo.Events(task.TaskId).OfType<Merged>().Single().Squashed);
     }
 
     [Fact]
