@@ -200,4 +200,100 @@ can each proceed on their own merits.
 
 The first plan should leave us able to explain a task from the records salon already
 has and to identify the gaps. That gives the later plans a concrete basis for deciding
-what a plugin must declare.
+what a plugin must declare. What it found follows.
+
+## What a profile must explain
+
+The first plan added [`salon explain`](manual/architecture.md#explaining-a-step). This records
+what it could and could not recover, as a profile comparison will need the same facts.
+
+### What the three workflow paths retain and lose
+
+All three save the validated workflow as `workflow.json`: its id, loops and steps, with each
+step's kind, role text, inputs, write scope, checks, rights and models.
+`StepExplanationTests` starts one task by each path.
+
+| Path | Retained | Lost |
+|---|---|---|
+| A built-in name | the built-in's id; each step's library step; the role text as that build had it | that a built-in was chosen. A repository file may declare the same id |
+| A repository file or path | the id the file declares; the role text as it was at the start; a library step only where the file names one | the name or path given, the file's contents as written and its revision |
+| A Desk assembly through `Assembly.Build` | that it was assembled; the id `assembled`; each step's library step; the territories each author names and the write scope they expanded to | the document given to `Assembly.Build`, and which paths each territory stood for |
+
+`A_name_selects_the_built_in_and_a_path_the_file_of_the_same_id_and_the_id_proves_neither` shows
+that a saved id proves no source. In
+`A_source_changed_or_deleted_after_the_start_changes_only_what_follows_today` the saved role
+outlives its file. An assembly had no source file to lose, but what it was made from is still
+gone.
+
+### The gaps, and when each choice was made
+
+| Gap | Choice made at | A comparison needs | Known only at an attempt |
+|---|---|---|---|
+| Where the workflow and its role texts came from | workflow selection | the kind of source, the name or path, the contents and the build | no |
+| What an assembly's territories and checks stood for | workflow selection, and held to the settings again at task start | the territories' paths and the repository's checks | no |
+| Protected paths | each time the process driving the task loads `salon.json`, at task start or on resume; applied at calls and at an attempt's end | the protected paths of the settings and the build, and whether the task drafts a Specialist | which settings that process had loaded |
+| A Specialist's authority | task start, then each time the driver judges it, from the grant as it then stands | the grant, the plan's territory and the protected paths | the grant at that moment |
+| Commands, web reading and address requests | attempt start, from the settings the driving process loaded | the configured commands, what web reading offers, the step's rights and scope | which settings that process had loaded |
+| Provider capabilities and where tools are served | attempt start | the provider and adapter, and whether salon has a tool server | both |
+| The tools offered | attempt start | every input above and those below | yes: the request itself |
+| Whether a request went out | attempt start | nothing for a profile | yes |
+
+A comparison can also use what is already recorded: the saved step, the task's description, its
+plan's steps and territory, and the models pinned at task start. Which model was requested is
+recorded for each start, and which ran only where the provider reported it. Which attempt it is and
+whether the task already has a name exist only once it runs. A preview has to show the result for
+each value, as `ToolsToday` does for a step not yet started. Calls and refusals are recorded by
+tool name at the call, and neither gives the offer.
+
+### A worked comparison
+
+`StepToolAccountTests.Eligibility_today_is_what_reaches_the_provider` runs the real driver with a
+provider that captures each request. This is its first attempt of `write` under the
+`CallsTools` capability alone.
+
+Known inputs:
+
+- An assembled workflow. `write` is the library's `implement`, in the territory `code`
+  (`src/**`), with `web-read` of `docs.example.com`. A check, a review of `write` and a gate
+  follow.
+- A task for plan step `TST-PL-1a`, described as `Carry on from TST-TK-99.`
+- Settings that offer that host for web reading, with a limit of 5 fetches.
+- Attempt 1 of a task with no name, and a provider that calls tools and needs no file tools.
+
+Eligibility computed today:
+
+| Condition | Holds | Inputs | Tools |
+|---|---|---|---|
+| The saved step's kind and write scope | | records | `delete`, `cannot_do`, `describe_change`, `send_report`, `report_friction` |
+| Naming | yes | records | `name_task` |
+| Checks, and project commands | yes | records, and the repository's settings | `build`, `test`, `report` |
+| Plan steps | yes | records | `plan_step` |
+| Cited logs | yes | records | `read_log` |
+| Web reading | yes | records, and the repository's settings | `fetch` |
+| Questions, drafting, address requests, file tools | no | records, settings and the build | none |
+| Transport | yes | this build's provider | the list is carried |
+
+The list that reached the capturing provider, which the test holds equal to the eligible list and
+whose names are from a run of it:
+
+```
+delete, build, test, report, name_task, cannot_do, describe_change, plan_step,
+send_report, report_friction, fetch, read_log
+```
+
+The second attempt's list is the same without `name_task`. Under a provider with no way to take
+tools, every list is empty, though the step's other conditions still hold.
+
+## Proposals: records that would close the gaps
+
+None of these exists. Each would be a new record for a later plan to design. Older tasks would
+stay unknown, and none should hold credentials or an endpoint's secret.
+
+- At task start, the workflow's source: built-in, file or assembly; the name or path given; a
+  digest of the contents; for an assembly, the document and the territories' paths.
+- Whenever a driving process loads settings, the parts that decide a step's rights and tools:
+  protected paths, commands, web reading and address requests.
+- At each attempt start, the names of the tools the request carried, the provider, its
+  capabilities and the adapter's revision, and whether the tools were served at an address.
+- When the driver judges a delegated task, the grant it judged by.
+- When a request is handed to a provider, that it was.

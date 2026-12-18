@@ -132,7 +132,7 @@ establishes the full offer. Changing today's settings cannot change either event
   after a settings change. Cover address lookup, a missing role and a broken
   configuration. Check the task files are unchanged and no provider,
   check, server or worktree is started by inspection.
-- [ ] [[f]] {after e} **Record what a profile must explain.** Document the sources
+- [x] [[f]] {after e; by SAL-TK-602} **Record what a profile must explain.** Document the sources
   and limits of the report in `docs/salon/manual/architecture.md`. In
   `docs/salon/plugin-design.md` record what the three workflow paths actually
   retained and lost. For each gap say when the choice was made, which inputs a
