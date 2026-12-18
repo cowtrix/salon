@@ -106,7 +106,7 @@ triage's problem as a side effect.
 ## What was done
 
 - The manual moved out of `CLAUDE.md`, word for word. Its terms became concepts (the `CN`
-  kind of design.md section 15), SAL-CN-2 to SAL-CN-13 in `docs/salon/concepts/`, each a
+  kind of `concepts/SAL-CN-1-address.md`), SAL-CN-2 to SAL-CN-13 in `docs/salon/concepts/`, each a
   definition written for it and then the paragraphs moved whole: task, escalation, limit,
   running, claim, plan, plan step, plan's branch, gate, plan change, plan owner, plan budget.
   What is not a term stayed in `docs/salon/manual/`: `commands.md`, `workflows.md`,

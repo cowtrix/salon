@@ -22,7 +22,7 @@ The person, 2026-12-16: “Within this work, can we also slightly increase the d
 
 Try 15%, 53% and 32% for navigation, work and detail at the observed desktop size. Treat those shares as a starting point. Legible controls, an unobscured selection and room for long names decide the result. Keep all geometry inside Plane/.
 
-The first step waits for SAL-PL-40e because both plans touch the page stylesheet or manual. Each step updates the page manual where behaviour changes. Record design decisions in section 3 of design.md.
+The first step waits for SAL-PL-40e because both plans touch the page stylesheet or manual. Each step updates the page manual where behaviour changes. Record what the page does in `manual/page.md` and where things appear in `styles/layout.md`.
 
 ## Verification
 

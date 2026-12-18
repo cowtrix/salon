@@ -98,7 +98,7 @@ possible mutation (e.g. `python -c \"open(..., 'w')\"`)".
   `Edit`/`Write` into `AgentFileChanged` (`src/Salon.Providers.ClaudeCode/ClaudeStream.cs`
   L159-165), and the driver records it (`Driver.cs` L925-928). Nothing acts on it until the
   next `build` or `test` call (`StepTools.cs` L194-202) or the end of the step. Two cheap
-  options, both a second layer in the sense of design.md section 5:
+  options, both a second layer in the sense of `manual/architecture.md`, "Where a step may write":
   (a) refuse an out-of-scope `Edit`/`Write` in the provider, so the agent is told at the
   write. `ClaudeCommand.Arguments` passes no write scope to Claude Code today
   (`StepRequest.WriteScope` is set at `Driver.cs` L911 but nothing in
@@ -133,7 +133,7 @@ But `switch_mode` and `new_task` are always available (`tools.ts` L317-325), so:
   limits depth or count, and no list says which modes a given mode may start.
 
 **Lesson for spawn rights:** a conductor is barred only if no tool it holds can change its
-own rights. Salon's step rights are fixed in `workflow.json`, and design.md section 10's grant
+own rights. Salon's step rights are fixed in `workflow.json`, and the grant in `salon unbuilt/boards-and-spawn.md`, "Spawn rights",
 names *what* a step may spawn, how many and how deep, all of which Roo lacks. Rule 9 ("a grant
 never widens") is the rule Roo breaks with `switch_mode`. A salon `spawn` tool must not offer
 a role kind with more rights than the parent's, and there should be no salon equivalent of
@@ -170,7 +170,7 @@ no check result. The Orchestrator's prompt calls that account "the source of tru
 
 **Lessons:**
 
-- **The child's report should not be the parent's only evidence.** Design.md section 10 says
+- **The child's report should not be the parent's only evidence.** `salon unbuilt/boards-and-spawn.md`, "Spawn rights", says
   "the parent's result is what the workflow consumes, and verification of the parent's output
   covers the children's work". With Roo's handoff, a parent reading only self-reports
   passes on whatever its children claimed. Salon's spawn result should carry what the driver
@@ -184,7 +184,7 @@ no check result. The Orchestrator's prompt calls that account "the source of tru
 - **A brief that overrides the child's role is a hole.** "These instructions supersede any
   conflicting general instructions the subtask's mode might have" lets the parent's text
   override a role. In salon the role prompt is the step library's and the parent supplies
-  only the description and paths (section 10, "How a spawn happens"). Keep it that way.
+  only the description and paths (`salon unbuilt/boards-and-spawn.md`, "How a spawn happens"). Keep it that way.
 
 ## Budget: per conversation, so a tree multiplies it
 
@@ -210,7 +210,7 @@ returns its text with `inputTokens` and `outputTokens` to the parent. The usage 
 not charged against anything the parent holds (not read further). The parent writes the
 child's system prompt (`input.systemPrompt`, L131-132).
 
-**Lesson:** Roo is the plain case of what design.md section 10 and `scopes_plan.md` guard
+**Lesson:** Roo is the plain case of what `salon unbuilt/boards-and-spawn.md` and `scopes_plan.md` guard
 against ("an agent can only allocate a portion of its own budget to the subagent, not conjure
 token budget from thin air"). Salon's budget is a task's today, counted from `UsageReported`
 events. When `spawn` is built, a child's usage must be charged to the parent's task as it is
@@ -235,7 +235,7 @@ call. This was inferred from the code and not tried.
 
 **Lesson:** salon already avoids this. `salon.json` is outside every agent's write scope, and
 a started task keeps the write scope in its own `workflow.json`: `Driver.Open` does not
-re-read the repository's scopes (design.md section 1). Worth stating as a rule, not only as a
+re-read the repository's scopes (`manual/workflows.md`). Worth stating as a rule, not only as a
 fact of the code: *a running step's rights are read once, before it starts, from a file it
 cannot write*.
 
@@ -258,7 +258,7 @@ Commands (`src/core/auto-approval/commands.ts`):
 
 **Lesson:** a prefix list is a convenience for an interactive user, not a boundary. Allowing
 `git` allows `git -c core.hooksPath=...`; allowing `npm test` allows whatever the package's
-scripts run. Salon's `build`, `test` and `script` tools (design.md section 5) avoid composing
+scripts run. Salon's `build`, `test` and `script` tools (`manual/workflows.md`, "Files and tools") avoid composing
 command lines at all, which is the stronger position. If salon ever offers a shell right with
 a list, the list should name whole command lines, not prefixes.
 
@@ -308,7 +308,7 @@ off or fails.
   agent read (L411-432); and, on automatic condensing, the environment details (L437-442).
 
 **Lesson:** what must survive compression is put back by code, not left to the summariser.
-Design.md section 5 says "a compressed session is told to re-read" the plan; nothing in
+The old `design.md`, in its section 5, said "a compressed session is told to re-read" the plan; nothing in
 `PromptBuilder` does that today, and Claude Code's `--autocompact` summary is the provider's.
 Whether salon can inject text after a headless Claude Code compaction was not checked. If it
 can, the step's role, write scope, inputs and the instruction to re-read the plan are the
@@ -337,20 +337,20 @@ None of these has been written into salon's planning documents.
    flags, do (b), ending the step at the first out-of-scope `AgentFileChanged`. The
    post-step check stays the authority. Fits `plans/checks_that_fail_unfairly_plan.md`.
 2. When `spawn` is built: the result a parent receives carries the driver's facts (commit,
-   changed paths, violations, check results) beside the child's text. Design.md section 10,
+   changed paths, violations, check results) beside the child's text. `salon unbuilt/boards-and-spawn.md`,
    "How a spawn happens".
 3. When `spawn` is built: charge a child's `UsageReported` to the parent's task as it
    arrives, and add a test that a parent cannot start children whose combined budget is more
-   than its own. `plans/done/budget_plan.md` and design.md section 10.
-4. Write into design.md section 10: no tool lets a step change its own role or rights (no
+   than its own. `plans/done/budget_plan.md` and `salon unbuilt/boards-and-spawn.md`.
+4. Write into `salon unbuilt/boards-and-spawn.md`, "Spawn rights": no tool lets a step change its own role or rights (no
    `switch_mode`), and a spawned role kind holds no right its parent lacks.
-5. Write into design.md section 5: a step holding the shell right has no write scope before
+5. Write into `salon unbuilt/tools-and-rights.md`: a step holding the shell right has no write scope before
    the act, only the check after; and any command list names whole command lines.
 6. After a compaction, re-inject the step's role, scope and inputs, if Claude Code allows it
-   headless; otherwise say in design.md section 5 that the promise to re-read the plan is
+   headless; otherwise say in `salon unbuilt/provider-features.md` that the promise to re-read the plan is
    not kept. Check before planning.
 7. State as an invariant: a running step's rights are read once, before it starts, from a
-   file no agent can write. Design.md section 1, beside the assembled-workflow rules.
+   file no agent can write. `manual/workflows.md`, beside the assembled-workflow rules.
 
 The evidence that models use the terminal to get round edit rules is Cline's own comment in
 `command-guard.ts` L4-5.
@@ -360,4 +360,4 @@ The evidence that models use the terminal to get round edit rules is Cline's own
 On 2026-11-29 these were written into salon's planning documents, each as a proposal open to the human:
 
 - Refusing or stopping an out-of-scope write when it is made: `plans/checks_that_fail_unfairly_plan.md`, M and open point 20.
-- A spawn's budget, its result, rights a step cannot change, and rights read once: `design.md` section 10, "What others got wrong".
+- A spawn's budget, its result, rights a step cannot change, and rights read once: `salon unbuilt/boards-and-spawn.md`, "Proposals from what others got wrong".

@@ -94,7 +94,7 @@ L461-487). The author reviews itself, with its whole conversation in context.
   nothing and the log records what was asked.
 - **Evidence for independent review.** A product built by a funded team, with review as a
   feature, still lets the author grade its own work by default. Salon's reviewer is a fresh
-  session on a different model. Cite this in design.md beside the AO evidence.
+  session on a different model. The old `design.md` held the AO evidence in its section 1, since cut.
 
 ## Rewind: reset the tree and the conversation together
 
@@ -270,14 +270,14 @@ succeeds and is **discarded** if the turn fails or is killed
 **Lessons:**
 
 - This is the strongest evidence yet for salon's decision of 2026-11-25 that a task is its own
-  process and the server only supervises (design.md section 11). In Vibe Kanban, restarting the
+  process and the server only supervises (`manual/architecture.md`, "Processes"). In Vibe Kanban, restarting the
   app to update it fails every running agent. In salon it touches none. Salon also ties a
   driver's children to it with a kill-on-close job object (`Salon.Cli/ChildProcesses.cs`
   L18-38), which Vibe Kanban may not.
 - **A gate should hold no process.** Vibe Kanban's approval keeps `claude` alive for up to 10
   hours and loses it on restart. A salon gate is a place the task waits, decided later by
-  `salon decide`. Worth stating in design.md as a property, so that the planned `ask` and
-  `choose` widgets (section 3) are built to end the step and resume, rather than to block a
+  `salon decide`. Worth stating in `manual/server.md` as a property, so that the planned `ask` and
+  `choose` widgets (`manual/page.md`) are built to end the step and resume, rather than to block a
   live agent.
 - **Never drop what the human wrote.** Throwing away a queued message because the turn failed
   is the wrong default. When salon's bar takes messages for a running task, a message that
@@ -302,20 +302,21 @@ working directory**: it asks `/api/containers/attempt-context?container_ref=<cwd
   `tools/sessions.rs` L277-284). All those sessions share one worktree, and the docs say so: "Sessions share files but not conversation
   context" (`docs/workspaces/sessions.mdx`).
 - The local API trusts any request whose Host is local (`crates/server/src/middleware/origin.rs`
-  L127-160), the same single-user stance salon takes in design.md section 11.
+  L127-160), the same single-user stance salon takes in `manual/server.md`.
 
 **Lessons:**
 
 - **An agent that can edit the scripts the app runs** is what salon's invariant rules out:
   agents never write `salon.json`, `workflows/` or `roles/`. Vibe Kanban shows how easily that
-  door opens once "agents can manage the board" is a feature. Section 10's spawn rights (a grant
-  out of a budget) are the right shape. When salon's Desk gains tools that change a
+  door opens once "agents can manage the board" is a feature. The spawn rights proposed in
+  `salon unbuilt/boards-and-spawn.md` (a grant out of a budget) are the right shape. When salon's Desk gains tools that change a
   repository's settings, they should go through a human gate, not straight in.
 - **Scope by credential, not by directory.** Finding "who am I" from the cwd works only while
   the cwd is trustworthy. Not checked how salon's MCP endpoint (`Salon.Tools.Mcp`) binds a call
   to its task, beyond noting that the config is passed per step with `--strict-mcp-config`.
 - **Parallel sessions in one worktree** is a known way to make agents overwrite each other.
-  Salon's swarm design (section 9) gives each agent its own worktree. Keep that.
+  Salon's swarm proposal (`salon unbuilt/boards-and-spawn.md`, "Swarms", not built) gives each
+  agent its own worktree. Keep that.
 
 ## Setup, cleanup and archive scripts per repository
 
@@ -369,7 +370,7 @@ to the human.
 
 1. Line comments on the Change panel, compiled into the revise or retry note and kept as a list
    on `GateSentBack`/`Retried`. Pairs with the AO note's "give the author only the located
-   findings". `design.md` section 3, and section 5, "What the author is given of a review".
+   findings". `manual/page.md` and `salon unbuilt/review-feedback.md`.
 2. A Stop hook on author steps that refuses once when nothing in the write scope changed,
    pointing the agent to `cannot_do`. Saves a retry round where the after-the-fact failure
    spends one. `plans/done/cannot_do_plan.md`.
@@ -381,10 +382,10 @@ to the human.
 5. When a merge is held for conflicts, offer "resolve with an agent": a new author step on the
    task branch, given the conflicted files, then the task's check and review. Same plan as 3.
 6. Write down that a gate holds no process, so that `ask` and `choose` end the step and resume.
-   `design.md` section 3 (chat widgets) and section 11.
+   `manual/page.md` (chat widgets) and `manual/server.md`.
 7. Interrupt or close stdin before killing a step, so its final usage is counted. Check first
    whether a killed step's tokens are lost today. `plans/done/budget_plan.md`.
-8. Cite Vibe Kanban's self-review and server-owned agents beside the AO evidence in `design.md`
+8. Cite Vibe Kanban's self-review and server-owned agents beside the AO evidence once in the old `design.md`
    sections 1 and 11.
 9. An unread mark per task in the page's interaction layer, browser-local, for movement since
    last looked. Low priority, since gates carry what is urgent.
@@ -396,7 +397,7 @@ worktree after 72 hours, failed turn's changes included.
 
 On 2026-11-29 these were written into salon's planning documents, each as a proposal open to the human:
 
-- Located comments in a send-back: `design.md` section 5, "What the author is given of a review".
+- Located comments in a send-back: `salon unbuilt/review-feedback.md`.
 - A Stop hook that asks once: `plans/checks_that_fail_unfairly_plan.md`, N and open point 21.
 - A moved base: the same plan, open point 8.
 - A `prepare` command for new worktrees: the same plan, O and open point 22.

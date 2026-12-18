@@ -270,7 +270,7 @@ internal sealed class StepToolCalls
     [Description("Sends your report of this step: its findings, and from an author a verdict. A reviewer's findings become its step's result. A later call replaces an earlier one. A plan's owner or the Desk sends it with the message of its turn, with a verdict, and it is kept with that message. Only an agent whose instructions name this tool may call it.")]
     public static Task<string> SendReport(
         IHttpContextAccessor accessor,
-        [Description("The findings, as an array of { \"kind\", \"title\", \"detail\" }. kind is to fix, unverified, follow-up or note; title is at most 60 characters; detail may be any length.")] JsonElement findings,
+        [Description("The findings, as an array of { \"kind\", \"title\", \"detail\" }. kind is to fix, unverified or follow-up; title is at most 60 characters; detail may be any length.")] JsonElement findings,
         [Description("How an author's step went: done, partly done or needs you. A reviewer leaves it out, and gives pass or fail in its answer.")] string? verdict = null,
         [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the budget as it stands. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>

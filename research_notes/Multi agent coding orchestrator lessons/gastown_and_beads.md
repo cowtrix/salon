@@ -278,13 +278,13 @@ rows/day" (CHANGELOG 0.9.0).
 prompt (`memoryops/doc.go`). Nothing in `memoryops` screens or limits them (searched; the
 injection path in `bd prime` was not read).
 
-**Lessons for the Catalogue (section 15 and 16):**
+**Lessons for the Catalogue (`salon unbuilt/catalogue.md`):**
 
 - **Beads chose hash IDs to avoid the allocator salon has.** That buys conflict-free minting
   on any clone and branch. It costs readability, a collision risk tolerated at 25%, and IDs
   that are no harder for a model to invent than sequential ones. Salon's one allocator,
   marked in the git directory (`src/Salon.Engine/Catalogue.cs` L41-66, L112-150), is the
-  better choice on one machine. For the open two-clone point in section 16, Beads suggests
+  better choice on one machine. For the open two-clone point in `salon unbuilt/catalogue.md`, Beads suggests
   a hybrid: keep `SAL-TK-n` sequential within a clone, and give a second clone a minted
   block or a per-clone sub-prefix, rather than switching to hashes.
 - **Readiness worked out by code, from a few typed edges.** Plan D's "readiness is worked out
@@ -299,12 +299,12 @@ injection path in `bd prime` was not read).
   7 days, and then had to add `gt:standing-orders` and `gt:keep` labels, plus an exemption
   for convoys (`48e27345`). Salon's project board proposal ("expire unless renewed") should
   name its exemptions at the start.
-- **The register-as-prompt-injection risk in section 16 is real in Beads.** `bd remember`
+- **The register-as-prompt-injection risk in `salon unbuilt/catalogue.md` is real in Beads.** `bd remember`
   notes reach every later session with no clerk. Gas Town also had to write "Do NOT write to
   `~/.claude/*/memory/`" into the Mayor's prompt (`mayor.md.tmpl` L270). Salon's
   screened, labelled expansion is the right shape.
 
-**Lessons for boards (section 9).** Gas Town's mail is beads of type `message`, threaded with
+**Lessons for boards (`salon unbuilt/boards-and-spawn.md`, "Boards").** Gas Town's mail is beads of type `message`, threaded with
 `replies-to`. Routine protocol mail became a cost and was turned into nudges or ephemeral
 wisps "to avoid permanent Dolt commits" (`7a578c2b`; CHANGELOG 0.9.0 L624). The Witness's
 routine reports to the Mayor were stopped to save tokens (0.2.x). Salon's rules already say
@@ -408,14 +408,14 @@ committing them.
    the repository's branch, the configured checks, and the result shown on the page. It
    catches hand merges and pushes from outside salon.
 6. **Settle the Catalogue's two-clone rule** before a second clone mints: a per-clone block or
-   sub-prefix, not hash IDs. Section 16, open point.
-7. **Name the project board's decay exemptions** when expiry is built. Section 9, "Project
+   sub-prefix, not hash IDs. `salon unbuilt/catalogue.md`, open point.
+7. **Name the project board's decay exemptions** when expiry is built. `salon unbuilt/boards-and-spawn.md`, "Project
    board stays small".
-8. **Keep the Desk event-driven.** Write into section 16 that the Desk is never given a turn
+8. **Keep the Desk event-driven.** Write into `manual/server.md`, "The Desk", that the Desk is never given a turn
    on a timer, with Gas Town's resident-patrol costs as the reason.
 
 The case that judgement moved from prompt to code (ZFC against its own history) belongs in
-`design.md` section 1 beside the AO evidence.
+section 1 of the old `design.md`, since cut, beside the AO evidence.
 
 ## Not established
 
@@ -433,9 +433,9 @@ The case that judgement moved from prompt to code (ZFC against its own history) 
 
 On 2026-11-29 these were written into salon's planning documents, each as a proposal open to the human:
 
-- The merge given to an agent, as evidence for the driver merging: `design.md` section 1.
+- The merge given to an agent, as evidence for the driver merging: section 1 of the old `design.md`, since cut.
 - Checks never run on the merge result: `plans/checks_that_fail_unfairly_plan.md`, open point 8.
 - A cap on running tasks that is on unless set otherwise: `plans/SAL-PL-5-ideation-and-suggestions.md`, open point 6.
 - Usage-limit patterns: `plans/done/budget_plan.md`, Open, "The provider's own limit".
-- Hash IDs and the allocator: `design.md` section 15, Open points, "Branches".
-- Expiry that names its exceptions: `design.md` section 9, Open points.
+- Hash IDs and the allocator: `salon unbuilt/catalogue.md` and `concepts/SAL-CN-1-address.md`.
+- Expiry that names its exceptions: `salon unbuilt/boards-and-spawn.md`, "Boards".

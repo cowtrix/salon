@@ -31,7 +31,7 @@ sandbox (see `orchestration_control_plane_and_guardrails.md`).
 
 **Lesson:** the useful question for salon is not how to wrap `claude.exe`. It is which processes
 salon starts that run code an agent wrote. Salon gives agents no shell (`ClaudeCommand.cs` L12-18:
-`Read,Glob,Grep,Edit,Write`; the shell right in design.md section 5 is not built). But salon's own
+`Read,Glob,Grep,Edit,Write`; the shell right in `salon unbuilt/tools-and-rights.md` is not built). But salon's own
 checks and its `build` and `test` tools run the project's build and tests in the step's worktree:
 code the author just wrote, with the user's rights, the user's environment and open network. All
 of it goes through one seam, `ICommandRunner` (`Salon.Engine/CommandRunner.cs` L15-28, "The one
@@ -134,7 +134,7 @@ supported Windows builds.
   sandbox user, the credentials would have to be readable by that user, and so by every command
   run as it. Codex keeps its own token outside the sandbox for the same reason. The guarantee
   salon wants for the agent process still comes from not giving it a shell, and from the read
-  tools proposed in design.md section 5.
+  tools proposed in `salon unbuilt/tools-and-rights.md`.
 - **Write the fail-closed rule down for salon's runner:** if the sandbox cannot be prepared, the
   check is not run. It is not run unsandboxed, and a failed carve-out is a failed launch, unlike
   `spawn_prep.rs` L303.
@@ -218,7 +218,7 @@ parenthesis or control flow makes it unparseable, and it falls back to approval
 
 **Lessons:**
 
-- Salon's equivalent is the `script` register (design.md section 5, "Scripts"): named, approved,
+- Salon's equivalent is the `script` register (`salon unbuilt/tools-and-rights.md`, "Scripts"): named, approved,
   parameterised. The `match`/`not_match` idea fits it well. An approved script, or a check's
   `reads` translation, could declare example calls that salon checks when `salon.json` loads.
 - If the shell right is ever built, Codex's rule is the one to copy: **parse to plain words or
@@ -242,7 +242,7 @@ wait, close agent), web search, todo list, and error.
 **Lessons:**
 
 - `--ignore-user-config` and `--ignore-rules` are salon's "initial agent state" decision
-  (design.md section 5) as flags. A Codex adapter would start clean more simply than salon's
+  (`manual/architecture.md`, "Providers") as flags. A Codex adapter would start clean more simply than salon's
   Claude Code adapter does.
 - A file change is its own item with a kind per path, and a command execution can be `declined`.
   Salon's `AgentEvent` would map closely if a second adapter is ever written. Salon's
@@ -332,7 +332,7 @@ sandboxing runner would cover the driver's checks and the agent's tool calls tog
    proposed in `plans/done/budget_plan.md`; Codex's `exec --json` shows what is lost when it is not.
 6. Give scripts and check translations example calls that are validated when `salon.json` loads,
    after execpolicy's `match`/`not_match`. Do this when the `script` register is built.
-7. Record the Windows isolation choice in design.md open decision 5: writes-only for commands salon
+7. Record the Windows isolation choice in `salon unbuilt/security-gaps.md`: writes-only for commands salon
    runs (follow-up 3), read tools for verifiers (already proposed), and sandbox users or MXC only
    if the human decides salon should create local accounts or depend on a young SDK.
 
@@ -340,6 +340,6 @@ sandboxing runner would cover the driver's checks and the agent's tool calls tog
 
 On 2026-11-29 these were written into salon's planning documents, each as a proposal open to the human:
 
-- The unseen write outside the worktree, and running salon's git with hooks off: `design.md` section 5, "Enforcement belongs to salon", "Found 2026-11-29".
+- The unseen write outside the worktree, and running salon's git with hooks off: `salon unbuilt/security-gaps.md`.
 - Sandboxing the commands salon runs, not the agent, and the two Windows levels: the same section, and open decision 5.
 - A usage limit's reset time, kept as data: `plans/done/budget_plan.md`, Open, "The provider's own limit".

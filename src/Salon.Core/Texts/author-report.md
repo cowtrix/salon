@@ -11,7 +11,8 @@ Give `findings` an array, each with `kind`, `title` and `detail`. Give an empty 
 - `to fix`: something wrong that is left and must be mended
 - `unverified`: something you could not check
 - `follow-up`: work worth doing that this task need not do
-- `note`: anything else the reader should know
+
+Where something the reader should know is none of the three kinds, say it in your last message.
 
 A title says what the finding is, in at most {{longest}} characters. The detail says what is wrong and where, and may be as long as it needs. Say only what is particular to this work: no title or sentence that would be true of any step. A later call replaces an earlier one.
 

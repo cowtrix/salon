@@ -23,9 +23,13 @@ tests/Salon.Eval.Tests/  the tests of the evals' cases, results and baseline; th
 docs/salon/README.md     the map of salon's documents: read the ones your work touches
 docs/salon/concepts/     salon's terms, SAL-CN-<n>-<term>.md: what each means and how salon treats it
 docs/salon/manual/       the rest of how salon behaves: commands, workflows, the server, the page
-docs/salon/design.md     the design: what is decided and why
+docs/salon/design.md     a short map of what salon is for and intends
 docs/salon/plans/        plans; a step's task may be one of these
 ```
+
+A friction goes in the Friction section of the summary of the work it arose in, and for work
+done by hand in `docs/salon/tasks/<yyyymmdd-hhmm>-<slug>/summary.md`. Its fix is tracked by a
+plan step or a task, not in `design.md`.
 
 Before changing what salon does, read the concept or the part of the manual that says it.
 Cite a concept by its address. Where your step may write it, change it with the code; where

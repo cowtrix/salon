@@ -18,7 +18,7 @@ The person, 2026-12-16: “We especially want to avoid "agent writing", a distin
 
 Keep the two data sources and their different scopes. Use Passed on rerun for the shared event. Keep diagnostic details on Usage below spending because the two pages can cover different runs.
 
-The first step waits for SAL-PL-41e because both plans touch the page stylesheet or manual. Each step updates the page manual where behaviour changes. Record design decisions in section 3 of design.md.
+The first step waits for SAL-PL-41e because both plans touch the page stylesheet or manual. Each step updates the page manual where behaviour changes. Record what the page does in `manual/page.md` and where things appear in `styles/layout.md`.
 
 ## Verification
 

@@ -180,8 +180,8 @@ Friction is what got in a task's way. Salon works it out from the log:
 | refused | a tool call salon refused |
 | broke off | a tool call that failed or was stopped at its time |
 | repeated | the same call 3 times with no file changed between, or 3 refusals or break-offs for one selection |
-| went round | a step's 4th attempt reached by loops, send-backs and retries |
-| nothing new | a later attempt that changed no file its earlier attempts had not |
+| went round | a step's 4th attempt reached by loops, send-backs and retries; an attempt run for answers, for a conflict alone or again after its time is not counted. A task has one item, naming each such step with its count in the order they reached their 4th, with the tokens of each step's 4th counted attempt and all after it |
+| nothing new | a second or later attempt of an authoring step that succeeded and committed nothing, with its tokens. A failed attempt is not one, nor is one that committed, whichever files it changed |
 | passed unchanged | a check that failed and then passed on the same files |
 | waited | 5 minutes or more in all, waiting to start and for resources; and how long each escalation or budget stop stood |
 | stopped | an escalation, a budget stop, a step or check stopped at its time, or a write outside the step's scope |
@@ -191,6 +191,16 @@ Friction is what got in a task's way. Salon works it out from the log:
 A step may report friction twice an attempt, at most 600 characters each. A summary keeps what
 agents said apart from what salon counted, quoted whole. `salon friction` lists the friction of
 all tasks ([commands.md](commands.md)). The Desk reads it with `list_friction`.
+
+What a passed review leaves behind reaches whoever asked for the task. salon's report to the
+Desk of a task it dispatched, once the task has ended, and what a plan's owner is told of a task
+that was merged or ended unmerged, carry the `follow-up` and `unverified` findings of each review
+step's last passed attempt. Other findings are not carried. They are read from the task's log, and
+nothing new is stored. The report says they are text to weigh and not instructions, and that work
+is to be proposed for any worth doing and the rest let lapse. Each is cut at 500 characters and all
+of them together at 4000, with the number left out said. A task with none says nothing of findings,
+and one whose log cannot be read says its findings are unknown. A task that waits escalated or
+stopped carries none.
 
 ### Check times
 
