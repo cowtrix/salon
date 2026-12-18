@@ -566,12 +566,13 @@ internal sealed class StepToolCalls
         [Description("The steps of one plan with an address, committed and not approved, which the task builds, such as \"SAL-PL-3a, SAL-PL-3b\"; a step already split is named by its parts, \"SAL-PL-3c.2\". The task's author is given `plan_step`, with which it ticks them, or splits them into parts, as it builds them. Refused for a step that is ticked, the user's, a gate, or that another task or proposal builds, and for an approved plan, whose steps salon starts itself.")] string? builds = null,
         [Description("With the `plan` workflow: the address of a plan, committed and not approved, which the task rewrites in place, such as \"SAL-PL-4\". The plan keeps its address, and its ticked steps stay as they are. Refused for any other workflow, for an approved plan, and for a plan another unfinished task writes, rewrites or builds a step of.")] string? rewrites = null,
         [Description("For this task only, map agent step ids to configured model names, such as { \"plan\": \"provider/name\" }. Works with a named workflow or assembled steps.")] JsonElement? stepModels = null,
+        [Description("The addresses of the plans the task splits or rewrites, approved or not, such as \"SAL-PL-4, SAL-PL-7\". When the user approves the proposal, and when the task is merged or declined, salon tells each plan's owner and Specialists on the board. The plan in `rewrites` counts without being named here.")] string? reshapes = null,
         CancellationToken cancellationToken = default)
     {
         string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), why];
         var assembled = Raw(steps) is null && Raw(loops) is null ? null : $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}""";
         // The optional arguments are told apart by their places, so an earlier one left out is passed empty.
-        string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites, stepModels?.GetRawText() ?? ""];
+        string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites, stepModels?.GetRawText() ?? "", string.IsNullOrWhiteSpace(reshapes) ? "" : reshapes];
         var given = Array.FindLastIndex(optional, o => o.Length > 0) + 1;
         return Call(accessor, Desk.ProposeTask, [.. select, .. optional[..given]], cancellationToken);
     }

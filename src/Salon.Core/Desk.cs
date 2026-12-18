@@ -36,6 +36,14 @@ public sealed record TaskProposed : TaskEvent
     /// <summary>The plan, not approved, that the task rewrites in place, as <c>SAL-PL-4</c>; null for none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Rewrites { get; init; }
+
+    /// <summary>The plans the task splits or rewrites, which may be approved, as <c>SAL-PL-4</c>; null for none named. <see cref="Reshaped"/> has all of them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Reshapes { get; init; }
+
+    /// <summary>Every plan the task splits or rewrites: <see cref="Reshapes"/> and <see cref="Rewrites"/>, each once.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> Reshaped => [.. (Reshapes ?? []).Concat(Rewrites is { } rewritten ? [rewritten] : []).Distinct(StringComparer.Ordinal)];
 }
 
 /// <summary>

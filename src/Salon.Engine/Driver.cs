@@ -36,6 +36,9 @@ public sealed record TaskOptions
     /// <summary>The plan, not approved, that a task of the <c>plan</c> workflow rewrites in place, as it was given. Null for any other task.</summary>
     public string? Rewrites { get; init; }
 
+    /// <summary>The plans the task splits or rewrites, as <c>SAL-PL-4</c>, which salon's posts of the task name. The person was told of them; they change nothing else.</summary>
+    public IReadOnlyList<string> Reshapes { get; init; } = [];
+
     /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
     public string? Mend { get; init; }
 
@@ -477,6 +480,7 @@ public sealed class Driver
                 WritesPlan = writes?.ToString(),
                 Concept = concept?.ToString(),
                 RewrittenDocument = rewrite?.Document,
+                Reshapes = options.Reshapes.Count > 0 ? options.Reshapes : null,
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
                 Budget = options.Budget ?? config.Budget,
@@ -1233,8 +1237,15 @@ public sealed class Driver
                 }
 
                 Append(e);
-                return true;
             }
+
+            // A declined task's plans will not be split or rewritten after all. Told outside the gate.
+            if (e is GivenUp or GateDecided { Approved: false } && State.Reshapes.Count > 0)
+            {
+                driver.Posts.Reshaping(Repo, State.Reshapes, taskId, State.Address, State.BaseCommit, Reshape.Dropped);
+            }
+
+            return true;
         }
 
         /// <summary>Writes into the plan what was taken in, once no attempt is under way whose start the commit would move.</summary>
@@ -1854,7 +1865,14 @@ public sealed class Driver
         private void RecordMergedOfNoPlan(string into)
         {
             Append(new Merged { Into = into, Commit = Repo.Head() });
-            driver.Posts.TaskMerged(Repo, taskId, State.Address, State.Name ?? State.Description);
+            if (State.Reshapes.Count > 0)
+            {
+                driver.Posts.Reshaping(Repo, State.Reshapes, taskId, State.Address, State.BaseCommit, Reshape.Landed);
+            }
+            else
+            {
+                driver.Posts.TaskMerged(Repo, taskId, State.Address, State.Name ?? State.Description);
+            }
         }
 
         /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>

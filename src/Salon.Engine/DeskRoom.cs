@@ -547,6 +547,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds] => Propose(name, description, workflow, budget, why, steps, builds),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, steps, builds, rewrites),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
@@ -737,7 +738,8 @@ public sealed class DeskRoom
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
         /// <param name="rewrites">The plan, not approved, that the task rewrites in place; empty for none.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "")
+        /// <param name="reshapes">The plans, approved or not, that the task splits or rewrites, separated by commas; empty for none.</param>
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "")
         {
             (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
@@ -831,7 +833,9 @@ public sealed class DeskRoom
             IReadOnlyList<string>? building = null;
             string? rewriting = null;
             var given = builds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites))
+            IReadOnlyList<string>? reshaping = null;
+            var reshaped = reshapes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites) || reshaped.Length > 0)
             {
                 try
                 {
@@ -846,6 +850,11 @@ public sealed class DeskRoom
                     if (!string.IsNullOrWhiteSpace(rewrites))
                     {
                         rewriting = PlanTasks.ForRewriting(repository, rewrites, workflow, prefix, head, room._archive).Plan.ToString();
+                    }
+
+                    if (reshaped.Length > 0)
+                    {
+                        reshaping = PlanTasks.ForReshaping(repository, reshaped, prefix, head);
                     }
                 }
                 catch (SalonSetupException e)
@@ -876,7 +885,7 @@ public sealed class DeskRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting };
+            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping };
             host.Record(room.Settings, proposed);
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }

@@ -135,7 +135,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// <param name="mend">The plan whose branch, in conflict with the repository's, the task mends.</param>
     /// <param name="builds">The steps of a plan that is not approved which the task builds.</param>
     /// <param name="rewrites">The plan, not approved, that the task rewrites in place.</param>
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null)
+    /// <param name="reshapes">The plans the task splits or rewrites, which the board is told of.</param>
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null, IReadOnlyList<string>? reshapes = null)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -233,6 +234,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             if (rewrites is not null)
             {
                 arguments.AddRange(["--rewrites", rewrites]);
+            }
+
+            if (reshapes is { Count: > 0 })
+            {
+                arguments.AddRange(["--reshapes", string.Join(',', reshapes)]);
             }
 
             foreach (var (name, value) in config.ProviderOptions)

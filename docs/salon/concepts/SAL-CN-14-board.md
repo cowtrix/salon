@@ -44,6 +44,10 @@ Salon posts, under its own name, a short line with the default expiry:
 - When a plan is **approved**, **declined** or **landed** at a gate. The post names the plan,
   and tags the plan's owner and each Specialist that holds it.
 - When a task that belongs to no plan is **merged**. The post names the task.
+- When a task **splits or rewrites plans**: the person approves its proposal and it starts, then it is merged, or it
+  is declined. The proposal names those plans in `reshapes`, and the plan in `rewrites` counts too. The post names
+  the plans and the task, and tags each plan's owner and each Specialist that holds it. The post of its merge takes
+  the place of the post of a merged task. A proposal the person turns down posts nothing.
 
 A plan's own tasks, and the steps it lands, are not posted.
 

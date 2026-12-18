@@ -23,7 +23,7 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "reshapes", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
@@ -100,6 +100,7 @@ public sealed class Program
         the task was recorded as started begins over; one that was recorded is continued with resume.
         --rewrites names a plan that is not approved, such as SAL-PL-4, which a task of the plan workflow rewrites in place:
         the plan keeps its address, and what is ticked in it stays as it is.
+        --reshapes names the plans the task splits or rewrites, which the board is told of when it is merged or declined.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
@@ -740,7 +741,7 @@ public sealed class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
+        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "reshapes" or "mend")).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -772,6 +773,7 @@ public sealed class Program
             Steps = steps,
             Builds = builds,
             Rewrites = flags.GetValueOrDefault("rewrites"),
+            Reshapes = flags.GetValueOrDefault("reshapes", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };

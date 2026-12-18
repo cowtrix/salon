@@ -139,6 +139,10 @@ public sealed record TaskStarted : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RewrittenDocument { get; init; }
 
+    /// <summary>The plans the task splits or rewrites, as <c>SAL-PL-4</c>, which salon's posts of the task name. Null for none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Reshapes { get; init; }
+
     /// <summary>Why the catalogue's file could not be committed as the task was given its addresses. Null where there was nothing to report.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CatalogueUncommitted { get; init; }

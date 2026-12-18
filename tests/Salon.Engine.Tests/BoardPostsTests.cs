@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Providers;
 using Salon.Providers.Fake;
 using Salon.SourceControl;
 using static Salon.Engine.Tests.SimulatedTestRepo;
@@ -134,6 +135,118 @@ public sealed class BoardPostsTests : IDisposable
         Assert.Equal(BoardAgent.Salon, post.Author);
         Assert.Contains("was merged.", post.Text);
         Assert.Equal([task.TaskId], post.Tasks);
+    }
+
+    private Task<ToolCallResult> ProposeReshaping(string workflow, string rewrites, string reshapes) =>
+        TestEngine.DeskRoom(_data.Path, _key, _repo.Root, ["direct", "plan"], "model-a", _repo.Source).Tools(TestEngine.Conversations())
+            .CallAsync(Desk.ProposeTask, ["Split the plan", "Split it.", workflow, "0", "nothing", "", "", rewrites, "", reshapes], CancellationToken.None);
+
+    private IReadOnlyList<Proposal> Proposals() => ConversationHost.Read(DeskRoom.Folder(_data.Path, _key)).Proposals;
+
+    /// <summary>Records a proposal that reshapes the plan, and decides it as the page does.</summary>
+    private async Task Decide(bool approve)
+    {
+        var settings = new ConversationSettings(Path.Combine(_data.Path, "talk"), _repo.Root, "model-a", "");
+        var host = TestEngine.Conversations();
+        host.Record(settings, new TaskProposed { Id = "TST-PR-1", Name = "Split", Description = "Split it.", Workflow = "direct", Reshapes = ["TST-PL-1"] });
+        var (done, message) = await ProposalAnswers.DecideAsync(host, settings, "docs", "TST-PR-1", approve, null,
+            (_, _) => Task.FromResult(new ProposalStarted(true, "", "t", "TST-TK-1")), new BoardPosts(_data.Path, _repo.Source, TimeProvider.System));
+        Assert.True(done, message);
+    }
+
+    private Task<TaskResult> StartReshaping() => Driver().StartAsync(Direct, new TaskOptions { TaskId = "t", Reshapes = ["TST-PL-1"] });
+
+    [Fact]
+    public async Task A_proposal_that_reshapes_a_plan_that_is_not_there_is_refused()
+    {
+        var result = await ProposeReshaping("direct", "", "TST-PL-9");
+
+        Assert.True(result.Refused);
+        Assert.Contains("no plan TST-PL-9", result.Text, StringComparison.Ordinal);
+        Assert.Empty(Proposals());
+    }
+
+    [Fact]
+    public async Task A_rewritten_plan_counts_once_among_the_plans_a_proposal_reshapes()
+    {
+        var result = await ProposeReshaping("plan", "TST-PL-1", "tst-pl-1, TST-PL-1");
+
+        Assert.False(result.Refused, result.Text);
+        Assert.Equal(["TST-PL-1"], Assert.Single(Proposals()).Asked.Reshaped);
+    }
+
+    [Fact]
+    public async Task A_proposal_approved_from_the_page_is_posted()
+    {
+        await Decide(approve: true);
+
+        var post = Assert.Single(Posts());
+        Assert.Equal("Plan TST-PL-1 is being split or rewritten by task TST-TK-1.", post.Text);
+        Assert.Equal([BoardAgent.Owner("TST-PL-1"), BoardAgent.Specialist("docs")], post.Tags);
+        Assert.Equal(["TST-PL-1"], post.Plans);
+        Assert.Equal(["t"], post.Tasks);
+    }
+
+    [Fact]
+    public async Task A_declined_proposal_posts_nothing()
+    {
+        await Decide(approve: false);
+
+        Assert.Empty(Posts());
+    }
+
+    [Fact]
+    public async Task The_merge_of_a_reshaping_task_is_one_post()
+    {
+        await StartReshaping();
+
+        await Driver().DecideAsync("t", approve: true);
+        await Driver().MergeAsync("t");
+
+        var post = Assert.Single(Posts());
+        Assert.Contains("has landed", post.Text, StringComparison.Ordinal);
+        Assert.Equal([BoardAgent.Owner("TST-PL-1"), BoardAgent.Specialist("docs")], post.Tags);
+        Assert.Equal(["t"], post.Tasks);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_declined_reshaping_task_is_one_post(bool atItsGate)
+    {
+        await StartReshaping();
+
+        if (atItsGate)
+        {
+            await Driver().DecideAsync("t", approve: false);
+        }
+        else
+        {
+            await Driver().GiveUpAsync("t");
+        }
+
+        var post = Assert.Single(Posts());
+        Assert.Contains("will not happen", post.Text, StringComparison.Ordinal);
+        Assert.Equal(["TST-PL-1"], post.Plans);
+        Assert.Equal([BoardAgent.Owner("TST-PL-1"), BoardAgent.Specialist("docs")], post.Tags);
+    }
+
+    [Fact]
+    public async Task A_board_that_cannot_be_written_stops_neither_the_approval_nor_the_end_of_a_reshaping()
+    {
+        BlockBoard();
+
+        await Decide(approve: true);
+        await StartReshaping();
+        await Driver().StartAsync(Direct, new TaskOptions { TaskId = "u", Reshapes = ["TST-PL-1"] });
+        await Driver().DecideAsync("u", approve: false);
+        var merged = await Driver().DecideAsync("t", approve: true);
+
+        Assert.True(merged.Merge!.Done);
+        Assert.Single(_repo.Events("u").OfType<GateDecided>());
+        Assert.Contains("the reshaping by t, Started", Failures());
+        Assert.Contains("the reshaping by t, Landed", Failures());
+        Assert.Contains("the reshaping by u, Dropped", Failures());
     }
 
     [Fact]

@@ -43,6 +43,8 @@ public sealed class SpecialistProposalTests : IDisposable
 
     private SpecialistRoom Room() => TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source);
 
+    private BoardPosts Posts => new(_data.Path, _repo.Source, TimeProvider.System);
+
     private ConversationState State => ConversationHost.Read(Room().Settings.Directory);
 
     private Task<ToolCallResult> Propose(string workflow = "") =>
@@ -122,7 +124,7 @@ public sealed class SpecialistProposalTests : IDisposable
         List<(string Description, string Workflow)> starts = [];
 
         // The person changes the brief and, in doing so, takes the line out.
-        var (done, message) = await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, id, approve: true, "Move only the oldest four.", (d, a) => Started(d, a, starts));
+        var (done, message) = await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, id, approve: true, "Move only the oldest four.", (d, a) => Started(d, a, starts), Posts);
 
         Assert.True(done, message);
         var start = Assert.Single(starts);
@@ -134,7 +136,7 @@ public sealed class SpecialistProposalTests : IDisposable
         var told = await Told();
         Assert.Contains($"approved proposal {id}, after changing what it asks", told, StringComparison.Ordinal);
         Assert.Contains("SAL-TK-9", told, StringComparison.Ordinal);
-        Assert.False((await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, id, true, null, (d, a) => Started(d, a, starts))).Done);
+        Assert.False((await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, id, true, null, (d, a) => Started(d, a, starts), Posts)).Done);
         Assert.Single(starts);
     }
 
@@ -145,7 +147,7 @@ public sealed class SpecialistProposalTests : IDisposable
         var id = State.Proposals[0].Asked.Id;
         List<(string Description, string Workflow)> starts = [];
 
-        var (done, message) = await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, id, approve: false, "Not now.", (d, a) => Started(d, a, starts));
+        var (done, message) = await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, id, approve: false, "Not now.", (d, a) => Started(d, a, starts), Posts);
 
         Assert.True(done, message);
         Assert.Empty(starts);

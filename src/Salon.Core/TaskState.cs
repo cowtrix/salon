@@ -58,6 +58,9 @@ public sealed record TaskState
     /// <summary>The document of the plan the task rewrites in place. Null for a task that rewrites none.</summary>
     public string? RewrittenDocument { get; init; }
 
+    /// <summary>The plans the task splits or rewrites. Empty for most tasks.</summary>
+    public IReadOnlyList<string> Reshapes { get; init; } = [];
+
     /// <summary>Why the catalogue's file was left uncommitted when the task was given its addresses. Null where there was nothing to report.</summary>
     public string? CatalogueUncommitted { get; init; }
 
@@ -321,6 +324,7 @@ public sealed record TaskState
                 WritesPlan = x.WritesPlan,
                 Concept = x.Concept,
                 RewrittenDocument = x.RewrittenDocument,
+                Reshapes = x.Reshapes ?? [],
                 CatalogueUncommitted = x.CatalogueUncommitted,
                 Budget = x.Budget,
                 Models = x.Models.ToImmutableDictionary(),
