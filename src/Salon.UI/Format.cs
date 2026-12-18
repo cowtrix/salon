@@ -22,8 +22,7 @@ internal static class Format
 
     public static string Address(RepositoryView repository) => $"r/{repository.Key}";
 
-    public static bool Waiting(TaskView task) =>
-        task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || task.LeftStalled || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
+    public static bool Waiting(TaskView task) => WaitRule.Task(task);
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 

@@ -742,6 +742,8 @@ public class WorldViewTests
     [Theory]
     [InlineData("a task at its gate", "demo/r")]
     [InlineData("a task with a question", "demo/r")]
+    [InlineData("a task's held merge", "demo/r")]
+    [InlineData("a task left stalled", "demo/r")]
     [InlineData("an escalation on a task", "demo/r")]
     [InlineData("a plan's gate", "b")]
     [InlineData("a human step", "b")]
@@ -750,10 +752,13 @@ public class WorldViewTests
     public void What_waits_is_counted_at_itself_and_everything_holding_it_waits_inside(string cause, string at)
     {
         var task = In("demo", cause == "a task at its gate" ? "at the gate" : "mid-step") with { Plan = PlanAddress.ToString() };
-        if (cause == "a task with a question")
+        task = cause switch
         {
-            task = task with { EndedAsking = true };
-        }
+            "a task with a question" => task with { EndedAsking = true },
+            "a task's held merge" => In("demo", "approved") with { Plan = task.Plan, Merge = new MergeStanding("main", null, "It conflicts.") },
+            "a task left stalled" => task with { DiedSinceStep = true },
+            _ => task,
+        };
 
         var held = at == "b" ? PStep("b", PlanStepState.Waiting) : PStep("b", PlanStepState.Running, "r");
         var plan = APlan(steps: [PStep("a", PlanStepState.Done), held]);
