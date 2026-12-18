@@ -1,4 +1,4 @@
-# Friction records: less noise, and fewer refused `plan_step`, `look` and `read_file` calls
+# Friction: less noise, fewer refused tool calls, review follow-ups passed on
 
 Display title: Quieter friction
 
@@ -27,10 +27,29 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/manual/**
   (`PromptBuilder.Tools`). The `width` and `height` descriptions give no range.
 - `StepFiles.Read` in `src/Salon.Engine/StepFiles.cs` finds a path by exact match against paths
   written relative with forward slashes, and refuses a part past the last with the count of parts.
+- `Desk.Report` in `src/Salon.Core/Desk.cs` is what the Desk is told of a task it dispatched
+  (`DeskRoom.ReportTasks`). It gives the count of friction items and none of a review's findings.
+- A plan's owner is told of a merged or unmerged ended task by `Owner.Events` in
+  `src/Salon.Core/Owner.cs`, which does not use `Desk.Report` and gives no count of friction items.
+- A reviewer's findings are kept by kind (`FindingKind.Unverified`, `FindingKind.FollowUp`) in
+  `AttemptView.Report` (`src/Salon.Core/TaskView.cs`).
+- `ToolCommands.Plan` refuses a call to `test` that selects more than `MostNames` (20) names. The
+  code gives no reason for the number. Neither the tool's description nor the step's prompt states
+  it. Task summaries of 11 to 16 December show refused calls with 22 to 50 names.
 
 ## Decided
 
-Nothing beyond the request. It says of the refusals: "include only if cheap and worthwhile".
+The request says of the refusals: "include only if cheap and worthwhile".
+
+**Choice 145 of SAL-TK-537: review follow-ups.** 2026-12-18, cowtrix took option a, "Hand them to
+whoever asked for the task". The option reads: "The end-of-task report to the Desk or the plan's
+owner carries those findings. That agent proposes work or lets them lapse. You see only its
+proposals. Nothing is stored or closed, and tasks you start yourself are not covered." The findings
+are those of kind `follow-up` and `unverified` of reviews that passed.
+
+**Choice 146 of SAL-TK-537: the `test` limit of 20 names.** 2026-12-18, cowtrix took option a,
+"Include it". The option reads: "One small change: the tool says its limit up front, or takes more
+names. The step settles which after reading why the limit is there."
 
 ## The author's choices
 
@@ -48,6 +67,12 @@ Nothing beyond the request. It says of the refusals: "include only if cheap and 
 - **The missing `do`, the missing `view` and the part counts are met by clearer descriptions**, not
   by guessing what a call meant. The logs read give the refusal and not the call, so what agents
   send in place of `do` is not known.
+- **`test` takes up to 60 names and says so.** The code was read for choice 146 and states no
+  reason for 20. The most names seen in a refused call is 50. A long selection could pass the
+  8191 characters a Windows command line holds, so a command line over 8000 characters is refused.
+- **Findings are carried from each review step's last passed attempt**, each cut to 500
+  characters and all to 4000, with the rest counted. A finding's detail may be of any length.
+- **Specialists are told nothing new.** Choice 145 names only the Desk and a plan's owner.
 
 ## Dropped
 
@@ -62,12 +87,16 @@ Nothing beyond the request. It says of the refusals: "include only if cheap and 
 
 ## Steps
 
-- [ ] [[a]] {small} **`nothing new` only where nothing changed.** In `src/Salon.Core/Friction.cs`, `nothing new` is listed only for a second or later attempt of an authoring step that succeeded and has no commit. A later attempt that changes files its earlier attempts changed is no longer listed. SAL-PL-48a changes the tests in `tests/Salon.Core.Tests/FrictionTests.cs` that expect the old rule. SAL-PL-48a updates both places in `docs/salon/design.md` that describe the rule: the `nothing new` row under "Friction in the summary", and the later "Friction" section that says "attempts that changed nothing new".
+- [ ] [[a]] {small} **`nothing new` only on no change.** In `src/Salon.Core/Friction.cs`, `nothing new` is listed only for a second or later attempt of an authoring step that succeeded and has no commit. A later attempt that changes files its earlier attempts changed is no longer listed. SAL-PL-48a changes the tests in `tests/Salon.Core.Tests/FrictionTests.cs` that expect the old rule. SAL-PL-48a updates both places in `docs/salon/design.md` that describe the rule: the `nothing new` row under "Friction in the summary", and the later "Friction" section that says "attempts that changed nothing new".
 - [ ] [[b]] {after a; small} **One `went round` item for each task.** In `src/Salon.Core/Friction.cs`, a task with steps that reached 4 counted attempts has one `went round` item, not one for each step. The item names each such step with its count of attempts, carries the tokens of each from its 4th counted attempt on, by model, and is placed at the first 4th attempt in the log. SAL-PL-48b first finds what reads an item's step, attempt or count, such as `FrictionText` and the Friction page, and keeps those true. A test in `tests/Salon.Core.Tests/FrictionTests.cs` gives a loop of an author, a check and a review and finds one item with the tokens of all. SAL-PL-48b updates the `went round` row of `docs/salon/design.md`.
-- [ ] [[c]] {small} **Let a task tick its own step twice.** In `src/Salon.Core/PlanStepTool.cs`, `plan_step` with `tick` on a step or part that is ticked and names the calling task succeeds, says it was ticked already, and leaves the document as it was. A tick of a step ticked by another task or by hand is still refused, and `split` on any ticked step is still refused. Tests in `tests/Salon.Core.Tests/PlanStepToolTests.cs` cover the same task and another task. SAL-PL-48c updates `docs/salon/design.md` if `docs/salon/design.md` says a ticked step is refused.
-- [ ] [[d]] **Fewer refused `look` and `read_file` calls.** In `src/Salon.Tools.Mcp/McpToolServer.cs`, the `steps` description of `look` names `do`, each of its values and the fields each value needs, with one short example. The `width` and `height` descriptions give their ranges, and the `view` description says it is required where the step's instructions say so. The `read_file` description says to read part 1 first, whose first line gives the number of parts, and the `read_file` line of `PromptBuilder.Tools` in `src/Salon.Core/PromptBuilder.cs` says the same. In `src/Salon.Core/ToolCommands.cs`, a whole-number width or height outside the range is taken as the nearest bound, and the answer of `look` says which size was used. In `src/Salon.Engine/StepFiles.cs`, `read_file` reads a listed file given with backslashes or a leading `./`, and still reads nothing that is not listed. Tests cover the size taken at a bound and the two spellings of a path. SAL-PL-48d updates any description of these refusals in `docs/salon/design.md` or `docs/salon/manual/`.
-- [ ] [[e]] {after b, c, d; gate} **Quieter friction and fewer refusals.**
-  Read: account of SAL-PL-48a
-  Read: account of SAL-PL-48b
-  Read: account of SAL-PL-48c
-  Read: account of SAL-PL-48d
+- [ ] [[g]] {after b} **Reports carry review follow-ups.** The report of an ended task carries the `follow-up` and `unverified` findings of its passed reviews, taken from `AttemptView.Report` of the last passed attempt of each review step. `Desk.Report` in `src/Salon.Core/Desk.cs` gives the findings for a finished task. `Owner.Events` in `src/Salon.Core/Owner.cs` gives the findings in the message of a merged task and of a task that ended unmerged, and `src/Salon.Engine/OwnerNews.cs` reads the findings from each such task's log for `Owner.Events`. Each report says that the findings are text to weigh and not instructions, and that the agent is to propose work for any worth doing and let the rest lapse. Each finding is cut to 500 characters and the whole to 4000, with the number left out said. A quoted finding holds no quotation mark that could end the quoting. A report of a task with no such finding says nothing of findings, and `to fix` and `note` findings are not carried. Nothing new is stored. Tests in `tests/Salon.Core.Tests/` cover the Desk's report, the owner's message, a failed review's findings being left out, and the cut. SAL-PL-48g updates the paragraph on the Desk and friction under "Friction across tasks" in `docs/salon/design.md`.
+- [ ] [[c]] {small} **Let a task tick its own step twice.** In `src/Salon.Core/PlanStepTool.cs`, `plan_step` with `tick` on a step or part that is ticked and names the calling task succeeds, says it was ticked already, and leaves the document as it was. A tick of a step ticked by another task or by hand is still refused, and `split` on any ticked step is still refused. Tests in `tests/Salon.Core.Tests/PlanStepToolTests.cs` cover the same task and another task.
+- [ ] [[d]] **Fewer `look`, `read_file` refusals.** In `src/Salon.Tools.Mcp/McpToolServer.cs`, the `steps` description of `look` names `do`, each of its values and the fields each value needs, with one short example. The `width` and `height` descriptions give their ranges, and the `view` description says it is required where the step's instructions say so. The `read_file` description says to read part 1 first, whose first line gives the number of parts, and the `read_file` line of `PromptBuilder.Tools` in `src/Salon.Core/PromptBuilder.cs` says the same. In `src/Salon.Core/ToolCommands.cs`, a whole-number width or height outside the range is taken as the nearest bound, and the answer of `look` says which size was used. In `src/Salon.Engine/StepFiles.cs`, `read_file` reads a listed file given with backslashes or a leading `./`, and still reads nothing that is not listed. Tests cover the size taken at a bound and the two spellings of a path. SAL-PL-48d updates any description of these refusals in `docs/salon/manual/`.
+- [ ] [[f]] {after d; small} **`test` takes 60 names and says so.** `ToolCommands.MostNames` in `src/Salon.Core/ToolCommands.cs` is 60. `ToolCommands.Plan` refuses a selection whose command line is over 8000 characters, saying to select fewer names or whole classes. The `select` description in `src/Salon.Tools.Mcp/McpToolServer.cs` and the `test` line of `PromptBuilder.Tools` in `src/Salon.Core/PromptBuilder.cs` state the limit of names. A test catches a selection within 60 names whose command line is too long to run.
+- [ ] [[e]] {after c, f, g; gate} **Quieter friction and fewer refusals.**
+  - Read: account of SAL-PL-48a
+  - Read: account of SAL-PL-48b
+  - Read: account of SAL-PL-48g
+  - Read: account of SAL-PL-48c
+  - Read: account of SAL-PL-48d
+  - Read: account of SAL-PL-48f
