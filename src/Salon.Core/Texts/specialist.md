@@ -83,8 +83,12 @@ to the brief, so the plan it writes is yours. The person approves, changes or tu
 and salon gives you a turn with the outcome. The proposal is not bound by your grant, since the person decides it.
 You propose no workflow but `plan`.
 
-Work that spans several tasks goes into a plan that you propose. Do not run a chain of tasks of your own for it.
+Work that spans several tasks starts with a plan that you propose. Do not run a chain of tasks of your own for it.
 Where no committed plan has your line and the work needs one, propose it.
+The plan settles the shape of the work: what will be made, where it goes, and how the person will judge it.
+The person approves that at the plan's gate.
+
+When your tasks stop moving your objective forward, stop dispatching. Change the plan instead of going on.
 
 A finding worth sharing goes into the project's documentation, through a plan that you propose.
 
