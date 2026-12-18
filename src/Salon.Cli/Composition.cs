@@ -44,10 +44,9 @@ internal sealed record StopSignal(CancellationToken Token);
 internal sealed record ProcessEffects(
     Action LeaveTerminal,
     Action EndChildrenWithIt,
-    Action<TextWriter> TurnConsoleTo,
-    Action IgnoreInterrupt)
+    Action<TextWriter> TurnConsoleTo)
 {
-    public static ProcessEffects None { get; } = new(() => { }, () => { }, _ => { }, () => { });
+    public static ProcessEffects None { get; } = new(() => { }, () => { }, _ => { });
 }
 
 /// <summary>Where <c>salon</c> is put together: what it is made of is made here and nowhere else.</summary>
@@ -93,8 +92,7 @@ internal static class Composition
             {
                 Console.SetOut(writer);
                 Console.SetError(writer);
-            },
-            () => Console.CancelKeyPress += (_, e) => e.Cancel = true))
+            }))
         .AddSingleton(services => new Program(
             services.GetRequiredService<ISourceControl>(),
             services.GetRequiredService<TimeProvider>(),

@@ -20,6 +20,9 @@ public enum SetupError
     NothingToActOn,
     TaskBusy,
     LimitReached,
+
+    /// <summary>A file of the task holds what this build cannot read.</summary>
+    TaskUnreadable,
 }
 
 /// <summary>Raised before a task starts, when something about the request or the project rules it out.</summary>

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Eval;
+using Salon.Install;
 using Salon.Providers;
 using Salon.SourceControl;
 
@@ -433,7 +434,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
     /// An installed build says its own commit. A build of the source tree is taken to be run in salon's checkout, whose
     /// saved results are no change to salon.
     /// </summary>
-    public static (string Commit, bool Changed) Checkout(string version, string root) => version != HandOver.Dev
+    public static (string Commit, bool Changed) Checkout(string version, string root) => version != SalonHome.Dev
         ? (version, false)
         : (Git(root, "rev-parse", "HEAD"), Git(root, "status", "--porcelain", "--", ".", ":(exclude)evals/results").Length > 0);
 

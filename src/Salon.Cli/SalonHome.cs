@@ -24,6 +24,9 @@ internal static class SalonHome
 {
     public const string Variable = "SALON_HOME";
 
+    /// <summary>The version of a build of the source tree, which is no installed one.</summary>
+    public const string Dev = "dev";
+
     /// <summary>The data folder of this machine's installed salon.</summary>
     public static string Machine => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "salon");
 
