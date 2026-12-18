@@ -81,6 +81,9 @@ public sealed class PlaneLayout
 
     /// <summary>The least distance between the centres of two proxies, for the names under them.</summary>
     private const double ProxyPitch = 170;
+
+    /// <summary>How far under a row of gates the line they share runs: under their names, over the next row.</summary>
+    private const double OutDrop = 180;
     private const double ProxyTurn = 0.3;
     private const double LabelRoom = 40;
 
@@ -106,6 +109,7 @@ public sealed class PlaneLayout
     private readonly List<Region> _regions = [];
     private readonly List<Proxy> _proxies = [];
     private readonly Dictionary<string, Proxy> _flowOut = [];
+    private readonly Dictionary<string, string> _outWays = [];
     private readonly HashSet<string> _steps = [];
     private readonly Dictionary<string, Way> _ways = [];
     private readonly List<(string Path, IReadOnlyList<string> Links)> _shared = [];
@@ -136,6 +140,10 @@ public sealed class PlaneLayout
 
     /// <summary>The proxy of what holds a plan that the flow from one of its gates runs to.</summary>
     public Proxy? FlowOut(string gate) => _flowOut.GetValueOrDefault(gate);
+
+    /// <summary>The line from a gate that has a <see cref="FlowOut"/> to it: straight, or along the gap under the gate's row.</summary>
+    internal string FlowOutPath(string gate) =>
+        _outWays.GetValueOrDefault(gate) ?? Straight(_marks[gate], _flowOut[gate].Mark with { R = _flowOut[gate].Mark.R + 3 });
 
     /// <summary>
     /// In the scene of a plan that runs: where its owner stands, within the top of the square. It is not among
@@ -593,22 +601,25 @@ public sealed class PlaneLayout
             var (x, y) = within.Kind == NodeKind.Plan ? (box.CentreX, box.CentreY - away) : (box.CentreX - away, box.CentreY);
             FlowIn = new Proxy(holder, holder, new Mark(holder, x, y, PartRadius));
             _proxies.Add(FlowIn);
-            foreach (var gate in inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate")))
+            var gates = inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate"))
+                .Select(n => Find(n.Id)).OfType<Mark>().ToList();
+            var leading = gates.Where(g => world.Links.Any(l => IsWait(l.Kind) && l.From == g.Id && Find(l.To) is not null)).ToList();
+            foreach (var at in gates)
             {
-                if (Find(gate.Id) is not { } at)
-                {
-                    continue;
-                }
-
                 var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
-                // A line straight down from a gate that leads on would lie on its links.
-                var along = Math.Abs(at.X - beneath.X) < at.R && world.Links.Any(l => IsWait(l.Kind) && l.From == gate.Id && Find(l.To) is not null);
-                var key = !along && Clear(at, beneath) ? beneath.Id : $"{holder}@out:{gate.Id}";
+                var right = new Mark("", box.CentreX + away, at.Y, PartRadius);
+                var left = right with { X = box.CentreX - away };
+                // A line straight down from a gate that leads on would cross the tree beneath it.
+                var leads = leading.Contains(at);
+                var under = !leads && Clear(at, beneath);
+                // A gate with others of its row at each side has no straight way out, and shares one with those like it.
+                var shares = !under && !Clear(at, right) && !Clear(at, left);
+                var key = under ? beneath.Id : $"{holder}@out:{(shares ? $"row:{PlaneIcons.N(at.Y)}" : at.Id)}";
                 if (_proxies.FirstOrDefault(p => p.Key == key) is not { } proxy)
                 {
-                    var right = new Mark(key, box.CentreX + away, at.Y, PartRadius);
-                    var left = right with { X = box.CentreX - away };
-                    var place = key == beneath.Id ? beneath : !Clear(at, right) && Clear(at, left) ? left : right;
+                    var place = under ? beneath
+                        : shares ? right with { Id = key, Y = at.Y + OutDrop }
+                        : (!Clear(at, right) && Clear(at, left) ? left : right) with { Id = key };
 
                     // Two gates of one row with a mark on each side: the second's stands under the first's.
                     while (_proxies.Any(p => Math.Abs(p.Mark.X - place.X) < ProxyPitch && Math.Abs(p.Mark.Y - place.Y) < ProxyPitch))
@@ -620,7 +631,15 @@ public sealed class PlaneLayout
                     _proxies.Add(proxy);
                 }
 
-                _flowOut[gate.Id] = proxy;
+                _flowOut[at.Id] = proxy;
+                if (shares)
+                {
+                    // Down into the gap under the row, along it, and into the proxy.
+                    var (end, bus) = (proxy.Mark, at.Y + OutDrop);
+                    var into = end.Y == bus ? $"L{PlaneIcons.N(end.X - end.R - 3)} {PlaneIcons.N(bus)}"
+                        : $"L{PlaneIcons.N(end.X)} {PlaneIcons.N(bus)} L{PlaneIcons.N(end.X)} {PlaneIcons.N(end.Y - end.R - 3)}";
+                    _outWays[at.Id] = $"M{PlaneIcons.N(at.X)} {PlaneIcons.N(at.Y + at.R)} L{PlaneIcons.N(at.X)} {PlaneIcons.N(bus)} {into}";
+                }
             }
         }
 

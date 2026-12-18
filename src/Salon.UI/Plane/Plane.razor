@@ -622,9 +622,9 @@
                 yield return (step.Id, "out", PlaneLayout.Straight(holder, at with { R = at.R + 3 }));
             }
 
-            if (layout.FlowOut(step.Id) is { Mark: var beyond })
+            if (layout.FlowOut(step.Id) is not null)
             {
-                yield return (step.Id, "back", PlaneLayout.Straight(at, beyond with { R = beyond.R + 3 }));
+                yield return (step.Id, "back", layout.FlowOutPath(step.Id));
             }
         }
     }
@@ -743,7 +743,9 @@
             if (text is { Length: > 0 })
             {
                 var below = held ? mark.R + PlaneShape.HeldWidth(mark.R) + 14 : mark.R + 8;
-                wanted.Add(new Wanted(key, mark, text, PlaneLabels.Rank(node, Session.Selected == node.Id), PlaneLabels.SizeOf(node.Kind, _zoom), below));
+                // A gate draws no letter in its mark, so the letter is the least its words come to.
+                var least = node.Kind == NodeKind.PlanStep && node.Marks.Contains("gate") && layout.Find(node.Id) is not null ? node.Letter : null;
+                wanted.Add(new Wanted(key, mark, text, PlaneLabels.Rank(node, Session.Selected == node.Id), PlaneLabels.SizeOf(node.Kind, _zoom), below) { Least = least });
             }
         }
     }

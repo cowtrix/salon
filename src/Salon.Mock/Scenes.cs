@@ -181,6 +181,7 @@ public static class Scenes
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
         (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, and one stopped by a failed check", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
+        (new("large-plans", "a plan of 53 steps with 12 gates, about twenty of them after one gate and one step after eleven, and a plan of 26 steps of the same kind", false), LargePlans),
         (new("plan-pair", "a plan of two steps, one after the other, the first done and the second under way", false), PlanPair),
         (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
         (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
@@ -2050,6 +2051,59 @@ public static class Scenes
             Step("c", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["a"] },
             Step("d", "**The landing.** The resuming and the progress land.", PlanStepState.Waiting, gate: true) with { After = ["b", "c"] });
         world.Play(progress);
+    }
+
+    /// <summary>
+    /// Two running plans shaped as large plans are: DEM-PL-1 of 53 steps and 12 gates, DEM-PL-2 of 26 steps. Each opens
+    /// with a gate that many steps come straight after, and has a step that comes after all its other gates but the last.
+    /// </summary>
+    private static void LargePlans(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        LargePlan(world, "Documents take one shape", export, first: 3, fan: 20, second: 13, gates: 10, last: 4);
+        LargePlan(world, "The export takes one shape", null, first: 2, fan: 9, second: 4, gates: 5, last: 3);
+        world.Play(export);
+    }
+
+    /// <summary>
+    /// In the order of its letters: <paramref name="first"/> steps and a gate after them, <paramref name="fan"/> steps
+    /// after that gate, <paramref name="second"/> steps each after one of those, <paramref name="gates"/> gates that
+    /// share what is left open, a step after every gate, <paramref name="last"/> steps after it and the landing.
+    /// </summary>
+    private static void LargePlan(MockWorld world, string title, MockTask? running, int first, int fan, int second, int gates, int last)
+    {
+        string[] works = ["The index is written", "Each page says what it is for", "Old links are followed to their new place", "The check refuses a page with no heading", "Terms are moved to a page each", "The manual is split by command", "Plans are listed by state"];
+        var steps = new List<PlanStepView>();
+        string Add(bool gate, PlanStepState state, params string[] after)
+        {
+            var n = steps.Count;
+            var letter = n < 26 ? $"{(char)('a' + n)}" : $"{(char)('a' + (n / 26) - 1)}{(char)('a' + (n % 26))}";
+            var work = gate ? $"Part {steps.Count(s => s.Gate) + 1} lands" : works[n % works.Length];
+            steps.Add(Step(letter, $"**{work}.** {work}, and what reads it is changed with it.", state, gate) with { After = after });
+            return letter;
+        }
+
+        List<string> opening = [.. Enumerable.Range(0, first).Select(_ => Add(false, PlanStepState.Done))];
+        var open = Add(true, PlanStepState.Done, [.. opening]);
+        List<string> fanned = [.. Enumerable.Range(0, fan).Select(i => Add(false, i < 3 ? PlanStepState.Done : PlanStepState.Waiting, open))];
+        List<string> followed = [.. Enumerable.Range(0, second).Select(i => Add(false, PlanStepState.Waiting, fanned[i]))];
+        List<string> left = [.. fanned.Skip(second), .. followed];
+        List<string> landed = [.. Enumerable.Range(0, gates).Select(g => Add(true, PlanStepState.Waiting, [.. left.Where((_, i) => i % gates == g)]))];
+        var joined = Add(false, PlanStepState.Waiting, [open, .. landed]);
+        for (var i = 0; i < last; i++)
+        {
+            joined = Add(false, PlanStepState.Waiting, joined);
+        }
+
+        Add(true, PlanStepState.Waiting, joined);
+        if (running is not null)
+        {
+            var at = first + 4;
+            steps[at] = steps[at] with { State = PlanStepState.Running, TaskIds = [running.TaskId] };
+        }
+
+        world.AddPlan("demo", title, finished: false, budget: (12_000, 200_000), [.. steps]);
     }
 
     /// <summary>A running plan of two consecutive steps, the shortest tree with a link.</summary>

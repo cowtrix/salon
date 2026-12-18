@@ -17,7 +17,11 @@ internal enum LabelRank
 /// The words a mark would have under it: <paramref name="Size"/> as the stylesheet sets them and
 /// <paramref name="Below"/> the distance from the mark's middle to their top, both in the plane's units.
 /// </summary>
-internal sealed record Wanted(string Key, Mark Mark, string Text, LabelRank Rank, double Size, double Below);
+internal sealed record Wanted(string Key, Mark Mark, string Text, LabelRank Rank, double Size, double Below)
+{
+    /// <summary>What is written where there is no room for the text even cut short; nothing when null.</summary>
+    public string? Least { get; init; }
+}
 
 /// <summary>
 /// How a mark's words differ from how the stylesheet would draw them: none where there is no room for them,
@@ -73,7 +77,7 @@ internal static class PlaneLabels
     }
 
     /// <summary>
-    /// The words that differ, by key. In order of rank each is tried under its mark, then over it, then cut short;
+    /// The words that differ, by key. In order of rank each is tried under its mark, then over it, then cut short, then as its least;
     /// what lies on a thing taken, or on words placed before it, in every one of those is left out.
     /// </summary>
     /// <param name="taken">What no words may lie on, each with the key of the mark it is, which its own words are not tried against.</param>
@@ -91,7 +95,7 @@ internal static class PlaneLabels
 
             var size = Math.Max(label.Size, Math.Ceiling(Legible / zoom));
             var found = false;
-            foreach (var text in new[] { label.Text, Format.Cut(label.Text, ShortCut) }.Distinct())
+            foreach (var text in new[] { label.Text, Format.Cut(label.Text, ShortCut), label.Least }.OfType<string>().Distinct())
             {
                 foreach (var y in new[] { label.Below, -label.Below - (LineHeight * size) })
                 {
