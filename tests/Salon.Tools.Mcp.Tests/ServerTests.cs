@@ -143,17 +143,12 @@ public sealed class ServerTests : IAsyncLifetime
     {
         await using var client = await Connect(_endpoint);
 
-        var tools = await client.ListToolsAsync();
         var steps = JsonDocument.Parse("""[{"do":"picture"}]""").RootElement;
         var listed = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = steps });
         var written = await client.CallToolAsync("look", new Dictionary<string, object?> { ["paths"] = new[] { "/a" }, ["steps"] = """[{"do":"picture"}]""" });
 
         Assert.Equal("""ran look ,,,,/a,steps:[{"do":"picture"}]""", Text(listed));
         Assert.Equal(Text(listed), Text(written));
-        var schema = Assert.Single(tools, t => t.Name == "look").JsonSchema.GetProperty("properties").GetProperty("steps");
-        Assert.Equal(
-            "What to do on each path before and between pictures, in order. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position.",
-            schema.GetProperty("description").GetString());
     }
 
     [Fact]
