@@ -1,9 +1,16 @@
+@using Microsoft.AspNetCore.Components.Rendering
+@using Microsoft.JSInterop
 @inject ITaskFeed Feed
+@inject IJSRuntime Script
 
 <section class="panel" aria-labelledby="change-heading">
     <header class="panel-head">
         <h2 id="change-heading">Change</h2>
         <span class="muted"><code>@Format.Commit(Base)</code> to <code>@Format.Commit(Head)</code></span>
+        @if (_lines.Count > 0)
+        {
+            <label class="wrap-lines"><input type="checkbox" checked="@_wrap" @onchange="WrapAsync" /> Wrap lines</label>
+        }
     </header>
 
     @if (_loading)
@@ -23,14 +30,19 @@
         <FileTree Paths="[.. _byPath.Keys]" Kinds="_byPath.ToDictionary(f => f.Key, f => f.Value.Kind)">
             <Detail Context="path"><span class="muted">+@_byPath[path].Added −@_byPath[path].Removed</span></Detail>
         </FileTree>
-        <pre class="diff">@foreach (var line in _text.Split('\n'))
+        <pre class="diff @(_wrap ? "wrap" : null)">@foreach (var line in _lines)
             {
-                <span class="@Css(line)">@(line.Length == 0 ? " " : line)</span>
+                <span class="@Css(line.Kind)">@Words(line)</span>
             }</pre>
     }
 </section>
 
 @code {
+    private const string WrapKey = "salon.diff.wrap";
+
+    private bool _wrap = true;
+    private bool _chosen;
+    private IReadOnlyList<DiffLine> _lines = [];
     private string? _loaded;
     private string? _text;
     private Dictionary<string, ChangedFile> _byPath = [];
@@ -62,6 +74,7 @@
         if (_loaded == wanted)
         {
             _text = text;
+            _lines = string.IsNullOrEmpty(text) ? [] : DiffLine.Read(text);
             _byPath = ChangedFile.Parse(text).GroupBy(f => Globs.Normalize(f.Path), StringComparer.Ordinal).ToDictionary(
                 g => g.Key,
                 g => g.First() with { Added = g.Sum(f => f.Added), Removed = g.Sum(f => f.Removed) },
@@ -70,13 +83,72 @@
         }
     }
 
-    private static string Css(string line) => line switch
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        _ when line.StartsWith("+++", StringComparison.Ordinal) || line.StartsWith("---", StringComparison.Ordinal) => "file",
-        _ when line.StartsWith("diff ", StringComparison.Ordinal) => "file start",
-        _ when line.StartsWith("@@", StringComparison.Ordinal) => "hunk",
-        _ when line.StartsWith('+') => "add",
-        _ when line.StartsWith('-') => "del",
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var stored = await Script.InvokeAsync<string?>("localStorage.getItem", WrapKey);
+            // A choice made while storage was being read stands.
+            if (!_chosen && stored == "off")
+            {
+                _wrap = false;
+                StateHasChanged();
+            }
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task WrapAsync(ChangeEventArgs change)
+    {
+        _wrap = change.Value is true;
+        _chosen = true;
+        try
+        {
+            await Script.InvokeVoidAsync("localStorage.setItem", WrapKey, _wrap ? "on" : "off");
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private static string Css(DiffLineKind kind) => kind switch
+    {
+        DiffLineKind.File => "file",
+        DiffLineKind.FileStart => "file start",
+        DiffLineKind.Hunk => "hunk",
+        DiffLineKind.Added => "add",
+        DiffLineKind.Removed => "del",
         _ => "",
+    };
+
+    // Built by hand, since the markup's own white space would be part of the preformatted text.
+    private static RenderFragment Words(DiffLine line) => (RenderTreeBuilder builder) =>
+    {
+        if (line.Text.Length == 0)
+        {
+            builder.AddContent(0, " ");
+            return;
+        }
+
+        foreach (var part in line.Parts)
+        {
+            if (part.Changed)
+            {
+                builder.OpenElement(1, "mark");
+                builder.AddContent(2, part.Text);
+                builder.CloseElement();
+            }
+            else
+            {
+                builder.AddContent(3, part.Text);
+            }
+        }
     };
 }
