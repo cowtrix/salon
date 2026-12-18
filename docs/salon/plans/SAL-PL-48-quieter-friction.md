@@ -41,15 +41,14 @@ Territory: src/**, tests/**, docs/salon/design.md, docs/salon/manual/**
 
 The request says of the refusals: "include only if cheap and worthwhile".
 
-**Choice 145 of SAL-TK-537: review follow-ups.** 2026-12-18, cowtrix took option a, "Hand them to
-whoever asked for the task". The option reads: "The end-of-task report to the Desk or the plan's
-owner carries those findings. That agent proposes work or lets them lapse. You see only its
-proposals. Nothing is stored or closed, and tasks you start yourself are not covered." The findings
-are those of kind `follow-up` and `unverified` of reviews that passed.
-
-**Choice 146 of SAL-TK-537: the `test` limit of 20 names.** 2026-12-18, cowtrix took option a,
-"Include it". The option reads: "One small change: the tool says its limit up front, or takes more
-names. The step settles which after reading why the limit is there."
+- **Choice 145 of SAL-TK-537: review follow-ups.** Option a (cowtrix, 2026-12-18): "Hand them to
+  whoever asked for the task". Leads to: The end-of-task report to the Desk or the plan's owner
+  carries those findings. That agent proposes work or lets them lapse. You see only its proposals.
+  Nothing is stored or closed, and tasks you start yourself are not covered. The question was of
+  the `follow-up` and `unverified` findings of reviews that passed.
+- **Choice 146 of SAL-TK-537: the `test` limit of 20 names.** Option a (cowtrix, 2026-12-18):
+  "Include it". Leads to: One small change: the tool says its limit up front, or takes more names.
+  The step settles which after reading why the limit is there.
 
 ## The author's choices
 
