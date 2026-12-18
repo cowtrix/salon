@@ -2226,7 +2226,7 @@ public sealed class Driver
             string? held = null;
             try
             {
-                log.Append(driver._time, plan =>
+                log.AppendAfterLanding(Repo, driver._time, plan =>
                 {
                     into = plan.Branch;
                     if (plan is not { Approved: true, Branch: { } branch, Document: { } document })
@@ -2324,7 +2324,7 @@ public sealed class Driver
                     }
 
                     return null;
-                });
+                }, why => (into, held) = (log.State().Branch, why));
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {

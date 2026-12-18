@@ -80,7 +80,9 @@ public static class PlanFinishing
             repository.RemoveWorkingCopy(copy.Folder);
         }
 
-        return repository.Merge(commit, message) is { } said
+        // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
+        var moved = ConfigLoader.Load(main).LandAs == SalonConfig.Squash ? repository.FastForward(commit) : repository.Merge(commit, message);
+        return moved is { } said
             ? Refused($"Nothing is moved: the move could not be merged into {branch}: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}")
             : new([.. moves.Select(m => m.To)], repository.Head(), []);
     }
