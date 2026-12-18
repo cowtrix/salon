@@ -3076,6 +3076,38 @@ dispatching more. What is particular to one Specialist, such as organising docum
 or a record with one entry per source, belongs in its definition. The Desk's drafting leaves
 the shape of the work to the Specialist's plans unless the person has settled it.
 
+### Observed: a search warned of files it would never have shown
+
+2026-12-18, Nova, NOV-TK-14. The write step checked that no ship, captain or report is built by
+searching `core/` and `Resources/`, then reported the absence as unverified: "The search tool
+reported that some files were too large or could not be read." Every `list_files` and
+`search_files` answer in Nova opens with that line, whatever the prefix. Nova tracks about 900
+MiB, with PNGs, a DLL and sky textures of 2 to 21 MiB. `StepFiles` checks a file's size before
+it checks for a zero byte, so a large binary, which would never be offered, still marks the set
+as partial. The line names no file and no folder, so the step cannot tell whether what it
+searched was whole. Since only text counts against the 64 MiB, and folders are taken in ordinal
+order, the cut more likely falls in `unity/`, last, than in `core/` or `docs/`.
+
+Proposed: a binary file over the size limit is skipped as any binary is, without the warning. A
+list or search says what was left out only where it falls under the prefix asked, and names it:
+the files over the limit, and the first folder the total cut short.
+
+### Observed: a task was given an address it could not look up
+
+2026-12-18, Nova. In one turn Migration asked the person two questions, NOV-PR-5 (why NOV-TK-12
+was declined) and NOV-PR-6 (whether contested sites become an open question of NOV-CN-2),
+proposed NOV-PR-7, and dispatched NOV-TK-14. The brief told the task to note that contested
+sites are "asked as NOV-PR-6". A question lives in the Specialist's conversation on the machine,
+not in the repository, so the task searched for it, found nothing, and reported "NOV-PR-6 not
+found in the repository". It then wrote the address into `manual/migration.md` on the brief's
+word. The person asked where NOV-PR-6 came from. A Specialist's question
+gets a `PR` address like a proposal, so neither the person nor the task can tell from the
+address what it is or where to find it.
+
+Proposed: a brief that cites a question gives its words, not only its address, and a committed
+document cites no question that is not answered, since the answer, not the question, is what
+the reader needs.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
