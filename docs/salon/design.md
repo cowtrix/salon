@@ -3157,6 +3157,36 @@ heaviest model and the page says which, or it refuses the turn with the setting 
 the page, where one is unset. Nova's Desk and owners were set to Opus; its Specialists reach Opus
 through a model named `strong` until `roleModels` accepts `specialist` (SAL-TK-543).
 
+### Observed: a Specialist held for a brief that had already landed
+
+2026-12-18, Nova. Looking back over Migration's ten turns, it kept the person's corrections as
+rules, asked why each time its work was refused, scoped its fix tasks to named files and checked
+what landed. Three things went wrong more than once.
+
+- **It acted on news before judging it.** Its first turn dispatched before reading a source. When
+  NOV-TK-11 landed it started NOV-TK-12 at once, without checking the result against its goal,
+  so the dumping into one file went on. In the turn it asked why NOV-TK-12 was declined it also
+  proposed NOV-PR-7, which had the same fault, asked a second question and dispatched NOV-TK-14:
+  four decisions for the person at once.
+- **It held without a record.** From 14:31 every turn said it was "holding until the revised
+  brief", but nothing was open: no question, no proposal. So the plane could not show it waiting,
+  and nothing could end the hold.
+- **It was not told its definition changed.** The revised brief was NOV-TK-13's new definition,
+  merged at 14:01. A Specialist's standing text is rebuilt from the definition each turn, but no
+  event says it changed. At 15:09 it noticed its goal now asked for pages by subject, and still
+  said it waited on the brief.
+
+Proposed, general to every Specialist:
+
+- A change to a Specialist's definition is news it hears, as activation is, with what changed.
+  Its next turn weighs whether its plans and holds still stand.
+- A hold is recorded. A Specialist that waits on something names it as an open question, a
+  proposal or a wait on a task, so the plane shows it and the hold ends when that thing arrives.
+  It does not hold in prose alone.
+- A landing or a refusal is a point to review. Before dispatching more, the Specialist compares
+  what landed with its goal. It proposes no new work while it is asking why the last was
+  refused, and brings the person one decision at a time where they depend on one another.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
