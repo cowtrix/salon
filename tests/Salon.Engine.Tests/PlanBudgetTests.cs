@@ -421,14 +421,84 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
         Assert.Equal(TaskOutcome.BudgetExceeded, (await Start(repo, "u", "TST-PL-1b", Costly, Reviewed)).Outcome);
         Assert.Single(news.Due());
-        Assert.Contains(SaidBySalon, line => line.Contains("stopped at twice its step's estimate", StringComparison.Ordinal));
+        var stop = Assert.Single(SaidBySalon, line => line.Contains("stopped at twice its step's estimate", StringComparison.Ordinal));
+        Assert.Contains("waits on the user", stop);
+        Assert.Contains("no tool to extend it, `add_budget` included", stop);
         var view = TaskView.Build("u", Reviewed, repo.Events("u"));
         Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), [view]));
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
 
         await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "twice its step", ToolCalls = [Add("u", "400")] })));
 
         Assert.Contains("Only the user may add to that", string.Join(" ", Answers));
         Assert.Empty(Conversation.Asks);
+    }
+
+    private string[] SaidOfCost => [.. SaidBySalon.Where(line => line.Contains("expected cost", StringComparison.Ordinal))];
+
+    /// <summary>Work of 150 tokens: past an expected cost of 100, and short of twice it.</summary>
+    private static readonly FakeAttempt Over = Other with { InputTokens = 90, OutputTokens = 60 };
+
+    [Fact]
+    public async Task The_owner_is_told_once_of_a_task_past_its_expected_cost_and_of_none_within_it()
+    {
+        using var repo = Approved(past: true);
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await Start(repo, "t", "TST-PL-1a", Passing with { InputTokens = 60, OutputTokens = 40 });
+        // Waits at a budget of salon.json's, short of its review.
+        await Start(repo, "u", "TST-PL-1b", Over, Reviewed, budget: 120);
+
+        news.Due();
+        news.Due();
+
+        var told = Assert.Single(SaidOfCost);
+        Assert.Contains("`TST-TK-2`, for step TST-PL-1b, has used 150 weighted tokens, 50 over its expected cost of 100.", told);
+        Assert.Contains("asks for nothing", told);
+        Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), []));
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Other))).RaiseBudgetAsync("u", 1000);
+        news.Due();
+
+        Assert.Contains(SaidBySalon, line => line.Contains("for step TST-PL-1b, passed its review", StringComparison.Ordinal));
+        Assert.Single(SaidOfCost);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_owner_is_told_of_the_cost_of_a_task_that_ended_past_it_between_two_looks(bool merged)
+    {
+        using var repo = Approved(past: true);
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+
+        await Start(repo, "u", "TST-PL-1b", Over, merged ? Direct : Reviewed, budget: merged ? null : 120);
+        if (!merged)
+        {
+            await repo.DriverWithChecks(new FakeProvider(Script(Over))).GiveUpAsync("u");
+            Scheduler(repo).Next(Noon);
+        }
+
+        news.Due();
+        news.Due();
+
+        Assert.Contains("50 over its expected cost of 100", Assert.Single(SaidOfCost));
+        Assert.Single(SaidBySalon, line => line.Contains(merged ? "was merged" : "ended and was not merged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_owner_is_told_nothing_of_the_cost_of_a_task_that_has_no_expected_cost()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await Start(repo, "u", "TST-PL-1b", Costly);
+
+        news.Due();
+
+        Assert.Empty(SaidOfCost);
     }
 
     [Fact]
