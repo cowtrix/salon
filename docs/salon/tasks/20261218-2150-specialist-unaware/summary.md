@@ -30,4 +30,4 @@ author it judges until its verdict is filed.
 Here the Desk would post "NOV-PL-3 is being split into …" to Nova's project board, and
 Migration, a member, would be given it at its next activation.
 
-Tracked by: not yet.
+Tracked by: SAL-TK-566 (`20261218-2140-plan`), which plans the project board.
