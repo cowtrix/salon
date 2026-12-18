@@ -69,6 +69,10 @@ page.
 - It shows the detail of what is selected, and a way to the bar.
 - It leads with the person. From the top: title and state, the toolbar, a task's facts in
   one line, what waits on the person, then figures and findings, then what is folded away.
+- A plan's "Over estimate" list, one line for each step over its estimate with its letter,
+  title and amount over, is a figure. It stands after what waits on the person, directly
+  above the Budget meter, or in that place where there is no meter, and is never folded. A
+  step's own view says "Over estimate" with the amount above its "Tasks" heading.
 - The breadcrumbs above the title hold only what is above the selection. A Close control
   clears the selection. A Widen control gives the column more room.
 - A task's facts are one line below the toolbar: workflow, branch and start time. The line

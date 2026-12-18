@@ -1339,13 +1339,14 @@ public static class Scenes
         }
 
         var past = Task(2, 50_000, Minutes(8));
+        var within = Task(3, 200_000, Minutes(4));
         var stopped = Task(9, 30_000, Minutes(20), task =>
         {
             task.Finish(implement, true, "The page shows progress. The check is next.");
             task.StopAtTwiceEstimate();
         });
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 400_000),
-            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running, false, past),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running, false, past, within),
             Step("b", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, stopped),
             Step("c", "**The landing.** The record and the progress land.", PlanStepState.Waiting, gate: true) with { After = ["a", "b"] });
     }

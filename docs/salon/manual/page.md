@@ -362,7 +362,11 @@
   read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
-  and what is kept, as counts and step letters.
+  and what is kept, as counts and step letters. Directly above the meter, or where it would
+  stand in a plan with none, "Over estimate" lists each step over its estimate with its letter,
+  title and how many weighted tokens over; it is never folded. A step's amount is the most that
+  any one of its tasks is past its expected cost, a part's tasks counting for the split step.
+  A step with a view of its own says "Over estimate" and the amount above its "Tasks" heading.
 - **A task's body is in tabs**, the same for a task, a step and an attempt. Above them are
   only the head, the toolbar, the facts, what waits on the person, and a link to Records where
   the task's report asks for you; nothing follows the open panel. A task whose weighted tokens
