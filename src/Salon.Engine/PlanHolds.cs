@@ -41,7 +41,7 @@ public sealed partial class PlanBranches
         repository.IsAncestor(from, tip) || Incoming(tip, from) is { Count: > 0 } paths && BearingOnChecks(paths).Count == 0;
 
     // Salon's catalogue changes with each address given, so no check's result is taken to rest on it.
-    private static IReadOnlyList<string> BearingOnChecks(IReadOnlyList<string> paths) =>
+    internal static IReadOnlyList<string> BearingOnChecks(IReadOnlyList<string> paths) =>
         [.. paths.Where(path => path != Catalogue.RelativePath)];
 
     // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit.

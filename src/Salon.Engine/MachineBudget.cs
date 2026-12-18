@@ -4,7 +4,10 @@ using Salon.Core;
 namespace Salon.Engine;
 
 /// <summary>A budget file or a queue file that cannot be read or understood; the message names the file.</summary>
-public sealed class ResourceQueueException(string message) : Exception(message);
+public class ResourceQueueException(string message) : Exception(message);
+
+/// <summary>Another process holds the queue's lock: nothing is wrong, and the same change can be tried again.</summary>
+public sealed class ResourceQueueBusyException(string message) : ResourceQueueException(message);
 
 /// <summary>
 /// The size of the machine's budget: what the budget file in the data folder says for each resource, and for

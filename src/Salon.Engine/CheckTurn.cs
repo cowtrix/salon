@@ -12,7 +12,7 @@ namespace Salon.Engine;
 /// <param name="dataFolder">Salon's data folder; without one no turn is taken.</param>
 /// <param name="waiting">Called once if the turn has to be waited for.</param>
 /// <param name="had">Called once a turn that was waited for is held.</param>
-internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Action? had = null) : IDisposable
+internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Action? had = null, TimeSpan? lockWait = null) : IDisposable
 {
     public const string FileName = "check-turns.json";
 
@@ -36,20 +36,37 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
         using var self = Process.GetCurrentProcess();
         var entry = new Entry(Guid.NewGuid().ToString("N"), Driver.RepositoryKey(repositoryRoot), check, self.Id, ProcessIdentity.StartOf(self), null, null);
         var waited = false;
+        var joined = false;
         try
         {
-            // An entry dropped as though its process had gone is added again, at the back.
-            while (!Change(entries =>
+            while (true)
             {
-                if (entries.All(e => e.Id != entry.Id))
+                bool? first = null;
+                try
                 {
-                    entries.Add(entry);
+                    // An entry dropped as though its process had gone is added again, at the back.
+                    first = Change(entries =>
+                    {
+                        if (entries.All(e => e.Id != entry.Id))
+                        {
+                            entries.Add(entry);
+                            joined = true;
+                        }
+
+                        return entries.First(e => e.Repository == entry.Repository && e.Check == entry.Check).Id == entry.Id;
+                    });
+                }
+                catch (ResourceQueueBusyException)
+                {
+                    // The place is kept, or not yet taken: the next poll tries again.
                 }
 
-                return entries.First(e => e.Repository == entry.Repository && e.Check == entry.Check).Id == entry.Id;
-            }))
-            {
-                if (!waited)
+                if (first == true)
+                {
+                    break;
+                }
+
+                if (first == false && !waited)
                 {
                     waited = true;
                     waiting?.Invoke();
@@ -60,7 +77,11 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
         }
         catch
         {
-            Leave(entry.Id);
+            if (joined)
+            {
+                Leave(entry.Id);
+            }
+
             throw;
         }
 
@@ -80,7 +101,7 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
         }
 
         var (processId, startedAt) = (command.Id, ProcessIdentity.StartOf(command));
-        Change(entries =>
+        QueueFiles.Patiently(() => Change(entries =>
         {
             var at = entries.FindIndex(e => e.Id == id);
             if (at >= 0)
@@ -89,7 +110,7 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
             }
 
             return true;
-        });
+        }));
     }
 
     public void Dispose()
@@ -104,7 +125,7 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
     {
         try
         {
-            Change(entries => entries.RemoveAll(e => e.Id == id) > 0);
+            QueueFiles.Patiently(() => Change(entries => entries.RemoveAll(e => e.Id == id) > 0));
         }
         catch (ResourceQueueException)
         {
@@ -124,7 +145,7 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
         try
         {
             Directory.CreateDirectory(dataFolder!);
-            using var held = QueueFiles.Hold(dataFolder!, $"Another salon is changing the checks' turns at {path}. Try again.");
+            using var held = QueueFiles.Hold(dataFolder!, $"Another salon is changing the checks' turns at {path}. Try again.", lockWait);
             var before = File.Exists(path) ? File.ReadAllText(path) : null;
             List<Entry> entries = before is null ? [] : Read(path, before);
             entries.RemoveAll(e => !Wanted(e));
