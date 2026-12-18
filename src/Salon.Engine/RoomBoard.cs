@@ -36,8 +36,16 @@ internal sealed class RoomBoard(
         {
             lock (_gate)
             {
+                var kept = Recorded();
+
+                // A failed turn showed its posts to that turn alone, also where the board then cannot be read.
+                if (kept is not null && state.AnsweredUpTo <= kept.Answered)
+                {
+                    Record(kept with { Shown = [] });
+                }
+
                 var board = Open();
-                if (Recorded() is { Shown.Count: > 0 } kept && state.AnsweredUpTo > kept.Answered)
+                if (kept is { Shown.Count: > 0 } && state.AnsweredUpTo > kept.Answered)
                 {
                     var there = board.Active().Concat(board.Expired()).Concat(board.Archived()).Select(p => p.Id).ToHashSet();
                     board.MarkGiven(agent, [.. kept.Shown.Where(there.Contains)]);
@@ -51,6 +59,32 @@ internal sealed class RoomBoard(
         catch (Exception e) when (e is BoardException or SalonSetupException or IOException or UnauthorizedAccessException)
         {
             return $"The project board could not be read: {e.Message.ReplaceLineEndings(" ")}";
+        }
+    }
+
+    /// <summary>
+    /// The unread posts that the turn under way has not been shown, told as a turn is told them, or null. They are
+    /// recorded as shown by this turn, so they are given once it succeeds. Null too where the board cannot be read.
+    /// </summary>
+    public string? Untold()
+    {
+        try
+        {
+            lock (_gate)
+            {
+                var (answered, shown) = ShownThisTurn();
+                if (BoardTelling.Turn([.. Open().Unread(agent).Where(p => !shown.Contains(p.Id))], agent) is not { } told)
+                {
+                    return null;
+                }
+
+                Record(new Kept(answered, [.. shown, .. told.Given]));
+                return told.Text;
+            }
+        }
+        catch (Exception e) when (e is BoardException or SalonSetupException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -134,10 +168,15 @@ internal sealed class RoomBoard(
         var text = BoardTelling.Board(board.Active(), expired ? board.Expired() : [], agent);
 
         // What is read here is given too, once this turn succeeds.
-        var answered = ConversationHost.Read(conversation).AnsweredUpTo;
-        var shown = Recorded() is { } kept && kept.Answered == answered ? kept.Shown : [];
+        var (answered, shown) = ShownThisTurn();
         Record(new Kept(answered, [.. shown.Union(unread)]));
         return new ToolCallResult(text, 0);
+    }
+
+    private (long Answered, IReadOnlyList<long> Shown) ShownThisTurn()
+    {
+        var answered = ConversationHost.Read(conversation).AnsweredUpTo;
+        return (answered, Recorded() is { } kept && kept.Answered == answered ? kept.Shown : []);
     }
 
     private ToolCallResult Withdraw(string given)

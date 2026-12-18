@@ -487,6 +487,14 @@ A Specialist starts a task with `start_task`: a key, a description and a workflo
 Nobody approves the start. The task is recorded as the Specialist's, and `own_tasks` lists its
 tasks and how each stands.
 
+- **Unread posts first.** A call that would start a task starts none while the
+  [board](../concepts/SAL-CN-14-board.md) has posts that the Specialist has not been told of:
+  those that arrived after its turn began, and those left out by the limit of a turn's posts. The
+  call is refused, says that no task was started and why, and answers with those posts as a turn
+  is told them. The same call made again starts the task, unless still more posts are unread, which
+  it then answers with. A key that already started a task is answered as before, and a task that
+  salon resumes is not stopped. A board that cannot be read stops no start.
+
 - **One key, one task.** Before anything is launched, salon writes the key and the task's id to
   `dispatches.jsonl` in the Specialist's folder. The same key with the same brief starts no
   second task. A key whose task has started is refused with another brief.

@@ -40,4 +40,8 @@ The Desk, each active Specialist and each plan's owner have the board in their t
   tags (`desk`, a Specialist's name, a plan's address for its owner) and the plans, tasks and
   paths it is about. `read_board` reads the active posts, and when asked the expired ones not
   yet archived. What it reads is given. `withdraw_post` withdraws one of the agent's own.
+- **Before a dispatch.** A Specialist's `start_task` starts no task while a post by another is
+  active that it has neither been given nor been shown in this turn. It answers with those posts,
+  within the limits of a turn's, and what it shows is given as a turn's posts are. The same call
+  made again starts the task once none is left.
 - A post gives no agent a turn.
