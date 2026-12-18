@@ -59,6 +59,7 @@ public class OlderTaskTests
             (typeof(ScopeViolation), $$"""{"type":"scopeViolation",{{Step}}}"""),
             (typeof(FilesPutBack), $$"""{"type":"filesPutBack",{{Step}}}"""),
             (typeof(CheckResult), $$"""{"type":"checkResult",{{Step}},"name":"build","exitCode":0}"""),
+            (typeof(CheckSkipped), $$"""{"type":"checkSkipped",{{Step}},"name":"build"}"""),
             (typeof(SessionCompressed), $$"""{"type":"sessionCompressed",{{Step}},"trigger":"auto"}"""),
             (typeof(StepFinished), $$"""{"type":"stepFinished",{{Step}},"succeeded":true}"""),
             (typeof(LoopIteration), """{"type":"loopIteration","from":"a","backTo":"b","count":1}"""),
