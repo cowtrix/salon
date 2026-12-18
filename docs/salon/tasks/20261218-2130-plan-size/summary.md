@@ -28,4 +28,4 @@ most 26 steps, a to z. A planner whose work needs more proposes several plans, a
 check refuses a plan with more steps than letters. What the cap means for plans that
 already pass z, and whether revisions re-letter steps, is for the task to settle.
 
-Tracked by: not yet.
+Tracked by: SAL-TK-564 (`20261218-2136-reviewed`), the 26-step limit and lettering; SAL-TK-565 (`20261218-2136-reviewed-2`), the plan view at large sizes.
