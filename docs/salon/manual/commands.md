@@ -81,6 +81,7 @@ salon plan address <file>                                     gives a plan in do
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished plan is refused
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
+salon plan done <step> [--note <text>]                        marks a human step or part done (SAL-CN-7)
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan answer <choice address> <letter or words>          answers a choice that is asked; the answer may be changed until its gate is approved, or, away from a gate, until a task begins on a step that waits on it
 salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans

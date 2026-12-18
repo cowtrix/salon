@@ -30,6 +30,15 @@ Addresses do not change with it. A second such line is refused. An
 approved change of territory is written into that line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
+A step's text may run over indented lines, which are joined. A `Why:`, `Does:` or `Read:` item
+is read apart. A step's title is the bold run its text begins with, ending in a full stop, at
+most 40 characters: `**Retry after a merge.**`. A step with none is called by its first words.
+The plan's check refuses a longer title.
+
+A plan's document includes in its territory the documents that describe what it changes, and
+its steps say they update them. The review of a `plan` task holds it to this; the check does
+not.
+
 The plan's check also refuses a redundant wait: a step written `after` a step of its own plan
 that it also reaches through another of its written waits. Where C is `after A, B` and B is
 `after A`, C's wait on A is refused. A gate, a choice, a dropped step, a wait on another plan or
@@ -83,6 +92,17 @@ choice not at a gate counts only while all the choice waits on is done, and a re
 drops those given since the last.
 
 A choice of ticks is answered with the letters of what is done, or `none` (SAL-CN-10).
+
+## Human steps and landing
+
+`salon plan done <step> [--note <text>]`, or the page's Complete step, marks a `human` step
+done. No agent has a tool for it. It is refused for a step that is not `human`, is dropped or
+ticked, or comes after something not done. Until the plan's last gate has landed, the mark is
+a commit on the plan's branch, so a landing shown or approved is withdrawn and its checks run
+again; after that it is a commit on the repository's branch. A reverted landing drops the
+marks made since the last landing. A plan is **landed** once its last gate has landed, which
+ends its owner and its changes and meets others' waits on it. It is finished once no `human`
+step is left neither ticked nor dropped.
 
 ## Finished
 
