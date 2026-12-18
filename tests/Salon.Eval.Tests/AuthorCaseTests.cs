@@ -23,6 +23,9 @@ public partial class AuthorCaseTests
     [GeneratedRegex(@"\n## Naming the task\n.*?(?=\n## )", RegexOptions.Singleline)]
     private static partial Regex NamingSection();
 
+    [GeneratedRegex("(?<=commit )`[0-9a-f]{12}`")]
+    private static partial Regex Commit();
+
     private static async Task<StepRequest> Probed(AuthorCase probe, string cases)
     {
         var provider = new FakeProvider(new FakeScript());
@@ -91,7 +94,8 @@ public partial class AuthorCaseTests
         Assert.Contains(CannotDo.Tool, probed.Tools!.Names);
         // A probe's task is named already, so it is neither asked to name it nor offered the tool.
         Assert.Equal(real.Tools!.Names.Where(name => name != TaskNames.Tool), probed.Tools.Names);
-        Assert.Equal(NamingSection().Replace(real.Prompt, ""), probed.Prompt);
+        // A probe has no repository, so its commits are made ones.
+        Assert.Equal(Commit().Replace(NamingSection().Replace(real.Prompt, ""), "<commit>"), Commit().Replace(probed.Prompt, "<commit>"));
         Assert.Equal(real.Kind, probed.Kind);
         Assert.Equal(real.WriteScope, probed.WriteScope);
     }

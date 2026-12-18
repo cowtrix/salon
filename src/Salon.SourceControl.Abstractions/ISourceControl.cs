@@ -222,6 +222,11 @@ public interface IRepository
     /// </summary>
     IReadOnlyList<string> ListFilesAt(string commit, string folder);
 
+    /// <summary>
+    /// As <see cref="ListFilesAt"/>, but at any depth below the folder, and an empty folder name is the top of the commit.
+    /// </summary>
+    IReadOnlyList<string> ListFilesUnder(string commit, string folder);
+
     /// <summary>The name the person has configured for their own commits here, or an empty string when none is.</summary>
     string UserName();
 

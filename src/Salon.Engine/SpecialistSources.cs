@@ -42,7 +42,9 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
         {
             var head = repository.Head();
             var kept = Read();
-            var (found, looked, touched, carried) = LastChanges(head, kept);
+            var matched = sources.Where(IsPattern).Distinct(StringComparer.Ordinal).ToDictionary(s => s, s => Matched(head, s), StringComparer.Ordinal);
+            var files = matched.Values.SelectMany(f => f).ToHashSet(StringComparer.Ordinal);
+            var (found, looked, touched, carried, log) = LastChanges(head, kept, files);
 
             // A turn has answered since the record was written where the conversation's answered line has passed it.
             // A change found by the comparison is told again until a turn has answered.
@@ -59,12 +61,38 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
                 now[source] = marked.Contains(source) ? Changed : Older;
             }
 
+            // A pattern is held too, so that a file it did not match before shows as added.
+            foreach (var pattern in matched.Keys)
+            {
+                now[pattern] = Older;
+            }
+
             var before = answered ? kept!.Now : kept?.Before ?? new();
             Write(new Kept(conversation.AnsweredUpTo, head, before, now));
+
+            var ages = log.Select((entry, age) => (entry.Commit, age)).ToDictionary(e => e.Commit, e => e.age, StringComparer.Ordinal);
+            SpecialistAgent.SourceTold Of(string path) =>
+                new(path, found.GetValueOrDefault(path), before.GetValueOrDefault(path) is Changed ? Older : before.GetValueOrDefault(path), looked.GetValueOrDefault(path), marked.Contains(path))
+                {
+                    Age = found.TryGetValue(path, out var commit) && ages.TryGetValue(commit, out var age) ? age : int.MaxValue,
+                };
+
+            SpecialistAgent.SourceTold OfPattern(string pattern)
+            {
+                var toldBefore = before.ContainsKey(pattern);
+                var gone = !toldBefore ? [] : before.Keys
+                    .Where(path => !IsPattern(path) && !files.Contains(path) && !sources.Contains(path) && Globs.Matches(pattern, path))
+                    .Select(path => Of(path) with { Gone = true });
+                return new SpecialistAgent.SourceTold(pattern, null, null)
+                {
+                    Files = [.. matched[pattern].Select(path => Of(path) with { Added = toldBefore && !before.ContainsKey(path) })
+                        .Concat(gone).OrderBy(f => f.Path, StringComparer.Ordinal)],
+                };
+            }
+
             return SpecialistAgent.RevisionsText(
                 repository.CheckedOutBranch(), head,
-                [.. sources.Select(s => new SpecialistAgent.SourceTold(
-                    s, found.GetValueOrDefault(s), before.GetValueOrDefault(s) is Changed ? Older : before.GetValueOrDefault(s), looked.GetValueOrDefault(s), marked.Contains(s)))]);
+                [.. sources.Select(s => IsPattern(s) ? OfPattern(s) : Of(s))]);
         }
         catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
         {
@@ -72,30 +100,41 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
         }
     }
 
+    private static bool IsPattern(string source) => source.AsSpan().IndexOfAny('*', '?') >= 0;
+
+    private List<string> Matched(string head, string pattern) =>
+        [.. repository.ListFilesUnder(head, string.Join('/', Globs.LiteralPrefix(pattern))).Where(path => Globs.Matches(pattern, path))];
+
     /// <summary>
-    /// For each source in the commit, the commit that last changed it, along first parents, and for one not found the
-    /// commits looked at. Where the head last looked at is behind this one, only the commits since are walked and what
+    /// For each path source in the commit, and each of <paramref name="files"/>, the files the patterns match there, the
+    /// commit that last changed it, along first parents, and for one not found the commits looked at. Where the head last looked at is behind this one, only the commits since are walked and what
     /// the record then held stands for a source none of them touched, one held as <see cref="Older"/> included. Where
     /// the walk ends before that head, or that head is not behind this one, the two are compared whole for each source
     /// still open: one they show changed, or that the record did not hold, is in <c>Touched</c>, with no commit; one
     /// the record held as changed so is in <c>Carried</c>.
     /// </summary>
-    private (Dictionary<string, string> Found, Dictionary<string, int> Looked, HashSet<string> Touched, HashSet<string> Carried) LastChanges(string head, Kept? kept)
+    private (Dictionary<string, string> Found, Dictionary<string, int> Looked, HashSet<string> Touched, HashSet<string> Carried, IReadOnlyList<LogEntry> Log) LastChanges(
+        string head, Kept? kept, HashSet<string> files)
     {
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
         var looked = new Dictionary<string, int>(StringComparer.Ordinal);
         var touched = new HashSet<string>(StringComparer.Ordinal);
         var carried = new HashSet<string>(StringComparer.Ordinal);
-        var open = sources.Where(s => repository.FileExistsAt(head, s)).ToList();
+        var open = sources.Where(s => !IsPattern(s) && !files.Contains(s) && repository.FileExistsAt(head, s)).Concat(files).ToList();
         if (open.Count == 0)
         {
-            return (found, looked, touched, carried);
+            return (found, looked, touched, carried, []);
         }
+
+        // A file is matched by its name alone: a pattern may match very many.
+        bool Among(string source, IReadOnlyCollection<string> changed) =>
+            files.Contains(source) ? changed.Contains(source) : changed.Any(p => Touches(source, p));
 
         var known = kept?.Head is { } last && repository.IsAncestor(last, head) ? kept : null;
         var count = 0;
         var reached = false;
-        foreach (var entry in repository.Log(head, Depth))
+        var log = repository.Log(head, Depth);
+        foreach (var entry in log)
         {
             count++;
             if (known is not null && entry.Commit == known.Head)
@@ -110,8 +149,9 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
 
             // The first commit added whatever it holds.
             var parent = entry.Info.Parents.FirstOrDefault();
-            IReadOnlyList<string> changed = parent is null ? [] : repository.PathsChanged(parent, entry.Commit);
-            foreach (var source in open.Where(s => parent is null ? repository.FileExistsAt(entry.Commit, s) : changed.Any(p => Touches(s, p))).ToList())
+            var changed = (parent is null ? repository.ListFilesUnder(entry.Commit, "") : repository.PathsChanged(parent, entry.Commit))
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var source in open.Where(s => Among(s, changed)).ToList())
             {
                 found[source] = entry.Commit;
                 open.Remove(source);
@@ -127,11 +167,11 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
         {
             // A head that is gone from the repository shows every source as changed. A head not behind this one
             // (another branch, a reset) settles nothing from the record: the commit it holds may not be in this history.
-            var changed = repository.ResolveCommit(toldAt) is null ? null : repository.PathsChanged(toldAt, head);
+            var changed = repository.ResolveCommit(toldAt) is null ? null : repository.PathsChanged(toldAt, head).ToHashSet(StringComparer.Ordinal);
             foreach (var source in open.ToList())
             {
                 var held = kept.Now.GetValueOrDefault(source);
-                if (held is null || changed is null || changed.Any(p => Touches(source, p)))
+                if (held is null || changed is null || Among(source, changed))
                 {
                     touched.Add(source);
                 }
@@ -151,7 +191,7 @@ internal sealed class SpecialistSources(IRepository repository, string folder, I
             looked[source] = count;
         }
 
-        return (found, looked, touched, carried);
+        return (found, looked, touched, carried, log);
     }
 
     /// <summary>Takes the sources as the record held them: a commit, or none found within the depth.</summary>

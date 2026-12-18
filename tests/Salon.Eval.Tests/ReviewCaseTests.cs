@@ -196,8 +196,12 @@ public partial class ReviewCaseTests
         Assert.Equal(real.Inputs, probed.Inputs);
         Assert.Equal(real.Tools!.Names, probed.Tools!.Names);
 
-        static string Normalised(StepRequest request) => request.Prompt.Replace(request.ScratchDirectory, "<scratch>");
+        // A probe has no repository, so its commits are made ones.
+        static string Normalised(StepRequest request) => Commit().Replace(request.Prompt.Replace(request.ScratchDirectory, "<scratch>"), "<commit>");
     }
+
+    [GeneratedRegex("(?<=commit )`[0-9a-f]{12}`")]
+    private static partial Regex Commit();
 
     /// <summary>The day a probe is made on.</summary>
     private sealed class DayOfProbes : TimeProvider

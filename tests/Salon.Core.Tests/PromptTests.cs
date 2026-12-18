@@ -50,6 +50,24 @@ public class PromptTests
     }
 
     [Fact]
+    public void A_step_is_told_the_commit_its_task_began_at_and_the_later_one_its_attempt_began_at()
+    {
+        var first = State("Do it.", new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "abc" });
+        var rerun = State(
+            "Do it.",
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "abc" },
+            Finished("implement", false, "no"),
+            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "0123456789abcdef" });
+
+        var prompt = PromptBuilder.Build(Implement, 1, first, []);
+        var again = PromptBuilder.Build(Implement, 2, rerun, []);
+
+        Assert.Contains("This task began at commit `abc`.\n", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("This attempt began at", prompt, StringComparison.Ordinal);
+        Assert.Contains("This task began at commit `abc`. This attempt began at commit `0123456789ab`.\n", again, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_steps_prompt_holds_its_role_and_not_its_title()
     {
         var prompt = PromptBuilder.Build(Implement with { Title = "Implementer" }, 1, State("Fix the typo."), []);

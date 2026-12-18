@@ -243,6 +243,66 @@ public sealed class SpecialistToldTests : IDisposable
         Assert.DoesNotContain("changed since", third);
     }
 
+    [Fact]
+    public void A_pattern_is_told_with_each_file_it_matches_and_which_were_changed_added_or_deleted_since_the_turn_before()
+    {
+        _repo.Write("notes/concepts/a.md", "one\n");
+        _repo.Write("notes/concepts/b.md", "one\n");
+        _repo.Write("notes/concepts/deep/c.md", "one\n");
+        _repo.Write("notes/concepts/other.txt", "one\n");
+        _repo.Commit("sources");
+        var first = _repo.Head();
+        var sources = new SpecialistSources(Repository, Path.Combine(_data.Path, "pattern"), ["notes/concepts/**/*.md"]);
+        var one = sources.Told(ConversationState.Initial);
+        _repo.Write("notes/concepts/a.md", "two\n");
+        File.Delete(Path.Combine(_repo.Root, "notes/concepts/b.md"));
+        _repo.Write("notes/concepts/d.md", "one\n");
+        _repo.Commit("change");
+        var second = _repo.Head();
+        var two = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+        var retry = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+        var three = sources.Told(ConversationState.Initial with { AnsweredUpTo = 2 });
+
+        Assert.EndsWith($"`{Short(first)}`", SourceLine(one, "deep/c.md"));
+        Assert.DoesNotContain("other.txt", one);
+        Assert.DoesNotContain("since your last turn", one);
+        foreach (var told in new[] { two, retry })
+        {
+            Assert.Contains($"`{Short(second)}`, changed since your last turn, when it was `{Short(first)}`", SourceLine(told, "a.md"));
+            Assert.Contains($"gone since your last turn, when it was `{Short(first)}`", SourceLine(told, "b.md"));
+            Assert.Contains($"`{Short(second)}`, added since your last turn", SourceLine(told, "d.md"));
+            Assert.EndsWith($"`{Short(first)}`", SourceLine(told, "deep/c.md"));
+        }
+
+        Assert.DoesNotContain("since your last turn", three);
+        Assert.DoesNotContain("b.md", three);
+    }
+
+    [Fact]
+    public void A_pattern_of_many_files_names_those_that_changed_and_counts_the_rest_with_their_newest_commit()
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            _repo.Write($"notes/concepts/{i:00}.md", "one\n");
+        }
+
+        _repo.Commit("sources");
+        _repo.Write("notes/concepts/01.md", "two\n");
+        _repo.Commit("change 01");
+        var newest = _repo.Head();
+        var sources = new SpecialistSources(Repository, Path.Combine(_data.Path, "many"), ["notes/concepts/**"]);
+        var one = sources.Told(ConversationState.Initial);
+        _repo.Write("notes/concepts/02.md", "two\n");
+        _repo.Commit("change 02");
+        var two = sources.Told(ConversationState.Initial with { AnsweredUpTo = 1 });
+
+        Assert.DoesNotContain("01.md", one);
+        Assert.Contains($"30 files, the newest commit among them `{Short(newest)}`", one);
+        Assert.Contains("changed since your last turn", SourceLine(two, "02.md"));
+        Assert.DoesNotContain("01.md", two);
+        Assert.Contains($"29 other files, the newest commit among them `{Short(newest)}`", two);
+    }
+
     private static string SourceLine(string message, string file) =>
         message.Split('\n').Select(l => l.Trim()).Single(l => l.StartsWith($"- `notes/concepts/{file}`", StringComparison.Ordinal));
 }
