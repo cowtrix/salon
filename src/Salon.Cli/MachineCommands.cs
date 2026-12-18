@@ -12,8 +12,11 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks, plans' owners and Specialists keep their conversations, none can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, SpendingLimitFactory spending, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, SpendingLimitFactory spending, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, IPauses? pauses, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
+    /// <summary>What is paused on this machine; null without a data folder.</summary>
+    internal IPauses? Pauses { get; } = pauses;
+
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
 

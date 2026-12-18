@@ -151,8 +151,9 @@ public sealed class Driver
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
     {
+        Pauses = pauses;
         Readings = readings;
         Resources = resources;
         DataFolder = dataFolder;
@@ -177,6 +178,9 @@ public sealed class Driver
 
     /// <summary>Salon's data folder on this machine, where what belongs to no repository is kept. Without one, a plan's note has nowhere to go, and no check takes turns.</summary>
     public string? DataFolder { get; set; }
+
+    /// <summary>What is paused on this machine; null without a data folder.</summary>
+    internal IPauses? Pauses { get; }
 
     /// <summary>The version of the build this driver is part of, which the engine cannot tell for itself; empty where none is known.</summary>
     public string BuildVersion { get; set; } = "";

@@ -61,7 +61,7 @@ public class PlanMovesHostTests
         launch.Repo.Commit("A plan");
         PlanApprovals.Approve(launch.Repo.Root, launch.Repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         var listed = new FixedRepositories(new ListedRepository("repo", launch.Repo.Root));
-        var commands = new MachineCommands(listed, null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, TimeProvider.System);
+        var commands = new MachineCommands(listed, null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, new PauseFile(launch.Home.Path), TimeProvider.System);
         var started = await launch.Launcher.StartAsync("Do it.", "direct", null, steps: ["TST-PL-1a"]);
         Assert.True(started.Done, started.Message);
         var taskId = SimulatedLaunch.Driven((await launch.RunLastAsync()).Output);

@@ -446,10 +446,10 @@ public class MachineFeedGitTests
 public class MachineCommandsTests
 {
     /// <summary>Commands for what starts nothing: the list of repositories.</summary>
-    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), TestEngine.Of<SpendingLimitFactory>(repo.Source), "no-such-salon", [], archive: null, dataFolder: null, TimeProvider.System);
+    private static MachineCommands For(SimulatedTestRepo repo, IRepositorySource source, RepositoryList? list = null) => new(source, list, repo.Source, TestEngine.Of<OwnerRoomFactory>(repo.Source), TestEngine.Of<SpendingLimitFactory>(repo.Source), "no-such-salon", [], archive: null, dataFolder: null, pauses: null, TimeProvider.System);
 
     private static MachineCommands For(SimulatedLaunch launch, params ListedRepository[] listed) =>
-        new(new FixedRepositories(listed), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, TimeProvider.System);
+        new(new FixedRepositories(listed), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, new PauseFile(launch.Home.Path), TimeProvider.System);
 
     private static async Task TaskToTheGate(SimulatedLaunch launch, string taskId)
     {
@@ -632,7 +632,7 @@ public class MachineCommandsRefusalTests
     private static MachineCommands For(IRepositorySource source, RepositoryList? list = null)
     {
         var sourceControl = new SimulatedSourceControl();
-        return new(source, list, sourceControl, TestEngine.Of<OwnerRoomFactory>(sourceControl), TestEngine.Of<SpendingLimitFactory>(sourceControl), "dotnet", [], archive: null, dataFolder: null, TimeProvider.System);
+        return new(source, list, sourceControl, TestEngine.Of<OwnerRoomFactory>(sourceControl), TestEngine.Of<SpendingLimitFactory>(sourceControl), "dotnet", [], archive: null, dataFolder: null, pauses: null, TimeProvider.System);
     }
 
     [Fact]

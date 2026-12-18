@@ -160,6 +160,7 @@ public sealed class Program
     private readonly PlanCheckFactory _planChecks;
     private readonly TaskEvals _evals;
     private readonly ProgramRegistrations _registered;
+    private readonly PausesMaker _pauses;
 
     internal Program(
         ISourceControl sourceControl,
@@ -183,8 +184,10 @@ public sealed class Program
         SpendingLimitFactory spending,
         PlanCheckFactory planChecks,
         TaskEvals evals,
+        PausesMaker pauses,
         ProgramRegistrations registered)
     {
+        _pauses = pauses;
         _spending = spending;
         _planChecks = planChecks;
         _registered = registered;
@@ -441,7 +444,7 @@ public sealed class Program
                 .AddSingleton(archive)
                 .AddSingleton<IFolders>(new MachineFolders(repositories, folder => _marked(folder)))
                 .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
-                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _clock));
+                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _pauses(_data), _clock));
             return await HostApp.RunAsync(server, port, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)

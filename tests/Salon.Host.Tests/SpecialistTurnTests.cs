@@ -356,7 +356,7 @@ public sealed class SpecialistTurnTests : IDisposable
 
     /// <summary>The page's commands, with a salon that cannot be started: an answer that names it shows a turn was asked for.</summary>
     private MachineCommands Page => new(new FixedRepositories(_listed), null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source),
-        TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, _data.Path, TimeProvider.System);
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, _data.Path, new PauseFile(_data.Path), TimeProvider.System);
 
     private string Node => WorldView.SpecialistNodeId(_listed.Key, Name);
 

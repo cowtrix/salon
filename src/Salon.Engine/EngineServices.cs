@@ -19,6 +19,7 @@ public static class EngineServices
             s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
             s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>()))
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
+        .AddSingleton<PausesMaker>(_ => dataFolder => new PauseFile(dataFolder))
         .AddSingleton<CommitHistoryReader>()
         .AddSingleton<SpecialistPictures>()
         .AddSingleton<GateQuoting>()
@@ -58,5 +59,6 @@ public static class EngineServices
             s.GetRequiredService<IPageLooker>(),
             s.GetRequiredService<PlanTasks>(),
             s.GetRequiredService<PlanNoteFolders>(),
-            s.GetRequiredService<IMachineReadings>()));
+            s.GetRequiredService<IMachineReadings>(),
+            s.GetRequiredService<PausesMaker>()));
 }
