@@ -12,6 +12,8 @@ public sealed class StepExplanationTests : IDisposable
     /// <summary>What bears on writing, which these tests ask nothing of.</summary>
     private static readonly TodaysBounds Unread = new(Policy.BuiltInProtectedPaths, TodaysInput.Build, null);
 
+    private static readonly TodaysToolInputs NoTools = new(null, null, null);
+
     private readonly CommandedRepo _commanded = new();
 
     private SimulatedTestRepo Repo => _commanded.Repo;
@@ -118,7 +120,7 @@ public sealed class StepExplanationTests : IDisposable
             [new StepStarted { Seq = 2, StepId = "write", Attempt = 1, BaseCommit = "abc" }]);
 
         var reported = Explain("reported", "write");
-        var older = StepExplanation.Of(old, StepSelection.Select(old, "write", null, out _)!, [], Unread, withRole: true);
+        var older = StepExplanation.Of(old, StepSelection.Select(old, "write", null, out _)!, [], Unread, NoTools, withRole: true);
 
         Assert.Equal(("model-b", "model-z"), (Value(reported, Fact.RequestedModel), Value(reported, Fact.ReportedModel)));
         Fact[] gaps = [Fact.Library, Fact.Role, Fact.RoleMark, Fact.TextsMark, Fact.BuildVersion, Fact.RequestedModel, Fact.ReportedModel];
@@ -152,7 +154,7 @@ public sealed class StepExplanationTests : IDisposable
         var task = new SavedTask(
             "t", new Workflow { Id = "w", Steps = [new Step { Id = "look", Kind = StepKind.HumanGate, GoesTo = GateTo.Desk }] }, null, []);
 
-        var explanation = StepExplanation.Of(task, StepSelection.Select(task, "look", null, out _)!, [], Unread, withRole: false);
+        var explanation = StepExplanation.Of(task, StepSelection.Select(task, "look", null, out _)!, [], Unread, NoTools, withRole: false);
 
         Assert.True(explanation.Purpose.DeskGetsATurn);
     }
@@ -180,7 +182,7 @@ public sealed class StepExplanationTests : IDisposable
     {
         var task = Repo.Saved(taskId);
         var selection = StepSelection.Select(task, stepId, null, out _)!;
-        return StepExplanation.Of(task, selection, Templates.Today(Repo.Root, task.Workflow.Id, stepId), Unread, withRole);
+        return StepExplanation.Of(task, selection, Templates.Today(Repo.Root, task.Workflow.Id, stepId), Unread, NoTools, withRole);
     }
 
     private static string Value(StepExplanation explanation, Fact fact) => explanation.Recorded.First(f => f.Fact == fact).Value;

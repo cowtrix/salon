@@ -214,5 +214,6 @@ public sealed class StepWritingTests : IDisposable
 
     private StepExplanation Explain(SavedTask task, string stepId) =>
         StepExplanation.Of(
-            task, StepSelection.Select(task, stepId, null, out _)!, [], TodaysWriting.Bounds(_repo.Root, task, Spending()), withRole: false);
+            task, StepSelection.Select(task, stepId, null, out _)!, [], TodaysWriting.Bounds(_repo.Root, task, Spending()),
+            TodaysTools.Inputs(_repo.Root, provider: null, toolServer: false), withRole: false);
 }

@@ -114,7 +114,7 @@ establishes the full offer. Changing today's settings cannot change either event
   historical policy explicit. Change and then remove the Specialist and its
   settings. The saved facts must survive both changes without implying that a
   missing current delegation was missing at the time.
-- [ ] [[d]] {after c} **Explain the tools of an attempt.** Link calls and refusals
+- [x] [[d]] {after c; by SAL-TK-597} **Explain the tools of an attempt.** Link calls and refusals
   to the selected start by step, number and sequence. Report the historical
   offer as unknown. Explain eligibility today using the rules behind `Rights.ToolsOf`,
   `StepTools` and the provider hand-off. Account for naming, checks, questions,

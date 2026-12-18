@@ -2259,12 +2259,11 @@ public sealed class Driver
         /// </summary>
         private PlanDocumentChange? PlanDocumentIn(WorkingCopy worktree)
         {
-            if ((Addresses.Parse(State.Plan) ?? State.PlanSteps.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null)?.Plan) is not { } plan)
+            if (PlanStepTool.Built(State) is not var (plan, letters))
             {
                 return null;
             }
 
-            IReadOnlyCollection<string> letters = [.. State.PlanSteps.Select(Addresses.ParseStep).Where(s => s?.Plan == plan).Select(s => s!.Value.Letter)];
             return new(plan, letters, Addresses.Parse(State.Address),
                 path => Repo.ReadFileAt(State.BaseCommit!, path),
                 path => Path.Combine(worktree.Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null);
@@ -2923,10 +2922,10 @@ public sealed class Driver
             var noAnswer = true;
             try
             {
-                endpoint =tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
-                    ? driver._toolServer?.Register(tools)
+                endpoint = tools.Names.Count > 0 && ToolTransport.Serves(capabilities, driver._toolServer is not null)
+                    ? driver._toolServer!.Register(tools)
                     : null;
-                IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
+                IReadOnlyList<string> offered = ToolTransport.Carries(capabilities, endpoint is not null) ? tools.Names : [];
                 var request = new StepRequest
                 {
                     TaskId = taskId,

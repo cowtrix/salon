@@ -52,6 +52,15 @@ public enum Fact
 
     /// <summary>The rights a start was granted beyond the baseline.</summary>
     Grant,
+
+    /// <summary>The tools a start's request carried. No record keeps them.</summary>
+    ToolOffer,
+
+    /// <summary>Where a start's tools were served, if they were. No record keeps it.</summary>
+    ToolEndpoint,
+
+    /// <summary>What a start's provider could do then. No record keeps it.</summary>
+    ProviderCapabilities,
 }
 
 /// <summary>Where a record keeps a fact: a file of the task and, in the log, the event.</summary>
@@ -104,6 +113,13 @@ public sealed record StepExplanation
     public required StepRecord Record { get; init; }
     public required RecordedWriting Writing { get; init; }
     public required WritingToday WritingToday { get; init; }
+
+    /// <summary>One for each start of the selected attempt.</summary>
+    public required IReadOnlyList<RecordedTools> Tools { get; init; }
+
+    /// <summary>One for each start of the selected attempt, and one for an agent's step not yet started.</summary>
+    public required IReadOnlyList<ToolsToday> ToolsToday { get; init; }
+
     public required IReadOnlyList<RecordedFact> Recorded { get; init; }
     public required IReadOnlyList<TodaysFact> Today { get; init; }
     public required IReadOnlyList<UnknownFact> Unknown { get; init; }
@@ -113,7 +129,9 @@ public sealed record StepExplanation
 
     /// <param name="today">What the saved workflow's id names now.</param>
     /// <param name="bounds">What bears on writing now.</param>
-    public static StepExplanation Of(SavedTask task, StepSelection selection, IReadOnlyList<WorkflowToday> today, TodaysBounds bounds, bool withRole)
+    /// <param name="tools">What bears on tools now.</param>
+    public static StepExplanation Of(
+        SavedTask task, StepSelection selection, IReadOnlyList<WorkflowToday> today, TodaysBounds bounds, TodaysToolInputs tools, bool withRole)
     {
         var (step, record) = selection;
         var workflow = task.Workflow;
@@ -214,8 +232,13 @@ public sealed record StepExplanation
 
         var writing = Writes(task, step, record, unknown);
         var gate = step.Kind == StepKind.HumanGate;
+        var selected = record as AttemptRecord;
         return new StepExplanation
         {
+            Tools = selected is null ? [] : [.. selected.Starts.Select(start => ToolsOfStart(step.Id, selected.Attempt, start))],
+            ToolsToday = selected is not null
+                ? [.. selected.Starts.Select(start => Salon.Core.ToolsToday.Of(task, step, start, selected.Attempt, tools))]
+                : step.RunsOnProvider ? [Salon.Core.ToolsToday.Of(task, step, null, null, tools)] : [],
             Writing = writing,
             WritingToday = new(workflow, step, writing.PlanTerritory, writing.Specialist, bounds),
             Purpose = new(
@@ -235,6 +258,24 @@ public sealed record StepExplanation
             Unknown = unknown,
             Role = withRole && step.Role.Length > 0 ? step.Role : null,
         };
+    }
+
+    private static RecordedTools ToolsOfStart(string stepId, int attempt, StartRecord start)
+    {
+        FactSource Logged(string named, long seq) => new(LogFile, named, seq, attempt);
+
+        return new(
+            stepId,
+            attempt,
+            start.Seq,
+            [
+                .. start.Calls.Select(call => new RecordedToolCall(
+                    call.Started.Tool, call.Outcome?.End, call.Outcome?.ExitCode, Logged(nameof(ToolCallStarted), call.Started.Seq))),
+            ],
+            [
+                .. start.Events.OfType<ToolCallRefused>()
+                    .Select(refused => new RecordedRefusal(refused.Tool, Logged(nameof(ToolCallRefused), refused.Seq))),
+            ]);
     }
 
     private static RecordedWriting Writes(SavedTask task, Step step, StepRecord record, List<UnknownFact> unknown)
@@ -314,6 +355,9 @@ public sealed record StepExplanation
             return;
         }
 
+        unknown.Add(new(Fact.ToolOffer, "No record keeps the tools the request carried. Calls show use, and none does not show that none was offered.", start.Seq));
+        unknown.Add(new(Fact.ToolEndpoint, "No record keeps where the tools were served.", start.Seq));
+        unknown.Add(new(Fact.ProviderCapabilities, "No record keeps what the provider could do.", start.Seq));
         Logged(Fact.RoleMark, start.RoleMark, "The start records no role mark.");
         Logged(Fact.RequestedModel, start.Model, "The start records no requested model.");
         if (start.Provider is { } provider)
