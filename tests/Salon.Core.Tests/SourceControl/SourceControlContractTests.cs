@@ -473,6 +473,7 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Throws<CommitMessageException>(() => repo.R.Merge(side, refused));
         Assert.Throws<CommitMessageException>(() => repo.R.MergeCommits(side, ours, refused));
         Assert.Throws<CommitMessageException>(() => repo.R.MergeMarked(ours, theirs, refused));
+        Assert.Throws<CommitMessageException>(() => repo.R.CommitAs(side, [ours], refused));
 
         Assert.Equal(repo.Base, repo.R.Head());
         Assert.Equal(["a.txt"], repo.R.ChangedPaths(copy));
@@ -1169,6 +1170,103 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Null(repo.R.MergeMarked(ahead, ours, Said("Merge")));
         Assert.Null(repo.R.MergeMarked(ours, ours, Said("Merge")));
         Fails(() => repo.R.MergeMarked(repo.Base, "0000000000000000000000000000000000000000", Said("Merge")));
+    }
+
+    [Fact]
+    public void CommitAs_makes_a_commit_of_the_files_given_on_the_parents_in_their_order_and_moves_nothing()
+    {
+        var repo = Make();
+        var one = NewCommit(repo, repo.Base, ("a.txt", "one\n"));
+        var two = NewCommit(repo, repo.Base, ("b.txt", "two\n"));
+        var files = NewCommit(repo, one, ("new.txt", "new\n"), ("dir/c.txt", null));
+
+        var made = repo.R.CommitAs(files, [two, one], Said("Land it", "With a body."));
+
+        var info = repo.R.Describe(made);
+        Assert.Equal([two, one], info.Parents);
+        Assert.Equal(Author, info.Author);
+        Assert.Equal("salon: [merge] Land it", info.Subject);
+        Assert.True(repo.R.Carries(made, Said("Land it", "With a body.")));
+        Assert.Empty(repo.R.PathsChanged(files, made));
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
+        Assert.Equal("alpha\n", Read(repo.Folder, "a.txt"));
+        Assert.False(repo.R.HasUncommittedChanges());
+        Fails(() => repo.R.CommitAs("no-such-commit", [one], Said("Land it")));
+        Fails(() => repo.R.CommitAs(files, [one, "no-such-commit"], Said("Land it")));
+    }
+
+    [Fact]
+    public void FastForward_moves_the_branch_and_the_checkout_to_the_commit_itself_keeping_a_change_it_does_not_touch()
+    {
+        var repo = Make();
+        var one = NewCommit(repo, repo.Base, ("a.txt", "one\n"));
+        var two = NewCommit(repo, one, ("new.txt", "new\n"), ("b.txt", null));
+        Write(repo.Folder, "dir/c.txt", "local\n");
+
+        Assert.Null(repo.R.FastForward(two));
+
+        Assert.Equal(two, repo.R.Head());
+        Assert.Equal(two, repo.R.ResolveBranch(Fixture.FirstBranch));
+        Assert.Equal(Fixture.FirstBranch, repo.R.CheckedOutBranch());
+        Assert.Equal("one\n", Read(repo.Folder, "a.txt"));
+        Assert.Equal("new\n", Read(repo.Folder, "new.txt"));
+        Assert.False(File.Exists(Path.Combine(repo.Folder, "b.txt")));
+        Assert.Equal(["dir/c.txt"], repo.R.UncommittedPaths());
+        Assert.Equal("local\n", Read(repo.Folder, "dir/c.txt"));
+
+        Assert.Null(repo.R.FastForward(one));
+
+        Assert.Equal(two, repo.R.Head());
+    }
+
+    [Fact]
+    public void FastForward_returns_a_reason_and_changes_nothing_for_a_move_that_is_no_fast_forward_or_a_missing_commit()
+    {
+        var repo = Make();
+        var ours = CommitInMain(repo, ("a.txt", "ours\n"));
+        var theirs = NewCommit(repo, repo.Base, ("b.txt", "theirs\n"));
+
+        Assert.False(string.IsNullOrWhiteSpace(repo.R.FastForward(theirs)));
+        Assert.False(string.IsNullOrWhiteSpace(repo.R.FastForward("no-such-commit")));
+
+        Assert.Equal(ours, repo.R.Head());
+        Assert.Equal(ours, repo.R.ResolveBranch(Fixture.FirstBranch));
+        Assert.Equal("beta\n", Read(repo.Folder, "b.txt"));
+        Assert.False(repo.R.HasUncommittedChanges());
+        Assert.Null(repo.R.UnderWay());
+    }
+
+    [Theory]
+    [InlineData("a.txt")]
+    [InlineData("new.txt")]
+    public void FastForward_returns_a_reason_and_keeps_an_uncommitted_change_the_move_would_overwrite(string path)
+    {
+        var repo = Make();
+        var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"), ("new.txt", "new\n"));
+        Write(repo.Folder, path, "local\n");
+
+        Assert.False(string.IsNullOrWhiteSpace(repo.R.FastForward(theirs)));
+
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal(repo.Base, repo.R.ResolveBranch(Fixture.FirstBranch));
+        Assert.Equal("local\n", Read(repo.Folder, path));
+        Assert.Equal([path], repo.R.UncommittedPaths());
+    }
+
+    [Fact]
+    public void FastForward_is_refused_while_something_is_under_way()
+    {
+        var repo = Make();
+        var theirs = NewCommit(repo, repo.Base, ("a.txt", "theirs\n"));
+        Fixture.LeaveUnderWay(repo.Folder);
+        var under = repo.R.UnderWay();
+
+        Assert.False(string.IsNullOrWhiteSpace(repo.R.FastForward(theirs)));
+
+        Assert.Equal(repo.Base, repo.R.Head());
+        Assert.Equal("alpha\n", Read(repo.Folder, "a.txt"));
+        Assert.Equal(under, repo.R.UnderWay());
     }
 
     [Fact]

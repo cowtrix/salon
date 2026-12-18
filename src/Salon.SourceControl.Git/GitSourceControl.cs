@@ -365,6 +365,36 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             : null;
     }
 
+    public string CommitAs(string files, IReadOnlyList<string> parents, CommitMessage message)
+    {
+        var text = Text(message);
+        var tree = $"{Resolve(files)}^{{tree}}";
+        string[] under = [.. parents.SelectMany(parent => new[] { "-p", Resolve(parent) })];
+        return Must(_main, Identity(), ["-c", "commit.gpgsign=false", "commit-tree", tree, .. under, "-m", text]).Trim();
+    }
+
+    public string? FastForward(string commit)
+    {
+        if (UnderWay() is { } already)
+        {
+            return $"The repository has {already} under way.";
+        }
+
+        if (TryResolve(commit) is not { } id)
+        {
+            return $"There is no commit '{commit}' to move to.";
+        }
+
+        // --ff-only stands over merge.ff; the rest are spelled out for the same reason as in Merge.
+        var result = git.Run(["merge", "--ff-only", "--no-squash", "--no-autostash", "--no-verify-signatures", id], _main);
+        if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
+        {
+            return null;
+        }
+
+        return result.ExitCode == 0 ? "git said it moved, and the commit is not in what is checked out." : result.Output.Trim();
+    }
+
     public bool FileExistsAt(string commit, string path) =>
         TryResolve(commit) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
 
