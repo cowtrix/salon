@@ -66,6 +66,8 @@ internal static class Composition
         .AddSingleton<ISourceControl, GitSourceControl>()
         .AddSingleton(TimeProvider.System)
         .AddSingleton(_ => new DataFolder(SalonHome.Root))
+        .AddSingleton(services => new BoardPosts(
+            services.GetRequiredService<DataFolder>().Path, services.GetRequiredService<ISourceControl>(), services.GetRequiredService<TimeProvider>()))
         .AddSingleton(_ => new WorkingFolder(Directory.GetCurrentDirectory()))
         .AddSingleton(_ => new Terminal(Console.Out, Console.Error))
         .AddSingleton<QueueMaker>(services =>

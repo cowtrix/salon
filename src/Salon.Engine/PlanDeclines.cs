@@ -17,7 +17,7 @@ public sealed record PlanDeclineResult(string Tag, IReadOnlyList<string> Tasks, 
 public sealed record PlanDeclineEnd(PlanDeclineResult Declined, IReadOnlyList<string> Left, string? SummaryCommit, bool SummaryInFolder);
 
 /// <summary>The person declines an approved plan, which ends it.</summary>
-public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummaries summaries)
+public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummaries summaries, BoardPosts posts)
 {
     /// <summary>
     /// All that declining a plan does: <see cref="Decline"/>, then each task still under way is ended by
@@ -61,7 +61,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     public PlanDeclineResult Decline(IRepository repository, Address plan, string? reason)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
-        log.Append(time, state =>
+        var recorded = log.Append(time, state =>
         {
             if (state is not { Approved: true, Branch: { } branch })
             {
@@ -82,6 +82,11 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
                 Tag = repository.Tag($"{BranchTagged.Declined}{branch}", tip),
             };
         });
+
+        if (recorded is PlanDeclined now)
+        {
+            posts.Plan(repository, plan, now.Commit, "was declined");
+        }
 
         var folder = Path.Combine(repository.MainRootFolder, "docs", "salon", "tasks");
         tasks.DropCutOff(log, folder);
