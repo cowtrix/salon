@@ -73,11 +73,7 @@ public static partial class Plans
         return text;
     }
 
-    /// <summary>The first letter no step or choice of the plan has.</summary>
-    public static string FreeLetter(PlanDocument plan)
-    {
-        var alphabet = Enumerable.Range('a', 26).Select(c => ((char)c).ToString()).ToList();
-        return alphabet.Concat(alphabet.SelectMany(one => alphabet.Select(two => one + two)))
-            .First(letter => !Marks.Contains(letter) && plan.Find(letter) is null);
-    }
+    /// <summary>The first letter no step or choice of the plan has. On a full plan it has two, which <see cref="Oversize"/> refuses.</summary>
+    public static string FreeLetter(PlanDocument plan) =>
+        Enumerable.Range(1, int.MaxValue - 1).Select(StepLetters.At).First(letter => !Marks.Contains(letter) && plan.Find(letter) is null);
 }

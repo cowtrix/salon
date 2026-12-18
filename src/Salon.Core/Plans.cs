@@ -836,7 +836,8 @@ public static partial class Plans
     /// <summary>
     /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plan a task writes, only that
     /// plan's refusals count, and it is refused too where it has no document or names no territory; given none, every plan's count.
-    /// By itself a plan is refused only for what <see cref="Binding"/> holds against it. Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept;
+    /// By itself a plan is refused only for what <see cref="Binding"/> holds against it. The plan the task writes is also refused where it is
+    /// <see cref="Oversize"/> or its letters are out of order. Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept;
     /// and given what the task asked, where its document does not list the questions as they stand.
     /// </summary>
     public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes, RewrittenPlan? rewritten = null, AskedOfPlan? asked = null)
@@ -858,10 +859,14 @@ public static partial class Plans
                     refused.Add($"{own} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
                 }
 
-                if (rewritten is { Before: { } before })
+                var was = rewritten is { Before: { } before } ? Read(own, before) : null;
+                if (was is not null)
                 {
-                    refused.AddRange(TaskPlanChanges.Unkept(Read(own, before), written).Select(why => $"{own}: {why}"));
+                    refused.AddRange(TaskPlanChanges.Unkept(was, written).Select(why => $"{own}: {why}"));
                 }
+
+                var size = Oversize(was, written);
+                refused.AddRange((size.Count > 0 ? size : OutOfOrder(written, plans)).Select(why => $"{own}: {why}"));
 
                 if (asked is not null)
                 {
