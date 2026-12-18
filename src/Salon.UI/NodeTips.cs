@@ -33,6 +33,16 @@ public static class NodeTips
             rows.Add(new TipRow("State", node.WaitsInside ? $"{state}, {WorldSession.WaitingInside}" : state));
         }
 
+        if (node.PausedBy is { } pausedBy)
+        {
+            rows.Add(new TipRow("Pause", pausedBy));
+        }
+
+        if (node.OwnerPausedBy is { } ownerPausedBy)
+        {
+            rows.Add(new TipRow("Owner paused", ownerPausedBy));
+        }
+
         if (tasks > 0)
         {
             rows.Add(new TipRow("Tasks", tasks.ToString(CultureInfo.InvariantCulture)));

@@ -22,6 +22,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly IRepositorySource _source;
     private readonly ILogger<FolderTaskFeed> _logger;
     private readonly TimeProvider _time;
+    private readonly IPauses? _pauses;
     private readonly Func<string, TaskArchive?> _open;
     private readonly ArchivedTasks? _archive;
     private readonly string? _dataFolder;
@@ -47,8 +48,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="sourceControl">The source control the plans are read through.</param>
     /// <param name="isRepository">Whether a folder is a repository. Without it, whether it holds a <c>.git</c>.</param>
     public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null)
+        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null)
     {
+        _pauses = dataFolder is null ? null : pauses(dataFolder);
         _sourceControl = sourceControl;
         _outside = outside;
         _activity = activity;
@@ -63,6 +65,39 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     }
 
     public event Action? Changed;
+
+    /// <summary>Reads what of a repository is paused. Returns whether that, or why it could not be read, has changed.</summary>
+    private bool ReadPauses(Watched repository)
+    {
+        if (_pauses is null || repository.Tasks is null)
+        {
+            return false;
+        }
+
+        IReadOnlyList<PauseNode> paused = repository.Paused;
+        string? problem = null;
+        try
+        {
+            var opened = repository.Opened ??= PlanLandings.Open(repository.Path, _sourceControl);
+            var specialists = repository.Tasks.Views.Select(v => v.Specialist).OfType<string>()
+                .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(name => _pauses.Look(opened, PauseSubject.Specialist(name)).Own)
+                .Select(PauseNode.Specialist);
+            paused = [.. _pauses.Recorded(opened), .. specialists];
+        }
+        catch (Exception e) when (e is SalonSetupException or GitException or Salon.SourceControl.SourceControlException)
+        {
+            problem = e.Message;
+        }
+
+        if (problem == repository.PauseProblem && paused.SequenceEqual(repository.Paused))
+        {
+            return false;
+        }
+
+        (repository.Paused, repository.PauseProblem) = (paused, problem);
+        return true;
+    }
 
     private volatile RefreshTimes _times = new();
 
@@ -311,6 +346,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                 changed |= repository.Tasks.Refresh(clock);
                 changed |= repository.Plans?.Refresh(_logger, clock) ?? false;
+                changed |= ReadPauses(repository);
             }
 
             _times = clock.Of(Stopwatch.GetElapsedTime(started), waited);
@@ -324,9 +360,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     .ThenByDescending(v => v.TaskId, StringComparer.Ordinal)
                     .ThenBy(v => v.Repository, StringComparer.Ordinal)
                     .ToList();
-                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon)).ToList();
+                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon) { Paused = w.Paused, PauseProblem = w.PauseProblem }).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
-                _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)), _problem,
+                _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
+                    _problem ?? repositories.Select(r => r.PauseProblem).FirstOrDefault(p => p is not null),
                     [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])],
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive));
             }
@@ -922,6 +959,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public RepositoryPlans? Plans;
         public string? Icon;
         public Task? Seeking;
+
+        /// <summary>Opened only to say which repository a pause is of.</summary>
+        public Salon.SourceControl.IRepository? Opened;
+
+        /// <summary>As last read: kept while the file cannot be understood.</summary>
+        public IReadOnlyList<PauseNode> Paused = [];
+        public string? PauseProblem;
 
         /// <summary>A requested reading found it being looked for, so another is requested when the look ends.</summary>
         public bool Awaited;

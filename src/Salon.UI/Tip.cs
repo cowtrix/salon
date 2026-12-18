@@ -10,7 +10,7 @@ public sealed record TipRow(string Name, string Value);
 /// </summary>
 public sealed class Tip
 {
-    public const int MostRows = 6;
+    public const int MostRows = 8;
 
     private readonly TipRow[] _rows;
 

@@ -399,6 +399,15 @@
   counts toward no step's state. A plan that waits on a mend shows it as for its other tasks,
   and an ended plan with a mend under way is drawn as running. The `plan-mend` scene shows
   two.
+- **A pause is shown on what is paused and on what it holds.** The repository, the Desk, a
+  plan, a task and a Specialist show "Paused", by colour and a square sign (`NodeState.Paused`,
+  `WorldNode.PausedBy`). One held whose work still runs to its safe point shows "Pausing"
+  (`NodeState.Pausing`). The tip names what holds it. A held task is not shown as stalled, out
+  of budget or waiting to start, and one at a gate or escalated still shows what waits on you.
+  A paused plan owner shows on the owner's mark and in the plan's column, and does not pause
+  the plan. The Desk's pause holds no Specialist. A `pauses.json` that cannot be understood
+  is reported with its reason, never shown as nothing paused. The page only reads pauses.
+  The `paused` scene shows it.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written. A Desk's list of
@@ -456,6 +465,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

@@ -12,6 +12,7 @@
     --passed: #23672f;
     --failed: #b02323;
     --escalated: #8a32a8;
+    --paused: #0b5f59;
     --plane: #d8dce4;
     --plane-line: #c9ced8;
     --add-bg: #e3f6e7;
@@ -38,6 +39,7 @@
         --passed: #57c96b;
         --failed: #ff7474;
         --escalated: #d58af0;
+        --paused: #4fd1c5;
         --plane: #080b10;
         --plane-line: #18202b;
         --add-bg: #12301b;
@@ -394,6 +396,7 @@ section > h2 { margin-bottom: 0.7rem; }
 .failed { --status: var(--failed); }
 .escalated { --status: var(--escalated); }
 .next { --status: var(--running); }
+.paused, .pausing { --status: var(--paused); }
 
 /* A step that starts next stands out from those that only wait. */
 .badge.next { border-color: var(--status); }
@@ -1140,6 +1143,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .plane-key li.failed { --status: var(--failed); }
 .plane-key li.escalated { --status: var(--escalated); }
 .plane-key li.waiting { --status: var(--waiting); }
+.plane-key li.paused, .plane-key li.pausing { --status: var(--paused); }
 .plane-key svg { height: 1.3rem; width: 1.3rem; }
 .plane-key .shape, .plane-key .glyph { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
 .plane-key .sign-back { fill: var(--status); }
@@ -1152,6 +1156,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.passed { --status: var(--passed); }
 .mark.failed { --status: var(--failed); }
 .mark.escalated { --status: var(--escalated); }
+.mark.paused, .mark.pausing { --status: var(--paused); }
+.mark.held-by-pause > .body { stroke-dasharray: 9 4; }
 .mark .body { fill: color-mix(in srgb, var(--status) 16%, var(--panel)); stroke: var(--status); stroke-width: 2.5; }
 .mark.task .body { fill: color-mix(in srgb, var(--status) 7%, var(--panel)); stroke-width: 3; }
 .mark.repository .body, .mark.desk .body { stroke-width: 6; }
@@ -1163,6 +1169,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .held.passed { stroke: var(--passed); stroke-opacity: 1; }
 .mark .held.failed { stroke: var(--failed); stroke-opacity: 1; }
 .mark .held.escalated { stroke: var(--escalated); stroke-opacity: 1; }
+.mark .held.paused, .mark .held.pausing { stroke: var(--paused); stroke-opacity: 1; }
 .mark.proxy { opacity: 0.8; }
 .mark.proxy > .body { stroke-dasharray: 3 5; }
 .mark:hover .body { fill: color-mix(in srgb, var(--status) 28%, var(--panel)); }

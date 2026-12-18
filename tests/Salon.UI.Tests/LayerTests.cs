@@ -205,7 +205,7 @@ public partial class LayerTests
     {
         var (root, layers) = Scheme(dark);
 
-        foreach (var name in new[] { "--accent", "--waiting", "--running", "--awaiting", "--passed", "--failed", "--escalated" })
+        foreach (var name in new[] { "--accent", "--waiting", "--running", "--awaiting", "--passed", "--failed", "--escalated", "--paused" })
         {
             foreach (var layer in layers)
             {
@@ -233,7 +233,7 @@ public partial class LayerTests
         Assert.True(ink.Success && tint.Success);
         var text = Declared(root, "--text");
 
-        foreach (var name in new[] { "--muted", "--waiting", "--running", "--awaiting", "--passed", "--failed", "--escalated" })
+        foreach (var name in new[] { "--muted", "--waiting", "--running", "--awaiting", "--passed", "--failed", "--escalated", "--paused" })
         {
             var status = Declared(root, name);
             foreach (var layer in layers)

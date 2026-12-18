@@ -642,10 +642,18 @@ public sealed class WorldSession
         var name = SpokenTitle(node, world);
         if (node.Kind == NodeKind.Repository)
         {
-            return node.State == NodeState.Failed ? $"{name}, folder missing" : name;
+            return node.State == NodeState.Failed ? $"{name}, folder missing"
+                : node.State is NodeState.Paused or NodeState.Pausing ? $"{name}, {StateName(node.State)}"
+                : name;
         }
 
         name = $"{name}, {StateName(node)}";
+        // At a gate or escalated it keeps that state, and is paused beside it.
+        if (node.PausedBy is not null && node.State is not (NodeState.Paused or NodeState.Pausing))
+        {
+            name += ", paused";
+        }
+
         if (node.WaitingFor is { Length: > 0 } waitingFor)
         {
             name += $", {waitingFor}";
@@ -721,6 +729,7 @@ public sealed class WorldSession
     };
 
     public static string StateName(WorldNode node) => node.GivenUp ? "declined"
+        : node.State is NodeState.Paused or NodeState.Pausing ? StateName(node.State)
         : node.Kind == NodeKind.Specialist ? SpecialistStateName(node)
         : Idle(node) ? "idle"
         : node.Stalled ? "stalled"
@@ -775,6 +784,8 @@ public sealed class WorldSession
     {
         NodeState.AwaitingHuman => "waiting on you",
         NodeState.Waiting => "not started",
+        NodeState.Paused => "paused",
+        NodeState.Pausing => "pausing",
         _ => state.ToString().ToLowerInvariant(),
     };
 
@@ -810,8 +821,8 @@ public sealed class WorldSession
     {
         NodeKind.Desk => 0,
         NodeKind.Board when node.Parent == node.Repository => 1,
-        NodeKind.Task => node.WaitsOnHuman ? 2 : node.Stalled ? 3 : node.Live ? 4 : 5,
-        NodeKind.Board => 6,
+        NodeKind.Task => node.WaitsOnHuman ? 2 : node.Stalled ? 3 : node.State == NodeState.Paused ? 5 : node.Live ? 4 : 6,
+        NodeKind.Board => 7,
         _ => 0,
     };
 }

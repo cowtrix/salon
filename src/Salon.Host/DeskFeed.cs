@@ -78,7 +78,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             var nodes = inner.Nodes.Select(node => Shown(node, desks, owners)).ToList();
             var specialists = pictures
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
-                .SelectMany(p => p.Value.Pictures.Select(picture => WorldView.SpecialistNode(p.Key, picture)))
+                .SelectMany(p => p.Value.Pictures.Select(picture =>
+                    WorldView.SpecialistNode(p.Key, picture, _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused)))
                 .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said) > 0 ? WaitRule.Asking(node) : node);
             var world = new WorldView([.. nodes, .. specialists], inner.Links);
             _mapped = (from, world);
@@ -684,7 +685,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var desk = node with
         {
             MayBeTalkedTo = true,
-            State = desks.GetValueOrDefault(key)?.OpenTurn is not null ? NodeState.Running : NodeState.Waiting,
+            State = desks.GetValueOrDefault(key)?.OpenTurn is not null
+                ? node.PausedBy is null ? NodeState.Running : NodeState.Pausing
+                : node.PausedBy is null ? NodeState.Waiting : NodeState.Paused,
         };
         return Asks(desks, key) ? WaitRule.Asking(desk) : desk;
     }

@@ -599,6 +599,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         _repositories.Add(new RepositoryView(key, folder));
     }
 
+    /// <summary>The repository's pauses have this node recorded.</summary>
+    internal void Pause(string repository, PauseNode node)
+    {
+        var at = _repositories.FindIndex(r => r.Key == repository);
+        _repositories[at] = _repositories[at] with { Paused = [.. _repositories[at].Paused, node] };
+    }
+
     /// <summary>
     /// A task begun <paramref name="age"/> before the scene's start, with the first <paramref name="played"/>
     /// beats of its script behind it, twenty seconds apart.
@@ -1058,7 +1065,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
         TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
         RepositoryPlan[] plans = [.. _plans.Select(p => Counted(p, all))];
-        var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks, plans);
+        var mapped = WorldView.Of(_repositories.Select(r => r.World), tasks, plans);
         // A Desk the scene made stands in place of the plain one every repository has.
         var made = _extras.Select(n => n.Id).ToHashSet();
         WorldNode[] nodes =

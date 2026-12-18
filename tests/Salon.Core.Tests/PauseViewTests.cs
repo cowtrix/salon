@@ -1,0 +1,116 @@
+using Salon.Core;
+
+namespace Salon.Core.Tests;
+
+public class PauseViewTests
+{
+    private static readonly Address One = new("TST", "PL", 1);
+    private static readonly string Plan = One.ToString();
+
+    private static readonly PlanView PlanView = new()
+    {
+        Address = One,
+        Runs = true,
+        Steps = [new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Waiting }],
+    };
+
+    // Up to the start of a step: under way, with a step still to run.
+    private static TaskView Task(bool driven, params TaskEvent[] events) =>
+        TaskView.Build("r", Workflows.WithLoops(), events.Length > 0 ? events : TaskViewTests.ToTheGate[..2]) with
+        {
+            Repository = "demo",
+            Plan = Plan,
+            DrivenBy = driven ? 1 : null,
+        };
+
+    private static WorldView World(TaskView? task, params PauseNode[] paused) => WorldView.Of(
+        [new WorldRepository("demo") { Paused = paused }],
+        task is null ? [] : [task],
+        [new RepositoryPlan("demo", PlanView)]);
+
+    private static WorldNode Only(WorldView world, NodeKind kind) => world.Nodes.Single(n => n.Kind == kind);
+
+    [Fact]
+    public void A_paused_repository_shows_it_and_so_does_everything_it_holds()
+    {
+        var world = World(Task(driven: false), PauseNode.Repository);
+
+        Assert.All(
+            [NodeKind.Repository, NodeKind.Desk, NodeKind.Plan, NodeKind.Task],
+            kind => Assert.Equal(NodeState.Paused, Only(world, kind).State));
+        Assert.NotNull(Only(world, NodeKind.Plan).OwnerPausedBy);
+    }
+
+    [Fact]
+    public void A_paused_Specialist_shows_it_and_the_Desks_pause_does_not_hold_it()
+    {
+        var picture = new SpecialistPicture("exports", SpecialistPhase.Active);
+
+        Assert.Equal(NodeState.Paused, WorldView.SpecialistNode("demo", picture, [PauseNode.Repository]).State);
+        Assert.Equal(NodeState.Paused, WorldView.SpecialistNode("demo", picture with { Phase = SpecialistPhase.Paused }).State);
+        Assert.Null(WorldView.SpecialistNode("demo", picture, [PauseNode.Desk]).PausedBy);
+    }
+
+    [Fact]
+    public void A_held_task_whose_work_still_runs_is_pausing_and_names_the_parent_that_holds_it()
+    {
+        var world = World(Task(driven: true), PauseNode.Plan(Plan));
+
+        var task = Only(world, NodeKind.Task);
+        Assert.Equal(NodeState.Pausing, task.State);
+        Assert.Contains(Plan, task.PausedBy);
+        Assert.Equal(NodeState.Pausing, Only(world, NodeKind.Plan).State);
+    }
+
+    [Fact]
+    public void A_paused_task_is_shown_neither_stalled_nor_waiting()
+    {
+        var task = Only(World(Task(driven: false), PauseNode.Task("r")), NodeKind.Task);
+
+        Assert.Equal(NodeState.Paused, task.State);
+        Assert.False(task.Stalled);
+        Assert.False(task.WaitsOnHuman);
+        Assert.Null(task.WaitingFor);
+    }
+
+    [Fact]
+    public void A_paused_task_is_not_shown_out_of_budget()
+    {
+        var over = Task(driven: false, [.. TaskViewTests.ToTheGate[..2], new BudgetExceeded { Used = 100, Budget = 100 }]);
+
+        var world = World(over, PauseNode.Task("r"));
+
+        Assert.Equal(NodeState.Paused, Only(world, NodeKind.Task).State);
+        Assert.False(Only(world, NodeKind.Task).WaitsOnHuman);
+        Assert.DoesNotContain(world.Nodes, n => n.TaskId is not null && n.WaitsOnHuman);
+    }
+
+    [Fact]
+    public void A_paused_task_at_its_gate_still_shows_what_waits_on_you()
+    {
+        var task = Only(World(Task(driven: false, TaskViewTests.ToTheGate), PauseNode.Plan(Plan)), NodeKind.Task);
+
+        Assert.Equal(NodeState.AwaitingHuman, task.State);
+        Assert.True(task.WaitsOnHuman);
+        Assert.NotNull(task.PausedBy);
+    }
+
+    [Fact]
+    public void A_paused_owner_does_not_show_its_plan_as_paused()
+    {
+        var plan = Only(World(null, PauseNode.Owner(Plan)), NodeKind.Plan);
+
+        Assert.NotNull(plan.OwnerPausedBy);
+        Assert.Null(plan.PausedBy);
+        Assert.False(plan.State is NodeState.Paused or NodeState.Pausing);
+    }
+
+    [Fact]
+    public void The_Desk_is_told_that_a_held_task_is_paused()
+    {
+        var held = Task(driven: false) with { PausedBy = "its plan is paused" };
+
+        Assert.Contains("paused: its plan is paused", Desk.Line(held));
+        Assert.Contains("paused: its plan is paused", Desk.Status(held, Workflows.WithLoops()));
+    }
+}
