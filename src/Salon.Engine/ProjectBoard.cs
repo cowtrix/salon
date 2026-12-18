@@ -95,12 +95,15 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
     public IReadOnlyList<BoardPost> Unread(BoardAgent reader)
     {
         // The mark first: a post that arrives between the two reads is then unread, not skipped.
-        var given = reader.Lasts ? Marks().GetValueOrDefault(MarkKey(reader)) : 0;
-        return BoardRules.Unread(Read().Posts, reader, given, time.GetUtcNow());
+        var mark = reader.Lasts ? Marks().GetValueOrDefault(MarkKey(reader), BoardMark.None) : BoardMark.None;
+        return BoardRules.Unread(Read().Posts, reader, mark, time.GetUtcNow());
     }
 
-    /// <summary>Records that a lasting reader has been given every post up to this one. A mark never goes back.</summary>
-    public void MarkGiven(BoardAgent reader, long id)
+    /// <summary>Records that a lasting reader has been given this post. A post given stays given.</summary>
+    public void MarkGiven(BoardAgent reader, long id) => MarkGiven(reader, [id]);
+
+    /// <summary>Records that a lasting reader has been given these posts, and no others with them.</summary>
+    public void MarkGiven(BoardAgent reader, IReadOnlyList<long> ids)
     {
         if (!reader.Lasts)
         {
@@ -109,17 +112,18 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
 
         Locked(() =>
         {
-            Find(Read().Posts, id);
-            var marks = Marks();
-            var key = MarkKey(reader);
-            if (marks.GetValueOrDefault(key) < id)
+            var posts = Read().Posts;
+            foreach (var id in ids)
             {
-                marks[key] = id;
-                var pending = MarksPath + ".pending";
-                File.WriteAllText(pending, JsonSerializer.Serialize(marks, Json) + "\n");
-                Replace(pending, MarksPath);
+                Find(posts, id);
             }
 
+            var marks = Marks();
+            var key = MarkKey(reader);
+            marks[key] = BoardRules.Marked(marks.GetValueOrDefault(key, BoardMark.None), ids, posts, reader, time.GetUtcNow());
+            var pending = MarksPath + ".pending";
+            File.WriteAllText(pending, JsonSerializer.Serialize(marks, Json) + "\n");
+            Replace(pending, MarksPath);
             return true;
         });
     }
@@ -135,11 +139,12 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
         posts.FirstOrDefault(p => p.Id == id) ?? throw new BoardException($"The board has no post {id}.");
 
     /// <summary>A file of marks that cannot be understood counts as none: posts are then given again, and none is lost.</summary>
-    private Dictionary<string, long> Marks()
+    private Dictionary<string, BoardMark> Marks()
     {
         try
         {
-            return ReadText(MarksPath) is { } text ? JsonSerializer.Deserialize<Dictionary<string, long>>(text, Json) ?? [] : [];
+            var read = ReadText(MarksPath) is { } text ? JsonSerializer.Deserialize<Dictionary<string, BoardMark>>(text, Json) ?? [] : [];
+            return read.Where(m => m.Value?.Above is not null).ToDictionary();
         }
         catch (JsonException)
         {

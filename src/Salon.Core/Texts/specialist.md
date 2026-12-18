@@ -105,6 +105,10 @@ Two examples are a question of whether a workflow is your own, and a need outsid
 what the gap is. It goes to the Desk as raised by you, and gives the Desk a turn. Do not write it in your message
 as prose for the person. For a task that stopped, give `about` as salon named it.
 
+## The project board
+
+{{board}}
+
 ## After your objective
 
 When your objective is complete, say so, and say what is left. You remain a Specialist.

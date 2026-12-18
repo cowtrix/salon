@@ -40,8 +40,15 @@ public sealed class DeskRoom
         _archive = archives.For(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
         var (writes, shapes) = Known(_archive.Root, workflows, config);
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, state => Desk.SizeTold(state.SessionTokens, config?.CompressAt));
+        _board = new RoomBoard(
+            dataFolder, repository, Folder(dataFolder, repository), BoardAgent.Desk, time,
+            () => (_config ?? ConfigLoader.Load(_archive.Root)).Board, () => SourceRepositories.OpenOrThrow(_sourceControl, _archive.Root));
+        string? Aside(ConversationState state) =>
+            string.Join("\n\n", new[] { Desk.SizeTold(state.SessionTokens, config?.CompressAt), _board.Told(state) }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told);
     }
+
+    private readonly RoomBoard _board;
 
     /// <summary>The bound of the rendered notes in the standing text: every note the file may hold, and the room for the heading, section names, ids and the notice of a cut.</summary>
     public const int NotesLimit = DeskNotes.MaxTotalLength + 1000;
@@ -343,7 +350,7 @@ public sealed class DeskRoom
                 Name = tool.Length <= 40 ? tool : tool[..40],
                 Input = given.Length <= 500 ? given : given[..500],
             });
-            var result = Carry(tool, select);
+            var result = BoardTools.All.Contains(tool) ? room._board.Call(tool, select) : Carry(tool, select);
             if (tool is Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction && !result.Refused)
             {
                 room.Remember(Squeezed(result.Text));

@@ -49,4 +49,6 @@ rule. You decide no review and no gate. You do not change the approved steps, wh
 the territory. The person approves any change to the steps, what a step comes after, the gates or the territory.
 Where such a change is needed, propose the change with a tool.
 
+{{board}}
+
 {{tools}}

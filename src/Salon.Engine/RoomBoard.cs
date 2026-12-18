@@ -1,0 +1,194 @@
+using System.Globalization;
+using System.Text.Json;
+using Salon.Core;
+using Salon.Providers;
+using Salon.SourceControl;
+
+namespace Salon.Engine;
+
+/// <summary>
+/// The project board as one lasting agent has it: what a turn is told of it, and its tools. Posting writes the
+/// board and nothing else, so it gives no one a turn.
+/// </summary>
+/// <param name="conversation">The folder of the agent's conversation, where what it was shown is recorded.</param>
+internal sealed class RoomBoard(
+    string dataFolder, string repositoryKey, string conversation, BoardAgent agent, TimeProvider time,
+    Func<BoardConfig> config, Func<IRepository> repository)
+{
+    public const string RecordFileName = "board.json";
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private readonly object _gate = new();
+    private int _turn;
+    private int _posted;
+
+    /// <summary>The posts shown by the turn that began when the conversation was answered up to <paramref name="Answered"/>.</summary>
+    private sealed record Kept(long Answered, IReadOnlyList<long> Shown);
+
+    /// <summary>
+    /// What this turn is told of the posts not yet given, or null. What the turn before showed is marked given here,
+    /// and only where a turn has answered since: one that failed leaves its posts unread.
+    /// </summary>
+    public string? Told(ConversationState state)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                var board = Open();
+                if (Recorded() is { Shown.Count: > 0 } kept && state.AnsweredUpTo > kept.Answered)
+                {
+                    var there = board.Active().Concat(board.Expired()).Concat(board.Archived()).Select(p => p.Id).ToHashSet();
+                    board.MarkGiven(agent, [.. kept.Shown.Where(there.Contains)]);
+                }
+
+                var told = BoardTelling.Turn(board.Unread(agent), agent);
+                Record(new Kept(state.AnsweredUpTo, told?.Given ?? []));
+                return told?.Text;
+            }
+        }
+        catch (Exception e) when (e is BoardException or SalonSetupException or IOException or UnauthorizedAccessException)
+        {
+            return $"The project board could not be read: {e.Message.ReplaceLineEndings(" ")}";
+        }
+    }
+
+    public ToolCallResult Call(string tool, IReadOnlyList<string> select)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                return tool switch
+                {
+                    BoardTools.Post when select.Count == 6 => Post(select),
+                    BoardTools.Read when select.Count == 1 => Read(expired: select[0] == "yes"),
+                    BoardTools.Withdraw when select.Count == 1 => Withdraw(select[0]),
+                    _ => Refused("That is not how this tool is called."),
+                };
+            }
+        }
+        catch (Exception e) when (e is BoardException or SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException)
+        {
+            return Refused(e.Message);
+        }
+    }
+
+    private ToolCallResult Post(IReadOnlyList<string> select)
+    {
+        var turn = ConversationHost.Read(conversation).OpenTurn ?? 0;
+        if (turn != _turn)
+        {
+            (_turn, _posted) = (turn, 0);
+        }
+
+        if (_posted >= BoardTools.MostPostsInATurn)
+        {
+            return Refused($"You may post at most {BoardTools.MostPostsInATurn} times in a turn.");
+        }
+
+        DateTimeOffset? expires = null;
+        if (select[1].Trim() is { Length: > 0 } days)
+        {
+            if (!int.TryParse(days, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var count) || Math.Abs((long)count) > 100_000)
+            {
+                return Refused("Give `days` as a whole number of days.");
+            }
+
+            expires = time.GetUtcNow().AddDays(count);
+        }
+
+        var tags = new List<BoardAgent>();
+        var named = Lines(select[2]);
+        if (named.Count > 0)
+        {
+            var specialists = Specialists();
+            foreach (var tag in named)
+            {
+                if (BoardTools.Tagged(tag, specialists) is not { } tagged)
+                {
+                    return Refused($"'{(tag.Length <= 60 ? tag : tag[..60])}' is no one a post can tag. Tag `desk`, a Specialist by name, or a plan's owner by the plan's address.");
+                }
+
+                tags.Add(tagged);
+            }
+        }
+
+        var post = Open().Post(new BoardDraft(agent, select[0])
+        {
+            Expires = expires,
+            Tags = [.. tags.Distinct()],
+            Plans = Lines(select[3]),
+            Tasks = Lines(select[4]),
+            Paths = Lines(select[5]),
+        });
+        _posted++;
+        return new ToolCallResult($"Posted as post {post.Id}. It gives no one a turn.", 0);
+    }
+
+    private ToolCallResult Read(bool expired)
+    {
+        var board = Open();
+        var unread = board.Unread(agent).Select(p => p.Id).ToList();
+        var text = BoardTelling.Board(board.Active(), expired ? board.Expired() : [], agent);
+
+        // What is read here is given too, once this turn succeeds.
+        var answered = ConversationHost.Read(conversation).AnsweredUpTo;
+        var shown = Recorded() is { } kept && kept.Answered == answered ? kept.Shown : [];
+        Record(new Kept(answered, [.. shown.Union(unread)]));
+        return new ToolCallResult(text, 0);
+    }
+
+    private ToolCallResult Withdraw(string given)
+    {
+        if (!long.TryParse(given.Trim().TrimStart('#'), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            return Refused("Give the number of the post.");
+        }
+
+        Open().Withdraw(id, agent);
+        return new ToolCallResult($"Withdrew post {id}.", 0);
+    }
+
+    private ProjectBoard Open() => new(dataFolder, repositoryKey, config(), time);
+
+    private IReadOnlyList<string> Specialists()
+    {
+        var opened = repository();
+        return
+        [
+            .. opened.ListFilesAt(opened.Head(), SpecialistDefinition.Folder)
+                .Where(path => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                .Select(path => Path.GetFileNameWithoutExtension(path)),
+        ];
+    }
+
+    private static IReadOnlyList<string> Lines(string given) =>
+        given.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+
+    private string RecordPath => Path.Combine(conversation, RecordFileName);
+
+    /// <summary>A record that cannot be read counts as none: its posts are then shown again, and none is lost.</summary>
+    private Kept? Recorded()
+    {
+        try
+        {
+            return File.Exists(RecordPath) && JsonSerializer.Deserialize<Kept>(File.ReadAllText(RecordPath), Json) is { Shown: not null } kept ? kept : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void Record(Kept kept)
+    {
+        Directory.CreateDirectory(conversation);
+        var pending = RecordPath + ".pending";
+        File.WriteAllText(pending, JsonSerializer.Serialize(kept, Json) + "\n");
+        File.Move(pending, RecordPath, overwrite: true);
+    }
+}

@@ -70,7 +70,7 @@ public sealed record BoardWithdrawal(BoardAgent By, DateTimeOffset At);
 /// <summary>A post as the board holds it.</summary>
 public sealed record BoardPost
 {
-    /// <summary>Counts up from 1 in the order posted, so a reader's mark is the id of the last post it was given.</summary>
+    /// <summary>Counts up from 1 in the order posted. A reader's <see cref="BoardMark"/> names posts by it.</summary>
     public required long Id { get; init; }
 
     public required BoardAgent Author { get; init; }
@@ -90,6 +90,14 @@ public sealed record BoardPost
     public IReadOnlyList<string> Paths { get; init; } = [];
 
     public BoardWithdrawal? Withdrawn { get; init; }
+}
+
+/// <summary>Which posts a reader was given: every one up to <paramref name="UpTo"/>, and those in <paramref name="Above"/>.</summary>
+public sealed record BoardMark(long UpTo, IReadOnlyList<long> Above)
+{
+    public static BoardMark None { get; } = new(0, []);
+
+    public bool Holds(long id) => id <= UpTo || Above.Contains(id);
 }
 
 /// <summary>Which posts are active, archived or unread, and what is refused. The time is always given.</summary>
@@ -168,10 +176,33 @@ public static class BoardRules
     public static bool IsExpired(BoardPost post, DateTimeOffset now, BoardConfig config) =>
         !IsActive(post, now) && !IsArchived(post, now, config);
 
-    /// <summary>The active posts by others that came after the reader's mark, in the order posted.</summary>
-    /// <param name="given">The id of the last post the reader was given, or 0.</param>
+    /// <summary>The active posts by others that came after the post <paramref name="given"/>, in the order posted.</summary>
+    /// <param name="given">The id up to which the reader was given every post, or 0.</param>
     public static IReadOnlyList<BoardPost> Unread(IEnumerable<BoardPost> posts, BoardAgent reader, long given, DateTimeOffset now) =>
-        [.. posts.Where(p => p.Id > given && IsActive(p, now) && !p.Author.Equals(reader))];
+        Unread(posts, reader, new BoardMark(given, []), now);
+
+    /// <summary>The active posts by others that the reader's mark does not hold, in the order posted.</summary>
+    public static IReadOnlyList<BoardPost> Unread(IEnumerable<BoardPost> posts, BoardAgent reader, BoardMark mark, DateTimeOffset now) =>
+        [.. posts.Where(p => !mark.Holds(p.Id) && IsActive(p, now) && !p.Author.Equals(reader))];
+
+    /// <summary>
+    /// The mark with these posts given as well. It moves up over posts that are given, and over those the reader
+    /// can never be given: its own, and those no longer active. A post left out keeps the mark below it.
+    /// </summary>
+    public static BoardMark Marked(
+        BoardMark mark, IEnumerable<long> given, IEnumerable<BoardPost> posts, BoardAgent reader, DateTimeOffset now)
+    {
+        var above = new SortedSet<long>(mark.Above.Concat(given).Where(id => id > mark.UpTo));
+        var never = posts.Where(p => !IsActive(p, now) || p.Author.Equals(reader)).Select(p => p.Id).ToHashSet();
+        var upTo = mark.UpTo;
+        while (above.Remove(upTo + 1) || never.Contains(upTo + 1))
+        {
+            upTo++;
+        }
+
+        above.RemoveWhere(id => id <= upTo);
+        return new BoardMark(upTo, [.. above]);
+    }
 
     private static string Written(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
 }

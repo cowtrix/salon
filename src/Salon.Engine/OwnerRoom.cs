@@ -23,7 +23,7 @@ public sealed class OwnerRoom
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
     internal OwnerRoom(
         string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl,
-        TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, SalonConfig? config)
+        TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, SalonConfig? config)
     {
         _gates = gates;
         _repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
@@ -39,14 +39,20 @@ public sealed class OwnerRoom
         }
 
         var checkout = CheckoutFolder(dataFolder, repository, plan);
+        _board = new RoomBoard(
+            dataFolder, repository, Folder(dataFolder, repository, plan), BoardAgent.Owner(plan.ToString()), time,
+            () => (config ?? ConfigLoader.Load(_repository.MainRootFolder)).Board, () => _repository);
         Settings = new ConversationSettings(
             Folder(dataFolder, repository, plan),
             checkout,
             model,
             Owner.Standing(plan, repository, checkout, branch, document, Owner.Tools),
             config?.CompressAt,
-            Opening: _ => Opening());
+            Aside: _board.Told,
+            Opening: state => _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening());
     }
+
+    private readonly RoomBoard _board;
 
     public Address Plan { get; }
 
@@ -127,6 +133,11 @@ public sealed class OwnerRoom
                 Name = tool.Length <= 40 ? tool : tool[..40],
                 Input = given.Length <= 500 ? given : given[..500],
             });
+            if (BoardTools.All.Contains(tool))
+            {
+                return Task.FromResult(room._board.Call(tool, select));
+            }
+
             return Task.FromResult(tool switch
             {
                 Owner.Brief when select is [{ } step, { } text] => Brief(step, text),

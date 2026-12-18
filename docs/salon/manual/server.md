@@ -66,8 +66,14 @@ what is happening and what to do next.
 
 Each repository's [board](../concepts/SAL-CN-14-board.md) is kept in `boards/` in salon's data
 folder, in a folder for each repository. One log, `board.jsonl`, holds its posts and
-withdrawals, and `marks.json` beside it holds what each lasting reader has been given. Nothing
-of it is in git. Salon only appends to the log, and deletes nothing.
+withdrawals, and `marks.json` beside it holds what each lasting reader has been given: every
+post up to a number, and the posts above it that were given. Nothing of it is in git. Salon
+only appends to the log, and deletes nothing.
+
+The Desk, a Specialist and a plan's owner are
+[given unread posts and offered the board's tools](../concepts/SAL-CN-14-board.md#the-lasting-agents)
+in their turns. `board.json`, in the folder of such a conversation, records what the last turn
+was shown, until a turn answers.
 
 `salon.json` may set two times in days under `board`: `maxActiveDays`, the longest a post is
 active (14), and `archiveDays`, when a post is archived, counted from posting (90). Each is at

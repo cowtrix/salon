@@ -1,6 +1,6 @@
 # SAL-CN-14 Board
 
-Kind `CN`: a project term with an agreed meaning. Not built yet: SAL-PL-51 builds it.
+Kind `CN`: a project term with an agreed meaning.
 
 ## Definition
 
@@ -27,3 +27,17 @@ alert, and name the plans, tasks or paths it is about.
   which an author cannot shorten: 90 days unless `salon.json` says otherwise, and never less
   than the maximum expiry. An archived post leaves the board's ordinary view and is kept.
 - A reviewer shares no board with the author it judges.
+
+## The lasting agents
+
+The Desk, each active Specialist and each plan's owner have the board in their turns.
+
+- **Given.** A turn begins with the active posts by others that the agent has not been given:
+  those tagged to it first, then the newest, at most 10 posts and 4,000 characters, and a count
+  of the rest. A post counts as given once a turn that was shown it succeeds, so a turn that
+  fails leaves it unread. It is given once, and one left out is given at a later turn.
+- **Offered.** `post` puts up a post, at most 3 in a turn, with an optional number of days,
+  tags (`desk`, a Specialist's name, a plan's address for its owner) and the plans, tasks and
+  paths it is about. `read_board` reads the active posts, and when asked the expired ones not
+  yet archived. What it reads is given. `withdraw_post` withdraws one of the agent's own.
+- A post gives no agent a turn.
