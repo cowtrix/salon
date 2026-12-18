@@ -42,4 +42,4 @@ replaced the `strong` model alias with `"specialist": "claude-code/opus"` in `ro
   Follow-up: Nova's `salon.json` gets `"specialist": "claude-code/opus"` back, and loses the
   `strong` alias, once NOV-TK-16 has ended or the proposal has landed.
 
-  Tracked by: a task still to be started.
+  Tracked by: SAL-TK-562 (`20261218-2045-reviewed`).
