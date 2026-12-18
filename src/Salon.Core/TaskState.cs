@@ -46,6 +46,9 @@ public sealed record TaskState
     /// <summary>The commit of the repository's branch whose merge into the plan's branch the task mends. Null for any other task.</summary>
     public string? Mend { get; init; }
 
+    /// <summary>What the task was expected to cost as it started, in weighted tokens; null where it has no such figure.</summary>
+    public long? ExpectedCost { get; init; }
+
     /// <summary>The task's address. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
@@ -323,6 +326,7 @@ public sealed record TaskState
                 RewrittenDocument = x.RewrittenDocument,
                 CatalogueUncommitted = x.CatalogueUncommitted,
                 Budget = x.Budget,
+                ExpectedCost = x.ExpectedCost,
                 Models = x.Models.ToImmutableDictionary(),
                 Head = x.BaseCommit,
             },

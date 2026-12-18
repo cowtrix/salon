@@ -345,6 +345,8 @@ public sealed class Driver
         var head = plan?.Tip ?? _repo.Head();
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
+        // Read before this task holds a file of its own among the past tasks' folders.
+        var expectedCost = plan is null ? null : ExpectedCost(plan, head);
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -478,6 +480,7 @@ public sealed class Driver
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
                 Budget = options.Budget ?? config.Budget,
+                ExpectedCost = expectedCost,
                 Provider = _provider.Name,
             });
         }
@@ -495,6 +498,34 @@ public sealed class Driver
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The expected cost of a task of an approved plan, its steps' sizes as the plan's document has them at the
+    /// task's base. Null where it has none, or where what past tasks used cannot be read: that refuses no start.
+    /// </summary>
+    private long? ExpectedCost(PlanStart start, string head)
+    {
+        var built = start.Steps.Select(s => Addresses.ParseStep(s)!.Value).ToList();
+        if (built.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (_repo.ReadFileAt(head, start.State.Document!) is not { } text)
+            {
+                return null;
+            }
+
+            var document = Plans.Read(built[0].Plan, start.State.WithAdded(text));
+            return PlanPricing.Read(_repo).Of(document).ExpectedCost(document, built);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

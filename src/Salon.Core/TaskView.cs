@@ -233,6 +233,12 @@ public sealed record TaskView
     /// <summary>What the task has used of its budget, in weighted tokens. Null where the view was given no weights.</summary>
     public long? WeightedTokens { get; init; }
 
+    /// <summary>What the task was expected to cost as it started, in weighted tokens; null where it has no such figure.</summary>
+    public long? ExpectedCost { get; init; }
+
+    /// <summary>By how much <see cref="WeightedTokens"/> is past <see cref="ExpectedCost"/>; null where it is not, or either is unknown.</summary>
+    public long? PastExpectedCost => WeightedTokens - ExpectedCost is > 0 and var past ? past : null;
+
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? LastEventAt { get; init; }
     public int EventCount { get; init; }
@@ -658,6 +664,7 @@ public sealed record TaskView
             Finished = state.Finished,
             Budget = state.Budget,
             WeightedTokens = weights is null ? null : state.WeightedTokens(weights),
+            ExpectedCost = state.ExpectedCost,
             StartedAt = events.Count > 0 ? events[0].At : null,
             LastEventAt = events.Count > 0 ? events[^1].At : null,
             EventCount = events.Count,
