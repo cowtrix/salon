@@ -60,6 +60,8 @@ public interface IPlanCommands
 /// stopped at the provider's limit resumed once its reset has passed, asked for once and then left for a while.
 /// A plan's task found stalled at the first look at its repository is resumed too, once, when the repository's
 /// spending limit is not reached.
+/// Under a pause none of this is started, resumed, done or checked for what it holds, and nothing is recorded as
+/// refused or failed for it: it is done at a look after Resume. A landing the person approved is still merged.
 /// </summary>
 /// <param name="owners">What tells the owners of a repository's plans. Null, or null for a repository, where plans have none.</param>
 public sealed class PlanRunner(
@@ -70,6 +72,7 @@ public sealed class PlanRunner(
     LimitResetsFactory limitResets,
     StalledTasksFactory stalledTasks,
     SpendingLimitFactory spending,
+    PauseChecksFactory pauses,
     TimeProvider time,
     Func<IResourceQueue?>? resources,
     string? dataFolder,
@@ -93,6 +96,26 @@ public sealed class PlanRunner(
     private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
     private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
     private CancellationToken _stopping;
+    private readonly Dictionary<string, PauseChecks> _pauses = new(StringComparer.OrdinalIgnoreCase);
+
+    private PauseChecks? Pauses(ListedRepository repository)
+    {
+        if (dataFolder is null)
+        {
+            return null;
+        }
+
+        if (!_pauses.TryGetValue(repository.Path, out var checks))
+        {
+            _pauses[repository.Path] = checks = pauses.For(dataFolder, repository.Path);
+        }
+
+        return checks;
+    }
+
+    private bool Paused(ListedRepository repository, Core.PauseSubject subject) => Pauses(repository)?.On(subject) is not null;
+
+    private bool PausedTask(ListedRepository repository, string taskId) => Pauses(repository)?.OnTask(taskId) is not null;
 
     /// <summary>Whether the process that drove the task in that folder has certainly ended; a test answers it.</summary>
     internal Func<string, bool>? Gone { get; init; }
@@ -127,6 +150,8 @@ public sealed class PlanRunner(
                 var owned = news;
                 _schedulers[repository.Path] = scheduler = schedulers.For(repository.Path, resources, dataFolder, root => owned?.Spending ?? spending.For(root));
                 scheduler.HoldsGates = news is not null;
+                var listed = repository;
+                scheduler.Paused = plan => Paused(listed, Core.PauseSubject.Plan(plan.ToString()));
                 Scheduling?.Invoke(scheduler);
             }
 
@@ -153,7 +178,8 @@ public sealed class PlanRunner(
 
             foreach (var plan in scheduler.Owed(time.GetUtcNow()))
             {
-                if (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted)
+                if (!Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
+                    && (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted))
                 {
                     _checking[(repository.Path, plan)] = CheckAsync(scheduler, repository.Key, plan);
                 }
@@ -161,6 +187,13 @@ public sealed class PlanRunner(
 
             foreach (var step in next)
             {
+                // Before the owner is asked anything, so that the step's wait for its brief is as it was after Resume.
+                if (Pauses(repository)?.On(Core.PauseSubject.Plan(step.Plan.ToString())) is { } paused)
+                {
+                    logger?.LogDebug("No task is started for {Step} in {Repository}: {Why}", step.Step, repository.Key, paused.Why);
+                    continue;
+                }
+
                 var briefed = step;
                 try
                 {
@@ -191,7 +224,7 @@ public sealed class PlanRunner(
                 {
                     started++;
                 }
-                else
+                else if (!Paused(repository, Core.PauseSubject.Plan(step.Plan.ToString())))
                 {
                     scheduler.Failed(step, time.GetUtcNow());
                     logger?.LogWarning("No task was started for {Step} in {Repository}: {Why}", step.Step, repository.Key, outcome.Message);
@@ -218,6 +251,12 @@ public sealed class PlanRunner(
     {
         try
         {
+            // What a pause holds is asked for again after Resume, though it was asked for before.
+            foreach (var held in _specialistAsked.Keys.Where(k => k.Repository == repository.Path && Paused(repository, Core.PauseSubject.Specialist(k.Name))).ToList())
+            {
+                _specialistAsked.Remove(held);
+            }
+
             foreach (var due in news.SpecialistTurnsDue())
             {
                 var key = (repository.Path, due.Name);
@@ -271,7 +310,8 @@ public sealed class PlanRunner(
 
         foreach (var wait in due)
         {
-            if (_unfollowed.TryGetValue((repository.Path, wait), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
+            if (PausedTask(repository, wait.TaskId)
+                || _unfollowed.TryGetValue((repository.Path, wait), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
             {
                 continue;
             }
@@ -322,7 +362,9 @@ public sealed class PlanRunner(
 
         foreach (var stop in due)
         {
-            if (_resumeAsked.TryGetValue((repository.Path, stop), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
+            // `salon resume` lifts a task's own pause, so it is never asked for a task a pause holds.
+            if (PausedTask(repository, stop.TaskId)
+                || _resumeAsked.TryGetValue((repository.Path, stop), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
             {
                 continue;
             }
@@ -373,6 +415,11 @@ public sealed class PlanRunner(
         var due = _stalled[repository.Path];
         foreach (var task in due.ToList())
         {
+            if (PausedTask(repository, task))
+            {
+                continue;
+            }
+
             due.Remove(task);
             CommandOutcome outcome;
             try
@@ -403,6 +450,13 @@ public sealed class PlanRunner(
         {
             foreach (var (plan, ask) in news.Asks())
             {
+                // Left unsettled, so that it is done after Resume.
+                if (Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
+                    || ask.Kind is Core.Owner.RetryTask or Core.Owner.UpdateTask or Core.Owner.AddBudget && PausedTask(repository, ask.Task))
+                {
+                    continue;
+                }
+
                 CommandOutcome outcome;
                 try
                 {
@@ -428,8 +482,18 @@ public sealed class PlanRunner(
 
             foreach (var ask in news.DeskAsks())
             {
+                if (Paused(repository, Core.PauseSubject.Plan(ask.Task)))
+                {
+                    continue;
+                }
+
                 foreach (var task in news.DeskRaise(ask))
                 {
+                    if (PausedTask(repository, task))
+                    {
+                        continue;
+                    }
+
                     CommandOutcome outcome;
                     try
                     {
@@ -459,6 +523,11 @@ public sealed class PlanRunner(
     /// </summary>
     private async Task WakeAsync(ListedRepository repository, OwnerNews news)
     {
+        foreach (var held in _asked.Keys.Where(k => k.Repository == repository.Path && Paused(repository, Core.PauseSubject.Owner(k.Plan.ToString()))).ToList())
+        {
+            _asked.Remove(held);
+        }
+
         IReadOnlyList<OwnerDue> due;
         try
         {
@@ -509,6 +578,11 @@ public sealed class PlanRunner(
     /// </summary>
     private async Task PassAsync(ListedRepository repository, OwnerNews news)
     {
+        if (Paused(repository, Core.PauseSubject.Desk))
+        {
+            _deskAsked.Remove(repository.Path);
+        }
+
         (long UpTo, int? OpenTurn, long Limited)? due;
         try
         {

@@ -932,6 +932,12 @@ public sealed class Program
             Detach($"owner:{plan}", room.Settings.Directory);
         }
 
+        // Asked after the server is told of the turn, and not as a refusal: nothing records a held turn as refused.
+        if (Held(listed.Path, PauseSubject.Owner(plan.ToString())) is { } paused)
+        {
+            return Fail(SetupFailed, Kept(paused));
+        }
+
         try
         {
             await room.RunTurnAsync(host, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config));
@@ -951,6 +957,20 @@ public sealed class Program
 
         return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
     }
+
+    private PauseHold? Held(string repositoryRoot, PauseSubject subject)
+    {
+        try
+        {
+            return PauseHold.At(_pauses(_data), PlanLandings.Open(repositoryRoot, _sourceControl), subject);
+        }
+        catch (SalonSetupException e)
+        {
+            return new PauseHold(e.Message, Own: false, Parent: true);
+        }
+    }
+
+    private static string Kept(PauseHold paused) => $"{paused.Why} What waits for it is kept, and answered after Resume.";
 
     /// <summary>
     /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
@@ -999,6 +1019,17 @@ public sealed class Program
         var waited = System.Diagnostics.Stopwatch.StartNew();
         for (var turns = 0; turns < 8;)
         {
+            if (Held(listed.Path, PauseSubject.Desk) is { } paused)
+            {
+                room.Waits(host);
+                if (turns == 0)
+                {
+                    return Fail(SetupFailed, Kept(paused));
+                }
+
+                break;
+            }
+
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.

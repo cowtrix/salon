@@ -47,6 +47,7 @@ public sealed class NovaMigrationRehearsalTests : IDisposable
             TestEngine.Of<LimitResetsFactory>(_repo.Source),
             TestEngine.Of<StalledTasksFactory>(_repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_repo.Source),
+            TestEngine.Of<PauseChecksFactory>(_repo.Source),
             TimeProvider.System,
             resources: null,
             _data.Path,

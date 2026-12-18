@@ -93,6 +93,12 @@ drops those given since the last.
 
 A choice of ticks is answered with the letters of what is done, or `none` (SAL-CN-10).
 
+## Pause
+
+Under a [pause](SAL-CN-15-pause.md) of the plan or its repository no task is started for a
+ready step, no stalled or limited task is resumed and no checks of the plan's branch or landing
+are run. All of it happens after Resume. A landing the person approved still merges.
+
 ## Human steps and landing
 
 `salon plan done <step> [--note <text>]`, or the page's Complete step, marks a `human` step

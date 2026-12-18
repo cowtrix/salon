@@ -63,6 +63,9 @@ public sealed class PlanScheduler(
     /// <summary><see cref="PlanBranches.HoldsGates"/>.</summary>
     public bool HoldsGates { get; set; }
 
+    /// <summary>Whether a pause holds a plan, asked before each run of its checks; null where nothing is paused.</summary>
+    public Func<Address, bool>? Paused { get; set; }
+
     /// <summary>What counts what a plan has used of its budget, made at the first plan counted.</summary>
     public SpendingLimit? Spending { get; set; }
 
@@ -117,8 +120,13 @@ public sealed class PlanScheduler(
             }
 
             var log = new PlanLog(repository.MainRootFolder, plan);
+            if (Paused?.Invoke(plan) == true)
+            {
+                return null;
+            }
+
             await branches.CheckAsync(log, cancellationToken);
-            if (_landings.TryGetValue(plan, out var landing))
+            if (_landings.TryGetValue(plan, out var landing) && Paused?.Invoke(plan) != true)
             {
                 await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, cancellationToken);
             }

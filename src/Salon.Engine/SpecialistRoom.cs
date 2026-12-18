@@ -55,12 +55,15 @@ public sealed class SpecialistRoom
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
     private readonly CatalogueFactory _catalogues;
+    private readonly PauseChecks _pauses;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
-        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues)
+        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
+        PauseChecks pauses)
     {
+        _pauses = pauses;
         _catalogues = catalogues;
         _dataFolder = dataFolder;
         _repositoryKey = repository;
@@ -185,7 +188,8 @@ public sealed class SpecialistRoom
             Settle(events, before, scan.Reasons);
         }
 
-        if (HeldBack(Name, paused, before, retry, Refusal, _time.GetUtcNow()) is { } held)
+        // A parent's pause holds the turn here and not in Refusal, which would record it as refused.
+        if (HeldBack(Name, paused, before, retry, () => _pauses.On(PauseSubject.Specialist(Name))?.Why ?? Refusal(), _time.GetUtcNow()) is { } held)
         {
             return held;
         }

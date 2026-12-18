@@ -70,10 +70,34 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.SpecialistTurnAsync(repository, name)
             : Task.FromResult(new CommandOutcome(false, why));
 
-    public Task<CommandOutcome> SpecialistRetryAsync(string repository, string name) =>
-        Launcher(repository, out var why) is { } launcher
-            ? launcher.SpecialistRetryAsync(repository, name)
-            : Task.FromResult(new CommandOutcome(false, why));
+    public Task<CommandOutcome> SpecialistRetryAsync(string repository, string name)
+    {
+        if (Launcher(repository, out var why) is not { } launcher)
+        {
+            return Task.FromResult(new CommandOutcome(false, why));
+        }
+
+        return HeldSpecialist(launcher.Root, name) is { } paused
+            ? Task.FromResult(new CommandOutcome(false, paused.Why))
+            : launcher.SpecialistRetryAsync(repository, name);
+    }
+
+    private PauseHold? HeldSpecialist(string root, string name)
+    {
+        if (Pauses is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return PauseHold.At(Pauses, PlanLandings.Open(root, sourceControl), PauseSubject.Specialist(name));
+        }
+        catch (SalonSetupException e)
+        {
+            return new PauseHold(e.Message, Own: false, Parent: true);
+        }
+    }
 
     public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>
         Launcher(repository, out var why) is { } launcher
@@ -243,7 +267,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             var opened = PlanLandings.Open(launcher.Root, sourceControl);
             var limit = spending.Listed(data, repository, launcher.Root);
             withheld = SpecialistRoom.Withheld(
-                data, repository, opened, name, () => limit.NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), name), time.GetUtcNow());
+                data, repository, opened, name,
+                () => HeldSpecialist(launcher.Root, name)?.Why ?? limit.NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), name), time.GetUtcNow());
         }
         catch (Exception e)
         {

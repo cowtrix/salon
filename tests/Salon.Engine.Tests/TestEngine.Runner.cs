@@ -23,6 +23,7 @@ internal static partial class TestEngine
             Of<LimitResetsFactory>(sourceControl, time),
             Of<StalledTasksFactory>(sourceControl, time),
             Of<SpendingLimitFactory>(sourceControl, time),
+            Of<PauseChecksFactory>(sourceControl, time),
             time ?? TimeProvider.System,
             interval: interval,
             resources: resources,

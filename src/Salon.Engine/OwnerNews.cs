@@ -20,9 +20,11 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 /// <param name="repository">The repository's key on the machine's list.</param>
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
-    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets)
+    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
+    PauseChecksFactory pauses)
 {
     private readonly ConversationHost _host = hosts.For(provider: null);
+    private readonly PauseChecks _pauses = pauses.For(dataFolder, repositoryRoot);
     private readonly ISourceControl _sourceControl = sourceControl;
     private readonly TimeProvider _time = time;
     private IRepository? _repository;
@@ -40,13 +42,19 @@ public sealed class OwnerNews(
     /// <summary>
     /// Whether a ready step is the owner's to brief still, and so not to be started with its line: it is put to
     /// the owner here the first time, and held until the owner has briefed it or the turn told of it has ended,
-    /// well or not, or been refused.
+    /// well or not, or been refused. No step waits for an owner paused on its own; under a paused plan or
+    /// repository the wait is kept.
     /// </summary>
     public bool Holds(StepToStart step)
     {
         if (step.Mend || Live(step.Plan) is not { } state)
         {
             return false;
+        }
+
+        if (_pauses.On(PauseSubject.Owner(step.Plan.ToString())) is { } paused)
+        {
+            return !paused.Alone;
         }
 
         var settings = Settings(step.Plan);
@@ -100,7 +108,17 @@ public sealed class OwnerNews(
     {
         try
         {
-            if (Live(plan) is null || Spending.TryPlan(plan, state) is { Out: true })
+            if (Live(plan) is null)
+            {
+                return false;
+            }
+
+            if (_pauses.On(PauseSubject.Owner(plan.ToString())) is { } paused)
+            {
+                return !paused.Alone;
+            }
+
+            if (Spending.TryPlan(plan, state) is { Out: true })
             {
                 return false;
             }
@@ -172,7 +190,8 @@ public sealed class OwnerNews(
                     _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
                 }
 
-                if (conversation.Pending.Any() && !conversation.HeldAtLimit(_time.GetUtcNow()) && TaskLock.Driver(settings.Directory) is null)
+                if (conversation.Pending.Any() && !conversation.HeldAtLimit(_time.GetUtcNow()) && TaskLock.Driver(settings.Directory) is null
+                    && _pauses.On(PauseSubject.Owner(plan.ToString())) is null)
                 {
                     due.Add(new OwnerDue(plan, conversation.Pending.Last().Seq, conversation.OpenTurn, conversation.Limited?.Seq ?? 0));
                 }
@@ -219,7 +238,8 @@ public sealed class OwnerNews(
                 var conversation = ConversationHost.Read(settings.Directory);
                 if (SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
                     || !SpecialistTurns.Waiting(conversation, reasons)
-                    || Config() is not { } config || Spending.NewWorkRefusal(config, standing.Name) is not null)
+                    || Config() is not { } config || Spending.NewWorkRefusal(config, standing.Name) is not null
+                    || _pauses.On(PauseSubject.Specialist(standing.Name)) is not null)
                 {
                     continue;
                 }
@@ -594,6 +614,8 @@ public sealed class OwnerNews(
                 var settings = Settings(plan);
                 var conversation = ConversationHost.Read(settings.Directory);
                 var escalations = PlanEscalations.Current(Archive, state, Spending.TryPlan(plan, state));
+                var ownerAlone = _pauses.On(PauseSubject.Owner(plan.ToString())) is { Alone: true };
+                var deskAlone = _pauses.On(PauseSubject.Desk) is { Alone: true };
                 foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Owner))
                 {
                     if (!conversation.Told.TryGetValue(escalation.Key, out var line) || line == 0)
@@ -607,7 +629,9 @@ public sealed class OwnerNews(
                     }
                     else if (!Escalations.Held(conversation, state, escalation)
                         && !Escalations.Rechecking(state, escalation, _time.GetUtcNow())
-                        && Escalations.Ended(conversation, line, TaskLock.Driver(settings.Directory) is not null) is { } how)
+                        && (ownerAlone && TaskLock.Driver(settings.Directory) is null
+                            ? Escalations.Failed
+                            : Escalations.Ended(conversation, line, TaskLock.Driver(settings.Directory) is not null)) is { } how)
                     {
                         Passed(log, escalation, Escalations.Owner, "", how, to: To(escalation));
                     }
@@ -646,7 +670,9 @@ public sealed class OwnerNews(
                     {
                         Passed(log, escalation, Escalations.Desk, said, Escalations.Said, told.PassedWith.GetValueOrDefault(key));
                     }
-                    else if (Escalations.Ended(told, line, TaskLock.Driver(desk.Directory) is not null, acts: false) is { } how)
+                    else if ((deskAlone && TaskLock.Driver(desk.Directory) is null
+                        ? Escalations.Failed
+                        : Escalations.Ended(told, line, TaskLock.Driver(desk.Directory) is not null, acts: false)) is { } how)
                     {
                         Passed(log, escalation, Escalations.Desk, "", how);
                     }
@@ -658,7 +684,7 @@ public sealed class OwnerNews(
         }
 
         SpecialistsDue = [.. due.DistinctBy(specialist => specialist.Name)];
-        if (!Directory.Exists(desk.Directory) || TaskLock.Driver(desk.Directory) is not null)
+        if (!Directory.Exists(desk.Directory) || TaskLock.Driver(desk.Directory) is not null || _pauses.On(PauseSubject.Desk) is not null)
         {
             return null;
         }
@@ -710,6 +736,17 @@ public sealed class OwnerNews(
         var held = TaskLock.Driver(settings.Directory) is not null;
         if (held || conversation.ActedOn.Contains(key))
         {
+            return null;
+        }
+
+        // Held by the repository's pause, the matter waits with the Specialist. Its own pause passes it up.
+        if (GivesSpecialistTurns && _pauses.On(PauseSubject.Specialist(name)) is { Parent: true, Own: false })
+        {
+            if (!conversation.Told.ContainsKey(key))
+            {
+                Tell(settings, key, text);
+            }
+
             return null;
         }
 

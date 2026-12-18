@@ -51,6 +51,7 @@ public sealed class SpecialistTurnTests : IDisposable
             TestEngine.Of<LimitResetsFactory>(_repo.Source),
             TestEngine.Of<StalledTasksFactory>(_repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_repo.Source),
+            TestEngine.Of<PauseChecksFactory>(_repo.Source),
             TimeProvider.System,
             resources: null,
             _data.Path,
@@ -166,6 +167,26 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Equal(1, await Tick());
         Assert.Contains("activated", Told);
         Assert.Contains("src/outside.txt", Told);
+    }
+
+    [Fact]
+    public async Task A_specialist_under_a_paused_repository_is_given_no_turn_until_it_is_resumed()
+    {
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var pauses = new PauseFile(_data.Path);
+        pauses.Pause(repository, PauseNode.Repository);
+
+        Assert.Equal(0, await Tick());
+        var (exit, output) = await Salon("specialist", "turn", _listed.Key, Name);
+
+        Assert.NotEqual(Program.Ok, exit);
+        Assert.Contains("paused", output);
+        Assert.Equal(0, Specialist.Turns);
+        Assert.Null(Specialist.LastProblem);
+
+        pauses.Resume(repository, PauseNode.Repository);
+        Assert.Equal(1, await Tick());
+        Assert.Contains("activated", Told);
     }
 
     [Fact]

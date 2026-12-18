@@ -213,6 +213,24 @@ says so. A gate it left stays the person's to approve or decline, and cannot be 
 Deciding it wakes nothing. Its conversation, notes and task records are kept. There is no way
 back: activating or confirming an archived Specialist is refused.
 
+## A repository, plan, Desk or owner that is paused
+
+A [pause](../concepts/SAL-CN-15-pause.md) holds what the server and these commands do by
+themselves.
+
+- **Under a paused repository or plan** the server starts no ready step, resumes no stalled
+  task and none whose provider limit has reset, does nothing an owner or the Desk asked for,
+  runs no checks of the plan's branch or landing, and gives no owner or Specialist a turn. A
+  paused repository gives no Desk turn either. A landing the person approved still merges. A
+  paused task is not resumed, followed or acted on.
+- **A held turn** is not a refused one. `salon desk turn` and `say`, `salon plan owner` and
+  `salon specialist turn` and `say` keep what was said, say why no turn is given and record
+  nothing as failed. After Resume the server gives the turn.
+- **A Desk or an owner paused on its own** gets no turn. Tasks and ready steps go on: a step
+  of that plan starts with its approved line, a gate is put to the person, and a matter passes
+  up. Under a paused repository or plan these wait instead.
+- **A `pauses.json` that cannot be read** holds everything, with the reason.
+
 ## Listeners
 
 A listener says which events a Specialist is told of. What they hear is

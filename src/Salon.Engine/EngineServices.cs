@@ -42,6 +42,7 @@ public static class EngineServices
         .AddSingleton<LimitResetsFactory>()
         .AddSingleton<StalledTasksFactory>()
         .AddSingleton<OwnerNewsFactory>()
+        .AddSingleton<PauseChecksFactory>()
         .AddSingleton<PlanSchedulerFactory>()
         .AddSingleton<DeskRoomFactory>()
         .AddSingleton<OwnerRoomFactory>()

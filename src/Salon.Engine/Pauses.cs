@@ -33,6 +33,79 @@ public interface IPauses
 /// <summary>The pauses kept in a data folder.</summary>
 public delegate IPauses PausesMaker(string dataFolder);
 
+/// <summary>That a node is held now, and why, as a person is told it.</summary>
+/// <param name="Own">The node's own pause holds it.</param>
+/// <param name="Parent">A parent's pause does, or what is paused could not be read.</param>
+public sealed record PauseHold(string Why, bool Own, bool Parent)
+{
+    /// <summary>Only the node's own pause holds it, so what waits for a turn of a Desk or an owner goes on without it.</summary>
+    public bool Alone => Own && !Parent;
+
+    public static PauseHold? Of(PauseHolds holds)
+    {
+        if (!holds.Held)
+        {
+            return null;
+        }
+
+        var node = holds.Node.Describe();
+        var why = holds.Parents.Count == 0 ? "is paused" : $"is held by {string.Join(" and ", holds.Parents.Select(p => p.Describe()))}, which is paused";
+        return new PauseHold($"{char.ToUpperInvariant(node[0])}{node[1..]} {why}.", holds.Own, holds.Parents.Count > 0);
+    }
+
+    /// <summary>What holds a node now. It never throws: where the pauses cannot be read the node is held, with the reason.</summary>
+    public static PauseHold? At(IPauses pauses, IRepository repository, PauseSubject subject)
+    {
+        try
+        {
+            return Of(pauses.Look(repository, subject));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return Unread(e);
+        }
+    }
+
+    internal static PauseHold Unread(Exception e) => new(e.Message, Own: false, Parent: true);
+}
+
+/// <summary>
+/// Whether the nodes of one repository are held now, for one that starts work or gives turns. It never throws:
+/// where the pauses cannot be read every node is held, with the reason.
+/// </summary>
+public sealed class PauseChecks(string repositoryRoot, ISourceControl sourceControl, IPauses pauses, TaskArchiveFactory archives)
+{
+    private IRepository? _repository;
+    private TaskStates? _tasks;
+
+    public PauseHold? On(PauseSubject subject) => Read(() => subject);
+
+    /// <summary>What holds a task, by the plan and the Specialist its log names.</summary>
+    public PauseHold? OnTask(string taskId) => Read(() =>
+    {
+        var state = (_tasks ??= new TaskStates(repositoryRoot, archives)).Read(taskId);
+        return PauseSubject.Task(taskId, state?.Plan, state?.Specialist);
+    });
+
+    private PauseHold? Read(Func<PauseSubject> subject)
+    {
+        try
+        {
+            _repository ??= SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
+            return PauseHold.Of(pauses.Look(_repository, subject()));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return PauseHold.Unread(e);
+        }
+    }
+}
+
+public sealed class PauseChecksFactory(ISourceControl sourceControl, TaskArchiveFactory archives, PausesMaker pauses)
+{
+    public PauseChecks For(string dataFolder, string repositoryRoot) => new(repositoryRoot, sourceControl, pauses(dataFolder), archives);
+}
+
 /// <summary>The pauses of repositories, Desks, plan owners, plans and tasks, kept in one file in salon's data folder.</summary>
 public sealed class PauseFile(string dataFolder) : IPauses
 {

@@ -238,6 +238,20 @@ public sealed class DeskRoom
         return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any() || state.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(state, key));
     }
 
+    /// <summary>
+    /// Records that a pause holds a turn on what the person said, once for each such word. The server gives no turn
+    /// on a word of the person's by itself, so without this it would wait for the next.
+    /// </summary>
+    public void Waits(ConversationHost host)
+    {
+        var state = ConversationHost.Read(Settings.Directory);
+        if (state.Pending.LastOrDefault(line => line.From == ConversationState.Human) is { } said
+            && !state.Told.ContainsKey($"{Escalations.HeldKeys}{said.Seq}"))
+        {
+            host.Record(Settings, new OwnerTold { Key = $"{Escalations.HeldKeys}{said.Seq}", Line = said.Seq });
+        }
+    }
+
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
     public IStepTools Tools(ConversationHost host) => new DeskTools(this, host);
 

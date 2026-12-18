@@ -169,7 +169,8 @@ public static class HostApp
                     provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<IPlanCommands>(),
                     provider.GetRequiredService<PlanSchedulerFactory>(), provider.GetRequiredService<RetryWaitsFactory>(),
                     provider.GetRequiredService<LimitResetsFactory>(), provider.GetRequiredService<StalledTasksFactory>(),
-                    provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<TimeProvider>(),
+                    provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<PauseChecksFactory>(),
+                    provider.GetRequiredService<TimeProvider>(),
                     Queues(provider), data,
                     provider.GetRequiredService<ILogger<PlanRunner>>(),
                     owners: data is null ? null : repository => owners.For(data, repository.Key, repository.Path));
