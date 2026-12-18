@@ -274,6 +274,9 @@ public interface IWorldFeed
     /// </summary>
     SpecialistPicture? Specialist(string nodeId) => null;
 
+    /// <summary>The model the agent of a Desk, a plan's owner or a Specialist runs on, by its node id. Null where it is not known.</summary>
+    AgentModel? Model(string nodeId) => null;
+
     /// <summary>By the id of a node that may be talked to, or of a link between two that talk. Null when there is none.</summary>
     Conversation? Conversation(string id);
 

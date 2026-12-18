@@ -203,10 +203,10 @@ public static class SalonJson
                 throw new JsonException($"The role '{role}' names an unknown model '{name}'.");
             }
 
-            if (role is "desk" or "owner" ? choice.Provider != config.Provider
+            if (role is "desk" or "owner" or "specialist" ? choice.Provider != config.Provider
                 : StepLibrary.Find(role)?.Kind is not (StepKind.Author or StepKind.Verify))
             {
-                throw new JsonException($"Give '{role}' a library agent role, or use the default provider for desk and owner.");
+                throw new JsonException($"Give '{role}' a library agent role, or use the default provider for desk, owner and specialist.");
             }
         }
 
