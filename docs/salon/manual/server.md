@@ -15,22 +15,49 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
+- The server listens on this machine alone and refuses a request from another host or origin.
+  It takes one user for granted: a program on the machine that sends no origin is not refused,
+  and can do what the page can.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
-- The Desk keeps notes with its `note` tool (add, replace, remove), bounded, carried at the end 
-  of its standing text and shown read-only on its node; `notes.json` may be edited by hand; the 
-  Desk is told of a change at its next run.
-- **The Desk's standing text** says where each workflow writes and what a blocked task means.
-  A session last given an earlier text is given the new one.
-- **What the Desk is told a task used** is "at least" a figure where the figure is a lower
-  bound, and unknown where nothing is known, never 0.
-- **Rights.** `docs/salon/salon.json` may have a rights section naming what a repository offers; a 
-  step is granted a right only in its workflow or proposal and approving the proposal is the 
-  grant. `web-read` gives a step the `fetch` tool: hosts a list or any (offered only if `any: true`
-  is set; off by default), no query strings, no local, private or metadata addresses, caps on 
-  size, time and count. A grant is an event and is named in the task summary. A verifier holds 
-  none. `search` is planned, not built.
-- **Approving a proposal.** The Desk's log records the proposal's `PR` address (`ProposalDecided.Id`)
+
+## Rights
+
+- An author with a write scope holds the right `write`. It gives the tool `delete`, which
+  removes files from the worktree, at most 50 paths in a call, each relative to it. Salon
+  checks every path before it deletes any. Each must be a file, reached through no link, not
+  ignored by git, and inside where the step may write and not protected. One that fails refuses
+  the whole call. The right comes from the write scope: no workflow or repository names it.
+- `docs/salon/salon.json` may have a `rights` section naming what else a repository offers. A
+  step is granted such a right only in its workflow or proposal, and approving the proposal is
+  the grant. A grant is an event and is named in the task summary. A verifier holds none.
+- `web-read` gives a step the `fetch` tool: hosts a list, or any (offered only if `any: true`
+  is set; off by default), no query strings, no local, private or metadata addresses, caps on
+  size, time and count.
+- `search` is planned, not built.
+
+## The Desk
+
+Each repository has one Desk, an agent that lasts. The person talks to it about the repository:
+what is happening and what to do next.
+
+- It reads the repository and writes no file. Work starts only as a task that it proposes and
+  the person approves. Its conversation is apart from the conversations of a task's agents.
+- It reads tasks, their changes and their [friction](architecture.md#friction). It may put a
+  fork to the person with `choose`.
+- It is told what became of its proposals and of the tasks, and gets a turn when one needs it.
+  SAL-CN-3 says what goes up to it. It decides no gate.
+- A session grows with each turn. The Desk may end it with a note for the next one.
+- Its standing text says where each workflow writes and what a blocked task means. A session
+  last given an earlier text is given the new one.
+- What it is told a task used is "at least" a figure where the figure is a lower bound, and
+  unknown where nothing is known, never 0.
+- It keeps notes with its `note` tool (add, replace, remove), in sections `rules`, `incidents`
+  and `facts`: at most 500 characters an entry and 6,000 in all. A change past a limit is
+  refused. The notes are carried at the end of its standing text and shown read-only on its
+  node. `notes.json`, in the Desk's folder in salon's data folder, may be edited by hand, and
+  the Desk is told of a change at its next run. `notes.log.jsonl` beside it records each change.
+- Where a proposal is approved, the Desk's log records its `PR` address (`ProposalDecided.Id`)
   beside the task started (`TaskId`). The task is given its `TK` address only then. A proposal
   cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
   once the first is approved.
