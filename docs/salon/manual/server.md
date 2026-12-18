@@ -20,6 +20,10 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - The Desk keeps notes with its `note` tool (add, replace, remove), bounded, carried at the end 
   of its standing text and shown read-only on its node; `notes.json` may be edited by hand; the 
   Desk is told of a change at its next run.
+- **The Desk's standing text** says where each workflow writes and what a blocked task means.
+  A session last given an earlier text is given the new one.
+- **What the Desk is told a task used** is "at least" a figure where the figure is a lower
+  bound, and unknown where nothing is known, never 0.
 - **Rights.** `docs/salon/salon.json` may have a rights section naming what a repository offers; a 
   step is granted a right only in its workflow or proposal and approving the proposal is the 
   grant. `web-read` gives a step the `fetch` tool: hosts a list or any (offered only if `any: true`

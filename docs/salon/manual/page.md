@@ -168,7 +168,8 @@
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
   its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
   one stopped at its time did not; an author: Done, Partly done or Needs you as the author
-  said, Passed or Failed where it said nothing), then what salon knows
+  said, Passed or Failed where it said nothing). A step that failed shows Failed whatever
+  its author said, except that Needs you is shown as said, then what salon knows
   of the attempt: the tests it ran, its time, files changed and tokens. Each finding the
   agent sent with `send_report` is a row with its kind and title; its detail opens.
   "Full account" opens the attempt's whole result. An attempt with no findings shows the
@@ -211,12 +212,6 @@
   `friction` scene shows both pages.
 - A new skin is a component given the world and the session, a page of its own, and one
   entry in `Skins.cs`.
-- **The bar's commands** are `/find <words>` (by name or address, archived tasks too),
-  `/archive` (the selected task), `/unarchive <words>`, `/view <name>` (another skin),
-  `/close` (selects nothing) and `/help`. Any other text is a message. A running task cannot
-  be archived. A Desk's list of tasks leaves archived ones out and says how many, and
-  `task_status` opens one by its id and says it is archived. A step that failed shows failed,
-  whatever its author's verdict, unless the verdict is "needs you".
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
   nearest thing to the selection that may be talked to) or, beginning with `/`, a command.
   What a line means is `Bar.cs`; a new command is an entry there and a case in
@@ -227,6 +222,27 @@
   anywhere on the page where nothing is being written; a screen reader is told of commands in
   words. With no one to talk to the box reads "/ for commands". The recipient is named before
   the box, and an unsent draft takes the prompt's place in the closed bar.
+- **The bar's commands** are `/find <words>` (by name or address, archived tasks too),
+  `/archive` (the selected task), `/unarchive <words>`, `/view <name>` (another skin),
+  `/close` (selects nothing) and `/help`. Any other text is a message. A running task cannot
+  be archived.
+- **Who can be talked to.** A Desk whose repository is there, a plan's owner while the plan
+  is live, and a Specialist that is active or paused. A task with a question open can only be
+  answered. The agents of a task's steps, reviewers and testers among them, take no message;
+  what they do is shown.
+- **Selection is let go** with Close on the column, the breadcrumbs above the selection, or
+  by zooming the plane out. Where a scene fits the view twice over, the plane leaves it for
+  the one above. At the top the selection steps out to what holds it, and from a repository
+  to nothing. The view stays where it is.
+- **The machine is in the header** (`MachineBlock`). Its button has meters of the memory and
+  processors that are claimed, the number waiting, and a mark where there is a problem. Its
+  panel lists the active claims, each with its task, time, step, size and command, and those
+  waiting with their place in line. Escape or a press outside closes it.
+- **A wait for the machine is not a failure.** A check or a salon call that waits shows
+  "Waiting for resources", its place in line and how long. A call that was answered that it
+  still waits shows "Still waiting".
+- **A conversation widget is chosen by its tool's name** (`WidgetTable`). A tool with no row
+  is drawn as its name and arguments, with no controls.
 - **The skin has the most room.** Above 640 pixels the left bar and the column follow the
   window's width between a smallest and a largest size. At 1280 the skin has 53% of it, 678
   pixels, with the column not widened. Widen gives the column most of what is beside the left
@@ -292,6 +308,8 @@
 - **A plan is called by its short title** where its document gives one (SAL-CN-7), and by its
   heading otherwise: on the Desk, in the column, the list and the plane. A selected plan with a
   short title shows its heading as its full title beneath its steps, and the bar finds it by either.
+  The page writes a plan's address before its title, so it leaves that address, where a colon
+  or a dash follows it, out of the title. Another plan's address stays.
 - **The list groups a Desk's plans** under "Needs attention" (the plan or something in it
   waits on the person, or is stalled), "Running" (or "Active" where not all run), and
   "Finished" (or "Declined" where all were). A state that the heading says is not repeated on
@@ -346,7 +364,8 @@
   selected step and attempt, and for a gate its checks' results too. **Workflow** is the graph;
   choosing a step opens Step for it. **Brief** is the task's description, its plan step's
   instructions and the role instructions, each named by source; the whole prompt is not
-  recorded. A step's role name opens it. **Budget** is the usage. **Change** is the selected
+  recorded. A step's role name opens it. **Budget** is the tokens used against the budget, by step and
+  by model. **Change** is the selected
   attempt's write scope and files, then the task's diff. **Records** is the task's report,
   friction, summary and outcome. The arrow keys, Home and End move among the tabs. A feed
   update keeps the tab, and coming back to an attempt keeps its search, open calls and place
@@ -377,7 +396,18 @@
   two.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
-  in its data folder (`ArchivedTasks`); nothing in a repository is written.
+  in its data folder (`ArchivedTasks`); nothing in a repository is written. A Desk's list of
+  tasks leaves them out and says how many, and `task_status` opens one by its id and says it
+  is archived.
+- **A task the person declined** is labelled "Declined" and drawn as failed, with the step
+  it had stopped at.
+- **A task's merge is a node after its last step.** It waits until the task is approved, has
+  passed once merged, waits on you where the merge is held, and has failed where the task
+  was declined or rejected.
+- **A plan never approved is on the page** where it has an address and is in the checkout. It
+  waits on you, with its steps, territory, budget and what approval would be refused for.
+  Approve does what `salon plan approve` does. It is off while anything is refused, and
+  while there is no budget to go by; Other budget gives one.
 - **A plan's choices are answered in the plan owner's conversation in the bar,** at a gate
   and away from one, as items of `ChooseView`; `salon plan answer` is the terminal's way and
   both change the same record. Each is answered by an option or in words, and answered again
