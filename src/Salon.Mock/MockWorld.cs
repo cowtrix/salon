@@ -198,8 +198,18 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     public TaskView? Find(string repository, string taskId) =>
         Tasks.Concat(Archived).FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
 
+    private readonly Dictionary<(string Repository, string TaskId), string> _changes = [];
+
+    /// <summary>The task's change is this diff, rather than one made up from the files its attempts report.</summary>
+    internal void Changes(string repository, string taskId, string diff) => _changes[(repository, taskId)] = diff;
+
     public Task<string?> ChangeAsync(string repository, string taskId)
     {
+        if (_changes.TryGetValue((repository, taskId), out var written))
+        {
+            return Task.FromResult<string?>(written);
+        }
+
         var files = Find(repository, taskId)?.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct().ToList() ?? [];
         if (files.Count == 0)
         {

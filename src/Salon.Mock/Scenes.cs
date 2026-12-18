@@ -219,7 +219,15 @@ public static class Scenes
         }),
         (new("specialist-failed", "a Specialist whose last turn failed on a launch fault, with its reason in one line and Retry, and one whose turn did not fail and offers none", false), SpecialistFailed),
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
+        (new("long-change", "one task at its gate whose change edits a few words in long Markdown paragraphs and adds a long unbroken string", false), LongChange),
     ];
+
+    private static void LongChange(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        world.Changes("demo", task.TaskId, LongTexts.Change);
+    }
 
     /// <summary>The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending.</summary>
     private static void Usage(MockWorld world)
