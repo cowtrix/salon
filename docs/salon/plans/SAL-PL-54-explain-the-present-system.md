@@ -22,7 +22,7 @@ page or Desk tools in this plan.
 |---|---|---|
 | Choosing a workflow | `Templates.Resolve` in `Salon.Engine/Setup.cs`, the CLI's `LoadWorkflow`, the Desk's proposals and `Assembly.Build` | A built-in name, a repository file and a workflow assembled for one task can lead to similar steps. A matching name today proves little about the past. |
 | Starting a task | `Driver.StartAsync`, `Workflow.cs`, the saved `workflow.json`, `task.json` and start event | The chosen step and its role, library entry where retained, model choice, declared scope, extra rights and the task's plan or Specialist. |
-| Starting an attempt | `StepStarted`, `RightsGranted` and the provider request in `Driver.cs` | The model requested, the model reported, the build and text marks, the grants and the tools the provider could receive. An attempt can stop before a request goes out. |
+| Starting an attempt | `StepStarted`, `RightsGranted` and the provider request in `Driver.cs` | The log can identify the requested model, build, text marks and extra grants. Only a test observing the request sees the final offer. A start alone cannot prove a request went out. |
 | Acting | `Rights.cs`, `StepTools.cs`, the driver's write checks and the task log | Being allowed a tool, being offered it, calling it and having a call refused are different facts. |
 
 Use the [architecture manual](../manual/architecture.md), [workflows](../manual/workflows.md)
@@ -32,18 +32,36 @@ An attempt's build is evidence, never an instruction to launch that build.
 
 ## The command
 
-`salon explain <task-id> <step-id> [--attempt <n>]`
+`salon explain <task-id> <step-id> [--attempt <n>] [--role]`
 
-With no number, show the latest started attempt of that step. If it has yet to run,
-show the saved step and say so. An explicit number selects only that attempt. Name
-the task, workflow, step and attempt in the answer. Reject an unknown task, step or
-requested attempt with a useful diagnostic and a failing exit status.
+Accept a task id or its task address through the usual lookup. Name the task,
+workflow and step. Fail with a diagnostic naming an unknown selector. Once the
+folder is known, require a readable `workflow.json` and a readable `events.jsonl`
+with a task start. A missing `task.json` leaves its metadata unknown when looking up by id.
+Reject an unreadable record that is present. Name the task and offending file,
+return failure and leave the folder alone. Missing optional fields in older
+records are gaps in evidence. A broken current configuration must not prevent
+reading the saved facts.
+
+With no number, select the last `StepStarted` for this step in log order and use
+its attempt number. With no start, show the saved step as unstarted. An explicit
+number must be positive and have a matching start. Gates have no numbered attempts.
+Show their recorded openings and decisions in order and reject `--attempt` for them.
+
+An interrupted step can start again under the same number (`Planner.cs`). Show
+every start of the selected step and number in order, separated by log sequence.
+For each, take matching events up to the next start of that step or the end of
+the log. Link call outcomes by call id. Keep grants, builds and calls with their
+own start. Mark a start with no finish as unfinished, even if a later start
+succeeded. Without evidence of a provider request, leave delivery unknown.
 
 Lead with the step's purpose. For a review, name the steps it judges. For a check,
 name the checks. For a gate, say who decides and whether the Desk gets a turn.
 For an agent, identify the role by the saved library reference or mark where possible
-and give its saved instructions on request with `--role`. Keep prompts, task text,
-tool arguments and results, environment values and credentials out of the report.
+and give only the saved step's role text on request with `--role`. If absent,
+say it is unavailable. Never reconstruct it from a current file or prompt.
+Omit task text, prompts, call arguments, raw refusals, results, environment values
+and credentials. Describe restrictions by their safe, structured fields.
 
 Keep three kinds of answer visibly apart.
 
@@ -56,10 +74,15 @@ Keep three kinds of answer visibly apart.
   path can establish the instructions without establishing which file supplied them.
   No calls in a log does not mean no tools were offered.
 
-For example, a reviewer that called a file tool but made no writes should be
-recognisably read-only from its scope. The call is evidence of use. Whether the
-reviewer could also have searched the web needs its own evidence. A later change
-to the model or tool settings must leave the account of the call intact.
+| Question | Recorded where present | Under today's rules | Unknown without further evidence |
+|---|---|---|---|
+| Where did the step come from? | Saved workflow id, assembly flag, library reference, role and marks | How a name or path resolves today | Original file or built-in source from an id alone |
+| Where could it write? | Declared scope, named territories, plan territory, Specialist identity and extra grants | Apply current protection and delegation to those facts | Former protected paths, Specialist authority and missing grants |
+| What tools did it have? | Calls and refusals by name, separately from grants | Explain conditional eligibility from the available inputs | Historical offer, endpoint and provider capabilities |
+
+For example, a reviewer is read-only because of its empty write scope. A file
+tool call establishes use. A refusal establishes a refused request. Neither
+establishes the full offer. Changing today's settings cannot change either event.
 
 ## Steps
 
@@ -68,12 +91,16 @@ to the model or tool settings must leave the account of the call intact.
   step and attempt as above. Keep a step that has yet to run distinct from an
   interrupted attempt and from an older log missing optional fields. Test a loop
   with two attempts and an intervening step so records cannot leak between them.
-  Use existing read failures for missing or unreadable required records. Do not
+  Also test two starts under one number, the first cut off before the provider
+  request, and a gate. Exercise missing and unreadable files separately.
+  Use existing read diagnostics where applicable. Do not
   resume, repair, lock for driving or append to the task.
 - [ ] [[b]] {after a} **Trace the workflow and role.** Explain the saved step's
   place, inputs, kind, role and model as above. Follow a built-in workflow, a
   repository workflow and a Desk assembly through the real selection paths. Test
-  the origins each retains, including a file with the same id as a built-in.
+  the origins each retains. Pass a built-in name and then an explicit path to
+  a different workflow with that same id. The name selects the built-in and the
+  path selects the file. Neither saved id alone proves its source.
   Change the source after start and check that the explanation still identifies
   the instructions used. Where the record loses the origin, report the gap.
   Distinguish a model reported by a provider from one requested at step start.
@@ -84,28 +111,33 @@ to the model or tool settings must leave the account of the call intact.
   the selected attempt's grants to the saved step. Exercise a writing step under
   a plan, a read-only reviewer and a delegated author whose authority is narrower
   than the task. Compare with changes the driver accepts or refuses. Leave missing
-  historical policy explicit.
+  historical policy explicit. Change and then remove the Specialist and its
+  settings. The saved facts must survive both changes without implying that a
+  missing current delegation was missing at the time.
 - [ ] [[d]] {after c} **Explain the tools of an attempt.** Link calls and refusals
-  by name to the selected attempt. Show which baseline rule, grant or condition
-  accounts for each available tool. Share the decisions behind `Rights.ToolsOf`,
-  `StepTools` and the provider hand-off. Keep side effects in Engine. If an input
-  such as endpoint availability is lost, give the condition without guessing its
-  value. Compare with the tools received at the provider boundary, including a
-  provider with no tool transport and a tool available only on a first attempt.
+  to the selected start by step, number and sequence. Report the historical
+  offer as unknown. Explain eligibility today using the rules behind `Rights.ToolsOf`,
+  `StepTools` and the provider hand-off. Account for naming, checks, questions,
+  plan steps, drafting, cited logs, file tools, configuration and transport.
+  Where an input is missing, name the condition and leave its outcome unknown.
+  Keep side effects in Engine. Only in tests, supply the known inputs and compare
+  the resulting offer with what reaches the provider. Include a provider with no
+  tool transport and a tool available only on a first attempt.
   A call that was refused must never appear as proof of a grant.
 - [ ] [[e]] {after d} **Offer explain on the command line.** Wire the read-only
   command through the CLI, including `--role`, help, errors and examples in
   `docs/salon/manual/commands.md`. Read the saved evidence even if current
   configuration cannot be loaded. Test through the in-process command that a
   person can follow a review back to its author and distinguish two attempts
-  after a settings change. Check the task files are unchanged and no provider,
+  after a settings change. Cover address lookup, a missing role and a broken
+  configuration. Check the task files are unchanged and no provider,
   check, server or worktree is started by inspection.
 - [ ] [[f]] {after e} **Record what a profile must explain.** Document the sources
   and limits of the report in `docs/salon/manual/architecture.md`. In
   `docs/salon/plugin-design.md` record what the three workflow paths actually
   retained and lost. For each gap say when the choice was made, which inputs a
   future profile comparison needs and which can only be known at an attempt.
-  Include one worked comparison with the provider request. Keep proposals for
+  Include one worked comparison from the provider boundary test. Keep proposals for
   new records separate from the manual's account of what exists.
 - [ ] [[g]] {after f; gate} **Review the explanation.** The person compares a
   review and a check or gate with their task records, then decides whether to
