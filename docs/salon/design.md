@@ -3133,6 +3133,26 @@ have then removed the PR-7 answer as it was effectively closed."
 Proposed: when an answer arrives, the agent checks its other open questions, withdraws those
 the answer settles, and says which, citing the answer. This holds for the Desk and owners too.
 
+### Observed: a Specialist ran on the cheapest model by default
+
+2026-12-18, Nova. All ten of Migration's turns ran on `claude-haiku-5-5`. No one chose that.
+Nova's `roleModels` sets `desk` and `owner` to Sonnet and says nothing of `specialist`, as
+manual/workflows.md and its example `model-roles.json` ask. `ModelSelection.ConversationModel`
+then falls back to a model named `strong`, and Nova has none, so it takes the first model
+listed, which is Haiku. Salon's own repository names a model `strong` and so gets Sonnet.
+
+Migration's misses were mostly of judgement: it dispatched before surveying, started a batch
+the moment the last landed, proposed a plan in the same turn it asked why its work was
+refused, left a settled question open, and held for a brief that had already landed in its
+definition. The person, 2026-12-18: "Orchestration is a complex task and requires deep
+understanding of the whole picture - Desks and Specialists should be probably on the higher end
+models, not the cheapest."
+
+Proposed: the agents that orchestrate, the Desk, plan owners and Specialists, run on a strong
+model. The example catalogue and the manual set all three. Where a repository leaves one unset,
+salon does not fall back to whichever model is listed first; it takes the default provider's
+heaviest model and the page says which, or it refuses the turn with the setting to add.
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
