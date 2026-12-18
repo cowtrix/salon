@@ -46,6 +46,9 @@ public static class AgentReports
     private static readonly (string Name, FindingKind Kind)[] Kinds =
         [("to fix", FindingKind.ToFix), ("unverified", FindingKind.Unverified), ("follow-up", FindingKind.FollowUp), ("note", FindingKind.Note)];
 
+    /// <summary>The kinds a new report may give. A log may still hold a note, which <see cref="Kinds"/> names.</summary>
+    private static readonly (string Name, FindingKind Kind)[] Taken = [.. Kinds.Where(k => k.Kind != FindingKind.Note)];
+
     private static readonly string Shape = "Give the findings as an array, each { \"kind\", \"title\", \"detail\" }.";
 
     private static readonly (string Name, ReportVerdict Verdict)[] Verdicts =
@@ -187,9 +190,9 @@ public static class AgentReports
 
                 var number = findings.Count + 1;
                 var (kind, title) = (Text(item, "kind"), Text(item, "title"));
-                if (Array.FindIndex(Kinds, k => k.Name == kind) is not (>= 0 and var at))
+                if (Array.FindIndex(Taken, k => k.Name == kind) is not (>= 0 and var at))
                 {
-                    return (null, $"The kind of finding {number} is not one of: {string.Join(", ", Kinds.Select(k => k.Name))}.");
+                    return (null, $"The kind of finding {number} is not one of: {string.Join(", ", Taken.Select(k => k.Name))}.");
                 }
 
                 if (title.Length == 0)
@@ -207,7 +210,7 @@ public static class AgentReports
                     return (null, $"The title of finding {number} must be one line.");
                 }
 
-                findings.Add(new Finding(Kinds[at].Kind, title, Text(item, "detail")));
+                findings.Add(new Finding(Taken[at].Kind, title, Text(item, "detail")));
             }
 
             return (findings, null);

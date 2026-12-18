@@ -369,10 +369,12 @@ report each one that is not among its findings, and to read the whole change onc
 passes the work. This holds for every Verify step.
 
 A reviewer answers with a verdict, `pass` or `fail`, and sends its findings with `send_report`.
-Each finding has a kind (`to fix`, `unverified`, `follow-up` or `note`), a title of at most 60
+Each finding has a kind (`to fix`, `unverified` or `follow-up`), a title of at most 60
 characters and a detail of any length. A longer title or another kind is refused, and a later
 call replaces an earlier one. The findings are the step's result, which the author sent back is
-given. A passed review with none has the result `pass`. A reviewer is not failed for sending no
+given. What is none of the three kinds goes in the reviewer's last message, which the author
+is not given where the reviewer sent findings. A log written by an earlier salon may hold a
+`note` finding, which is still read and drawn. A passed review with none has the result `pass`. A reviewer is not failed for sending no
 report: a failed review then has for its result what the reviewer wrote as text, at most the
 last 8,000 characters.
 
@@ -385,7 +387,7 @@ Otherwise, an author with a change to commit calls `describe_change` for the com
 An author, a planner among them, then sends a report with `send_report` before the step ends:
 a verdict, `done`, `partly done` or `needs you`, and findings of the same kinds. Any other
 verdict is refused, and a later call replaces an earlier one. The author's last message stays the
-step's result, with the full account. No loop reads the verdict, and an author is not failed for
+step's result, with the full account, and holds what is none of the three kinds. No loop reads the verdict, and an author is not failed for
 sending no report.
 
 A report may suggest one act to the person: Approve, Send back, Retry, Retry with a note, Add

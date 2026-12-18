@@ -271,8 +271,8 @@ public static class PromptBuilder
                 sb.Append("Give `findings` an array, each with `kind`, `title` and `detail`. The kinds:\n\n");
                 sb.Append("- `to fix`: something wrong that must be mended\n");
                 sb.Append("- `unverified`: something you could not check\n");
-                sb.Append("- `follow-up`: work worth doing that this change need not do\n");
-                sb.Append("- `note`: anything else the reader should know\n\n");
+                sb.Append("- `follow-up`: work worth doing that this change need not do\n\n");
+                sb.Append("Where something is none of the three kinds, say it in your last message. The author is not given your last message.\n\n");
                 sb.Append($"A title says what the finding is, in at most {AgentReports.LongestTitle} characters. The detail says what is wrong and where, and may be as long as it needs. ");
                 sb.Append("Say only what is particular to this review: no title or sentence that would be true of any review. A later call replaces an earlier one. ");
                 sb.Append($"You may suggest one act with `suggest`, such as approve or retry, with a reason of at most {AgentReports.LongestReason} characters that says only what differs this time. What is always true of the act is in the button's tip. ");

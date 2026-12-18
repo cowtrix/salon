@@ -918,7 +918,7 @@ public static class Scenes
             desk,
             "Desk",
             "It needs you: the export's merge waits on your word, since the checkout moved.",
-            report: new MessageReport(ReportVerdict.NeedsYou, [new Finding(FindingKind.Note, "The checkout moved", "")]));
+            report: new MessageReport(ReportVerdict.NeedsYou, [new Finding(FindingKind.Unverified, "The merge was not tried since the checkout moved", "")]));
         world.Propose(desk, "Desk", "Keep a retried charge's first id", "DEM-PR-1", Salon.UI.ProposalState.Approved, "DEM-TK-9");
     }
 
@@ -1199,8 +1199,7 @@ public static class Scenes
         {
             Report(task,
                 new Finding(FindingKind.Unverified, "Resuming was not tried on a full disk", "No test fills the disk. The write of the offset could fail after the rows are written."),
-                new Finding(FindingKind.FollowUp, "The importer has the same fault", "`Import.cs` keeps its offset in memory too."),
-                new Finding(FindingKind.Note, "The offset file is new", ""));
+                new Finding(FindingKind.FollowUp, "The importer has the same fault", "`Import.cs` keeps its offset in memory too."));
             task.Finish(review, true, "- unverified: Resuming was not tried on a full disk");
             task.Open(gate);
         });
