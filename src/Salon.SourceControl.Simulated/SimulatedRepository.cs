@@ -94,6 +94,9 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         }
     });
 
+    public IReadOnlyList<string> TagsBeginning(string prefix) => Locked<IReadOnlyList<string>>(() =>
+        [.. store.Tags.Keys.Where(tag => tag.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)]);
+
     public CommitInfo Describe(string commit) => Log(commit, 1)[0].Info;
 
     public IReadOnlyList<LogEntry> Log(string from, int count) => Locked<IReadOnlyList<LogEntry>>(() =>
@@ -215,7 +218,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
             return $"Not merged: changes in {changed} would be overwritten.";
         }
 
-        var result = ReferenceEquals(tree, theirs.Tree) ? theirs : store.Make([ours.Id, theirs.Id], author, message, tree);
+        var result = ReferenceEquals(tree, theirs.Tree) && !store.MergesMakeACommit ? theirs : store.Make([ours.Id, theirs.Id], author, message, tree);
         Take(tree, touched);
         store.MoveHead(result.Id);
         return null;

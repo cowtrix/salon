@@ -357,6 +357,21 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(two, repo.R.ResolveCommit("release-3"));
     }
 
+    [Fact]
+    public void The_tags_beginning_with_a_prefix_are_listed_in_order_those_with_slashes_included_and_no_branch()
+    {
+        var repo = Make();
+        Assert.Empty(repo.R.TagsBeginning("landed/plan"));
+        foreach (var tag in new[] { "landed/plan-2", "landed/plan", "landed/plan-x/deeper", "landed/plan-10", "landed/other" })
+        {
+            repo.R.Tag(tag, repo.Base);
+        }
+
+        repo.R.CreateBranch("landed/plan-branch", repo.Base);
+
+        Assert.Equal(["landed/plan", "landed/plan-10", "landed/plan-2", "landed/plan-x/deeper"], repo.R.TagsBeginning("landed/plan"));
+    }
+
     // ---- Describe, ResolveCommit, IsAncestor
 
     [Fact]

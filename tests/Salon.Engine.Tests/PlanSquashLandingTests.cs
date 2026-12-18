@@ -9,6 +9,7 @@ public class PlanSquashLandingTests
 {
     private static readonly Workflow Direct = Templates.Load("direct");
     private static readonly Address One = new("TST", "PL", 1);
+    private static readonly Address Two = new("TST", "PL", 2);
     private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
@@ -39,12 +40,21 @@ public class PlanSquashLandingTests
     }
 
     /// <summary>A plan whose first gate is shown.</summary>
-    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> Shown(SalonConfig config)
+    /// <param name="another">The document of a second plan, approved before the first.</param>
+    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> Shown(SalonConfig config, string? another = null)
     {
         var repo = new SimulatedTestRepo(config);
         repo.ConfigureUserName("test");
         repo.Write(Document, Text);
         repo.CommitPath(Document, "A plan");
+        if (another is not null)
+        {
+            const string path = "docs/salon/plans/TST-PL-2-another.md";
+            repo.Write(path, another);
+            repo.CommitPath(path, "Another plan");
+            PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**"], TimeProvider.System);
+        }
+
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         var scheduler = Scheduler(repo);
         await Start(repo, "t", "TST-PL-1a");
@@ -137,6 +147,224 @@ public class PlanSquashLandingTests
         Assert.Equal(head, Assert.Single(Log(repo).Read().OfType<LandingMerged>()).Commit);
         Assert.Empty(Log(repo).Read().OfType<LandingWithdrawn>());
         Assert.Null(Log(repo).State().Rejected);
+    }
+
+    /// <summary>A shown gate landed, and the log then left as if that was cut off before the landing was recorded.</summary>
+    private static void CutOffAfter(SimulatedTestRepo repo, string approved)
+    {
+        Approve(repo);
+        Forget(repo);
+        repo.MoveBranch(Plan, approved);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_recovery_tags_a_stretch_no_second_time(bool earlierDeleted)
+    {
+        var (repo, _) = await Shown(Squashing);
+        using var _1 = repo;
+        var earlier = Source(repo).Tag("salon/landed/tst/pl-1", repo.Head());
+        Approve(repo);
+        if (earlierDeleted)
+        {
+            repo.DeleteTag(earlier);
+        }
+
+        var tags = repo.Tags();
+        Forget(repo);
+
+        Scheduler(repo).Next(Noon);
+
+        Assert.Single(Log(repo).Read().OfType<LandingMerged>());
+        Assert.Equal(tags, repo.Tags());
+    }
+
+    [Fact]
+    public async Task Declining_a_plan_finishes_its_cut_off_landing_first()
+    {
+        var (repo, _) = await Shown(Squashing);
+        using var _1 = repo;
+        CutOffAfter(repo, Tip(repo));
+
+        PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System);
+
+        var ended = Log(repo).Read().Where(e => e is LandingMerged or PlanDeclined).Select(e => e.GetType()).ToList();
+        Assert.Equal([typeof(LandingMerged), typeof(PlanDeclined)], ended);
+    }
+
+    [Fact]
+    public async Task Taking_the_repositorys_branch_in_finishes_a_cut_off_landing()
+    {
+        var (repo, _) = await Shown(Squashing);
+        using var _1 = repo;
+        CutOffAfter(repo, Tip(repo));
+
+        TestEngine.Branches(Source(repo), repo.Source).TakeIn(Log(repo));
+
+        Assert.Equal(repo.Head(), Assert.Single(Log(repo).Read().OfType<LandingMerged>()).Commit);
+    }
+
+    [Fact]
+    public async Task Merging_a_task_into_the_plans_branch_finishes_a_cut_off_landing()
+    {
+        var (repo, _) = await Shown(Squashing);
+        using var _1 = repo;
+        var begun = Driver(repo, "src/u.txt", "more");
+        begun.Probe = (point, _, _) => point == DriverPoint.AfterStepStarted;
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => begun.StartAsync(Direct, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1c"] }));
+        CutOffAfter(repo, Tip(repo));
+
+        await Driver(repo, "src/u.txt", "more").ResumeAsync("u");
+
+        Assert.Single(Log(repo).Read().OfType<LandingMerged>());
+        Assert.NotNull(Log(repo).State().Tasks.Single(task => task.TaskId == "u").Merged);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_refused_fast_forward_the_squash_is_reused_unless_the_repositorys_branch_moved(bool moved)
+    {
+        var (repo, _) = await Shown(Squashing);
+        using var _1 = repo;
+        repo.Write("src/ok.txt", "not committed");
+
+        Assert.Null(Approve(repo).Commit);
+        Assert.Single(Log(repo).Read().OfType<LandingRefused>());
+        if (moved)
+        {
+            // By the catalogue alone, so the approved landing still stands.
+            repo.Write(Catalogue.RelativePath, "{}\n");
+            repo.CommitPath(Catalogue.RelativePath, "Record an address");
+        }
+
+        var tip = repo.Head();
+        Assert.Null(Approve(repo).Commit);
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        var landed = Approve(repo);
+
+        var made = Log(repo).Read().OfType<LandingSquashed>().ToList();
+        Assert.Equal(moved ? 2 : 1, made.Count);
+        Assert.Equal(made[^1].Commit, landed.Commit);
+        Assert.Equal(landed.Commit, repo.Head());
+        Assert.Equal([tip], Source(repo).Describe(repo.Head()).Parents);
+    }
+
+    [Fact]
+    public async Task A_squash_keeps_the_catalogue_changes_the_repositorys_branch_is_ahead_by()
+    {
+        var (repo, _) = await Shown(Squashing);
+        using var _1 = repo;
+        repo.Write(Catalogue.RelativePath, "{}\n\n");
+        repo.CommitPath(Catalogue.RelativePath, "Record an address");
+
+        Assert.NotNull(Approve(repo).Commit);
+
+        Assert.Equal("{}\n\n", Source(repo).ReadFileAt(repo.Head(), Catalogue.RelativePath));
+        Assert.Equal("pass", Source(repo).ReadFileAt(repo.Head(), "src/ok.txt"));
+    }
+
+    [Fact]
+    public async Task The_body_of_a_squash_lists_the_tasks_its_landing_carried_by_address()
+    {
+        var (repo, scheduler) = await Shown(Squashing);
+        using var _ = repo;
+        Approve(repo);
+        scheduler.Next(Noon);
+        await Start(repo, "u", "TST-PL-1c", "src/u.txt", "more");
+        await Show(repo, scheduler);
+
+        Approve(repo);
+
+        string Address(string id) => Log(repo).State().Tasks.Single(task => task.TaskId == id).Address;
+        var body = repo.MessageOf(repo.Head()).ReplaceLineEndings("\n").Split('\n');
+        Assert.Contains(Address("u"), body);
+        Assert.DoesNotContain(Address("t"), body);
+    }
+
+    [Fact]
+    public async Task A_step_of_another_plan_after_a_squashed_gate_starts_once_it_has_landed()
+    {
+        var (repo, scheduler) = await Shown(Squashing, "# Another\n\n- [ ] [[a]] {after TST-PL-1b} Build on it.\n- [ ] [[d]] {gate} Land.\n");
+        using var _ = repo;
+        Assert.DoesNotContain("TST-PL-2a", scheduler.Next(Noon).Select(step => step.Step));
+
+        Assert.NotNull(Approve(repo).Commit);
+        // The first look only takes the repository's branch in, and the checks are then owed.
+        scheduler.Next(Noon);
+        Assert.Null(await scheduler.CheckAsync(Two));
+
+        Assert.Contains("TST-PL-2a", scheduler.Next(Noon).Select(step => step.Step));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_mark_on_the_repositorys_branch_is_moved_up_to_and_never_merged(bool inTheWay)
+    {
+        var (repo, _) = await MarkAfterLanding();
+        using var _1 = repo;
+        var head = repo.Head();
+        if (inTheWay)
+        {
+            repo.Write(Document, "changed, not committed\n");
+            Assert.Throws<SalonSetupException>(() => TestEngine.Of<PlanMarksDone>(repo.Source).Mark(Source(repo), One, "b", PlanMarksDone.ByCommand, ""));
+            Assert.Equal(head, repo.Head());
+            return;
+        }
+
+        TestEngine.Of<PlanMarksDone>(repo.Source).Mark(Source(repo), One, "b", PlanMarksDone.ByCommand, "");
+
+        Assert.Equal([head], Source(repo).Describe(repo.Head()).Parents);
+    }
+
+    /// <summary>A plan landed whole, with a step of the person's left, where every merge would make a commit.</summary>
+    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> MarkAfterLanding()
+    {
+        var repo = new SimulatedTestRepo(Squashing);
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\n- [ ] [[f]] Work.\n- [ ] [[a]] {after f; gate} Land.\n- [ ] [[b]] {after a; human} Look.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var scheduler = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1f");
+        await Show(repo, scheduler);
+        Assert.NotNull(Approve(repo).Commit);
+        repo.NeverFastForwardOnMerge();
+        return (repo, scheduler);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Finishing_a_plan_moves_the_branch_up_and_never_merges(bool inTheWay)
+    {
+        using var repo = new SimulatedTestRepo(Squashing);
+        repo.Write(Document, "# A plan\n\n## Steps\n\n- [x] [[a]] Build it.\n");
+        repo.CommitPath(Document, "A plan");
+        repo.NeverFastForwardOnMerge();
+        var head = repo.Head();
+        if (inTheWay)
+        {
+            // Read as the committed document, and yet not the bytes the branch would be moved from.
+            repo.Write(Document, "# A plan\r\n\r\n## Steps\r\n\r\n- [x] [[a]] Build it.\r\n");
+        }
+
+        var output = new StringWriter();
+        var code = TestEngine.PlanCheck(repo.Root, output, repo.Source).Finish(["TST-PL-1"]);
+
+        if (inTheWay)
+        {
+            Assert.NotEqual(Salon.Cli.Program.Ok, code);
+            Assert.Contains("could not be merged", output.ToString());
+            Assert.Equal(head, repo.Head());
+        }
+        else
+        {
+            Assert.True(code == Salon.Cli.Program.Ok, output.ToString());
+            Assert.Equal([head], Source(repo).Describe(repo.Head()).Parents);
+        }
     }
 
     [Fact]

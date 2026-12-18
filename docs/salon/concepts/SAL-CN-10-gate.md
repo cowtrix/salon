@@ -110,7 +110,8 @@ body names the tasks it carries. The repository's branch gets no merge commit: i
 up to that commit. The plan's branch moves to the join (SAL-CN-9), and the stretch is tagged
 `salon/landed/sal/pl-1`. The plan's log records the stretch, the squash and the join before any
 branch moves. A landing cut off after the repository's branch moved is finished from that record
-before salon does anything else with the plan, and it can no longer be withdrawn or reverted.
+before salon does anything else with the plan, declining it included, and it can no longer be
+withdrawn or reverted. A stretch already tagged is not tagged again.
 `salon plan done` and `salon plan finish` likewise only move a checked-out branch up. With `merge`
 or no `landAs`, a landing is as said above.
 

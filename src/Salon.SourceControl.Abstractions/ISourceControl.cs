@@ -95,6 +95,9 @@ public interface IRepository
     /// </summary>
     string Tag(string name, string commit);
 
+    /// <summary>The names of the tags that begin with <paramref name="prefix"/>, in ordinal order.</summary>
+    IReadOnlyList<string> TagsBeginning(string prefix);
+
     /// <summary>A commit's parents, author and subject (the first line of its message). Throws when the commit is not there.</summary>
     CommitInfo Describe(string commit);
 

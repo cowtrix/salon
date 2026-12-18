@@ -163,6 +163,13 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         }
     }
 
+    // Filtered here: a pattern of git's matches whole parts of a name, or stops a star at a slash.
+    public IReadOnlyList<string> TagsBeginning(string prefix) =>
+        [.. Must(_main, null, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(tag => tag.StartsWith(prefix, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
+
     public CommitInfo Describe(string commit) =>
         Log(commit, 1) is [var entry] ? entry.Info : throw new SourceControlException($"Git gave no description of commit '{commit}'.");
 

@@ -45,7 +45,7 @@ internal static class PlanSquashes
             repository.AdvanceBranch(branch, moved, at);
         }
 
-        repository.Tag($"{Tags}{branch}", squash.Stretch);
+        TagStretch(repository, $"{Tags}{branch}", squash.Stretch);
         return new LandingMerged
         {
             Gate = squash.Gate,
@@ -55,6 +55,21 @@ internal static class PlanSquashes
             Join = squash.Join,
             NotTicked = squash.NotTicked,
         };
+    }
+
+    /// <summary>
+    /// Tags the stretch unless <paramref name="name"/>, or a numbered form of it, tags it already: a landing cut off
+    /// after its tag, with an earlier tag of the series deleted since, would otherwise be given a second.
+    /// </summary>
+    private static void TagStretch(IRepository repository, string name, string stretch)
+    {
+        bool OfSeries(string tag) => tag == name
+            || (tag.StartsWith($"{name}-", StringComparison.Ordinal) && tag[(name.Length + 1)..] is var number && number.Length > 0 && number.All(char.IsAsciiDigit));
+
+        if (!repository.TagsBeginning(name).Any(tag => OfSeries(tag) && repository.ResolveCommit(tag) == stretch))
+        {
+            repository.Tag(name, stretch);
+        }
     }
 
     /// <summary>
