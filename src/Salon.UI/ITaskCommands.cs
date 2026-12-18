@@ -106,6 +106,10 @@ public interface ITaskCommands
     /// <summary>Says something to the node named. Refused for a node that may not be talked to.</summary>
     Task<CommandOutcome> SendAsync(string nodeId, string text);
 
+    /// <summary>Withdraws a post of the board named, by the person. What is said to a board with <see cref="SendAsync"/> is a post.</summary>
+    Task<CommandOutcome> WithdrawPostAsync(string nodeId, long post) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
     /// <summary>
     /// Answers an open widget in the node's conversation with one of its options or with text. Refused for a node
     /// that may not be talked to, an item that is not an open widget, an option it does not have, or neither an option nor text.

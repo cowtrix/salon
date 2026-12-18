@@ -538,18 +538,17 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_board_shows_its_messages_and_nothing_to_write_with()
+    public async Task A_boards_posts_are_not_drawn_in_the_column_and_nothing_is_written_there()
     {
         var cut = List("swarm");
         var board = Find(n => n.Kind == NodeKind.Board);
         await Select(cut, board.Id);
 
         Assert.Equal("Board", Head(cut));
-        Assert.Equal(World.Board(board.Id)!.Messages.Reverse().Select(m => m.Text), Said(cut).Select(li => li.QuerySelector("p")!.TextContent));
-        Assert.Empty(Column(cut).QuerySelectorAll("form.say, textarea"));
-        // It is read in the detail and nothing is docked for it.
-        Assert.Empty(Column(cut).QuerySelectorAll(".docked, .talk"));
-        Assert.NotNull(Column(cut).QuerySelector(".column-detail section.conversation:not(.docked)"));
+        var posts = World.Board(board.Id)!.Posts;
+        Assert.NotEmpty(posts);
+        Assert.All(posts, post => Assert.DoesNotContain(post.Text, Column(cut).TextContent));
+        Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say, textarea"));
     }
 
     [Fact]
@@ -617,7 +616,7 @@ public class WorldColumnTests : PlaneContext
             await Select(with, node.Id);
 
             // A repository is written to through its Desk.
-            var speaks = node.MayBeTalkedTo || node.Kind == NodeKind.Repository ||(node.Kind == NodeKind.Task && Session.Children(node.Id).Any(c => c.MayBeTalkedTo));
+            var speaks = node.MayBeTalkedTo || node.Kind == NodeKind.Repository ||(node.Kind == NodeKind.Task && Session.Children(node.Id).Any(c => c.MayBeTalkedTo && c.Kind != NodeKind.Board));
             Assert.Equal(speaks, Column(with).QuerySelector("button.message") is not null);
             Assert.Empty(Column(with).QuerySelectorAll("form.say, textarea"));
         }
@@ -664,7 +663,7 @@ public class WorldColumnTests : PlaneContext
         Assert.Empty(BarSaid(bar));
         var board = Find(n => n.Kind == NodeKind.Board);
         await Select(cut, board.Id);
-        Assert.Equal(World.Board(board.Id)!.Messages.Count, Said(cut).Count);
+        Assert.DoesNotContain("Please keep going", bar.Find(".bar-panel").TextContent);
     }
 
     [Fact]
