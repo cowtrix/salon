@@ -64,11 +64,14 @@ public sealed class ResourceQueue : IResourceQueue
     private readonly TimeProvider _time;
     private readonly TimeSpan _poll;
     private readonly IMachineReadings? _readings;
+    private readonly TimeSpan _lockWait;
 
     /// <param name="readings">What is read of the machine to admit memory against what is free; without it only the budget decides.</param>
-    public ResourceQueue(string dataFolder, ResourceBudget budget, TimeProvider time, TimeSpan? poll = null, IMachineReadings? readings = null)
+    /// <param name="lockWait">How long one try at the lock lasts; <see cref="LockWait"/> where null.</param>
+    public ResourceQueue(string dataFolder, ResourceBudget budget, TimeProvider time, TimeSpan? poll = null, IMachineReadings? readings = null, TimeSpan? lockWait = null)
     {
         _dataFolder = dataFolder;
+        _lockWait = lockWait ?? LockWait;
         Budget = budget;
         _readings = readings;
         _time = time;
@@ -101,6 +104,7 @@ public sealed class ResourceQueue : IResourceQueue
     /// Waits for the claim to fit and be first in line, and returns it held; disposing it lets it go.
     /// A claim larger than the whole budget is refused at once and never waits. Cancelling leaves the line.
     /// <paramref name="queued"/> is called when the caller is first found waiting, and again each time its place changes.
+    /// A busy lock is tried again at the next poll; only a file that cannot be read or written ends the wait.
     /// </summary>
     public async Task<ResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
     {
@@ -116,41 +120,45 @@ public sealed class ResourceQueue : IResourceQueue
         var entry = new QueueEntry(id, request.Owner, request.Task, request.Step, self.Id, ProcessIdentity.StartOf(self),
             null, null, new Dictionary<string, int>(request.Claim), _time.GetUtcNow(), (long?)request.Takes?.TotalMilliseconds, request.Command);
 
-        Change(state =>
-        {
-            state.Waiters.Add(entry);
-            return true;
-        });
-
         var told = default(QueuePlace);
+        var joined = false;
         try
         {
             while (true)
             {
                 var seen = default(QueuePlace);
-                var granted = Change(state =>
+                var granted = false;
+                var looked = Look();
+                try
                 {
-                    seen = default;
-                    var place = state.Waiters.FindIndex(w => w.Id == id);
-                    if (place < 0)
+                    granted = Change(state =>
                     {
-                        // Dropped as though its process had gone; it asks again from the back.
-                        state.Waiters.Add(entry);
-                        return false;
-                    }
+                        var place = state.Waiters.FindIndex(w => w.Id == id);
+                        if (place < 0)
+                        {
+                            // Not in the line yet, or dropped as though its process had gone: it asks from the back.
+                            place = state.Waiters.Count;
+                            state.Waiters.Add(entry);
+                            joined = true;
+                        }
 
-                    var held = state.Claims.Select(c => new HeldClaim(c.Claim, _readings?.HoldsMb(c.Id))).ToList();
-                    var admitted = Budget.Admitted(held, state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), _readings?.Memory());
-                    if (!admitted.Contains(place))
-                    {
-                        seen = new QueuePlace(place + 1, state.Waiters.Count, Until(state, place, admitted));
-                        return false;
-                    }
+                        var held = state.Claims.Select(c => new HeldClaim(c.Claim, looked.Holds.GetValueOrDefault(c.Id))).ToList();
+                        var admitted = Budget.Admitted(held, state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), looked.Memory);
+                        if (!admitted.Contains(place))
+                        {
+                            seen = new QueuePlace(place + 1, state.Waiters.Count, Until(state, place, admitted));
+                            return false;
+                        }
 
-                    state.Waiters.RemoveAt(place);
-                    state.Claims.Add(entry with { At = _time.GetUtcNow() });
-                    return true;
-                });
+                        state.Waiters.RemoveAt(place);
+                        state.Claims.Add(entry with { At = _time.GetUtcNow() });
+                        return true;
+                    }, looked.Wanted);
+                }
+                catch (ResourceQueueBusyException)
+                {
+                    // The place is kept, or not yet taken: the next poll tries again.
+                }
 
                 if (granted)
                 {
@@ -171,7 +179,11 @@ public sealed class ResourceQueue : IResourceQueue
             // Cancelled, or the file went wrong: either way this caller is not waiting any more.
             try
             {
-                Change(state => state.Waiters.RemoveAll(w => w.Id == id) > 0);
+                // A waiter left behind by a process that lives on would hold the line for ever.
+                if (joined)
+                {
+                    QueueFiles.Patiently(() => Change(state => state.Waiters.RemoveAll(w => w.Id == id) > 0));
+                }
             }
             catch (ResourceQueueException)
             {
@@ -206,10 +218,10 @@ public sealed class ResourceQueue : IResourceQueue
         await ClaimAsync(request, cancel, queued).ConfigureAwait(false);
 
     internal void Release(string id) =>
-        Change(state => state.Claims.RemoveAll(c => c.Id == id) + state.Waiters.RemoveAll(w => w.Id == id) > 0);
+        QueueFiles.Patiently(() => Change(state => state.Claims.RemoveAll(c => c.Id == id) + state.Waiters.RemoveAll(w => w.Id == id) > 0));
 
     internal void Attach(string id, int processId, DateTimeOffset? startedAt) =>
-        Change(state =>
+        QueueFiles.Patiently(() => Change(state =>
         {
             var at = state.Claims.FindIndex(c => c.Id == id);
             if (at < 0)
@@ -219,7 +231,7 @@ public sealed class ResourceQueue : IResourceQueue
 
             state.Claims[at] = state.Claims[at] with { CommandProcessId = processId, CommandStartedAt = startedAt };
             return true;
-        });
+        }));
 
     internal void Rename(string id, string command) =>
         Change(state =>
@@ -246,9 +258,53 @@ public sealed class ResourceQueue : IResourceQueue
         return held && entry.CommandProcessId is { } command && ProcessIdentity.IsAlive(command, entry.CommandStartedAt);
     }
 
-    private static ResourceQueueState Clean(ResourceQueueState state) => new(
-        state.Claims.Where(c => Wanted(c, held: true)).ToList(),
-        state.Waiters.Where(w => Wanted(w, held: false)).ToList());
+    /// <param name="looked">What was already found of entries, keyed by id and command; the rest are asked about here.</param>
+    private static ResourceQueueState Clean(ResourceQueueState state, IReadOnlyDictionary<(string, int?), bool>? looked = null)
+    {
+        bool Kept(QueueEntry entry, bool held) =>
+            looked is not null && looked.TryGetValue((entry.Id, entry.CommandProcessId), out var wanted) ? wanted : Wanted(entry, held);
+
+        return new(state.Claims.Where(c => Kept(c, held: true)).ToList(), state.Waiters.Where(w => Kept(w, held: false)).ToList());
+    }
+
+    private sealed record Looked(IReadOnlyDictionary<(string, int?), bool> Wanted, IReadOnlyDictionary<string, long?> Holds, MemoryReading? Memory);
+
+    /// <summary>
+    /// Reads without the lock what a poll needs of processes and the machine, so that one poller does not keep the
+    /// others out while it asks. A process found gone stays gone, and one that goes afterwards is dropped at the next
+    /// poll; a claim granted afterwards has no reading, so the whole of it is kept back.
+    /// </summary>
+    private Looked Look()
+    {
+        ResourceQueueState state;
+        try
+        {
+            state = ReadState();
+        }
+        catch (ResourceQueueException)
+        {
+            // The read under the lock decides whether the file is at fault.
+            state = new([], []);
+        }
+
+        var wanted = new Dictionary<(string, int?), bool>();
+        var holds = new Dictionary<string, long?>();
+        foreach (var claim in state.Claims)
+        {
+            if (wanted[(claim.Id, claim.CommandProcessId)] = Wanted(claim, held: true))
+            {
+                holds[claim.Id] = _readings?.HoldsMb(claim.Id);
+            }
+        }
+
+        foreach (var waiter in state.Waiters)
+        {
+            wanted[(waiter.Id, waiter.CommandProcessId)] = Wanted(waiter, held: false);
+        }
+
+        // Read after what the claims hold: a command that grows in between is then counted against the machine twice, not never.
+        return new(wanted, holds, _readings?.Memory());
+    }
 
     private sealed class Working
     {
@@ -258,14 +314,14 @@ public sealed class ResourceQueue : IResourceQueue
     }
 
     /// <summary>Under the lock: reads the file, drops what has gone, lets <paramref name="change"/> alter it, and writes it if it differs.</summary>
-    private T Change<T>(Func<Working, T> change)
+    private T Change<T>(Func<Working, T> change, IReadOnlyDictionary<(string, int?), bool>? looked = null)
     {
         try
         {
             Directory.CreateDirectory(_dataFolder);
-            using var held = QueueFiles.Hold(_dataFolder, $"Another salon is changing the resource queue at {FilePath}. Try again.");
+            using var held = QueueFiles.Hold(_dataFolder, $"Another salon is changing the resource queue at {FilePath}. Try again.", _lockWait);
             var before = ReadState();
-            var cleaned = Clean(before);
+            var cleaned = Clean(before, looked);
             var working = new Working { Claims = [.. cleaned.Claims], Waiters = [.. cleaned.Waiters] };
             var result = change(working);
 

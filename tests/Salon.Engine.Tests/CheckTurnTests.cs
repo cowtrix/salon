@@ -87,6 +87,26 @@ public sealed class CheckTurnTests : IDisposable
     }
 
     [Fact]
+    public async Task A_run_that_finds_the_lock_busy_keeps_its_place_and_has_its_turn()
+    {
+        var first = Ask();
+        await first.Taken.WaitAsync(Soon);
+        var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var second = new CheckTurn(_data, () => waits.TrySetResult(), lockWait: TimeSpan.FromMilliseconds(30));
+        var taken = second.TakeAsync(_repository, "build", default);
+        await waits.Task.WaitAsync(Soon);
+
+        using (QueueFiles.Hold(_data, "busy"))
+        {
+            await Task.Delay(600);
+            Assert.False(taken.IsCompleted);
+        }
+
+        first.Turn.Dispose();
+        await taken.WaitAsync(Soon);
+    }
+
+    [Fact]
     public async Task A_turn_whose_holders_process_is_gone_is_passed_over()
     {
         Directory.CreateDirectory(_data);
