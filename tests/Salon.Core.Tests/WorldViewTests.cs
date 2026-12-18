@@ -729,13 +729,71 @@ public class WorldViewTests
         Assert.Empty(Inside(WithPlan(plan, StoppedTask(outcome) with { Finished = true })));
     }
 
-    [Theory]
-    [InlineData("at the gate")]
-    [InlineData("mid-step")]
-    public void A_task_that_has_not_stopped_marks_nothing(string log)
+    [Fact]
+    public void A_task_that_does_not_wait_marks_nothing()
     {
-        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Running, "r")]), In("demo", log) with { Plan = PlanAddress.ToString() });
+        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Running, "r")]), In("demo", "mid-step") with { Plan = PlanAddress.ToString() });
 
+        Assert.Empty(Inside(world));
+    }
+
+    private static List<string> Waits(WorldView world) => [.. world.Nodes.Where(WaitRule.Counted).Select(n => n.Id)];
+
+    [Theory]
+    [InlineData("a task at its gate", "demo/r")]
+    [InlineData("a task with a question", "demo/r")]
+    [InlineData("an escalation on a task", "demo/r")]
+    [InlineData("a plan's gate", "b")]
+    [InlineData("a human step", "b")]
+    [InlineData("a refused landing", "b")]
+    [InlineData("an escalation on a step", "b")]
+    public void What_waits_is_counted_at_itself_and_everything_holding_it_waits_inside(string cause, string at)
+    {
+        var task = In("demo", cause == "a task at its gate" ? "at the gate" : "mid-step") with { Plan = PlanAddress.ToString() };
+        if (cause == "a task with a question")
+        {
+            task = task with { EndedAsking = true };
+        }
+
+        var held = at == "b" ? PStep("b", PlanStepState.Waiting) : PStep("b", PlanStepState.Running, "r");
+        var plan = APlan(steps: [PStep("a", PlanStepState.Done), held]);
+        plan = cause switch
+        {
+            "a plan's gate" => plan with { Steps = [plan.Steps[0], held with { State = PlanStepState.AtGate }] },
+            "a human step" => plan with { Steps = [plan.Steps[0], held with { YourTurn = true }] },
+            "a refused landing" => plan with { Landing = new PlanLandingView("b", "Land.", "c", false, true) { Refused = new LandingRefusal("b", "dirty", []) } },
+            "an escalation on a task" => plan with { Escalations = [Up("t", task: "r")] },
+            "an escalation on a step" => plan with { Escalations = [Up("s", step: "b")] },
+            _ => plan,
+        };
+
+        var world = at == "b" ? WithPlan(plan) : WithPlan(plan, task);
+
+        var planId = WorldView.PlanNodeId("demo", PlanAddress);
+        var waiting = at == "b" ? StepId("b") : at;
+        Assert.Equal([waiting], Waits(world));
+        Assert.Equal(at == "b" ? [planId] : [planId, StepId("b")], Inside(world));
+    }
+
+    [Theory]
+    [InlineData("unapproved")]
+    [InlineData("a change")]
+    [InlineData("a choice")]
+    [InlineData("an escalation")]
+    public void What_a_plan_itself_asks_marks_its_own_node_and_no_other(string cause)
+    {
+        var plan = APlan(steps: [PStep("a", PlanStepState.Waiting)]);
+        plan = cause switch
+        {
+            "unapproved" => plan with { Unapproved = true, Runs = false },
+            "a change" => plan with { Change = new PlanChangeView(1, "More.", []) },
+            "a choice" => plan with { Choices = [new PlanChoiceView(new GateChoice("c", "Which?", []), null, true)] },
+            _ => plan with { Escalations = [Up("budget")] },
+        };
+
+        var world = WithPlan(plan);
+
+        Assert.Equal([WorldView.PlanNodeId("demo", PlanAddress)], Waits(world));
         Assert.Empty(Inside(world));
     }
 

@@ -44,7 +44,7 @@ internal static class PlaneLabels
 
     internal static LabelRank Rank(WorldNode node, bool selected) =>
         selected ? LabelRank.Selected
-        : node.WaitsOnHuman || node.WaitsInside || node.AsksYou || node.State is NodeState.AwaitingHuman or NodeState.Escalated ? LabelRank.WaitsOnYou
+        : node.WaitsOnHuman || node.WaitsInside || node.State is NodeState.AwaitingHuman or NodeState.Escalated ? LabelRank.WaitsOnYou
         : node.State == NodeState.Running || node.Checking ? LabelRank.UnderWay
         : node.Kind is NodeKind.Desk or NodeKind.Repository ? LabelRank.Desk
         : node.Live || node.State == NodeState.Waiting ? LabelRank.NotFinished

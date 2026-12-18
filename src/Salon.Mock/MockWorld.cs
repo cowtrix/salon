@@ -1052,7 +1052,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         if (waiting.Count > 0)
         {
             var tasksAsking = nodes.Where(n => waiting.Contains(n.Id) && n.TaskId is not null).Select(n => WorldView.TaskNodeId(n.Repository!, n.TaskId!)).ToHashSet();
-            nodes = [.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? n with { WaitsOnHuman = true } : n)];
+            nodes = [.. WaitRule.Inside([.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? WaitRule.Asking(n) : n)], [])];
         }
 
         _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
