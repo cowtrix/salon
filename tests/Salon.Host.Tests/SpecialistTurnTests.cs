@@ -43,20 +43,22 @@ public sealed class SpecialistTurnTests : IDisposable
         var activations = new SpecialistActivations(_data.Path);
         Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
         _commands = new TurnCommands(this);
-        _runner = new PlanRunner(
-            new FixedRepositories(_listed),
-            _commands,
-            TestEngine.Of<PlanSchedulerFactory>(_repo.Source),
-            TestEngine.Of<RetryWaitsFactory>(_repo.Source),
-            TestEngine.Of<LimitResetsFactory>(_repo.Source),
-            TestEngine.Of<StalledTasksFactory>(_repo.Source),
-            TestEngine.Of<SpendingLimitFactory>(_repo.Source),
-            TestEngine.Of<PauseChecksFactory>(_repo.Source),
-            TimeProvider.System,
-            resources: null,
-            _data.Path,
-            owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source));
+        _runner = NewRunner();
     }
+
+    private PlanRunner NewRunner() => new(
+        new FixedRepositories(_listed),
+        _commands,
+        TestEngine.Of<PlanSchedulerFactory>(_repo.Source),
+        TestEngine.Of<RetryWaitsFactory>(_repo.Source),
+        TestEngine.Of<LimitResetsFactory>(_repo.Source),
+        TestEngine.Of<StalledTasksFactory>(_repo.Source),
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source),
+        TestEngine.Of<PauseChecksFactory>(_repo.Source),
+        TimeProvider.System,
+        resources: null,
+        _data.Path,
+        owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source));
 
     public void Dispose()
     {
@@ -181,12 +183,18 @@ public sealed class SpecialistTurnTests : IDisposable
 
         Assert.NotEqual(Program.Ok, exit);
         Assert.Contains("paused", output);
+        var said = await Salon("specialist", "say", _listed.Key, Name, "Read the notes.");
+        Assert.NotEqual(Program.Ok, said.ExitCode);
+        Assert.Contains("paused", said.Output);
+        // A new server holds it too.
+        await NewRunner().RunOnceAsync();
         Assert.Equal(0, Specialist.Turns);
         Assert.Null(Specialist.LastProblem);
 
         pauses.Resume(repository, PauseNode.Repository);
         Assert.Equal(1, await Tick());
         Assert.Contains("activated", Told);
+        Assert.Contains("Read the notes.", Told);
     }
 
     [Fact]

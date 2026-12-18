@@ -446,6 +446,28 @@ public sealed class OwnerNews(
         return stopped;
     }
 
+    /// <summary>The tasks still stopped for the budget of a plan the Desk added to, where it is no longer used up.</summary>
+    public IReadOnlyList<string> StoppedThoughRaised()
+    {
+        var stopped = new List<string>();
+        foreach (var plan in Approved())
+        {
+            try
+            {
+                var log = new PlanLog(repositoryRoot, plan);
+                if (log.State() is { Approved: true, Declined: null, DeskAdded: > 0 })
+                {
+                    stopped.AddRange(Stopped(plan, log));
+                }
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return stopped;
+    }
+
     /// <summary>The plan's tasks that stopped for its budget, where it is no longer used up. None where that cannot be read.</summary>
     private IReadOnlyList<string> Stopped(Address plan, PlanLog log)
     {

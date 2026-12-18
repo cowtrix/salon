@@ -271,6 +271,23 @@ public class PlanSchedulerTests
     }
 
     [Fact]
+    public void A_paused_plan_takes_no_room_from_another_plans_steps()
+    {
+        const string two = "docs/salon/plans/TST-PL-2-another.md";
+        using var repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig with { Running = 1 });
+        repo.ConfigureUserName("test");
+        repo.Write(two, "# Another\n\n- [ ] [[a]] Second.\n- [ ] [[b]] {gate} Land.\n");
+        repo.CommitPath(two, "Another plan");
+        Approve(repo, One, Document, "# A plan\n\n- [ ] [[a]] First.\n- [ ] [[b]] {gate} Land.\n");
+        PlanApprovals.Approve(repo.Root, repo.Source, new("TST", "PL", 2), 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var scheduler = Scheduler(repo);
+        scheduler.Paused = plan => plan == One;
+
+
+        Assert.Equal(["TST-PL-2a"], Next(scheduler));
+    }
+
+    [Fact]
     public void The_steps_of_the_plan_approved_first_come_before_another_plans()
     {
         const string two = "docs/salon/plans/TST-PL-2-another.md";
