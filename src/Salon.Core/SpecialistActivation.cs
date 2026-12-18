@@ -10,7 +10,7 @@ namespace Salon.Core;
 /// <param name="Declined">The <see cref="SpecialistDifference.Fingerprint"/> of the difference the person last declined.</param>
 public sealed record SpecialistActivation(string Name, bool Active, Specialist? Accepted, string? Declined)
 {
-    /// <summary>A paused Specialist takes no new turn and dispatches nothing. Its running tasks go on.</summary>
+    /// <summary>A paused Specialist takes no new turn and dispatches nothing. Its tasks stop at their next safe point.</summary>
     public bool Paused { get; init; }
 
     /// <summary>

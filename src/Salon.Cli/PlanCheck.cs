@@ -648,6 +648,7 @@ public sealed class PlanCheck
             TaskOutcome.Escalated => "Escalated",
             TaskOutcome.BudgetExceeded => "Over budget",
             TaskOutcome.ProviderLimit => "Provider limit",
+            TaskOutcome.Paused => "Paused",
             _ => task.Stalled ? "Stalled" : "Under way",
         }
         : "Under way";

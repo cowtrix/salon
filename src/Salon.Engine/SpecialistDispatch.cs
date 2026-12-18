@@ -170,6 +170,7 @@ internal sealed class SpecialistDispatch(string folder, string name, IRepository
                 TaskOutcome.Escalated => "escalated",
                 TaskOutcome.BudgetExceeded => "stopped for budget",
                 TaskOutcome.ProviderLimit => "stopped at the provider's limit",
+                TaskOutcome.Paused => "paused",
                 _ => state.Outcome.ToString(),
             };
         return $"Task {taskId}{(state.Address is { } address ? $" ({address})" : "")}: {stands}.";

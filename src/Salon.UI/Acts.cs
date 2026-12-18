@@ -264,7 +264,7 @@ public static class Acts
         { GivenUp: true, Outcome: TaskOutcome.Approved } => Stands.Finished,
         { MergeWaits: true } => Stands.HeldMerge,
         { Finished: true } or { GivenUp: true } => Stands.Finished,
-        { ProviderStop: not null } => Stands.Stopped,
+        { ProviderStop: not null } or { Outcome: TaskOutcome.Paused } => Stands.Stopped,
         { Outcome: TaskOutcome.Escalated } => Stands.Escalated,
         { BudgetStop: { Until: null, Plan: null } } => Stands.OverBudget,
         { BudgetStop: not null } => Stands.Stopped,

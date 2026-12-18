@@ -57,6 +57,16 @@ before its log recorded that the task started. It gets a new `TK` number and the
 address. Where the log records the start, `salon task` refuses the id, and `salon resume <task-id>`
 continues the task from its log.
 
+`salon task`, and so a dispatch, is refused while a pause holds the new task: of the
+repository, of its plan or of the Specialist dispatching it. The refusal names what is paused.
+
+A paused task stops before its next agent step or check step, shows Paused and keeps its branch
+and worktree. `salon resume <task-id>` lifts the task's own pause and drives it on; where its
+plan, the repository or its Specialist is paused, it is refused and says which. A gate's
+approval still merges. A retry, a send back, an answer or an added budget is recorded, and the
+next step runs after the resume. A paused task can be declined, and must be before it is
+archived.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
@@ -65,7 +75,7 @@ salon retry <task-id> [--note <text>]                         after an escalatio
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
-salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
+salon resume <task-id>                                        a paused task, a task nothing is driving, or one stopped at the limit
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon answer <task-id> <question> <text>                      a planning task's question, by its number: answers it, or follows it up
 salon answer <task-id> <question> --option <letter> [<text>]  takes an option of choices not yet answered

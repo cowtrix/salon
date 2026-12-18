@@ -771,6 +771,33 @@ public class PlanSchedulerTests
     }
 
     [Fact]
+    public async Task A_paused_plan_holds_its_task_against_a_resume_and_takes_no_new_one()
+    {
+        using var repo = Approved();
+        var pauses = new InMemoryPauses();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        driver.Pauses = pauses;
+        pauses.Pause(repo.Source.Open(repo.Root, new("test", "test@localhost")), PauseNode.Plan("TST-PL-1"));
+        var started = await Assert.ThrowsAsync<SalonSetupException>(() => driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1b"] }));
+        Assert.Contains("plan TST-PL-1", started.Message, StringComparison.Ordinal);
+
+        pauses.Resume(repo.Source.Open(repo.Root, new("test", "test@localhost")), PauseNode.Plan("TST-PL-1"));
+        driver.Probe = (point, step, _) =>
+        {
+            if (point == DriverPoint.AfterStepStarted && step == "implement")
+            {
+                pauses.Pause(repo.Source.Open(repo.Root, new("test", "test@localhost")), PauseNode.Plan("TST-PL-1"));
+            }
+
+            return false;
+        };
+        Assert.Equal(TaskOutcome.Paused, (await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1b"] })).Outcome);
+
+        var resumed = await Assert.ThrowsAsync<SalonSetupException>(() => driver.ResumeAsync("t", liftPause: true));
+        Assert.Contains("held by plan TST-PL-1", resumed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Nothing_is_taken_in_while_the_limit_on_running_tasks_leaves_no_room_for_a_step()
     {
         using var repo = Approved(config: DefaultConfig with { Running = 1 });

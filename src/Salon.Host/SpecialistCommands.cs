@@ -156,7 +156,7 @@ public sealed class SpecialistCommands(
     });
 
     public Task<CommandOutcome> PauseAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
-        Said(controls.Pause(opened, specialist), moved => $"{moved} is paused. Running tasks go on."));
+        Said(controls.Pause(opened, specialist), moved => $"{moved} is paused. Its tasks stop at their next safe point."));
 
     public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
         Said(controls.Resume(opened, specialist), moved => $"{moved} is resumed."));

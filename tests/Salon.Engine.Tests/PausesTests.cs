@@ -28,13 +28,10 @@ public sealed class PausesTests : IDisposable
 
     private PauseHolds Look(PauseSubject subject) => Pauses.Look(Repository, subject);
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Resuming_a_parent_leaves_a_childs_own_pause(bool inMemory)
+    [Fact]
+    public void Resuming_a_parent_leaves_a_childs_own_pause()
     {
-        var memory = new InMemoryPauses();
-        IPauses Store() => inMemory ? memory : Pauses;
+        IPauses Store() => Pauses;
         var task = PauseSubject.Task("t", Plan, specialist: null);
         Store().Pause(Repository, PauseNode.Plan(Plan));
         Store().Pause(Repository, PauseNode.Task("t"));

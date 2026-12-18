@@ -39,6 +39,13 @@ public class MayArchiveTests
     }
 
     [Fact]
+    public void A_paused_task_is_declined_before_it_is_archived()
+    {
+        Assert.False(ITaskCommands.MayArchive(Task(TaskOutcome.Paused)));
+        Assert.Contains("Decline it first", ITaskCommands.ArchiveRefusal(Task(TaskOutcome.Paused)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_running_task_nothing_drives_may_be_archived()
     {
         Assert.True(ITaskCommands.MayArchive(Task(TaskOutcome.Running)));

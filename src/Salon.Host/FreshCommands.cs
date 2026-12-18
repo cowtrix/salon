@@ -72,7 +72,7 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, Wo
         }
 
         return archive && !ITaskCommands.MayArchive(task)
-            ? Task.FromResult(new CommandOutcome(false, "A task that is running cannot be archived."))
+            ? Task.FromResult(new CommandOutcome(false, ITaskCommands.ArchiveRefusal(task)))
             : FreshAsync(() => inner.ArchiveAsync(repository, taskId, archive));
     }
 

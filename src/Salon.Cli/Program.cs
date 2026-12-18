@@ -278,7 +278,7 @@ public sealed class Program
                 ["update", var taskId] => await UpdateAsync(taskId),
                 ["decline", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["decline", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
-                ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
+                ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId, liftPause: true)),
                 ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
                 ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
                 ["answer", var taskId, var question, "--option", var option] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", option, withdraw: false),
@@ -1201,6 +1201,11 @@ public sealed class Program
         if (result.Fault is { } fault)
         {
             Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
+        }
+
+        if (result.Outcome == TaskOutcome.Paused && !result.Declined)
+        {
+            Out.WriteLine($"paused. Once nothing holds it: salon resume {result.TaskId}");
         }
 
         if (result.Outcome == TaskOutcome.ProviderLimit && !result.Declined)

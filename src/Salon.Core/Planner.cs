@@ -17,7 +17,7 @@ public sealed record Finish(TaskOutcome Outcome) : DriverAction;
 
 public sealed record WaitForGate(string StepId) : DriverAction;
 
-/// <summary>The task escalated, or stopped for budget or at the provider's limit, and goes no further until it is moved from outside.</summary>
+/// <summary>The task escalated, stopped for budget or at the provider's limit, or is paused, and goes no further until it is moved from outside.</summary>
 public sealed record WaitForHuman : DriverAction;
 
 /// <summary>A step ended asking, and goes no further until the person has answered what it waits on.</summary>
@@ -40,7 +40,7 @@ public static class Planner
         {
             case TaskOutcome.AwaitingGate:
                 return new WaitForGate(state.CurrentStep!);
-            case TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit when !state.GivenUp:
+            case TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit or TaskOutcome.Paused when !state.GivenUp:
                 return new WaitForHuman();
             case TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit or TaskOutcome.Rejected or TaskOutcome.Approved:
                 return new Finish(state.Outcome);

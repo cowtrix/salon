@@ -529,7 +529,7 @@ public static class Scenes
         });
         world.AddSpecialist("demo", new SpecialistPicture("Resting", SpecialistPhase.Paused)
         {
-            Why = "Paused. It takes no new turn and dispatches nothing. Running tasks go on.",
+            Why = "Paused. It takes no new turn and dispatches nothing. Its tasks stop at their next safe point.",
             Goal = "Statements are checked against the ledger.",
             Spend = new(40_000, 300_000, 420_000, 2_000_000),
         });

@@ -180,7 +180,7 @@ public sealed class Driver
     public string? DataFolder { get; set; }
 
     /// <summary>What is paused on this machine; null without a data folder.</summary>
-    internal IPauses? Pauses { get; }
+    internal IPauses? Pauses { get; set; }
 
     /// <summary>The version of the build this driver is part of, which the engine cannot tell for itself; empty where none is known.</summary>
     public string BuildVersion { get; set; } = "";
@@ -324,6 +324,12 @@ public sealed class Driver
         if (!Validator.IsValidTaskId(taskId) || Addresses.Parse(taskId) is not null)
         {
             throw new SalonSetupException(SetupError.InvalidTaskId, $"'{taskId}' is not a usable task id.");
+        }
+
+        if (Pauses?.Look(_repo, PauseSubject.Task(taskId, plan?.State.Plan, options.Specialist)) is { Held: true } paused)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn,
+                $"No task can start: it would be held by {string.Join(" and ", paused.Parents.Select(p => p.Describe()).DefaultIfEmpty(PauseNode.Task(taskId).Describe()))}, which is paused. Resume that first.");
         }
 
         var task = new Work(this, taskId, authority is null ? workflow.WithinTerritory(plan?.State.Territory) : workflow, config);
@@ -519,11 +525,33 @@ public sealed class Driver
         return (address, catalogue.LeftUncommitted);
     }
 
-    public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default)
+    /// <param name="liftPause">True where a person resumes the task by name, which lifts a pause of its own first.</param>
+    public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default, bool liftPause = false)
     {
         using var held = Hold(taskId);
         return await OnAsync(taskId, held, async task =>
         {
+            if (task.PausedBy() is { } holds)
+            {
+                // Refused before anything is lifted or recorded: a child is not resumed alone while a parent holds it.
+                if (holds.ResumeRefusal is { } parent)
+                {
+                    throw new SalonSetupException(SetupError.NothingToActOn, parent);
+                }
+
+                if (!liftPause)
+                {
+                    throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is paused. Resume it with: salon resume {taskId}");
+                }
+
+                Pauses!.Resume(_repo, PauseNode.Task(taskId));
+            }
+
+            if (task.State is { Outcome: TaskOutcome.Paused, Finished: false, GivenUp: false })
+            {
+                task.Append(new TaskResumed { By = _repo.UserName() });
+            }
+
             if (task.State is { Outcome: TaskOutcome.BudgetExceeded, LimitUntil: not null, Finished: false, GivenUp: false })
             {
                 if (Limit.Refusal(ConfigLoader.Load(_repo.RootFolder), task.State.Specialist) is { } refusal)
@@ -940,14 +968,15 @@ public sealed class Driver
                 case { WaitsOnAnswers: true, CurrentStep: { } asking }:
                     task.Append(new Escalated { StepId = asking, Reason = $"Declined while it waited on answers, by {given.By}." });
                     return given;
-                case { Outcome: TaskOutcome.Running, Finished: false }:
+                case { Outcome: TaskOutcome.Running or TaskOutcome.Paused, Finished: false }:
+                    var how = task.State.Outcome == TaskOutcome.Paused ? "Declined while it was paused" : "Stopped while it ran";
                     if (task.State is { Phase: StepPhase.InProgress, CurrentStep: { } under })
                     {
                         var unanswered = task.Workflow.Steps.Any(s => s.Id == under && s.RunsOnProvider);
-                        task.Append(new StepFinished { StepId = under, Attempt = task.State.CurrentAttempt, Succeeded = false, NoAnswer = unanswered, Result = $"Stopped while it ran, by {given.By}." });
+                        task.Append(new StepFinished { StepId = under, Attempt = task.State.CurrentAttempt, Succeeded = false, NoAnswer = unanswered, Result = $"{how}, by {given.By}." });
                     }
 
-                    task.Append(new Escalated { StepId = task.State.CurrentStep ?? task.Workflow.Steps[0].Id, Reason = $"Stopped while it ran, by {given.By}." });
+                    task.Append(new Escalated { StepId = task.State.CurrentStep ?? task.Workflow.Steps[0].Id, Reason = $"{how}, by {given.By}." });
                     return given;
                 default:
                     throw new SalonSetupException(SetupError.NothingToActOn,
@@ -1483,6 +1512,13 @@ public sealed class Driver
             }
         }
 
+        /// <summary>
+        /// The pauses that hold the task, or null where none does. A pauses file that cannot be read throws, and is
+        /// never taken to hold nothing.
+        /// </summary>
+        public PauseHolds? PausedBy() =>
+            driver.Pauses?.Look(Repo, PauseSubject.Task(taskId, State.Plan, State.Specialist)) is { Held: true } holds ? holds : null;
+
         private async Task<TaskResult> DriveAsync(CancellationToken cancellationToken)
         {
             _answered = false;
@@ -1493,6 +1529,10 @@ public sealed class Driver
                 WriteTakenIn();
                 switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
+                    // First: a held task starts nothing, and is not stopped at a budget or for anything else it would have started.
+                    case RunStep when PausedBy() is { } holds:
+                        Append(new TaskPaused { Held = [.. holds.Reasons] });
+                        break;
                     // Asked with the task already held, so that an archive either counts it as running or is seen here.
                     case RunStep step when step.Step.RunsOnProvider && State.Specialist is { } delegator && driver.Limit.ArchivedRefusal(delegator) is { } retired:
                         Append(new Escalated { StepId = step.Step.Id, Reason = retired });
@@ -1732,6 +1772,12 @@ public sealed class Driver
             var running = driver._running.For(Repo.RootFolder);
             while (true)
             {
+                // Left unadmitted, so that the loop records the pause and lets go.
+                if (PausedBy() is not null)
+                {
+                    return;
+                }
+
                 var limit = config.RunningOrDefault;
                 try
                 {
@@ -2347,7 +2393,8 @@ public sealed class Driver
             }
 
             var names = workflow.Steps.Where(s => s.Kind == StepKind.Check).SelectMany(s => s.Checks).Distinct(StringComparer.Ordinal).ToList();
-            if (names.Count == 0)
+            // Left unrecorded, as checks not yet run, for whatever next finds the branch unchecked.
+            if (names.Count == 0 || PausedBy() is not null)
             {
                 return;
             }
@@ -2685,9 +2732,34 @@ public sealed class Driver
         /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
         /// with none, nothing is recorded.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null)
+        /// <summary>Cancels <paramref name="release"/> if a pause comes to hold the task while it waits for the machine.</summary>
+        private async Task WatchWaitAsync(CancellationTokenSource release, CancellationToken waiting)
+        {
+            try
+            {
+                while (PausedBy() is null)
+                {
+                    await Task.Delay(driver.RunningPoll, waiting);
+                }
+
+                release.Cancel();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (SalonSetupException)
+            {
+                // The loop reads the pauses again, and stops with the reason.
+                release.Cancel();
+            }
+        }
+
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null,
+            CancellationTokenSource? release = null)
         {
             var waitingSince = 0L;
+            using var waiting = new CancellationTokenSource();
+            var watch = Task.CompletedTask;
             return await CheckRuns.RunAsync(
                 config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
                 (place, claim) =>
@@ -2697,9 +2769,15 @@ public sealed class Driver
                     {
                         Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
                     }
+
+                    if (release is not null)
+                    {
+                        watch = WatchWaitAsync(release, waiting.Token);
+                    }
                 },
                 claim =>
                 {
+                    waiting.Cancel();
                     if (waitingSince != 0 && of is { } waited)
                     {
                         Append(new ResourceGranted
@@ -2712,7 +2790,7 @@ public sealed class Driver
                         });
                     }
                 },
-                cancellationToken,
+                release?.Token ?? cancellationToken,
                 Addresses.Parse(State.WritesPlan),
                 State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
                 selected,
@@ -2728,6 +2806,7 @@ public sealed class Driver
             var faulted = false;
             var baseFailed = false;
             var changed = ChangedFromBase(head);
+            var ran = false;
             List<string> skipped = [];
             foreach (var name in step.Checks)
             {
@@ -2742,14 +2821,22 @@ public sealed class Driver
 
                 CheckOutcome outcome;
                 var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
+                // Until a check of this attempt has run, a wait for the machine is one a pause may end.
+                using var release = ran ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 try
                 {
                     using var turn = new CheckTurn(driver.DataFolder);
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected),
+                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected, release),
                         () => ChangedUpTo(head));
+                    ran = true;
+                }
+                catch (OperationCanceledException) when (release is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
+                {
+                    // Left in progress, as an interrupted attempt: the loop records the pause, and a resume runs the step again.
+                    return;
                 }
                 catch (ResourceQueueException e)
                 {

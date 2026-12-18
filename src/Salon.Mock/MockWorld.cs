@@ -523,7 +523,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
         if (archive && !ITaskCommands.MayArchive(task))
         {
-            return new CommandOutcome(false, "A task that is running cannot be archived.");
+            return new CommandOutcome(false, ITaskCommands.ArchiveRefusal(task));
         }
 
         _ = archive ? _archived.Add((repository, taskId)) : _archived.Remove((repository, taskId));

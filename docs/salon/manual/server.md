@@ -560,8 +560,8 @@ what a model does or what Nova holds.
 
 **How to stop**
 
-- **Pause** stops new turns and dispatch at once. Running tasks go on, and what it hears is
-  kept for **Resume**.
+- **Pause** stops new turns and dispatch at once. Its tasks stop at their next safe point,
+  before their next step, and what it hears is kept for **Resume**.
 - **Archive** is refused while a turn or a running task of its own runs; the page names what.
   Confirm it with the Specialist named. It cannot be undone, and a gate it left stays yours.
 - **A grant is withdrawn** at once when its definition is committed with less: a narrower
