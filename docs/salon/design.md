@@ -3153,6 +3153,10 @@ model. The example catalogue and the manual set all three. Where a repository le
 salon does not fall back to whichever model is listed first; it takes the default provider's
 heaviest model and the page says which, or it refuses the turn with the setting to add.
 
+**Decided 2026-12-18:** the person chose Opus for all three in Nova, and the heaviest model, named on
+the page, where one is unset. Nova's Desk and owners were set to Opus; its Specialists reach Opus
+through a model named `strong` until `roleModels` accepts `specialist` (SAL-TK-543).
+
 ### Salon changing salon
 
 A task that edits salon's validator, driver or scope enforcement is an agent changing the rules
