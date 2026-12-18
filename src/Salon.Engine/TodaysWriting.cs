@@ -15,6 +15,6 @@ public static class TodaysWriting
         return new(
             Policy.ProtectedPaths(config),
             config is null ? TodaysInput.Build : TodaysInput.Repository,
-            delegator is null ? null : limit.Grant(delegator).Grant);
+            delegator is null || config is null ? null : limit.Grant(delegator).Grant);
     }
 }

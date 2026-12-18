@@ -37,7 +37,7 @@ public sealed record StepSelection(Step Step, StepRecord Record)
 
         if (attempt is < 1)
         {
-            refusal = $"An attempt is numbered from 1, not {attempt}.";
+            refusal = $"Step '{stepId}' of task '{task.TaskId}': an attempt is numbered from 1, not {attempt}.";
             return null;
         }
 
@@ -64,13 +64,21 @@ public sealed record StepSelection(Step Step, StepRecord Record)
 
             // By place in the log, up to the step's next start whatever its number.
             var next = i + 1 < starts.Count ? starts[i + 1] : null;
-            TaskEvent[] events =
+            TaskEvent[] window =
             [
                 .. task.Events
                     .SkipWhile(e => !ReferenceEquals(e, starts[i]))
                     .Skip(1)
-                    .TakeWhile(e => !ReferenceEquals(e, next))
-                    .Where(e => AttemptOf(e) == (stepId, number.Value)),
+                    .TakeWhile(e => !ReferenceEquals(e, next)),
+            ];
+
+            // A naming says no step: only the first agent's first attempt is offered it, and while that attempt runs.
+            var names = number.Value == 1 && task.Workflow.Steps.FirstOrDefault(s => s.RunsOnProvider)?.Id == stepId;
+            var end = window.FirstOrDefault(e => e is StepFinished && AttemptOf(e) == (stepId, number.Value));
+            TaskEvent[] events =
+            [
+                .. window.Where(e => AttemptOf(e) == (stepId, number.Value)
+                    || names && e is TaskNamed && (end is null || e.Seq < end.Seq)),
             ];
             records.Add(StartRecord.Of(step, starts[i], events));
         }
@@ -163,7 +171,7 @@ public sealed record StartRecord
         var finished = events.OfType<StepFinished>().LastOrDefault();
         var reached = events.Any(e => e is AgentOutput or FileChanged or ModelsReported or UsageReported or SessionCompressed
                 or ProviderLimitReached or ToolCallStarted or ToolCallRefused or ConceptAddressed or ChangeDescribed
-                or ReportSent or FrictionReported or QuestionPut)
+                or ReportSent or FrictionReported or QuestionPut or TaskNamed)
             || (step.RunsOnProvider && finished is { Succeeded: true });
         return new StartRecord
         {

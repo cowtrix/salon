@@ -124,7 +124,7 @@ establishes the full offer. Changing today's settings cannot change either event
   the resulting offer with what reaches the provider. Include a provider with no
   tool transport and a tool available only on a first attempt.
   A call that was refused must never appear as proof of a grant.
-- [ ] [[e]] {after d} **Offer explain on the command line.** Wire the read-only
+- [x] [[e]] {after d; by SAL-TK-599} **Offer explain on the command line.** Wire the read-only
   command through the CLI, including `--role`, help, errors and examples in
   `docs/salon/manual/commands.md`. Read the saved evidence even if current
   configuration cannot be loaded. Test through the in-process command that a

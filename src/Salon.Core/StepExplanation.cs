@@ -275,8 +275,27 @@ public sealed record StepExplanation
             [
                 .. start.Events.OfType<ToolCallRefused>()
                     .Select(refused => new RecordedRefusal(refused.Tool, Logged(nameof(ToolCallRefused), refused.Seq))),
+            ],
+            [
+                .. start.Events
+                    .Select(e => (Tool: UsedBy(e), Event: e))
+                    .Where(use => use.Tool is not null)
+                    .Select(use => new RecordedUse(use.Tool!, Logged(use.Event.GetType().Name, use.Event.Seq))),
             ]);
     }
+
+    /// <summary>The tool whose use an event alone records; null for every other event.</summary>
+    private static string? UsedBy(TaskEvent e) => e switch
+    {
+        TaskNamed => TaskNames.Tool,
+        ChangeDescribed => DescribeChange.Tool,
+        ReportSent => AgentReports.Tool,
+        FrictionReported => ReportFriction.Tool,
+        QuestionAsked => Questions.Ask,
+        ChoicesOffered => Questions.Choose,
+        StepFinished { Blocked: true } => CannotDo.Tool,
+        _ => null,
+    };
 
     private static RecordedWriting Writes(SavedTask task, Step step, StepRecord record, List<UnknownFact> unknown)
     {

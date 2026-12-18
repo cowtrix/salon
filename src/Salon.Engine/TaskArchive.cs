@@ -92,7 +92,16 @@ public sealed class TaskArchive
     /// </summary>
     public SavedTask Saved(string task)
     {
-        var id = Addresses.Parse(task) is { } address ? TaskIdOf(address) : task;
+        var parsed = Addresses.Parse(task);
+        // A folder short of a record is still found by its address, so that what it lacks can be said.
+        var id = parsed is { } address ? TaskIdOf(address) ?? Incomplete(address) : task;
+        if (id is null && parsed is not null)
+        {
+            throw new SalonSetupException(
+                SetupError.TaskNotFound,
+                $"Task '{task}' was not found. A task with no task.json is not found by its address: name it by its id.");
+        }
+
         if (id is null || !Validator.IsValidTaskId(id) || !Directory.Exists(Folder(id)))
         {
             throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{task}' was not found.");
@@ -118,6 +127,20 @@ public sealed class TaskArchive
         return log.Events.OfType<TaskStarted>().Any()
             ? new SavedTask(id, workflow, info, log.Events)
             : throw Unreadable(id, "its events.jsonl records no start of the task");
+    }
+
+    /// <summary>The id of a folder that <see cref="TaskIds"/> leaves out and whose <c>task.json</c> gives the address.</summary>
+    private string? Incomplete(Address address)
+    {
+        var tasks = Driver.TasksDirectory(Root);
+        return !Directory.Exists(tasks) || TasksAreLinked()
+            ? null
+            : Directory.GetDirectories(tasks)
+                .Where(d => !IsLink(d))
+                .Select(d => Path.GetFileName(d)!)
+                .Where(Validator.IsValidTaskId)
+                .Order(StringComparer.Ordinal)
+                .FirstOrDefault(id => AddressOf(id) == address);
     }
 
     private static T Saved<T>(string taskId, string file, Func<T> read)

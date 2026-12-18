@@ -9,10 +9,14 @@ public sealed record RecordedToolCall(string Tool, string? End, int? ExitCode, F
 /// <summary>A call salon would not carry out. It shows neither that the tool was granted nor that it was offered.</summary>
 public sealed record RecordedRefusal(string Tool, FactSource Source);
 
+/// <summary>A use the log tells of by an event of its own, not as a call.</summary>
+public sealed record RecordedUse(string Tool, FactSource Source);
+
 /// <summary>What the log holds of the tools one start asked for.</summary>
 /// <param name="Start">The start's place in the log. Two starts may share a step and a number.</param>
 public sealed record RecordedTools(
-    string StepId, int Attempt, long Start, IReadOnlyList<RecordedToolCall> Calls, IReadOnlyList<RecordedRefusal> Refusals);
+    string StepId, int Attempt, long Start, IReadOnlyList<RecordedToolCall> Calls, IReadOnlyList<RecordedRefusal> Refusals,
+    IReadOnlyList<RecordedUse> Uses);
 
 /// <summary>What bears on a step's tools that is not in the task's records.</summary>
 /// <param name="Config">The repository's configuration now; null where it cannot be read.</param>
@@ -66,9 +70,7 @@ public sealed record TodaysCondition(ToolCondition Condition, bool? Holds, IRead
 /// </summary>
 /// <param name="Start">The start whose records were read; null for a step not yet started.</param>
 /// <param name="Eligible">The tools a request would carry today.</param>
-/// <param name="Undecided">
-/// Tools that hang on a missing input. Without a configuration, those it alone names are not among them.
-/// </param>
+/// <param name="Undecided">Tools that hang on a missing input, among them those a configuration that was not read could turn on.</param>
 public sealed record ToolsToday(
     long? Start, IReadOnlyList<TodaysCondition> Conditions, IReadOnlyList<string> Eligible, IReadOnlyList<string> Undecided)
 {
@@ -137,7 +139,14 @@ public sealed record ToolsToday(
             fileTools: today.FileTools ?? otherwise, drafting: drafting);
 
         var least = Offered(false).Where(tool => config is not null || tool != AddressRequests.Tool).ToList();
-        var most = Offered(true).Concat(cited is null ? [Rights.ReadLogTool] : []);
+        // An empty configuration names none of these, and one that was not read may name any.
+        string[] configured = config is null && checks
+            ? [ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ToolCommands.Look]
+            : [];
+        var most = Offered(true)
+            .Concat(cited is null ? [Rights.ReadLogTool] : [])
+            .Concat(configured)
+            .Concat(web is null ? [Rights.FetchTool] : []);
         List<string> eligible = today.Transport == true ? least : [];
         return new(start?.Seq, conditions, eligible, today.Transport == false ? [] : [.. most.Except(eligible)]);
     }
