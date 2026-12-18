@@ -25,11 +25,11 @@ public sealed class BoardFeedTests : IDisposable
 
     private ProjectBoard Store() => new(_data, Key, new BoardConfig(), TimeProvider.System);
 
-    private (DeskFeed Feed, ITaskCommands Moves, string Board) WithBoard()
+    private (DeskFeed Feed, ITaskCommands Moves, string Board) WithBoard(TimeProvider? time = null)
     {
         var tasks = _repo.Source.FeedOf(_list, dataFolder: _data);
         tasks.Refresh();
-        var feed = new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
+        var feed = new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, time ?? TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
         var inner = new NoMoves();
         var commands = new FreshCommands(inner, tasks, new WorkflowFeed(tasks, inner), moves: null, desk: feed);
         return (feed, commands, Assert.Single(feed.World.Nodes, n => n.Kind == NodeKind.Board).Id);
@@ -97,6 +97,55 @@ public sealed class BoardFeedTests : IDisposable
         Assert.False(node.WaitsInside);
         Assert.False(feed.World.Find(Key)!.WaitsInside);
         Assert.Null(feed.Conversation(board));
+    }
+
+    // Many posts, so that wherever among its looks at the clock the feed reads the board, one changes under it.
+    private const int Many = 100;
+
+    [Fact]
+    public void A_post_that_expires_while_the_board_is_read_is_listed_once()
+    {
+        var clock = new SteppingClock();
+        var store = new ProjectBoard(_data, Key, new BoardConfig(), clock);
+        var start = clock.Now;
+        for (var i = 1; i <= Many; i++)
+        {
+            store.Post(new BoardDraft(BoardAgent.Desk, $"post {i}") { Expires = start.AddMinutes(i) });
+        }
+
+        clock.OnLook = () => clock.Now = clock.Now.AddMinutes(1);
+        var (feed, _, board) = WithBoard(clock);
+
+        Assert.Equal(Enumerable.Range(1, Many).Select(i => (long)i), feed.Board(board)!.Posts.Select(p => p.Id));
+    }
+
+    [Fact]
+    public void A_post_withdrawn_while_the_board_is_read_is_listed_once()
+    {
+        for (var i = 1; i <= Many; i++)
+        {
+            Store().Post(new BoardDraft(BoardAgent.Desk, $"post {i}"));
+        }
+
+        // Another writer withdraws the next post each time the feed looks at the clock.
+        var next = 0L;
+        var clock = new SteppingClock { OnLook = () => Store().Withdraw(++next, BoardAgent.Person) };
+        var (feed, _, board) = WithBoard(clock);
+
+        Assert.Equal(Enumerable.Range(1, Many).Select(i => (long)i), feed.Board(board)!.Posts.Select(p => p.Id));
+    }
+
+    private sealed class SteppingClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+
+        public Action? OnLook { get; set; }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            OnLook?.Invoke();
+            return Now;
+        }
     }
 
     private sealed class LongAgo : TimeProvider

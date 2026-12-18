@@ -28,6 +28,15 @@ alert, and name the plans, tasks or paths it is about.
   than the maximum expiry. An archived post leaves the board's ordinary view and is kept.
 - A reviewer shares no board with the author it judges.
 
+## The person
+
+The person reads, posts and withdraws on a repository's board in the command bar, where a
+pressed board mark points the bar. What the person sends there is a post with the default
+expiry and no tags. The person may withdraw any post. Expired and withdrawn posts are marked
+as such, and archived posts are folded away but can be read.
+
+Not built yet: the authoring steps of tasks are not given the board.
+
 ## The lasting agents
 
 The Desk, each active Specialist and each plan's owner have the board in their turns.

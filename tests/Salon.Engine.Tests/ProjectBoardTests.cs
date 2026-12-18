@@ -101,6 +101,24 @@ public sealed class ProjectBoardTests : IDisposable
         Assert.Equal(["brief"], Texts(Board.Archived()));
     }
 
+    [Fact]
+    public void Each_post_is_read_once_in_the_one_standing_it_has_at_that_time()
+    {
+        Say("old");
+        _clock.Now = _clock.Now.AddDays(90);
+        Board.Post(new BoardDraft(BoardAgent.Desk, "brief") { Expires = _clock.Now.AddDays(1) });
+        Board.Withdraw(Say("taken back").Id, BoardAgent.Person);
+        Say("current");
+        _clock.Now = _clock.Now.AddDays(1);
+
+        Assert.Equal(
+            [
+                ("old", PostStanding.Archived), ("brief", PostStanding.Expired),
+                ("taken back", PostStanding.Expired), ("current", PostStanding.Active),
+            ],
+            Board.All().Select(p => (p.Post.Text, p.Standing)));
+    }
+
     [Theory]
     [InlineData("""{"post":{"id":2,"author":{"ki""")]
     [InlineData("""{"post":{"id":2,"author":{"kind":"Robot"},"text":"new","at":"2026-12-01T00:00:00Z","expires":"2026-12-02T00:00:00Z"}}""")]

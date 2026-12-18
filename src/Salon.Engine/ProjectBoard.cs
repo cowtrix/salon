@@ -7,6 +7,17 @@ namespace Salon.Engine;
 
 public sealed class BoardException(string message) : Exception(message);
 
+public enum PostStanding
+{
+    Active,
+
+    /// <summary>Expired or withdrawn, and not yet archived.</summary>
+    Expired,
+    Archived,
+}
+
+public sealed record StandingPost(BoardPost Post, PostStanding Standing);
+
 /// <summary>
 /// One repository's board on this machine: an append-only log of posts and withdrawals (<c>board.jsonl</c>), one
 /// JSON line each, and beside it each lasting reader's mark (<c>marks.json</c>). Every change is made under a lock
@@ -68,6 +79,20 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
             Append(new Line(null, new Withdrawal(id, withdrawal.By, withdrawal.At)));
             return post with { Withdrawn = withdrawal };
         });
+
+    /// <summary>
+    /// Every post, each once, with its standing: from one read of the log, at one time. <see cref="Active"/>,
+    /// <see cref="Expired"/> and <see cref="Archived"/> called one after another can each give the same post.
+    /// </summary>
+    public IReadOnlyList<StandingPost> All()
+    {
+        var posts = Read().Posts;
+        var now = time.GetUtcNow();
+        return [.. posts.Select(p => new StandingPost(p,
+            BoardRules.IsActive(p, now) ? PostStanding.Active
+            : BoardRules.IsArchived(p, now, config) ? PostStanding.Archived
+            : PostStanding.Expired))];
+    }
 
     public IReadOnlyList<BoardPost> Active()
     {

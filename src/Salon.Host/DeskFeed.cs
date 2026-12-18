@@ -284,14 +284,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 BoardDetail read;
                 try
                 {
-                    var store = Store(repository);
-                    read = new BoardDetail(
-                    [
-                        .. store.Active().Select(p => Entry(p, BoardStanding.Active))
-                            .Concat(store.Expired().Select(p => Entry(p, BoardStanding.Expired)))
-                            .Concat(store.Archived().Select(p => Entry(p, BoardStanding.Archived)))
-                            .OrderBy(p => p.Id),
-                    ]);
+                    read = new BoardDetail([.. Store(repository).All().Select(Entry)]);
                 }
                 catch (BoardException e)
                 {
@@ -309,10 +302,20 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
     }
 
-    private static BoardEntry Entry(BoardPost post, BoardStanding standing) => new(
-        post.Id, post.Author.ToString(), post.Text, post.At, post.Expires,
-        [.. post.Tags.Select(t => t.ToString())], [.. post.Plans, .. post.Tasks, .. post.Paths],
-        standing, post.Withdrawn?.By.ToString());
+    private static BoardEntry Entry(StandingPost read)
+    {
+        var post = read.Post;
+        var standing = read.Standing switch
+        {
+            PostStanding.Active => BoardStanding.Active,
+            PostStanding.Expired => BoardStanding.Expired,
+            _ => BoardStanding.Archived,
+        };
+        return new(
+            post.Id, post.Author.ToString(), post.Text, post.At, post.Expires,
+            [.. post.Tags.Select(t => t.ToString())], [.. post.Plans, .. post.Tasks, .. post.Paths],
+            standing, post.Withdrawn?.By.ToString());
+    }
 
     private static string Signature(BoardDetail board) =>
         string.Join('\u0001', [board.Problem ?? "", .. board.Posts.Select(p => $"{p.Id}|{p.Standing}|{p.WithdrawnBy}|{p.At:o}|{p.Text}")]);
