@@ -15,7 +15,7 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
-    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries)
+    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -505,10 +505,11 @@ public sealed class PlanLandings(
     /// <paramref name="at"/> and not yet in <paramref name="from"/>, is beyond its Specialist's authority now. Null
     /// when all of it may.
     /// </summary>
-    private static string? Unauthorised(IRepository repository, PlanState state, SpendingLimit spending, string at, string from)
+    private string? Unauthorised(IRepository repository, PlanState state, SpendingLimit spending, string at, string from)
     {
         var problems = new List<string>();
-        foreach (var task in state.Tasks.Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !repository.IsAncestor(merged, from)))
+        var isIn = landedWork.In(repository);
+        foreach (var task in state.Tasks.Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !isIn(merged, from)))
         {
             var folder = Path.Combine(Driver.TasksDirectory(repository.MainRootFolder), task.TaskId);
             var done = TaskState.Fold(new EventStore(Path.Combine(folder, "events.jsonl")).ReadFrom(0).Events);

@@ -668,11 +668,25 @@ public sealed record LandingMerged : PlanEvent
 {
     public required string Gate { get; init; }
 
-    /// <summary>The commit both branches were at once it was merged.</summary>
+    /// <summary>
+    /// The commit of the repository's branch that holds the landing. Both branches were at it once it was merged; a
+    /// squash leaves the plan's branch at <see cref="Join"/>.
+    /// </summary>
     public required string Commit { get; init; }
 
     /// <summary>The commit the repository's branch was at before the merge; where the merge was found made already, the commit it was at then.</summary>
     public required string From { get; init; }
+
+    /// <summary>For a squashed landing, the commit of the plan's branch whose files were squashed; null where it was merged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Stretch { get; init; }
+
+    /// <summary>
+    /// For a squashed landing, the commit of the plan's branch whose parents are <see cref="Stretch"/> and then
+    /// <see cref="Commit"/>; null where it was merged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Join { get; init; }
 
     /// <summary>Why each step picked to be ticked in another plan was not; null where each was.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
