@@ -86,6 +86,53 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
     }
 
+    private volatile IReadOnlyDictionary<string, Models> _models = new Dictionary<string, Models>();
+
+    /// <summary>The models of a repository's lasting agents, as its salon.json gave them when last read.</summary>
+    private sealed record Models(string Stamp, AgentModel? Desk, AgentModel? Owner, AgentModel? Specialist);
+
+    public AgentModel? Model(string nodeId)
+    {
+        if (_tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is { } desk)
+        {
+            return _models.GetValueOrDefault(desk.Key)?.Desk;
+        }
+
+        if (PlanOf(nodeId) is { } plan)
+        {
+            return _models.GetValueOrDefault(plan.Repository)?.Owner;
+        }
+
+        return SpecialistOf(nodeId) is { } specialist ? _models.GetValueOrDefault(specialist.Repository)?.Specialist : null;
+    }
+
+    /// <summary>Reads again each salon.json that has been written to. Returns whether any model differs.</summary>
+    private bool RefreshModels()
+    {
+        var before = _models;
+        var models = new Dictionary<string, Models>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var repository in _tasks.Repositories.Where(r => !r.Missing))
+        {
+            var was = before.GetValueOrDefault(repository.Key);
+            var stamp = SpendingLimit.Stamps([Path.Combine(repository.Path, SalonConfig.RelativePath)]);
+            var read = was;
+            if (read is null || read.Stamp != stamp)
+            {
+                var config = ConfigLoader.TryWeights(repository.Path);
+                AgentModel? Of(string role) => config is null ? null : ModelSelection.ConversationModel(config, role);
+                read = new Models(stamp, Of("desk"), Of("owner"), Of("specialist"));
+            }
+
+            models[repository.Key] = read;
+            changed |= was is null || (was.Desk, was.Owner, was.Specialist) != (read.Desk, read.Owner, read.Specialist);
+        }
+
+        changed |= before.Count != models.Count;
+        _models = models;
+        return changed;
+    }
+
     /// <summary>A Specialist's picture as last read, with the tasks it delegated, or null where the node is not one that is shown.</summary>
     public SpecialistPicture? Specialist(string nodeId)
     {
@@ -461,12 +508,13 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var headsMoved = RefreshHistories();
         var specialistsMoved = RefreshSpecialists();
         specialistsMoved |= RefreshSpecialistConversations();
-        if (changed || notesChanged || ownersChanged || headsMoved || specialistsMoved)
+        var modelsMoved = RefreshModels();
+        if (changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved)
         {
             Raise();
         }
 
-        return changed || notesChanged || ownersChanged || headsMoved || specialistsMoved;
+        return changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved;
     }
 
     /// <summary>Reads the note of every plan shown, and the conversation of the owner of every plan that goes on.</summary>
