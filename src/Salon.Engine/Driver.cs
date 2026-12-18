@@ -2727,11 +2727,6 @@ public sealed class Driver
             }
         }
 
-        /// <summary>
-        /// Runs one check in a folder, in <paramref name="turn"/> where it takes turns, with its claim on the machine
-        /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
-        /// with none, nothing is recorded.
-        /// </summary>
         /// <summary>Cancels <paramref name="release"/> if a pause comes to hold the task while it waits for the machine.</summary>
         private async Task WatchWaitAsync(CancellationTokenSource release, CancellationToken waiting)
         {
@@ -2754,48 +2749,63 @@ public sealed class Driver
             }
         }
 
+        /// <summary>
+        /// Runs one check in a folder, in <paramref name="turn"/> where it takes turns, with its claim on the machine
+        /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
+        /// with none, nothing is recorded. With <paramref name="release"/>, a pause that comes while the claim is
+        /// waited for cancels it, which ends the wait.
+        /// </summary>
         private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null,
             CancellationTokenSource? release = null)
         {
             var waitingSince = 0L;
             using var waiting = new CancellationTokenSource();
             var watch = Task.CompletedTask;
-            return await CheckRuns.RunAsync(
-                config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
-                (place, claim) =>
-                {
-                    waitingSince = Stopwatch.GetTimestamp();
-                    if (of is { } step)
+            try
+            {
+                return await CheckRuns.RunAsync(
+                    config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
+                    (place, claim) =>
                     {
-                        Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
-                    }
-
-                    if (release is not null)
-                    {
-                        watch = WatchWaitAsync(release, waiting.Token);
-                    }
-                },
-                claim =>
-                {
-                    waiting.Cancel();
-                    if (waitingSince != 0 && of is { } waited)
-                    {
-                        Append(new ResourceGranted
+                        waitingSince = Stopwatch.GetTimestamp();
+                        if (of is { } step)
                         {
-                            StepId = waited.StepId,
-                            Attempt = waited.Attempt,
-                            Check = name,
-                            Claim = claim,
-                            WaitedMs = (long)Stopwatch.GetElapsedTime(waitingSince).TotalMilliseconds,
-                        });
-                    }
-                },
-                release?.Token ?? cancellationToken,
-                Addresses.Parse(State.WritesPlan),
-                State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
-                selected,
-                Addresses.Parse(State.Address) is { } own ? (own, State.ThreadsSeen) : null,
-                turn);
+                            Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
+                        }
+
+                        if (release is not null)
+                        {
+                            watch = WatchWaitAsync(release, waiting.Token);
+                        }
+                    },
+                    claim =>
+                    {
+                        waiting.Cancel();
+                        if (waitingSince != 0 && of is { } waited)
+                        {
+                            Append(new ResourceGranted
+                            {
+                                StepId = waited.StepId,
+                                Attempt = waited.Attempt,
+                                Check = name,
+                                Claim = claim,
+                                WaitedMs = (long)Stopwatch.GetElapsedTime(waitingSince).TotalMilliseconds,
+                            });
+                        }
+                    },
+                    release?.Token ?? cancellationToken,
+                    Addresses.Parse(State.WritesPlan),
+                    State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
+                    selected,
+                    Addresses.Parse(State.Address) is { } own ? (own, State.ThreadsSeen) : null,
+                    turn);
+            }
+            finally
+            {
+                // A wait can end with no grant; the watch must not outlive the call, whose caller disposes release.
+                waiting.Cancel();
+                await watch;
+            }
         }
 
         private async Task RunChecks(Step step, int attempt, string worktree, CancellationToken cancellationToken)

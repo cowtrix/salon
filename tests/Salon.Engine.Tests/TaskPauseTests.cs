@@ -76,7 +76,12 @@ public sealed class TaskPauseTests : IDisposable
             if (point == DriverPoint.AfterStepStarted && step == "implement")
             {
                 var second = Task.Run(() => Driver().StartAsync(Direct, new TaskOptions { TaskId = "second" }));
-                Assert.True(SpinWait.SpinUntil(() => Queued("second"), TimeSpan.FromSeconds(30)));
+                Assert.True(SpinWait.SpinUntil(() => second.IsCompleted || Queued("second"), TimeSpan.FromSeconds(30)), "The second start neither queued nor ended.");
+                if (second.IsCompleted)
+                {
+                    Assert.Fail($"The second start ended without queuing: {second.Exception?.ToString() ?? second.Result.Outcome.ToString()}");
+                }
+
                 _pauses.Pause(Repository, PauseNode.Task("second"));
                 Assert.Equal(TaskOutcome.Paused, second.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult().Outcome);
             }
@@ -89,16 +94,29 @@ public sealed class TaskPauseTests : IDisposable
         Assert.DoesNotContain(_repo.Events("second"), e => e is StepStarted);
     }
 
-    private bool Queued(string taskId)
+    // Read as the page reads a log being written: a plain read would refuse the driver's next append.
+    private bool Queued(string taskId) =>
+        new EventStore(Path.Combine(_repo.TasksDirectory, taskId, "events.jsonl")).ReadFrom(0).Events.OfType<StartQueued>().Any();
+
+    [Fact]
+    public async Task A_check_waiting_for_the_machine_is_paused_where_it_waits_and_runs_after_the_resume()
     {
-        try
-        {
-            return _repo.Events(taskId).OfType<StartQueued>().Any();
-        }
-        catch (IOException)
-        {
-            return false;
-        }
+        var queue = new CheckQueueTests.FakeQueue { Hold = true };
+        var driver = Driver();
+        driver.Resources = queue;
+        var run = Start(driver);
+        Assert.True(await queue.Waiting.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        _pauses.Pause(Repository, Own);
+
+        Assert.Equal(TaskOutcome.Paused, (await run.WaitAsync(TimeSpan.FromSeconds(30))).Outcome);
+        Assert.Empty(_repo.Events("t").OfType<CheckResult>());
+
+        var resumed = await Driver().ResumeAsync("t", liftPause: true);
+
+        Assert.Equal(TaskOutcome.AwaitingGate, resumed.Outcome);
+        // The attempt that waited is the one run again, so it counts against no loop.
+        Assert.Equal([1, 1], _repo.Events("t").OfType<StepStarted>().Where(s => s.StepId == "check").Select(s => s.Attempt));
     }
 
     [Fact]
