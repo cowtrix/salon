@@ -3,7 +3,8 @@
 
 @* What a plan that runs no task is doing: a sign and its state, then as fields the check, how long it has been at it
    and what is next. A routine cause is behind the button. With nothing it is doing, it is headed by what happened to
-   its checks. *@
+   its checks. While a task is under way it says only that the task started without taking main in, and when main was
+   last taken in. *@
 <div class="plan-doing @(Doing?.Kind.ToString().ToLowerInvariant() ?? "waiting")" role="status">
     @if (Doing is { } doing)
     {

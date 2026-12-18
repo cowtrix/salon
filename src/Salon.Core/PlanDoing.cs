@@ -16,7 +16,10 @@ public enum PlanDoingKind
 /// <summary>A step or part that starts next.</summary>
 public sealed record PlanNextStep(string Letter, string Title);
 
-/// <summary>What a plan that runs no task is doing, why, and what comes next. Derived, never stored.</summary>
+/// <summary>
+/// What a plan that runs no task is doing, why, and what comes next; of one that runs a task, only that it started
+/// without taking the repository's branch in. Derived, never stored.
+/// </summary>
 /// <param name="What">What it does and why, in a few words.</param>
 public sealed record PlanDoing(PlanDoingKind Kind, string What)
 {
@@ -173,7 +176,8 @@ public static class PlanActivity
                 return Waits("Mending the branch");
             }
 
-            return under.LastOrDefault(task => task.TookInAt is not null)?.TookInAt is { } took
+            // A taking in since the task started is the plan's last, so the line no longer holds.
+            return state.TookInAt is { } took && under.Any(task => task.TookInAt == took)
                 ? Waits($"{into} not taken in") with { TookIn = took }
                 : null;
         }
