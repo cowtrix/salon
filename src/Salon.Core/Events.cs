@@ -536,7 +536,7 @@ public sealed record StepFinished : TaskEvent
     /// <summary>The step's agent said the work cannot be done as asked: running it again would not help.</summary>
     public bool Blocked { get; init; }
 
-    /// <summary>A check of the step was a fault both times it was run: the work is not sent back for it.</summary>
+    /// <summary>A check of the step was a fault both times it was run, or could not be run: the work is not sent back for it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Faulted { get; init; }
 

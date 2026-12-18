@@ -8,26 +8,47 @@ namespace Salon.Engine;
 internal static class QueueFiles
 {
     /// <summary>Takes the queue's lock in <paramref name="dataFolder"/>; <paramref name="busy"/> is the message where another holds it too long.</summary>
-    public static FileStream Hold(string dataFolder, string busy)
+    /// <param name="wait">How long to try for; <see cref="ResourceQueue.LockWait"/> where null.</param>
+    public static FileStream Hold(string dataFolder, string busy, TimeSpan? wait = null)
     {
         var path = Path.Combine(dataFolder, ResourceQueue.LockFileName);
+        var most = wait ?? ResourceQueue.LockWait;
         for (var waited = TimeSpan.Zero; ; waited += ResourceQueue.LockRetry)
         {
             try
             {
                 return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException) when (waited < ResourceQueue.LockWait)
+            catch (IOException) when (waited < most)
             {
                 Thread.Sleep(ResourceQueue.LockRetry);
             }
             catch (IOException)
             {
-                throw new ResourceQueueException(busy);
+                throw new ResourceQueueBusyException(busy);
             }
-            catch (UnauthorizedAccessException) when (waited < ResourceQueue.LockWait)
+            catch (UnauthorizedAccessException) when (waited < most)
             {
                 // On Windows a file being deleted or replaced refuses for a moment.
+                Thread.Sleep(ResourceQueue.LockRetry);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes a change that must not be lost, such as letting go, however long the lock stays busy. A holder's
+    /// lock goes with its process, so the wait ends.
+    /// </summary>
+    public static T Patiently<T>(Func<T> change)
+    {
+        while (true)
+        {
+            try
+            {
+                return change();
+            }
+            catch (ResourceQueueBusyException)
+            {
                 Thread.Sleep(ResourceQueue.LockRetry);
             }
         }

@@ -2723,13 +2723,22 @@ public sealed class Driver
             {
                 CheckOutcome outcome;
                 var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
-                using (var turn = new CheckTurn(driver.DataFolder))
+                try
                 {
+                    using var turn = new CheckTurn(driver.DataFolder);
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
                         selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected),
                         () => ChangedUpTo(head));
+                }
+                catch (ResourceQueueException e)
+                {
+                    // Not the work's fault, and unrecorded it would end the driver with the step still running.
+                    succeeded = false;
+                    faulted = true;
+                    result = $"check {name} could not be run: {e.Message}";
+                    break;
                 }
 
                 // What a run of named tests used is not what the check uses.
