@@ -151,11 +151,14 @@ public sealed class Driver
     private readonly PlanTasks _planTasks;
     private readonly PlanNoteFolders _noteFolders;
 
+    private readonly IProcessEnder _processes;
+
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes)
     {
+        _processes = processes;
         Pauses = pauses;
         Readings = readings;
         Resources = resources;
@@ -1032,22 +1035,13 @@ public sealed class Driver
         if (!Validator.IsValidTaskId(taskId)
             || !File.Exists(log)
             || TaskState.Fold(new EventStore(log).ReadFrom(0).Events) is not { Outcome: TaskOutcome.Running, Finished: false }
-            || TaskLock.Driver(directory) is not { } owner
-            || owner.ProcessId == Environment.ProcessId)
+            || TaskLock.Driver(directory) is not { } owner)
         {
             return;
         }
 
-        try
-        {
-            using var process = System.Diagnostics.Process.GetProcessById(owner.ProcessId);
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit(TimeSpan.FromSeconds(30));
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            // Gone already, or not ours to end: taking the task's lock says which.
-        }
+        // Where it cannot be ended, or is this process, taking the task's lock says so.
+        _processes.End(owner, []);
     }
 
     /// <summary>Records one move of the human's on a task that waits, then drives the task on from there.</summary>

@@ -60,7 +60,7 @@ continues the task from its log.
 `salon task`, and so a dispatch, is refused while a pause holds the new task: of the
 repository, of its plan or of the Specialist dispatching it. The refusal names what is paused.
 
-`salon pause <target>` and `salon resume <target>` take as `<target>`:
+`salon pause <target>`, `salon resume <target>` and `salon abort <target>` take as `<target>`:
 
 - a task's id or address;
 - a plan's address;
@@ -71,7 +71,7 @@ repository, of its plan or of the Specialist dispatching it. The refusal names w
 
 A target that names nothing, a finished task, a plan that is not approved, is finished or is
 declined, and a word that names two things, such as a Specialist called `desk`, are refused. So is
-either command while `pauses.json` cannot be read.
+any of these commands while `pauses.json` cannot be read.
 
 `pause` records the pause, so that nothing new starts under it, then records as paused each task
 under it that no process is driving though it should be running. A task being driven stops at its
@@ -85,6 +85,18 @@ it that is paused or stalled and that nothing else holds. A task paused by itsel
 and a stalled task that waits on you stays stalled. Each task is held to the usual budget and
 limits; one that cannot be resumed is named, and the others go on. Pausing and resuming a
 Specialist on the page does the same.
+
+`abort` is a pause that does not wait. It records the pause first, then ends the process driving
+each task under the target and the process giving a turn to each agent under it, with everything
+those started: for a repository its Desk, its plans' owners and its Specialists; for a plan its
+owner; for a Specialist itself. `desk` and `owner <plan address>` end only that agent's turn. A
+task started by an ended turn goes on unless it is itself under the target, and the server and the
+command itself are never ended. Checks of a plan's branch or landing running under an aborted plan
+or repository are cancelled, record nothing and run again after the resume. A cut task shows
+Paused; after `resume` its step runs again from where it began, and what it had not committed is
+lost. It counts nothing against a loop's limit. A cut turn is not a failed one: it is given again
+with what it was told. A process that cannot be ended is named, the command fails and the pause
+stays; aborting again tries again.
 
 A paused task stops before its next agent step or check step, shows Paused and keeps its branch
 and worktree. `salon resume <task-id>` lifts the task's own pause and drives it on; where its
@@ -105,6 +117,7 @@ salon update <task-id>                                        after an escalatio
 salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
 salon pause <target>                                          holds what the target names (below)
 salon resume <target>                                         lifts that pause; given a task: a paused task, a task nothing is driving, or one stopped at the limit
+salon abort <target>                                          pauses it and ends what runs under it now (below)
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon answer <task-id> <question> <text>                      a planning task's question, by its number: answers it, or follows it up
 salon answer <task-id> <question> --option <letter> [<text>]  takes an option of choices not yet answered

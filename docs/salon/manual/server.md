@@ -197,7 +197,8 @@ listeners' inspection, edits, promotion and preview, from a Specialist's column.
 a Specialist available, and there is no lifetime setting.
 
 - **Pause** stops new turns and dispatch, including a repeated dispatch that would resume an
-  interrupted task. Tasks already running go on and keep their own controls. What its listeners
+  interrupted task. Its tasks already running stop at their next safe point, and
+  [`salon abort`](commands.md) does not wait for one. What its listeners
   hear is kept for after **Resume**, and a matter that would wait on it passes up meanwhile.
 - **Rescan** looks at once for what its [listeners](#listeners) hear, also while it is paused.
 - **Archive** is refused while the Specialist has running work, and says what runs: a turn of

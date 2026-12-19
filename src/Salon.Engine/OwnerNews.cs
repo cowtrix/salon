@@ -197,7 +197,7 @@ public sealed class OwnerNews(
                 if (conversation.Pending.Any() && !conversation.HeldAtLimit(_time.GetUtcNow()) && TaskLock.Driver(settings.Directory) is null
                     && _pauses.On(PauseSubject.Owner(plan.ToString())) is null)
                 {
-                    due.Add(new OwnerDue(plan, conversation.Pending.Last().Seq, conversation.OpenTurn, conversation.Limited?.Seq ?? 0));
+                    due.Add(new OwnerDue(plan, conversation.Pending.Last().Seq, conversation.OpenTurn, conversation.Unspent));
                 }
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
@@ -250,7 +250,7 @@ public sealed class OwnerNews(
 
                 due.Add(new SpecialistTurnDue(
                     standing.Name, conversation.Pending.LastOrDefault()?.Seq ?? 0, reasons.LastOrDefault()?.Number ?? 0,
-                    conversation.OpenTurn, conversation.Limited?.Seq ?? 0));
+                    conversation.OpenTurn, conversation.Unspent));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException or SpecialistActivationException)
             {
@@ -732,7 +732,7 @@ public sealed class OwnerNews(
 
         var after = ConversationHost.Read(desk.Directory);
         return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key))
-            ? (after.Pending.Last().Seq, after.OpenTurn, after.Limited?.Seq ?? 0)
+            ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent)
             : null;
     }
 

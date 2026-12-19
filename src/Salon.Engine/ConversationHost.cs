@@ -215,6 +215,24 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         return true;
     }
 
+    /// <summary>
+    /// Records that an abort cut the turn under way, once the process that gave it is gone. False where no turn was
+    /// under way.
+    /// </summary>
+    /// <exception cref="SalonSetupException">A process holds the conversation.</exception>
+    public bool Cut(string directory)
+    {
+        using var held = HoldTurn(directory);
+        var store = Store(directory);
+        if (ConversationState.Fold(All(store)).OpenTurn is not { } turn)
+        {
+            return false;
+        }
+
+        Append(store, new TurnFinished { Turn = turn, Succeeded = false, Aborted = true });
+        return true;
+    }
+
     private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, CancellationToken cancellationToken)
     {
         var state = ConversationState.Fold(All(store));

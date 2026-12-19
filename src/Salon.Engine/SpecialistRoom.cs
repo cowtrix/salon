@@ -200,7 +200,7 @@ public sealed class SpecialistRoom
 
         // A turn that did not end well may have dispatched tasks it never heard of: what is recorded is set
         // against the tasks before the Specialist is asked again.
-        var dispatched = stopped || before.OpenTurn is not null ? await _dispatch.ReconcileAsync(cancellationToken) : "";
+        var dispatched = stopped || before.OpenTurn is not null || before.Cut ? await _dispatch.ReconcileAsync(cancellationToken) : "";
         long? taken = null;
         await host.RunTurnAsync(
             Settings, Tools(host), cancellationToken,

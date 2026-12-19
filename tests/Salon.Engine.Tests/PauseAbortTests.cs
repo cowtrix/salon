@@ -1,0 +1,246 @@
+using Salon.Core;
+using Salon.Providers.Fake;
+using Salon.SourceControl;
+
+namespace Salon.Engine.Tests;
+
+/// <summary><c>salon abort</c>: what it ends under each node, and what it records of what it cut.</summary>
+public sealed class PauseAbortTests : IDisposable
+{
+    private static readonly Address Plan = new("TST", "PL", 1);
+
+    private readonly TempFolder _data = new();
+    private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with
+    {
+        Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/**"] } },
+    });
+    private readonly FakeEnder _processes = new();
+
+    public PauseAbortTests()
+    {
+        _repo.ConfigureUserName("test");
+        _repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] {gate} One.\n");
+        _repo.Write("docs/salon/specialists/migration.json", """
+            { "name": "migration", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
+              "workflows": ["docs"], "cap": 800 }
+            """);
+        _repo.Commit("define");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, Plan, 1000, ["src/**"], TimeProvider.System);
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(Repository, "migration", activations.Look(Repository, "migration").Difference!).Refusal);
+    }
+
+    public void Dispose()
+    {
+        _processes.Release();
+        _repo.Dispose();
+        _data.Dispose();
+    }
+
+    private IRepository Repository => _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+
+    private PauseFile Pauses => new(_data.Path);
+
+    private string Key => RepositoryList.KeyFor(Path.GetFileName(Path.GetFullPath(Repository.MainRootFolder)), []);
+
+    private PauseMoves Moves => new PauseMovesFactory(
+        _repo.Source, TestEngine.Of<TaskArchiveFactory>(_repo.Source), _ => Pauses, TimeProvider.System,
+        TestEngine.Of<LandedWork>(_repo.Source), _processes).For(_data.Path, _repo.Root);
+
+    private string Turn(string whose) => whose switch
+    {
+        "desk" => DeskRoom.Folder(_data.Path, Key),
+        "owner" => OwnerRoom.Folder(_data.Path, Key, Plan),
+        _ => SpecialistRoom.Folder(_data.Path, Key, "migration"),
+    };
+
+    /// <summary>A task under way, driven where <paramref name="driven"/>: its driver's lock and mark are held.</summary>
+    private string Task(string id, string? plan = null, string? specialist = null, bool driven = true)
+    {
+        if (plan is not null)
+        {
+            new PlanLog(_repo.Root, Plan).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = id, Address = "TST-TK-9", Steps = ["a"] });
+        }
+
+        var folder = Path.Combine(_repo.TasksDirectory, id);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Templates.Load("reviewed")));
+        new EventStore(Path.Combine(folder, "events.jsonl")).Append(new TaskStarted
+        {
+            TaskId = id, WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Plan = plan, Specialist = specialist, Seq = 1,
+        });
+        if (driven)
+        {
+            var held = TaskLock.Take(folder, id);
+            held.BeginDriving();
+            _processes.Held.Add(held);
+        }
+
+        return folder;
+    }
+
+    private void Turning(string whose)
+    {
+        Directory.CreateDirectory(Turn(whose));
+        _processes.Held.Add(TaskLock.Take(Turn(whose), "conversation"));
+    }
+
+    [Theory]
+    [InlineData("repository", 6)]
+    [InlineData("desk", 1)]
+    [InlineData("owner TST-PL-1", 1)]
+    [InlineData("TST-PL-1", 2)]
+    [InlineData("migration", 2)]
+    [InlineData("free", 1)]
+    public void An_abort_ends_what_runs_under_the_node_after_the_pause_is_recorded(string target, int expected)
+    {
+        Turning("desk");
+        Turning("owner");
+        Turning("specialist");
+        Task("free");
+        Task("planned", plan: Plan.ToString());
+        Task("granted", specialist: "migration");
+        var (node, _) = Moves.Resolve(target.Split(' '));
+        var held = new List<bool>();
+        _processes.Ending = () => held.Add(Pauses.Look(Repository, Subject(node!)).Own);
+
+        var move = Moves.Abort(node!);
+
+        Assert.False(move.Failed, string.Join('\n', move.Lines));
+        Assert.Equal(expected, held.Count);
+        Assert.All(held, Assert.True);
+        // What is outside the node is named as not to be ended with what a turn started.
+        Assert.All(_processes.Spared, spared => Assert.Equal(expected < 6, spared.Count > 0));
+        if (target == "desk" || target.StartsWith("owner", StringComparison.Ordinal))
+        {
+            Assert.DoesNotContain(new[] { "free", "planned", "granted" }.SelectMany(_repo.Events), e => e is TaskPaused);
+        }
+    }
+
+    private static PauseSubject Subject(PauseNode node) => node.Kind switch
+    {
+        PauseKind.Repository => PauseSubject.Repository,
+        PauseKind.Desk => PauseSubject.Desk,
+        PauseKind.Owner => PauseSubject.Owner(node.Name),
+        PauseKind.Plan => PauseSubject.Plan(node.Name),
+        PauseKind.Specialist => PauseSubject.Specialist(node.Name),
+        _ => PauseSubject.Task(node.Name, null, null),
+    };
+
+    [Fact]
+    public void A_cut_task_is_paused_and_its_driver_is_not_recorded_as_dead()
+    {
+        var folder = Task("free");
+
+        var move = Moves.Abort(PauseNode.Task("free"));
+
+        Assert.False(move.Failed, string.Join('\n', move.Lines));
+        Assert.True(Assert.IsType<TaskPaused>(_repo.Events("free")[^1]).Aborted);
+        Assert.DoesNotContain(_repo.Events("free"), e => e is DriverDied);
+        Assert.False(File.Exists(Path.Combine(folder, "task.driving")));
+    }
+
+    [Theory]
+    [InlineData("desk")]
+    [InlineData("owner")]
+    [InlineData("specialist")]
+    public void A_cut_turn_did_not_fail_and_what_it_was_told_waits_for_the_next(string whose)
+    {
+        var folder = Turn(whose);
+        var settings = new ConversationSettings(folder, _repo.Root, "model", "standing");
+        Directory.CreateDirectory(folder);
+        var host = new ConversationHost(null, TimeProvider.System);
+        var said = host.Say(settings, ConversationState.Human, "Count the files.");
+        new EventStore(Path.Combine(folder, ConversationHost.LogFile)).Append(new TurnStarted
+        {
+            Turn = 1, SessionId = "s", Fresh = true, UpTo = said, Standing = "mark", Provider = "fake", Model = "model", Seq = said + 1,
+        });
+        Turning(whose);
+        var node = whose switch { "desk" => PauseNode.Desk, "owner" => PauseNode.Owner(Plan.ToString()), _ => PauseNode.Specialist("migration") };
+
+        var move = Moves.Abort(node);
+
+        Assert.False(move.Failed, string.Join('\n', move.Lines));
+        var after = ConversationHost.Read(folder);
+        Assert.Null(after.OpenTurn);
+        Assert.Null(after.LastProblem);
+        Assert.False(SpecialistTurns.Stopped(after));
+        Assert.Equal(said, Assert.Single(after.Pending).Seq);
+        // The session the cut turn began may not have been kept, so the next is told everything again.
+        Assert.Null(after.SessionId);
+        Assert.True(after.Unspent > 0);
+    }
+
+    [Fact]
+    public void A_process_that_cannot_be_ended_is_named_and_aborting_again_tries_again()
+    {
+        Turning("specialist");
+        Moves.Pause(PauseNode.Specialist("migration"));
+        _processes.Ends = false;
+
+        var first = Moves.Abort(PauseNode.Specialist("migration"));
+
+        Assert.True(first.Failed);
+        Assert.Contains(first.Lines, l => l.Contains($"process {Environment.ProcessId} could not be ended"));
+        Assert.True(new SpecialistActivations(_data.Path).Look(Repository, "migration").Paused);
+
+        _processes.Ends = true;
+        var again = Moves.Abort(PauseNode.Specialist("migration"));
+
+        Assert.False(again.Failed, string.Join('\n', again.Lines));
+        Assert.Equal(2, _processes.Spared.Count);
+    }
+
+    [Fact]
+    public async Task A_cut_step_runs_again_after_resume_as_the_same_attempt()
+    {
+        var script = Path.Combine(_data.Path, "script.json");
+        var attempts = SimulatedTestRepo.Script(CommandedRepo.Passing);
+        File.WriteAllText(script, attempts.ToJson());
+        var options = new Dictionary<string, string> { ["script"] = script };
+        _repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { Provider = "fake", ProviderOptions = options });
+        var driver = _repo.DriverWithChecks(new FakeProvider(attempts));
+        // Leaves the task as a driver ended in the middle of its step does.
+        driver.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == "implement";
+        await Assert.ThrowsAnyAsync<Exception>(() => driver.StartAsync(CommandedRepo.Unchecked, new TaskOptions { TaskId = "t", ProviderName = "fake", ProviderOptions = options }));
+        _processes.Held.Add(TaskLock.Take(Path.Combine(_repo.TasksDirectory, "t"), "t"));
+
+        Moves.Abort(PauseNode.Task("t"));
+        Pauses.Resume(Repository, PauseNode.Task("t"));
+        var (exit, output) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, "resume", "t", "--wait");
+
+        Assert.True(exit == 0, output);
+        var events = _repo.Events("t");
+        Assert.DoesNotContain(events, e => e is DriverDied);
+        var runs = events.OfType<StepStarted>().Where(e => e.StepId == "implement").ToList();
+        Assert.Equal([1, 1], runs.Select(e => e.Attempt));
+        Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(events).Outcome);
+    }
+
+    private sealed class FakeEnder : IProcessEnder
+    {
+        public List<TaskLock> Held { get; } = [];
+        public List<IReadOnlyList<TaskOwner>> Spared { get; } = [];
+        public bool Ends { get; set; } = true;
+        public Action? Ending { get; set; }
+
+        public bool End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
+        {
+            Ending?.Invoke();
+            Spared.Add(spared);
+            if (Ends)
+            {
+                // Every lock of the test is this process's, so all go at the first end.
+                Release();
+            }
+
+            return Ends;
+        }
+
+        public void Release()
+        {
+            Held.ForEach(held => held.Dispose());
+            Held.Clear();
+        }
+    }
+}

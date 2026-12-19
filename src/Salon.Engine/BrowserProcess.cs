@@ -253,7 +253,8 @@ internal sealed class BrowserProcess : IAsyncDisposable
         }
     }
 
-    private static List<(int Id, int Parent)> Parents()
+    /// <summary>Every process that may be reached, with the id of the one that started it.</summary>
+    internal static List<(int Id, int Parent)> Parents()
     {
         var parents = new List<(int Id, int Parent)>();
         if (OperatingSystem.IsWindows())

@@ -16,7 +16,8 @@ public sealed record PauseMove(string? Refusal, IReadOnlyList<string> Lines, boo
 /// command and the page both go through here.
 /// </summary>
 public sealed class PauseMoves(
-    IRepository repository, string repositoryKey, string dataFolder, IPauses pauses, TaskArchiveFactory archives, TimeProvider time, LandedWork landedWork)
+    IRepository repository, string repositoryKey, string dataFolder, IPauses pauses, TaskArchiveFactory archives, TimeProvider time, LandedWork landedWork,
+    IProcessEnder processes)
 {
     private readonly TaskStates _tasks = new(repository.MainRootFolder, archives);
 
@@ -145,11 +146,194 @@ public sealed class PauseMoves(
         return new(null, lines, failed);
     }
 
+    /// <summary>
+    /// Pauses the node as <see cref="Pause"/> does, then ends what runs under it without waiting for a safe point:
+    /// the driver of each task and the process giving each agent its turn. A process that cannot be ended is named,
+    /// the pause stays, and aborting again tries again.
+    /// </summary>
+    /// <param name="server">The server's process, which is never ended; null where none is running.</param>
+    public PauseMove Abort(PauseNode node, int? server = null)
+    {
+        // Read first: what cannot be read refuses the command before anything is changed.
+        pauses.Look(repository, PauseSubject.Repository);
+        var described = Capital(node.Describe());
+        var lines = new List<string>();
+        if (node.Kind == PauseKind.Specialist)
+        {
+            var controls = new SpecialistControls(dataFolder, repositoryKey, landedWork);
+            var move = controls.Pause(repository, node.Name);
+            if (move.Refusal is { } why && !move.Standing.Paused)
+            {
+                return PauseMove.Refused(why);
+            }
+
+            lines.Add($"{described} is paused.");
+        }
+        else
+        {
+            lines.Add(pauses.Pause(repository, node) ? $"{described} is paused." : $"{described} was already paused.");
+        }
+
+        if (node.Kind is PauseKind.Repository or PauseKind.Plan)
+        {
+            pauses.Abort(repository, node);
+        }
+
+        // Every process is found before any is ended, so that one which goes with another is still seen to.
+        var drivers = new List<(string Id, TaskOwner Owner)>();
+        var others = new List<TaskOwner>();
+        var under = Under(node, finished: true);
+        foreach (var id in _tasks.Archive.TaskIds())
+        {
+            if (TaskLock.Driver(Folder(id)) is { } driver)
+            {
+                if (under.Any(t => t.Id == id))
+                {
+                    drivers.Add((id, driver));
+                }
+                else
+                {
+                    others.Add(driver);
+                }
+            }
+        }
+
+        var turns = new List<(string Whose, string Folder, TaskOwner Owner)>();
+        var aborted = TurnsUnder(node).ToList();
+        foreach (var (whose, folder) in TurnsUnder(PauseNode.Repository))
+        {
+            if (TaskLock.Driver(folder) is not { } holder)
+            {
+                continue;
+            }
+
+            if (aborted.Exists(t => t.Folder == folder))
+            {
+                turns.Add((whose, folder, holder));
+            }
+            else
+            {
+                others.Add(holder);
+            }
+        }
+
+        if (server is { } serving)
+        {
+            others.Add(new TaskOwner(serving, null));
+        }
+
+        var failed = false;
+        foreach (var (whose, folder, owner) in turns)
+        {
+            if (!processes.End(owner, others))
+            {
+                failed = true;
+                lines.Add($"{Capital(whose)}'s turn: process {owner.ProcessId} could not be ended.");
+                continue;
+            }
+
+            try
+            {
+                if (new ConversationHost(null, time).Cut(folder))
+                {
+                    lines.Add($"{Capital(whose)}'s turn: cut.");
+                }
+            }
+            catch (Exception e) when (Unusable(e))
+            {
+                failed = true;
+                lines.Add($"{Capital(whose)}'s turn: ended, but not recorded as cut: {e.Message}");
+            }
+        }
+
+        var ended = new HashSet<string>();
+        foreach (var (id, owner) in drivers)
+        {
+            ended.Add(id);
+            if (!processes.End(owner, others))
+            {
+                failed = true;
+                lines.Add($"task {id}: process {owner.ProcessId} could not be ended.");
+                continue;
+            }
+
+            try
+            {
+                if (Record(id, cut: true) is { } line)
+                {
+                    lines.Add($"task {id}: {line}");
+                }
+            }
+            catch (Exception e) when (Unusable(e))
+            {
+                failed = true;
+                lines.Add($"task {id}: ended, but not recorded as paused: {e.Message}");
+            }
+        }
+
+        foreach (var (id, state) in Under(node))
+        {
+            if (ended.Contains(id) || state is not { Outcome: TaskOutcome.Running, WaitsOnAnswers: false })
+            {
+                continue;
+            }
+
+            try
+            {
+                if (!SetAside(id, state) && Record(id) is { } line)
+                {
+                    lines.Add($"task {id}: {line}");
+                }
+            }
+            catch (Exception e) when (Unusable(e))
+            {
+                failed = true;
+                lines.Add($"task {id}: not recorded as paused: {e.Message}");
+            }
+        }
+
+        return new(null, lines, failed);
+    }
+
+    /// <summary>The agents under a node, each with the folder its conversation is held in.</summary>
+    private IEnumerable<(string Whose, string Folder)> TurnsUnder(PauseNode node)
+    {
+        if (node.Kind is PauseKind.Repository)
+        {
+            yield return ("the Desk", DeskRoom.Folder(dataFolder, repositoryKey));
+            foreach (var folder in Folders(PlanNoteFile.Folder(dataFolder, repositoryKey)))
+            {
+                if (Addresses.Parse(Path.GetFileName(folder)) is { Kind: Addresses.Plan } owned)
+                {
+                    yield return ($"the owner of {owned}", folder);
+                }
+            }
+
+            // The folder of one Specialist, without its name, is where all of them are.
+            var specialists = Path.GetDirectoryName(SpecialistRoom.Folder(dataFolder, repositoryKey, "any"))!;
+            foreach (var folder in Folders(specialists))
+            {
+                yield return ($"the Specialist {Path.GetFileName(folder)}", folder);
+            }
+        }
+        else if (node.Kind == PauseKind.Plan && Addresses.Parse(node.Name) is { } plan)
+        {
+            yield return ($"the owner of {plan}", OwnerRoom.Folder(dataFolder, repositoryKey, plan));
+        }
+        else if (TurnFolder(node) is { } folder)
+        {
+            yield return (node.Describe(), folder);
+        }
+    }
+
+    private static IEnumerable<string> Folders(string of) => Directory.Exists(of) ? Directory.EnumerateDirectories(of) : [];
+
     /// <summary>What goes wrong with one task's files, which keeps no other task from being seen to.</summary>
     private static bool Unusable(Exception e) => e is IOException or UnauthorizedAccessException or JsonException or SalonSetupException;
 
     /// <summary>What became of a task under way: recorded as paused where no process drives it. Null where nothing is to be said.</summary>
-    private string? Record(string id)
+    /// <param name="cut">An abort has just ended its driver, which is not a driver that died.</param>
+    private string? Record(string id, bool cut = false)
     {
         const string Driven = "still runs to its next safe point.";
         var folder = Folder(id);
@@ -165,10 +349,16 @@ public sealed class PauseMoves(
             var state = TaskState.Fold(log.ReadFrom(0).Events);
             if (state is not { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false })
             {
+                // Nothing to record; the mark goes, so that the next to open it does not take its driver for dead.
+                if (cut)
+                {
+                    held.EndDriving();
+                }
+
                 return null;
             }
 
-            if (LeftStalled(state))
+            if (!cut && LeftStalled(state))
             {
                 return "stalled, and waits on you as before.";
             }
@@ -177,15 +367,15 @@ public sealed class PauseMoves(
             void Append(TaskEvent e) => log.Append(e with { Seq = ++seq, At = time.GetLocalNow() });
 
             // As the next one to drive it would have recorded, before the mark that says so is cleared.
-            if (held.Unfinished)
+            if (!cut && held.Unfinished)
             {
                 Append(new DriverDied());
             }
 
             var holds = pauses.Look(repository, PauseSubject.Task(id, state.Plan, state.Specialist));
-            Append(new TaskPaused { Held = [.. holds.Reasons] });
+            Append(new TaskPaused { Held = [.. holds.Reasons], Aborted = cut });
             held.EndDriving();
-            return "paused; no process was driving it.";
+            return cut ? "cut, and paused." : "paused; no process was driving it.";
         }
         catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy)
         {
@@ -273,7 +463,7 @@ public sealed class PauseMoves(
     }
 
     /// <summary>The tasks under a node whose logs do not say they are over. A Desk and an owner have none.</summary>
-    private List<(string Id, TaskState State)> Under(PauseNode node)
+    private List<(string Id, TaskState State)> Under(PauseNode node, bool finished = false)
     {
         var under = new List<(string, TaskState)>();
         if (node.Kind is PauseKind.Desk or PauseKind.Owner)
@@ -283,7 +473,8 @@ public sealed class PauseMoves(
 
         foreach (var id in node.Kind == PauseKind.Task ? [node.Name] : _tasks.Archive.TaskIds())
         {
-            if (_tasks.Read(id) is { Finished: false, GivenUp: false } state
+            // A finished task's driver may still be at work, as on the checks of its plan's branch.
+            if (_tasks.Read(id) is { } state && (finished || state is { Finished: false, GivenUp: false })
                 && node.Kind switch
                 {
                     PauseKind.Plan => state.Plan == node.Name,
@@ -343,7 +534,8 @@ public sealed class PauseMoves(
 }
 
 public sealed class PauseMovesFactory(
-    ISourceControl sourceControl, TaskArchiveFactory archives, PausesMaker pauses, TimeProvider time, LandedWork landedWork)
+    ISourceControl sourceControl, TaskArchiveFactory archives, PausesMaker pauses, TimeProvider time, LandedWork landedWork,
+    IProcessEnder processes)
 {
     /// <summary>The moves of the repository that holds <paramref name="folder"/>, listed on the machine or not.</summary>
     public PauseMoves For(string dataFolder, string folder)
@@ -360,5 +552,5 @@ public sealed class PauseMovesFactory(
     }
 
     public PauseMoves For(string dataFolder, IRepository repository, string key) =>
-        new(repository, key, dataFolder, pauses(dataFolder), archives, time, landedWork);
+        new(repository, key, dataFolder, pauses(dataFolder), archives, time, landedWork, processes);
 }

@@ -28,6 +28,12 @@ public interface IPauses
     /// </summary>
     /// <exception cref="ArgumentException">The node is a Specialist.</exception>
     bool Resume(IRepository repository, PauseNode node);
+
+    /// <summary>Records that the node was aborted now. It pauses nothing by itself.</summary>
+    void Abort(IRepository repository, PauseNode node);
+
+    /// <summary>What names the node's last abort, different for each; null where it was never aborted.</summary>
+    string? Aborted(IRepository repository, PauseNode node);
 }
 
 /// <summary>The pauses kept in a data folder.</summary>
@@ -127,12 +133,34 @@ public sealed class PauseFile(string dataFolder) : IPauses
     public PauseHolds Look(IRepository repository, PauseSubject subject)
     {
         var root = Root(repository);
-        var here = Read().Where(k => string.Equals(k.Repository, root, PathComparison)).Select(k => new PauseNode(k.Kind, k.Name)).ToHashSet();
+        var here = Read().Paused!.Where(k => string.Equals(k.Repository, root, PathComparison)).Select(k => new PauseNode(k.Kind, k.Name)).ToHashSet();
         var activations = new SpecialistActivations(dataFolder);
         return PauseHolds.Of(subject, node => node.Kind == PauseKind.Specialist
             ? activations.Look(repository, node.Name).Paused
             : here.Contains(node));
     }
+
+    public void Abort(IRepository repository, PauseNode node)
+    {
+        var root = Root(repository);
+        Change(document => document with
+        {
+            Aborted =
+            [
+                .. (document.Aborted ?? []).Where(a => !Same(a.Repository, a.Kind, a.Name, root, node)),
+                new Stamp(root, node.Kind, node.Name, Guid.NewGuid().ToString("N")),
+            ],
+        });
+    }
+
+    public string? Aborted(IRepository repository, PauseNode node)
+    {
+        var root = Root(repository);
+        return Read().Aborted?.FirstOrDefault(a => Same(a.Repository, a.Kind, a.Name, root, node))?.Id;
+    }
+
+    private static bool Same(string repository, PauseKind kind, string name, string root, PauseNode node) =>
+        string.Equals(repository, root, PathComparison) && node.Equals(new PauseNode(kind, name));
 
     public bool Pause(IRepository repository, PauseNode node) => Set(repository, node, paused: true);
 
@@ -146,15 +174,13 @@ public sealed class PauseFile(string dataFolder) : IPauses
         }
 
         var root = Root(repository);
-        try
+        return Change(document =>
         {
-            Directory.CreateDirectory(dataFolder);
-            using var held = Hold();
-            var all = Read().ToList();
-            bool Same(Kept k) => string.Equals(k.Repository, root, PathComparison) && node.Equals(new PauseNode(k.Kind, k.Name));
-            if (all.Exists(Same) == paused)
+            var all = (document.Paused ?? []).ToList();
+            bool Is(Kept k) => Same(k.Repository, k.Kind, k.Name, root, node);
+            if (all.Exists(Is) == paused)
             {
-                return false;
+                return null;
             }
 
             if (paused)
@@ -163,10 +189,26 @@ public sealed class PauseFile(string dataFolder) : IPauses
             }
             else
             {
-                all.RemoveAll(Same);
+                all.RemoveAll(Is);
             }
 
-            QueueFiles.Replace(_path, JsonSerializer.Serialize(new Document(all), Json) + "\n");
+            return document with { Paused = all };
+        });
+    }
+
+    /// <summary>Writes what <paramref name="change"/> makes of the file, under its lock. False where it gives null, for no change.</summary>
+    private bool Change(Func<Document, Document?> change)
+    {
+        try
+        {
+            Directory.CreateDirectory(dataFolder);
+            using var held = Hold();
+            if (change(Read()) is not { } changed)
+            {
+                return false;
+            }
+
+            QueueFiles.Replace(_path, JsonSerializer.Serialize(changed, Json) + "\n");
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -179,7 +221,7 @@ public sealed class PauseFile(string dataFolder) : IPauses
 
     private static SalonSetupException Failed(string message) => new(SetupError.ConfigInvalid, message);
 
-    private IReadOnlyList<Kept> Read()
+    private Document Read()
     {
         string text;
         try
@@ -191,7 +233,7 @@ public sealed class PauseFile(string dataFolder) : IPauses
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return [];
+            return new Document([], []);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -200,7 +242,8 @@ public sealed class PauseFile(string dataFolder) : IPauses
 
         try
         {
-            var list = JsonSerializer.Deserialize<Document>(text, Json)?.Paused;
+            var document = JsonSerializer.Deserialize<Document>(text, Json);
+            var list = document?.Paused;
             if (list is null || list.Any(k => k is not { Repository.Length: > 0, Name: not null }
                 || !Enum.IsDefined(k.Kind) || k.Kind == PauseKind.Specialist
                 || (k.Name.Length == 0) != (k.Kind is PauseKind.Repository or PauseKind.Desk)))
@@ -208,7 +251,7 @@ public sealed class PauseFile(string dataFolder) : IPauses
                 throw Failed($"The pauses at {_path} cannot be understood. Mend the file or delete it.");
             }
 
-            return list;
+            return document!;
         }
         catch (JsonException e)
         {
@@ -235,5 +278,9 @@ public sealed class PauseFile(string dataFolder) : IPauses
     // A record, so that what else is true of a pause can be added to it, and a file without that still read.
     private sealed record Kept(string Repository, [property: JsonRequired] PauseKind Kind, string Name);
 
-    private sealed record Document(List<Kept>? Paused);
+    /// <summary>The last abort of a node, which a resume leaves: a check under way tells by it that it was aborted.</summary>
+    private sealed record Stamp(string Repository, PauseKind Kind, string Name, string Id);
+
+    private sealed record Document(
+        List<Kept>? Paused, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Stamp>? Aborted = null);
 }

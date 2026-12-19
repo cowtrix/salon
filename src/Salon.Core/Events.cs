@@ -755,6 +755,10 @@ public sealed record TaskPaused : TaskEvent
 {
     /// <summary>Each pause that held it, as <see cref="PauseHolds.Reasons"/> says it.</summary>
     public required IReadOnlyList<string> Held { get; init; }
+
+    /// <summary>An abort stopped it, in the middle of whatever it was doing.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Aborted { get; init; }
 }
 
 /// <summary>A paused task that nothing holds any longer is driven on.</summary>

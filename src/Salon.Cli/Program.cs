@@ -44,6 +44,7 @@ public sealed class Program
         salon decline <task-id> [--reason <text>]
         salon pause <target>
         salon resume <target>
+        salon abort <target>
         salon merge <task-id>
         salon answer <task-id> <question> <text>
         salon answer <task-id> <question> --option <letter> [<text>]
@@ -249,6 +250,11 @@ public sealed class Program
                 return Pause(paused);
             }
 
+            if (args is ["abort", .. var aborted])
+            {
+                return Abort(aborted);
+            }
+
             // Only what has the shape of a target: any other words are left for the usage to answer.
             if (args is ["resume", .. var resumed] && resumed is [_] or ["owner", _] && await ResumeNodeAsync(resumed) is { } went)
             {
@@ -406,6 +412,13 @@ public sealed class Program
         var moves = PausesHere();
         var (node, refusal) = moves.Resolve(target);
         return node is null ? Fail(SetupFailed, refusal!) : Said(moves.Pause(node));
+    }
+
+    private int Abort(string[] target)
+    {
+        var moves = PausesHere();
+        var (node, refusal) = moves.Resolve(target);
+        return node is null ? Fail(SetupFailed, refusal!) : Said(moves.Abort(node, ServerLock.Running(_data)));
     }
 
     /// <summary>Resumes what the words name, where that is no task. Null where the command is the resume of one task.</summary>

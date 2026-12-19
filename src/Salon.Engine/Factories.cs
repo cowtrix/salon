@@ -72,8 +72,11 @@ public sealed class PlanBranchesFactory
     private readonly GateQuoting _quoting;
     private readonly IMachineReadings _readings;
 
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings)
+    private readonly PausesMaker _pauses;
+
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, PausesMaker pauses)
     {
+        _pauses = pauses;
         _readings = readings;
         _time = time;
         _runner = runner;
@@ -82,7 +85,7 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-        new(repository, _time, _quoting, _runner, _readings, resources, dataFolder) { HoldsGates = holdsGates };
+        new(repository, _time, _quoting, _runner, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
@@ -202,12 +205,14 @@ public sealed class DriverFactory
     private readonly PlanNoteFolders _noteFolders;
     private readonly IMachineReadings _readings;
     private readonly PausesMaker _pauses;
+    private readonly IProcessEnder _processes;
 
     internal DriverFactory(
         ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, TaskArchiveFactory archives,
         CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker,
-        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses)
+        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses, IProcessEnder processes)
     {
+        _processes = processes;
         _pauses = pauses;
         _readings = readings;
         _planTasks = planTasks;
@@ -225,5 +230,5 @@ public sealed class DriverFactory
 
     /// <exception cref="GitException">The folder is in no repository.</exception>
     public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder));
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes);
 }

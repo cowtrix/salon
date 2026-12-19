@@ -14,4 +14,10 @@ internal sealed class InMemoryPauses : IPauses
     public bool Pause(IRepository repository, PauseNode node) => _paused.Add((repository.MainRootFolder, node));
 
     public bool Resume(IRepository repository, PauseNode node) => _paused.Remove((repository.MainRootFolder, node));
+
+    private readonly Dictionary<(string Root, PauseNode Node), string> _aborted = [];
+
+    public void Abort(IRepository repository, PauseNode node) => _aborted[(repository.MainRootFolder, node)] = Guid.NewGuid().ToString("N");
+
+    public string? Aborted(IRepository repository, PauseNode node) => _aborted.GetValueOrDefault((repository.MainRootFolder, node));
 }

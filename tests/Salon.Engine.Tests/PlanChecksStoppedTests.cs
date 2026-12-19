@@ -166,6 +166,44 @@ public class PlanChecksStoppedTests
         Assert.Equal(new PlanLanding("b", Tip(repo)), Log(repo).State().Landing);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_run_of_checks_is_cancelled_by_an_abort_even_where_resumed_at_once_and_not_by_a_pause(bool abort)
+    {
+        using var repo = Approved();
+        using var data = new TempFolder();
+        await Start(repo, "t", "TST-PL-1a");
+        var was = Tip(repo);
+        var (checks, held) = Holding();
+        var opened = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var branches = TestEngine.Branches(opened, repo.Source, checks, dataFolder: data.Path, watchEvery: TimeSpan.FromMilliseconds(20));
+        var pauses = new PauseFile(data.Path);
+
+        var run = branches.CheckLandingAsync(Log(repo), "b", was);
+        await checks.Table.ArrivedAsync(Soon);
+        pauses.Pause(opened, PauseNode.Repository);
+        if (abort)
+        {
+            pauses.Abort(opened, PauseNode.Repository);
+            pauses.Resume(opened, PauseNode.Repository);
+            await run.WaitAsync(Soon);
+
+            Assert.Empty(Log(repo).Read().OfType<LandingChecked>());
+            held.Release();
+            await branches.CheckLandingAsync(Log(repo), "b", was).WaitAsync(Soon);
+        }
+        else
+        {
+            await Task.Delay(200);
+            Assert.False(run.IsCompleted);
+            held.Release();
+            await run.WaitAsync(Soon);
+        }
+
+        Assert.Null(Assert.Single(Log(repo).Read().OfType<LandingChecked>()).Failed);
+    }
+
     [Fact]
     public async Task A_landings_result_that_ends_before_the_move_is_seen_is_said_to_be_dropped()
     {

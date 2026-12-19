@@ -1,6 +1,7 @@
 # SAL-CN-15 Pause
 
-Kind `CN`: a project term with an agreed meaning. Not built yet: SAL-PL-52 builds it.
+Kind `CN`: a project term with an agreed meaning. Pause, resume and abort are built as
+commands (`salon pause`, `resume` and `abort`); SAL-PL-52 builds the rest.
 
 ## Definition
 
@@ -17,7 +18,10 @@ Resume brings everything back as it was.
 
 Abort kills what runs under the node now, agents and checks, and leaves the node paused.
 Resume then goes on from the last finished step: a step cut off runs again and loses what it
-had not yet committed. Decline is a separate move, which ends the work.
+had not yet committed. A cut attempt counts against no loop's limit, a cut turn is no failure
+and is given again with what it was told, and a cancelled check is neither passed nor failed.
+A process that cannot be ended is named, and the pause stays. Decline is a separate move, which
+ends the work.
 
 A repository, a task, a plan, a Specialist, the Desk and a plan's owner take these moves. A
 plan's step, and a task's step, agents and checks, are not paused on their own.

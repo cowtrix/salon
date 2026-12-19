@@ -29,7 +29,8 @@ that they see what was taken in.
 
 A pause (SAL-CN-15) leaves what waits where it is. While the task is held, a gate's approval
 still merges, a retry, a send back, an answer or an added budget is recorded with the next step
-left until the task is resumed, and the task can be declined.
+left until the task is resumed, and the task can be declined. An agent's turn that an abort cuts
+has not ended with nothing done and has not failed, so it passes nothing up.
 
 ## Work a Specialist commissioned
 

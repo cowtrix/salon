@@ -167,10 +167,16 @@ public sealed partial class PlanBranches
             var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
             using var ending = new Ending(() => RunningChecks.End(log, _time, commit));
             var taskId = log.State().FailureOf(of)?.TaskId;
-            var (failed, said, passed, report, rerun, failedTests, took) = await RunInWorktreeAsync(
+            var run = await RunInWorktreeAsync(
                 log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate, Rechecked = true }, cancellationToken,
                 name => FailedBefore(log, of, commit, name),
                 string.IsNullOrEmpty(taskId) ? null : taskId);
+            if (run is null)
+            {
+                break;
+            }
+
+            var (failed, said, passed, report, rerun, failedTests, took) = run;
             if (failed is null && gate is not null)
             {
                 _quoting.Record(repository, log, gate, commit);
