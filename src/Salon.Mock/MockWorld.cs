@@ -420,6 +420,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) => Do(() =>
         _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId) is not { } task
             ? new CommandOutcome(false, $"There is no task '{taskId}' in '{repository}'.")
+            // A person's resume of a paused task lifts its pause.
+            : what == Intervention.Resume && _repositories.Any(r => r.Key == repository && r.Paused.Contains(PauseNode.Task(taskId)))
+                ? SetPaused(repository, PauseNode.Task(taskId), false, "is resumed.") with { TaskId = taskId }
             : task.Intervene(what, "you", note.Trim(), tokens, Now) is { } why
                 ? new CommandOutcome(false, why)
                 : new CommandOutcome(true, "", taskId));
@@ -556,7 +559,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
         if (archive && !ITaskCommands.MayArchive(task))
         {
-            return new CommandOutcome(false, "A task that is running cannot be archived.");
+            return new CommandOutcome(false, ITaskCommands.ArchiveRefusal(task));
         }
 
         _ = archive ? _archived.Add((repository, taskId)) : _archived.Remove((repository, taskId));
@@ -636,6 +639,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         _folders.Add($"{folder}/src");
         _repositoryFolders.Add(folder);
         _repositories.Add(new RepositoryView(key, folder));
+    }
+
+    /// <summary>The repository's pauses have this node recorded.</summary>
+    internal void Pause(string repository, PauseNode node)
+    {
+        var at = _repositories.FindIndex(r => r.Key == repository);
+        _repositories[at] = _repositories[at] with { Paused = [.. _repositories[at].Paused, node] };
     }
 
     /// <summary>
@@ -1098,7 +1108,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
         TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
         RepositoryPlan[] plans = [.. _plans.Select(p => Counted(p, all))];
-        var mapped = WorldView.Of(_repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks, plans);
+        var mapped = WorldView.Of(_repositories.Select(r => r.World), tasks, plans);
         // A Desk the scene made stands in place of the plain one every repository has.
         var made = _extras.Select(n => n.Id).ToHashSet();
         WorldNode[] nodes =

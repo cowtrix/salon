@@ -64,6 +64,9 @@ public sealed class PlanScheduler(
     /// <summary><see cref="PlanBranches.HoldsGates"/>.</summary>
     public bool HoldsGates { get; set; }
 
+    /// <summary>Whether a pause holds a plan, asked for its ready steps and its checks; null where nothing is paused.</summary>
+    public Func<Address, bool>? Paused { get; set; }
+
     /// <summary>What counts what a plan has used of its budget, made at the first plan counted.</summary>
     public SpendingLimit? Spending { get; set; }
 
@@ -82,7 +85,8 @@ public sealed class PlanScheduler(
                 return Math.Max(0, ConfigLoader.Load(root).RunningOrDefault - others.Running - others.Waiting.Count);
             });
             var ready = Ready(now, room);
-            return ready.Count == 0 ? ready : [.. ready.Take(room.Value)];
+            // Left out before the room is shared, so that a paused plan takes no other plan's place.
+            return ready.Count == 0 ? ready : [.. ready.Where(step => Paused?.Invoke(step.Plan) != true).Take(room.Value)];
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
         {
@@ -118,10 +122,18 @@ public sealed class PlanScheduler(
             }
 
             var log = new PlanLog(repository.MainRootFolder, plan);
-            await branches.CheckAsync(log, cancellationToken);
-            if (_landings.TryGetValue(plan, out var landing))
+            // Read before the pause is asked about, so that an abort that comes between the two is not missed.
+            var aborts = branches.AbortStamp(plan);
+            if (Paused?.Invoke(plan) == true)
             {
-                await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, cancellationToken);
+                return null;
+            }
+
+            await branches.CheckAsync(log, aborts, cancellationToken);
+            aborts = branches.AbortStamp(plan);
+            if (_landings.TryGetValue(plan, out var landing) && Paused?.Invoke(plan) != true)
+            {
+                await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, aborts, cancellationToken);
             }
 
             return null;

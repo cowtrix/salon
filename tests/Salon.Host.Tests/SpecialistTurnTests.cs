@@ -43,19 +43,22 @@ public sealed class SpecialistTurnTests : IDisposable
         var activations = new SpecialistActivations(_data.Path);
         Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
         _commands = new TurnCommands(this);
-        _runner = new PlanRunner(
-            new FixedRepositories(_listed),
-            _commands,
-            TestEngine.Of<PlanSchedulerFactory>(_repo.Source),
-            TestEngine.Of<RetryWaitsFactory>(_repo.Source),
-            TestEngine.Of<LimitResetsFactory>(_repo.Source),
-            TestEngine.Of<StalledTasksFactory>(_repo.Source),
-            TestEngine.Of<SpendingLimitFactory>(_repo.Source),
-            TimeProvider.System,
-            resources: null,
-            _data.Path,
-            owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source));
+        _runner = NewRunner();
     }
+
+    private PlanRunner NewRunner() => new(
+        new FixedRepositories(_listed),
+        _commands,
+        TestEngine.Of<PlanSchedulerFactory>(_repo.Source),
+        TestEngine.Of<RetryWaitsFactory>(_repo.Source),
+        TestEngine.Of<LimitResetsFactory>(_repo.Source),
+        TestEngine.Of<StalledTasksFactory>(_repo.Source),
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source),
+        TestEngine.Of<PauseChecksFactory>(_repo.Source),
+        TimeProvider.System,
+        resources: null,
+        _data.Path,
+        owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source));
 
     public void Dispose()
     {
@@ -169,6 +172,32 @@ public sealed class SpecialistTurnTests : IDisposable
     }
 
     [Fact]
+    public async Task A_specialist_under_a_paused_repository_is_given_no_turn_until_it_is_resumed()
+    {
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var pauses = new PauseFile(_data.Path);
+        pauses.Pause(repository, PauseNode.Repository);
+
+        Assert.Equal(0, await Tick());
+        var (exit, output) = await Salon("specialist", "turn", _listed.Key, Name);
+
+        Assert.NotEqual(Program.Ok, exit);
+        Assert.Contains("paused", output);
+        var said = await Salon("specialist", "say", _listed.Key, Name, "Read the notes.");
+        Assert.NotEqual(Program.Ok, said.ExitCode);
+        Assert.Contains("paused", said.Output);
+        // A new server holds it too.
+        await NewRunner().RunOnceAsync();
+        Assert.Equal(0, Specialist.Turns);
+        Assert.Null(Specialist.LastProblem);
+
+        pauses.Resume(repository, PauseNode.Repository);
+        Assert.Equal(1, await Tick());
+        Assert.Contains("activated", Told);
+        Assert.Contains("Read the notes.", Told);
+    }
+
+    [Fact]
     public async Task A_failed_turn_keeps_its_reasons_until_the_person_retries_it()
     {
         Answering(succeeds: false);
@@ -190,7 +219,7 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
-    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), TestEngine.Of<LandedWork>(_repo.Source), tasks: null, turns: () => _commands);
+    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), TestEngine.Of<LandedWork>(_repo.Source), tasks: null, turns: () => _commands, TestEngine.Of<PauseMovesFactory>(_repo.Source));
 
     [Fact]
     public async Task The_page_retries_a_failed_turn_through_the_same_command_as_salon_specialist_retry()
@@ -356,7 +385,7 @@ public sealed class SpecialistTurnTests : IDisposable
 
     /// <summary>The page's commands, with a salon that cannot be started: an answer that names it shows a turn was asked for.</summary>
     private MachineCommands Page => new(new FixedRepositories(_listed), null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source),
-        TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, _data.Path, TimeProvider.System);
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, _data.Path, new PauseFile(_data.Path), TimeProvider.System);
 
     private string Node => WorldView.SpecialistNodeId(_listed.Key, Name);
 

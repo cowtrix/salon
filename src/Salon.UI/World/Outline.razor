@@ -88,6 +88,7 @@
     {
         NodeKind.Task => node.WaitsOnHuman ? "Waiting on you"
             : node.Stalled ? "Stalled"
+            : node.State == NodeState.Paused ? "Paused"
             : node.Live ? "Running"
             : "Finished",
         NodeKind.Plan => PlanHeading(node),
@@ -127,9 +128,11 @@
         var open = Open(node);
         var task = node is { Kind: NodeKind.Task, Repository: { } inRepository, TaskId: { } withId }
             ? Feed.Find(inRepository, withId) : null;
-        var css = task is null ? Format.Css(node) : Format.Css(task);
+        // A pause is said of the node, not of the task's log.
+        var said = task is null || node.State is NodeState.Paused or NodeState.Pausing;
+        var css = said ? Format.Css(node) : Format.Css(task!);
         var group = Group(node);
-        var state = task is null ? WorldSession.StateName(node) : Format.Label(task);
+        var state = said ? WorldSession.StateName(node) : Format.Label(task!);
         var stalledInside = node.Kind == NodeKind.Plan && Session.StalledInside(node);
         <div class="branch" @key="node.Id">
             <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !node.Live ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.ListRow == (node.Id, false) ? "focused" : "")"
@@ -150,6 +153,11 @@
                     @if (node.State == NodeState.Failed)
                     {
                         <span class="problem">Missing</span>
+                    }
+
+                    @if (node.State is NodeState.Paused or NodeState.Pausing)
+                    {
+                        <StatusBadge Kind="@Format.Css(node.State)" Text="@WorldSession.StateName(node.State)" />
                     }
                 }
                 else
@@ -188,7 +196,7 @@
 
                     @if (node.Problem is { } problem)
                     {
-                        <span class="problem" @attributes="Tip.On(problem)">@(node.Kind == NodeKind.Merge ? "Not merged" : "Log unreadable")</span>
+                        <span class="problem" @attributes="Tip.On(problem)">@(node.Kind == NodeKind.Merge ? "Not merged" : node.Kind == NodeKind.Desk && node.State != NodeState.Failed ? "Pauses unreadable" : "Log unreadable")</span>
                     }
 
                     @if (node.Address is { } address && node.Kind is NodeKind.Task or NodeKind.Desk)
@@ -199,6 +207,16 @@
                     @if (!string.Equals(state, group, StringComparison.OrdinalIgnoreCase) && !WorldSession.Idle(node))
                     {
                         <StatusBadge Kind="@css" Text="@state" />
+                    }
+
+                    @if (node.PausedBy is not null && node.State is not (NodeState.Paused or NodeState.Pausing))
+                    {
+                        <StatusBadge Kind="paused" Text="paused" />
+                    }
+
+                    @if (node.OwnerPausedBy is not null && node.PausedBy is null)
+                    {
+                        <StatusBadge Kind="paused" Text="owner paused" />
                     }
 
                     @if (node.Wait is { } wait)

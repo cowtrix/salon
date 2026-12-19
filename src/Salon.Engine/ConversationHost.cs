@@ -26,6 +26,14 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
     public static ConversationState Read(string directory) => ConversationState.Fold(All(Store(directory)));
 
+    /// <summary>
+    /// Whether a turn is open that no process gives any longer, so that a pause does not wait for it. A process holds
+    /// the folder for as long as it gives a turn. Writes nothing and takes no lock.
+    /// </summary>
+    /// <param name="state">The conversation in <paramref name="directory"/>, as read.</param>
+    public static bool Abandoned(string directory, ConversationState state) =>
+        state.OpenTurn is not null && TaskLock.Driver(directory) is null;
+
     /// <summary>Records something said to the agent. It is answered by the next turn. Returns its number in the log.</summary>
     public long Say(ConversationSettings settings, string from, string text)
     {
@@ -157,8 +165,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         // A turn that was cut off never finished: it is closed as failed, and what it was told of is still to be answered.
         if (state.OpenTurn is { } cutOff)
         {
-            state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Problem = "The turn was cut off before it finished." });
+            // One an abort set out to end, and could not record as cut, did not fail.
+            var aborted = TaskLock.Aborting(settings.Directory);
+            state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Aborted = aborted, Problem = aborted ? "" : "The turn was cut off before it finished." });
         }
+
+        TaskLock.ForgetAborting(settings.Directory);
 
         // Ahead of everything that could record a refusal, which would end what the agent was told as a failed turn does.
         if (state.HeldAtLimit(_time.GetUtcNow()))
@@ -210,6 +222,33 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
         {
             await TurnAsync(conversations, settings, store, tools, cancellationToken);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Records that an abort cut the turn under way, once the process that gave it is gone. False where no turn was
+    /// under way.
+    /// </summary>
+    /// <param name="wakes">
+    /// Records what still waits as held by a pause, for a Desk: the turn that was cut may have been its only reason
+    /// for one, as the word of the person's or the report of a task is.
+    /// </param>
+    /// <exception cref="SalonSetupException">A process holds the conversation.</exception>
+    public bool Cut(string directory, bool wakes = false)
+    {
+        using var held = HoldTurn(directory);
+        var store = Store(directory);
+        if (ConversationState.Fold(All(store)).OpenTurn is not { } turn)
+        {
+            return false;
+        }
+
+        var state = Append(store, new TurnFinished { Turn = turn, Succeeded = false, Aborted = true });
+        if (wakes && state.Pending.LastOrDefault() is { } waiting && !state.Told.ContainsKey($"{Escalations.HeldKeys}{waiting.Seq}"))
+        {
+            Append(store, new OwnerTold { Key = $"{Escalations.HeldKeys}{waiting.Seq}", Line = waiting.Seq });
         }
 
         return true;

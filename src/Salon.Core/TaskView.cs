@@ -198,6 +198,12 @@ public sealed record TaskView
     /// <summary>The Specialist that commissioned the task; null where none did.</summary>
     public string? Specialist { get; init; }
 
+    /// <summary>What holds it where a pause does, as a person is told of it. Set by a reader that looked.</summary>
+    public string? PausedBy { get; init; }
+
+    /// <summary>Why a reader that looked could not read the pauses; null otherwise.</summary>
+    public string? PauseProblem { get; init; }
+
     /// <summary>The steps of a plan the task is for, each as <c>SAL-PL-1a</c>. Empty for a task that has no plan.</summary>
     public IReadOnlyList<string> PlanSteps { get; init; } = [];
 

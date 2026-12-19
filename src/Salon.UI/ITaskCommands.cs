@@ -131,5 +131,10 @@ public interface ITaskCommands
         Task.FromResult(new CommandOutcome(false, "This server keeps no archive."));
 
     /// <summary>A task may be archived unless it is running with something driving it.</summary>
-    static bool MayArchive(Salon.Core.TaskView task) => task.Finished || task.Outcome != Salon.Core.TaskOutcome.Running || task.DrivenBy is null;
+    /// <remarks>A paused task is declined first.</remarks>
+    static string ArchiveRefusal(Salon.Core.TaskView task) => task.Outcome == Salon.Core.TaskOutcome.Paused
+        ? "This task is paused. Decline it first, then archive it."
+        : "A task that is running cannot be archived.";
+
+    static bool MayArchive(Salon.Core.TaskView task) => task.Finished || task.Outcome is not (Salon.Core.TaskOutcome.Running or Salon.Core.TaskOutcome.Paused) || task.Outcome == Salon.Core.TaskOutcome.Running && task.DrivenBy is null;
 }

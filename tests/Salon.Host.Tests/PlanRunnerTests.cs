@@ -34,7 +34,7 @@ public class PlanRunnerTests
     private static FixedRepositories Listed(SimulatedLaunch launch) => new(new ListedRepository("repo", launch.Repo.Root));
 
     private static MachineCommands Commands(SimulatedLaunch launch) =>
-        new(Listed(launch), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, TimeProvider.System);
+        new(Listed(launch), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, new PauseFile(launch.Home.Path), TimeProvider.System);
 
     private static PlanRunner Runner(SimulatedLaunch launch, IPlanCommands commands, TimeProvider? time = null) =>
         PlanRunners.Answering(Listed(launch), commands, launch.Repo.Source, time);

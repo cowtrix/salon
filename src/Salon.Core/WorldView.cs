@@ -26,6 +26,12 @@ public enum NodeState
     Passed,
     Failed,
     Escalated,
+
+    /// <summary>Held by a pause, with no work of it running.</summary>
+    Paused,
+
+    /// <summary>Held by a pause, while work of it still runs to its safe point.</summary>
+    Pausing,
 }
 
 public enum LinkKind
@@ -79,6 +85,14 @@ public sealed record WorldNode
     public string Role { get; init; } = "";
 
     public NodeState State { get; init; }
+
+    /// <summary>
+    /// What holds it where a pause does, as a person is told of it. A node at a gate or escalated keeps that state.
+    /// </summary>
+    public string? PausedBy { get; init; }
+
+    /// <summary>On a plan: what holds its owner, which does not hold the plan. Null where nothing does.</summary>
+    public string? OwnerPausedBy { get; init; }
 
     public Progress? Progress { get; init; }
 
@@ -176,7 +190,14 @@ public sealed record WorldLink(string From, string To, LinkKind Kind, LinkState 
     public string Id => $"{From}>{Kind}>{To}";
 }
 
-public sealed record WorldRepository(string Key, bool Missing = false);
+public sealed record WorldRepository(string Key, bool Missing = false)
+{
+    /// <summary>The nodes of the repository that are paused themselves.</summary>
+    public IReadOnlyList<PauseNode> Paused { get; init; } = [];
+
+    /// <summary>Why the pauses could not be read; null where they were.</summary>
+    public string? PauseProblem { get; init; }
+}
 
 /// <summary>A plan and the key of the repository it belongs to, as <see cref="WorldRepository"/> keys one.</summary>
 public sealed record RepositoryPlan(string Repository, PlanView Plan);
@@ -217,6 +238,9 @@ public sealed class WorldView
 
     public IReadOnlyList<WorldLink> Links { get; }
 
+    /// <summary>The node ids of the Specialists with a task whose work still runs under a pause. Their nodes are made apart, by <see cref="SpecialistNode"/>.</summary>
+    public IReadOnlySet<string> PausingSpecialists { get; init; } = new HashSet<string>();
+
     public WorldNode? Find(string id) => _byId.GetValueOrDefault(id);
 
     public WorldLink? FindLink(string id) => id.Contains('>') ? Links.FirstOrDefault(l => l.Id == id) : null;
@@ -243,7 +267,24 @@ public sealed class WorldView
     /// A Specialist's node, a child of its repository's Desk. It may be talked to while it is active or paused,
     /// which is when salon would give it a turn.
     /// </summary>
-    public static WorldNode SpecialistNode(string repository, SpecialistPicture picture) => new()
+    /// <param name="pausing">The <see cref="PausingSpecialists"/> of the world the node joins.</param>
+    public static WorldNode SpecialistNode(string repository, SpecialistPicture picture, IReadOnlyList<PauseNode>? paused = null, IReadOnlySet<string>? pausing = null)
+    {
+        var node = Unheld(repository, picture);
+        if (picture.Phase is not (SpecialistPhase.Active or SpecialistPhase.Paused))
+        {
+            return node;
+        }
+
+        var holds = PauseHolds.Of(PauseSubject.Specialist(picture.Name), n => n.Kind == PauseKind.Specialist
+            ? picture.Phase == SpecialistPhase.Paused
+            : paused?.Contains(n) == true);
+        return holds.Held
+            ? node with { PausedBy = string.Join(", ", holds.Reasons), State = picture is { Turning: true, Abandoned: false } || pausing?.Contains(node.Id) == true ? NodeState.Pausing : NodeState.Paused }
+            : node;
+    }
+
+    private static WorldNode Unheld(string repository, SpecialistPicture picture) => new()
     {
         Id = SpecialistNodeId(repository, picture.Name),
         Kind = NodeKind.Specialist,
@@ -267,7 +308,8 @@ public sealed class WorldView
         var nodes = new List<WorldNode>();
         var links = new List<WorldLink>();
         var listed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var repository in repositories)
+        var all = repositories.ToList();
+        foreach (var repository in all)
         {
             listed.Add(repository.Key);
             nodes.Add(new WorldNode
@@ -277,6 +319,7 @@ public sealed class WorldView
                 Label = repository.Key,
                 State = repository.Missing ? NodeState.Failed : NodeState.Waiting,
                 Repository = repository.Key,
+                Problem = repository.PauseProblem,
             });
             nodes.Add(new WorldNode
             {
@@ -284,15 +327,16 @@ public sealed class WorldView
                 Kind = NodeKind.Desk,
                 Label = "Desk",
                 State = repository.Missing ? NodeState.Failed : NodeState.Waiting,
-                Problem = repository.Missing ? "The repository's folder is missing." : null,
+                Problem = repository.Missing ? "The repository's folder is missing." : repository.PauseProblem,
                 Parent = repository.Key,
                 Repository = repository.Key,
             });
         }
 
         var ofListed = tasks.Where(t => listed.Contains(t.Repository)).ToList();
+        var pauses = new Pauses(all, ofListed);
         // For the parts of split steps, which are no nodes: the tasks that will be marked as waiting.
-        var waitingIds = ofListed.Where(WaitRule.Task).Select(t => TaskNodeId(t.Repository, t.TaskId))
+        var waitingIds = ofListed.Where(pauses.Waits).Select(t => TaskNodeId(t.Repository, t.TaskId))
             .Concat((plans ?? []).SelectMany(p => p.Plan.Escalations
                 .Where(e => e.WaitsOnYou && e.TaskId is not null)
                 .Select(e => TaskNodeId(p.Repository, e.TaskId!))))
@@ -302,7 +346,7 @@ public sealed class WorldView
         var covers = ofListed.Where(t => t.Plan is not null)
             .Select(t => (Held: TaskNodeId(t.Repository, t.TaskId), Holder: $"{t.Repository}/@plan/{t.Plan}"))
             .ToList();
-        var stalledIds = ofListed.Where(t => t.Stalled && !Unread(t)).Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
+        var stalledIds = ofListed.Where(t => t.Stalled && !Unread(t) && !pauses.Holds(t).Held).Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
         var drivenIds = ofListed.Where(t => !t.Stalled && t is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false })
             .Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
 
@@ -331,6 +375,8 @@ public sealed class WorldView
             }
 
             var ended = plan.Finished || plan.Declined;
+            // A held plan starts nothing, so no step of it is next or waits on anything else to start.
+            var planHeld = !ended && pauses.HoldsPlan(repository, plan.Address);
             bool Holds(PlanStepView step) => step.TaskIds.Any(taskId => waitingIds.Contains(TaskNodeId(repository, taskId)));
             // One task still driven keeps the step under way, whatever another of its tasks does.
             bool Stalls(PlanStepView step) => step.State == PlanStepState.Running
@@ -366,6 +412,13 @@ public sealed class WorldView
             foreach (var step in steps)
             {
                 var stepId = PlanStepNodeId(repository, plan.Address, step.Letter);
+                var parts = step.Parts.Select(part => part with
+                {
+                    WaitsInside = Holds(part),
+                    Stalled = Stalls(part),
+                    Pause = pauses.OfStep(repository, part),
+                    Next = planHeld ? null : part.Next,
+                }).ToList();
                 nodes.Add(new WorldNode
                 {
                     Id = stepId,
@@ -376,13 +429,12 @@ public sealed class WorldView
                     Text = step.Text,
                     Marks = [.. PlanMarks(step)],
                     PlanStepState = step.State,
-                    Next = step.Next,
+                    Next = planHeld ? null : step.Next,
                     // Nodes compare their lists by reference, so the plan's own is kept where no part is marked.
-                    Parts = step.Parts.Any(part => Holds(part) || Stalls(part))
-                        ? [.. step.Parts.Select(part => part with { WaitsInside = Holds(part), Stalled = Stalls(part) })] : step.Parts,
+                    Parts = parts.SequenceEqual(step.Parts) ? step.Parts : parts,
                     Stalled = Stalls(step) && !YourTurn(step),
                     OverEstimate = step.OverEstimate,
-                    State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
+                    State = YourTurn(step) ? NodeState.AwaitingHuman : pauses.OfStep(repository, step) ?? StateOf(step.State),
                     WaitsOnHuman = WaitRule.Step(plan, step),
                     Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
                     Parent = planId,
@@ -431,7 +483,158 @@ public sealed class WorldView
         }
 
         Place(escalations, nodes);
-        return new WorldView(WaitRule.Inside(nodes, covers), links);
+        var pausingSpecialists = pauses.Mark(nodes);
+        return new WorldView(WaitRule.Inside(nodes, covers), links) { PausingSpecialists = pausingSpecialists };
+    }
+
+    /// <summary>
+    /// The nodes with each repository and plan that a pause holds as Pausing while a turn of an agent under it is open:
+    /// under a repository its Desk, its plans' owners and its Specialists, and under a plan its owner. An agent paused on
+    /// its own holds no parent, so its turn marks none.
+    /// </summary>
+    /// <param name="turning">The node ids of the agents with a turn open, a plan's owner by its plan's.</param>
+    public static IReadOnlyList<WorldNode> PausingOverTurns(IReadOnlyList<WorldNode> nodes, IReadOnlySet<string> turning)
+    {
+        var repositories = nodes
+            .Where(n => n.Kind is NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist && turning.Contains(n.Id))
+            .Select(n => n.Repository)
+            .ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. nodes.Select(n => n.PausedBy is not null
+                && (n.Kind == NodeKind.Repository && repositories.Contains(n.Repository) || n.Kind == NodeKind.Plan && turning.Contains(n.Id))
+                    ? n with { State = NodeState.Pausing }
+                    : n),
+        ];
+    }
+
+    /// <summary>What the pauses of each repository make of its nodes.</summary>
+    private sealed class Pauses
+    {
+        private readonly Dictionary<string, HashSet<PauseNode>> _paused;
+        private readonly Dictionary<string, TaskView> _tasks;
+        private readonly Dictionary<string, (TaskView Task, PauseHolds Holds)> _held;
+        private readonly HashSet<string> _pausing;
+
+        public Pauses(IReadOnlyList<WorldRepository> repositories, IReadOnlyList<TaskView> tasks)
+        {
+            _paused = repositories
+                .Where(r => r.Paused.Count > 0)
+                .GroupBy(r => r.Key, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().Paused.ToHashSet(), StringComparer.Ordinal);
+            _tasks = tasks
+                .GroupBy(t => TaskNodeId(t.Repository, t.TaskId), StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            _held = _tasks
+                .Select(t => (t.Key, Task: t.Value, Holds: Holds(t.Value)))
+                .Where(t => IsHeld(t.Task, t.Holds))
+                .ToDictionary(t => t.Key, t => (t.Task, t.Holds), StringComparer.Ordinal);
+            // A driver that still runs a held task stops it at its next safe point; one that only waits its turn runs nothing.
+            _pausing = _held
+                .Where(t => t.Value.Task is { Outcome: TaskOutcome.Running, Stalled: false, WaitsToStart: false, EndedAsking: false })
+                .Select(t => t.Key)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+
+        public bool HoldsPlan(string repository, Address plan) => Of(repository, PauseSubject.Plan(plan.ToString())).Held;
+
+        /// <summary>
+        /// What pauses make of a step or part under way: null where it has no task that has not ended, or one of those
+        /// is not paused.
+        /// </summary>
+        public NodeState? OfStep(string repository, PlanStepView step)
+        {
+            if (step.State != PlanStepState.Running)
+            {
+                return null;
+            }
+
+            var under = step.TaskIds
+                .Select(taskId => TaskNodeId(repository, taskId))
+                .Where(id => _tasks.TryGetValue(id, out var task) && task is { Finished: false, GivenUp: false })
+                .ToList();
+            return under.Count == 0 || !under.All(id => _held.ContainsKey(id) || _tasks[id].Outcome == TaskOutcome.Paused) ? null
+                : under.Any(_pausing.Contains) ? NodeState.Pausing
+                : NodeState.Paused;
+        }
+
+        public PauseHolds Holds(TaskView task) =>
+            Of(task.Repository, PauseSubject.Task(task.TaskId, task.Plan, task.Specialist));
+
+        /// <summary>Whether the task itself waits on the person, by what holds it.</summary>
+        public bool Waits(TaskView task) => IsHeld(task, Holds(task)) ? WaitRule.HeldTask(task) : WaitRule.Task(task);
+
+        // An ended task is held by nothing, whatever is paused above it.
+        private static bool IsHeld(TaskView task, PauseHolds holds) => holds.Held && !task.Finished && !task.GivenUp && !Unread(task);
+
+        /// <returns>The node ids of the Specialists with a task that is Pausing: see <see cref="PausingSpecialists"/>.</returns>
+        public IReadOnlySet<string> Mark(List<WorldNode> nodes)
+        {
+            if (_paused.Count == 0)
+            {
+                return new HashSet<string>();
+            }
+
+            var working = _pausing.Select(id => _held[id].Task).ToList();
+
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var node = nodes[i];
+                var repository = node.Repository ?? "";
+                switch (node.Kind)
+                {
+                    case NodeKind.Repository:
+                        nodes[i] = Marked(node, Of(repository, PauseSubject.Repository), working.Any(t => t.Repository == repository));
+                        break;
+                    case NodeKind.Desk:
+                        nodes[i] = Marked(node, Of(repository, PauseSubject.Desk), node.State == NodeState.Running);
+                        break;
+                    case NodeKind.Plan when node.Address is { } address:
+                        var busy = node.Checking || working.Any(t => t.Repository == repository && t.Plan == address);
+                        var marked = node.State is NodeState.Passed or NodeState.Failed
+                            ? node
+                            : Marked(node, Of(repository, PauseSubject.Plan(address)), busy);
+                        var owner = Of(repository, PauseSubject.Owner(address));
+                        nodes[i] = node.State is NodeState.Passed or NodeState.Failed || !owner.Held
+                            ? marked
+                            : marked with { OwnerPausedBy = string.Join(", ", owner.Reasons) };
+                        break;
+                    case NodeKind.Task when _held.TryGetValue(node.Id, out var task):
+                        var waits = node.WaitsOnHuman && (WaitRule.HeldTask(task.Task) || node.Escalations.Any(e => e.WaitsOnYou));
+                        nodes[i] = Marked(node with { WaitsOnHuman = waits, Stalled = false, WaitingFor = null }, task.Holds, _pausing.Contains(node.Id));
+                        break;
+                    case NodeKind.Gate or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt
+                        when node.TaskId is { } taskId && _held.TryGetValue(TaskNodeId(repository, taskId), out var of):
+                        // A step is not paused on its own: it only stops being stalled, or out of budget.
+                        var atLimit = of.Task.Steps.Any(s => s.Step.Id == node.StepId && s.Status == StepStatus.AtLimit);
+                        nodes[i] = atLimit && node.Kind != NodeKind.Attempt
+                            ? node with { State = NodeState.Paused, Stalled = false, WaitsOnHuman = false }
+                            : node with { Stalled = false, State = node.Stalled ? NodeState.Paused : node.State };
+                        break;
+                }
+            }
+
+            return working.Where(t => t.Specialist is not null)
+                .Select(t => SpecialistNodeId(t.Repository, t.Specialist!))
+                .ToHashSet(StringComparer.Ordinal);
+        }
+
+        private static WorldNode Marked(WorldNode node, PauseHolds holds, bool working)
+        {
+            if (!holds.Held || node.State == NodeState.Failed)
+            {
+                return node;
+            }
+
+            var state = working ? NodeState.Pausing
+                : node.WaitsOnHuman && node.State is NodeState.AwaitingHuman or NodeState.Escalated ? node.State
+                : NodeState.Paused;
+            // The pause is what a held plan waits on.
+            return node with { PausedBy = string.Join(", ", holds.Reasons), State = state, Wait = null };
+        }
+
+        private PauseHolds Of(string repository, PauseSubject subject) =>
+            PauseHolds.Of(subject, node => _paused.TryGetValue(repository, out var paused) && paused.Contains(node));
     }
 
     /// <summary>
@@ -548,6 +751,7 @@ public sealed class WorldView
             State = unread || task.GivenUp ? NodeState.Failed : task.Outcome switch
             {
                 TaskOutcome.Running => NodeState.Running,
+                TaskOutcome.Paused => NodeState.Paused,
                 TaskOutcome.AwaitingGate or TaskOutcome.ProviderLimit => NodeState.AwaitingHuman,
                 TaskOutcome.Approved when task.MergeWaits => NodeState.AwaitingHuman,
                 TaskOutcome.Approved => NodeState.Passed,

@@ -651,6 +651,7 @@ public sealed class PlanCheck
             TaskOutcome.Escalated => "Escalated",
             TaskOutcome.BudgetExceeded => task.BudgetStop is { Step: true } ? "Over twice the step's estimate" : "Over budget",
             TaskOutcome.ProviderLimit => "Provider limit",
+            TaskOutcome.Paused => "Paused",
             _ => task.Stalled ? "Stalled" : "Under way",
         }
         : "Under way";
@@ -697,7 +698,7 @@ public sealed class PlanCheck
 
         if (recorded.Count < recheck.Failed.Count)
         {
-            output.WriteLine("Not every run was recorded: what it was for no longer stands.");
+            output.WriteLine("Not every run was recorded: it was aborted, or what it was for no longer stands.");
         }
 
         return recorded.Any(ran => ran.Failed is not null) ? Program.Escalated : Program.Ok;

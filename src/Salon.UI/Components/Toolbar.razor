@@ -28,6 +28,12 @@
             Intervention.Merge => null,
             _ => "Retrying",
         } : null;
+    // A resume of a task that stands at a gate or escalated leaves what it waits for to be answered.
+    if (intervene is { What: Move { Intervention: Intervention.Resume } } && stands is not (Stands.Stopped or Stands.UnderWay))
+    {
+        sent = null;
+    }
+
     ActKind? pressed = decision?.Button ?? move?.Button;
     var refusal = Only is null ? _message ?? decide?.Refusal ?? intervene?.Refusal ?? archive?.Refusal : _message;
 
@@ -49,6 +55,10 @@
 @if (Plan is { } shownPlan && Moves is { } moves && MoveState is { } moveState)
 {
     @PlanRow(shownPlan, moves, moveState)
+}
+else if (_asking is ActKind.Abort or ActKind.AbortOwner)
+{
+    @AbortQuestion()
 }
 else if (commands is null)
 {
@@ -131,7 +141,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 @FullWidthLink()
             }
 
-            var waits = act.Kind != ActKind.Message && (busy || archiving);
+            var waits = IsPauseAct(act.Kind, task) ? _acting : act.Kind != ActKind.Message && (busy || archiving);
             <button @key="act.Kind" type="button" class="@Css(act)" disabled="@waits" @attributes="Tip.On(act.Tip)" @onclick="() => PressAsync(commands, act.Kind)">@act.Label</button>
             if (pressed == act.Kind || (archiving && act.Kind is ActKind.Archive or ActKind.Unarchive))
             {
@@ -157,6 +167,11 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
 @if (refusal is not null)
 {
     <div class="banner failed" role="alert">@refusal</div>
+}
+
+@if (_told is { } told)
+{
+    <div class="@(told.Done ? "banner passed" : "banner failed")" role="@(told.Done ? "status" : "alert")">@told.Message</div>
 }
 
 @code {
@@ -219,7 +234,91 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     [Parameter]
     public long? Amount { get; set; }
 
+    /// <summary>A repository or a Desk, which has neither a task nor a plan here: its repository's key, with <see cref="Subject"/>.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
+
+    [Parameter]
+    public PauseSubject? Subject { get; set; }
+
     private static readonly int[] Raises = [10, 25, 50];
+
+    private CommandOutcome? _told;
+    private bool _acting;
+    private (string?, PauseNode?) _ofNode;
+
+    /// <summary>What holds a node, by the rule the command goes by; null where the page offers no pause act on it.</summary>
+    private PauseHolds? Holds(string repository, PauseSubject subject) =>
+        Parts.Pauses is not null && Feed.Repositories.FirstOrDefault(r => r.Key == repository) is { Missing: false } found
+            ? PauseHolds.Of(subject, found.Paused.Contains)
+            : null;
+
+    private (string Repository, PauseNode Node)? Target(bool owner) =>
+        Plan is { } plan ? (plan.Repository, owner ? PauseNode.Owner(plan.Plan.Address.ToString()) : PauseNode.Plan(plan.Plan.Address.ToString()))
+        : Task is { } task ? (task.Repository, PauseNode.Task(task.TaskId))
+        : Subject is { } subject ? (Repository!, subject.Node)
+        : null;
+
+    /// <summary>A task's Resume is the one it always had, which lifts its own pause; every other node's goes with its pause.</summary>
+    private static bool IsPauseAct(ActKind kind, TaskView? task) =>
+        kind is ActKind.Pause or ActKind.Abort or ActKind.PauseOwner or ActKind.ResumeOwner or ActKind.AbortOwner
+        || (kind == ActKind.Resume && task is null);
+
+    private System.Threading.Tasks.Task PauseActAsync(ActKind kind)
+    {
+        if (_acting || Parts.Pauses is not { } pauses)
+        {
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        _message = null;
+        _told = null;
+        if (kind is ActKind.Abort or ActKind.AbortOwner)
+        {
+            (_asking, _open, _focus) = (kind, null, true);
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        var (repository, node) = Target(kind is ActKind.PauseOwner or ActKind.ResumeOwner)!.Value;
+        return TellAsync(() => kind is ActKind.Pause or ActKind.PauseOwner
+            ? pauses.PauseAsync(repository, node)
+            : pauses.ResumeAsync(repository, node));
+    }
+
+    private System.Threading.Tasks.Task ConfirmAbortAsync()
+    {
+        var (repository, node) = Target(_asking == ActKind.AbortOwner)!.Value;
+        _asking = null;
+        return TellAsync(() => Parts.Pauses!.AbortAsync(repository, node));
+    }
+
+    private async System.Threading.Tasks.Task TellAsync(Func<System.Threading.Tasks.Task<CommandOutcome>> move)
+    {
+        var of = _ofNode;
+        _acting = true;
+        try
+        {
+            var outcome = await move();
+            if (_ofNode == of)
+            {
+                _told = outcome;
+            }
+        }
+        finally
+        {
+            _acting = false;
+        }
+    }
+
+    private RenderFragment AbortQuestion() => __builder =>
+    {
+        var owner = _asking == ActKind.AbortOwner;
+        <div class="toolbar" role="alertdialog" aria-label="@(owner ? "Confirm aborting the owner" : "Confirm aborting")">
+            <span><b>@(owner ? "Abort owner?" : "Abort?")</b> What runs now is ended</span>
+            <button type="button" class="danger" @onclick="ConfirmAbortAsync">Abort</button>
+            <button type="button" @ref="_keep" @onclick="Close">Cancel</button>
+        </div>
+    };
 
     private (string, Address, string?, string?, string?) _ofPlan;
     private string? _part;
@@ -250,8 +349,15 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             // A declined plan, or a landed one, may be declined again while that still ends something.
             Decline = whole && (runs || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay > 0 || state.DeclineUnfinished))),
             DeclineTip = runs ? "Ends the plan and its tasks" : "Ends its tasks",
+            Pause = PlanPaused(shown, PauseSubject.Plan(plan.Address.ToString())),
+            // A plan has an owner where it may be spoken to.
+            OwnerPause = Message is null ? null : PlanPaused(shown, PauseSubject.Owner(plan.Address.ToString())),
         };
     }
+
+    /// <summary>A step is offered no pause act, nor a plan the command refuses.</summary>
+    private PauseHolds? PlanPaused(RepositoryPlan shown, PauseSubject subject) =>
+        Step is null && shown.Plan is { Unapproved: false, Declined: false, Finished: false } ? Holds(shown.Repository, subject) : null;
 
     /// <summary>A quarter of the plan's budget, or what brings the budget past what is used, whichever is more.</summary>
     private static long Offered(PlanSpent spent) => Math.Max((spent.Budget + 3) / 4, spent.Used - spent.Budget + 1);
@@ -292,7 +398,11 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
         var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true;
 
-        @if (_asking is { } asking && acts.Any(a => a.Kind == asking))
+        @if (_asking is ActKind.Abort or ActKind.AbortOwner && acts.Any(a => a.Kind == _asking))
+        {
+            @AbortQuestion()
+        }
+        else if (_asking is { } asking && acts.Any(a => a.Kind == asking))
         {
             var reverts = asking == ActKind.Revert;
             var steps = plan.Landing?.Unticks ?? 0;
@@ -365,16 +475,27 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 @foreach (var act in acts)
                 {
                     var button = act;
-                    if (act.InMenu)
+                    if (act.Withheld)
                     {
-                        <details @key="act.Kind" class="act-menu">
-                            <summary>More</summary>
-                            <button type="button" class="danger" disabled="@busy" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button)">@act.Label</button>
-                        </details>
+                        <span @key="act.Kind" class="withheld" @attributes="Tip.On(act.Tip)">@act.Label</span>
+                    }
+                    else if (act.InMenu)
+                    {
+                        // One menu holds them all, drawn where the first of them stands.
+                        if (act == acts.First(a => a.InMenu))
+                        {
+                            <details @key='"menu"' class="act-menu">
+                                <summary>More</summary>
+                                @foreach (var held in acts.Where(a => a.InMenu))
+                                {
+                                    <button @key="held.Kind" type="button" class="@(held.Kind == ActKind.PauseOwner ? null : "danger")" disabled="@(IsPauseAct(held.Kind, null) ? _acting : busy)" @attributes="Tip.On(held.Tip)" @onclick="() => PressPlanAsync(moves, state, held)">@held.Label</button>
+                                }
+                            </details>
+                        }
                     }
                     else
                     {
-                        <button @key="(act.Kind, act.Part)" type="button" class="@Css(act)" disabled="@(act.Disabled || (busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button)">@act.Label</button>
+                        <button @key="(act.Kind, act.Part)" type="button" class="@Css(act)" disabled="@(IsPauseAct(act.Kind, null) ? _acting : act.Disabled || (busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button)">@act.Label</button>
                     }
 
                     if (!marked && pressed is not null && pressed == MoveOf(act))
@@ -408,13 +529,18 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             return OnMessage.InvokeAsync();
         }
 
+        if (IsPauseAct(act.Kind, null))
+        {
+            return PauseActAsync(act.Kind);
+        }
+
         // A press that lands while a move is under way does nothing.
         if (state.Busy || act.Disabled)
         {
             return System.Threading.Tasks.Task.CompletedTask;
         }
 
-        _message = null;
+        (_message, _told) = (null, null);
         var (repository, address) = (Plan!.Repository, Plan.Plan.Address);
         switch (act.Kind)
         {
@@ -494,7 +620,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        // What is only spoken to has nothing of the feed to show.
+        // A task's toolbar may stand with nothing above it that draws again; every other is drawn again by its parent.
         if (Task is not null)
         {
             Feed.Changed += OnFeed;
@@ -517,6 +643,15 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     /// <summary>What was opened or typed for a task, or for how it stood, is not carried to another.</summary>
     protected override void OnParametersSet()
     {
+        // What a pause act said stays while the node it was said of is shown.
+        var target = Target(false);
+        if (_ofNode != (target?.Repository, target?.Node))
+        {
+            _ofNode = (target?.Repository, target?.Node);
+            _told = null;
+            _asking = _asking is ActKind.Abort or ActKind.AbortOwner ? null : _asking;
+        }
+
         if (Plan is { } of)
         {
             // Nor what was typed for one plan, or for one landing, to another; an approved landing is asked about no more.
@@ -594,7 +729,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var message = Message;
         if (task is null)
         {
-            return new ActState(stands) { Message = message };
+            return new ActState(stands) { Message = message, Pause = Subject is { } subject ? Holds(Repository!, subject) : null };
         }
 
         var waits = Format.Waiting(task);
@@ -621,6 +756,9 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             ArchiveTip = waits ? "Declines the task first" : "Hide it; /find still finds it",
             Unapproved = Unapproved(task),
             Amount = Format.Tokens(Amount ?? Offered(task)),
+            Pause = task is { Finished: false, GivenUp: false } && stands != Stands.Archived
+                ? Holds(task.Repository, PauseSubject.Task(task.TaskId, task.Plan, task.Specialist))
+                : null,
         };
     }
 
@@ -635,13 +773,19 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
 
     private System.Threading.Tasks.Task PressAsync(ITaskCommands commands, ActKind kind)
     {
+        if (IsPauseAct(kind, Task))
+        {
+            return PauseActAsync(kind);
+        }
+
         // A press that lands while a move is under way does nothing.
         if (kind != ActKind.Message && (Sent.Waits(DecideKey(Task!)) || Sent.Waits(InterveneKey(Task!)) || Sent.Waits(ArchiveKey(Task!))))
         {
             return System.Threading.Tasks.Task.CompletedTask;
         }
 
-        _message = null;
+        // What a pause act said no longer holds once something else is done to the node.
+        (_message, _told) = (null, null);
         switch (kind)
         {
             case ActKind.Message:

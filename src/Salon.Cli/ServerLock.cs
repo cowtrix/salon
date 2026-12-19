@@ -64,6 +64,9 @@ internal sealed class ServerLock : IDisposable
         return new ServerLock(held, ownerPath);
     }
 
+    /// <summary>The process of the server that last wrote itself down; null where none did, or it has gone.</summary>
+    public static int? Running(string dataFolder) => ReadOwner(Path.Combine(dataFolder, OwnerFile))?.ProcessId;
+
     /// <summary>Writes down where this server is listening, for a second one to tell its user.</summary>
     public void Announce(string address, string version)
     {

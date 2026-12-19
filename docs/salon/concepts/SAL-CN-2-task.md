@@ -46,6 +46,10 @@ that salon refuses is no such error. A task that waits, at a gate, on an escalat
 the provider's limit or an answer, was let go by a driver that finished, and records nothing of
 the kind.
 
+A task that a pause holds (SAL-CN-15) stops before its next agent step or check step, or while
+it waits to start, and is **Paused**: nothing drives it, it does not count as running
+(SAL-CN-5), and its branch and worktree are kept. It goes on once it is resumed.
+
 A task that a Specialist delegated can write and do only what every bound on it allows
 together. A step writes a path only where the step's own scope, the territory of the
 Specialist's effective grant and, for a task of a plan, the plan's territory all take it, and

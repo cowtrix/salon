@@ -10,7 +10,7 @@ namespace Salon.Host;
 /// <param name="turns">Gives a Specialist its turn again; null where the server gives none.</param>
 public sealed class SpecialistCommands(
     IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, LandedWork landedWork,
-    Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns) : ISpecialistCommands
+    Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns, PauseMovesFactory moves) : ISpecialistCommands
 {
     public async Task<CommandOutcome> RetryTurnAsync(string repository, string specialist)
     {
@@ -156,11 +156,14 @@ public sealed class SpecialistCommands(
         }
     });
 
-    public Task<CommandOutcome> PauseAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
-        Said(controls.Pause(opened, specialist), moved => $"{moved} is paused. Running tasks go on."));
+    // The column reads the Specialist again after a move of its own, and the feeds see what changes on disk.
+    private PauseCommands Pauses => new(repositories, sourceControl, dataFolder, turns, moves, () => { });
 
-    public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
-        Said(controls.Resume(opened, specialist), moved => $"{moved} is resumed."));
+    public Task<CommandOutcome> PauseAsync(string repository, string specialist) => Pauses.PauseAsync(repository, PauseNode.Specialist(specialist));
+
+    public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => Pauses.ResumeAsync(repository, PauseNode.Specialist(specialist));
+
+    public Task<CommandOutcome> AbortAsync(string repository, string specialist) => Pauses.AbortAsync(repository, PauseNode.Specialist(specialist));
 
     public Task<CommandOutcome> ArchiveAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
         Said(controls.Archive(opened, specialist), moved => $"{moved} is archived."));

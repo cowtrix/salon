@@ -12,14 +12,16 @@ public static class EngineServices
     public static IServiceCollection AddSalonEngine(this IServiceCollection services) => services
         .AddSingleton<ICommandRunner>(s => new ShellCommandRunner(s.GetRequiredService<ISourceControl>()))
         .AddSingleton<IPageLooker>(s => new PageLooker(s.GetRequiredService<ISourceControl>()))
+        .AddSingleton<IProcessEnder, ProcessEnder>()
         .AddSingleton<TaskArchiveFactory>()
         .AddSingleton<CatalogueFactory>()
         .AddSingleton<SpendingLimitFactory>()
         .AddSingleton(s => new PlanBranchesFactory(
             s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
             s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>(),
-            s.GetRequiredService<BoardPosts>()))
+            s.GetRequiredService<BoardPosts>(), s.GetRequiredService<PausesMaker>()))
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
+        .AddSingleton<PausesMaker>(_ => dataFolder => new PauseFile(dataFolder))
         .AddSingleton<CommitHistoryReader>()
         .AddSingleton<SpecialistPictures>()
         .AddSingleton<GateQuoting>()
@@ -45,6 +47,8 @@ public static class EngineServices
         .AddSingleton<LimitResetsFactory>()
         .AddSingleton<StalledTasksFactory>()
         .AddSingleton<OwnerNewsFactory>()
+        .AddSingleton<PauseChecksFactory>()
+        .AddSingleton<PauseMovesFactory>()
         .AddSingleton<PlanSchedulerFactory>()
         .AddSingleton<DeskRoomFactory>()
         .AddSingleton<OwnerRoomFactory>()
@@ -62,5 +66,7 @@ public static class EngineServices
             s.GetRequiredService<IPageLooker>(),
             s.GetRequiredService<PlanTasks>(),
             s.GetRequiredService<PlanNoteFolders>(),
-            s.GetRequiredService<IMachineReadings>()));
+            s.GetRequiredService<IMachineReadings>(),
+            s.GetRequiredService<PausesMaker>(),
+            s.GetRequiredService<IProcessEnder>()));
 }

@@ -13,6 +13,9 @@ public enum TaskOutcome
 
     /// <summary>The provider's usage limit ended a step: nothing was found wrong, and the task waits to be resumed.</summary>
     ProviderLimit,
+
+    /// <summary>A pause holds the task (SAL-CN-15): nothing drives it, and it goes on once resumed.</summary>
+    Paused,
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -54,6 +57,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
 [JsonDerivedType(typeof(ProviderLimitReached), "providerLimitReached")]
 [JsonDerivedType(typeof(ProviderLimitResumed), "providerLimitResumed")]
+[JsonDerivedType(typeof(TaskPaused), "taskPaused")]
+[JsonDerivedType(typeof(TaskResumed), "taskResumed")]
 [JsonDerivedType(typeof(DriverDied), "driverDied")]
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
@@ -747,6 +752,23 @@ public sealed record ProviderLimitReached : TaskEvent
 public sealed record ProviderLimitResumed : TaskEvent
 {
     /// <summary>The repository's user name, whichever of the two resumed it.</summary>
+    public string By { get; init; } = "";
+}
+
+/// <summary>A pause held the task at its next safe point, and its driver let it go.</summary>
+public sealed record TaskPaused : TaskEvent
+{
+    /// <summary>Each pause that held it, as <see cref="PauseHolds.Reasons"/> says it.</summary>
+    public required IReadOnlyList<string> Held { get; init; }
+
+    /// <summary>An abort stopped it, in the middle of whatever it was doing.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Aborted { get; init; }
+}
+
+/// <summary>A paused task that nothing holds any longer is driven on.</summary>
+public sealed record TaskResumed : TaskEvent
+{
     public string By { get; init; } = "";
 }
 

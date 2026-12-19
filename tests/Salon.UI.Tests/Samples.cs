@@ -18,6 +18,8 @@ internal sealed class FakeFeed : ITaskFeed
 
     public IReadOnlyList<TaskView> Tasks { get; private set; } = [];
 
+    public IReadOnlyList<TaskView> Archived { get; set; } = [];
+
     /// <summary>By task id, for the tasks of <see cref="Demo"/>.</summary>
     public Dictionary<string, string?> Changes { get; } = [];
 

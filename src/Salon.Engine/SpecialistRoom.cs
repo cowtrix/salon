@@ -55,6 +55,7 @@ public sealed class SpecialistRoom
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
     private readonly CatalogueFactory _catalogues;
+    private readonly PauseChecks _pauses;
     private readonly RoomBoard _board;
     private readonly LandedWork _landedWork;
 
@@ -62,8 +63,9 @@ public sealed class SpecialistRoom
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
         TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
-        LandedWork landedWork)
+        PauseChecks pauses, LandedWork landedWork)
     {
+        _pauses = pauses;
         _catalogues = catalogues;
         _landedWork = landedWork;
         _dataFolder = dataFolder;
@@ -165,6 +167,13 @@ public sealed class SpecialistRoom
     public static string Folder(string dataFolder, string repository, string name) =>
         Path.Combine(dataFolder, FolderName, repository, name.ToLowerInvariant());
 
+    /// <summary>The folder of each of a repository's Specialists that has one, found without reading the activations, which writes.</summary>
+    public static IEnumerable<string> Folders(string dataFolder, string repository)
+    {
+        var all = Path.Combine(dataFolder, FolderName, repository);
+        return Directory.Exists(all) ? Directory.EnumerateDirectories(all) : [];
+    }
+
     /// <summary>
     /// Gives the Specialist one turn on what was said to it, a matter salon told it of counting as a word of the
     /// person's does. False where there is nothing to answer. Refused, and recorded as that, where it may start no work.
@@ -194,7 +203,8 @@ public sealed class SpecialistRoom
             Settle(events, before, scan.Reasons);
         }
 
-        if (HeldBack(Name, paused, before, retry, Refusal, _time.GetUtcNow()) is { } held)
+        // A parent's pause holds the turn here and not in Refusal, which would record it as refused.
+        if (HeldBack(Name, paused, before, retry, () => _pauses.On(PauseSubject.Specialist(Name))?.Why ?? Refusal(), _time.GetUtcNow()) is { } held)
         {
             return held;
         }
@@ -203,7 +213,7 @@ public sealed class SpecialistRoom
 
         // A turn that did not end well may have dispatched tasks it never heard of: what is recorded is set
         // against the tasks before the Specialist is asked again.
-        var dispatched = stopped || before.OpenTurn is not null ? await _dispatch.ReconcileAsync(cancellationToken) : "";
+        var dispatched = stopped || before.OpenTurn is not null || before.Cut ? await _dispatch.ReconcileAsync(cancellationToken) : "";
         long? taken = null;
         await host.RunTurnAsync(
             Settings, Tools(host), cancellationToken,

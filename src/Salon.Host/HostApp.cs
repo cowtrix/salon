@@ -112,7 +112,7 @@ public static class HostApp
             provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ILogger<FolderTaskFeed>>(),
             provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<OutsideMet>(), provider.GetRequiredService<PlanActivityReading>(),
             provider.GetRequiredService<TimeProvider>(), Data(provider), provider.GetRequiredService<SpendingLimitFactory>(),
-            archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null));
+            provider.GetRequiredService<PausesMaker>(), archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null));
         services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
         if (!desk)
         {
@@ -154,7 +154,7 @@ public static class HostApp
             services.AddSingleton<ISpecialistCommands>(provider => new SpecialistCommands(
                 provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ISourceControl>(), Data(provider)!,
                 provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<LandedWork>(),
-                () => provider.GetService<ITaskCommands>(), () => provider.GetService<IPlanCommands>()));
+                () => provider.GetService<ITaskCommands>(), () => provider.GetService<IPlanCommands>(), provider.GetRequiredService<PauseMovesFactory>()));
             AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
             services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
         }
@@ -170,7 +170,8 @@ public static class HostApp
                     provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<IPlanCommands>(),
                     provider.GetRequiredService<PlanSchedulerFactory>(), provider.GetRequiredService<RetryWaitsFactory>(),
                     provider.GetRequiredService<LimitResetsFactory>(), provider.GetRequiredService<StalledTasksFactory>(),
-                    provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<TimeProvider>(),
+                    provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<PauseChecksFactory>(),
+                    provider.GetRequiredService<TimeProvider>(),
                     Queues(provider), data,
                     provider.GetRequiredService<ILogger<PlanRunner>>(),
                     owners: data is null ? null : repository => owners.For(data, repository.Key, repository.Path));
@@ -183,6 +184,13 @@ public static class HostApp
             services.AddSingleton<ITaskCommands>(provider => new FreshCommands(
                 provider.GetRequiredService<ServedCommands>().Commands, provider.GetRequiredService<FolderTaskFeed>(), provider.GetRequiredService<WorkflowFeed>(),
                 provider.GetRequiredService<IPlanMoves>(), provider.GetService<DeskFeed>()));
+            if (desk)
+            {
+                services.AddSingleton<IPauseCommands>(provider => new PauseCommands(
+                    provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ISourceControl>(), Data(provider)!,
+                    () => provider.GetService<IPlanCommands>(), provider.GetRequiredService<PauseMovesFactory>(),
+                    () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh()));
+            }
             services.AddSingleton<IPlanMoves>(provider => provider.GetService<IPlanTaskEnding>() is { } ending
                 ? new PlanMoves(
                     provider.GetRequiredService<IRepositorySource>(), ending, provider.GetRequiredService<ISourceControl>(),

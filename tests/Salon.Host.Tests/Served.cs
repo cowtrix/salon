@@ -23,6 +23,7 @@ internal static class PlanRunners
             TestEngine.Of<LimitResetsFactory>(sourceControl, time),
             TestEngine.Of<StalledTasksFactory>(sourceControl, time),
             TestEngine.Of<SpendingLimitFactory>(sourceControl, time),
+            TestEngine.Of<PauseChecksFactory>(sourceControl, time),
             time ?? TimeProvider.System,
             resources: null,
             dataFolder)

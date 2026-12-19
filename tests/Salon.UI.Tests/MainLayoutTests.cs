@@ -55,6 +55,19 @@ public class HeaderLayoutTests : BunitContext
     }
 
     [Fact]
+    public void A_pauses_file_that_cannot_be_read_is_told_of_with_its_reason()
+    {
+        var feed = new FakeFeed { Repositories = [new("demo", @"C:\work\demo") { PauseProblem = "pauses.json is not JSON." }] };
+        Services.AddSingleton<ITaskFeed>(feed);
+        Services.AddSingleton(new WorldSession());
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));
+
+        Assert.Equal("The pauses of demo cannot be read. pauses.json is not JSON.", layout.Find("[role=alert]").TextContent.Trim());
+    }
+
+    [Fact]
     public void With_no_build_named_the_header_shows_none()
     {
         var layout = RenderLayout();

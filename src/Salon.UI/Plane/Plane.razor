@@ -113,7 +113,7 @@
                 {
                     var conversation = Feed.Conversation(owned);
                     <PlaneOwner @key="@((owned, "owner"))" Plan="@owned" Name="@WorldSession.SpeakerName(plan)" Place="owner" Selected="@(Session.Selected == owned)"
-                                Running="@(conversation?.Answering == true)" Asks="@(plan.WaitsOnHuman || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.SelectToTalk" />
+                                Running="@(conversation?.Answering == true)" Abandoned="@(conversation?.Abandoned == true)" PausedBy="@plan.OwnerPausedBy" Asks="@(plan.WaitsOnHuman || conversation?.OpenWidgets.Any() == true)" OnSelect="Session.SelectToTalk" />
                 }
             }
         </g>

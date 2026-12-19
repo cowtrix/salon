@@ -68,8 +68,9 @@
     from what was accepted (field, what was accepted, what holds now); that already holds
     here. The list is kept in the activation (`SpecialistActivation.Withdrawn`) while
     something else waits, and goes when the person accepts or declines or nothing waits.
-  - *Moves.* Pause, Resume, Rescan and Archive are always drawn. One that is unavailable is
-    disabled with its reason beside it, and what is running is named.
+  - *Moves.* Pause, Resume, Abort, Rescan and Archive are always drawn. One that is unavailable is
+    disabled with its reason beside it, and what is running is named. While the repository is
+    paused Resume is unavailable and names it. Abort asks again in a dialog.
   - *Archive* opens a dialog (`role="dialog"`, named for the Specialist) that names it and what
     runs. Cancel and Escape close it and change nothing. A refusal at confirmation, because
     work began after it was opened, stays in the dialog.
@@ -292,7 +293,7 @@
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
   under the title, the same in the column and on the task page. The Desk and a repository
-  have one that offers Message. The main act is first and is the one prominent button; the
+  have one that offers Message, Pause, Resume and Abort, the Desk's for the Desk alone. The main act is first and is the one prominent button; the
   act that ends the thing is last and apart. Banners say what is so and hold no buttons.
   Which acts a state offers is `Acts.cs`, kept apart from the drawing,
   `Components/Toolbar.razor`. A note's field appears after its act is pressed. Decline asks
@@ -311,6 +312,11 @@
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. A plan change is approved or declined beside the change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
+- **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
+  A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step
+  offers none. With a pause of its own, Resume is the main act. While a parent holds it, Resume
+  is withheld and its tip names the parent. Abort asks again. A plan with an owner also has
+  Resume owner, where the owner is paused or held, and under "More", Pause owner and Abort owner.
 - **A plan's move is answered below the toolbar,** on the plan and on the step it was made
   from, and the answer stays with the plan while something else is selected. A verdict
   alone takes the status's colour. Approving gives the steps, the weighted budget and the
@@ -417,6 +423,28 @@
   counts toward no step's state. A plan that waits on a mend shows it as for its other tasks,
   and an ended plan with a mend under way is drawn as running. The `plan-mend` scene shows
   two.
+- **A pause is shown on what is paused and on what it holds.** The repository, the Desk, a
+  plan, a task and a Specialist show "Paused", by colour and a square sign (`NodeState.Paused`,
+  `WorldNode.PausedBy`). One held whose work still runs to its safe point shows "Pausing"
+  (`NodeState.Pausing`). The tip names what holds it. A held task is not shown as stalled, out
+  of budget or waiting to start, in the list or in its column, and one at a gate or escalated
+  still shows what waits on you. A held repository or plan also shows "Pausing" while a turn
+  of an agent under it is running: under a repository its Desk, plan owners and Specialists,
+  under a plan its owner (`WorldView.PausingOverTurns`). A turn counts as running only while a
+  process gives it (`ConversationHost.Abandoned`): one whose process has ended leaves the
+  held agent, and what it is under, "Paused". A paused plan's column names no other
+  wait, such as a free place; checks under way and what the plan stopped on stay
+  (`PlanDoing.UnderPause`), and no step of it is shown as next; only a landing's own checks
+  still name their gate. A plan's step or part under
+  way whose every unfinished task is paused shows "Paused", or "Pausing" while one of them
+  still runs; it is not said to have a pause of its own. A paused plan owner shows on the
+  owner's mark, whose tip names what holds it, and in the plan's column, and does not pause
+  the plan or the repository, nor does a paused Desk. The Desk's pause holds no Specialist. A `pauses.json` or `specialists.json`
+  that cannot be understood is reported with its reason, under its repository's name and on the
+  Desk's row, never shown as nothing paused. Tasks and plans go on being read, with the pauses
+  that can be; while `specialists.json` is damaged the Specialists shown are those last read,
+  none where the server started so.
+  The page only reads pauses. The `paused` scene shows it.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written. A Desk's list of
@@ -474,6 +502,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

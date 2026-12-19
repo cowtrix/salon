@@ -46,7 +46,7 @@ internal sealed class DeskWorld : IDisposable
 
     public ConversationSettings Settings => new(Folder, Repo.Root, "model-a", "");
 
-    public MachineCommands Machine => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), TestEngine.Of<SpendingLimitFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home, TimeProvider.System);
+    public MachineCommands Machine => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), TestEngine.Of<SpendingLimitFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home, new PauseFile(Home), TimeProvider.System);
 
     public IReadOnlyList<TaskEvent> Log => _world.Log;
 

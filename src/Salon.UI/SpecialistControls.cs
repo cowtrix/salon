@@ -41,6 +41,8 @@ public interface ISpecialistCommands
 
     Task<CommandOutcome> ResumeAsync(string repository, string specialist);
 
+    Task<CommandOutcome> AbortAsync(string repository, string specialist);
+
     Task<CommandOutcome> RescanAsync(string repository, string specialist);
 
     /// <summary>Checks again for running work, and is refused where some has begun.</summary>

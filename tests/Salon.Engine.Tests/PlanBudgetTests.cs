@@ -692,6 +692,32 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     [Fact]
+    public async Task A_task_held_as_the_desk_adds_to_the_budget_is_resumed_once_nothing_holds_it_by_a_new_server_too()
+    {
+        var (repo, news) = await OutAndWithTheDesk();
+        using var _ = repo;
+        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "200")));
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var pauses = new PauseFile(_data.Path);
+        pauses.Pause(repository, PauseNode.Task("u"));
+        var commands = new Resuming();
+        PlanRunner Server() => TestEngine.Runner(
+            new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news, dataFolder: _data.Path);
+
+        await Server().RunOnceAsync();
+
+        Assert.Equal(200, new PlanLog(repo.Root, One).State().DeskAdded);
+        Assert.Empty(commands.Resumed);
+
+        pauses.Resume(repository, PauseNode.Task("u"));
+        var later = Server();
+        await later.RunOnceAsync();
+        await later.RunOnceAsync();
+
+        Assert.Equal(["u"], commands.Resumed);
+    }
+
+    [Fact]
     public async Task The_desk_adds_nothing_past_the_repositorys_limit_and_the_part_it_may_add_is_the_repositorys()
     {
         var (repo, news) = await OutAndWithTheDesk();

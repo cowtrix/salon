@@ -8,7 +8,7 @@ public enum SpecialistPhase
 
     Active,
 
-    /// <summary>Active, and takes no new turn or dispatch. Its running tasks go on.</summary>
+    /// <summary>Active, and takes no new turn or dispatch. Its tasks stop at their next safe point.</summary>
     Paused,
 
     Archived,
@@ -73,6 +73,9 @@ public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
 
     /// <summary>A turn is under way.</summary>
     public bool Turning { get; init; }
+
+    /// <summary>The turn under way is one that no process gives any longer, so a pause does not wait for it.</summary>
+    public bool Abandoned { get; init; }
 
     public SpecialistSpend? Spend { get; init; }
 

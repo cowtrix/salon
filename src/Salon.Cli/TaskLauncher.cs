@@ -270,7 +270,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         },
         async (taskId, _) =>
         {
-            var outcome = await InterveneAsync(taskId, Intervention.Resume, "", 0);
+            var outcome = await ResumeKeepingPauseAsync(taskId);
             return (outcome.Done, outcome.Message);
         },
         async (taskId, note, _) =>
@@ -348,6 +348,14 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         // A reply to a task that stands escalated, or stopped for budget or at the provider's limit, is recorded, and the command ends saying so.
         return (await LaunchAsync(arguments, ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded, Program.ProviderLimit])).Outcome;
     }
+
+    /// <summary>
+    /// Resumes a task for one that is not a person resuming that task: a pause on the task itself stays, and the
+    /// resume is refused.
+    /// </summary>
+    public async Task<CommandOutcome> ResumeKeepingPauseAsync(string taskId) => Validator.IsValidTaskId(taskId)
+        ? (await LaunchAsync([Detached, "resume", taskId, Program.KeepPause])).Outcome
+        : new CommandOutcome(false, $"'{taskId}' is not a task id.");
 
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
     public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens)

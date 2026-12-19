@@ -17,9 +17,12 @@ public sealed class OptionalParts(
     IPageClock? clock = null,
     PageBuild? build = null,
     WorldSession? session = null,
-    ISpecialistCommands? specialists = null)
+    ISpecialistCommands? specialists = null,
+    IPauseCommands? pauses = null)
 {
     public ISpecialistCommands? Specialists => specialists;
+
+    public IPauseCommands? Pauses => pauses;
 
     public ITaskCommands? Commands => commands;
 

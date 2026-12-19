@@ -10,7 +10,7 @@
     var whole = Step is null;
     var shownLanding = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
     var checks = runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
-    var doing = whole || checks?.UnderWay is not null ? plan.Doing : null;
+    var doing = whole || checks?.UnderWay is not null ? (Held ? plan.Doing?.UnderPause() : plan.Doing) : null;
     var latest = runs && plan.ChecksRun is { } ran && (whole || ran.Gate == Step) ? ran : null;
     var answered = whole || shownLanding is not null || State.LandingGate == Step || State.MarkedFrom == Step ? State.Answer : null;
 
@@ -245,6 +245,10 @@
 
     [Parameter, EditorRequired]
     public RepositoryPlan Plan { get; set; } = default!;
+
+    /// <summary>Whether a pause holds the plan: <see cref="WorldNode.PausedBy"/>.</summary>
+    [Parameter, EditorRequired]
+    public bool Held { get; set; }
 
     /// <summary>The plan's steps that are over their estimate: <see cref="WorldNode.StepsOver"/>.</summary>
     [Parameter]

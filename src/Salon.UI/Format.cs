@@ -81,6 +81,7 @@ internal static class Format
         TaskOutcome.Running when task.WaitsOnAnswers => "Waiting on you",
         TaskOutcome.Running when task.Stalled => "Stalled",
         TaskOutcome.Running => "Running",
+        TaskOutcome.Paused => "Paused",
         TaskOutcome.AwaitingGate => "Waiting on you",
         TaskOutcome.Approved when task.MergeWaits => "Not merged",
         TaskOutcome.Approved when task.Merge is not null => "Merged",
@@ -96,6 +97,7 @@ internal static class Format
     {
         TaskOutcome.Running when task.WaitsOnAnswers || task.Stalled => "awaiting",
         TaskOutcome.Running => "running",
+        TaskOutcome.Paused => "paused",
         TaskOutcome.AwaitingGate => "awaiting",
         TaskOutcome.Approved when task.MergeWaits => "awaiting",
         TaskOutcome.Approved => "passed",
@@ -107,7 +109,7 @@ internal static class Format
     };
 
     /// <summary>A node's colour: a stalled one is never shown as running.</summary>
-    public static string Css(WorldNode node) => node.Stalled ? "awaiting" : node.Next is not null ? "next" : node.Checking ? "running" : Css(node.State);
+    public static string Css(WorldNode node) => node.State is NodeState.Paused or NodeState.Pausing ? Css(node.State) : node.Stalled ? "awaiting" : node.Next is not null ? "next" : node.Checking ? "running" : Css(node.State);
 
     public static string Css(NodeState state) => state switch
     {
@@ -116,6 +118,8 @@ internal static class Format
         NodeState.Passed => "passed",
         NodeState.Failed => "failed",
         NodeState.Escalated => "escalated",
+        NodeState.Paused => "paused",
+        NodeState.Pausing => "pausing",
         _ => "waiting",
     };
 
@@ -152,6 +156,17 @@ internal static class Format
     public static string Label(AttemptView attempt, bool stalled) => stalled && Unended(attempt) ? "Stalled" : Label(attempt);
 
     public static string Css(AttemptView attempt, bool stalled) => stalled && Unended(attempt) ? "awaiting" : Css(attempt);
+
+    /// <summary>As <see cref="Label(StepView, bool)"/>, for a task a pause may hold: what would read stalled or at a limit reads paused.</summary>
+    public static string Label(StepView step, bool stalled, bool held) => held && Rests(step, stalled) ? "Paused" : Label(step, stalled);
+
+    public static string Css(StepView step, bool stalled, bool held) => held && Rests(step, stalled) ? "paused" : Css(step.Status, stalled);
+
+    public static string Label(AttemptView attempt, bool stalled, bool held) => held && stalled && Unended(attempt) ? "Paused" : Label(attempt, stalled);
+
+    public static string Css(AttemptView attempt, bool stalled, bool held) => held && stalled && Unended(attempt) ? "paused" : Css(attempt, stalled);
+
+    private static bool Rests(StepView step, bool stalled) => step.Status == StepStatus.AtLimit || (stalled && step.Status == StepStatus.Running);
 
     private static bool Unended(AttemptView attempt) => attempt is { Asked: false, Succeeded: null, Interrupted: false };
 

@@ -60,6 +60,10 @@ public sealed record TurnFinished : TaskEvent
     /// <summary>Why a turn failed. Empty for one that succeeded: what the agent said is in what was said.</summary>
     public string Problem { get; init; } = "";
 
+    /// <summary>An abort cut the turn. It did not fail, and what it was told of is as if it had not been given.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Aborted { get; init; }
+
     /// <summary>The provider's usage limit ended the turn. What it was told of is as if it had not been given.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AtLimit { get; init; }
@@ -337,6 +341,20 @@ public sealed record ConversationState
     /// </summary>
     public long FailedUpTo { get; init; }
 
+    /// <summary>Whether an abort cut the last turn.</summary>
+    public bool Cut { get; init; }
+
+    /// <summary>The number in the log of the last cut; 0 where no turn was cut.</summary>
+    public long CutAt { get; init; }
+
+    /// <summary>Whether the turn under way, or the last one, began its session.</summary>
+    public bool OpenedSession { get; init; }
+
+    /// <summary>
+    /// What changes when a turn ends that neither answered nor failed, so that the same words are asked about again.
+    /// </summary>
+    public long Unspent => Math.Max(Limited?.Seq ?? 0, CutAt);
+
     /// <summary>How long no turn is given after one the provider's limit ended without saying when it resets.</summary>
     public static readonly TimeSpan UnknownLimitPause = TimeSpan.FromMinutes(15);
 
@@ -399,6 +417,7 @@ public sealed record ConversationState
                 OpenTurn = x.Turn,
                 OpenSince = x.At,
                 OpenUpTo = x.UpTo,
+                OpenedSession = x.Fresh,
                 StandingMark = x.Standing,
                 Shortened = false,
                 Began = (x.Turn, x.Provider, x.Model),
@@ -407,6 +426,20 @@ public sealed record ConversationState
                 SessionTokens = x.Fresh ? 0 : SessionTokens,
                 HandingOver = null,
                 Limited = null,
+                Cut = false,
+            },
+            // Neither answered nor failed. A session the cut turn began may never have been kept, so another is begun.
+            TurnFinished x when x.Turn == OpenTurn && x.Aborted => this with
+            {
+                OpenTurn = null,
+                OpenSince = null,
+                ContextTokens = ContextTurn == x.Turn ? ContextTokens : 0,
+                HandingOver = null,
+                Cut = true,
+                CutAt = x.Seq,
+                SessionId = OpenedSession ? null : SessionId,
+                ToldUpTo = OpenedSession ? 0 : ToldUpTo,
+                StandingMark = OpenedSession ? null : StandingMark,
             },
             // Neither answered nor failed: what it was told of stays pending and still the agent's.
             TurnFinished x when x.Turn == OpenTurn && x.AtLimit => this with

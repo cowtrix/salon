@@ -298,7 +298,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
     private readonly InnerCommands _inner = new();
     private readonly List<Microsoft.AspNetCore.Builder.WebApplication> _apps = [];
 
-    private MachineCommands Real() => new(List, null, Source, TestEngine.Of<OwnerRoomFactory>(Source), TestEngine.Of<SpendingLimitFactory>(Source), "no-such-salon", [], Archive, dataFolder: null, TimeProvider.System);
+    private MachineCommands Real() => new(List, null, Source, TestEngine.Of<OwnerRoomFactory>(Source), TestEngine.Of<SpendingLimitFactory>(Source), "no-such-salon", [], Archive, dataFolder: null, pauses: null, TimeProvider.System);
 
     /// <summary>The host as the server builds it: its feed, and the commands a page is given, over this folder's archive.</summary>
     private (FolderTaskFeed Feed, ITaskCommands Commands) Host(ITaskCommands inner)
@@ -419,7 +419,7 @@ public sealed class FreshArchiveCommandTests : ArchiveHostContext
 
 public sealed class MachineArchiveCommandTests : ArchiveHostContext
 {
-    private MachineCommands Machine(bool archive = true) => new(List, null, Source, TestEngine.Of<OwnerRoomFactory>(Source), TestEngine.Of<SpendingLimitFactory>(Source), "no-such-salon", [], archive ? Archive : null, dataFolder: null, TimeProvider.System);
+    private MachineCommands Machine(bool archive = true) => new(List, null, Source, TestEngine.Of<OwnerRoomFactory>(Source), TestEngine.Of<SpendingLimitFactory>(Source), "no-such-salon", [], archive ? Archive : null, dataFolder: null, pauses: null, TimeProvider.System);
 
     private static string[] Everything(string folder) => [.. Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order()];
 

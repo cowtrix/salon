@@ -60,6 +60,8 @@ public interface IPlanCommands
 /// stopped at the provider's limit resumed once its reset has passed, asked for once and then left for a while.
 /// A plan's task found stalled at the first look at its repository is resumed too, once, when the repository's
 /// spending limit is not reached.
+/// Under a pause none of this is started, resumed, done or checked for what it holds, and nothing is recorded as
+/// refused or failed for it: it is done at a look after Resume. A landing the person approved is still merged.
 /// </summary>
 /// <param name="owners">What tells the owners of a repository's plans. Null, or null for a repository, where plans have none.</param>
 public sealed class PlanRunner(
@@ -70,6 +72,7 @@ public sealed class PlanRunner(
     LimitResetsFactory limitResets,
     StalledTasksFactory stalledTasks,
     SpendingLimitFactory spending,
+    PauseChecksFactory pauses,
     TimeProvider time,
     Func<IResourceQueue?>? resources,
     string? dataFolder,
@@ -92,7 +95,28 @@ public sealed class PlanRunner(
     private readonly Dictionary<string, LimitResets> _resets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
     private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<string>> _raised = new(StringComparer.OrdinalIgnoreCase);
     private CancellationToken _stopping;
+    private readonly Dictionary<string, PauseChecks> _pauses = new(StringComparer.OrdinalIgnoreCase);
+
+    private PauseChecks? Pauses(ListedRepository repository)
+    {
+        if (dataFolder is null)
+        {
+            return null;
+        }
+
+        if (!_pauses.TryGetValue(repository.Path, out var checks))
+        {
+            _pauses[repository.Path] = checks = pauses.For(dataFolder, repository.Path);
+        }
+
+        return checks;
+    }
+
+    private bool Paused(ListedRepository repository, Core.PauseSubject subject) => Pauses(repository)?.On(subject) is not null;
+
+    private bool PausedTask(ListedRepository repository, string taskId) => Pauses(repository)?.OnTask(taskId) is not null;
 
     /// <summary>Whether the process that drove the task in that folder has certainly ended; a test answers it.</summary>
     internal Func<string, bool>? Gone { get; init; }
@@ -127,6 +151,8 @@ public sealed class PlanRunner(
                 var owned = news;
                 _schedulers[repository.Path] = scheduler = schedulers.For(repository.Path, resources, dataFolder, root => owned?.Spending ?? spending.For(root));
                 scheduler.HoldsGates = news is not null;
+                var listed = repository;
+                scheduler.Paused = plan => Paused(listed, Core.PauseSubject.Plan(plan.ToString()));
                 Scheduling?.Invoke(scheduler);
             }
 
@@ -153,7 +179,8 @@ public sealed class PlanRunner(
 
             foreach (var plan in scheduler.Owed(time.GetUtcNow()))
             {
-                if (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted)
+                if (!Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
+                    && (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted))
                 {
                     _checking[(repository.Path, plan)] = CheckAsync(scheduler, repository.Key, plan);
                 }
@@ -191,7 +218,7 @@ public sealed class PlanRunner(
                 {
                     started++;
                 }
-                else
+                else if (!Paused(repository, Core.PauseSubject.Plan(step.Plan.ToString())))
                 {
                     scheduler.Failed(step, time.GetUtcNow());
                     logger?.LogWarning("No task was started for {Step} in {Repository}: {Why}", step.Step, repository.Key, outcome.Message);
@@ -218,6 +245,12 @@ public sealed class PlanRunner(
     {
         try
         {
+            // What a pause holds is asked for again after Resume, though it was asked for before.
+            foreach (var held in _specialistAsked.Keys.Where(k => k.Repository == repository.Path && Paused(repository, Core.PauseSubject.Specialist(k.Name))).ToList())
+            {
+                _specialistAsked.Remove(held);
+            }
+
             foreach (var due in news.SpecialistTurnsDue())
             {
                 var key = (repository.Path, due.Name);
@@ -237,7 +270,8 @@ public sealed class PlanRunner(
                     outcome = new CommandOutcome(false, e.Message);
                 }
 
-                if (!outcome.Done)
+                // A pause recorded since the turn was asked for is no refusal.
+                if (!outcome.Done && !Paused(repository, Core.PauseSubject.Specialist(due.Name)))
                 {
                     news.SpecialistRefused(due.Name, outcome.Message);
                     logger?.LogWarning("The Specialist {Name} of {Repository} was not given a turn: {Why}", due.Name, repository.Key, outcome.Message);
@@ -271,7 +305,8 @@ public sealed class PlanRunner(
 
         foreach (var wait in due)
         {
-            if (_unfollowed.TryGetValue((repository.Path, wait), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
+            if (PausedTask(repository, wait.TaskId)
+                || _unfollowed.TryGetValue((repository.Path, wait), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
             {
                 continue;
             }
@@ -322,7 +357,9 @@ public sealed class PlanRunner(
 
         foreach (var stop in due)
         {
-            if (_resumeAsked.TryGetValue((repository.Path, stop), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
+            // `salon resume` lifts a task's own pause, so it is never asked for a task a pause holds.
+            if (PausedTask(repository, stop.TaskId)
+                || _resumeAsked.TryGetValue((repository.Path, stop), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
             {
                 continue;
             }
@@ -373,6 +410,11 @@ public sealed class PlanRunner(
         var due = _stalled[repository.Path];
         foreach (var task in due.ToList())
         {
+            if (PausedTask(repository, task))
+            {
+                continue;
+            }
+
             due.Remove(task);
             CommandOutcome outcome;
             try
@@ -396,13 +438,24 @@ public sealed class PlanRunner(
         ? spending.For(repository.Path)
         : spending.Listed(dataFolder, repository.Key, repository.Path);
 
+    private bool AskHeld(ListedRepository repository, Core.Address plan, Core.OwnerAsk ask) =>
+        Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
+        || ask.Kind is Core.Owner.RetryTask or Core.Owner.UpdateTask or Core.Owner.AddBudget && PausedTask(repository, ask.Task);
+
     /// <summary>Does what the owners of a repository's plans have asked for, each thing once, and records how it went.</summary>
     private async Task DoAsync(ListedRepository repository, OwnerNews news)
     {
         try
         {
+            await ResumeRaisedAsync(repository, news);
             foreach (var (plan, ask) in news.Asks())
             {
+                // Left unsettled, so that it is done after Resume.
+                if (AskHeld(repository, plan, ask))
+                {
+                    continue;
+                }
+
                 CommandOutcome outcome;
                 try
                 {
@@ -423,27 +476,29 @@ public sealed class PlanRunner(
                     outcome = new CommandOutcome(false, e.Message);
                 }
 
-                news.Settled(plan, ask, outcome.Done, outcome.Message);
+                // A pause recorded since it was looked at leaves it unsettled, and is no failure.
+                if (outcome.Done || !AskHeld(repository, plan, ask))
+                {
+                    news.Settled(plan, ask, outcome.Done, outcome.Message);
+                }
             }
 
             foreach (var ask in news.DeskAsks())
             {
+                if (Paused(repository, Core.PauseSubject.Plan(ask.Task)))
+                {
+                    continue;
+                }
+
                 foreach (var task in news.DeskRaise(ask))
                 {
-                    CommandOutcome outcome;
-                    try
+                    if (PausedTask(repository, task))
                     {
-                        outcome = await commands.ResumeTaskAsync(repository.Key, task);
-                    }
-                    catch (Exception e)
-                    {
-                        outcome = new CommandOutcome(false, e.Message);
+                        _raised[repository.Path].Add(task);
+                        continue;
                     }
 
-                    if (!outcome.Done)
-                    {
-                        logger?.LogWarning("Task {Task} of {Repository} was not resumed after the Desk added to its plan's budget: {Why}", task, repository.Key, outcome.Message);
-                    }
+                    await ResumeRaisedTaskAsync(repository, task);
                 }
             }
         }
@@ -454,11 +509,60 @@ public sealed class PlanRunner(
     }
 
     /// <summary>
+    /// Resumes, once nothing holds them, the tasks a pause held when the Desk added to their plan's budget. The first
+    /// look at a repository reads them from the logs, so that a new server finds them too.
+    /// </summary>
+    private async Task ResumeRaisedAsync(ListedRepository repository, OwnerNews news)
+    {
+        if (!_raised.TryGetValue(repository.Path, out var held))
+        {
+            _raised[repository.Path] = held = [.. news.StoppedThoughRaised()];
+        }
+
+        if (held.Count == 0)
+        {
+            return;
+        }
+
+        // A person may have had one go on since.
+        var stopped = news.StoppedThoughRaised();
+        held.RemoveAll(task => !stopped.Contains(task));
+        foreach (var task in held.Where(task => !PausedTask(repository, task)).ToList())
+        {
+            held.Remove(task);
+            await ResumeRaisedTaskAsync(repository, task);
+        }
+    }
+
+    private async Task ResumeRaisedTaskAsync(ListedRepository repository, string task)
+    {
+        CommandOutcome outcome;
+        try
+        {
+            outcome = await commands.ResumeTaskAsync(repository.Key, task);
+        }
+        catch (Exception e)
+        {
+            outcome = new CommandOutcome(false, e.Message);
+        }
+
+        if (!outcome.Done)
+        {
+            logger?.LogWarning("Task {Task} of {Repository} was not resumed after the Desk added to its plan's budget: {Why}", task, repository.Key, outcome.Message);
+        }
+    }
+
+    /// <summary>
     /// Gives each owner with something to answer a turn, once for what it then has to answer. One that cannot be
     /// given a turn has that recorded in its conversation, and what waited on the turn goes on without it.
     /// </summary>
     private async Task WakeAsync(ListedRepository repository, OwnerNews news)
     {
+        foreach (var held in _asked.Keys.Where(k => k.Repository == repository.Path && Paused(repository, Core.PauseSubject.Owner(k.Plan.ToString()))).ToList())
+        {
+            _asked.Remove(held);
+        }
+
         IReadOnlyList<OwnerDue> due;
         try
         {
@@ -488,7 +592,7 @@ public sealed class PlanRunner(
                 outcome = new CommandOutcome(false, e.Message);
             }
 
-            if (!outcome.Done)
+            if (!outcome.Done && !Paused(repository, Core.PauseSubject.Owner(owner.Plan.ToString())))
             {
                 logger?.LogWarning("The owner of {Plan} in {Repository} could not be given a turn: {Why}", owner.Plan, repository.Key, outcome.Message);
                 try
@@ -509,6 +613,11 @@ public sealed class PlanRunner(
     /// </summary>
     private async Task PassAsync(ListedRepository repository, OwnerNews news)
     {
+        if (Paused(repository, Core.PauseSubject.Desk))
+        {
+            _deskAsked.Remove(repository.Path);
+        }
+
         (long UpTo, int? OpenTurn, long Limited)? due;
         try
         {
@@ -536,7 +645,7 @@ public sealed class PlanRunner(
             outcome = new CommandOutcome(false, e.Message);
         }
 
-        if (!outcome.Done)
+        if (!outcome.Done && !Paused(repository, Core.PauseSubject.Desk))
         {
             logger?.LogWarning("The Desk of {Repository} could not be given a turn: {Why}", repository.Key, outcome.Message);
             try

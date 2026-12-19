@@ -21,6 +21,11 @@ public enum ActKind
     CheckAgain,
     CompleteStep,
     Revert,
+    Pause,
+    Abort,
+    PauseOwner,
+    ResumeOwner,
+    AbortOwner,
 }
 
 /// <param name="Main">The one prominent act, first in its list.</param>
@@ -33,7 +38,7 @@ public sealed record Act(ActKind Kind, string Label, string? Tip = null, bool Ma
     public bool Ends => Kind == ActKind.Decline;
 
     /// <summary>Whether it is offered behind a menu.</summary>
-    public bool InMenu => Kind == ActKind.Revert;
+    public bool InMenu => Kind is ActKind.Revert or ActKind.PauseOwner or ActKind.AbortOwner;
 }
 
 /// <summary>A plan, or a step of one, as the list of its acts needs it told.</summary>
@@ -75,6 +80,12 @@ public sealed record PlanActState
     public bool Decline { get; init; }
 
     public string? DeclineTip { get; init; }
+
+    /// <summary>What holds the plan; null where it is offered no pause act.</summary>
+    public PauseHolds? Pause { get; init; }
+
+    /// <summary>What holds the plan's owner; null where it has none to act on.</summary>
+    public PauseHolds? OwnerPause { get; init; }
 }
 
 /// <summary>What a thing waits for, as far as that settles what may be done to it.</summary>
@@ -114,6 +125,9 @@ public sealed record ActState(Stands Stands)
 
     /// <summary>The budget offered to be added, as shown.</summary>
     public string Amount { get; init; } = "";
+
+    /// <summary>What holds the thing; null where it is offered no pause act.</summary>
+    public PauseHolds? Pause { get; init; }
 }
 
 /// <summary>The one list of what may be done to a thing in each state, in the order it is offered.</summary>
@@ -160,6 +174,8 @@ public static class Acts
         {
             acts.Add(new Act(ActKind.Message, message, Main: acts.Count == 0));
         }
+
+        AddPauses(acts, state.Pause);
 
         if (state.Stands is not (Stands.Finished or Stands.Archived) && state.Archive)
         {
@@ -229,9 +245,31 @@ public static class Acts
             Add(ActKind.OtherAmount, "Add budget", "Weighted tokens");
         }
 
+        AddPauses(acts, state.Pause);
+
+        var owner = state.OwnerPause;
+        if (owner is { Parents.Count: > 0 })
+        {
+            acts.Add(new Act(ActKind.ResumeOwner, "Resume owner", owner.ResumeRefusal, Withheld: true));
+        }
+        else if (owner is { Own: true })
+        {
+            acts.Add(new Act(ActKind.ResumeOwner, "Resume owner"));
+        }
+
         if (state.Landing)
         {
-            Add(ActKind.Revert, "Revert…", "The work is kept under a tag");
+            acts.Add(new Act(ActKind.Revert, "Revert…", "The work is kept under a tag", Main: acts.Count == 0));
+        }
+
+        if (owner is { Own: false })
+        {
+            acts.Add(new Act(ActKind.PauseOwner, "Pause owner", "Its turn runs to its end"));
+        }
+
+        if (owner is not null)
+        {
+            acts.Add(new Act(ActKind.AbortOwner, "Abort owner", "Ends its turn now"));
         }
 
         if (state.Decline)
@@ -240,6 +278,44 @@ public static class Acts
         }
 
         return acts;
+    }
+
+    /// <summary>
+    /// The acts of a pause. A node with its own pause has Resume as its one main act, first; while a parent holds it,
+    /// Resume is withheld whether or not it has a pause of its own, as the command would refuse it. It takes the place
+    /// of the Resume of a task that stands stopped.
+    /// </summary>
+    private static void AddPauses(List<Act> acts, PauseHolds? holds)
+    {
+        if (holds is null)
+        {
+            return;
+        }
+
+        if (holds.Held)
+        {
+            var stopped = acts.RemoveAll(a => a.Kind == ActKind.Resume) > 0;
+            if (holds.ResumeRefusal is { } parent)
+            {
+                acts.Add(new Act(ActKind.Resume, "Resume", parent, Withheld: true));
+            }
+            else
+            {
+                for (var i = 0; i < acts.Count; i++)
+                {
+                    acts[i] = acts[i] with { Main = false };
+                }
+
+                acts.Insert(0, new Act(ActKind.Resume, "Resume", stopped ? "Lift its pause and go on" : "Lift its pause", Main: true));
+            }
+        }
+
+        if (!holds.Own)
+        {
+            acts.Add(new Act(ActKind.Pause, "Pause", "What runs goes to its next safe point"));
+        }
+
+        acts.Add(new Act(ActKind.Abort, "Abort", "Pause, and end what runs now"));
     }
 
     /// <summary>The act an agent names, as the toolbar words it; null for any the toolbar's list does not hold for suggestion.</summary>
@@ -264,7 +340,7 @@ public static class Acts
         { GivenUp: true, Outcome: TaskOutcome.Approved } => Stands.Finished,
         { MergeWaits: true } => Stands.HeldMerge,
         { Finished: true } or { GivenUp: true } => Stands.Finished,
-        { ProviderStop: not null } => Stands.Stopped,
+        { ProviderStop: not null } or { Outcome: TaskOutcome.Paused } => Stands.Stopped,
         { Outcome: TaskOutcome.Escalated } => Stands.Escalated,
         { BudgetStop: { Until: null, Plan: null } } => Stands.OverBudget,
         { BudgetStop: not null } => Stands.Stopped,

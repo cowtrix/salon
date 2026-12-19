@@ -7,6 +7,11 @@
 {
     var commands = Parts.Commands;
     var own = Feed.Tasks.Where(t => t.Repository == repository.Key).ToList();
+    // What a pause holds is the world's to say: the task's own events do not know it.
+    var world = Parts.World?.World;
+    WorldNode? Node(TaskView task) => world?.Find(WorldView.TaskNodeId(task.Repository, task.TaskId));
+    bool Waits(TaskView task) => Node(task)?.WaitsOnHuman ?? Format.Waiting(task);
+    bool Paused(TaskView task) => task.Outcome == TaskOutcome.Paused || Node(task)?.State == NodeState.Paused;
 
     <p class="repository"><code>@repository.Path</code></p>
     @if (repository.Missing)
@@ -15,8 +20,8 @@
     }
 
     <dl class="facts by-state">
-        <div><dt>Waiting on you</dt><dd>@own.Count(Format.Waiting)</dd></div>
-        <div><dt>Running</dt><dd>@own.Count(t => !t.Finished && !t.Stalled && !Format.Waiting(t))</dd></div>
+        <div><dt>Waiting on you</dt><dd>@own.Count(Waits)</dd></div>
+        <div><dt>Running</dt><dd>@own.Count(t => !t.Finished && !t.Stalled && !Paused(t) && !Format.Waiting(t))</dd></div>
         <div><dt>Finished</dt><dd>@own.Count(t => t.Finished && !Format.Waiting(t))</dd></div>
     </dl>
 

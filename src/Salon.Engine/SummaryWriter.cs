@@ -229,6 +229,7 @@ public static class SummaryWriter
         TaskOutcome.Escalated => "escalated",
         TaskOutcome.BudgetExceeded => "budget",
         TaskOutcome.ProviderLimit => "provider limit",
+        TaskOutcome.Paused => "paused",
         TaskOutcome.Running => "running",
         _ => "gate",
     };

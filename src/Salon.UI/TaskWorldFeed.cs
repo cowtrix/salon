@@ -26,7 +26,7 @@ public sealed class TaskWorldFeed(ITaskFeed feed) : IWorldFeed
                 return mapped.World;
             }
 
-            var world = WorldView.Of(repositories.Select(r => new WorldRepository(r.Key, r.Missing)), tasks, plans);
+            var world = WorldView.Of(repositories.Select(r => r.World), tasks, plans);
             _mapped = (repositories, tasks, plans, world);
             return world;
         }

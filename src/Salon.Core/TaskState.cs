@@ -430,6 +430,8 @@ public sealed record TaskState
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
             ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
             ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
+            TaskPaused => this with { Outcome = TaskOutcome.Paused, QueuedSince = null },
+            TaskResumed => this with { Outcome = TaskOutcome.Running },
             GateOpened x => this with
             {
                 CurrentStep = x.StepId,

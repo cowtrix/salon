@@ -219,7 +219,8 @@ listeners' inspection, edits, promotion and preview, from a Specialist's column.
 a Specialist available, and there is no lifetime setting.
 
 - **Pause** stops new turns and dispatch, including a repeated dispatch that would resume an
-  interrupted task. Tasks already running go on and keep their own controls. What its listeners
+  interrupted task. Its tasks already running stop at their next safe point, and
+  [`salon abort`](commands.md) does not wait for one. What its listeners
   hear is kept for after **Resume**, and a matter that would wait on it passes up meanwhile.
 - **Rescan** looks at once for what its [listeners](#listeners) hear, also while it is paused.
 - **Archive** is refused while the Specialist has running work, and says what runs: a turn of
@@ -234,6 +235,25 @@ are refused. No agent step is taken for a task it delegated: one that would take
 says so. A gate it left stays the person's to approve or decline, and cannot be sent back.
 Deciding it wakes nothing. Its conversation, notes and task records are kept. There is no way
 back: activating or confirming an archived Specialist is refused.
+
+## A repository, plan, Desk or owner that is paused
+
+A [pause](../concepts/SAL-CN-15-pause.md) holds what the server and these commands do by
+themselves.
+
+- **Under a paused repository or plan** the server starts no ready step, resumes no stalled
+  task and none whose provider limit has reset, does nothing an owner or the Desk asked for,
+  runs no checks of the plan's branch or landing, and gives no owner or Specialist a turn. A
+  paused repository gives no Desk turn either. A landing the person approved still merges. A
+  paused task is not resumed, followed or acted on.
+- **A held turn** is not a refused one. `salon desk turn` and `say`, `salon plan owner` and
+  `salon specialist turn` and `say` keep what was said, say why no turn is given and record
+  nothing as failed. After Resume the server gives the turn.
+- **A Desk or an owner paused on its own** gets no turn. Tasks and ready steps go on: a step
+  of that plan starts with its approved line, a gate is put to the person, and a matter passes
+  up. Under a paused repository or plan these wait instead.
+- **A `pauses.json` that cannot be read** holds everything, with the reason. So does a
+  `specialists.json` for what is under a Specialist.
 
 ## Listeners
 
@@ -593,8 +613,8 @@ what a model does or what Nova holds.
 
 **How to stop**
 
-- **Pause** stops new turns and dispatch at once. Running tasks go on, and what it hears is
-  kept for **Resume**.
+- **Pause** stops new turns and dispatch at once. Its tasks stop at their next safe point,
+  before their next step, and what it hears is kept for **Resume**.
 - **Archive** is refused while a turn or a running task of its own runs; the page names what.
   Confirm it with the Specialist named. It cannot be undone, and a gate it left stays yours.
 - **A grant is withdrawn** at once when its definition is committed with less: a narrower

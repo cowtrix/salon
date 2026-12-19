@@ -4,8 +4,10 @@
    It is drawn each time the plane is: a turn may begin or end with the world unchanged. *@
 @{
     var r = Place.R;
-    var spoken = $"{Name}{(Running ? ", running" : "")}{(Asks ? ", waiting on you" : "")}";
-    var state = PlaneIcons.Sign(Running ? NodeState.Running : Asks ? NodeState.AwaitingHuman : NodeState.Waiting).Name;
+    NodeState? paused = PausedBy is null ? null : Running && !Abandoned ? NodeState.Pausing : NodeState.Paused;
+    var running = Running && paused is null;
+    var spoken = $"{Name}{(running ? ", running" : "")}{(paused is { } said ? $", {WorldSession.StateName(said)}, {PausedBy}" : "")}{(Asks ? ", waiting on you" : "")}";
+    var state = PlaneIcons.Sign(paused ?? (Running ? NodeState.Running : Asks ? NodeState.AwaitingHuman : NodeState.Waiting)).Name;
 }
 
 <g id="@ElementId(Plan)" class="mark owner @state @(Selected ? "selected" : "")"
@@ -14,7 +16,14 @@
    @onclick="() => OnSelect.InvokeAsync(Plan)" @onclick:stopPropagation="true">
     <title>@spoken</title>
     <PersistentMark R="r" />
-    @if (Running)
+    @if (paused is { } held)
+    {
+        <g class="sign sign-@PlaneIcons.Sign(held).Name" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(r / 28))">
+            <circle r="@PlaneIcons.N(PlaneShape.SignRadius)" />
+            <path d="@PlaneIcons.Sign(held).Path" />
+        </g>
+    }
+    @if (running)
     {
         <g class="sign sign-running" transform="translate(@PlaneIcons.N(r * 0.72), @PlaneIcons.N(-r * 0.72)) scale(@PlaneIcons.N(r / 28))">
             <circle r="@PlaneIcons.N(PlaneShape.SignRadius)" />
@@ -47,9 +56,17 @@
     [Parameter]
     public bool Running { get; set; }
 
+    /// <summary>Whether no process gives that turn any longer, so a pause does not wait for it.</summary>
+    [Parameter]
+    public bool Abandoned { get; set; }
+
     /// <summary>Whether something of the owner's or the plan's waits on the person.</summary>
     [Parameter]
     public bool Asks { get; set; }
+
+    /// <summary>What holds the owner where a pause does.</summary>
+    [Parameter]
+    public string? PausedBy { get; set; }
 
     [Parameter]
     public bool Selected { get; set; }

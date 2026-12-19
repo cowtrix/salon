@@ -62,7 +62,7 @@ public sealed class ReshapedPlanTests : IDisposable
     /// <summary>The command line's commands, made of what <c>salon</c> itself is made of.</summary>
     private MachineCommands Commands(IServiceProvider salon) => new(
         new RepositoryList(_data.Path, _repo.Source), null, salon.GetRequiredService<ISourceControl>(), salon.GetRequiredService<OwnerRoomFactory>(),
-        salon.GetRequiredService<SpendingLimitFactory>(), _standIn.FileName, _standIn.Leading, null, salon.GetRequiredService<Salon.Host.DataFolder>().Path, TimeProvider.System);
+        salon.GetRequiredService<SpendingLimitFactory>(), _standIn.FileName, _standIn.Leading, null, salon.GetRequiredService<Salon.Host.DataFolder>().Path, null, TimeProvider.System);
 
     [Fact]
     public async Task A_specialist_is_told_of_the_split_of_its_plan_before_it_starts_a_task()

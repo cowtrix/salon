@@ -12,8 +12,11 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks, plans' owners and Specialists keep their conversations, none can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, SpendingLimitFactory spending, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, SpendingLimitFactory spending, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, IPauses? pauses, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
+    /// <summary>What is paused on this machine; null without a data folder.</summary>
+    internal IPauses? Pauses { get; } = pauses;
+
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
 
@@ -49,7 +52,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
     public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.InterveneAsync(taskId, Intervention.Resume, "", 0)
+            ? launcher.ResumeKeepingPauseAsync(taskId)
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<bool> EndTaskAsync(string repository, string taskId, string reason) =>
@@ -67,10 +70,34 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.SpecialistTurnAsync(repository, name)
             : Task.FromResult(new CommandOutcome(false, why));
 
-    public Task<CommandOutcome> SpecialistRetryAsync(string repository, string name) =>
-        Launcher(repository, out var why) is { } launcher
-            ? launcher.SpecialistRetryAsync(repository, name)
-            : Task.FromResult(new CommandOutcome(false, why));
+    public Task<CommandOutcome> SpecialistRetryAsync(string repository, string name)
+    {
+        if (Launcher(repository, out var why) is not { } launcher)
+        {
+            return Task.FromResult(new CommandOutcome(false, why));
+        }
+
+        return HeldSpecialist(launcher.Root, name) is { } paused
+            ? Task.FromResult(new CommandOutcome(false, paused.Why))
+            : launcher.SpecialistRetryAsync(repository, name);
+    }
+
+    private PauseHold? HeldSpecialist(string root, string name)
+    {
+        if (Pauses is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return PauseHold.At(Pauses, PlanLandings.Open(root, sourceControl), PauseSubject.Specialist(name));
+        }
+        catch (SalonSetupException e)
+        {
+            return new PauseHold(e.Message, Own: false, Parent: true);
+        }
+    }
 
     public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>
         Launcher(repository, out var why) is { } launcher
@@ -240,7 +267,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             var opened = PlanLandings.Open(launcher.Root, sourceControl);
             var limit = spending.Listed(data, repository, launcher.Root);
             withheld = SpecialistRoom.Withheld(
-                data, repository, opened, name, () => limit.NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), name), time.GetUtcNow());
+                data, repository, opened, name,
+                () => HeldSpecialist(launcher.Root, name)?.Why ?? limit.NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), name), time.GetUtcNow());
         }
         catch (Exception e)
         {

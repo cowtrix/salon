@@ -550,6 +550,7 @@ public static class Desk
         { Finished: true, Outcome: TaskOutcome.ProviderLimit } => "declined by the user after stopping at the provider's limit",
         { Outcome: TaskOutcome.Escalated } => "escalated",
         { Outcome: TaskOutcome.ProviderLimit } => "stopped at the provider's limit",
+        { Outcome: TaskOutcome.Paused } => "paused",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Specialist: { } specialist } => $"stopped at the cap of Specialist {specialist} for the period",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: not null } => "stopped at its plan's budget",
@@ -646,7 +647,13 @@ public static class Desk
     public static string Report(TaskView task, TaskFriction? friction = null)
     {
         var sb = new StringBuilder();
-        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {StandingOf(task) ?? (task.Stalled ? "stalled" : "under way")}.");
+        var standing = StandingOf(task);
+        if (task is { Finished: false, PausedBy: { } by })
+        {
+            standing = standing is null || task.Outcome == TaskOutcome.Paused ? $"paused: {by}" : $"{standing}, and paused: {by}";
+        }
+
+        sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $" ({OneLine(name)})" : "")}: {standing ?? (task.Stalled ? "stalled" : "under way")}.");
         if (task is { Outcome: TaskOutcome.Escalated, EscalatedStep: { } step })
         {
             // The reason is the step's own words, and holds no quotation mark that could end the quoting of it.
@@ -732,6 +739,11 @@ public static class Desk
     {
         var sb = new StringBuilder();
         sb.Append($"Task `{task.Reference}`{(task.Name is { } name ? $", called {OneLine(name)}" : "")}: {State(task, check)}.\n");
+        if (task.PauseProblem is { } unread)
+        {
+            sb.Append($"Whether it is paused is not known. {unread}\n");
+        }
+
         if (archived)
         {
             sb.Append("The user has archived it: it is off the page and out of your list.\n");
@@ -883,19 +895,28 @@ public static class Desk
             _ => "",
         } : "";
 
-    private static string State(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) => task switch
+    private static string? AskedOfUser(TaskView task) => task switch
     {
-        { Finished: true } => $"finished, {StandingOf(task)}{InLastCommit(task, check)}",
         { Outcome: TaskOutcome.AwaitingGate } => "waiting on the user at a gate",
         { WaitsOnAnswers: true } => "waiting on the user's answers to what its planner asked",
         { Outcome: TaskOutcome.Escalated, WaitsOn: { } after } => $"escalated, waiting on the user, who has it wait for {after} to be merged before it is retried",
         { Outcome: TaskOutcome.Escalated } => "escalated, waiting on the user",
+        _ => null,
+    };
+
+    private static string State(TaskView task, LastCommitCheck check = LastCommitCheck.NotAsked) => task switch
+    {
+        { Finished: true } => $"finished, {StandingOf(task)}{InLastCommit(task, check)}",
+        // A pause stops the work and not what is asked of the user, so both are said.
+        _ when AskedOfUser(task) is { } asked => task.PausedBy is { } pause ? $"{asked}, and paused: {pause}" : asked,
+        { PausedBy: { } by } => $"paused: {by}",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Specialist: { } specialist } => $"stopped at the cap of Specialist {specialist} for the period, waiting to be resumed in a later one",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: { } plan } => $"stopped because plan {plan} has used its budget, waiting to be resumed once the plan has more",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Step: true } => "stopped at twice its step's estimate, waiting on the user",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",
         { Outcome: TaskOutcome.ProviderLimit } => "stopped at the provider's usage limit, waiting to be resumed once it may be used again",
+        { Outcome: TaskOutcome.Paused } => "paused, waiting to be resumed",
         { WaitsToStart: true, DrivenBy: not null } => "waiting to start, as many of the repository's tasks being under way as may run at once",
         { LeftStalled: true } => "stalled, nothing driving it, waiting on the user to resume it",
         { Stalled: true } => $"stalled, nothing driving it{(task.CurrentStep is { } at ? $", at step `{at}`" : "")}",

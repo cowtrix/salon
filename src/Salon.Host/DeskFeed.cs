@@ -19,7 +19,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private readonly ILogger<DeskFeed> _logger;
     private volatile IReadOnlyDictionary<string, ConversationState> _desks = new Dictionary<string, ConversationState>();
     private ((WorldView, IReadOnlyDictionary<string, ConversationState>, IReadOnlyDictionary<string, ConversationState>,
-        IReadOnlyDictionary<string, SpecialistReading>, IReadOnlyDictionary<string, ConversationState>) From, WorldView World)? _mapped;
+        IReadOnlyDictionary<string, SpecialistReading>, IReadOnlyDictionary<string, ConversationState>, IReadOnlySet<string>) From, WorldView World)? _mapped;
+
+    /// <summary>The node ids of the Desks and owners whose open turn no process gives.</summary>
+    private volatile IReadOnlySet<string> _abandoned = new HashSet<string>();
 
     private readonly Func<string, Task>? _wake;
     private readonly SpecialistPictures? _specialists;
@@ -68,20 +71,24 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         get
         {
             // Each is replaced, never changed, so the same ones give the same world.
-            var from = (inner: _inner.World, desks: _desks, owners: _owners, pictures: _pictures, spoken: _specialistConversations);
+            var from = (inner: _inner.World, desks: _desks, owners: _owners, pictures: _pictures, spoken: _specialistConversations, abandoned: _abandoned);
             if (_mapped is { } mapped && mapped.From == from)
             {
                 return mapped.World;
             }
 
-            var (inner, desks, owners, pictures, spoken) = from;
-            var nodes = inner.Nodes.Select(node => Shown(node, desks, owners)).ToList();
+            var (inner, desks, owners, pictures, spoken, abandoned) = from;
+            var nodes = inner.Nodes.Select(node => Shown(node, desks, owners, abandoned)).ToList();
             var specialists = pictures
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
-                .SelectMany(p => p.Value.Pictures.Select(picture => WorldView.SpecialistNode(p.Key, picture)))
+                .SelectMany(p => p.Value.Pictures.Select(picture =>
+                    WorldView.SpecialistNode(p.Key, picture, _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused, inner.PausingSpecialists)))
                 .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said) > 0 ? WaitRule.Asking(node) : node);
             var boards = inner.Nodes.Where(n => n.Kind == NodeKind.Repository && n.State != NodeState.Failed).Select(n => BoardNode(n.Id));
-            var world = new WorldView([.. nodes, .. boards, .. specialists], inner.Links);
+            var turning = OpenTurns.Of(desks, owners,
+                pictures.SelectMany(p => p.Value.Pictures.Where(s => s is { Turning: true, Abandoned: false }).Select(s => WorldView.SpecialistNodeId(p.Key, s.Name))),
+                abandoned);
+            var world = new WorldView(WorldView.PausingOverTurns([.. nodes, .. boards, .. specialists], turning), inner.Links);
             _mapped = (from, world);
             return world;
         }
@@ -472,6 +479,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return new Conversation(items)
         {
             Answering = state.OpenTurn is not null,
+            Abandoned = state.OpenTurn is not null && (_abandoned.Contains(id) || SpecialistOf(id)?.Picture.Abandoned == true),
             Problem = state.OpenTurn is null && state.LastProblem is { } problem ? (ofSpecialist ? SpecialistTurnLine.Reason(problem) : problem) : null,
             Unanswered = Stale(state, _time.GetUtcNow()),
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
@@ -611,7 +619,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _desks = desks;
         }
 
-        var ownersChanged = RefreshOwners();
+        var ownersChanged = RefreshOwners() | RefreshAbandoned();
         var headsMoved = RefreshHistories();
         var specialistsMoved = RefreshSpecialists();
         specialistsMoved |= RefreshSpecialistConversations();
@@ -642,7 +650,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             }
 
             changed |= notesBefore.GetValueOrDefault(id) != notes.GetValueOrDefault(id);
-            if (plan.Landed || plan.Declined || plan.Unapproved)
+            if (!OpenTurns.Owned(plan))
             {
                 continue;
             }
@@ -671,6 +679,31 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
 
         return changed;
+    }
+
+    /// <summary>A process that dies writes nothing, so each open turn is asked after at every reading.</summary>
+    private bool RefreshAbandoned()
+    {
+        var abandoned = _desks
+            .Where(d => ConversationHost.Abandoned(DeskRoom.Folder(_dataFolder, d.Key), d.Value))
+            .Select(d => WorldView.DeskNodeId(d.Key))
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var (repository, plan) in _tasks.Plans)
+        {
+            var id = WorldView.PlanNodeId(repository, plan.Address);
+            if (_owners.TryGetValue(id, out var state) && ConversationHost.Abandoned(OwnerRoom.Folder(_dataFolder, repository, plan.Address), state))
+            {
+                abandoned.Add(id);
+            }
+        }
+
+        if (abandoned.SetEquals(_abandoned))
+        {
+            return false;
+        }
+
+        _abandoned = abandoned;
+        return true;
     }
 
     private OwnerNoteView? ReadOwnerNote(string repository, Core.Address plan)
@@ -768,7 +801,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private static bool Asks(IReadOnlyDictionary<string, ConversationState> conversations, string key) =>
         conversations.GetValueOrDefault(key) is { } conversation && WaitRule.OpenItems(conversation) > 0;
 
-    private WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks, IReadOnlyDictionary<string, ConversationState> owners)
+    private WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks, IReadOnlyDictionary<string, ConversationState> owners,
+        IReadOnlySet<string> abandoned)
     {
         // A task with a question open is where the person is pointed to answer it; it takes no message.
         if (node is { Kind: NodeKind.Task, Repository: { } repository, TaskId: { } taskId } && _tasks.Find(repository, taskId) is { } asking && QuestionWidgets.Asks(asking))
@@ -792,7 +826,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var desk = node with
         {
             MayBeTalkedTo = true,
-            State = desks.GetValueOrDefault(key)?.OpenTurn is not null ? NodeState.Running : NodeState.Waiting,
+            State = desks.GetValueOrDefault(key)?.OpenTurn is null
+                ? node.PausedBy is null ? NodeState.Waiting : NodeState.Paused
+                : node.PausedBy is null ? NodeState.Running
+                : abandoned.Contains(node.Id) ? NodeState.Paused : NodeState.Pausing,
         };
         return Asks(desks, key) ? WaitRule.Asking(desk) : desk;
     }

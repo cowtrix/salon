@@ -57,6 +57,83 @@ before its log recorded that the task started. It gets a new `TK` number and the
 address. Where the log records the start, `salon task` refuses the id, and `salon resume <task-id>`
 continues the task from its log.
 
+`salon task`, and so a dispatch, is refused while a pause holds the new task: of the
+repository, of its plan or of the Specialist dispatching it. The refusal names what is paused.
+
+`salon pause <target>`, `salon resume <target>` and `salon abort <target>` take as `<target>`:
+
+- a task's id or address;
+- a plan's address;
+- a Specialist's name;
+- `repository`, the one you are in;
+- `desk`, that repository's Desk;
+- `owner <plan address>`, a plan's owner.
+
+A target that names nothing, a finished task, a plan that is not approved, is finished or is
+declined, and a word that names two things, such as a Specialist called `desk`, are refused. So is
+any of these commands while `pauses.json` cannot be read.
+
+`pause` records the pause, so that nothing new starts under it, then records as paused each task
+under it that no process is driving though it should be running. A task being driven stops at its
+next safe point, and the command names it. A task that waits on you is left as it is. One that
+cannot be recorded, as where its plan's log cannot be read, is named, and the others are still
+seen to. So is a task whose own log cannot be read, by `pause repository` and `resume repository`
+only, since its plan and Specialist are not known. Pausing the Desk or an owner touches no task.
+
+`resume` is refused while something above the target is paused, and then lifts nothing. Otherwise
+it lifts the target's own pause and no other, and starts a process of its own for each task under
+it that is paused or stalled and that nothing else holds. A task paused by itself stays paused,
+and a stalled task that waits on you stays stalled. Each task is held to the usual budget and
+limits; one that cannot be resumed is named, and the others go on. Pausing and resuming a
+Specialist on the page does the same. A Specialist, like a plan, may be paused or resumed again,
+and its tasks are then gone through again, so that one that could not be started is tried once
+more. Where the target cannot be looked up, `resume` gives the reason, as `pause` does.
+
+`abort` is a pause that does not wait. It records the pause first, then ends the process driving
+each task under the target and the process giving a turn to each agent under it, with everything
+those started: for a repository its Desk, its plans' owners and its Specialists; for a plan its
+owner; for a Specialist itself. `desk` and `owner <plan address>` end only that agent's turn. A
+task started by an ended turn goes on unless it is itself under the target, and the server and the
+command itself are never ended. Checks of a plan's branch or landing running under an aborted plan
+or repository are cancelled, also ones just beginning, record nothing and run again after the
+resume. A cut task shows
+Paused; after `resume` its step runs again from where it began, and what it had not committed is
+lost. It counts nothing against a loop's limit. A cut turn is not a failed one: it is given again
+with what it was told. A process that cannot be ended, also one that salon may not open, is
+named, the command fails and the pause stays; aborting again tries again. Once the process driving
+a task or giving a turn is gone, the task or turn is recorded as cut, though something it started
+runs on. What runs on is remembered with its start time, so that each further abort tries to end
+it, and names it and fails while it runs. One whose start time the system does not say is named in
+the same way but never ended later, as a new process of its id could not be told from it.
+
+`abort repository`, and `abort` of the task itself, name a task whose own log cannot be read, end
+its driver, and fail, as the task cannot be recorded as paused. An abort of a plan or a Specialist
+cannot tell whether such a task is its own, and leaves its driver running.
+
+What runs on is kept in `abort.left`, in the folder of the task or the conversation. A damaged one
+keeps nothing from being ended. The abort renames it to `abort.left.damaged` (`-2` and so on where
+that is taken), names both files and fails, as what it named may still be running; a later abort
+no longer looks at it. One that cannot be read for another reason, such as access to it, stays
+where it is, is named, and fails each abort until it can be read.
+
+A paused task stops before its next agent step or check step, shows Paused and keeps its branch
+and worktree. `salon resume <task-id>` lifts the task's own pause and drives it on; where its
+plan, the repository or its Specialist is paused, it is refused and says which. Only your resume
+of that task lifts its own pause: a resume by the server, by a Specialist's dispatch or of
+something above the task does not (salon gives those `--keep-pause`). A gate's
+approval still merges. A retry, a send back, an answer or an added budget is recorded, and the
+next step runs after the resume. A paused task can be declined, and must be before it is
+archived.
+
+`salon status` calls a repository, plan or task that a pause holds Paused, or Pausing while its
+work still runs to its safe point, as the page does, and says what holds it: `its own pause`,
+`held by` each paused parent, or both. A held repository has a line of its own, and a held task is
+not called Stalled. A task at a gate, escalated or asking, and a plan with something for you, still
+say what waits, with the pause after it, and stay under `Waiting on you`. A turn counts as running
+only while a process gives it: one whose process has ended leaves what is held Paused. Where
+`pauses.json`, `specialists.json`, or whether an agent under a held node is taking a turn, cannot be
+read, `salon status` prints what it can, writes the reason to the error output and fails.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
@@ -65,7 +142,9 @@ salon retry <task-id> [--note <text>]                         after an escalatio
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget it stopped at, its step's too, and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
-salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit
+salon pause <target>                                          holds what the target names (below)
+salon resume <target>                                         lifts that pause; given a task: a paused task, a task nothing is driving, or one stopped at the limit
+salon abort <target>                                          pauses it and ends what runs under it now (below)
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon answer <task-id> <question> <text>                      a planning task's question, by its number: answers it, or follows it up
 salon answer <task-id> <question> --option <letter> [<text>]  takes an option of choices not yet answered

@@ -14,7 +14,7 @@
 }
 @* What the agent asks is pointed to above the tabs; the conversation itself is part of the step's view. *@
 <CascadingValue Value="Session.Views" IsFixed="true">
-    <TaskDetail Task="Task" Folder="@Folder" Step="@Step" Tab="@Tab" Message="@message" OnMessage="Session.Talk"
+    <TaskDetail Task="Task" Node="World.World.Find(node)" Folder="@Folder" Step="@Step" Tab="@Tab" Message="@message" OnMessage="Session.Talk"
                 Instructions="PlanInstructions.Of(World.World, Task)" Urgent="Waits(own)" Conversation="Talk(own, commands)" />
 </CascadingValue>
 

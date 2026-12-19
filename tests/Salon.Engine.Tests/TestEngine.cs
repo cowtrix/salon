@@ -19,6 +19,19 @@ internal static partial class TestEngine
     public static Driver SimulatedDriver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null) =>
         Driver(repositoryPath, provider, sourceControl, time, toolServer);
 
+    /// <summary>
+    /// The pause moves of a simulated repository with a stand-in that ends processes. They read task logs and start
+    /// nothing, which TestTierTests cannot tell from the archive they are made with.
+    /// </summary>
+    public static PauseMoves SimulatedPauseMoves(
+        string dataFolder, string repositoryRoot, ISourceControl sourceControl, IProcessEnder processes) =>
+        SimulatedPauseMovesFactory(sourceControl, processes).For(dataFolder, repositoryRoot);
+
+    /// <summary>What makes <see cref="SimulatedPauseMoves"/>, for what takes the factory.</summary>
+    public static PauseMovesFactory SimulatedPauseMovesFactory(ISourceControl sourceControl, IProcessEnder processes) =>
+        new(sourceControl, Of<TaskArchiveFactory>(sourceControl), folder => new PauseFile(folder), TimeProvider.System,
+            Of<LandedWork>(sourceControl), processes);
+
     public static DeskRoom DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, ISourceControl sourceControl, SalonConfig? config = null) =>
         Of<DeskRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, workflows, model, config);

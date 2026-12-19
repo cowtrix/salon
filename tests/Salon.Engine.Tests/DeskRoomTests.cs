@@ -72,6 +72,18 @@ internal sealed class DeskFixture : IDisposable
 public class DeskRoomReadingTests
 {
     [Fact]
+    public async Task The_Desk_is_told_of_a_recorded_pause_that_holds_a_task()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t", Passing);
+        new PauseFile(desk.Data).Pause(desk.Repo.Source.Open(desk.Repo.Root, new("test", "test@localhost")), PauseNode.Repository);
+
+        var status = await desk.Call(Desk.TaskStatus, "t");
+
+        Assert.Contains("paused: held by the repository", status);
+    }
+
+    [Fact]
     public void The_conversation_is_kept_in_the_data_folder_by_the_repositorys_key_and_the_standing_names_the_repository()
     {
         using var desk = new DeskFixture();

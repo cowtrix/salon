@@ -88,7 +88,14 @@ public static class Escalations
 
     /// <summary>Whether what a Desk was told under a key is something it is given a turn for. What it is only told of is not.</summary>
     public static bool Wakes(string key) =>
-        key.StartsWith("plan:", StringComparison.Ordinal) || key.StartsWith(SpecialistKeys, StringComparison.Ordinal);
+        key.StartsWith("plan:", StringComparison.Ordinal) || key.StartsWith(SpecialistKeys, StringComparison.Ordinal)
+        || key.StartsWith(HeldKeys, StringComparison.Ordinal);
+
+    /// <summary>
+    /// What the key begins with that records that a pause held a turn on something the person said to the Desk, or
+    /// that an abort cut one on anything, so that the server gives the turn after Resume.
+    /// </summary>
+    public const string HeldKeys = "held:";
 
     /// <summary>What the key begins with that a Desk is told of a Specialist's task of no plan under.</summary>
     public const string SpecialistKeys = "specialist:";

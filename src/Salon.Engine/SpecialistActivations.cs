@@ -119,6 +119,30 @@ public sealed class SpecialistActivations(string dataFolder)
     public SpecialistStanding Look(IRepository repository, string name) =>
         Under(repository, (committed, records) => Standing(name, committed, records));
 
+    /// <summary>
+    /// Those of the named Specialists that are paused, as <see cref="Look(IRepository, string)"/> tells it, for a reader
+    /// that writes nothing: it takes no lock. The file is replaced whole, so it is read as before a change or after it.
+    /// It is read where none is named too.
+    /// </summary>
+    /// <exception cref="SalonSetupException">The file cannot be read.</exception>
+    public IReadOnlyList<string> Paused(IRepository repository, IEnumerable<string> names)
+    {
+        var root = Path.GetFullPath(repository.MainRootFolder);
+        try
+        {
+            var records = Read().Where(k => string.Equals(k.Repository, root, PathComparison)).Select(k => k.Activation).ToList();
+            return [.. names.Where(name => SpecialistGrants.Standing(name, records.FirstOrDefault(r => Named(r.Name, name)), committed: null, []).Paused)];
+        }
+        catch (SpecialistActivationException e)
+        {
+            throw new SalonSetupException(SetupError.ConfigInvalid, e.Message);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new SalonSetupException(SetupError.ConfigInvalid, $"The activations of Specialists at {_path} could not be read: {e.Message}");
+        }
+    }
+
     /// <summary>Activates an inactive Specialist with the definition the person was shown.</summary>
     public SpecialistMove Activate(IRepository repository, string name, SpecialistDifference shown) =>
         Act(repository, name, shown, activating: true, (standing, difference) => new(standing.Name, true, difference.To, null));
@@ -230,14 +254,22 @@ public sealed class SpecialistActivations(string dataFolder)
 
     private IReadOnlyList<Kept> Read()
     {
-        if (!File.Exists(_path))
+        string text;
+        try
+        {
+            // A reader without the lock may open it while another process replaces it.
+            using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            text = reader.ReadToEnd();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return [];
         }
 
         try
         {
-            var list = JsonSerializer.Deserialize<Document>(File.ReadAllText(_path), Json)?.Specialists;
+            var list = JsonSerializer.Deserialize<Document>(text, Json)?.Specialists;
             if (list is null || list.Any(k => k is not { Repository.Length: > 0, Activation.Name.Length: > 0 }
                 || k.Activation.Accepted is { } a && (a.Definition is null || a.Writes is null)
                 || k.Activation.Inbox is { } i && (i.Cursor is not { Revision.Length: > 0 } || i.Tasks is null || i.Reasons is null

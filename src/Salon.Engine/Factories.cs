@@ -73,9 +73,12 @@ public sealed class PlanBranchesFactory
     private readonly IMachineReadings _readings;
     private readonly BoardPosts _posts;
 
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts)
+    private readonly PausesMaker _pauses;
+
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts, PausesMaker pauses)
     {
         _posts = posts;
+        _pauses = pauses;
         _readings = readings;
         _time = time;
         _runner = runner;
@@ -84,7 +87,7 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder) { HoldsGates = holdsGates };
+        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
@@ -114,10 +117,10 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 
 public sealed class OwnerNewsFactory(
     ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
-    PlanChanges changes, PlanBudgets budgets, LandedWork landedWork)
+    PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork)
 {
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets, landedWork);
+        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets, pauses, landedWork);
 }
 
 public sealed class PlanSchedulerFactory(
@@ -129,10 +132,10 @@ public sealed class PlanSchedulerFactory(
         new(folder, sourceControl, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
 }
 
-public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, LandedWork landedWork)
+public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork)
 {
     public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, landedWork, config);
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
@@ -142,12 +145,15 @@ public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider 
         new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, time, archives, spending, gates, config);
 }
 
-public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, LandedWork landedWork)
+public sealed class SpecialistRoomFactory(
+    ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, PauseChecksFactory pauses,
+    LandedWork landedWork)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
     public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
-        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues, landedWork);
+        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues,
+            pauses.For(dataFolder, repositoryRoot), landedWork);
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)
@@ -200,12 +206,16 @@ public sealed class DriverFactory
     private readonly PlanTasks _planTasks;
     private readonly PlanNoteFolders _noteFolders;
     private readonly IMachineReadings _readings;
+    private readonly PausesMaker _pauses;
+    private readonly IProcessEnder _processes;
 
     internal DriverFactory(
         ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, TaskArchiveFactory archives,
         CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker,
-        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings)
+        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses, IProcessEnder processes)
     {
+        _processes = processes;
+        _pauses = pauses;
         _readings = readings;
         _planTasks = planTasks;
         _noteFolders = noteFolders;
@@ -222,5 +232,5 @@ public sealed class DriverFactory
 
     /// <exception cref="GitException">The folder is in no repository.</exception>
     public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder);
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes);
 }

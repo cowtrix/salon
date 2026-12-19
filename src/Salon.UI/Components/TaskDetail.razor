@@ -5,13 +5,16 @@
     var prefix = $"inspector-{task.TaskId}";
     var account = Account();
     var asked = selected?.Step.Id == Step ? Attempt : null;
+    // A held task is neither stalled nor stopped at a limit: the pause is why nothing runs.
+    var held = Node?.PausedBy is not null || task.Outcome == TaskOutcome.Paused;
+    var paused = Node is { State: NodeState.Paused or NodeState.Pausing } marked ? marked : null;
 }
 
 @if (Head)
 {
     <div class="task-head">
         <h1>@Format.Title(task)</h1>
-        <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
+        <StatusBadge Kind="@(paused is null ? Format.Css(task) : Format.Css(paused.State))" Text="@(paused is null ? Format.Label(task) : WorldSession.StateName(paused.State))" />
     </div>
 }
 
@@ -78,7 +81,7 @@ else if (task.GivenUp)
         }
     </div>
 }
-else if (task.ProviderStop is { } refused)
+else if (!held && task.ProviderStop is { } refused)
 {
     <div class="banner awaiting">
         <div><b>Waiting for the provider's limit</b> @refused.Provider@(refused.Until is { } resets ? $" · resets {Format.Day(resets)}" : "")</div>
@@ -94,7 +97,7 @@ else if (task.Outcome == TaskOutcome.Escalated)
         }
     </div>
 }
-else if (task.BudgetStop is { } stop)
+else if (!held && task.BudgetStop is { } stop)
 {
     <div class="banner escalated">
         @if (stop.Until is { } until)
@@ -117,7 +120,7 @@ else if (task.WaitsOnAnswers)
         <b>Questions at <code>@task.CurrentStep</code></b>
     </div>
 }
-else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCount > 0 && task.DrivenBy is null)
+else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.EventCount > 0 && task.DrivenBy is null)
 {
     <div class="banner failed" role="alert">
         <b @attributes='Tip.On("No driving process")'>Stalled@(task.CurrentStep is null ? "" : StalledAfter(task) ? " after " : " at ")@if (task.CurrentStep is { } stalled) { <code>@stalled</code> }</b>
@@ -143,7 +146,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
         @switch (_tab)
         {
             case "workflow":
-                <TaskGraph Task="task" Selected="@selected?.Step.Id" OnSelect="SelectStep" />
+                <TaskGraph Task="task" Paused="held" Selected="@selected?.Step.Id" OnSelect="SelectStep" />
                 break;
             case "brief":
                 @Brief(selected)
@@ -183,7 +186,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
                         <p class="muted">@StepNote</p>
                     }
 
-                    <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled"
+                    <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" Paused="held"
                                 Head="StepHead" Attempt="asked" ShowFiles="false" OnBrief='() => _tab = "brief"' OnReading="open => _readingStep = open ? selected.Step.Id : null" />
 
                     @* A decision is read with what the checks found. *@
@@ -191,7 +194,7 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
                     {
                         @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
                         {
-                            <StepDetail @key="@($"{selected.Step.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="check" Stalled="task.Stalled" ShowFiles="false" />
+                            <StepDetail @key="@($"{selected.Step.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="check" Stalled="task.Stalled" Paused="held" ShowFiles="false" />
                         }
                     }
                 }
@@ -217,6 +220,10 @@ else if (!task.Finished && task.Outcome == TaskOutcome.Running && task.EventCoun
 
     [CascadingParameter]
     public ViewMemory? Memory { get; set; }
+
+    /// <summary>The task's node in the world, which says whether a pause holds it.</summary>
+    [Parameter]
+    public WorldNode? Node { get; set; }
 
     /// <summary>The number of the attempt of <see cref="Step"/> to open on.</summary>
     [Parameter]

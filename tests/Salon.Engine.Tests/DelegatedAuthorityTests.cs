@@ -154,6 +154,43 @@ public sealed class DelegatedAuthorityTests : IDisposable
         Assert.Equal(["src/more.txt"], PutBack());
     }
 
+    [Fact]
+    public async Task A_paused_specialist_stops_its_task_holds_it_against_a_resume_and_is_given_no_new_one()
+    {
+        Define(Broad);
+        var pauses = new PauseFile(_data.Path);
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var provider = new FakeProvider(Script(Passing));
+        Driver Paused()
+        {
+            var driver = Driving(provider);
+            driver.Pauses = pauses;
+            return driver;
+        }
+
+        Task<TaskResult> Delegated(Driver driver, string taskId) =>
+            driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = taskId, Specialist = Name });
+
+        var first = Paused();
+        first.Probe = (point, step, _) =>
+        {
+            if (point == DriverPoint.AfterStepStarted && step == "implement")
+            {
+                Assert.Null(new SpecialistControls(_data.Path, "delegated-tests", TestEngine.Of<LandedWork>(_repo.Source)).Pause(repository, Name).Refusal);
+            }
+
+            return false;
+        };
+
+        Assert.Equal(TaskOutcome.Paused, (await Delegated(first, "t")).Outcome);
+        Assert.Equal(["implement"], _repo.Events("t").OfType<StepStarted>().Select(s => s.StepId));
+        var resumed = await Assert.ThrowsAsync<SalonSetupException>(() => Paused().ResumeAsync("t", liftPause: true));
+        Assert.Contains($"the Specialist {Name}", resumed.Message, StringComparison.Ordinal);
+        var dispatched = await Assert.ThrowsAsync<SalonSetupException>(() => Delegated(Paused(), "u"));
+        Assert.Contains($"Specialist {Name} is paused", dispatched.Message, StringComparison.Ordinal);
+        Assert.Single(_repo.SalonBranches());
+    }
+
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
 
     private static readonly Address One = new("TST", "PL", 1);

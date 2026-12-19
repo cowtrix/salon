@@ -180,6 +180,7 @@ internal sealed class SpecialistDispatch(
                 TaskOutcome.Escalated => "escalated",
                 TaskOutcome.BudgetExceeded => state.StepStop ? "stopped at twice its step's estimate" : "stopped for budget",
                 TaskOutcome.ProviderLimit => "stopped at the provider's limit",
+                TaskOutcome.Paused => "paused",
                 _ => state.Outcome.ToString(),
             };
         return $"Task {taskId}{(state.Address is { } address ? $" ({address})" : "")}: {stands}.";

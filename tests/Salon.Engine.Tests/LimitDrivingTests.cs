@@ -68,6 +68,34 @@ public sealed class LimitDrivingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_resumed_task_is_stopped_at_a_limit_used_up_while_it_was_paused()
+    {
+        using var repo = new SimulatedTestRepo(WithLimit(100));
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var pauses = new InMemoryPauses();
+        var provider = new FakeProvider(Script(Spends(100)));
+        var driver = DriverOn(repo, provider);
+        driver.Pauses = pauses;
+        driver.Probe = (point, step, _) =>
+        {
+            if (point == DriverPoint.AfterStepStarted && step == "implement")
+            {
+                pauses.Pause(repository, PauseNode.Repository);
+            }
+
+            return false;
+        };
+        Assert.Equal(TaskOutcome.Paused, (await StoppedAtLimit(repo, driver)).Outcome);
+        pauses.Resume(repository, PauseNode.Repository);
+        driver.Probe = null;
+
+        var resumed = await driver.ResumeAsync("r");
+
+        Assert.Equal(TaskOutcome.BudgetExceeded, resumed.Outcome);
+        Assert.Equal(["implement"], provider.Requests.Select(r => r.StepId));
+    }
+
+    [Fact]
     public async Task Weights_count_toward_the_limit()
     {
         using var repo = new SimulatedTestRepo(WithLimit(100, new() { ["strong"] = 3 }));

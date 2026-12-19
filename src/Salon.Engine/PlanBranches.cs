@@ -124,7 +124,7 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// </summary>
 public sealed partial class PlanBranches(
     IRepository repository, TimeProvider time, GateQuoting quoting, ICommandRunner commands,
-    IMachineReadings readings, BoardPosts posts, IResourceQueue? resources, string? dataFolder)
+    IMachineReadings readings, BoardPosts posts, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
 {
     private readonly TimeProvider _time = time;
 
@@ -240,7 +240,14 @@ public sealed partial class PlanBranches(
     /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed, as they are
     /// while other checks of the plan's branch run.
     /// </summary>
-    public async Task CheckAsync(PlanLog log, CancellationToken cancellationToken = default)
+    public Task CheckAsync(PlanLog log, CancellationToken cancellationToken = default) =>
+        CheckAsync(log, AbortStamp(log.Plan), cancellationToken);
+
+    /// <param name="aborts">
+    /// <see cref="AbortStamp"/> as read before the caller asked whether the plan is paused: an abort since then cancels
+    /// the run.
+    /// </param>
+    internal async Task CheckAsync(PlanLog log, string? aborts, CancellationToken cancellationToken)
     {
         if (log.State() is not { Declined: null, Owed: not null })
         {
@@ -263,7 +270,7 @@ public sealed partial class PlanBranches(
         };
         try
         {
-            if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, begun, cancellationToken) is not var (ran, carried))
+            if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, begun, aborts, cancellationToken) is not var (ran, carried))
             {
                 RecordStopped(log, null, commit, false);
                 return;
@@ -299,7 +306,11 @@ public sealed partial class PlanBranches(
     /// were run for the commit already, or the branch waits on something else. A run the branch moves past is stopped and recorded as that, as is
     /// the dropping of the result of checks that ended before the move was seen.
     /// </summary>
-    public async Task CheckLandingAsync(PlanLog log, string gate, string commit, CancellationToken cancellationToken = default)
+    public Task CheckLandingAsync(PlanLog log, string gate, string commit, CancellationToken cancellationToken = default) =>
+        CheckLandingAsync(log, gate, commit, AbortStamp(log.Plan), cancellationToken);
+
+    /// <param name="aborts">As for <see cref="CheckAsync(PlanLog, string?, CancellationToken)"/>.</param>
+    internal async Task CheckLandingAsync(PlanLog log, string gate, string commit, string? aborts, CancellationToken cancellationToken)
     {
         bool Due(PlanState plan) => plan.LandingDue(gate, commit) && repository.ResolveBranch(plan.Branch!) == commit;
         if (!Due(log.State()))
@@ -317,7 +328,7 @@ public sealed partial class PlanBranches(
         var begun = new ChecksBegun { Commit = commit, Checks = [], Why = BranchFailure.ForLanding, Gate = gate };
         try
         {
-            if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, begun, cancellationToken) is not var (ran, carried))
+            if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, begun, aborts, cancellationToken) is not var (ran, carried))
             {
                 RecordStopped(log, gate, commit, false);
                 return;
@@ -358,7 +369,7 @@ public sealed partial class PlanBranches(
     /// Null where it left the commit first: nothing more is run, a claim held or waited for is let go and the
     /// worktree is removed. Where there is nothing to run, no worktree is made and where the branch is is not asked.
     /// </summary>
-    private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken)
+    private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken)
     {
         var commit = begun.Commit;
         var carried = Carried(log, landing, config, checks, commit);
@@ -379,7 +390,7 @@ public sealed partial class PlanBranches(
         var watching = WatchAsync(branch, commit, overtaken, ended.Token);
         try
         {
-            return (await RunInWorktreeAsync(log, config, left, begun with { Carried = carried }, running.Token), carried);
+            return await RunInWorktreeAsync(log, config, left, begun with { Carried = carried }, aborts, running.Token) is { } ran ? (ran, carried) : null;
         }
         catch (OperationCanceledException) when (overtaken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -433,7 +444,53 @@ public sealed partial class PlanBranches(
     /// </summary>
     /// <param name="failedBefore">The tests a check named as failed on the commit before, which a pass of it shows to have passed unchanged.</param>
     /// <param name="taskId">The task whose checks these are, run again; null for the plan's own.</param>
-    private async Task<Ran> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken, Func<string, IEnumerable<string>>? failedBefore = null, string? taskId = null)
+    /// <returns>Null where an abort of the plan or the repository cancelled the run, of which nothing is then recorded.</returns>
+    private async Task<Ran?> RunInWorktreeAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken, Func<string, IEnumerable<string>>? failedBefore = null, string? taskId = null)
+    {
+        using var aborted = new CancellationTokenSource();
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, aborted.Token);
+        var before = aborts;
+
+        // Where the pauses could not be read at the start, the first good read is what is compared with.
+        bool Aborted() => AbortStamp(log.Plan) is { } now && now != (before ??= now);
+        if (Aborted())
+        {
+            return null;
+        }
+
+        await using var watching = _time.CreateTimer(
+            _ =>
+            {
+                if (Aborted())
+                {
+                    aborted.Cancel();
+                }
+            },
+            null, WatchEvery, WatchEvery);
+        try
+        {
+            return await RunChecksAsync(log, config, checks, begun, running.Token, failedBefore, taskId);
+        }
+        catch (OperationCanceledException) when (aborted.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>What tells one abort of the plan or its repository from the next, whether or not it was resumed since.</summary>
+    internal string? AbortStamp(Address plan)
+    {
+        try
+        {
+            return pauses is null ? null : $"{pauses.Aborted(repository, PauseNode.Repository)}|{pauses.Aborted(repository, PauseNode.Plan(plan.ToString()))}";
+        }
+        catch (SalonSetupException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<Ran> RunChecksAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken, Func<string, IEnumerable<string>>? failedBefore, string? taskId)
     {
         var plan = log.Plan;
         var commit = begun.Commit;

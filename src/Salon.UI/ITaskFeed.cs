@@ -6,7 +6,16 @@ namespace Salon.UI;
 /// A repository on the machine's list. One whose folder has gone, or is no longer a repository, is missing.
 /// <see cref="Icon"/> is the address of its own picture, when it has one.
 /// </summary>
-public sealed record RepositoryView(string Key, string Path, bool Missing = false, string? Icon = null);
+public sealed record RepositoryView(string Key, string Path, bool Missing = false, string? Icon = null)
+{
+    /// <summary>The nodes of the repository that are paused themselves.</summary>
+    public IReadOnlyList<Salon.Core.PauseNode> Paused { get; init; } = [];
+
+    /// <summary>Why the pauses could not be read; null where they were.</summary>
+    public string? PauseProblem { get; init; }
+
+    public Salon.Core.WorldRepository World => new(Key, Missing) { Paused = Paused, PauseProblem = PauseProblem };
+}
 
 /// <summary>Everything the pages know about repositories and tasks. They reach no file, process or git themselves.</summary>
 public interface ITaskFeed

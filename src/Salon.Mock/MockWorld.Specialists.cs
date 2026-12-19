@@ -118,10 +118,13 @@ public sealed partial class MockWorld
     });
 
     public Task<CommandOutcome> PauseAsync(string repository, string specialist) =>
-        Move(repository, specialist, state => state.Pause, held => held.Paused = true, "is paused. Running tasks go on.");
+        Move(repository, specialist, state => state.Pause, held => held.Paused = true, "is paused. Its tasks stop at their next safe point.");
 
     public Task<CommandOutcome> ResumeAsync(string repository, string specialist) =>
         Move(repository, specialist, state => state.Resume, held => held.Paused = false, "is resumed.");
+
+    public Task<CommandOutcome> AbortAsync(string repository, string specialist) =>
+        Move(repository, specialist, state => state.Standing.Paused ? null : state.Pause, held => held.Paused = true, "is paused.");
 
     public Task<CommandOutcome> RescanAsync(string repository, string specialist) =>
         Move(repository, specialist, state => state.Rescan, _ => { }, "is rescanned.");
@@ -267,7 +270,7 @@ public sealed partial class MockWorld
                 Why = held.Phase switch
                 {
                     SpecialistPhase.Inactive => "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
-                    SpecialistPhase.Paused => "Paused. It takes no new turn and dispatches nothing. Running tasks go on.",
+                    SpecialistPhase.Paused => "Paused. It takes no new turn and dispatches nothing. Its tasks stop at their next safe point.",
                     SpecialistPhase.Archived => "Archived on this machine. It takes no turn and dispatches nothing.",
                     _ => "",
                 },
