@@ -17,6 +17,10 @@ public sealed record Said : TaskEvent
     /// <summary>The quoted passage the person asked about, in a Desk's conversation. Null for any other message, and in older logs.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public QuoteReference? About { get; init; }
+
+    /// <summary>The id of the proposal or fork this line tells of, whose checkout it takes. Null for any other message, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Tells { get; init; }
 }
 
 /// <summary>
@@ -248,8 +252,9 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     public QuoteReference? About { get; init; }
 
     /// <summary>
-    /// The checkout whose quoted passage the line may repeat: that of <see cref="About"/>, or for what the agent
-    /// said, that of the session which said it. Null where it can repeat none.
+    /// The checkout whose quoted passage the line may repeat: that of <see cref="About"/>, for what the agent
+    /// said, that of the session which said it, or that of the proposal or fork the line tells of. Null where it
+    /// can repeat none.
     /// </summary>
     public string? Checkout { get; init; }
 
@@ -330,8 +335,9 @@ public sealed record ConversationState
     private string? HandoverCheckout { get; init; }
 
     /// <summary>
-    /// The conversation as it may be told to a Desk of that checkout: without the questions, answers and hand-over
-    /// that another checkout's quoted passages reached, and with a new session where the one held was told of them.
+    /// The conversation as it may be told to a Desk of that checkout: without the questions, answers, proposals,
+    /// forks and hand-over that another checkout's quoted passages reached, and with a new session where the one
+    /// held was told of them.
     /// </summary>
     /// <param name="checkout">The checkout that holds the repository's key now; null where that cannot be told, so that no quotation is told.</param>
     public ConversationState ToldTo(string? checkout)
@@ -341,6 +347,8 @@ public sealed record ConversationState
         {
             Lines = Lines.Any(l => Foreign(l.Checkout)) ? Lines.Where(l => !Foreign(l.Checkout)).ToImmutableList() : Lines,
             Handover = Foreign(HandoverCheckout) ? null : Handover,
+            Proposals = Proposals.RemoveAll(p => Foreign(p.Checkout)),
+            Forks = Forks.RemoveAll(f => Foreign(f.Checkout)),
         };
         return Foreign(SessionCheckout) ? told with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false } : told;
     }
@@ -466,7 +474,7 @@ public sealed record ConversationState
                     .Append(new Line(x.Seq, x.At, x.From, x.Text) { Report = Unplaced, Checkout = SessionCheckout })
                     .ToImmutableList(),
             },
-            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text) { About = x.About, Checkout = x.From == Agent ? SessionCheckout : x.About?.Checkout }) },
+            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text) { About = x.About, Checkout = x.From == Agent ? SessionCheckout : x.About?.Checkout ?? CheckoutOf(x.Tells) }) },
             MessageReported x when x.Turn == OpenTurn =>
                 Lines.FindLastIndex(l => l.From == Agent && l.Seq > OpenFrom) is >= 0 and var at
                     ? this with
@@ -578,8 +586,8 @@ public sealed record ConversationState
                     : new Spent(x.At, "", "", x.InputTokens, x.OutputTokens, x.CachedInputTokens)),
             },
             TurnCompressed => this with { Compressions = Compressions + 1, Shortened = true, SessionTokens = 0 },
-            TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null)) },
-            ForkPut x => this with { Forks = Forks.Add(new Fork(x, null)) },
+            TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null) { Checkout = SessionCheckout }) },
+            ForkPut x => this with { Forks = Forks.Add(new Fork(x, null) { Checkout = SessionCheckout }) },
             ForkAnswered x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with { Forks = Forks.SetItem(at, Forks[at] with { Answer = x }) },
             ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
@@ -599,6 +607,11 @@ public sealed record ConversationState
 
         return next with { LastSeq = e.Seq };
     }
+
+    /// <summary>The checkout of the proposal or fork of that id; null where it has none, or there is no such one.</summary>
+    private string? CheckoutOf(string? id) => id is null
+        ? null
+        : Proposals.Find(p => p.Asked.Id == id)?.Checkout ?? Forks.Find(f => f.Put.Id == id)?.Checkout;
 
     /// <summary>
     /// Marks the turn's last reply with the questions it answered: those pending when it began that it was not kept

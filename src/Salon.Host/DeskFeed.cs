@@ -20,7 +20,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private readonly ILogger<DeskFeed> _logger;
     private volatile IReadOnlyDictionary<string, ConversationState> _desks = new Dictionary<string, ConversationState>();
     private ((WorldView, IReadOnlyDictionary<string, ConversationState>, IReadOnlyDictionary<string, ConversationState>,
-        IReadOnlyDictionary<string, SpecialistReading>, IReadOnlyDictionary<string, ConversationState>, IReadOnlySet<string>) From, WorldView World)? _mapped;
+        IReadOnlyDictionary<string, SpecialistReading>, IReadOnlyDictionary<string, ConversationState>, IReadOnlySet<string>,
+        IReadOnlyList<RepositoryView>) From, WorldView World)? _mapped;
 
     /// <summary>The node ids of the Desks and owners whose open turn no process gives.</summary>
     private volatile IReadOnlySet<string> _abandoned = new HashSet<string>();
@@ -72,14 +73,16 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         get
         {
             // Each is replaced, never changed, so the same ones give the same world.
-            var from = (inner: _inner.World, desks: _desks, owners: _owners, pictures: _pictures, spoken: _specialistConversations, abandoned: _abandoned);
+            var from = (inner: _inner.World, desks: _desks, owners: _owners, pictures: _pictures, spoken: _specialistConversations, abandoned: _abandoned,
+                repositories: _tasks.Repositories);
             if (_mapped is { } mapped && mapped.From == from)
             {
                 return mapped.World;
             }
 
-            var (inner, desks, owners, pictures, spoken, abandoned) = from;
-            var nodes = inner.Nodes.Select(node => Shown(node, desks, owners, abandoned)).ToList();
+            var (inner, desks, owners, pictures, spoken, abandoned, _) = from;
+            var visible = desks.ToDictionary(d => d.Key, d => Visible(d.Key, d.Value));
+            var nodes = inner.Nodes.Select(node => Shown(node, visible, owners, abandoned)).ToList();
             var specialists = pictures
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
                 .SelectMany(p => p.Value.Pictures.Select(picture =>
@@ -524,7 +527,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// one that holds the repository's key, or to any where that cannot be told.
     /// </summary>
     private ConversationState Visible(string repository, ConversationState state) =>
-        state.ToldTo(_tasks.Repositories.FirstOrDefault(r => r.Key == repository)?.Checkout);
+        // While the list cannot be read, the repositories are those it last gave, and who holds a key is not known.
+        state.ToldTo(_tasks.Problem is null ? _tasks.Repositories.FirstOrDefault(r => r.Key == repository)?.Checkout : null);
 
     private (string Repository, SpecialistPicture Picture)? SpecialistOf(string nodeId)
     {

@@ -47,27 +47,39 @@ public sealed class AskDeskTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Desk_turn_prints_an_answer_about_a_quotation_only_to_the_checkout_that_still_holds_the_key(bool keyTaken)
+    [InlineData("kept")]
+    [InlineData("taken")]
+    [InlineData("unknown")]
+    public async Task Desk_turn_prints_what_it_answered_about_a_quotation_only_to_the_checkout_that_still_holds_the_key(string key)
     {
-        using var world = new SimulatedDesk(new FakeReply { When = "Why?", Say = "Secret words." });
+        var reply = SimulatedDesk.Proposes(when: "Why?", name: "Secret name", description: "Secret words.");
+        using var world = new SimulatedDesk(new FakeReply { When = reply.When, Say = "Secret words.", ToolCalls = reply.ToolCalls });
         var (reference, _) = Shown(world.Repo, world.Key);
         Accept(world, reference);
         using var clone = new SimulatedTestRepo(beside: world.Repo);
+        var list = new RepositoryList(world.Home, world.Repo.Source).FilePath;
 
-        void TakeKey() => File.WriteAllText(
-            new RepositoryList(world.Home, world.Repo.Source).FilePath,
-            JsonSerializer.Serialize(new { repositories = new[] { new { key = world.Key, path = clone.Root } } }));
+        void DuringIt()
+        {
+            if (key == "taken")
+            {
+                File.WriteAllText(list, JsonSerializer.Serialize(new { repositories = new[] { new { key = world.Key, path = clone.Root } } }));
+            }
+            else if (key == "unknown")
+            {
+                File.WriteAllText(list, "not a list");
+            }
+        }
 
         var (exit, output) = await InProcessSalon.RunAsync(world.Repo.Root, world.Home, world.Repo.Source,
-            salon => salon.AddSingleton<ProviderMaker>((_, _) =>
-                new DuringTurn(new FakeProvider(FakeScript.Load(world.Script)), keyTaken ? TakeKey : () => { })),
+            salon => salon.AddSingleton<ProviderMaker>((_, _) => new DuringTurn(new FakeProvider(FakeScript.Load(world.Script)), DuringIt)),
             "desk", "turn", world.Key);
 
-        Assert.True(exit == Program.Ok, output);
+        Assert.True(key == "unknown" || exit == Program.Ok, output);
         Assert.Contains(world.State.Lines, l => l.Text.Contains("Secret words.", StringComparison.Ordinal));
-        Assert.Equal(!keyTaken, output.Contains("Secret words.", StringComparison.Ordinal));
+        Assert.Single(world.State.Proposals);
+        Assert.Equal(key == "kept", output.Contains("Secret words.", StringComparison.Ordinal));
+        Assert.Equal(key == "kept", output.Contains("proposed TST-PR-1", StringComparison.Ordinal));
     }
 
     /// <summary>The fake provider, with something done on the machine while its turn is under way.</summary>

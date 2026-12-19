@@ -124,12 +124,18 @@ public sealed record TaskReported : TaskEvent
 public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
 {
     public bool Open => Decided is null;
+
+    /// <summary>The checkout whose quoted passage it may repeat: that of the session which put it. Null where it can repeat none.</summary>
+    public string? Checkout { get; init; }
 }
 
 /// <summary>A fork as a conversation's log holds it. <paramref name="Answer"/> is null until the person answers it.</summary>
 public sealed record Fork(ForkPut Put, ForkAnswered? Answer, bool Withdrawn = false)
 {
     public bool Open => Answer is null && !Withdrawn;
+
+    /// <summary>The checkout whose quoted passage it may repeat: that of the session which put it. Null where it can repeat none.</summary>
+    public string? Checkout { get; init; }
 
     /// <summary>A question in words, with no options to take.</summary>
     public bool IsQuestion => Put.Options.Count == 0;

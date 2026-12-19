@@ -318,7 +318,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         await turn.WaitAsync();
         try
         {
-            var state = ConversationHost.Read(desk.Directory);
+            // Asked now, not taken from the page: what another checkout may not see it may not answer.
+            var state = ConversationHost.Read(desk.Directory)
+                .ToldTo(new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root));
             if (state.Forks.FirstOrDefault(f => f.Put.Id == itemId) is { } fork)
             {
                 return AnswerFork(desk, fork, option, text);
@@ -369,7 +371,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
                     try
                     {
-                        host.Say(desk, ConversationState.Salon, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{Reference(launcher.Root, started.TaskId!)}`.");
+                        host.Say(desk, ConversationState.Salon, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{Reference(launcher.Root, started.TaskId!)}`.", tells: asked.Id);
                     }
                     catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
@@ -379,7 +381,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     return new CommandOutcome(true, "", started.TaskId);
                 case Widgets.Decline:
                     host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = false, Note = note });
-                    host.Say(desk, ConversationState.Salon, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
+                    host.Say(desk, ConversationState.Salon, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.", tells: asked.Id);
                     return new CommandOutcome(true, "");
                 default:
                     return new CommandOutcome(false, "A proposal is approved or turned down.");

@@ -46,7 +46,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
     /// <summary>Records something said to the agent. It is answered by the next turn. Returns its number in the log.</summary>
     /// <param name="about">The quoted passage the person asks about. The caller has checked it against its record.</param>
-    public long Say(ConversationSettings settings, string from, string text, QuoteReference? about = null)
+    /// <param name="tells">The id of the proposal or fork the line tells of, so that it is hidden with it.</param>
+    public long Say(ConversationSettings settings, string from, string text, QuoteReference? about = null, string? tells = null)
     {
         if (from is not (ConversationState.Human or ConversationState.Salon))
         {
@@ -54,7 +55,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         Directory.CreateDirectory(settings.Directory);
-        return Append(Store(settings.Directory), new Said { From = from, Text = text, About = about }).LastSeq;
+        return Append(Store(settings.Directory), new Said { From = from, Text = text, About = about, Tells = tells }).LastSeq;
     }
 
     /// <summary>Records that a turn was due and could not be given, by one that never held the conversation's turn.</summary>
@@ -105,7 +106,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         state = state.Apply(Stamp(store, state, e));
         if (say is { } line)
         {
-            Stamp(store, state, new Said { From = line.From, Text = line.Text });
+            Stamp(store, state, new Said { From = line.From, Text = line.Text, Tells = (e as ForkAnswered)?.Id });
         }
 
         return true;

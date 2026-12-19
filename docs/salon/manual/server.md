@@ -77,7 +77,7 @@ A refusal begins "Not sent." A message that begins "Said." was kept, and the Des
 
 The conversation's log keeps, with the question, the repository key, the checkout, plan, gate, commit and record of the quotation. It does not keep the passage again. Where the landing has changed before the Desk's turn, the Desk is given the recorded passage and told that it is an earlier source. Where the branch cannot be read, the Desk is told that the standing of the passage is unknown.
 
-Where another checkout takes the repository's key, its Desk is told neither the question nor what the earlier Desk said after it. It begins a new session if the one held was told of the passage. The page and `salon desk` show it neither, and the page opens no source of theirs.
+Where another checkout takes the repository's key, its Desk is told neither the question nor what the earlier Desk said after it. It begins a new session if the one held was told of the passage. The page and `salon desk` show it neither, and the page opens no source of theirs. The same holds for a proposal or a fork put in a session told of a passage, and for salon's line on what became of it. They show on no sign and in no count. No answer to one is taken, also from a page drawn before, and the Desk may propose the same steps again. All of this holds too while salon cannot tell which checkout has the key. The first checkout sees them again, and may answer, once it holds the key.
 
 ## The board's store
 

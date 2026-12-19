@@ -932,7 +932,8 @@ public sealed class DeskRoom
                     return Refused($"The repository could not be read: {e.Message}");
                 }
 
-                if (building is not null && ConversationHost.Read(room.Settings.Directory).Proposals.Where(p => p.Open).FirstOrDefault(p => p.Asked.Builds?.Any(held => building.Any(step => PlanTasks.Overlaps(held, step))) == true) is { } open)
+                // One another checkout's Desk left open cannot be answered here, so it holds no step back.
+                if (building is not null && ConversationHost.Read(room.Settings.Directory).ToldTo(GateSources.CheckoutOf(room._archive.Root)).Proposals.Where(p => p.Open).FirstOrDefault(p => p.Asked.Builds?.Any(held => building.Any(step => PlanTasks.Overlaps(held, step))) == true) is { } open)
                 {
                     return Refused($"Proposal {open.Asked.Id}, which waits on the user, builds {string.Join(", ", open.Asked.Builds!)}.");
                 }
