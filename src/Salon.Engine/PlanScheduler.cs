@@ -121,15 +121,18 @@ public sealed class PlanScheduler(
             }
 
             var log = new PlanLog(repository.MainRootFolder, plan);
+            // Read before the pause is asked about, so that an abort that comes between the two is not missed.
+            var aborts = branches.AbortStamp(plan);
             if (Paused?.Invoke(plan) == true)
             {
                 return null;
             }
 
-            await branches.CheckAsync(log, cancellationToken);
+            await branches.CheckAsync(log, aborts, cancellationToken);
+            aborts = branches.AbortStamp(plan);
             if (_landings.TryGetValue(plan, out var landing) && Paused?.Invoke(plan) != true)
             {
-                await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, cancellationToken);
+                await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, aborts, cancellationToken);
             }
 
             return null;

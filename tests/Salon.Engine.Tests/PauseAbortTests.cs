@@ -190,6 +190,67 @@ public sealed class PauseAbortTests : IDisposable
     }
 
     [Fact]
+    public void What_an_abort_leaves_running_is_named_and_tried_again_while_its_task_is_recorded_as_cut()
+    {
+        var folder = Task("free");
+        var left = new TaskOwner(1234567, DateTimeOffset.UtcNow);
+        _processes.Leftover = left;
+
+        var first = Moves.Abort(PauseNode.Task("free"));
+        var second = Moves.Abort(PauseNode.Task("free"));
+
+        Assert.All([first, second], move =>
+        {
+            Assert.True(move.Failed);
+            Assert.Contains("task free: process 1234567 could not be ended.", move.Lines);
+        });
+        Assert.True(Assert.Single(_repo.Events("free").OfType<TaskPaused>()).Aborted);
+        Assert.DoesNotContain(_repo.Events("free"), e => e is DriverDied);
+        Assert.False(File.Exists(Path.Combine(folder, "task.driving")));
+
+        _processes.LeftoverRuns = false;
+        var third = Moves.Abort(PauseNode.Task("free"));
+        _processes.Asked.Clear();
+        var fourth = Moves.Abort(PauseNode.Task("free"));
+
+        Assert.False(third.Failed, string.Join('\n', third.Lines));
+        Assert.False(fourth.Failed);
+        Assert.Empty(_processes.Asked);
+    }
+
+    [Fact]
+    public void A_driver_gone_only_by_a_second_abort_was_stopped_by_it_and_did_not_die()
+    {
+        var folder = Task("free");
+        _processes.Ends = false;
+        Assert.True(Moves.Abort(PauseNode.Task("free")).Failed);
+        Assert.True(File.Exists(Path.Combine(folder, "task.driving")));
+
+        _processes.Release();
+        _processes.Ends = true;
+        var again = Moves.Abort(PauseNode.Task("free"));
+
+        Assert.False(again.Failed, string.Join('\n', again.Lines));
+        Assert.True(Assert.IsType<TaskPaused>(_repo.Events("free")[^1]).Aborted);
+        Assert.DoesNotContain(_repo.Events("free"), e => e is DriverDied);
+    }
+
+    [Fact]
+    public void What_a_cut_turn_leaves_running_fails_the_abort_until_it_is_gone()
+    {
+        Turning("specialist");
+        _processes.Leftover = new TaskOwner(1234567, DateTimeOffset.UtcNow);
+
+        var first = Moves.Abort(PauseNode.Specialist("migration"));
+        var second = Moves.Abort(PauseNode.Specialist("migration"));
+        _processes.LeftoverRuns = false;
+        var third = Moves.Abort(PauseNode.Specialist("migration"));
+
+        Assert.All([first, second], move => Assert.True(move.Failed, string.Join('\n', move.Lines)));
+        Assert.False(third.Failed, string.Join('\n', third.Lines));
+    }
+
+    [Fact]
     public async Task A_cut_step_runs_again_after_resume_as_the_same_attempt()
     {
         var script = Path.Combine(_data.Path, "script.json");
@@ -222,17 +283,29 @@ public sealed class PauseAbortTests : IDisposable
         public bool Ends { get; set; } = true;
         public Action? Ending { get; set; }
 
-        public bool End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
+        /// <summary>A process each holder started and that outlives it; null where it takes all with it.</summary>
+        public TaskOwner? Leftover { get; set; }
+        public bool LeftoverRuns { get; set; } = true;
+        public List<TaskOwner> Asked { get; } = [];
+
+        public IReadOnlyList<TaskOwner> End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
         {
             Ending?.Invoke();
             Spared.Add(spared);
+            Asked.Add(process);
+            if (process == Leftover)
+            {
+                return LeftoverRuns ? [process] : [];
+            }
+
             if (Ends)
             {
                 // Every lock of the test is this process's, so all go at the first end.
                 Release();
             }
 
-            return Ends;
+            TaskOwner[] left = Leftover is { } started && LeftoverRuns ? [started] : [];
+            return Ends ? left : [process, .. left];
         }
 
         public void Release()

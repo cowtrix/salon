@@ -205,6 +205,33 @@ public class PlanChecksStoppedTests
     }
 
     [Fact]
+    public async Task An_abort_that_comes_as_the_server_asks_about_the_pause_starts_no_check()
+    {
+        using var repo = Approved();
+        using var data = new TempFolder();
+        await Start(repo, "t", "TST-PL-1a");
+        var opened = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var pauses = new PauseFile(data.Path);
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks(), dataFolder: data.Path);
+        scheduler.Next(Noon);
+        // The abort is recorded, and its Resume, before the answer comes: only the stamp tells of it.
+        scheduler.Paused = _ =>
+        {
+            pauses.Abort(opened, PauseNode.Repository);
+            return false;
+        };
+
+        await scheduler.CheckAsync(One);
+
+        Assert.Empty(Log(repo).Read().OfType<LandingChecked>());
+
+        scheduler.Paused = null;
+        await scheduler.CheckAsync(One);
+
+        Assert.Single(Log(repo).Read().OfType<LandingChecked>());
+    }
+
+    [Fact]
     public async Task A_landings_result_that_ends_before_the_move_is_seen_is_said_to_be_dropped()
     {
         using var repo = Approved();

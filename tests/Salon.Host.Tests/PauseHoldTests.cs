@@ -40,7 +40,7 @@ public sealed class PauseHoldTests : IDisposable
         _data.Dispose();
     }
 
-    private PlanRunner Server() => new(
+    private PlanRunner Server(Action<PlanScheduler>? scheduling = null) => new(
         new FixedRepositories(_listed),
         _commands,
         TestEngine.Of<PlanSchedulerFactory>(_repo.Source),
@@ -55,7 +55,7 @@ public sealed class PauseHoldTests : IDisposable
         owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source))
     {
         Gone = _ => true,
-        Scheduling = scheduler => scheduler.AnswerChecks(),
+        Scheduling = scheduling ?? (scheduler => scheduler.AnswerChecks()),
     };
 
     /// <summary>Two looks of a server, with the checks the first began ended before the second.</summary>
@@ -105,6 +105,33 @@ public sealed class PauseHoldTests : IDisposable
         var ran = Assert.Single(new PlanLog(_repo.Root, One).Read().OfType<BranchChecked>());
         Assert.Null(ran.Failed);
         Assert.Null(State(One).Escalation);
+    }
+
+    // Process tier: the abort is seen by a watch that waits two seconds on the real clock.
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task A_check_the_server_runs_is_cancelled_by_an_abort_and_runs_again_after_resume()
+    {
+        CommitOnMain();
+        var checks = new SimulatedChecks();
+        var held = checks.Table.Holds(DefaultConfig.Checks["build"]);
+        var server = Server(scheduler => scheduler.Commands = checks);
+
+        await server.RunOnceAsync();
+        await checks.Table.ArrivedAsync(TimeSpan.FromSeconds(30));
+        var (aborted, output) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, "abort", One.ToString());
+        Assert.True(aborted == Program.Ok, output);
+        await server.Checks.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Empty(new PlanLog(_repo.Root, One).Read().OfType<BranchChecked>());
+
+        held.Release();
+        var (resumed, said) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, "resume", One.ToString());
+        Assert.True(resumed == Program.Ok, said);
+        await Look(server);
+        await Look(server);
+
+        Assert.Null(Assert.Single(new PlanLog(_repo.Root, One).Read().OfType<BranchChecked>()).Failed);
     }
 
     [Theory]
@@ -467,10 +494,10 @@ public sealed class PauseHoldTests : IDisposable
 
         public string Ends { get; set; } = "";
 
-        public bool End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
+        public IReadOnlyList<TaskOwner> End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
         {
             Held[Ends].Dispose();
-            return true;
+            return [];
         }
     }
 
