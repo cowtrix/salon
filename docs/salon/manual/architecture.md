@@ -217,3 +217,93 @@ folder. A run is slower than usual where it took more than 1.5 times, and at lea
 more than, the median of up to 10 earlier runs, of which there must be at least 5. A run is
 counted only where other work took at most a quarter of the processors while it ran. Salon reads
 that on Windows. A slow run is recorded with the check's result.
+
+## Explaining a step
+
+`salon explain` ([commands.md](commands.md#explaining-a-step)) says why a step was there and what
+it could do. `TaskArchive.Saved` reads the task's folder, `StepSelection` picks the step and
+attempt, and `StepExplanation` builds the account. Nothing is written or started.
+
+It needs a readable `workflow.json` and an `events.jsonl` that records the task's start. A
+`task.json` that is absent is left unknown, and the task is then found by its id only. One that is
+present and unreadable is refused.
+
+### Where each fact comes from
+
+| Source | What it tells |
+|---|---|
+| `workflow.json` | the workflow's id and whether it was assembled; the step's kind, place, inputs, judged steps, checks and gate; its library step, role text, models, write scope, named territories and extra rights |
+| `task.json` | the task's address, and the provider to ask about today |
+| `TaskStarted` | the task's plan, the plan's territory and the Specialist that delegated it |
+| `StepStarted` | an attempt's start: the commit it began from, the model requested, the provider where the step is assigned one, the role and texts marks and the build |
+| `RightsGranted` | the rights the start was granted beyond the baseline |
+| `ToolCallStarted`, `ToolCallFinished` | a call by the tool's name, how it ended and its exit code. The finish names its start's sequence |
+| `ToolCallRefused` | a refused call, by the tool's name |
+| `TaskNamed`, `ChangeDescribed`, `ReportSent`, `FrictionReported`, `QuestionAsked`, `ChoicesOffered`, a blocked `StepFinished` | uses of `name_task`, `describe_change`, `send_report`, `report_friction`, the two question tools and `cannot_do`. These are logged as events of their own, not as calls (`RecordedUse`) |
+| `ModelsReported` | what the provider said ran, kept apart from the model requested |
+| `FileChanged`, `ScopeViolation`, `FilesPutBack` | the paths an attempt changed, had refused or had put back |
+| `GateOpened`, `GateDecided`, `GateSentBack` | what happened at a gate |
+
+The build that started the task, which `task.json` holds, is not part of the account.
+
+### Which starts are shown
+
+- Without `--attempt`, the number is that of the step's last `StepStarted` in log order. A given
+  number must have a start. A gate has no attempts.
+- An interrupted attempt starts again under its own number. Every start under the number is shown,
+  in log order.
+- A start's events are those after it and before the step's next start, whatever that start's
+  number, that carry this step and number. `TaskNamed` carries no step. It is counted for the
+  first attempt of the first agent step, up to that attempt's finish.
+- A start with no `StepFinished` is unfinished, even where a later start succeeded.
+- Delivery of the request is shown where the log holds something from the provider or the agent
+  after the start, or an agent's step finished successfully. Otherwise it is unknown, which is not
+  a finding that nothing was sent (`Delivery`).
+- A start of a step that holds no rights was granted none. Where the step holds rights and the log
+  has no `RightsGranted`, the grant is unknown.
+
+### Three kinds of answer
+
+- **Recorded.** A fact read from the task's folder, with its file and, from the log, its event,
+  sequence and attempt (`RecordedFact`).
+- **Under today's rules.** What this build's rules give for the saved step and log, with the
+  repository's configuration, workflow files and Specialist, and the provider, as they are now
+  (`TodaysFact`, `WritingToday`, `ToolsToday`). It does not say what held then. A step's tools are
+  given as eligible or undecided, never as what a start was offered. A step not yet started is
+  judged on the log as it stands, with the attempt number left missing. A tool that hangs on the
+  number, as `name_task` can, is then undecided.
+- **Unknown.** Evidence that no record holds (`UnknownFact`): the source of the workflow, the
+  protected paths, a Specialist's authority, the tools offered, where they were served, what the
+  provider could do, and any field an older record lacks. A workflow the Desk assembled had no
+  source file, so the command does not report its source as missing.
+
+### Limits
+
+- The list of workflows that carry the saved id today matches built-ins by name and repository
+  files by the id they declare (`Templates.Today`). It is not how a name or path resolves. A file
+  that cannot be read is left out.
+- Where `salon.json` cannot be read, the protected paths are this build's built-in ones only.
+  Tools that only the configuration can turn on are undecided, and a delegated task's files are not
+  judged.
+- The list of files refused today is not the driver's whole decision. It leaves out the drafting
+  task's rule of exactly one definition file, and the rules on what a change to the plan's document
+  may say. That document is judged by its path only.
+- The tools a start was offered, the endpoint that served them and the provider's capabilities are
+  never known. A call or a use shows that one tool was used, not what else was offered.
+- A refused call is never a grant, and does not show that the tool was offered
+  (`Each_start_keeps_its_own_calls_and_refusals_and_a_refusal_adds_to_no_grant_or_offer`).
+- Task text, prompts, call arguments, reasons for refusals and results are not printed.
+
+### What a later change leaves alone
+
+Recorded facts come from the task's folder. Changing or removing a workflow file, the settings or a
+Specialist does not change them
+(`A_source_changed_or_deleted_after_the_start_changes_only_what_follows_today`,
+`A_Specialist_changed_and_then_removed_changes_only_what_follows_today`,
+`Two_attempts_are_told_apart_and_a_later_change_of_settings_rewrites_neither`). Another build reads
+the same records, though what it draws from them, such as whether delivery is shown, follows its
+own rules.
+
+Everything under today's rules can change with the configuration, the repository's workflow files,
+the Specialist, the provider or the build. That includes eligibility, the paths refused and whether
+a delegation allows the task. A delegation that is missing today was not necessarily missing then.

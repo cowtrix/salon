@@ -52,6 +52,7 @@ public sealed class Program
         salon allow <weighted tokens>
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon friction
+        salon explain <task-id> <step-id> [--attempt <number>] [--role]
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval review [<case>...], with the options of probes
@@ -113,6 +114,8 @@ public sealed class Program
         merge. --for names what the commit serves: at most one task, and one plan or steps of one plan. The first -m is the
         line of what changed, a second is the body.
         friction lists what got in the way of this repository's tasks, newest first, as their logs on this machine show it.
+        explain says why a task's step was there, what the log holds of its last started attempt or of the one --attempt
+        names, what today's rules would make of it and what is unknown. --role adds the step's saved role. It changes nothing.
         eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what
         --budget says, saves each result in evals/results and compares them with the pinned baseline. --repeats is 3 unless told
         otherwise. Given no names it leaves out the cases that calibrate the reviewer: eval review runs those in the same way
@@ -334,6 +337,7 @@ public sealed class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
+                ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
                 ["status", .. var rest] => _statuses.For(_working, _terminal).Run(rest),
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
                 ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
@@ -380,6 +384,29 @@ public sealed class Program
 
     /// <summary>The tasks of the current folder's repository.</summary>
     private TaskArchive ArchiveHere() => new(_working, _sourceControl);
+
+    private int Explain(string task, string step, string[] options)
+    {
+        if (ExplainCommand.Options(options, out var refusal) is not var (attempt, withRole))
+        {
+            return Fail(Invalid, refusal!);
+        }
+
+        return new ExplainCommand(ArchiveHere(), SpendingHere, ProviderToAsk, Out, Error).Run(task, step, attempt, withRole);
+    }
+
+    /// <summary>A provider made only to be asked what it can do; null where this salon cannot make it.</summary>
+    private IAgentProvider? ProviderToAsk(string name, IReadOnlyDictionary<string, string> options)
+    {
+        try
+        {
+            return _providers(name, FullOptions(options));
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>The spending limit of the current folder's repository.</summary>
     private SpendingLimit SpendingHere() => _spending.OfFolder(_working, _data);

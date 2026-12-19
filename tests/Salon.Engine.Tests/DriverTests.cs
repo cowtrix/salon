@@ -88,7 +88,7 @@ public class DriverTests
     {
         var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
 
-        Assert.Equal([path], Driver.OutsideScope(step, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"]));
+        Assert.Equal([path], WriteDecision.OutsideScope(step, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"]));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class DriverTests
         var document = new PlanDocumentChange(new("SAL", "PL", 1), ["a"], new Address("SAL", "TK", 7), p => p == path ? before : null, p => p == path ? after : null);
         var author = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["src/**"] };
         var reviewer = new Step { Id = "r", Kind = StepKind.Verify };
-        IReadOnlyList<string> Outside(Step step) => Driver.OutsideScope(step, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"], ["src/**"], document);
+        IReadOnlyList<string> Outside(Step step) => WriteDecision.OutsideScope(step, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"], ["src/**"], document);
 
         after = before.Replace("- [ ] [[a]]", "- [x] [[a]] {by SAL-TK-7}");
         Assert.Empty(Outside(author));
@@ -109,7 +109,7 @@ public class DriverTests
         after = before.Replace("- [ ] [[b]]", "- [x] [[b]] {by SAL-TK-7}");
         Assert.Equal([path], Outside(author));
         Assert.StartsWith($"{path} (The plan's document is changed outside step a.", PlanDocumentChange.Explain([path], document));
-        Assert.Equal([path], Driver.OutsideScope(author, Policy.BuiltInProtectedPaths, [path], ["src/**"]));
+        Assert.Equal([path], WriteDecision.OutsideScope(author, Policy.BuiltInProtectedPaths, [path], ["src/**"]));
     }
 
     [Fact]

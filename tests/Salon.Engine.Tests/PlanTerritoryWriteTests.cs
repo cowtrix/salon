@@ -54,7 +54,7 @@ public class PlanTerritoryWriteTests
     {
         var author = Reviewed.FindStep("implement")!;
 
-        Assert.Equal([path], Driver.OutsideScope(author, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"], territory));
+        Assert.Equal([path], WriteDecision.OutsideScope(author, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"], territory));
     }
 
     [Fact]

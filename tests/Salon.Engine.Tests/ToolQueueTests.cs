@@ -103,7 +103,7 @@ public class ToolQueueTests
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
         var tools = new StepTools(
             config, step, 1, copy, repository, timeout ?? TimeSpan.FromMinutes(1),
-            paths => Driver.OutsideScope(step, Policy.ProtectedPaths(config), paths),
+            paths => WriteDecision.OutsideScope(step, Policy.ProtectedPaths(config), paths),
             e =>
             {
                 lock (log)

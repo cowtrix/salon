@@ -111,7 +111,7 @@ public sealed class ReviewFilesTests
         var author = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
         var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, author.Kind, repo.Root, null, null)!;
         var edit = files.Edit(["src/guarded.txt", "", "changed"],
-            path => Driver.OutsideScope(author, ["src/guarded.txt"], [path]).Count == 0);
+            path => WriteDecision.OutsideScope(author, ["src/guarded.txt"], [path]).Count == 0);
         Assert.True(edit.Refused);
         Assert.False(File.Exists(Path.Combine(repo.Root, "src/guarded.txt")));
     }

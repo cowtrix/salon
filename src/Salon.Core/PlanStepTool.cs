@@ -23,6 +23,20 @@ public static class PlanStepTool
     /// <summary>Whether a step is offered the tool, where its task builds steps of a plan.</summary>
     public static bool OfferedTo(Step step) => step.Kind == StepKind.Author && step.WriteScope.Count > 0;
 
+    /// <summary>The plan whose document a task keeps, and the letters of what it builds of it; null where it has no plan.</summary>
+    public static (Address Plan, IReadOnlyList<string> Letters)? Built(TaskState state)
+    {
+        if ((Addresses.Parse(state.Plan) ?? state.PlanSteps.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null)?.Plan) is not { } plan)
+        {
+            return null;
+        }
+
+        return (plan, [.. state.PlanSteps.Select(Addresses.ParseStep).Where(s => s?.Plan == plan).Select(s => s!.Value.Letter)]);
+    }
+
+    /// <summary>Whether a task may tick and split: it has an address and builds steps of the plan.</summary>
+    public static bool Offered(Address? task, IReadOnlyCollection<string> letters) => task is not null && letters.Count > 0;
+
     /// <summary>The document with one of the task's steps or parts ticked, naming the task.</summary>
     /// <param name="steps">The letters of the task's steps and parts in the plan.</param>
     public static PlanStepWrite Ticking(Address plan, string text, string given, IReadOnlyCollection<string> steps, Address task)

@@ -9,10 +9,10 @@ namespace Salon.Engine;
 /// <param name="Steps">The letters of the task's steps and parts in the plan.</param>
 /// <param name="Before">The text at a path where the task began; null where there was none.</param>
 /// <param name="After">The text at a path as the step left it; null where there is none.</param>
-internal sealed record PlanDocumentChange(Address Plan, IReadOnlyCollection<string> Steps, Address? Task, Func<string, string?> Before, Func<string, string?> After)
+internal sealed record PlanDocumentChange(Address Plan, IReadOnlyCollection<string> Steps, Address? Task, Func<string, string?> Before, Func<string, string?> After) : IPlanDocumentRule
 {
-    /// <summary>Whether the task may tick and split its steps: it has an address and builds steps of the plan.</summary>
-    public bool Offered => Task is not null && Steps.Count > 0;
+    /// <summary>Whether the task may tick and split its steps.</summary>
+    public bool Offered => PlanStepTool.Offered(Task, Steps);
 
     public bool Holds(string path) => PlanTasks.IsDocumentOf(Plan, Globs.Normalize(path));
 
