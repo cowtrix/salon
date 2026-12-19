@@ -275,12 +275,7 @@ public sealed class Driver
         var plan = options.Mend is { } mend ? PlanTasks.ForMend(_repo, mend)
             : options.Steps.Count > 0 ? _planTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
-        workflow = ModelSelection.Bind(workflow, config, out var modelRefusal);
-        if (modelRefusal is not null)
-        {
-            throw new SalonSetupException(SetupError.UnmappedModel, modelRefusal);
-        }
-
+        workflow = ConfigLoader.Bind(workflow, config);
         ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory, delegated: options.Specialist is not null);
         foreach (var step in workflow.Steps.Where(s => s.RunsOnProvider))
         {

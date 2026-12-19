@@ -140,7 +140,7 @@ copy before rebinding. Preserve all other assignments and step choices.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-54g} **Describe ordinary selection.** Read the landed
+- [x] [[a]] {after SAL-PL-54g; by SAL-TK-621} **Describe ordinary selection.** Read the landed
   explanation and trace a built-in, a repository workflow and a Desk assembly.
   Form a comparison in Core from ordinary workflow values, model choices, origins
   and validation results. In Engine obtain the ordinary side through today's

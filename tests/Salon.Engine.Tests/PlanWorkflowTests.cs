@@ -17,7 +17,7 @@ public class PlanWorkflowTests
 
     private static FakeAttempt Writes(string text) => new() { Files = { [Document] = text } };
 
-    private sealed class SecondProvider(FakeProvider provider) : IAgentProvider
+    internal sealed class SecondProvider(FakeProvider provider) : IAgentProvider
     {
         public string Name => "second";
         public ProviderCapabilities Capabilities => provider.Capabilities;
