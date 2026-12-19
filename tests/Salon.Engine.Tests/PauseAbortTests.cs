@@ -43,9 +43,7 @@ public sealed class PauseAbortTests : IDisposable
 
     private string Key => RepositoryList.KeyFor(Path.GetFileName(Path.GetFullPath(Repository.MainRootFolder)), []);
 
-    private PauseMoves Moves => new PauseMovesFactory(
-        _repo.Source, TestEngine.Of<TaskArchiveFactory>(_repo.Source), _ => Pauses, TimeProvider.System,
-        TestEngine.Of<LandedWork>(_repo.Source), _processes).For(_data.Path, _repo.Root);
+    private PauseMoves Moves => TestEngine.SimulatedPauseMoves(_data.Path, _repo.Root, _repo.Source, _processes);
 
     private string Turn(string whose) => whose switch
     {

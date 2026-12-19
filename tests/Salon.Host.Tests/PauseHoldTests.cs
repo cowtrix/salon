@@ -200,6 +200,203 @@ public sealed class PauseHoldTests : IDisposable
         Assert.Single(_commands.Made, "desk");
     }
 
+    [Theory]
+    [InlineData(PauseKind.Owner, true)]
+    [InlineData(PauseKind.Plan, false)]
+    [InlineData(PauseKind.Repository, false)]
+    public async Task A_matter_passes_up_from_an_owner_paused_on_its_own_and_waits_under_a_paused_parent(PauseKind kind, bool passes)
+    {
+        var server = Server();
+        await Look(server);
+        // What stood before the owner was first told anything is never passed up.
+        Task("failed", One.ToString(), new Escalated { StepId = "implement", Reason = "It failed." });
+        await Look(server);
+        Assert.Empty(State(One).Passes);
+
+        Pause(kind switch
+        {
+            PauseKind.Owner => PauseNode.Owner(One.ToString()),
+            PauseKind.Plan => PauseNode.Plan(One.ToString()),
+            _ => PauseNode.Repository,
+        });
+        await Look(server);
+
+        Assert.Equal(passes, State(One).Passes.Any(pass => pass.From == Escalations.Owner));
+    }
+
+    [Theory]
+    [InlineData(PauseKind.Desk, true)]
+    [InlineData(PauseKind.Repository, false)]
+    public async Task A_matter_passes_up_from_a_desk_paused_on_its_own_and_waits_under_a_paused_repository(PauseKind kind, bool passes)
+    {
+        var server = Server();
+        await Look(server);
+        Task("failed", One.ToString(), new Escalated { StepId = "implement", Reason = "It failed." });
+        await Look(server);
+        // The owner's own pause takes the matter to the Desk.
+        Pause(PauseNode.Owner(One.ToString()));
+        await Look(server);
+        Assert.DoesNotContain(State(One).Passes, pass => pass.From == Escalations.Desk);
+
+        Pause(kind == PauseKind.Desk ? PauseNode.Desk : PauseNode.Repository);
+        await Look(server);
+
+        Assert.Equal(passes, State(One).Passes.Any(pass => pass.From == Escalations.Desk));
+    }
+
+    [Theory]
+    [InlineData(PauseKind.Specialist, true)]
+    [InlineData(PauseKind.Repository, false)]
+    public async Task A_matter_passes_up_from_a_specialist_paused_on_its_own_and_waits_under_a_paused_repository(PauseKind kind, bool passes)
+    {
+        _repo.WriteConfig(DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/**"] } } });
+        _repo.Write("docs/salon/specialists/migration.json", """
+            { "name": "migration", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
+              "workflows": ["docs"], "cap": 800 }
+            """);
+        _repo.Commit("define");
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, "migration", activations.Look(repository, "migration").Difference!).Refusal);
+        var server = Server();
+        await Look(server);
+        Task("failed", One.ToString(), "migration", new Escalated { StepId = "implement", Reason = "It failed." });
+        await Look(server);
+        if (kind == PauseKind.Repository)
+        {
+            // Passed to the Specialist by its owner's own pause, before the repository's holds them all.
+            Pause(PauseNode.Owner(One.ToString()));
+            Pause(PauseNode.Repository);
+        }
+        else
+        {
+            var (exit, output) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, "pause", "migration");
+            Assert.True(exit == Program.Ok, output);
+            Pause(PauseNode.Owner(One.ToString()));
+        }
+
+        await Look(server);
+        await Look(server);
+
+        Assert.Equal(passes, State(One).Passes.Any(pass => pass.From == Escalations.Specialist));
+    }
+
+    [Fact]
+    public async Task A_paused_repository_is_left_alone_until_resume_and_an_abort_of_its_plan_leaves_the_other_work_running()
+    {
+        var script = Path.Combine(_data.Path, "script.json");
+        var options = new Dictionary<string, string> { ["script"] = script };
+        _repo.WriteConfig(DefaultConfig with
+        {
+            Provider = "fake",
+            ProviderOptions = options,
+            Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["src/notes/**"] } },
+        });
+        _repo.Write("docs/salon/specialists/migration.json", """
+            { "name": "migration", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
+              "workflows": ["direct"], "cap": 800 }
+            """);
+        _repo.Commit("define");
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, "migration", activations.Look(repository, "migration").Difference!).Refusal);
+        var pauses = new PauseFile(_data.Path);
+
+        // Three tasks, each stopped at a safe point: one of the plan, one of the Specialist, one of neither.
+        async System.Threading.Tasks.Task Stopped(TaskOptions task, string writes)
+        {
+            var attempts = Script(Writes(writes, "pass"));
+            File.WriteAllText(script, attempts.ToJson());
+            var driver = _repo.DriverWithChecks(new FakeProvider(attempts));
+            driver.Pauses = pauses;
+            driver.Limit = TestEngine.Spending(_repo.Root, _data.Path, _repo.Source);
+            driver.Probe = (point, step, _) =>
+            {
+                if (point == DriverPoint.AfterStepStarted && step == "implement")
+                {
+                    pauses.Pause(repository, PauseNode.Repository);
+                }
+
+                return false;
+            };
+            // The Specialist's grant permits the one workflow; a plan's territory needs a checked one.
+            await driver.StartAsync(Templates.Load(task.Specialist is null ? "reviewed" : "direct"), task with { ProviderName = "fake", ProviderOptions = options });
+            pauses.Resume(repository, PauseNode.Repository);
+        }
+
+        await Stopped(new TaskOptions { TaskId = "planned", Steps = ["TST-PL-1a"] }, "src/planned.txt");
+        await Stopped(new TaskOptions { TaskId = "granted", Specialist = "migration" }, "src/notes/granted.md");
+        await Stopped(new TaskOptions { TaskId = "free" }, "src/free.txt");
+        Pause(PauseNode.Repository);
+
+        await Look(Server());
+        await Look(Server());
+
+        Assert.Empty(_commands.Made);
+
+        var processes = new EndsOne();
+        var moves = TestEngine.SimulatedPauseMoves(_data.Path, _repo.Root, _repo.Source, processes);
+        Task<(bool, string)> Drive(string id)
+        {
+            var held = TaskLock.Take(Path.Combine(_repo.TasksDirectory, id), id);
+            held.BeginDriving();
+            processes.Held[id] = held;
+            // What its driver records first as it goes on.
+            var log = new EventStore(Path.Combine(_repo.TasksDirectory, id, "events.jsonl"));
+            log.Append(new TaskResumed { Seq = TaskState.Fold(_repo.Events(id)).LastSeq + 1 });
+            return System.Threading.Tasks.Task.FromResult((true, ""));
+        }
+
+        // Every task is taken in hand again, then the plan alone is aborted.
+        Assert.False((await moves.ResumeAsync(PauseNode.Repository, Drive)).Failed);
+        Assert.Equal(["free", "granted", "planned"], processes.Held.Keys.Order());
+        processes.Ends = "planned";
+        var aborted = moves.Abort(PauseNode.Plan(One.ToString()));
+
+        Assert.False(aborted.Failed, string.Join('\n', aborted.Lines));
+        Assert.True(Assert.IsType<TaskPaused>(_repo.Events("planned")[^1]).Aborted);
+        Assert.All(["granted", "free"], id => Assert.NotNull(TaskLock.Driver(Path.Combine(_repo.TasksDirectory, id))));
+
+        // What the stand-ins for their drivers hold goes, and each runs for real.
+        async Task<(bool, string)> Run(string id)
+        {
+            var writes = id switch { "planned" => "src/planned.txt", "granted" => "src/notes/granted.md", _ => "src/free.txt" };
+            File.WriteAllText(script, Script(Writes(writes, "pass")).ToJson());
+            var (exit, output) = await InProcessSalon.RunAsync(
+                _repo.Root, _data.Path, _repo.Source, services => services.AddSingleton<ICommandRunner>(new SimulatedChecks()),
+                ["resume", id, "--keep-pause", "--wait"]);
+            return (exit == Program.Ok, output);
+        }
+
+        foreach (var id in new[] { "granted", "free" })
+        {
+            processes.Held[id].EndDriving();
+            processes.Held[id].Dispose();
+            var (done, output) = await Run(id);
+            Assert.True(done, output);
+        }
+
+        var resumed = await moves.ResumeAsync(PauseNode.Plan(One.ToString()), Run);
+
+        Assert.False(resumed.Failed, string.Join('\n', resumed.Lines));
+        Assert.All(["planned", "granted", "free"], id =>
+            Assert.DoesNotContain(TaskState.Fold(_repo.Events(id)).Outcome, new[] { TaskOutcome.Running, TaskOutcome.Paused, TaskOutcome.Escalated }));
+    }
+
+    /// <summary>Ends the one task named, whose driver's lock a test holds.</summary>
+    private sealed class EndsOne : IProcessEnder
+    {
+        public Dictionary<string, TaskLock> Held { get; } = [];
+
+        public string Ends { get; set; } = "";
+
+        public bool End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
+        {
+            Held[Ends].Dispose();
+            return true;
+        }
+    }
+
     private void Pause(PauseNode node) =>
         Assert.True(new PauseFile(_data.Path).Pause(_repo.Source.Open(_repo.Root, new("test", "test@localhost")), node));
 
@@ -209,7 +406,9 @@ public sealed class PauseHoldTests : IDisposable
     private ConversationState Owners => ConversationHost.Read(OwnerRoom.Folder(_data.Path, _listed.Key, One));
 
     /// <summary>A task whose log says only what is given: of the plan's step a, or of no plan.</summary>
-    private void Task(string id, string? plan, params TaskEvent[] events)
+    private void Task(string id, string? plan, params TaskEvent[] events) => Task(id, plan, specialist: null, events);
+
+    private void Task(string id, string? plan, string? specialist, params TaskEvent[] events)
     {
         if (plan is not null)
         {
@@ -220,7 +419,7 @@ public sealed class PauseHoldTests : IDisposable
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Templates.Load("reviewed")));
         var log = new EventStore(Path.Combine(folder, "events.jsonl"));
-        log.Append(new TaskStarted { TaskId = id, WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Plan = plan, Seq = 1 });
+        log.Append(new TaskStarted { TaskId = id, WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Plan = plan, Specialist = specialist, Seq = 1 });
         var seq = 1;
         foreach (var e in events)
         {
