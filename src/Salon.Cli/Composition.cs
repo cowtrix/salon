@@ -141,6 +141,14 @@ internal static class Composition
         })
         .AddSingleton(new OtherSalon(Path.Combine(dataFolder, "no-other-salon"), []));
 
+    /// <summary>Runs one command line as <c>salon</c> is started from a shell.</summary>
+    public static async Task<int> FromShellAsync(string[] args)
+    {
+        // Before the registrations hand out Console.Out.
+        using var utf8 = Utf8Console.Use();
+        return await RunAsync(Services(), args);
+    }
+
     /// <summary>Runs one command line with what is registered, and returns its exit code.</summary>
     public static async Task<int> RunAsync(IServiceCollection registrations, string[] args)
     {

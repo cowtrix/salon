@@ -18,10 +18,11 @@ public class CommandsKeepToWhatTheyAreGivenTests
             root = root.Parent;
         }
 
-        // Composition.cs is where the process's own are handed to a command that is started from a shell.
+        // Composition.cs is where the process's own are handed to a command that is started from a shell, and
+        // Utf8Console.cs sets the console's encoding before that.
         // The program's own files are at the top of its folder; those below it are what a build put there.
         var found = Directory.EnumerateFiles(Path.Combine(root.FullName, "src", "Salon.Cli"), "*.cs")
-            .Where(file => Path.GetFileName(file) != "Composition.cs")
+            .Where(file => Path.GetFileName(file) is not ("Composition.cs" or "Utf8Console.cs"))
             .SelectMany(file => File.ReadLines(file).Select((line, at) => (File: Path.GetFileName(file), At: at + 1, Line: line.Trim())))
             .Where(l => new[] { "Console.", "GetCurrentDirectory", "Environment.CurrentDirectory" }.Any(l.Line.Contains))
             .Select(l => $"{l.File}:{l.At} {l.Line}");
