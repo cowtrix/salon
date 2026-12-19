@@ -50,8 +50,14 @@ public sealed class DeskSourceTests : Bunit.BunitContext
         return feed;
     }
 
-    private void Ask(QuoteReference about, string question) => Assert.Null(
-        new DeskQuestions(new RepositoryList(_world.Home, _world.Repo.Source), _world.Repo.Source, TimeProvider.System, _world.Home).Accept(about, question));
+    private void Ask(QuoteReference about, string question, TimeProvider? time = null) => Assert.Null(
+        new DeskQuestions(new RepositoryList(_world.Home, _world.Repo.Source), _world.Repo.Source, time ?? TimeProvider.System, _world.Home).Accept(about, question));
+
+    /// <summary>A clock set back past the time a turn has to begin, so that what is said by it has waited too long.</summary>
+    private sealed class LongAgo : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() - DeskFeed.Grace - TimeSpan.FromSeconds(30);
+    }
 
     private void Write(params TaskEvent[] events)
     {
@@ -71,7 +77,7 @@ public sealed class DeskSourceTests : Bunit.BunitContext
             Write(new Said { From = ConversationState.Agent, Text = answer });
         }
 
-        Write(new TurnFinished { Turn = turn, Succeeded = succeeded });
+        Write(new TurnFinished { Turn = turn, Succeeded = succeeded, Problem = succeeded ? "" : "It broke." });
     }
 
     /// <summary>Records the landing's quotation again, and gives the reference to the new record.</summary>
@@ -184,15 +190,53 @@ public sealed class DeskSourceTests : Bunit.BunitContext
         Assert.Contains("First?", view.Markup);
     }
 
-    [Fact]
-    public void A_clone_that_takes_the_key_is_shown_nothing_of_the_exchange_and_an_old_page_is_refused()
+    [Theory]
+    [InlineData(false, false, "The repository is no longer listed.")]
+    [InlineData(true, true, "Another checkout now has this repository's key.")]
+    public void Access_withdrawn_since_the_page_was_drawn_refuses_the_opening_and_leaves_the_answer(bool openedBefore, bool keyTaken, string why)
+    {
+        Ask(_first, "First?");
+        Turn(1, "Answered.");
+        var view = View(Feed());
+        if (openedBefore)
+        {
+            Assert.Contains("It holds.", Open(view, "Answered."));
+            Close(view);
+        }
+
+        using var clone = new SimulatedTestRepo(beside: _world.Repo);
+        _list.Items.Clear();
+        if (keyTaken)
+        {
+            _list.Add(clone, _world.Key);
+        }
+
+        var opened = Open(view, "Answered.");
+
+        Assert.Contains(why, opened);
+        Assert.DoesNotContain("It holds.", opened);
+        Assert.Contains("Answered.", view.Markup);
+        Assert.Contains("First?", view.Markup);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_clone_that_takes_the_key_is_shown_nothing_of_the_exchange_and_an_old_page_is_refused(bool turnFailed)
     {
         _world.Say("Plain.");
         Ask(_first, "Answered?");
         Turn(1, "Secret words.");
-        Ask(_first, "Waiting?");
+        Ask(_first, "Waiting?", new LongAgo());
+        if (turnFailed)
+        {
+            Turn(2, null, succeeded: false);
+        }
+
         var feed = Feed();
         var view = View(feed);
+        var before = feed.Conversation(Id)!;
+        Assert.Equal((!turnFailed, turnFailed ? "It broke." : null), (before.Unanswered, before.Problem));
         using var clone = new SimulatedTestRepo(beside: _world.Repo);
         _list.Items.Clear();
 
@@ -203,6 +247,7 @@ public sealed class DeskSourceTests : Bunit.BunitContext
 
         Assert.Equal("Plain.", Assert.Single(shown.Items).Message!.Text);
         Assert.False(shown.Unanswered);
+        Assert.Null(shown.Problem);
         Assert.Equal(QuoteRefusal.OtherCheckout, feed.Source(Id, 2)!.Refusal);
         Assert.DoesNotContain("It holds.", view.Markup);
     }

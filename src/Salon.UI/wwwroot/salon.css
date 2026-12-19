@@ -190,7 +190,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-question { align-self: center; flex: none; font-size: 0.8rem; }
 .ask-desk { font-size: 0.8rem; margin-top: 0.3rem; }
 .quote-source { margin-top: 0.3rem; }
-.quote-source .long-open { overflow-wrap: anywhere; text-align: left; white-space: normal; }
+.quote-source .long-open { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: left; white-space: normal; }
 .repository { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repository-list { display: grid; gap: 0.4rem; list-style: none; margin: 0 0 0.8rem; padding: 0; }
 .repository-list li { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; }

@@ -1,7 +1,11 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
+using Salon.Providers;
+using Salon.Providers.Fake;
 
 namespace Salon.Host.Tests;
 
@@ -40,6 +44,47 @@ public sealed class AskDeskTests
 
         Assert.True(exit == Program.Ok, output);
         Assert.Contains(world.Sessioned, line => line.Contains("It holds.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Desk_turn_prints_an_answer_about_a_quotation_only_to_the_checkout_that_still_holds_the_key(bool keyTaken)
+    {
+        using var world = new SimulatedDesk(new FakeReply { When = "Why?", Say = "Secret words." });
+        var (reference, _) = Shown(world.Repo, world.Key);
+        Accept(world, reference);
+        using var clone = new SimulatedTestRepo(beside: world.Repo);
+
+        void TakeKey() => File.WriteAllText(
+            new RepositoryList(world.Home, world.Repo.Source).FilePath,
+            JsonSerializer.Serialize(new { repositories = new[] { new { key = world.Key, path = clone.Root } } }));
+
+        var (exit, output) = await InProcessSalon.RunAsync(world.Repo.Root, world.Home, world.Repo.Source,
+            salon => salon.AddSingleton<ProviderMaker>((_, _) =>
+                new DuringTurn(new FakeProvider(FakeScript.Load(world.Script)), keyTaken ? TakeKey : () => { })),
+            "desk", "turn", world.Key);
+
+        Assert.True(exit == Program.Ok, output);
+        Assert.Contains(world.State.Lines, l => l.Text.Contains("Secret words.", StringComparison.Ordinal));
+        Assert.Equal(!keyTaken, output.Contains("Secret words.", StringComparison.Ordinal));
+    }
+
+    /// <summary>The fake provider, with something done on the machine while its turn is under way.</summary>
+    private sealed class DuringTurn(FakeProvider inner, Action during) : IAgentProvider, IConversationProvider
+    {
+        public string Name => inner.Name;
+
+        public ProviderCapabilities Capabilities => inner.Capabilities;
+
+        public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken) =>
+            inner.RunStepAsync(request, cancellationToken);
+
+        public IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, CancellationToken cancellationToken)
+        {
+            during();
+            return inner.RunTurnAsync(request, cancellationToken);
+        }
     }
 
     [Fact]
