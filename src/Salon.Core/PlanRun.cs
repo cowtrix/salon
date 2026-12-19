@@ -925,7 +925,11 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
 public sealed record TaskNote(string TaskId, string Note, string By, long Seq);
 
 /// <summary>A change to a plan that waits on the person.</summary>
-public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>? Territory, long Budget, string Why, IReadOnlyList<string> Touches, IReadOnlyList<string> Difference);
+public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>? Territory, long Budget, string Why, IReadOnlyList<string> Touches, IReadOnlyList<string> Difference)
+{
+    /// <summary>The change that waited when this one was proposed, and no longer does; null where none did.</summary>
+    public int? Replaces { get; init; }
+}
 
 /// <summary>What the person decided of a change.</summary>
 public sealed record ChangeDecision(int Number, bool Approved, string Reason);
@@ -1339,7 +1343,7 @@ public sealed record PlanState
             ChangeProposed x => this with
             {
                 Changes = x.Change,
-                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference),
+                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { Replaces = Change?.Number },
                 Landing = Landing is { } shown && x.Touches.Contains(shown.Gate) ? null : Landing,
                 HeldGate = HeldGate is { } kept && x.Touches.Contains(kept.Gate) ? null : HeldGate,
                 Approving = Approving is { } approving && x.Touches.Contains(approving.Gate) ? null : Approving,
