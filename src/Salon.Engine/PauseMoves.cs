@@ -33,21 +33,62 @@ internal static class AbortLeft
 {
     private const string FileName = "abort.left";
 
-    public static IReadOnlyList<TaskOwner> Read(string folder)
+    /// <summary>
+    /// A damaged file is renamed, never removed, so that a later abort is not stopped by it; one that cannot be read
+    /// for another reason may yet be, and stays.
+    /// </summary>
+    /// <returns>
+    /// What is remembered; what to tell where the file could not be read, else null; and whether it may be written over.
+    /// </returns>
+    public static (IReadOnlyList<TaskOwner> Left, string? Fault, bool Writable) Read(string folder)
     {
+        const string Unknown = "What it named may still be running.";
         var path = Path.Combine(folder, FileName);
-        return File.Exists(path) ? JsonSerializer.Deserialize<List<TaskOwner>>(File.ReadAllText(path)) ?? [] : [];
+        if (!File.Exists(path))
+        {
+            return ([], null, true);
+        }
+
+        try
+        {
+            var left = JsonSerializer.Deserialize<List<TaskOwner>>(File.ReadAllText(path));
+            return left is not null && left.All(o => o is { ProcessId: > 0 }) ? (left, null, true) : SetAside();
+        }
+        catch (JsonException)
+        {
+            return SetAside();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return ([], $"{path} cannot be read: {e.Message} {Unknown}", false);
+        }
+
+        (IReadOnlyList<TaskOwner>, string?, bool) SetAside()
+        {
+            var aside = $"{path}.damaged";
+            for (var n = 2; File.Exists(aside); n++)
+            {
+                aside = $"{path}.damaged-{n}";
+            }
+
+            try
+            {
+                File.Move(path, aside);
+                return ([], $"{path} is damaged and is kept as {aside}. {Unknown}", true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return ([], $"{path} is damaged and cannot be renamed: {e.Message} {Unknown}", false);
+            }
+        }
     }
 
     public static void Write(string folder, IReadOnlyList<TaskOwner> left)
     {
         var path = Path.Combine(folder, FileName);
-
-        // One whose start is not known could not be told from a later process of its id, so it is never ended later.
-        var kept = left.Where(o => o.StartedAt is not null).ToList();
-        if (kept.Count > 0)
+        if (left.Count > 0)
         {
-            File.WriteAllText(path, JsonSerializer.Serialize(kept));
+            File.WriteAllText(path, JsonSerializer.Serialize(left));
         }
         else if (File.Exists(path))
         {
@@ -233,10 +274,19 @@ public sealed class PauseMoves(
         var drivers = new List<(string Id, TaskOwner? Owner)>();
         var others = new List<TaskOwner>();
         var under = Under(node, finished: true);
+        // Under the node, though its log cannot be read. Only these two targets can know it: whose plan or
+        // Specialist such a task is cannot be told.
+        var unread = new HashSet<string>();
         foreach (var id in _tasks.Archive.TaskIds())
         {
             var driver = TaskLock.Driver(Folder(id));
-            if (under.Any(t => t.Id == id))
+            var known = under.Any(t => t.Id == id);
+            if (!known && (node.Kind == PauseKind.Repository || node == PauseNode.Task(id)) && _tasks.Read(id) is null)
+            {
+                unread.Add(id);
+            }
+
+            if (known || unread.Contains(id))
             {
                 drivers.Add((id, driver));
             }
@@ -267,7 +317,8 @@ public sealed class PauseMoves(
             var gone = false;
             try
             {
-                (gone, var left) = End(folder, owner, others);
+                (gone, var left, var faulty) = End(folder, owner, others, $"{Capital(whose)}'s turn", lines);
+                failed |= faulty;
                 foreach (var one in left)
                 {
                     failed = true;
@@ -305,15 +356,23 @@ public sealed class PauseMoves(
             var gone = false;
             try
             {
-                (gone, var left) = End(Folder(id), owner, others);
+                (gone, var left, var faulty) = End(Folder(id), owner, others, $"task {id}", lines);
+                failed |= faulty;
                 foreach (var one in left)
                 {
                     failed = true;
                     lines.Add($"task {id}: process {one.ProcessId} could not be ended.");
                 }
 
+                if (unread.Contains(id))
+                {
+                    // The mark End left says, once the log is mended, that its driver did not die.
+                    failed = true;
+                    var done = owner is not null && gone ? "driver ended, but " : "";
+                    lines.Add($"task {id}: {done}not recorded as paused, as its log cannot be read.");
+                }
                 // One no process drove is recorded below.
-                if (owner is not null && gone && Record(id, cut: true) is { } line)
+                else if (owner is not null && gone && Record(id, cut: true) is { } line)
                 {
                     lines.Add($"task {id}: {line}");
                 }
@@ -355,27 +414,39 @@ public sealed class PauseMoves(
     /// <summary>
     /// Ends the process holding a folder, and what an earlier abort of it left running, and keeps what runs still.
     /// </summary>
-    /// <returns>Whether the holder is gone, and every process that could not be ended.</returns>
-    private (bool Gone, IReadOnlyList<TaskOwner> Left) End(string folder, TaskOwner? holder, IReadOnlyList<TaskOwner> spared)
+    /// <returns>
+    /// Whether the holder is gone, every process that could not be ended, and whether what an earlier abort left
+    /// could not be read, which is added to <paramref name="lines"/>.
+    /// </returns>
+    private (bool Gone, IReadOnlyList<TaskOwner> Left, bool Faulty) End(
+        string folder, TaskOwner? holder, IReadOnlyList<TaskOwner> spared, string whose, List<string> lines)
     {
-        var earlier = AbortLeft.Read(folder)
-            .Where(o => o.ProcessId != holder?.ProcessId && !spared.Any(s => s.ProcessId == o.ProcessId))
-            .ToList();
-        if (holder is null && earlier.Count == 0)
+        var (remembered, fault, writable) = AbortLeft.Read(folder);
+        if (fault is not null)
         {
-            AbortLeft.Write(folder, []);
-            return (true, []);
+            lines.Add($"{whose}: {fault}");
         }
 
+        var earlier = remembered
+            .Where(o => o.ProcessId != holder?.ProcessId && !spared.Any(s => s.ProcessId == o.ProcessId))
+            .ToList();
+
+        // One whose start is not known cannot be told from a later process of its id, so it is never ended on that.
+        var unsure = earlier.Where(o => o.StartedAt is null && processes.Runs(o)).ToList();
+        earlier.RemoveAll(o => o.StartedAt is null);
         if (holder is not null)
         {
             TaskLock.MarkAborting(folder);
             earlier.Insert(0, holder);
         }
 
-        List<TaskOwner> left = [.. earlier.SelectMany(o => processes.End(o, spared)).DistinctBy(o => o.ProcessId)];
-        AbortLeft.Write(folder, left);
-        return (left.All(o => o.ProcessId != holder?.ProcessId), left);
+        List<TaskOwner> left = [.. earlier.SelectMany(o => processes.End(o, spared)).Concat(unsure).DistinctBy(o => o.ProcessId)];
+        if (writable)
+        {
+            AbortLeft.Write(folder, left);
+        }
+
+        return (left.All(o => o.ProcessId != holder?.ProcessId), left, fault is not null);
     }
 
     /// <summary>Names each task of a repository whose own log cannot be read: its plan and Specialist are not known.</summary>

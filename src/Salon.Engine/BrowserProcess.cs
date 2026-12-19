@@ -20,6 +20,8 @@ internal sealed class BrowserProcess : IAsyncDisposable
     private const int BasicAccounting = 1;
     private const int ProcessIdList = 3;
     private const int ExtendedLimitInformation = 9;
+    private const int SystemProcessInformation = 5;
+    private const int InfoLengthMismatch = unchecked((int)0xC0000004);
     private const uint Synchronize = 0x00100000;
     private const uint KillOnJobClose = 0x2000;
     private const uint ExtendedStartupInfoPresent = 0x00080000;
@@ -253,33 +255,21 @@ internal sealed class BrowserProcess : IAsyncDisposable
         }
     }
 
-    /// <summary>Every process that may be reached, with the id of the one that started it.</summary>
-    internal static List<(int Id, int Parent)> Parents()
+    /// <summary>Every process of the system, with the id of the one that started it.</summary>
+    internal static List<(int Id, int Parent)> Parents() => [.. Listed().Select(p => (p.Id, p.Parent))];
+
+    /// <summary>
+    /// <see cref="Parents"/>, with when each started where the listing says, which only that of Windows does. Nothing
+    /// is opened there, so a process that may not be reached is listed as any other is.
+    /// </summary>
+    internal static List<(int Id, int Parent, DateTimeOffset? Started)> Listed()
     {
-        var parents = new List<(int Id, int Parent)>();
         if (OperatingSystem.IsWindows())
         {
-            foreach (var process in Process.GetProcesses())
-            {
-                using (process)
-                {
-                    try
-                    {
-                        if (NtQueryInformationProcess(process.Handle, 0, out var basic, Marshal.SizeOf<BasicInformation>(), 0) == 0)
-                        {
-                            parents.Add((process.Id, (int)basic.Parent));
-                        }
-                    }
-                    catch (Exception e) when (e is InvalidOperationException or Win32Exception)
-                    {
-                        // Another user's, or gone: neither is the browser's.
-                    }
-                }
-            }
-
-            return parents;
+            return SystemListing();
         }
 
+        var listed = new List<(int Id, int Parent, DateTimeOffset? Started)>();
         try
         {
             var info = new ProcessStartInfo("ps") { RedirectStandardOutput = true, UseShellExecute = false };
@@ -292,7 +282,7 @@ internal sealed class BrowserProcess : IAsyncDisposable
             while (ps.StandardOutput.ReadLine() is { } line)
             {
                 var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                parents.Add((int.Parse(fields[0], CultureInfo.InvariantCulture), int.Parse(fields[1], CultureInfo.InvariantCulture)));
+                listed.Add((int.Parse(fields[0], CultureInfo.InvariantCulture), int.Parse(fields[1], CultureInfo.InvariantCulture), null));
             }
 
             ps.WaitForExit();
@@ -302,7 +292,56 @@ internal sealed class BrowserProcess : IAsyncDisposable
             // Without ps only the browser itself is waited for.
         }
 
-        return parents;
+        return listed;
+    }
+
+    /// <summary>Read from the system's SYSTEM_PROCESS_INFORMATION entries, each of which says how far on the next is.</summary>
+    private static List<(int Id, int Parent, DateTimeOffset? Started)> SystemListing()
+    {
+        const int threadsAt = 4, createdAt = 0x20;
+        // What comes before the id holds a name and a priority, whose sizes go by the pointer's.
+        var idAt = 0x38 + 3 * IntPtr.Size;
+        var listed = new List<(int Id, int Parent, DateTimeOffset? Started)>();
+        var length = 1 << 20;
+        while (true)
+        {
+            var buffer = Marshal.AllocHGlobal(length);
+            try
+            {
+                var status = NtQuerySystemInformation(SystemProcessInformation, buffer, length, out var needed);
+                if (status == InfoLengthMismatch)
+                {
+                    // More may have started by the next call.
+                    length = Math.Max(needed, length) + (1 << 16);
+                    continue;
+                }
+
+                if (status != 0)
+                {
+                    return listed;
+                }
+
+                for (var at = buffer; ; at += Marshal.ReadInt32(at))
+                {
+                    var id = (int)Marshal.ReadIntPtr(at, idAt);
+                    if (id != 0 && Marshal.ReadInt32(at, threadsAt) > 0)
+                    {
+                        var created = Marshal.ReadInt64(at, createdAt);
+                        listed.Add((id, (int)Marshal.ReadIntPtr(at, idAt + IntPtr.Size),
+                            created > 0 ? new DateTimeOffset(DateTime.FromFileTimeUtc(created)) : null));
+                    }
+
+                    if (Marshal.ReadInt32(at) == 0)
+                    {
+                        return listed;
+                    }
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
     }
 
     /// <summary>Null where the system would not make the job, or would not start the program in it.</summary>
@@ -438,7 +477,7 @@ internal sealed class BrowserProcess : IAsyncDisposable
     private static extern uint WaitForSingleObject(nint handle, uint milliseconds);
 
     [DllImport("ntdll.dll")]
-    private static extern int NtQueryInformationProcess(nint process, int infoClass, out BasicInformation info, int length, nint returned);
+    private static extern int NtQuerySystemInformation(int infoClass, nint info, int length, out int needed);
 
     [DllImport("kernel32.dll")]
     private static extern bool InitializeProcThreadAttributeList(nint list, int count, int flags, ref nint size);
@@ -492,18 +531,6 @@ internal sealed class BrowserProcess : IAsyncDisposable
         public nint Thread;
         public int ProcessId;
         public int ThreadId;
-    }
-
-    /// <summary>The system's PROCESS_BASIC_INFORMATION.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BasicInformation
-    {
-        public nint ExitStatus;
-        public nint Environment;
-        public nint Affinity;
-        public nint Priority;
-        public nint Id;
-        public nint Parent;
     }
 
     [StructLayout(LayoutKind.Sequential)]

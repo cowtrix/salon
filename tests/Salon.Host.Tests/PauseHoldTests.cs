@@ -499,6 +499,8 @@ public sealed class PauseHoldTests : IDisposable
             Held[Ends].Dispose();
             return [];
         }
+
+        public bool Runs(TaskOwner process) => false;
     }
 
     private void Pause(PauseNode node) =>

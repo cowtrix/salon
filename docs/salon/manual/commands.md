@@ -99,11 +99,22 @@ or repository are cancelled, also ones just beginning, record nothing and run ag
 resume. A cut task shows
 Paused; after `resume` its step runs again from where it began, and what it had not committed is
 lost. It counts nothing against a loop's limit. A cut turn is not a failed one: it is given again
-with what it was told. A process that cannot be ended is named, the command fails and the pause
-stays; aborting again tries again. Once the process driving a task or giving a turn is gone, the
-task or turn is recorded as cut, though something it started runs on. What runs on is remembered
-with its start time, so that each further abort tries to end it, and names it and fails while it
-runs.
+with what it was told. A process that cannot be ended, also one that salon may not open, is
+named, the command fails and the pause stays; aborting again tries again. Once the process driving
+a task or giving a turn is gone, the task or turn is recorded as cut, though something it started
+runs on. What runs on is remembered with its start time, so that each further abort tries to end
+it, and names it and fails while it runs. One whose start time the system does not say is named in
+the same way but never ended later, as a new process of its id could not be told from it.
+
+`abort repository`, and `abort` of the task itself, name a task whose own log cannot be read, end
+its driver, and fail, as the task cannot be recorded as paused. An abort of a plan or a Specialist
+cannot tell whether such a task is its own, and leaves its driver running.
+
+What runs on is kept in `abort.left`, in the folder of the task or the conversation. A damaged one
+keeps nothing from being ended. The abort renames it to `abort.left.damaged` (`-2` and so on where
+that is taken), names both files and fails, as what it named may still be running; a later abort
+no longer looks at it. One that cannot be read for another reason, such as access to it, stays
+where it is, is named, and fails each abort until it can be read.
 
 A paused task stops before its next agent step or check step, shows Paused and keeps its branch
 and worktree. `salon resume <task-id>` lifts the task's own pause and drives it on; where its

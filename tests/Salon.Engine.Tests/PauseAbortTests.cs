@@ -251,7 +251,123 @@ public sealed class PauseAbortTests : IDisposable
     }
 
     [Fact]
-    public async Task A_cut_step_runs_again_after_resume_as_the_same_attempt()
+    public void An_abort_of_the_repository_ends_the_driver_of_a_task_it_cannot_read_and_names_it()
+    {
+        Task("free");
+        var folder = Task("broken");
+        File.AppendAllText(Path.Combine(folder, "events.jsonl"), "not an event\n");
+
+        var move = Moves.Abort(PauseNode.Repository);
+
+        Assert.True(move.Failed);
+        Assert.Contains("task broken: driver ended, but not recorded as paused, as its log cannot be read.", move.Lines);
+        Assert.Equal(2, _processes.Asked.Count);
+        // Every driver here is this process, so one to be spared would be named to the ender.
+        Assert.All(_processes.Spared, Assert.Empty);
+        Assert.True(Assert.IsType<TaskPaused>(_repo.Events("free")[^1]).Aborted);
+    }
+
+    [Fact]
+    public void An_abort_of_a_plan_spares_the_driver_of_a_task_it_cannot_read()
+    {
+        Task("planned", plan: Plan.ToString());
+        var folder = Task("broken");
+        File.AppendAllText(Path.Combine(folder, "events.jsonl"), "not an event\n");
+
+        var move = Moves.Abort(PauseNode.Plan(Plan.ToString()));
+
+        Assert.False(move.Failed, string.Join('\n', move.Lines));
+        Assert.NotEmpty(Assert.Single(_processes.Spared));
+    }
+
+    [Fact]
+    public void What_is_remembered_without_a_start_time_is_named_while_it_runs_and_never_ended()
+    {
+        Turning("specialist");
+        _processes.Leftover = new TaskOwner(1234567, null);
+        Assert.True(Moves.Abort(PauseNode.Specialist("migration")).Failed);
+        _processes.Asked.Clear();
+
+        var again = Moves.Abort(PauseNode.Specialist("migration"));
+
+        Assert.True(again.Failed);
+        Assert.Contains(again.Lines, l => l.Contains("process 1234567 could not be ended"));
+        Assert.Empty(_processes.Asked);
+        _processes.LeftoverRuns = false;
+        Assert.False(Moves.Abort(PauseNode.Specialist("migration")).Failed);
+    }
+
+    [Theory]
+    [InlineData("task")]
+    [InlineData("turn")]
+    public void A_damaged_record_of_what_was_left_keeps_nothing_from_being_ended_and_is_named_and_kept(string what)
+    {
+        var folder = what == "task" ? Task("free") : Turn("specialist");
+        if (what == "turn")
+        {
+            Told(folder);
+            Turning("specialist");
+        }
+
+        File.WriteAllText(Path.Combine(folder, "abort.left"), "[{");
+        var node = what == "task" ? PauseNode.Task("free") : PauseNode.Specialist("migration");
+
+        var move = Moves.Abort(node);
+
+        Assert.True(move.Failed);
+        Assert.Single(_processes.Asked);
+        Assert.Contains(move.Lines, l => l.Contains(Path.Combine(folder, "abort.left")) && l.Contains("damaged"));
+        Assert.Equal("[{", File.ReadAllText(Path.Combine(folder, "abort.left.damaged")));
+        if (what == "task")
+        {
+            Assert.True(Assert.IsType<TaskPaused>(_repo.Events("free")[^1]).Aborted);
+        }
+        else
+        {
+            Assert.Null(ConversationHost.Read(folder).OpenTurn);
+        }
+
+        var again = Moves.Abort(node);
+        Assert.False(again.Failed, string.Join('\n', again.Lines));
+    }
+
+    [Fact]
+    public async Task A_turn_opened_after_an_abort_that_could_not_end_it_did_not_fail_and_keeps_what_it_was_told()
+    {
+        var folder = Turn("desk");
+        var said = Told(folder);
+        Turning("desk");
+        _processes.Ends = false;
+        Assert.True(Moves.Abort(PauseNode.Desk).Failed);
+        _processes.Release();
+
+        var provider = new FakeProvider(new FakeScript { Sessions = Path.Combine(_data.Path, "sessions") });
+        await TestEngine.Conversations(provider).RunTurnAsync(new ConversationSettings(folder, _repo.Root, "model", "standing"));
+
+        var events = new EventStore(Path.Combine(folder, ConversationHost.LogFile)).ReadAll();
+        var cut = events.OfType<TurnFinished>().First();
+        Assert.True(cut.Aborted);
+        Assert.Equal("", cut.Problem);
+        Assert.Equal(said, events.OfType<TurnStarted>().Last().UpTo);
+        Assert.Equal(2, events.OfType<TurnStarted>().Count());
+    }
+
+    /// <summary>Leaves a conversation as one is while a turn is being given, and returns the line it was told.</summary>
+    private long Told(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var said = TestEngine.Conversations().Say(new ConversationSettings(folder, _repo.Root, "model", "standing"), ConversationState.Human, "Count the files.");
+        new EventStore(Path.Combine(folder, ConversationHost.LogFile)).Append(new TurnStarted
+        {
+            Turn = 1, SessionId = "s", Fresh = true, UpTo = said, Standing = "mark", Provider = "fake", Model = "model", Seq = said + 1,
+        });
+        return said;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cut_step_runs_again_after_resume_as_the_same_attempt(bool ended)
     {
         var script = Path.Combine(_data.Path, "script.json");
         var attempts = SimulatedTestRepo.Script(CommandedRepo.Passing);
@@ -264,7 +380,10 @@ public sealed class PauseAbortTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(() => driver.StartAsync(CommandedRepo.Unchecked, new TaskOptions { TaskId = "t", ProviderName = "fake", ProviderOptions = options }));
         _processes.Held.Add(TaskLock.Take(Path.Combine(_repo.TasksDirectory, "t"), "t"));
 
+        // Where the driver could not be ended it goes later by itself, and the abort is not repeated.
+        _processes.Ends = ended;
         Moves.Abort(PauseNode.Task("t"));
+        _processes.Release();
         Pauses.Resume(Repository, PauseNode.Task("t"));
         var (exit, output) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, "resume", "t", "--wait");
 
@@ -307,6 +426,8 @@ public sealed class PauseAbortTests : IDisposable
             TaskOwner[] left = Leftover is { } started && LeftoverRuns ? [started] : [];
             return Ends ? left : [process, .. left];
         }
+
+        public bool Runs(TaskOwner process) => LeftoverRuns && process == Leftover;
 
         public void Release()
         {

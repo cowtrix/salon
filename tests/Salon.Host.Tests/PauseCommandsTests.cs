@@ -243,5 +243,7 @@ public sealed class PauseCommandsTests : IDisposable
             Spared.AddRange(spared);
             return Survives ? [process] : [];
         }
+
+        public bool Runs(TaskOwner process) => Survives;
     }
 }
