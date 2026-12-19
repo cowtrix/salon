@@ -442,7 +442,8 @@ public sealed partial class PlanBranches(
         await using var watching = _time.CreateTimer(
             _ =>
             {
-                if (Aborts(log.Plan) is { } now && now != before)
+                // Where the pauses could not be read at the start, the first good read is what is compared with.
+                if (Aborts(log.Plan) is { } now && now != (before ??= now))
                 {
                     aborted.Cancel();
                 }

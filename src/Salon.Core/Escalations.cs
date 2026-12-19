@@ -92,8 +92,8 @@ public static class Escalations
         || key.StartsWith(HeldKeys, StringComparison.Ordinal);
 
     /// <summary>
-    /// What the key begins with that records that a pause held a turn on something the person said to the Desk, so
-    /// that the server gives the turn after Resume.
+    /// What the key begins with that records that a pause held a turn on something the person said to the Desk, or
+    /// that an abort cut one on anything, so that the server gives the turn after Resume.
     /// </summary>
     public const string HeldKeys = "held:";
 

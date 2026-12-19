@@ -697,7 +697,7 @@ public sealed class PlanCheck
 
         if (recorded.Count < recheck.Failed.Count)
         {
-            output.WriteLine("Not every run was recorded: what it was for no longer stands.");
+            output.WriteLine("Not every run was recorded: it was aborted, or what it was for no longer stands.");
         }
 
         return recorded.Any(ran => ran.Failed is not null) ? Program.Escalated : Program.Ok;

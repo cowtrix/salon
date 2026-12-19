@@ -383,6 +383,83 @@ public sealed class PauseHoldTests : IDisposable
             Assert.DoesNotContain(TaskState.Fold(_repo.Events(id)).Outcome, new[] { TaskOutcome.Running, TaskOutcome.Paused, TaskOutcome.Escalated }));
     }
 
+    [Theory]
+    [InlineData("the desk, on a word of the person's")]
+    [InlineData("the desk, on its task's escalation")]
+    [InlineData("an owner")]
+    [InlineData("a specialist")]
+    public async Task A_cut_turn_is_given_again_after_resume_with_what_it_was_told(string whose)
+    {
+        _repo.WriteConfig(DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/**"] } } });
+        _repo.Write("docs/salon/specialists/migration.json", """
+            { "name": "migration", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
+              "workflows": ["docs"], "cap": 800 }
+            """);
+        _repo.Commit("define");
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, "migration", activations.Look(repository, "migration").Difference!).Refusal);
+        var sessions = Path.Combine(_data.Path, "sessions");
+        var script = Script(Passing) with { Sessions = sessions, Replies = [new FakeReply { Say = "seen" }] };
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var (node, folder, turn, command) = whose switch
+        {
+            "an owner" => (PauseNode.Owner(One.ToString()), OwnerRoom.Folder(_data.Path, _listed.Key, One), "owner", new[] { "plan", "owner", One.ToString() }),
+            "a specialist" => (PauseNode.Specialist("migration"), SpecialistRoom.Folder(_data.Path, _listed.Key, "migration"), "specialist", ["specialist", "turn", _listed.Key, "migration"]),
+            _ => (PauseNode.Desk, DeskRoom.Folder(_data.Path, _listed.Key), "desk", ["desk", "turn", _listed.Key]),
+        };
+        var settings = new ConversationSettings(folder, _repo.Root, "model-a", "");
+        var told = "Count the files.";
+        switch (whose)
+        {
+            case "the desk, on a word of the person's":
+                host.Say(settings, ConversationState.Human, told);
+                break;
+            case "the desk, on its task's escalation":
+                told = "It could not count the files.";
+                Task("dispatched", null, new Escalated { StepId = "implement", Reason = told });
+                var log = Path.Combine(_repo.TasksDirectory, "dispatched", "events.jsonl");
+                var events = new EventStore(log).ReadAll();
+                File.Delete(log);
+                var rewritten = new EventStore(log);
+                foreach (var e in events)
+                {
+                    rewritten.Append(e is TaskStarted started ? started with { DispatchedBy = Desk.Dispatcher } : e);
+                }
+
+                var room = TestEngine.Of<DeskRoomFactory>(_repo.Source).For(_data.Path, _listed.Key, _repo.Root, ["reviewed"], "model-a", ConfigLoader.Load(_repo.Root));
+                Assert.True(room.EscalationDue());
+                room.ReportTasks(host);
+                break;
+            default:
+                var line = host.Say(settings, ConversationState.Salon, told);
+                host.Record(settings, new OwnerTold { Key = "matter", Line = line });
+                break;
+        }
+
+        // The turn is under way, and its process holds the conversation.
+        var said = ConversationHost.Read(folder);
+        new EventStore(Path.Combine(folder, ConversationHost.LogFile)).Append(new TurnStarted
+        {
+            Turn = 1, SessionId = "s", Fresh = true, UpTo = said.Pending.Last().Seq, Standing = "mark", Provider = "fake", Model = "model-a", Seq = said.LastSeq + 1,
+        });
+        var processes = new EndsOne { Ends = "turn" };
+        processes.Held["turn"] = TaskLock.Take(folder, "conversation");
+        var moves = TestEngine.SimulatedPauseMoves(_data.Path, _repo.Root, _repo.Source, processes);
+
+        var aborted = moves.Abort(node);
+        Assert.False(aborted.Failed, string.Join('\n', aborted.Lines));
+        Assert.False((await moves.ResumeAsync(node, _ => System.Threading.Tasks.Task.FromResult((true, "")))).Failed);
+        await Look(Server());
+
+        Assert.Contains(turn, _commands.Made);
+        var (exit, output) = await InProcessSalon.RunAsync(
+            _repo.Root, _data.Path, _repo.Source, services => services.AddSingleton<ProviderMaker>((_, _) => new FakeProvider(script)), command);
+        Assert.True(exit == Program.Ok, output);
+        Assert.Contains(told, string.Join('\n', Directory.GetFiles(sessions).SelectMany(File.ReadAllLines)));
+        Assert.Empty(ConversationHost.Read(folder).Pending);
+    }
+
     /// <summary>Ends the one task named, whose driver's lock a test holds.</summary>
     private sealed class EndsOne : IProcessEnder
     {
@@ -646,5 +723,7 @@ public sealed class PauseHoldTests : IDisposable
         public System.Threading.Tasks.Task<CommandOutcome> DeskTurnAsync(string repository) => Make("desk");
 
         public System.Threading.Tasks.Task<CommandOutcome> OwnerTurnAsync(string repository, Address plan) => Make("owner");
+
+        public System.Threading.Tasks.Task<CommandOutcome> SpecialistTurnAsync(string repository, string name) => Make("specialist");
     }
 }

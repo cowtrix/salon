@@ -234,7 +234,8 @@ public sealed class PauseMoves(
 
             try
             {
-                if (new ConversationHost(null, time).Cut(folder))
+                var wakes = folder == DeskRoom.Folder(dataFolder, repositoryKey);
+                if (new ConversationHost(null, time).Cut(folder, wakes))
                 {
                     lines.Add($"{Capital(whose)}'s turn: cut.");
                 }

@@ -219,8 +219,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// Records that an abort cut the turn under way, once the process that gave it is gone. False where no turn was
     /// under way.
     /// </summary>
+    /// <param name="wakes">
+    /// Records what still waits as held by a pause, for a Desk: the turn that was cut may have been its only reason
+    /// for one, as the word of the person's or the report of a task is.
+    /// </param>
     /// <exception cref="SalonSetupException">A process holds the conversation.</exception>
-    public bool Cut(string directory)
+    public bool Cut(string directory, bool wakes = false)
     {
         using var held = HoldTurn(directory);
         var store = Store(directory);
@@ -229,7 +233,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return false;
         }
 
-        Append(store, new TurnFinished { Turn = turn, Succeeded = false, Aborted = true });
+        var state = Append(store, new TurnFinished { Turn = turn, Succeeded = false, Aborted = true });
+        if (wakes && state.Pending.LastOrDefault() is { } waiting && !state.Told.ContainsKey($"{Escalations.HeldKeys}{waiting.Seq}"))
+        {
+            Append(store, new OwnerTold { Key = $"{Escalations.HeldKeys}{waiting.Seq}", Line = waiting.Seq });
+        }
+
         return true;
     }
 
