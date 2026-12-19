@@ -83,7 +83,11 @@ public class PlanActivityTests
         var checking = new ChecksBegun { Commit = Tip, Checks = ["build"], Why = BranchFailure.AfterTakingIn, AwaitsTurn = true };
         var conflict = Approved with { Conflict = new BranchConflict(Tip, "c2", ["src/a.cs"]) };
 
-        Assert.NotNull(Told(Approved with { Checking = checking, Owed = Tip }).Doing!.UnderPause()?.Check);
+        // Steps a and b are ready while the check runs: the check stays, and neither is said to be next.
+        var begun = Told(Approved with { Checking = checking with { AwaitsTurn = false }, Owed = Tip }).Doing!;
+        var landing = Told(Approved with { Checking = checking with { Why = BranchFailure.ForLanding, Gate = "d" } }, document: Built).Doing!;
+        Assert.Equal(("build", 0), (begun.UnderPause()!.Check, begun.UnderPause()!.Next.Count));
+        Assert.Equal("d", landing.UnderPause()!.Gate);
         Assert.Null(Told(Approved, new PlanHeldBy { Full = 4 }).Doing!.UnderPause());
         // The wait for the limit goes; the conflict the owner was to mend stays.
         var kept = Told(conflict, new PlanHeldBy { OwnerLimit = new(null) }).Doing!.UnderPause()!;

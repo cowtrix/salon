@@ -342,8 +342,13 @@ public static class Scenes
         world.AddPlan("demo", "Exports are taken up where they broke", finished: false, budget: (1_200, 20_000),
             Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running, false, running, held, gated),
             Step("b", "**Uploads show progress.** The page shows how far an upload got.", PlanStepState.Running, false, stopped));
-        // A wait the plan had when it was paused, which the column of a held plan does not say.
-        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { State = "No free place" });
+        // A check under way, which the column of a held plan says, and a step ready, which it does not say is next.
+        world.Doing(new(PlanDoingKind.Checking, "Checking after main moved")
+        {
+            State = "Checking",
+            Check = "build",
+            Next = [new("c", "Downloads are taken up again.")],
+        });
         world.AddPlan("demo", "Old reports are cleared away", finished: false, budget: (1_200, 20_000),
             Step("a", "**Reports are dated.** A report carries the day it was made.", PlanStepState.Waiting));
         world.Pause("demo", PauseNode.Plan("DEM-PL-1"));

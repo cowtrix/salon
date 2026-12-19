@@ -44,9 +44,10 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
 
     /// <summary>
     /// What is still said of a plan that a pause holds: a check under way, which the pause lets finish, and what the
-    /// plan stopped on. Null where this tells only of another wait.
+    /// plan stopped on. Null where this tells only of another wait. Nothing is said to be next, as a held plan starts
+    /// nothing; only a landing's own check keeps the gate it checks.
     /// </summary>
-    public PlanDoing? UnderPause() => Check is not null || Kind == PlanDoingKind.Stopped ? this
+    public PlanDoing? UnderPause() => Check is not null || Kind == PlanDoingKind.Stopped ? this with { Next = [], Gate = ChecksLanding ? Gate : null }
         : StoppedOn is { } stopped ? new(PlanDoingKind.Stopped, stopped)
         : null;
 
@@ -55,6 +56,9 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
 
     /// <summary>Whether <see cref="Check"/> has not begun, as another run of it is under way.</summary>
     public bool AwaitsTurn { get; init; }
+
+    /// <summary>Whether <see cref="Check"/> is a check of the landing at <see cref="Gate"/>.</summary>
+    public bool ChecksLanding { get; init; }
 
     /// <summary>When that check began to run, or to wait its turn.</summary>
     public DateTimeOffset? Since { get; init; }
@@ -191,7 +195,7 @@ public static class PlanActivity
                 Since = checking.At,
                 Tip = $"Commit {PlanChecksText.Short(checking.Commit)}",
             };
-            return checking.Why == BranchFailure.ForLanding ? told with { Gate = checking.Gate } : Starting(told);
+            return checking.Why == BranchFailure.ForLanding ? told with { Gate = checking.Gate, ChecksLanding = true } : Starting(told);
         }
 
         static PlanDoing Waits(string what, string? said = null) => new(PlanDoingKind.Waiting, what) { State = said };

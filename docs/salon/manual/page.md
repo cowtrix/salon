@@ -426,7 +426,8 @@
   of an agent under it is open: under a repository its Desk, plan owners and Specialists,
   under a plan its owner (`WorldView.PausingOverTurns`). A paused plan's column names no other
   wait, such as a free place; checks under way and what the plan stopped on stay
-  (`PlanDoing.UnderPause`), and no step of it is shown as next. A plan's step or part under
+  (`PlanDoing.UnderPause`), and no step of it is shown as next; only a landing's own checks
+  still name their gate. A plan's step or part under
   way whose every unfinished task is paused shows "Paused", or "Pausing" while one of them
   still runs; it is not said to have a pause of its own. A paused plan owner shows on the
   owner's mark, whose tip names what holds it, and in the plan's column, and does not pause
