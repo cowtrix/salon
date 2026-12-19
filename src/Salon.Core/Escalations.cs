@@ -234,7 +234,8 @@ public static class Escalations
     /// <summary>What a Desk is told of an escalation that a plan's owner did not settle.</summary>
     /// <param name="mayAdd">The most the Desk may add to the plan's budget for this; null where it may add nothing.</param>
     /// <param name="before">The owner's passing, where <paramref name="passed"/> is the Specialist's.</param>
-    public static string DeskText(Address plan, PlanEscalation escalation, EscalationPass passed, long? mayAdd = null, EscalationPass? before = null) =>
+    /// <param name="change">The change to the plan that waits on the person, given whole so that the Desk need not ask for it.</param>
+    public static string DeskText(Address plan, PlanEscalation escalation, EscalationPass passed, long? mayAdd = null, EscalationPass? before = null, PlanChange? change = null) =>
         (before is null
             ? $"Plan {plan} has something its owner did not settle. {escalation.Text} "
             : $"Plan {plan} has something that neither its owner nor its Specialist settled. {escalation.Text} {Passing(before)} ")
@@ -242,7 +243,9 @@ public static class Escalations
         + (mayAdd is { } most
             ? $"You may add to this plan's budget once, by at most {most} weighted tokens and no more than the repository may still spend: call `{Core.Desk.AddPlanBudget}` with `plan` `{plan}` and `tokens`. Salon then has its stopped tasks go on. You have no other tool that acts on a plan or its tasks. If you do not add, say what you make of it, "
             : "You have no tool that acts on a plan or its tasks. Say what you make of it, above all a cause that lies outside the plan, ")
-        + $"and call `{Tool}` with `about` `{DeskAbout(plan, escalation.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without.";
+        + $"and call `{Tool}` with `about` `{DeskAbout(plan, escalation.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without."
+        + (change is null ? "" : $"\n\nHere is the change to the plan that waited when salon wrote this. `{Core.Desk.ReadPlanChanges}` gives what waits now.\n"
+            + Core.Desk.Cut(Core.Desk.ChangeText(plan, change), Core.Desk.ChangesLimit, $"Call `{Core.Desk.ReadPlanChanges}` with `plan` `{plan}` to read more of it."));
 
     /// <summary>A line as it is kept: on one line, its ends trimmed.</summary>
     public static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

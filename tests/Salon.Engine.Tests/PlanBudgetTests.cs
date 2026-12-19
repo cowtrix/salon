@@ -558,7 +558,7 @@ public sealed class PlanBudgetTests : IDisposable
     private static IReadOnlyList<EscalationPass> Passes(SimulatedTestRepo repo) => new PlanLog(repo.Root, One).State().Passes;
 
     /// <summary>A plan at 1,100 of 1,000 tokens, which its owner did not settle and the Desk has been told of.</summary>
-    private async Task<(SimulatedTestRepo Repo, OwnerNews News)> OutAndWithTheDesk()
+    private async Task<(SimulatedTestRepo Repo, OwnerNews News)> OutAndWithTheDesk(Action<SimulatedTestRepo>? meanwhile = null)
     {
         var repo = Approved();
         var news = News(repo);
@@ -567,9 +567,47 @@ public sealed class PlanBudgetTests : IDisposable
         await UsedUp(repo);
         Assert.Single(news.Due());
         await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider()));
+        meanwhile?.Invoke(repo);
         Assert.NotNull(news.Pass());
         Assert.Equal("budget", Assert.Single(Passes(repo)).About);
         return (repo, news);
+    }
+
+    private static void ProposeThree(SimulatedTestRepo repo, string text, string why) =>
+        Assert.Empty(PlanChanges.Propose(PlanLandings.Open(repo.Root, repo.Source), One, $"- [ ] [[d]] {text}", null, 500, why, TimeProvider.System).Refusals);
+
+    [Fact]
+    public async Task The_desk_is_given_the_change_that_waits_with_an_escalation_and_can_read_the_one_that_replaced_it()
+    {
+        var (repo, _) = await OutAndWithTheDesk(repo => ProposeThree(repo, "Three, and tell of a damaged record.", "Abort is not safe."));
+        using var __ = repo;
+        var told = Assert.Single(SaidToDesk);
+        Assert.Contains("Change 1 to plan TST-PL-1 waits", told);
+        Assert.Contains("Abort is not safe.", told);
+        Assert.Contains("Three, and tell of a damaged record.", told);
+        Assert.Contains("adds 500 weighted tokens", told);
+        Assert.Contains("Approved steps it changes: d.", told);
+
+        ProposeThree(repo, "Three, and tell of a process left running.", "Abort misses more.");
+        var read = await ReadChange(repo);
+
+        Assert.Contains("Change 2 to plan TST-PL-1 waits", read);
+        Assert.Contains("takes the place of change 1", read);
+        Assert.Contains("process left running", read);
+        Assert.DoesNotContain("damaged record", read);
+
+        PlanChanges.Reject(PlanLandings.Open(repo.Root, repo.Source), One, 2, null, TimeProvider.System);
+        read = await ReadChange(repo);
+
+        Assert.Contains("No change to plan TST-PL-1 waits", read);
+        Assert.DoesNotContain("process left running", read);
+    }
+
+    private async Task<string> ReadChange(SimulatedTestRepo repo)
+    {
+        var room = Desk(repo);
+        var host = TestEngine.Conversations();
+        return (await room.Tools(host).CallAsync(Core.Desk.ReadPlanChanges, ["TST-PL-1"], CancellationToken.None)).Text;
     }
 
     private sealed class Resuming : IPlanCommands

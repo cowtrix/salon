@@ -500,6 +500,27 @@ public sealed class DeskRoom
             }
         }
 
+        private ToolCallResult PlanChangeWaiting(string given)
+        {
+            if (Addresses.Parse(given.Trim()) is not { Kind: Addresses.Plan } plan)
+            {
+                return Refused("Give `plan` the plan's address, such as SAL-PL-2.");
+            }
+
+            try
+            {
+                return new ToolCallResult(
+                    new PlanLog(room._archive.Root, plan).State().Change is { } change
+                        ? Desk.Cut(Desk.ChangeText(plan, change), Desk.FileLimit)
+                        : $"No change to plan {plan} waits for the user's decision.",
+                    0);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"The plan's log could not be read just now: {e.Message}");
+            }
+        }
+
         private ToolCallResult AddPlanBudget(string given, string tokens)
         {
             if (Addresses.Parse(given.Trim()) is not { Kind: Addresses.Plan } plan)
@@ -594,9 +615,10 @@ public sealed class DeskRoom
                 Desk.PassUp when select is [{ } about, { } line] => PassUp(about, line, "", ""),
                 Desk.PassUp when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
+                Desk.ReadPlanChanges when select is [{ } plan] => PlanChangeWaiting(plan),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 

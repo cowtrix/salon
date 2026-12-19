@@ -156,6 +156,25 @@ public static class Desk
     public const string Note = "note";
     public const string RepositoryState = "repository_state";
     public const string PassUp = Escalations.Tool;
+    public const string ReadPlanChanges = "plan_changes";
+
+    /// <summary>
+    /// What a Desk is given of the change to a plan that waits on the person. The step lines come last, so that a
+    /// cut takes from them first.
+    /// </summary>
+    public static string ChangeText(Address plan, PlanChange change) => string.Join('\n',
+    [
+        $"Change {change.Number} to plan {plan} waits for the user's decision. The plan's document does not hold it."
+            + (change.Replaces is { } was ? $" It takes the place of change {was}, which no longer waits." : ""),
+        "Why, as the plan's owner says it:",
+        SetIn(change.Why, int.MaxValue),
+        change.Touches.Count > 0 ? $"Approved steps it changes: {string.Join(", ", change.Touches)}." : "It changes none of the approved steps.",
+        change.Budget > 0 ? $"It adds {change.Budget} weighted tokens to the plan's budget." : "It adds nothing to the plan's budget.",
+        "How the plan would differ from what was approved:",
+        SetIn(string.Join('\n', change.Difference), int.MaxValue),
+        "The step lines proposed:",
+        SetIn(change.Lines, int.MaxValue),
+    ]);
 
     /// <summary>What salon says to the Desk of an answer to one of its forks. An answer in words only is told as words.</summary>
     public static string ForkAnswerLine(ForkPut put, ForkAnswered answer)
@@ -262,7 +281,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -372,6 +391,7 @@ public static class Desk
             ["longestTitle"] = $"{Escalations.LongestTitle}",
             ["suggestion"] = Escalations.Suggesting(),
             ["addPlanBudget"] = AddPlanBudget,
+            ["planChanges"] = ReadPlanChanges,
             ["listeners"] = SpecialistListening.Tool,
             ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
             ["conditions"] = Conditions(config),
