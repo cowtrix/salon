@@ -77,11 +77,9 @@ public static class ModelSelection
                 continue;
             }
 
-            var role = step.Library is { } library && (step.ModelFallback || step.Model.Length == 0)
-                ? config.RoleModels.GetValueOrDefault(library) : null;
-            var name = workflow.StepModels?.GetValueOrDefault(step.Id) ?? role ?? step.Model;
+            var (name, origin) = Chosen(workflow, step, config);
             var choice = Find(config, name);
-            if (choice is null && (role is not null || workflow.StepModels?.ContainsKey(step.Id) == true))
+            if (choice is null && origin != ModelOrigin.Step)
             {
                 refusal = $"Step '{step.Id}' names '{name}', which salon.json does not map.";
                 return workflow;
@@ -97,6 +95,20 @@ public static class ModelSelection
         }
 
         return workflow with { Steps = steps };
+    }
+
+    /// <summary>The configured name an agent step is to run on, and where it was chosen.</summary>
+    internal static (string Name, ModelOrigin Origin) Chosen(Workflow workflow, Step step, SalonConfig config)
+    {
+        if (workflow.StepModels?.GetValueOrDefault(step.Id) is { } chosen)
+        {
+            return (chosen, ModelOrigin.StepModels);
+        }
+
+        return step.Library is { } library && (step.ModelFallback || step.Model.Length == 0)
+            && config.RoleModels.GetValueOrDefault(library) is { } role
+                ? (role, ModelOrigin.RoleDefault)
+                : (step.Model, ModelOrigin.Step);
     }
 
     public static IReadOnlyDictionary<string, string> Ids(Workflow workflow, SalonConfig config)

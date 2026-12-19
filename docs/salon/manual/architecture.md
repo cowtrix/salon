@@ -307,3 +307,54 @@ own rules.
 Everything under today's rules can change with the configuration, the repository's workflow files,
 the Specialist, the provider or the build. That includes eligibility, the paths refused and whether
 a delegation allows the task. A delegation that is missing today was not necessarily missing then.
+
+## Previewing a profile
+
+`salon profile preview` ([commands.md](commands.md#previewing-a-profile)) puts a workflow as
+ordinary selection gives it beside the same workflow under a profile. It writes nothing, and no
+profile takes effect anywhere in salon.
+
+### What each project does
+
+| Project | Does |
+|---|---|
+| `Salon.Core` | holds the values. Reads a trial's bytes as data (`TrialDocument`), digests each declaration (`PluginDeclaration`, `ProfileDeclaration`), resolves (`ProfileResolver`), describes a selection (`SelectionDescription`) and compares (`ProfileComparison`). It reads no file |
+| `Salon.Engine` | reads the one trial file (`TrialFile`). Takes a workflow through a start's binding and checks, `ConfigLoader.Bind` and `ConfigLoader.RequireAtStart`, without starting a task (`OrdinarySelection`). Puts the two sides together (`ProfilePreview`) |
+| `Salon.Cli` | reads the workflow and `salon.json`, prints, and sets the exit code (`ProfileCommand`) |
+
+### The order
+
+1. The command reads the trial, where one is given, and resolves the profile. A profile that cannot
+   be followed ends here, before the workflow and `salon.json` are read.
+2. It reads the workflow and `salon.json`, once each. Both sides start from that parsed workflow and
+   those settings.
+3. The ordinary side is checked with the workflow's assignments intact. It never passes through the
+   resolver. A refusal here ends the comparison, even where the profile would mend it
+   (`A_workflow_refused_today_is_never_presented_as_a_safe_change`,
+   `A_stale_assignment_fails_the_ordinary_side_even_on_the_overridden_review`).
+4. A choice for a step the workflow does not have, or one that is no review, is refused. There is
+   then no candidate.
+5. `ProfileComparison.Apply` puts each supplied review's model in the step models of a copy and
+   clears that step's assignment. The copy is bound and checked afresh. Other steps keep their
+   choices and assignments. With no choice, as under the shipped `default`, no copy is made: the
+   candidate is the same workflow, checked and described a second time.
+
+### What counts as a difference
+
+| Difference | When |
+|---|---|
+| model | a step's provider, model id or weight differs, or the proposed model is not mapped |
+| source only | the provider, id and weight are the same under another configured name, origin or supplier. Every supplied step is listed, even where its model does not change |
+| definition | anything else in the workflow or a step differs, apart from step models and assignments (`A_difference_outside_what_is_described_is_not_missed`) |
+
+`ProfileComparison` finds these. The command treats a definition difference, or a difference that no
+plugin supplies, as a failure: neither side is to be relied on.
+
+### What is outside the answer
+
+- A plan's territory and delegation. The question is about a standalone task.
+- A provider other than the one `salon.json` names.
+- Whether a provider is available. A start makes the providers its steps need and checks that each
+  agent step has one. Preview does neither.
+- The tools an attempt is offered.
+- Whatever else a start can refuse for, such as the spending limit or a pause.

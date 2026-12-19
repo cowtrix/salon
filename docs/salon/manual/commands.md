@@ -211,6 +211,77 @@ salon explain SAL-TK-12 implement --role
 
 A refusal ends with exit code 4. An option it does not know ends with exit code 1.
 
+## Previewing a profile
+
+```
+salon profile preview <workflow>
+salon profile preview <workflow> --file trial.json --profile second
+```
+
+It asks what would change if a different model judged a step. `<workflow>` is a built-in name or
+a workflow file, as for `salon task`. The first form compares ordinary selection with the shipped
+`default` profile, which changes nothing, and needs no file. The second runs a trial: it reads one
+local file, such as this one. Here `other` stands for a configured model name that differs from
+the usual reviewer and the author.
+
+```json
+{
+  "version": 1,
+  "plugins": [
+    { "id": "alternative", "revision": "1", "requires": [],
+      "review": { "step": "review", "model": "other" } }
+  ],
+  "profiles": [
+    { "id": "second", "parent": "default", "enable": ["alternative"] }
+  ]
+}
+```
+
+`version` is 1 and every field shown is required. `plugins` and `profiles` may be empty. Ids are a
+letter, then letters, digits, `_` or `-`. A profile has one parent, `default` or another profile,
+and `default` cannot be redefined. A UTF-8 byte order mark at the start of the file is skipped.
+Paths are resolved from the folder the command runs in.
+
+The output gives:
+
+- the workflow and its source;
+- the steps in workflow order, with each agent step's provider, model and weight and where the
+  model was chosen, and beneath a changed step what a plugin proposes;
+- whether the two sides agree;
+- for each change, the author the step judges and its model, the old and the new model, and the
+  chain from the profile to the plugin that supplies it. The same provider, model and weight under
+  another name or supplier is a change of source only;
+- the checks, write scopes, rights and gates, which no profile changes;
+- each declaration involved, with its source, revision and digest.
+
+A weight describes a relative charge. How many tokens a step uses is unknown, and a choice asks for
+no extra turn or access.
+
+It only reads: the trial file, the workflow and `salon.json`. It makes no provider, runs no check,
+starts no server, and creates no task, approval or working copy. **No profile takes effect**, and
+the next task is chosen as before. It asks about a task of no plan, started with the provider that
+`salon.json` names. A task started with another provider can select differently. A plan's
+territory, delegation and whether a provider is available now are outside the answer.
+
+It refuses, and names the side and the sources:
+
+- `--file` or `--profile` without the other, a repeated option or an unknown one;
+- a workflow or trial file that is missing or cannot be read as one. What the file holds is not
+  repeated: the file, and the JSON path or the line where known, are named;
+- a profile that cannot be followed: a missing profile or plugin, or a cycle;
+- two plugins that supply one step. Both are named with the chain to each; select a profile that
+  enables only one of them;
+- the ordinary side, where the workflow would be refused as it stands today;
+- the proposed side, where a plugin names a step that is no review or a model that is not mapped,
+  or puts a review on its author's model;
+- two sides that differ where no plugin asks for it.
+
+| Exit code | Means |
+|---|---|
+| 0 | a valid comparison, whether the sides agree or a plugin changes a step |
+| 1 | the command is not valid, or the workflow or trial file is missing or cannot be read as one |
+| 4 | the profile or a side of the comparison is refused, or salon could not be set up: no repository, or no readable `salon.json` |
+
 ## What a command waits for
 
 `task`, `resume`, `retry`, `decide`, `budget` and `answer` return once a process of their own has

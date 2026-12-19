@@ -304,3 +304,136 @@ stay unknown, and none should hold credentials or an endpoint's secret.
   capabilities and the adapter's revision, and whether the tools were served at an address.
 - When the driver judges a delegated task, the grant it judged by.
 - When a request is handed to a provider, that it was.
+
+## What the preview found
+
+The second plan added [`salon profile preview`](manual/architecture.md#previewing-a-profile). A trial
+profile can change the model of a review, and nothing takes effect. This records what that showed and
+what it left open. The tests named here run salon's code inside the test process, those of the
+comparison on a simulated repository. None runs a built `salon` on a real repository.
+
+### The default comparison
+
+`ProfilePreviewTests.The_default_profile_agrees_with_what_the_driver_requests` compares the shipped
+`default` with the requests a capturing provider received from the real driver. For each step that
+runs on a model, the model id requested equals the id on the ordinary side and on the candidate side.
+
+It does so for six cases:
+
+| Case | Workflow |
+|---|---|
+| a built-in | `direct` |
+| a role default | `direct`, with the repository's default for `review` |
+| step models | `direct`, with a choice for `review` |
+| a repository file | a copy of `direct` under its own id |
+| a repository file with a built-in's id | a copy of `direct` under the id `reviewed` |
+| an assembly | one built by `Assembly.Build`, handed over as a value and not read from a file |
+
+It compares model ids only. It says nothing about provider, weight, rights, write scopes or tools, about
+other built-ins, or about a task of a plan.
+
+`default` supplies no overrides. With none, `ProfileComparison.Apply` returns the workflow it was given,
+so no copy is made and the two sides describe one value. Agreement shows that going through the
+resolver changes nothing. It does not show that applying a choice to a copy changes nothing else, and it
+does not show that today's choices, such as role defaults and step models, could be expressed as a
+profile's contributions.
+
+A changed review has its own test,
+`A_changed_reviewer_is_the_only_difference_and_runs_as_the_same_choice_written_by_hand`. There the
+candidate's model ids equal what the driver requests when the same choice is written into the step
+models.
+
+### What is missing
+
+- A contribution is one model choice for one existing review (`PluginDeclaration`). Roles, steps, order,
+  checks, rights and gates cannot be supplied. Ordered additions are not designed.
+- The comparison is kept in memory. No record of it is written.
+- Each declaration has a digest of its own, and no digest covers the selection as a whole. A digest
+  covers the ids a declaration names, not the contents behind them: a profile's covers what it lists
+  in `enable`, a plugin's what it lists in `requires`, and neither covers those plugins' own fields
+  (`PluginDeclaration.Canonical`, `ProfileDeclaration.Canonical`).
+- The workflow is named by its built-in name or path only. `salon.json` is named only where something
+  is wrong: it is missing, cannot be read or is not valid, a side is refused, or the sides differ where
+  no plugin asks. A successful preview does not name it. Neither has a digest. So two outputs cannot
+  show that they had the same inputs (`ProfileCommand.Run`, `ProfileCommand.Sources`).
+- A refusal of the profile itself, such as a conflict or a missing plugin, names each declaration and
+  its file, but gives no revision or digest (`ProfileCommand.Unresolved`).
+- A trial profile's revision is the document's version. A plugin's revision is whatever its document
+  says, and nothing holds it to the contents.
+- Some faults in `salon.json` are reported without naming the setting. An empty entry in `protectedPaths`
+  is one: the output says only that the file is not valid (`SalonJson.ParseConfig`,
+  `ProfileCommand.Place`).
+
+### What a later comparison would need to keep
+
+To repeat a comparison, or to rely on one later, a plan would need these. It designs the record. A
+digest identifies contents, but cannot recover them.
+
+| Input | Does preview have it? | Is it shown? |
+|---|---|---|
+| The workflow as parsed, with role texts, step models and assignments | in memory | in part: each step's kind, judged steps, model, checks, write scope, rights and gate. Not role texts, inputs or loops |
+| The workflow's source | the built-in's name or the full path. Not the file's bytes | the name or path, with no digest |
+| The settings that decide binding and the start's checks: models, weights, role models, territories, checks, rights and protected paths | the parsed `salon.json`, in memory | only their effect on the steps. The file's name or path, only where the file or a side is at fault, as above |
+| The provider | the one `salon.json` names | beside each mapped model. What the provider can do is not asked |
+| The fields of every selected declaration | in memory, between the edges and the choices | in part: each changed step's new model, not the whole declaration |
+| Each declaration's source, revision and digest | yes | yes, except where the profile is refused |
+| The edges between declarations | yes, all of them (`ProfileResolution.Edges`) | one shortest chain for each change. For a conflict, every route to a supplier |
+| The build, which gives the built-in workflows, the built-in rules and the encoding behind a digest | it is the program running | no |
+
+### Facts apart from authority
+
+**Facts about definitions** are what a declaration says, where it came from, its digest, and what it
+would change. A valid comparison adds that the candidate would pass a start's checks under the settings
+just read.
+
+**Authority to use a definition** is who approved it, for which repository, for which contents and
+access, and whether that approval still holds.
+
+Preview establishes only facts. A valid preview approves nothing. Nor does a matching digest, or a file
+in a checkout. No approval of a profile or a plugin exists today. Its design is left to the later plans.
+
+### A dependency changes and the profile does not
+
+Each plugin supplies one review choice, and two may not supply the same step. So a profile that selects
+two plugins needs a workflow with two reviews. Suppose a workflow file whose reviews are `review` and
+`final-review`, and this trial:
+
+```json
+{
+  "version": 1,
+  "plugins": [
+    { "id": "house", "revision": "1", "requires": ["careful"],
+      "review": { "step": "review", "model": "other" } },
+    { "id": "careful", "revision": "1", "requires": [],
+      "review": { "step": "final-review", "model": "other" } }
+  ],
+  "profiles": [
+    { "id": "second", "parent": "default", "enable": ["house"] }
+  ]
+}
+```
+
+`second` enables `house`, which requires `careful`. Then only the model of `careful` changes, from
+`other` to `third`. Its revision stays `1`. Assume that `other` and `third` are mapped to different model
+ids, and that neither is the model of an author or of a review as ordinary selection has it.
+
+| | Before | After |
+|---|---|---|
+| Digest of profile `default` | `D` | `D` |
+| Digest of profile `second` | `S` | `S` |
+| Digest of plugin `house` | `H` | `H` |
+| Digest of plugin `careful`, revision `1` | `C1` | `C2` |
+| `review`, proposed | `other` | `other` |
+| `final-review`, proposed | `other` | `third` |
+
+The letters stand for digests. `ProfileResolverTests.Changing_a_required_plugin_changes_only_its_own_entry_in_the_trace`
+holds the trace: the required plugin's digest changes under the same revision, and the profile's lineage,
+the edges and the requiring plugin's entry do not.
+
+The rest is reasoning from `ProfileComparison` and `ProfileCommand`; no test runs this example. Both
+runs report a changed model at `review` and at `final-review`, and succeed. The second shows `third` as
+the new model of `final-review`, and `C2` beside `careful`. The chain stays
+`profile 'second' -> plugin 'house' -> plugin 'careful'`. The old model is still the ordinary one, not
+`other`: preview compares with ordinary selection, never with an earlier preview. Someone who checked
+only the profile's digest would miss the change. Had `third` been the author's model, the proposed side
+would have been refused.

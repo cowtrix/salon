@@ -47,6 +47,10 @@ public static class SalonJson
         {
             throw new JsonException($"The workflow document names something twice: {e.Message}");
         }
+        catch (JsonException e) when (e.Path is null)
+        {
+            throw Bad("steps", e.Message);
+        }
 
         var workflow = document.Deserialize<Workflow>(Indented) ?? throw new JsonException("The workflow document is empty.");
         object?[] values =
@@ -144,16 +148,19 @@ public static class SalonJson
     public static SalonConfig ParseConfig(string json)
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-        var weights = Weights(document);
-        var providers = Providers(document);
-        CheckRightsShape(document);
-        var readers = CheckForms(document, out var claims, out var ignores, out var landingOnly, out var alone);
-        ToolClaims(document);
+        var weights = In("models", () => Weights(document));
+        var providers = In("providers", () => Providers(document));
+        In("rights", () => { CheckRightsShape(document); return true; });
+        Dictionary<string, IReadOnlyDictionary<string, int>> claims = [];
+        Dictionary<string, IReadOnlyList<string>> ignores = [];
+        HashSet<string> landingOnly = [], alone = [];
+        var readers = In("checks", () => CheckForms(document, out claims, out ignores, out landingOnly, out alone));
+        In("tools", () => { ToolClaims(document); return true; });
         using (var raw = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
         {
             if (raw.RootElement.ValueKind == JsonValueKind.Object && raw.RootElement.TryGetProperty("scopes", out var scopes))
             {
-                RefuseRepeatedScopes(scopes);
+                In("scopes", () => { RefuseRepeatedScopes(scopes); return true; });
             }
         }
 
@@ -161,7 +168,7 @@ public static class SalonJson
         config = config with { Weights = weights, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
-            throw new JsonException("limit must have tokens greater than zero, and hours from 1 to 24.");
+            throw Bad("limit", "limit must have tokens greater than zero, and hours from 1 to 24.");
         }
 
         if (config.Models is null || config.Checks is null || config.ProtectedPaths is null || config.ContextFiles is null
@@ -172,118 +179,141 @@ public static class SalonJson
 
         if (config.StepTimeoutMinutes is <= 0 or > SalonConfig.LongestStepTimeoutMinutes || config.CompressAt <= 0)
         {
-            throw new JsonException($"stepTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}, and compressAt greater than zero.");
+            throw Bad(
+                config.CompressAt <= 0 ? "compressAt" : "stepTimeoutMinutes",
+                $"stepTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}, and compressAt greater than zero.");
         }
 
         if (config.ToolTimeoutMinutes is <= 0 or > SalonConfig.LongestStepTimeoutMinutes)
         {
-            throw new JsonException($"toolTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
+            throw Bad("toolTimeoutMinutes", $"toolTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
         if (config.CheckTimeoutMinutes is <= 0 or > SalonConfig.LongestStepTimeoutMinutes)
         {
-            throw new JsonException($"checkTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
+            throw Bad("checkTimeoutMinutes", $"checkTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
         if (config.TakeInIntervalMinutes is < 0 or > SalonConfig.LongestStepTimeoutMinutes)
         {
-            throw new JsonException($"takeInIntervalMinutes must be from 0 to {SalonConfig.LongestStepTimeoutMinutes}.");
+            throw Bad("takeInIntervalMinutes", $"takeInIntervalMinutes must be from 0 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
         if (config.Board is not { MaxActiveDays: >= 1 and <= BoardConfig.LongestDays, ArchiveDays: >= 1 and <= BoardConfig.LongestDays })
         {
-            throw new JsonException($"board must have maxActiveDays and archiveDays from 1 to {BoardConfig.LongestDays}.");
+            throw Bad("board", $"board must have maxActiveDays and archiveDays from 1 to {BoardConfig.LongestDays}.");
         }
 
         if (config.Board.ArchiveDays < config.Board.MaxActiveDays)
         {
-            throw new JsonException($"board.archiveDays is {config.Board.ArchiveDays} and may not be less than board.maxActiveDays, which is {config.Board.MaxActiveDays}.");
+            throw Bad("board.archiveDays", $"board.archiveDays is {config.Board.ArchiveDays} and may not be less than board.maxActiveDays, which is {config.Board.MaxActiveDays}.");
         }
 
         if (string.IsNullOrWhiteSpace(config.Provider) || config.ProviderOptions is null
             || config.ProviderOptions.Any(o => o.Value is null || !o.Key.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || o.Key.Length == 0 || o.Key.StartsWith('-')))
         {
-            throw new JsonException("provider must be named, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
+            throw Bad(
+                string.IsNullOrWhiteSpace(config.Provider) ? "provider" : "providerOptions",
+                "provider must be named, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
         }
 
         if (config.RoleModels is null)
         {
-            throw new JsonException("roleModels must map roles to model names.");
+            throw Bad("roleModels", "roleModels must map roles to model names.");
         }
 
         foreach (var (role, name) in config.RoleModels)
         {
             if (string.IsNullOrWhiteSpace(name) || ModelSelection.Find(config, name) is not { } choice)
             {
-                throw new JsonException($"The role '{role}' names an unknown model '{name}'.");
+                throw Bad("roleModels", $"The role '{role}' names an unknown model '{name}'.");
             }
 
             if (role is "desk" or "owner" or "specialist" ? choice.Provider != config.Provider
                 : StepLibrary.Find(role)?.Kind is not (StepKind.Author or StepKind.Verify))
             {
-                throw new JsonException($"Give '{role}' a library agent role, or use the default provider for desk, owner and specialist.");
+                throw Bad("roleModels", $"Give '{role}' a library agent role, or use the default provider for desk, owner and specialist.");
             }
         }
 
         if (config.Prefix is not null && !Addresses.IsPrefix(config.Prefix))
         {
-            throw new JsonException($"prefix must be three capital letters or digits, and is '{config.Prefix}'.");
+            throw Bad("prefix", $"prefix must be three capital letters or digits, and is '{config.Prefix}'.");
         }
 
         if (config.Running is < 1)
         {
-            throw new JsonException($"running must be 1 or more, and is {config.Running}.");
+            throw Bad("running", $"running must be 1 or more, and is {config.Running}.");
         }
 
         if (config.LandAs is not (null or SalonConfig.Merge or SalonConfig.Squash))
         {
-            throw new JsonException($"landAs must be \"{SalonConfig.Merge}\" or \"{SalonConfig.Squash}\", and is \"{config.LandAs}\".");
+            throw Bad("landAs", $"landAs must be \"{SalonConfig.Merge}\" or \"{SalonConfig.Squash}\", and is \"{config.LandAs}\".");
         }
 
         if (config.Checks.ContainsKey(Plans.CheckName))
         {
-            throw new JsonException($"checks may not define '{Plans.CheckName}': it is salon's own check of the plans.");
+            throw Bad("checks", $"checks may not define '{Plans.CheckName}': it is salon's own check of the plans.");
         }
 
         if (config.Landing is { } landing && (landing.Count == 0 || landing.Any(c => c is null || !config.Checks.ContainsKey(c))))
         {
-            throw new JsonException("landing must name one or more checks, each defined among checks. Leave it out to run the checks a task runs.");
+            throw Bad("landing", "landing must name one or more checks, each defined among checks. Leave it out to run the checks a task runs.");
         }
 
         if (config.LandingOnly.FirstOrDefault(c => config.Landing?.Contains(c) != true) is { } unrun)
         {
-            throw new JsonException($"The check '{unrun}' is for landings only, and landing does not name it, so nothing would run it.");
+            throw Bad("checks", $"The check '{unrun}' is for landings only, and landing does not name it, so nothing would run it.");
         }
 
         if (config.Escalation is { Acts: < 0 } or { TopUp: <= 0 or > 1 } || config.Escalation?.TopUp is { } part && double.IsNaN(part))
         {
-            throw new JsonException("escalation must have acts of 0 or more, and topUp above 0 and at most 1.");
+            throw Bad("escalation", "escalation must have acts of 0 or more, and topUp above 0 and at most 1.");
         }
 
         if (config.ProviderOptions.Keys.FirstOrDefault(SalonConfig.ReservedOptions.Contains) is { } reserved)
         {
-            throw new JsonException($"providerOptions names '{reserved}', which salon sets itself.");
+            throw Bad("providerOptions", $"providerOptions names '{reserved}', which salon sets itself.");
         }
 
         if (config.Tools is null || ToolCommands.Problem(config) is not null)
         {
-            throw new JsonException(config.Tools is null ? "tools is null." : ToolCommands.Problem(config));
+            throw Bad("tools", config.Tools is null ? "tools is null." : ToolCommands.Problem(config)!);
         }
 
         var outside = config.ContextFiles.FirstOrDefault(LeavesRepository);
         if (outside is not null)
         {
-            throw new JsonException($"contextFiles names '{outside}', which is not a path inside the repository.");
+            throw Bad("contextFiles", $"contextFiles names '{outside}', which is not a path inside the repository.");
         }
 
         if (config.Scopes is null)
         {
-            throw new JsonException("scopes is null.");
+            throw Bad("scopes", "scopes is null.");
         }
 
-        CheckScopes(config.Scopes, null, null, Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-        CheckRights(config.Rights);
+        In("scopes", () =>
+        {
+            CheckScopes(config.Scopes, null, null, Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            return true;
+        });
+        In("rights", () => { CheckRights(config.Rights); return true; });
         return config;
+    }
+
+    /// <summary>The fault with the setting as its path, so that it can be named without the message, which may quote the file.</summary>
+    private static JsonException Bad(string setting, string message) => new(message, $"$.{setting}", null, null);
+
+    private static T In<T>(string setting, Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (JsonException e) when (e.Path is null)
+        {
+            throw Bad(setting, e.Message);
+        }
     }
 
     private static readonly string[] WebReadKeys = ["hosts", "any", "maxBytes", "timeoutSeconds", "fetches"];

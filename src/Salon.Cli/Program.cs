@@ -53,6 +53,7 @@ public sealed class Program
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon friction
         salon explain <task-id> <step-id> [--attempt <number>] [--role]
+        salon profile preview <workflow> [--file <trial.json> --profile <name>]
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
         salon eval review [<case>...], with the options of probes
@@ -116,6 +117,8 @@ public sealed class Program
         friction lists what got in the way of this repository's tasks, newest first, as their logs on this machine show it.
         explain says why a task's step was there, what the log holds of its last started attempt or of the one --attempt
         names, what today's rules would make of it and what is unknown. --role adds the step's saved role. It changes nothing.
+        profile preview shows a workflow's steps and models as a task started now would choose them, beside what the profile
+        would choose: the shipped default, or with --file and --profile a trial's. It changes nothing: no profile takes effect.
         eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what
         --budget says, saves each result in evals/results and compares them with the pinned baseline. --repeats is 3 unless told
         otherwise. Given no names it leaves out the cases that calibrate the reviewer: eval review runs those in the same way
@@ -338,6 +341,7 @@ public sealed class Program
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
                 ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
+                ["profile", "preview", var workflow, .. var rest] when !workflow.StartsWith('-') => PreviewProfile(workflow, rest),
                 ["status", .. var rest] => _statuses.For(_working, _terminal).Run(rest),
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
                 ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
@@ -393,6 +397,18 @@ public sealed class Program
         }
 
         return new ExplainCommand(ArchiveHere(), SpendingHere, ProviderToAsk, Out, Error).Run(task, step, attempt, withRole);
+    }
+
+    private int PreviewProfile(string workflow, string[] options)
+    {
+        if (ProfileCommand.Options(options, out var refusal) is not var (file, profile))
+        {
+            return Fail(Invalid, refusal!);
+        }
+
+        // The root whose salon.json a task started here reads.
+        var command = new ProfileCommand(_working, () => ArchiveHere().Root, Out, Error);
+        return command.Run(workflow, file, profile);
     }
 
     /// <summary>A provider made only to be asked what it can do; null where this salon cannot make it.</summary>

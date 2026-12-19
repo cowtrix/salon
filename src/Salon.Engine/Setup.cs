@@ -83,6 +83,13 @@ public static class ConfigLoader
         }
     }
 
+    /// <summary><see cref="ModelSelection.Bind"/> as a start does it: a refusal of it throws.</summary>
+    public static Workflow Bind(Workflow workflow, SalonConfig config)
+    {
+        var bound = ModelSelection.Bind(workflow, config, out var refusal);
+        return refusal is null ? bound : throw new SalonSetupException(SetupError.UnmappedModel, refusal);
+    }
+
     /// <summary>
     /// <see cref="Require"/>, and for a workflow the Desk assembled, the rules that only such a workflow is held to, against the
     /// configuration as it is now. For starting a task only: a task that has started is pinned to what it started with.

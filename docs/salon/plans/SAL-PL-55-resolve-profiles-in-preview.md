@@ -140,7 +140,7 @@ copy before rebinding. Preserve all other assignments and step choices.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-54g} **Describe ordinary selection.** Read the landed
+- [x] [[a]] {after SAL-PL-54g; by SAL-TK-621} **Describe ordinary selection.** Read the landed
   explanation and trace a built-in, a repository workflow and a Desk assembly.
   Form a comparison in Core from ordinary workflow values, model choices, origins
   and validation results. In Engine obtain the ordinary side through today's
@@ -148,19 +148,19 @@ copy before rebinding. Preserve all other assignments and step choices.
   from the real driver and refusals with its setup failures. Cover a role default,
   an explicit step choice and an unmapped model. Keep this path independent of
   trial resolution.
-- [ ] [[b]] {after a} **Read a trial as data.** Implement the document above.
+- [x] [[b]] {after a; by SAL-TK-622} **Read a trial as data.** Implement the document above.
   Keep file reads in Engine and values in Core. Retain source locations and
   digests. Exercise the example, ambiguous and malformed documents, an unsupported
   version and an attempted executable contribution. Fail before resolving any
   part of a bad document. Cover nested duplicate keys and repeated references.
   Reading the shipped default needs no trial file.
-- [ ] [[c]] {after b} **Resolve the selected profile.** In Core follow inheritance
+- [x] [[c]] {after b; by SAL-TK-623} **Resolve the selected profile.** In Core follow inheritance
   and requirements, keeping the paths by which a supplier was selected. Exercise
   a shared requirement, a missing parent, missing requirement, both kinds of cycle
   and a conflict inherited through a parent. Reverse declaration and requirement
   order. The same choices, explanations and refusals must result. Change only a
   dependency and show where the trace changes.
-- [ ] [[d]] {after c} **Compare the two workflows.** Apply the selected choices
+- [x] [[d]] {after c; by SAL-TK-624} **Compare the two workflows.** Apply the selected choices
   to a separate workflow copy through its step model choices. Bind and validate
   afresh. Compare the complete effective workflow and origins. Prove default
   agreement for all three paths from a, including a file sharing a built-in id.
@@ -169,7 +169,7 @@ copy before rebinding. Preserve all other assignments and step choices.
   assembly even if the proposed model is valid. Test an assembled review with a
   valid prior assignment and one with a stale assignment. The original must remain usable
   unchanged after a successful or refused comparison.
-- [ ] [[e]] {after d} **Offer preview on the command line.** Implement the trial,
+- [x] [[e]] {after d; by SAL-TK-625} **Offer preview on the command line.** Implement the trial,
   help and examples in `docs/salon/manual/commands.md`. Return success for a
   valid comparison including an intentional difference. Fail for bad input,
   either invalid side or default disagreement. Label the failing side and show
@@ -177,13 +177,13 @@ copy before rebinding. Preserve all other assignments and step choices.
   In first-tier command tests exercise both example invocations, a conflict
   and a refusal. Check that a subsequent ordinary selection is unchanged, no
   task or approval appears and no provider or check runs during preview.
-- [ ] [[f]] {after e} **Record the limits of preview.** Update
+- [x] [[f]] {after e; by SAL-TK-626} **Record the limits of preview.** Update
   `docs/salon/manual/architecture.md` with the comparison boundary and the
   design with the actual default comparison, any gaps and the inputs a later
   plan would need to retain. Separate facts about definitions from the authority
   to use them. Give a worked example where the dependency changes but the
   profile does not.
-- [ ] [[g]] {after f; gate} **Judge the trial.** The person checks default agreement,
+- [x] [[g]] {after f; gate} **Judge the trial.** The person checks default agreement,
   a changed review and a conflict naming both suppliers, then decides whether to
   land the preview. This gate adopts no profile.
 
